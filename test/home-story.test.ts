@@ -16,6 +16,7 @@ import {
   AI_CONNECT_URL, AI_HEAD, AI_STEPS, AI_SUB, TOUR_BUTTON, TOUR_HEAD, VERIFY_BUTTON, agentRoster, agentTiles, homePage, proofRows, proofTiles, stopDrillFacts,
   CONNECT_CLAUDE, GITHUB_BUTTON, REPO_URL, BUSINESS_BUTTON, BUSINESS_HREF, PILOT_CTA, WATCH_BUTTON,
 } from "../src/redesign/home.js";
+import { A2A_AGENTS_HREF, A2A_AGENTS_LABEL, A2A_DOC, A2A_DOC_HREF, A2A_DOC_LABEL, A2A_EYEBROW, A2A_FINE, A2A_HEAD, A2A_POINTS } from "../src/redesign/agentToAgent.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { TOUR_PAGES, TOUR_START_HREF, TOUR_STOPS } from "../src/redesign/tour.js";
@@ -64,12 +65,13 @@ const dueWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numer
 
 describe("Home, 21 Nov: one short story", () => {
   // The owner's concept (21 Nov), then Max: "How to start ... just remove it"; the Workflow card the one demo.
-  it("is six parts in this order, each with one heading at most: the hero, the band, the AI flow, the agents, the proof, the judge tour", () => {
+  // 12 Dec 2026 (the owner): a seventh part, agent to agent, under the AI flow; an extra block, the hero unchanged.
+  it("is seven parts in this order, each with one heading at most: the hero, the band, the AI flow, agent to agent, the agents, the proof, the judge tour", () => {
     for (const html of [ON, OFF]) {
       const main = mainOf(html);
-      expect(main.match(/<section\b[^>]*>/g)).toEqual(['<section class="e-hero">', '<section class="e-band" aria-label="Integrations">', '<section class="e-ai" id="ai" aria-labelledby="h-ai">', '<section class="e-agents" aria-labelledby="h-agents">', '<section class="e-proof" aria-labelledby="h-proof">', '<section class="e-tour" id="tour" aria-labelledby="h-tour">']);
-      expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2"]);
-      expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([AI_HEAD, AGENTS_HEAD, PROOF_HEAD, TOUR_HEAD]);
+      expect(main.match(/<section\b[^>]*>/g)).toEqual(['<section class="e-hero">', '<section class="e-band" aria-label="Integrations">', '<section class="e-ai" id="ai" aria-labelledby="h-ai">', '<section class="e-a2a" id="agent-to-agent" aria-labelledby="h-a2a">', '<section class="e-agents" aria-labelledby="h-agents">', '<section class="e-proof" aria-labelledby="h-proof">', '<section class="e-tour" id="tour" aria-labelledby="h-tour">']);
+      expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2", "<h2"]);
+      expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([AI_HEAD, A2A_HEAD, AGENTS_HEAD, PROOF_HEAD, TOUR_HEAD]);
       expect(text(/<h1[\s\S]*?<\/h1>/.exec(main)![0])).toBe(HERO);
       const at = ['<p class="eyebrow cloud">', '<h1 class="h-hero">', `<p class="what">${HOME_SUB_PHONE}</p>`, '<ul class="hstats">', '<div class="ctas">', '<div class="lband"', '<ol class="aflow"', '<ul class="agents">', '<div class="e-more e-biz">', '<p class="ask">', '<ul class="prow">', '<ol class="tmap">'].map((s) => ({ s, i: main.indexOf(s) }));
       expect(at.filter((x) => x.i < 0)).toEqual([]);
@@ -88,7 +90,7 @@ describe("Home, 21 Nov: one short story", () => {
   // The owner's concept (21 Nov): "clear Try / Demo / Pilot actions" in the hero; the judge tour's button under its map.
   it("has three buttons in the hero, Try (primary), Watch the demo and Start a pilot (to /business), Connect Claude and GitHub under the AI block, For companies under the agents, the proof's two at its row, and the judge tour's under its map; nothing else is a button", () => {
     const buttons = (html: string) => [...mainOf(html).matchAll(/<a class="btn[^"]*" href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => [decode(m[1]!), text(m[2]!)]);
-    for (const html of [ON, OFF]) expect(buttons(html)).toEqual([[TRY_URL, START], [FILM_URL, WATCH_BUTTON], [BUSINESS_HREF, PILOT_CTA], [AI_CONNECT_URL, CONNECT_CLAUDE], [REPO_URL, GITHUB_BUTTON], [BUSINESS_HREF, BUSINESS_BUTTON], ["proof", PROOF_BUTTON], ["/verify", VERIFY_BUTTON], [TOUR_START_HREF, TOUR_BUTTON]]);
+    for (const html of [ON, OFF]) expect(buttons(html)).toEqual([[TRY_URL, START], [FILM_URL, WATCH_BUTTON], [BUSINESS_HREF, PILOT_CTA], [AI_CONNECT_URL, CONNECT_CLAUDE], [REPO_URL, GITHUB_BUTTON], [A2A_AGENTS_HREF, A2A_AGENTS_LABEL], [A2A_DOC_HREF, A2A_DOC_LABEL], [BUSINESS_HREF, BUSINESS_BUTTON], ["proof", PROOF_BUTTON], ["/verify", VERIFY_BUTTON], [TOUR_START_HREF, TOUR_BUTTON]]);
     // Max, 21 Nov: a clearly visible route from Home to /business, under the three steps to a pilot (not a primary button).
     expect([BUSINESS_HREF, BUSINESS_BUTTON]).toEqual(["business", "For companies: the 30-day pilot"]);
     // Max, 21 Nov: "add a connect to GitHub and Claude".
@@ -130,7 +132,9 @@ describe("Home, 21 Nov: one short story", () => {
       const t = outsideFold(mainOf(html));
       // 30 Nov, the owner: the phone's line under the heading ends "Test money only." (shown on phones only): a third.
       // 11 Dec 2026: the Workflow card (and its "test money") left the hero; the hero's line and the cent's tile say it.
-      expect(text(t).match(/test money/gi)).toHaveLength(1);
+      // 12 Dec 2026 (the owner): agent to agent says it again, on its own fine line (the passports run on test money too).
+      expect(text(t).match(/test money/gi)).toHaveLength(2);
+      expect(text(/<p class="a2a-fine">[\s\S]*?<\/p>/.exec(t)![0])).toMatch(/test money only/i);
       expect(text(/<li class="reveal p-cent"[\s\S]*?<\/li>/.exec(t)![0])).toMatch(/test money/i);
       // Every proof tile says where it ran.
       expect([...t.matchAll(/<span class="tag">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(proofTiles().map((p) => p.tag));
@@ -241,7 +245,8 @@ describe("Home, 21 Nov: one short story", () => {
     expect(DESIGN_PARTNER_URL).toBe("https://kit11.max-31b.workers.dev/business#pilot");
     for (const html of [ON, OFF]) {
       // (Purser Cloud's own address, max-31b.workers.dev, is an address, not a person.)
-      const t = text(mainOf(html)).replace(/[\w.-]+\.workers\.dev[\w/.-]*/g, " ");
+      // (12 Dec 2026: Stripe named only as an author of the open protocol Purser works with, never as a partner or rival.)
+      const t = text(mainOf(html)).replace(/[\w.-]+\.workers\.dev[\w/.-]*/g, " ").replace("OpenAI and Stripe's Agentic Commerce Protocol", " ");
       expect(t).not.toMatch(/\b(customers? (use|trust)|trusted by|used by \d|our customers|in production at)\b/i);
       expect(t).not.toMatch(/\b(Pleo|Ramp|Brex|Spendesk|Payhawk|Expensify|Mercury|Revolut|Stripe|Mastercard|Coinbase)\b/);
       expect(t).not.toMatch(/founder|Max Geurtsen|\bMax\b/i);
@@ -264,9 +269,11 @@ describe("Home, 21 Nov: one short story", () => {
   // 21 Nov (merge): the review's idea wording and band label on top of the design's 580: 590.
   // 21 Nov (the owner's concept, "dark violet premium enterprise fintech"): 630 → 675; then 710 (Max: "way more details, more flow"): each Workflow step's detail from the recorded /try run and its one-cent refusal; then 590 (Max: How to start removed, the two demos one card; 564 as built). 630 → 675 for three figures from the
   // evidence wall under the idea, the Workflow card's four steps and its label, and the hero's Watch and Pilot buttons.
-  it("A11: stays within 590 visible words", () => {
-    expect(visibleWords(ON)).toBeLessThanOrEqual(590);
-    expect(visibleWords(OFF)).toBeLessThanOrEqual(590);
+  // 12 Dec 2026 (the owner: agent to agent, an extra block under the core message): 590 → 650 for its heading, four tiles,
+  // its fine line and two links (643 as built).
+  it("A11: stays within 650 visible words", () => {
+    expect(visibleWords(ON)).toBeLessThanOrEqual(650);
+    expect(visibleWords(OFF)).toBeLessThanOrEqual(650);
   });
 });
 
@@ -414,5 +421,36 @@ describe("Works where your AI already works, on Home", () => {
     const fold = text(/<details class="real"[\s\S]*?<\/details>/.exec(ON)![0]);
     expect(fold).toContain("its AgentOS is available in ChatGPT");
     expect(fold).toContain("Purser does not connect to Airwallex's app");
+  });
+});
+
+// 12 Dec 2026 (the owner: "the core message stays: the CFO signs the exact terms with Face ID; one changed cent and the
+// signature no longer matches. A2A is an extra block under it"): what the agent passport code does, and no more.
+describe("Home, 12 Dec 2026: agent to agent", () => {
+  it("comes after the hero and the AI flow, leaves the hero as it was, and says the passport, the check, KYA, the protocols and post-quantum", () => {
+    for (const html of [ON, OFF]) {
+      const main = mainOf(html), s = section(html, "e-a2a"), t = text(s);
+      expect(main.indexOf('<section class="e-a2a"')).toBeGreaterThan(main.indexOf('<section class="e-ai"'));
+      expect(section(html, "e-hero")).not.toMatch(/passport|agent to agent|A2A/i);
+      expect(text(/<h1[\s\S]*?<\/h1>/.exec(main)![0])).toBe(HERO);
+      expect(t.startsWith(`${A2A_EYEBROW} ${A2A_HEAD}`)).toBe(true);
+      for (const p of A2A_POINTS) expect(t).toContain(`${p.title} ${p.text}`);
+      expect(t).toContain(A2A_FINE);
+      expect(s).toContain(`<a class="btn big" href="${A2A_AGENTS_HREF}">`);
+      expect(s).toContain(`href="${REPO_BLOB}${A2A_DOC}" target="_blank" rel="noopener"`);
+    }
+    expect(existsSync(new URL(`../${A2A_DOC}`, import.meta.url))).toBe(true);
+    expect(A2A_AGENTS_HREF).toBe("for-agents");
+  });
+
+  it("over a limit the CFO signs the exact terms with Face ID; per payment, day and month; counted once across receivers; 'works with', never a partner", () => {
+    const all = A2A_POINTS.map((p) => p.text).join(" ");
+    expect(all).toContain("Over a limit, the CFO is asked and signs the exact terms with Face ID.");
+    expect(all).toContain("per payment, per day and per month");
+    expect(all).toContain("counted once across every receiver");
+    expect(all).toContain("OpenAI and Stripe's Agentic Commerce Protocol (one allowance per checked spend) and the A2A agent card");
+    expect(A2A_POINTS.find((p) => p.key === "protocols")!.title).toMatch(/^Works with /);
+    expect(A2A_FINE).toBe("Post-quantum signatures (Ed25519 + ML-DSA-65) on passports, receipts and KYA cards. Test money only.");
+    for (const html of [ON, OFF]) expect(text(section(html, "e-a2a"))).not.toMatch(/partner|partnership|endorse|official|certified|live\b/i);
   });
 });

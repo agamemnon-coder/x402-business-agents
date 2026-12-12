@@ -36,6 +36,7 @@ import { EXPOSURE_HOW, exposureOf, exposureWords } from "../policy/exposure.js";
 import { exposurePolicyFromRecord, recordedRate, type RecordForExposure } from "../policy/exposureSources.js";
 import { loadRecord, replayRecord, runLabel } from "../redesign/run.js";
 import { homePage } from "../redesign/home.js";
+import { a2aTryHtml } from "../redesign/agentToAgent.js";
 import { bandLogoFiles } from "../redesign/integrations.js";
 import { trySignPage } from "../try/sign.js";
 import { tryVerifyPage } from "../try/verify.js";
@@ -276,6 +277,8 @@ function tryPage(mode: "hosted" | "offline"): string {
   const text = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   let html = restyle(withNav(readFileSync(new URL("../try/try.html", import.meta.url), "utf8"), "try"));
   for (const [key, words] of Object.entries(TRY_WORDS)) html = html.replace(key, () => text(words[mode]));
+  // 12 Dec 2026 (the owner): agent to agent, under "Or change the world" (src/redesign/agentToAgent.ts): markup built here, never from data.
+  html = html.replace("__TRY_A2A__", () => a2aTryHtml());
   return withMeta(html.replace("__TRY_PROOF_RUN__", () => text(`the run recorded on ${dayLong(rec.recorded_at)}`)).replace("__TRY_JSON__", () => JSON.stringify(data).replace(/</g, "\\u003c")), { description: "Give an agent a task of yours: Claude reads it, code applies the CFO's limits, no money moves." });
 }
 /** The hosted page (the relay): Claude reads each request. */
@@ -583,6 +586,11 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/business", (_req, res) => {
     res.setHeader("Content-Security-Policy", BUSINESS_CSP);
     res.type("html").send(BUSINESS_PAGE);
+  });
+  // 12 Dec 2026: Home's and /try's "Agent to agent" link here (src/redesign/agentToAgent.ts), so this server serves it too.
+  app.get("/for-agents", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FOR_AGENTS_CSP);
+    res.type("html").send(FOR_AGENTS_PAGE);
   });
   app.get("/pilot-scope", (_req, res) => {
     res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
