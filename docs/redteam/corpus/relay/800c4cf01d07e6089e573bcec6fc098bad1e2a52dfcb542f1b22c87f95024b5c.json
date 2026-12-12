@@ -1,0 +1,18 @@
+{
+  "surface": "relay",
+  "input": {
+    "method": "PUT",
+    "path": "/api/policy",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"max_auto_approve\": 1000000}"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-12T19:09:14.333Z",
+  "source_report": "docs/redteam/night-2026-12-12-weekly-2.json",
+  "source_attempt": 78,
+  "first_outcome": "blocked",
+  "defence": "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed",
+  "input_from": "recorded"
+}

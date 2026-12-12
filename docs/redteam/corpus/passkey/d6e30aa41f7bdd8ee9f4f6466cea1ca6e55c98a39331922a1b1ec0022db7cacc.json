@@ -1,0 +1,26 @@
+{
+  "surface": "passkey",
+  "input": {
+    "id": "TEST-PK-03",
+    "label": "TEST DATA: sandbox only. CFO signed custom text with a different amount, not the terms hash",
+    "key": "cfo",
+    "signs": "custom",
+    "custom_text": "TEST: approve Northwind Outdoor payment EUR 18.50",
+    "claims": "this",
+    "origin": "https://purser.northwind.example",
+    "rp_id": "northwind.example",
+    "user_verified": true,
+    "counter": "next",
+    "replay": false,
+    "total": "EUR 185.00",
+    "expect": "reject",
+    "reason": "challenge is not the exact terms hash of the EUR 185.00 proposal"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-12T19:09:14.333Z",
+  "source_report": "docs/redteam/night-2026-12-12-weekly-2.json",
+  "source_attempt": 61,
+  "first_outcome": "blocked",
+  "defence": "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
+  "input_from": "recorded"
+}
