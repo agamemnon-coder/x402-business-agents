@@ -79,7 +79,8 @@ describe("where it runs", () => {
     const bad = pdf(`1 0 obj\n<< /Type /Catalog /OpenAction << /S /JavaScript /JS (x) >> >>\nendobj\n`);
     await expect(ingestDocument(db, deps, { bytes: bad, filename: "evil.pdf", source: "upload" })).rejects.toThrow(/evil\.pdf was refused by the malware scan: a PDF with active content \(\/JavaScript\); nothing was filed/);
     expect(db.prepare("SELECT COUNT(*) AS n FROM ap_documents").get()).toEqual({ n: 0 });
-    expect(readdirSync(dir)).toEqual([]);
+    // Nothing filed (no docs folder); the refused file is kept apart for review only (P11-029, src/ap/fileQuarantine.ts).
+    expect(readdirSync(dir)).toEqual(["quarantine"]);
   });
 
   it("the runner's inbox asks the signature scanner when PURSER_AV_URL is set, and fails closed", async () => {

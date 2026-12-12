@@ -253,6 +253,13 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   V1.2.4) it also takes the code `POST .../accept-credit-code` shows in the terminal that runs the page (six digits, ten
   minutes, three tries, used once), as a supplier's verification does: the page's form token alone, which any local
   process can fetch, accepts nothing.
+- **Quarantine (12 December, P11-029):** a file the malware scan refuses (`src/lib/fileScan.ts`, and the signature
+  scanner with `PURSER_AV_URL`) is not dropped unseen: its bytes are kept apart in the payables folder's `quarantine/`
+  (folder 0700, file 0600, named `<sha256>.quarantined`), never filed, parsed or served, and `npm run payables --
+  quarantine` lists them for a person, who deletes one or keeps it as evidence (`-- quarantine delete|keep <Q-id> --by
+  <name> --note "<why>"`). Nothing releases one into the payables: the supplier sends a clean copy. Held files are
+  purged after 30 days, kept ones after a year, and at most 200 are held (the oldest go first).
+  `src/ap/fileQuarantine.ts`, `test/ap-file-quarantine.test.ts`.
 - **E-mail:** at most 20 PDFs per e-mail (the rest refused with the reason), one bad attachment does not stop the others,
   an e-mail inside an e-mail is not opened. A PDF over 200 pages or taking over 10 s is refused; models get at most
   50,000 characters (the checks still read the whole text).

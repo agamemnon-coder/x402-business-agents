@@ -16,6 +16,9 @@
 //                                       an invoice held for words the screen flagged (an instruction to its reader,
 //                                       pressure): after reading them, a person releases it to the CFO's Face ID (never
 //                                       paid alone); asks you to type its total back; recorded in the audit log
+// npm run payables -- quarantine [delete|keep <Q-id> --by <name> --note "<why>"]
+//                                       the files the malware scan refused, kept apart (never filed or read): list them,
+//                                       delete one, or keep it as evidence (src/ap/fileQuarantine.ts); none is released
 // npm run payables -- export journal|invoices [--out <file>]
 // Test money only: the Airwallex sandbox. Every payment and every new supplier needs the CFO's Face ID.
 
@@ -32,6 +35,7 @@ import { payApInvoice, syncPayments } from "../ap/pay.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
 import { checkThenProposePayeeAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
 import { scanFolder } from "../ap/watch.js";
+import { decideQuarantined, purgeQuarantine, quarantinedFiles } from "../ap/fileQuarantine.js";
 import { ClaudeReader } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
 import { payablesApp } from "../servers/payables.js";
@@ -147,6 +151,19 @@ async function main(): Promise<void> {
     await typedBack(`Type the total of ${i.id} (${i.vendor} ${i.invoice_no}) to confirm you read the flagged words and the CFO may sign it: `, i.total);
     const next = await releaseFlaggedWords(db, deps, i.id, { by: flag("--by") ?? "", note: flag("--note") ?? "", actor: "human" });
     console.log(`${next.id}  ${next.status.replace(/_/g, " ")}`);
+  } else if (cmd === "quarantine") {
+    const sub = args[1];
+    if (sub === "delete" || sub === "keep") {
+      const q = decideQuarantined(db, dir, args[2] ?? "", { decision: sub, by: flag("--by") ?? "", note: flag("--note") ?? "" }, new Date());
+      console.log(`${q.id}  ${q.status.toLowerCase()}${q.status === "KEPT" ? ` until ${q.purge_after.slice(0, 10)}` : ""}`);
+    } else {
+      const purged = purgeQuarantine(db, dir, new Date());
+      if (purged) console.log(`purged   ${purged} file(s) past their time`);
+      const rows = quarantinedFiles(db);
+      if (!rows.length) console.log("nothing in quarantine");
+      // The name and sender are text anyone could write: printed as JSON strings, never as they are.
+      for (const q of rows) console.log(`${q.id}  ${q.status.padEnd(7)} ${q.received_at.slice(0, 16)}  ${JSON.stringify(q.filename)} from ${JSON.stringify(q.sender ?? q.source)}: ${q.finding}${q.purged_at ? " (bytes purged)" : ""}`);
+    }
   } else if (cmd === "export") {
     const what = args[1] ?? "journal";
     const csv = what === "invoices" ? invoicesCsv(apInvoices(db)) : journalCsv(apJournal(db));

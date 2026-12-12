@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![327 tables, each once, by protection level](https://img.shields.io/badge/tables-327_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 191 tables](https://img.shields.io/badge/Restricted-191_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 109 tables](https://img.shields.io/badge/Internal-109_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![328 tables, each once, by protection level](https://img.shields.io/badge/tables-328_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 27 tables](https://img.shields.io/badge/Secret-27_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 192 tables](https://img.shields.io/badge/Restricted-192_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 109 tables](https://img.shields.io/badge/Internal-109_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 191
+  "Restricted" : 192
   "Internal" : 109
   "Secret" : 27
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 327 tables, each named once; Restricted 191, Internal 109, Secret 27; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 328 tables, each named once; Restricted 192, Internal 109, Secret 27; none Public.</sub>
 
 ### Secret
 
@@ -95,6 +95,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `invoices`, `vendors`, `payments`, `transactions`, `object_history`, `ledger_entries`, `ledger_lines`, `ledger_locks`, `audit_rows`, `audit_log`, `stock_items`, `stock_moves` | Restricted | `account`, `amount`, `beneficiary_id`, `bic`, `body_json`, `credit_cents`, `debit_cents`, `description`, `entry_json`, `iban_sha256`, `memo`, `name`, `party`, `payload_json`, `subject`, `total`, `value_delta_cents`, `vat_cents`, `vendor` | The books: invoices, suppliers, payments, transactions, the ledger, audit chains and their history; D1 (cloud), runner SQLite, engine DO |
 | `documents`, `inbound_mail`, `cloud_blobs`, `cloud_blob_parts`, `do_doc_chunks`, `exports`, `export_links_used`, `ap_documents`, `autopilot_files` | Restricted | `data`, `filename`, `name`, `note` | Documents and mail: invoice files, their bytes, inbound e-mail, exports; D1 + R2 (cloud), engine DO, runner |
 | `ap_invoices`, `ap_codings`, `ap_scan_readings`, `ap_duplicate_clearances`, `ap_sink_events` | Restricted | `bic`, `iban_last4`, `note`, `subtotal`, `tax`, `total`, `transcription`, `vendor` | Accounts payable: readings, codings, findings, duplicates; runner SQLite, engine DO |
+| `ap_file_quarantine` | Restricted | `filename`, `note`, `sender` | Since 12 December (P11-029): each file the malware scan refused, kept apart for a person to review: its SHA-256, name and sender as the way in gave them (text anyone could write, clipped), the finding, its size, when, and the person's decision (delete, or keep as evidence) with who and why; the bytes themselves sit in the payables folder's quarantine/ (0700, each file 0600, never parsed or served) until purged after 30 days held or a year kept (src/ap/fileQuarantine.ts); runner SQLite |
 | `beneficiaries`, `payee_adds`, `payee_changes`, `payee_name_checks` | Restricted | `beneficiary_id`, `bic`, `iban`, `iban_last4`, `iban_sha256`, `name`, `new_bic`, `new_iban`, `resolved_name`, `vendor` | Payees and bank details (IBAN, BIC, names) and their checks; runner SQLite, engine DO |
 | `proposals`, `executions`, `batch_lines`, `transfers`, `fx_quotes`, `fx_conversions`, `platform_fees`, `holds`, `payout_reservations`, `velocity_events`, `obligations`, `money_steps`, `awx_batches`, `awx_payouts_v2`, `awx_fx_notes`, `awx_payout_notes`, `awx_notes`, `airwallex_events`, `receipts`, `receivables`, `refunds`, `sweeps` | Restricted | `amount`, `amount_cents`, `applied_cents`, `buy_amount`, `cents`, `customer`, `global_account_id`, `name`, `note`, `paid_cents`, `payer`, `sell_amount`, `terms_json`, `to_address` | Payments in flight: proposals, executions, transfers, FX, fees, holds, reservations; runner SQLite, engine DO, relay DO |
 | `idempotency_keys` | Restricted | `body` | Idempotency-Key on the engine's money routes (pay, batch, deposit): per company and key for 24 hours, the request's fingerprint (SHA-256 of method, path and body) and the first answer replayed (status, content type, body), removed by the daily job (cloud/src/idempotency.ts, migration 0016); D1 (cloud) |

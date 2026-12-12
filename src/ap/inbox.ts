@@ -6,6 +6,7 @@
 import { linkInvoiceToOrder } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
 import { scanUntrusted } from "../lib/fileScan.js";
+import { quarantineFile } from "./fileQuarantine.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -186,8 +187,12 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (!peppol && !isPdf(doc.bytes) && !photo) throw new Error(`${doc.filename} is not a PDF: only PDF invoices, photos of invoices (JPEG or PNG), Peppol UBL invoices (XML), or e-mails (.eml) with one attached, are taken in; nothing was filed`);
   // ASVS V12.4.2: scanned for malicious content before anything is stored (src/lib/fileScan.ts), and by a signature
   // scanner too when PURSER_AV_URL names one (src/ap/avScanner.ts); a finding refuses the file, nothing is filed.
+  // P11-029: a refused file is kept apart for a person to review (src/ap/fileQuarantine.ts), never filed or read.
   for (const v of [await scanUntrusted(doc.bytes, peppol ? "xml" : photo ? "image" : "pdf"), await avScan(doc.bytes, deps.avEnv ?? envOf())]) {
-    if (!v.ok) throw new Error(`${doc.filename} was refused by the malware scan: ${v.finding}; nothing was filed`);
+    if (!v.ok) {
+      const q = quarantineFile(db, deps.dir, { bytes: doc.bytes, filename: doc.filename, source: doc.source, sender: doc.meta?.from ?? null, finding: v.finding }, (deps.now ?? (() => new Date()))());
+      throw new Error(`${doc.filename} was refused by the malware scan: ${v.finding}; nothing was filed (kept apart for review as ${q}: npm run payables -- quarantine)`);
+    }
   }
   const bytes = photo ? await imageToPdf(doc.bytes, photo) : doc.bytes;
   const meta = photo ? { ...doc.meta, original_type: photo.type, original_bytes: String(doc.bytes.length) } : doc.meta;
