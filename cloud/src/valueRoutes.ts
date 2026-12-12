@@ -198,7 +198,7 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
       seq: a.seq, at: a.ts, event: a.event, outcome: o.code, outcome_words: o.words,
       who: clean(p?.approver ?? (a.actor === "system" ? "Purser's code" : a.actor), 200), method: p?.method ? clean(p.method, 40) : null,
       proposal_id: a.subject ? clean(a.subject, 120) : null, terms_sha256: p?.terms_sha256 ?? null, policy_version: typeof p?.policy_version === "string" ? clean(p.policy_version, 40) : p?.policy_version ?? null, batch: p?.batch ? clean(p.batch.id, 80) : null,
-      currency: cur, amount_cents: cur ? money?.cents ?? null : null, amount: cur && money && money.cents !== null ? fromCents(money.cents) : null, amount_source: cur ? amountSource : null,
+      currency: cur, amount_cents: cur ? money?.cents ?? null : null, amount: cur && money && money.cents !== null ? fromCents(money.cents) : null, amount_source: cur && money?.cents != null ? amountSource : null,
       invoice_id: inv ? clean(inv.id, 120) : null, invoice_no: inv ? clean(inv.invoice_no, 120) : null, vendor: inv ? clean(inv.vendor, 200) : null, row_hash: a.row_hash,
     };
   });

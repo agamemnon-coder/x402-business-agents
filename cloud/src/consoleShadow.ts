@@ -19,7 +19,7 @@ export const SHADOW_WORDS = {
     all: "All", filter: "Show", invoice: "Invoice", supplier: "Supplier", amount: "Amount", would: "Purser would", did: "Your company did", match: "Match",
     none_h: "No invoices yet", none: "Once invoices are read, Purser's decision and yours appear here side by side.",
     limit: "Limit to pay alone on record: {amt} ({src}).", no_limit: "No limit to pay alone on record: Purser asks the CFO to sign every invoice.",
-    more: "The newest 200 are listed.", partial: "Only the newest {n} invoices and their approvals were read: the counts leave older ones out.", unverified_note: "Cannot tell: paid with no approval on record, or held only by its status, so the records do not show who decided.", bar: "Agree {a}, differ {d}, not decided yet {p}", none_f: "Nothing matches this filter.",
+    more: "The newest 200 are listed.", partial: "Only the newest {n} invoices and their approvals were read: the counts leave older ones out.", unverified_note: "Cannot tell: paid with no approval on record, or held only by its status, so the records do not show who decided.", bar: "Agree {a}, differ {d}, not decided yet {p}, cannot tell {u}", none_f: "Nothing matches this filter.",
   },
   nl: {
     h: "Schaduwmodus", lede: "Per factuur die Purser las: wat Purser zou hebben besloten, naast wat uw bedrijf deed. Uit uw eigen gegevens; op deze pagina wordt niets betaald of goedgekeurd.",
@@ -28,7 +28,7 @@ export const SHADOW_WORDS = {
     all: "Alle", filter: "Toon", invoice: "Factuur", supplier: "Leverancier", amount: "Bedrag", would: "Purser zou", did: "Uw bedrijf deed", match: "Vergelijking",
     none_h: "Nog geen facturen", none: "Zodra facturen gelezen zijn, staan het besluit van Purser en het uwe hier naast elkaar.",
     limit: "Vastgelegde limiet om zelf te betalen: {amt} ({src}).", no_limit: "Geen limiet om zelf te betalen vastgelegd: Purser vraagt de CFO elke factuur te tekenen.",
-    more: "De nieuwste 200 staan hier.", partial: "Alleen de nieuwste {n} facturen en hun goedkeuringen zijn gelezen: oudere tellen niet mee.", unverified_note: "Niet vast te stellen: betaald zonder vastgelegde goedkeuring, of alleen door de status tegengehouden, dus de gegevens tonen niet wie besliste.", bar: "Eens {a}, anders {d}, nog niet besloten {p}", none_f: "Niets past bij dit filter.",
+    more: "De nieuwste 200 staan hier.", partial: "Alleen de nieuwste {n} facturen en hun goedkeuringen zijn gelezen: oudere tellen niet mee.", unverified_note: "Niet vast te stellen: betaald zonder vastgelegde goedkeuring, of alleen door de status tegengehouden, dus de gegevens tonen niet wie besliste.", bar: "Eens {a}, anders {d}, nog niet besloten {p}, niet vast te stellen {u}", none_f: "Niets past bij dit filter.",
   },
 } as const;
 
@@ -67,7 +67,7 @@ async function shadowView(){
   const D=await api('/v1/shadow/decisions');const S0=D.summary;
   if(!D.items.length){view().replaceChildren(el('div','vx',[head(sdw('h'),sdw('lede')),stateBox('info','info',sdw('none_h'),sdw('none'),[])]));return}
   const figs=el('div','vx-figs',[vxFig(sdw('compared'),S0.invoices),vxFig(sdw('agree'),S0.agree),vxFig(sdw('differs'),S0.differs),vxFig(sdw('pending'),S0.pending),vxFig(sdw('unverified'),S0.unverified||0)]);
-  const bar=vxBar([[S0.agree,'ok'],[S0.differs,'warn'],[S0.pending,'quiet'],[S0.unverified||0,'quiet']],sdw('bar',{a:S0.agree,d:S0.differs,p:S0.pending}));
+  const bar=vxBar([[S0.agree,'ok'],[S0.differs,'warn'],[S0.pending,'quiet'],[S0.unverified||0,'quiet']],sdw('bar',{a:S0.agree,d:S0.differs,p:S0.pending,u:S0.unverified||0}));
   const would=el('div','vx-figs vx-small',[vxFig(sdw('payable'),S0.would.payable),vxFig(sdw('held'),S0.would.held),vxFig(sdw('needs_cfo'),S0.would.needs_cfo)]);
   const tone={agree:'ok',differs:'warn',pending:'quiet',unverified:'quiet'};
   const body=el('tbody','');

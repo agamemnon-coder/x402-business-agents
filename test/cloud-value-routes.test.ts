@@ -197,7 +197,7 @@ describe("the console's value pages", () => {
     expect(html).toMatch(/@media print \{\s*body:has\(\.xr\)/);
   });
 
-  it("answers the exit report's figures for a pilot company from its records, and refuses another role's change", async () => {
+  it("answers the exit report's figures for a pilot company from its records", async () => {
     const P = await c.tenant("pilotco", { sandbox: true, pilot: true });
     const r = await c.req("GET", "/v1/pilot/program", { key: P.session });
     expect(r.status).toBe(200);
