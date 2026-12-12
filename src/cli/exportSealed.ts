@@ -4,7 +4,7 @@
 // HPKE with X-Wing (ML-KEM-768 + X25519) and AES-256-GCM, the tenant and the purpose bound into the key. Recorded today,
 // it stays secret against a future quantum computer while ML-KEM-768 holds (harvest now, decrypt later).
 //
-//   npm run export-sealed -- keygen --out <dir> [--name recipient]
+//   npm run export-sealed -- keygen --out <dir> [--name recipient] [--suite <id>]
 //   npm run export-sealed -- --to <recipient.pub> --tenant <id> --in <file> --purpose <purpose> [--out <file>]
 //   npm run export-sealed -- --to <recipient.pub> --tenant <id> --audit-pack <YYYY-MM-DD>..<YYYY-MM-DD> [--out <file>]
 //   npm run export-sealed -- open --key <recipient.key> --in <file.pqenc> --tenant <id> --purpose <purpose> --out <file> [--suite <id>]
@@ -26,12 +26,13 @@ import { pathToFileURL } from "node:url";
 import { buildAuditPack, type PackSigner } from "../audit/pack.js";
 import { checkpointSigner, CHECKPOINT_ENV } from "../audit/checkpointer.js";
 import { openDb, type DB } from "../db/open.js";
-import { openWithRecipient, parseEnvelope, PURPOSES, sealToRecipient, type Purpose } from "../crypto/pqenc/envelope.js";
+import { parseEnvelope, PURPOSES, type Purpose } from "../crypto/pqenc/envelope.js";
 import { generateRecipient, parsePublicKeyFile, parseSecretKeyFile, publicKeyFile, secretKeyFile } from "../crypto/pqenc/keys.js";
 import { PqEncError } from "../crypto/pqenc/suites.js";
+import { archivePolicyFrom, openArchive, sealArchive } from "../crypto/pqenc/archive.js";
 import { parseArgs, readInput, readSecretFile, refuseInsideGit, Refusal, UsageError, writeNew } from "./sealedFiles.js";
 
-const USAGE = `npm run export-sealed -- keygen --out <dir> [--name recipient]
+const USAGE = `npm run export-sealed -- keygen --out <dir> [--name recipient] [--suite <id>]
 npm run export-sealed -- --to <recipient.pub> --tenant <id> --in <file> --purpose <${PURPOSES.join("|")}> [--out <file>]
 npm run export-sealed -- --to <recipient.pub> --tenant <id> --audit-pack <YYYY-MM-DD>..<YYYY-MM-DD> [--out <file>]
 npm run export-sealed -- open --key <recipient.key> --in <file.pqenc> --tenant <id> --purpose <purpose> --out <file> [--suite <id>]
@@ -57,13 +58,14 @@ function need(flags: Map<string, string>, name: string): string {
 }
 
 function keygen(argv: string[], out: Print): void {
-  const { flags, positional } = parseArgs(argv, ["--out", "--name"]);
+  const { flags, positional } = parseArgs(argv, ["--out", "--name", "--suite"]);
   if (positional.length) throw new UsageError(`unexpected ${positional[0]}`);
   const dir = need(flags, "--out");
   const name = flags.get("--name") ?? "recipient";
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) throw new UsageError("--name is letters, digits, . _ -");
   refuseInsideGit(dir, "--out");
-  const r = generateRecipient();
+  // --suite: a two-family key for archives (src/crypto/pqenc/archive.ts); refused while the kill switch keeps it off.
+  const r = generateRecipient(flags.get("--suite"));
   const pub = join(dir, `${name}.pub`), key = join(dir, `${name}.key`);
   for (const p of [pub, key]) if (existsSync(p)) throw new Refusal(`${p} exists: not overwritten`);
   writeNew(key, secretKeyFile(r), true);
@@ -99,7 +101,8 @@ function seal(argv: string[], out: Print, deps: Deps): void {
     contentType = CONTENT_TYPES[extname(input).toLowerCase()] ?? "application/octet-stream";
     outPath = flags.get("--out") ?? `${input}.pqenc`;
   }
-  const sealed = sealToRecipient({ plaintext, tenant, purpose, contentType, now: deps.now?.() }, recipient);
+  // An archive under PURSER_ARCHIVE_SECOND_FAMILY is sealed under its two-family suite, or refused (src/crypto/pqenc/archive.ts).
+  const sealed = sealArchive({ plaintext, tenant, purpose, contentType, now: deps.now?.() }, recipient, archivePolicyFrom());
   writeNew(outPath, sealed, false);
   out(`${outPath}  sealed (${recipient.suite}) to key ${recipient.kid.slice(0, 16)}… for tenant ${tenant}, purpose ${purpose}: ${plaintext.length} bytes in, ${sealed.length} out`);
   out(`open it (the recipient): npm run export-sealed -- open --key <their .key> --in ${basename(outPath)} --tenant ${tenant} --purpose ${purpose} --out <file>`);
@@ -111,7 +114,7 @@ function open(argv: string[], out: Print): void {
   const key = parseSecretKeyFile(readSecretFile(need(flags, "--key"), "--key"));
   const outPath = need(flags, "--out");
   refuseInsideGit(outPath, "--out");
-  const { plaintext, header } = openWithRecipient(readInput(need(flags, "--in"), "--in"), key, { tenant: need(flags, "--tenant"), purpose: purposeOf(flags.get("--purpose")), suite: flags.get("--suite") });
+  const { plaintext, header } = openArchive(readInput(need(flags, "--in"), "--in"), key, { tenant: need(flags, "--tenant"), purpose: purposeOf(flags.get("--purpose")), suite: flags.get("--suite") }, archivePolicyFrom());
   writeNew(outPath, plaintext, true);
   out(`${outPath}  opened: ${header.plaintext_bytes} bytes of ${header.content_type}, sealed ${header.created_at} under ${header.suite} for tenant ${header.tenant}, purpose ${header.purpose}`);
 }

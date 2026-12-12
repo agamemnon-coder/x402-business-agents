@@ -27,7 +27,9 @@ import { verifyChains } from "../../cloud/src/restore.js";
 import { verifyErasables } from "../audit/erasable.js";
 import { hybridVerifies, keySha256, signerFromSeed, type PublicKeys } from "../crypto/pqChannelAuth.js";
 import { verifyAuditChain } from "../audit/log.js";
-import { openWithRecipient, sealToRecipient, type Purpose, type RecipientPublic, type RecipientSecret } from "../crypto/pqenc/envelope.js";
+import type { Purpose, RecipientPublic, RecipientSecret } from "../crypto/pqenc/envelope.js";
+import { archivePolicyFrom, openArchive, sealArchive, type ArchivePolicy } from "../crypto/pqenc/archive.js";
+import type { SuiteOptions } from "../crypto/pqenc/suites.js";
 import type { DB } from "../db/open.js";
 import { gitTreeOf } from "../cli/sealedFiles.js";
 
@@ -237,8 +239,15 @@ export function sqlDump(db: Database.Database): string {
 
 export interface SealedBackup { name: string; index: Index; data: Uint8Array; manifest: Uint8Array }
 
+/**
+ * How a backup is sealed and opened: the archive policy (src/crypto/pqenc/archive.ts, PURSER_ARCHIVE_SECOND_FAMILY by
+ * default: a second KEM family beside X-Wing, refused as a downgrade when missing) and the suites a drill allows.
+ */
+export interface ArchiveOptions { archive?: ArchivePolicy; suites?: SuiteOptions }
+
 /** Checks the database, then seals it and its facts to the recipient. Refuses a database that does not check. */
-export async function makeBackup(kind: BackupKind, source: string, plaintext: Uint8Array, recipient: RecipientPublic, signer: BackupSigner, now = new Date()): Promise<{ backup: SealedBackup; manifest: Manifest }> {
+export async function makeBackup(kind: BackupKind, source: string, plaintext: Uint8Array, recipient: RecipientPublic, signer: BackupSigner, now = new Date(), o: ArchiveOptions = {}): Promise<{ backup: SealedBackup; manifest: Manifest }> {
+  const policy = o.archive ?? archivePolicyFrom();
   let db: Database.Database;
   if (kind === "runner-ledger") db = openImage(plaintext);
   else db = loadSql(new TextDecoder().decode(plaintext));
@@ -247,8 +256,8 @@ export async function makeBackup(kind: BackupKind, source: string, plaintext: Ui
   const created_at = now.toISOString();
   const manifest: Manifest = { format: BACKUP_FORMAT, kind, source, created_at, plaintext_sha256: sha256(plaintext), plaintext_bytes: plaintext.length, tables: facts.tables, chains: facts.chains };
   const tenant = tenantOf(kind, source);
-  const data = sealToRecipient({ plaintext, tenant, purpose: PURPOSE[kind], contentType: CONTENT[kind], now }, recipient);
-  const sealedManifest = sealToRecipient({ plaintext: new TextEncoder().encode(JSON.stringify(manifest)), tenant, purpose: "backup-manifest", contentType: "application/json", now }, recipient);
+  const data = sealArchive({ plaintext, tenant, purpose: PURPOSE[kind], contentType: CONTENT[kind], now }, recipient, policy, o.suites);
+  const sealedManifest = sealArchive({ plaintext: new TextEncoder().encode(JSON.stringify(manifest)), tenant, purpose: "backup-manifest", contentType: "application/json", now }, recipient, policy, o.suites);
   const name = `${kind}-${source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "db"}-${created_at.replace(/[:.]/g, "-").toLowerCase()}`;
   const unsigned = { format: BACKUP_FORMAT, name, kind, created_at, data_sha256: sha256(data), data_bytes: data.length, manifest_sha256: sha256(sealedManifest), recipient_kid: recipient.kid } as const;
   const index: Index = { ...unsigned, signature: { signer: keySha256(signer), ...signer.sign(indexMessage(unsigned), SIGN_CONTEXT) } };
@@ -256,7 +265,8 @@ export async function makeBackup(kind: BackupKind, source: string, plaintext: Ui
 }
 
 /** Opens a backup's three files: each hash the index's, each envelope this backup's, the plaintext the manifest's. */
-export function openBackup(files: { index: Uint8Array; data: Uint8Array; manifest: Uint8Array }, secret: RecipientSecret, expect: { kind: BackupKind; source: string; signer: PublicKeys }): { plaintext: Uint8Array; manifest: Manifest; index: Index } {
+export function openBackup(files: { index: Uint8Array; data: Uint8Array; manifest: Uint8Array }, secret: RecipientSecret, expect: { kind: BackupKind; source: string; signer: PublicKeys }, o: ArchiveOptions = {}): { plaintext: Uint8Array; manifest: Manifest; index: Index } {
+  const policy = o.archive ?? archivePolicyFrom();
   let index: Index;
   try { index = Index.parse(JSON.parse(new TextDecoder().decode(files.index))); } catch { throw new BackupRefused("the index is not a signed backup index: refused"); }
   // The owner's signature first: a backup anyone could make (the recipient key is public) is never opened.
@@ -269,8 +279,8 @@ export function openBackup(files: { index: Uint8Array; data: Uint8Array; manifes
   let manifest: Manifest;
   let plaintext: Uint8Array;
   try {
-    manifest = Manifest.parse(JSON.parse(new TextDecoder().decode(openWithRecipient(files.manifest, secret, { tenant, purpose: "backup-manifest" }).plaintext)));
-    plaintext = openWithRecipient(files.data, secret, { tenant, purpose: PURPOSE[expect.kind] }).plaintext;
+    manifest = Manifest.parse(JSON.parse(new TextDecoder().decode(openArchive(files.manifest, secret, { tenant, purpose: "backup-manifest" }, policy, o.suites).plaintext)));
+    plaintext = openArchive(files.data, secret, { tenant, purpose: PURPOSE[expect.kind] }, policy, o.suites).plaintext;
   } catch (e) {
     if (e instanceof z.ZodError) throw new BackupRefused("the manifest opened but is not a backup manifest");
     throw new BackupRefused(`the envelope does not open as this backup: ${(e as Error).message}`);

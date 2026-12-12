@@ -178,6 +178,31 @@ draft-ietf-hpke-pq-05's appendix A.5 (the HPKE vector for codepoint `0x647a` wit
 exporter secret and ciphertexts. So the X-Wing suite *is* RFC 9180 HPKE; another HPKE implementation with X-Wing can
 open an envelope given the `info` and `aad` below.
 
+## Archives: a second family (X-PLAN-028, 12 December 2026)
+
+What is kept ten years or more is what a harvest-now attacker records first. Behind one setting, the archive path seals
+under two KEM families combined (`src/crypto/pqenc/archive.ts`):
+
+| `PURSER_ARCHIVE_SECOND_FAMILY` | An archive is sealed under |
+| --- | --- |
+| unset or `off` | the recipient key's own suite (X-Wing for every key Purser makes by default), as before |
+| `frodokem-976` | `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1`: X-Wing (ML-KEM-768 + X25519) AND FrodoKEM-976-SHAKE, combined by `combineFamilies`; X-Wing is always the first leg |
+
+Archives are the purposes `invoice-archive`, `ledger-backup`, `d1-backup`, `backup-manifest`, `compliance-evidence` and
+`evidence`: `npm run export-sealed` (seal and open; `keygen --suite` makes a two-family key) and the off-site backups
+(`src/ops/offsiteBackup.ts`, data and manifest) go through it. Any other value of the setting is refused, never read as off.
+
+Set, it is a floor both ways, and every downgrade is refused (`downgrade`; `test/pq-archive-second-family.test.ts`):
+sealing an archive to a one-family key; opening a one-family archive where the setting wants two; a two-family header
+stripped of its FrodoKEM ciphertext or relabelled X-Wing (refused by every open, setting or not). Either leg's ciphertext
+changed, and the archive does not open: the key needs both.
+
+**The setting does not switch the suite on.** FrodoKEM is experimental (an ISO standard, not a NIST one; Purser's own port,
+held to the reference KATs, not independently audited), so the suite stays off in the kill switch until an independent
+review lists it (`src/config/experimentalGate.ts`, `docs/security/experimental-reviews.json`). Until then a two-family key
+is not made and nothing is sealed or opened under it: refused, fail closed (`suite_disabled`). The archive path is ready
+for the second family; turning it on in production is that review's decision, not this setting's.
+
 ## The envelope
 
 ```
