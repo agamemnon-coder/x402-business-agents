@@ -14,7 +14,7 @@ const NOW = new Date("2026-12-12T03:00:00Z");
 const enc = (s: string) => new TextEncoder().encode(s);
 
 function memBlobs(objects: Record<string, string>): Blobs {
-  const m = new Map(Object.entries(objects).map(([k, v]) => [k, enc(v)]));
+  const m = new Map<string, Uint8Array>(Object.entries(objects).map(([k, v]) => [k, enc(v)]));
   return {
     put: async (k, b) => { m.set(k, b); },
     get: async (k) => m.get(k) ?? null,
