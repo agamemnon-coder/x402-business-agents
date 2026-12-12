@@ -59,7 +59,7 @@ describe("the A2A Agent Card", () => {
       }
       expect(JSON.stringify(s)).not.toMatch(/"approve|approve_|\/approve/);
     }
-    expect(card.capabilities).toMatchObject({ extensions: [{ params: { approves_payments: false, a2a_task_messaging: false } }] });
+    expect(card.capabilities).toMatchObject({ extensions: [{ params: { approves_payments: false, a2a_task_messaging: expect.stringMatching(/\/v1\/agents\/a2a$/) } }] });
   });
 
   it("authenticates with a bearer key, and names no company and no secret", () => {

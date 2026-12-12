@@ -211,8 +211,8 @@ describe("agent passports in Purser Cloud: the company's controls (money-path re
 describe("the console's passports page (cloud/src/consolePassports.ts)", () => {
   it("works out a passport's and a request's hash as src/lib/canonicalJson.ts does, from the body it shows", async () => {
     const { PASSPORTS_JS } = await import("../cloud/src/consolePassports.js");
-    const line = PASSPORTS_JS.split("\n").find((l) => l.startsWith("const pjcs="))!;
-    const pjcs = new Function(`${line}\nreturn pjcs;`)() as (v: unknown) => string;
+    const line = PASSPORTS_JS.split("\n").find((l) => l.startsWith("const agpJcs="))!;
+    const pjcs = new Function(`${line}\nreturn agpJcs;`)() as (v: unknown) => string;
     const p = await issued();
     expect(pjcs(p.body)).toBe(canonicalJson(p.body));
     const s = spend(p, { checkout_session_id: "csn_ü \"x", category: "software" });
@@ -231,5 +231,21 @@ describe("the console's passports page (cloud/src/consolePassports.ts)", () => {
     const d = await c.req("POST", "/v1/agents/passports/draft", { key: cfo.session, body: draftBody({ credential_id: undefined }) });
     expect(d.status).toBe(200);
     expect((d.json.body as PassportBody).cfo.credential_id).toBe(cfo.passkey.credential_id);
+  });
+});
+
+describe("A2A task messaging (POST /v1/agents/a2a)", () => {
+  const send = (data: unknown, method = "message/send") => c.req("POST", "/v1/agents/a2a", { body: { jsonrpc: "2.0", id: 7, method, params: { message: { role: "user", messageId: "m1", parts: [{ kind: "data", data }] } } } });
+  it("answers the three skills with the same answers as the routes; another method or a part that does not read is a JSON-RPC error", async () => {
+    const p = await issued();
+    const s = spend(p);
+    const r = await send({ skill: "agent_spend_check", company: "northwind", passport_sha256: p.sha256, request: s.request, signature: s.signature, charge: { payee: s.request.payee, amount_cents: s.request.amount_cents, currency: s.request.currency } });
+    expect(r.json).toMatchObject({ jsonrpc: "2.0", id: 7, result: { kind: "message", role: "agent", parts: [{ kind: "data", data: { ok: true, decision: "within" } }] } });
+    expect((await check(p, s)).json).toMatchObject({ ok: false, code: "replayed" });
+    expect((await send({ skill: "agent_kya", company: "northwind", passport_sha256: p.sha256 })).json).toMatchObject({ result: { parts: [{ data: { body: { passport: { status: "active" } } } }] } });
+    expect((await send({ skill: "agent_trust", company: "northwind" })).json).toMatchObject({ result: { parts: [{ data: { company: { slug: "northwind" } } }] } });
+    expect((await send({ skill: "agent_kya", company: "nope-co", passport_sha256: p.sha256 })).json).toMatchObject({ result: { parts: [{ data: { ok: false, code: "not_found" } }] } });
+    expect((await send({ skill: "approve_payment" })).json).toMatchObject({ error: { code: -32602 } });
+    expect((await send({ skill: "agent_trust", company: "northwind" }, "tasks/get")).json).toMatchObject({ error: { code: -32601 } });
   });
 });

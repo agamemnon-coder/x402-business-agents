@@ -31,7 +31,7 @@ export interface AgentSkill {
   id: string; name: string; description: string; tags: string[]; examples: string[];
   inputModes: string[]; outputModes: string[];
   /** Purser's own extension: the MCP tool and the OpenAPI operationIds that carry this skill, and what it may change. */
-  "x-purser": { mcp_tools: string[]; operations: string[]; effect: "reads" | "proposes" };
+  "x-purser": { mcp_tools: string[]; operations: string[]; effect: "reads" | "proposes" | "reserves"; a2a?: string };
 }
 
 export const AGENT_SKILLS: AgentSkill[] = [
@@ -68,21 +68,21 @@ export const AGENT_SKILLS: AgentSkill[] = [
     description: "For a receiving agent: is this agent's signed spend request within the CFO's passport for exactly what you charge? Within: reserved once across every receiver. Over a limit: needs the CFO, who signs the exact terms with a passkey. A2A message/send with data { skill: agent_spend_check, company, passport_sha256, request, signature, charge }.",
     tags: ["agent-to-agent", "payments", "passport"], examples: ["Is this agent allowed to pay me EUR 120.00?"],
     inputModes: ["application/json"], outputModes: ["application/json"],
-    "x-purser": { operations: ["checkAgentSpend"], effect: "reserves the agent's own signed spend once; approves nothing" },
+    "x-purser": { mcp_tools: [], operations: ["checkAgentSpend"], effect: "reserves", a2a: "agent_spend_check" },
   },
   {
     id: "agent-kya", name: "Know Your Agent",
     description: "The company's signed card for one agent passport: who owns the agent, its key, the passport's status, limits and record. A2A data { skill: agent_kya, company, passport_sha256 }; verify it against agent_trust.",
     tags: ["agent-to-agent", "kya", "read-only"], examples: ["Who owns this agent, and is its passport active?"],
     inputModes: ["application/json"], outputModes: ["application/json"],
-    "x-purser": { operations: ["getKyaCard"], effect: "reads" },
+    "x-purser": { mcp_tools: [], operations: ["getKyaCard"], effect: "reads", a2a: "agent_kya" },
   },
   {
     id: "agent-trust", name: "A company's agent keys",
     description: "What to pin for one company's agents: its agent keys (Ed25519 + ML-DSA-65) and its CFO passkeys. Public keys only. A2A data { skill: agent_trust, company }.",
     tags: ["agent-to-agent", "keys", "read-only"], examples: ["Which keys sign this company's agent passports?"],
     inputModes: ["application/json"], outputModes: ["application/json"],
-    "x-purser": { operations: ["getAgentTrust"], effect: "reads" },
+    "x-purser": { mcp_tools: [], operations: ["getAgentTrust"], effect: "reads", a2a: "agent_trust" },
   },
 ];
 
