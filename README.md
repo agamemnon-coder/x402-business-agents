@@ -42,7 +42,7 @@
 - **Post-quantum on every channel Purser owns:** audit checkpoints, TLS, notary links, runner sync, admin SSH, release signatures, the bank-key quorum ([post-quantum.md](docs/security/post-quantum.md#post-quantum-what-holds-now-and-what-does-not)).
 - **AI defence:** Sentinel Guard only tightens, never approves; a model that read untrusted text never acts ([sentinel-guard.md](docs/security/sentinel-guard.md), [agent-separation.md](docs/security/agent-separation.md)).
 - **Formal proofs:** Dafny, a TLA+ model with a quantum attacker, Kani on the guard's decision ([formal-proofs.md](docs/evidence/formal-proofs.md), [formal-model.md](docs/evidence/formal-model.md#the-approval-model-4-december-2026), [verified-core.md](docs/security/verified-core.md)).
-- **Purser OS:** the approval laptop's image, with a verified boot; not booted yet ([purser-os.md](docs/security/purser-os.md)).
+- **Purser OS:** the approval laptop's image, with a verified boot, and the Workstation, a daily desktop with the vault beside it; the two are not booted yet ([purser-os.md](docs/security/purser-os.md), [Workstation](appliance/workstation/README.md)).
 
 </div>
 
@@ -386,10 +386,12 @@ Also on [/security](https://kit11.max-31b.workers.dev/security#judge-questions).
 
 </details>
 
-**New since v1.8.0 (8 to 11 December), test money only:**
+**New since v1.8.0 (8 to 12 December), test money only:**
 - **Purser Cloud for your company:** Ask Purser over your own books with sources ([cloud.md](docs/cloud.md)); a Security centre that says what each switched-off setting leaves open; a data key per company; a pilot sandbox ([sandbox](docs/pilot/sandbox.md)); and on [/try](https://kit11.max-31b.workers.dev/try), the way on to a pilot, animated.
 - **Tighter terms and access:** signed terms bind the company, policy, fee, FX quote and attempt; an offline-verifiable dispute pack ([evidence-for-disputes.md](docs/evidence-for-disputes.md)); an auditor key that ends by itself; sign-out after five failed passkey checks; honeytokens; legal hold ([roles.md](docs/security/roles.md), [retention.md](docs/privacy/retention.md#legal-hold)).
 - **Limits and maps:** at most 200 items per list, one PQ verification per request, non-extractable WebCrypto keys; the OWASP agentic Top 10 ([SECURITY-MAPPING.md](docs/security/SECURITY-MAPPING.md)), data flows per area ([data-flows.md](docs/security/data-flows.md)), CIS areas of Purser OS ([cis-mapping.md](docs/security/os/cis-mapping.md)), a date per algorithm ([post-quantum.md](docs/security/post-quantum.md#per-algorithm-the-dates-x-plan-030)).
+- **The pilot programme in Purser Cloud:** a pilot company starts 100 generated invoices over 30 days, at real time, 10x or all at once. Claude reads up to 100 of its invoices; after that, the parser and Purser's checks read them. Time saved is Purser's measured time against a manual baseline, shown as an assumption (12 minutes an invoice until the company changes it). It approves and pays nothing ([sandbox.md](docs/pilot/sandbox.md#the-pilot-programme-100-invoices-over-30-days), [pilotProgram.ts](cloud/src/pilotProgram.ts)).
+- **Purser OS Workstation:** the owner's daily desktop as a signed bootc image of Fedora Silverblue 45. Apps: Security Center, Scan (signed reports), Net (connections map, firewall refusals), Devices, Task Manager, VPN (kill switch), Meet, Local AI (Qwen3, weights pinned by commit and SHA-256), Stack (GitHub, Cloudflare, the D1 schema, a terminal with Claude Code), Passwords, Pulse, Forge and Pilot. Not booted on the laptop yet ([the apps and how to get it](appliance/workstation/README.md), [install](appliance/INSTALL.md#part-w-purser-os-workstation)). Offline, `npm run os:preview` shows the apps on a sample machine in your browser, nothing sent ([OFFLINE.md](appliance/workstation/OFFLINE.md)).
 
 ## More
 
@@ -413,6 +415,7 @@ More videos: [the Purser Cloud 1.5 film (1:54)](https://youtu.be/RXZt1NoXEG4) ·
 | Connect to anything | Every way in or out, each labelled, with a quickstart: rails, AI over MCP, the API and webhooks, no-code tools, accounting, Peppol, chat | [docs/integrations/README.md](docs/integrations/README.md) |
 | Built after the kit | What was built after the kit (test environment, test money) | [docs/built-after-the-kit.md](docs/built-after-the-kit.md) |
 | Who does what | Who built what, and what each partner runs | [docs/who-does-what.md](docs/who-does-what.md) |
+| Purser OS Workstation | The owner's daily desktop with the vault beside it: the apps, the signed image, the install | [appliance/workstation/README.md](appliance/workstation/README.md) |
 | What's live, what's simulated | Every run, live or simulated, with its record (one column per rail in [Built with](#built-with)) | [docs/in-depth.md](docs/in-depth.md#whats-live-whats-simulated-run-by-run) |
 
 - **Read:** [docs/in-depth.md](docs/in-depth.md) (each judging criterion, the live runs with every id, real versus mock) · [docs/README.md](docs/README.md) (docs by reader) · [docs/diagrams.md](docs/diagrams.md) · [docs/claims.md](docs/claims.md) (each claim's source) · [docs/runs/](docs/runs/) (dated run logs) · [docs/controls.md](docs/controls.md) · [docs/security.md](docs/security.md) · [security/](security/README.md) (Purser Security)
