@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:05485629-0fcc-52ca-b1a8-25599aacd8d0",
+  "serialNumber": "urn:uuid:a3c85f93-45a6-581b-91fb-4b9de476d8b2",
   "version": 1,
   "metadata": {
     "component": {
@@ -1369,6 +1369,9 @@
           },
           {
             "location": "cloud/src/tenantDek.ts"
+          },
+          {
+            "location": "cloud/src/try/agentsDemo.ts"
           },
           {
             "location": "worker/src/webPush.ts"
@@ -4085,6 +4088,9 @@
           },
           {
             "location": "cloud/src/tenantKeys.ts"
+          },
+          {
+            "location": "cloud/src/try/agentsDemo.ts"
           },
           {
             "location": "cloud/src/try/negotiatePage.ts"
