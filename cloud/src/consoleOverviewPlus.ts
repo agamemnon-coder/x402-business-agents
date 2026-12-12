@@ -90,6 +90,17 @@ function ovPaidRun(pd,mo,now){const end=+new Date(now).toISOString().slice(8,10)
   for(let d=1;d<=end;d++){const k=mo+'-'+String(d).padStart(2,'0');n=pd.filter((i)=>String(i.paid_at||'').slice(0,10)<=k).reduce((s,i)=>s+toCents(i.total),0);out.push(n)}return out}
 function ovKpi(o){const s=o.sub?el('span','ovk-s'+(o.tone?' '+o.tone:''),o.sub):null;
   const a=el('a','card ovk rise '+o.k+(o.hot?' hot':'')+(o.spark?' sp':''),[el('div','ovk-top',[el('span','ovk-i',ic(o.icon)),el('span','ovk-l',o.label)]),el('div','ovk-b',[el('b','num ovk-v',o.value),o.meter||null,s]),o.spark||null]);a.href=o.href;return a}
+// Passports and post-quantum, two figures side by side: the passports in force (not revoked, still valid) with the asks
+// that wait for a Face ID, and how many of the company's protections are hybrid. Only what the routes answer.
+function ovTrust(PS,AK,PQ,now){
+  const ps=PS&&Array.isArray(PS.passports)?PS.passports:null,ak=AK&&Array.isArray(AK.asks)?AK.asks:null,c=PQ&&PQ.counts?PQ.counts:null;
+  const tiles=[];
+  if(ps){const live=ps.filter((p)=>!p.revoked_at&&!(p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now)).length;
+    const wait=ak?ak.filter((a)=>a.status==='waiting'||a.status==='first_approved').length:null;
+    tiles.push(ovKpi({icon:'key-round',label:t('cs.ov3.pass'),value:String(live),sub:wait===null?t('cs.ov3.pass_n',{n:ps.length}):wait===1?t('cs.ov3.asks_1'):t('cs.ov3.asks_n',{n:wait}),hot:!!wait,href:'#/passports',k:'k-acc'}))}
+  if(c){const all=['hybrid','partial','classical','off','broken'].reduce((n,k)=>n+(Number(c[k])||0),0);
+    tiles.push(ovKpi({icon:'lock',label:t('cs.ov3.pq'),value:t('cs.ov3.pq_v',{h:Number(c.hybrid)||0,n:all}),sub:t('cs.ov3.pq_s',{p:Number(c.partial)||0,c:Number(c.classical)||0}),href:'#/pq',k:'k-acc'}))}
+  return tiles.length?el('div','ov-row ov-trust',tiles):null}
 // Relative time against the demo world's own day (its records are dated in it), or now for a real company.
 function ovAgo(at,now){const s=Math.max(0,(now-Date.parse(at))/1000);if(s<3600)return t('cs.ov2.ago_m',{n:Math.max(1,Math.round(s/60))});if(s<86400)return t('cs.ov2.ago_h',{n:Math.round(s/3600)});return t('cs.ov2.ago_d',{n:Math.round(s/86400)})}
 // The connected rails (26 Nov, the console redesign): only what is connected with a recorded run (OV_STACK, from the
@@ -179,7 +190,7 @@ function ovGlobe(){` + globeScript({ selector: "a.ovn canvas.ovn-c", avoid: ".ov
 async function overviewNext(){
   title(t('cs.nav.overview'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
-  const [m,all,D,BK,AG]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents')]);shell();
+  const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
   const wait=items.filter((i)=>i.status==='waiting_cfo'),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
   const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status));
@@ -210,6 +221,10 @@ async function overviewNext(){
     ovKpi({icon:'scan-face',label:sw('k_wait'),value:String(wait.length),sub:wait.length?cur(wait[0].currency)+' '+cents(sumOf(wait)):t('cs.ov.nothing_waits'),hot:wait.length>0,href:'#/invoices?f=waiting_cfo',k:'k-vio'}),
     ovKpi({icon:'circle-check',label:sw('k_paid'),value:cur(C0)+' '+cents(sumOf(pd)),spark:ovSpark(ovPaidRun(pd,mo,now),'paid'),sub:sw('k_paid_sub',{n:pd.length,prev:cur(C0)+' '+cents(sumOf(pp)),month:MONTHS[+pm.slice(5,7)-1]}),href:'#/invoices?f=paid',k:'k-ok'}),
     ovKpi({icon:'bot',label:sw('k_spend'),value:cc.length?cur(cc[0].currency)+' '+cents(sp):'—',sub:cc.length?sw('k_spend_sub',{cap:cur(cc[0].currency)+' '+cents(capc),n:cc.length}):sw('k_spend_none'),meter:cc.length?bar(sp,capc):null,href:'#/agents',k:'k-ind'})].filter(Boolean));
+  // 12 Dec 2026 (the owner: "add the new goodies and the PQC"): the agents' passports and their asks, and the company's
+  // post-quantum state, each a figure from its own route (GET /v1/agents/passports, /v1/agents/asks, /v1/pq) and a link
+  // to its page; a route that does not answer leaves its figure out, nothing is filled in.
+  const trust=ovTrust(PS,AK,PQ,now);
   // What waits for you, and how it is approved: on the phone, never here.
   const st=(i)=>i.status==='waiting_cfo'?['hot',t('cs.ov2.st_cfo')]:i.status==='needs_vendor'?['warn',t('cs.ov2.st_vendor')]:i.status==='needs_review'?['warn',t('cs.ov2.st_review')]:['ok',t('cs.ov2.st_ready')];
   const chk=(ok,label)=>el('span','ovc '+(ok?'ok':'warn'),[ic(ok?'circle-check':'triangle-alert'),label]);
@@ -240,7 +255,7 @@ async function overviewNext(){
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
   // Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise.
   const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
-  const W=[['work',el('div','ov-row ov-r84',[table,approve])],['figures',kpis],['arch',ovArch({read:items.filter((i)=>i.read_by).length,all:items.length,wait:wait.length,paid:items.filter((i)=>i.status==='paid').length,decisions:(D&&D.agents&&D.agents.decisions)||((AG&&AG.agents)||[]).reduce((n,a)=>n+(a.decisions||[]).length,0)})],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
+  const W=[['work',el('div','ov-row ov-r84',[table,approve])],['figures',kpis],['trust',trust],['arch',ovArch({read:items.filter((i)=>i.read_by).length,all:items.length,wait:wait.length,paid:items.filter((i)=>i.status==='paid').length,decisions:(D&&D.agents&&D.agents.decisions)||((AG&&AG.agents)||[]).reduce((n,a)=>n+(a.decisions||[]).length,0)})],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[hero,first]);
   // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
   // A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere).
@@ -255,7 +270,7 @@ async function overviewNext(){
 // most move up ("Arranged for you"). The pages they open most appear as quick links under the header. All of it is kept
 // in this browser only (localStorage, per company and person): nothing of it is sent to Purser or anyone; Reset forgets
 // it. A key with no person (an API key's session) arranges nothing.
-const WG_IDS=['work','figures','arch','money','activity','flow','more'];
+const WG_IDS=['work','figures','trust','arch','money','activity','flow','more'];
 function wgKey(m){const who=m&&m.user&&m.user.id?m.user.id:null;return who&&m.tenant?'purser.cloud.wg.'+m.tenant.id+'.'+who:null}
 function wgRead(k){if(!k)return null;try{const v=JSON.parse(localStorage.getItem(k)||'null');return v&&typeof v==='object'?v:null}catch(e){return null}}
 function wgWrite(k,v){if(!k)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}

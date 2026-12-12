@@ -35,7 +35,7 @@ export const SHELL_WORDS = {
     k_cash: "Cash position", k_wait: "Invoices waiting for the CFO", k_paid: "Paid this month",
     k_paid_sub: "{n} invoices · {prev} in {month}", k_spend: "Agent spend vs limits",
     k_spend_sub: "of {cap} monthly limits · {n} cards", k_spend_none: "No agent card in the records",
-    ag_h: "Agent status", ag_sub: "Each card's spend against its monthly limit, and the agent's newest decision.",
+    ag_h: "Agent status", ag_sub: "Spend against each card's monthly limit.",
     rails_h: "Connected rails", live: "Live", net_h: "Connected", net_sub: "Amsterdam · the demo company", net_to: "Open Connections",
   },
   nl: {
@@ -55,7 +55,7 @@ export const SHELL_WORDS = {
     k_wait: "Facturen voor de CFO", k_paid: "Betaald deze maand", k_paid_sub: "{n} facturen · {prev} in {month}",
     k_spend: "Uitgaven agents vs limieten", k_spend_sub: "van {cap} maandlimiet · {n} kaarten",
     k_spend_none: "Geen agentkaart in de gegevens", ag_h: "Status van de agents",
-    ag_sub: "Wat elke kaart uitgaf tegen zijn maandlimiet, en de nieuwste beslissing van de agent.",
+    ag_sub: "Uitgaven tegen de maandlimiet van elke kaart.",
     rails_h: "Gekoppelde rails", live: "Live", net_h: "Gekoppeld", net_sub: "Amsterdam · het demobedrijf", net_to: "Open Koppelingen",
   },
 } as const;
