@@ -85,7 +85,7 @@ export function openPackage(b: Buffer) {
     cache.set(name, data);
     return data;
   };
-  return { names: () => [...entries.keys()], has: (n: string) => entries.has(n), text: (n: string) => { const d = read(n); return d === null ? null : d.toString("utf8").replace(/^﻿/, ""); } };
+  return { names: () => [...entries.keys()], has: (n: string) => entries.has(n), text: (n: string) => { const d = read(n); return d === null ? null : d.toString("utf8").replace(/^\uFEFF/, ""); } };
 }
 type Pkg = ReturnType<typeof openPackage>;
 
@@ -248,7 +248,7 @@ export function readXlsx(bytes: Buffer): { title: string; cells: Record<string, 
   const first = wb.find((t) => t.k !== "text" && local(t.name) === "sheet");
   const rid = first && first.k !== "text" ? attr(first.attrs, "r:id") : null;
   const sheetPart = rid ? rels(pkg, main).get(rid)?.target : undefined;
-  if (!sheetPart || !pkg.has(sheetPart)) no("the workbook has no worksheet to open");
+  if (!sheetPart || !pkg.has(sheetPart)) return no("the workbook has no worksheet to open");
   const notes = activeNotes(pkg);
   const sheets = wb.filter((t) => t.k !== "text" && local(t.name) === "sheet").length;
   if (sheets > 1) notes.push(`only the first of ${sheets} worksheets was opened`);

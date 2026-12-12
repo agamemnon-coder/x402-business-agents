@@ -84,7 +84,7 @@ function signedBy(doc: WitnessListDoc, sigs: SignedWitnessList["sigs"], signers:
   for (const s of sigs) {
     const pin = signers.find((x) => x.name === s.signer);
     if (!pin || seen.has(pin.name)) continue;
-    let ok = false;
+    let ok: boolean;
     try { ok = verify(null, bytesOf(doc), rawToKey(pin.ed25519), Buffer.from(s.sig, "base64url")); } catch { ok = false; }
     if (ok) seen.add(pin.name);
   }
