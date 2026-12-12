@@ -678,3 +678,27 @@ button[data-ui="pick"]:not([class]):hover { background: color-mix(in srgb, var(-
 .hm-rings { z-index: 2; }
 .hm-globe::before, .hm-globe::after { content: ""; position: absolute; width: 26px; height: 26px; border-color: rgba(138, 180, 255, .5); border-style: solid; z-index: 2; pointer-events: none; }
 .hm-globe::before { left: 0; top: 18px; border-width: 1.5px 0 0 1.5px; } .hm-globe::after { right: 0; bottom: 18px; border-width: 0 1.5px 1.5px 0; }
+
+/* ---- The opening screen, refined: thin type, hairlines, tighter widgets (the homepage's and Purser Cloud's look) --- */
+.hm { font-weight: 300; }
+.hm-strip { font-weight: 400; font-size: 10px; letter-spacing: .22em; background: rgba(3, 5, 10, .55); border-bottom-color: rgba(157, 184, 255, .1); }
+.hm-brand { font-weight: 500; letter-spacing: .38em; } .hm-brand em { font-weight: 300; }
+.hm-strip-mid { font-weight: 400; color: rgba(245, 185, 26, .8); } .hm-utc { font-weight: 300; letter-spacing: .12em; }
+.hm-enter { font-weight: 400; border-radius: 2px; border-color: rgba(157, 184, 255, .16); background: transparent; }
+.hm-clock { font-weight: 100; font-size: 104px; letter-spacing: -.06em; } .hm-secs { font-weight: 200; }
+.hm-date { font-weight: 400; font-size: 10.5px; letter-spacing: .32em; color: rgba(163, 174, 196, .8); }
+.hm-hello { font-weight: 200; font-size: 26px; letter-spacing: -.01em; color: #e8ecf8; }
+.hm-posture { font-weight: 400; font-size: 10.5px; letter-spacing: .34em; padding: 9px 12px; border-radius: 2px; }
+.hm-rows { border-radius: 2px; border-color: rgba(157, 184, 255, .1); background: linear-gradient(180deg, rgba(10, 14, 28, .55), rgba(6, 9, 20, .35)); }
+.hm-row { grid-template-columns: 8px 92px 1fr; padding: 7px 12px; } .hm-row i { width: 5px; height: 5px; }
+.hm-k { font-weight: 400; font-size: 9.5px; letter-spacing: .22em; } .hm-row b { font-weight: 400; font-size: 12px; letter-spacing: .06em; } .hm-row em { font-size: 10.5px; font-weight: 300; }
+.hm-next-btn { border-radius: 2px; padding: 10px 12px; border-color: rgba(245, 185, 26, .3); background: linear-gradient(135deg, rgba(245, 185, 26, .08), transparent); } .hm-next-btn b { font-weight: 400; } .hm-next-btn em { font-weight: 300; }
+.hm-apps-h > span { font-weight: 400; letter-spacing: .32em; }
+.hm-q { border-radius: 2px; font-weight: 300; border-color: rgba(157, 184, 255, .14); background: rgba(4, 7, 16, .6); }
+.hm-grid { gap: 4px; }
+.hm-app { grid-template-columns: 34px 1fr; gap: 10px; padding: 6px 8px; border-radius: 2px; border-color: rgba(157, 184, 255, .06); background: rgba(6, 9, 20, .45); }
+.hm-app .logo { width: 34px; height: 34px; } .hm-app-t b { font-weight: 400; font-size: 12.5px; } .hm-app-t em { font-weight: 300; font-size: 10.5px; }
+.hm-dock { border-radius: 14px; padding: 8px 12px; gap: 10px; border-color: rgba(157, 184, 255, .12); } .hm-dock-app .logo { width: 40px; height: 40px; }
+.hm-ticker { font-weight: 400; font-size: 10px; } .hm-ev b { font-weight: 500; }
+.hm-coords { font-weight: 400; letter-spacing: .2em; font-size: 9.5px; }
+.hm-rings i { border-width: 1px; }

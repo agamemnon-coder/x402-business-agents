@@ -106,6 +106,10 @@ export interface GlobeOptions {
    *  green flag, every place and the arc to it are coloured by its state (green up, red down, grey unknown), and only an
    *  arc whose place is up carries a running light: nothing is drawn green that the page's own live check did not say. */
   live?: string;
+  /** More motion (Purser OS's opening screen): three lights with tails on each live arc and one coming back, a ping
+   *  around each place that is up, a scan line sweeping the disc and land dots that glint as it passes. Decoration of
+   *  the same places and arcs: no connection is drawn that the live state does not have. Still under reduced motion. */
+  signals?: boolean;
 }
 
 /** A value as a JavaScript literal that is safe wherever the script goes (a file, or a <script> element of a page):
@@ -128,7 +132,7 @@ export const globeScript = (o: GlobeOptions): string => `
   var g = c.getContext("2d"); if (!g) return;
   var LAND = ${lit(LAND)}, PLACES = ${lit(o.places)}, ARCL = ${lit(o.arcLabel ?? "")}, AVOID = ${lit(o.avoid ?? "")}, MAXR = ${num(o.maxR ?? 320)};
   var VIEW = ${lit(o.view ?? [-58, 20, 14])}, HOR = ${lit(o.horizon ?? null)}, DIM = ${num(o.dim ?? 1)}, LIFT = ${num(o.lift ?? 0.5)}, LABELS = ${o.labels !== false}, LINKS = ${lit(o.links ?? "")}, lk = [];
-  var LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
+  var SIG = ${o.signals === true}, LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
   // Day and night as they are now (subsolar, above): the Sun's direction, again each minute; the cities' lights at night.
   var SUN = ${SUBSOLAR_JS}, CITY = ${lit(CITIES)}, STARS = ${lit(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
   var boxes = LAND.map(function (p) { var b = [999, 999, -999, -999]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; });
@@ -241,6 +245,19 @@ export const globeScript = (o: GlobeOptions): string => `
       var lx2 = cx - v[0] * R, ly2 = cy - v[1] * R, f2 = cn * Math.min(1, v[2] * 3); if (ly2 > H + 4) continue;
       g.fillStyle = "rgba(255,170,90," + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
       g.fillStyle = (lite ? "rgba(217,119,6," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
+    // Signals (the opening screen): a meridian sweeping across the disc, and the land dots near it glinting as it passes.
+    if (SIG && !still) {
+      var sw = (el % 9000) / 9000, sx = cx + (sw * 2.4 - 1.2) * R;
+      if (Math.abs(sx - cx) < R) { var hh = Math.sqrt(R * R - (sx - cx) * (sx - cx)), sg = g.createLinearGradient(sx - 18, 0, sx + 2, 0);
+        sg.addColorStop(0, "rgba(94,234,212,0)"); sg.addColorStop(1, "rgba(94,234,212,.16)"); g.fillStyle = sg; g.fillRect(sx - 18, cy - hh, 20, hh * 2);
+        g.strokeStyle = "rgba(94,234,212,.55)"; g.lineWidth = 1; g.beginPath(); g.moveTo(sx, cy - hh); g.lineTo(sx, cy + hh); g.stroke();
+        g.fillStyle = "rgba(190,255,240,.9)";
+        for (i = 0; i < pts.length; i += 3) { v = view(pts[i], cr, sr); if (v[2] <= 0.05) continue; var gx = cx - v[0] * R; if (Math.abs(gx - sx) > 3) continue; g.fillRect(gx - 1, cy - v[1] * R - 1, 2, 2); } }
+      // A few dots glint at random, seeded by the second, so they move without a timer of their own.
+      var seed = Math.floor(el / 700) * 7919;
+      for (var tw = 0; tw < 14; tw++) { seed = (seed * 16807 + 11) % 2147483647; var pt = pts[seed % pts.length]; v = view(pt, cr, sr); if (v[2] <= 0.15) continue;
+        var ph = ((el % 700) / 700), gx2 = cx - v[0] * R, gy2 = cy - v[1] * R; g.fillStyle = "rgba(168,198,255," + (0.85 * Math.sin(Math.PI * ph)).toFixed(3) + ")"; g.beginPath(); g.arc(gx2, gy2, 1.6, 0, Math.PI * 2); g.fill(); }
+    }
     g.strokeStyle = rim; g.lineWidth = HOR ? 1.6 : wide ? 1.4 : 1; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
     // The arcs: drawn where they are in front of the globe or off its disc, a light running along each.
     var green = lite ? "22,163,74" : "74,222,128", vio = lite ? "81,140,235" : "180,208,254", red = "248,113,113", grey = "148,163,184";
@@ -256,6 +273,9 @@ export const globeScript = (o: GlobeOptions): string => `
         if (prev && ok && prev[2]) { var t = i / (arc.length - 1); g.strokeStyle = "rgba(" + (LIVE ? acol : t < 0.5 ? green : vio) + "," + ((LIVE && ast === "unknown" ? 0.35 : 0.55 + 0.4 * Math.sin(Math.PI * t)) * (dim || prev[3] ? 0.14 : 1)).toFixed(3) + ")"; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(X, Y); g.stroke(); }
         prev = [X, Y, ok, dim];
         if (ok && !dim && Math.abs(i / (arc.length - 1) - run) < 0.5 / (arc.length - 1)) { g.fillStyle = lite ? "rgba(81,140,235,.95)" : "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X, Y, wide ? 2.2 : 1.6, 0, Math.PI * 2); g.fill(); }
+        // Signals: two more lights out, one coming back, each with a fading tail.
+        if (SIG && run >= 0 && ok && !dim) { var tpos = i / (arc.length - 1), stp = 1 / (arc.length - 1), runs = [(run + 0.33) % 1, (run + 0.66) % 1, 1 - run];
+          for (var rr = 0; rr < runs.length; rr++) for (var tl = 0; tl < 6; tl++) { var at2 = rr === 2 ? runs[rr] + tl * stp : runs[rr] - tl * stp; if (Math.abs(tpos - at2) < 0.5 * stp) { g.fillStyle = "rgba(" + (rr === 2 ? "94,234,212" : "255,255,255") + "," + (0.9 * (1 - tl / 6)).toFixed(3) + ")"; g.beginPath(); g.arc(X, Y, (wide ? 2 : 1.4) * (1 - tl / 9), 0, Math.PI * 2); g.fill(); } } }
       } }
     // The route's label at the top of the first arc, small and quiet, when it is in front and clear of the words.
     if (ARCL && ARCS.length && R >= 120) { v = view(ARCS[0][24], cr, sr); if (v[2] > 0 || Math.hypot(v[0], v[1]) > 1) { var ax = cx - v[0] * R, ay = cy - v[1] * R - 12, aw = 0, clear = true;
@@ -276,6 +296,9 @@ export const globeScript = (o: GlobeOptions): string => `
       var P = PLACES[k2]; v = view(unit(P[0], P[1]), cr, sr);
       if (v[2] <= 0.06) continue;
       var vx = cx - v[0] * R, vy = cy - v[1] * R, fade = Math.min(1, (v[2] - 0.06) / 0.2), rgb = LIVE ? liveRgb(k2) : P[3] ? green : vio, hot = LIVE ? k2 === 0 && liveState(0) === "up" : P[3];
+      // Signals: a wide radar ping around every place that is up, a second ring half a beat later.
+      if (SIG && !still && (LIVE ? liveState(k2) === "up" : P[3])) for (var pg = 0; pg < 2; pg++) { var pp = ((el + pg * 1300) % 2600) / 2600; g.globalAlpha = fade * (1 - pp) * 0.7; g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1; g.beginPath(); g.arc(vx, vy, 6 + pp * Math.min(46, R * 0.3), 0, Math.PI * 2); g.stroke(); }
+      g.globalAlpha = 1;
       if (hot) { g.globalAlpha = fade * (1 - pulse); g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1.5; g.beginPath(); g.arc(vx, vy, 4 + pulse * Math.min(16, R * 0.18), 0, Math.PI * 2); g.stroke();
         g.globalAlpha = fade; g.fillStyle = "rgba(" + rgb + ",.25)"; g.beginPath(); g.arc(vx, vy, 8, 0, Math.PI * 2); g.fill(); }
       g.globalAlpha = fade; g.fillStyle = lite ? "#fff" : "rgba(10,18,32,.95)"; g.beginPath(); g.arc(vx, vy, hot ? 5 : 4, 0, Math.PI * 2); g.fill();
