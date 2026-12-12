@@ -354,7 +354,17 @@ the next round reaches the peer whatever WireGuard's state, and a failed round i
 mismatch heals within one round (tested: lost acknowledgement, failed `wg set`, restarted peer). The channel needs no
 secrecy (an ML-KEM ciphertext reveals nothing) and the pinned keys authenticate both ends. The kill switch allows
 exactly each initiator config's responder address and TCP port (`purser-killswitch` reads `/etc/purser/vpn-pq/*.json`),
-nothing else. NetworkManager drops the key when it reconnects; the service puts it back within ten seconds. A socket
+nothing else. In a **full tunnel** (AllowedIPs 0.0.0.0/0) every packet without WireGuard's fwmark is routed into the
+tunnel, the exchange too; so before each round the initiator reads `wg show <iface> fwmark` and loads a table
+`inet purser_vpn_pqpsk_<iface>` whose `type route hook output` chain gives root's packets to exactly the responder's
+address and TCP port that fwmark (and restores it on the replies, as wg-quick does), so they leave by the physical
+interface; a split tunnel ("off") needs none and gets none. Check it on the machine once: `ip route get <endpoint> mark
+<fwmark>` must name the physical interface, not the tunnel, and `run0 nft list table inet purser_vpn_pqpsk_wg0` the one
+rule. The service warns at start when the kill switch is on without a rule for its endpoint. The responder listens on
+the internet, so before authentication it holds little: state per connection, at most 8 exchanges at once and one per
+source address, M1 within 2 seconds, its static key computed once, refusals logged at most once per 10 seconds per kind;
+on the server, also set `allow_from` or an nftables limit on the port (`ct count over 4 drop`, `limit rate`).
+NetworkManager drops the key when it reconnects; the service puts it back within ten seconds. A socket
 reset or an address not up yet never ends the responder (it retries listening every 10 seconds). The seed must be
 root's, mode 0600, or the service refuses to start. Right after the first key is set, WireGuard's current session keys
 stay classical until its next handshake (at most 2 minutes), and the status says so.

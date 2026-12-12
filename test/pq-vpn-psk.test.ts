@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROGRAMS } from "../appliance/workstation/scripts/bundle.js";
 import { posture, type PostureInputs } from "../appliance/workstation/src/posture.js";
-import { killswitchRules, pinnedPeerKey, pqExchangeEndpoints, pqKeyFromSeed, pqPskAgent, pqPskConfirm, pqPskFinish, pqPskInitiate, pqPskRespond, pqPskServe, pqPskStart, PqPskConfig, vpnPqStatus, wgSetPskArgs, withPq, type PqPskState } from "../appliance/workstation/src/vpn.js";
+import { killswitchCovers, killswitchRules, parseFwmark, pinnedPeerKey, pqExchangeEndpoints, pqRouteRules, pqRouteTable, pqKeyFromSeed, pqPskAgent, pqPskConfirm, pqPskFinish, pqPskInitiate, pqPskRespond, pqPskServe, pqPskStart, PqPskConfig, vpnPqStatus, wgSetPskArgs, withPq, type PqPskState } from "../appliance/workstation/src/vpn.js";
 
 const WS = join(process.cwd(), "appliance/workstation");
 const seedOf = (n: number) => new Uint8Array(64).fill(n);
@@ -135,7 +135,7 @@ describe("the ML-KEM-768 exchange: what it gives", () => {
     const refused: string[] = [];
     const blocker = createServer(() => {});
     const port = await listen(blocker.listen(0, "127.0.0.1"));
-    const srv = pqPskServe({ ...respCfg(), responder: { ip: "127.0.0.1", port } }, R, () => true, (w) => refused.push(w), 5000, 50);
+    const srv = pqPskServe({ ...respCfg(), responder: { ip: "127.0.0.1", port } }, R, () => true, (w) => refused.push(w), { retryMs: 50 });
     await new Promise((r) => setTimeout(r, 120));
     expect(refused.join(" ")).toMatch(/cannot listen on 127\.0\.0\.1:\d+: .*trying again/);
     await new Promise<void>((r) => blocker.close(() => r()));
@@ -153,16 +153,85 @@ describe("the ML-KEM-768 exchange: what it gives", () => {
   });
 });
 
+describe("R2: the responder listens on the internet, so before authentication it holds little", () => {
+  const raw = (port: number, localAddress: string) => new Promise<ReturnType<typeof createConnection>>((r) => { const c = createConnection({ host: "127.0.0.1", port, localAddress }); c.on("error", () => {}); c.once("connect", () => r(c)); });
+  it("idle and garbage connections from one address do not stop a real exchange from another; refusals are rate-limited", async () => {
+    const refused: string[] = [], keys: Buffer[] = [];
+    const srv = pqPskServe(respCfg(), R, (k) => { keys.push(k); return true; }, (w) => refused.push(w), { m1Ms: 400 });
+    const port = await listen(srv);
+    const idle = await raw(port, "127.0.0.2");               // holds 127.0.0.2's one slot, says nothing
+    const more = await Promise.all([1, 2, 3, 4, 5].map(() => raw(port, "127.0.0.2")));
+    for (const m of more) m.write("garbage\n");
+    await new Promise((r) => setTimeout(r, 50));
+    const psk = await pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port } }), I); // the real peer, from 127.0.0.1
+    expect(keys).toHaveLength(1);
+    expect(keys[0]!.equals(psk)).toBe(true);
+    const perAddr = refused.filter((w) => /one per address/.test(w));
+    expect(perAddr).toHaveLength(1); // five refusals, one line
+    // The idle connection is dropped at M1's deadline, and its address can exchange again.
+    await new Promise((r) => setTimeout(r, 500));
+    expect(idle.destroyed || idle.readableEnded).toBe(true);
+    expect(refused.join(" ")).toMatch(/127\.0\.0\.2: timed out/);
+    srv.close();
+  });
+  it("at most maxConcurrent exchanges at once: one more is refused, and taken again once a slot frees", async () => {
+    const refused: string[] = [];
+    const srv = pqPskServe(respCfg(), R, () => true, (w) => refused.push(w), { m1Ms: 300, maxConcurrent: 2 });
+    const port = await listen(srv);
+    await raw(port, "127.0.0.2"); await raw(port, "127.0.0.3");
+    await new Promise((r) => setTimeout(r, 50));
+    await expect(pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port } }), I)).rejects.toThrow();
+    expect(refused.join(" ")).toMatch(/2 exchanges already running: refused 127\.0\.0\.1/);
+    await new Promise((r) => setTimeout(r, 400));
+    expect((await pqPskInitiate(cfg({ responder: { ip: "127.0.0.1", port } }), I)).length).toBe(32);
+    srv.close();
+  });
+});
+
+describe("R1: in a full tunnel the exchange is routed outside it", () => {
+  it("renders a route-hook rule that gives root's packets to exactly the responder's address and port WireGuard's fwmark", () => {
+    const r = pqRouteRules("wg0", { ip: "198.51.100.7", port: 7477 }, 0xca6c);
+    expect(r).toBe([
+      "table inet purser_vpn_pqpsk_wg0 {",
+      "  chain route_out {",
+      "    type route hook output priority mangle; policy accept;",
+      "    meta skuid 0 ip daddr 198.51.100.7 tcp dport 7477 meta mark set 0xca6c ct mark set meta mark",
+      "  }",
+      "  chain replies {",
+      "    type filter hook prerouting priority mangle; policy accept;",
+      "    ip saddr 198.51.100.7 tcp sport 7477 ct mark 0xca6c meta mark set ct mark",
+      "  }",
+      "}",
+      "",
+    ].join("\n"));
+    expect(pqRouteRules("wg-home", { ip: "2001:db8::7", port: 7477 }, 51820)).toMatch(/^table inet purser_vpn_pqpsk_wg_home \{[\s\S]*meta skuid 0 ip6 daddr 2001:db8::7 tcp dport 7477 meta mark set 0xca6c/);
+    expect(pqRouteTable("wg-home")).toBe("purser_vpn_pqpsk_wg_home");
+    expect(() => pqRouteRules("wg0", { ip: "198.51.100.7", port: 7477 }, 0)).toThrow(/fwmark/);
+    expect(() => pqRouteRules("wg0; flush ruleset", { ip: "198.51.100.7", port: 7477 }, 1)).toThrow();
+    expect(() => pqRouteRules("wg0", { ip: "198.51.100.7 ; drop", port: 7477 }, 1)).toThrow();
+  });
+  it("reads wg's fwmark (a split tunnel's \"off\" means no route is needed) and whether the kill switch lets the exchange out", () => {
+    expect(parseFwmark("0xca6c\n")).toBe(0xca6c);
+    expect(parseFwmark("51820")).toBe(51820);
+    expect(parseFwmark("off\n")).toBeNull();
+    expect(parseFwmark("0x0")).toBeNull();
+    expect(parseFwmark("0xca6c; rm")).toBeNull();
+    const ks = killswitchRules([{ ip: "198.51.100.7", port: 51820 }], [{ ip: "198.51.100.7", port: 7477 }]);
+    expect(killswitchCovers(ks, { ip: "198.51.100.7", port: 7477 })).toBe(true);
+    expect(killswitchCovers(killswitchRules([{ ip: "198.51.100.7", port: 51820 }]), { ip: "198.51.100.7", port: 7477 })).toBe(false);
+  });
+});
+
 describe("a mismatch heals within one round (the exchange runs outside the tunnel)", () => {
   /** Two ends, each with its "interface" PSK; the responder's `wg set` can be made to fail. */
   async function ends() {
     const wgI = { key: null as Buffer | null }, wgR = { key: null as Buffer | null, fail: 0 };
     const respond = () => pqPskAgent(respCfg(), R, { apply: (k) => { if (wgR.fail > 0) { wgR.fail--; return false; } wgR.key = k; return true; } });
-    let srv = respond().serve(5000, 50);
+    let srv = respond().serve({ retryMs: 50 });
     const port = await listen(srv);
     const init = (p = port) => pqPskAgent(cfg({ responder: { ip: "127.0.0.1", port: p } }), I, { apply: (k) => { wgI.key = k; return true; } });
     const inSync = () => !!wgI.key && !!wgR.key && wgI.key.equals(wgR.key);
-    const restartResponder = async () => { await new Promise<void>((r) => srv.close(() => r())); wgR.key = null; srv = respond().serve(5000, 50); srv.listen(port, "127.0.0.1"); await new Promise((r) => setTimeout(r, 30)); };
+    const restartResponder = async () => { await new Promise<void>((r) => srv.close(() => r())); wgR.key = null; srv = respond().serve({ retryMs: 50 }); srv.listen(port, "127.0.0.1"); await new Promise((r) => setTimeout(r, 30)); };
     afterEachClose.push(() => srv.close());
     return { wgI, wgR, port, init, inSync, restartResponder };
   }
@@ -270,8 +339,11 @@ describe("the shipped unit, the image and the kill switch", () => {
 
 describe("purser-vpn-pqpsk, the program", () => {
   const tsx = join(process.cwd(), "node_modules/.bin/tsx"), bin = join(WS, "bin/purser-vpn-pqpsk.ts");
-  const env = (etc: string, run: string, wg: string) => ({ ...process.env, PURSER_VPN_PQ_ETC: etc, PURSER_VPN_PQ_RUN: run, PURSER_WG: wg });
-  const fakeWg = (d: string) => { const f = join(d, "wg"); writeFileSync(f, `#!/bin/bash\necho "$*" >> "${d}/wg.log"\n`); chmodSync(f, 0o755); return f; };
+  const env = (etc: string, run: string, wg: string) => ({ ...process.env, PURSER_VPN_PQ_ETC: etc, PURSER_VPN_PQ_RUN: run, PURSER_WG: wg, PURSER_NFT: fakeNft(join(wg, "..")) });
+  /** A fake wg: logs its arguments; `wg show <if> fwmark` answers 0xca6c, as for a full tunnel NetworkManager brought up. */
+  const fakeWg = (d: string) => { const f = join(d, "wg"); writeFileSync(f, `#!/bin/bash\necho "$*" >> "${d}/wg.log"\nif [ "$1" = show ] && [ "$3" = fwmark ]; then echo 0xca6c; fi\n`); chmodSync(f, 0o755); return f; };
+  /** A fake nft: logs its arguments and what it was given; no kill switch loaded (list fails). */
+  const fakeNft = (d: string) => { const f = join(d, "nft"); writeFileSync(f, `#!/bin/bash\necho "nft $*" >> "${d}/nft.log"\nif [ "$1" = -f ]; then cat >> "${d}/nft.log"; fi\nif [ "$1" = list ]; then exit 1; fi\n`); chmodSync(f, 0o755); return f; };
 
   it("refuses to run without its config or seed, saying the VPN is classical only; keygen makes a 0600 seed once", () => {
     const d = temp(), etc = join(d, "etc"), run = join(d, "run"), wg = fakeWg(d);
@@ -295,6 +367,19 @@ describe("purser-vpn-pqpsk, the program", () => {
     expect(spawnSync(tsx, [bin, "run", "../x"], { encoding: "utf8", env: env(etc, run, wg), timeout: 60_000 }).status).toBe(1);
   }, 120_000);
 
+  it("warns when the kill switch is on but has no rule for the exchange's endpoint", async () => {
+    const d = temp(), etc = join(d, "etc"), wg = fakeWg(d);
+    mkdirSync(etc, { recursive: true });
+    writeFileSync(join(etc, "wg0.seed"), I, { mode: 0o600 });
+    writeFileSync(join(etc, "wg0.json"), JSON.stringify(cfg({ responder: { ip: "127.0.0.1", port: 9 } })));
+    const e = env(etc, join(d, "run"), wg);
+    writeFileSync(e.PURSER_NFT, `#!/bin/bash\nif [ "$1" = list ]; then printf 'table inet purser_vpn_killswitch {\\n  chain out {\\n    oifname "wg*" accept\\n  }\\n}\\n'; exit 0; fi\n`);
+    const p = spawn(tsx, [bin, "run", "wg0"], { env: e }); procs.push(p);
+    let out = ""; p.stderr.on("data", (b: Buffer) => { out += b.toString(); }); p.stdout.on("data", (b: Buffer) => { out += b.toString(); });
+    for (let n = 0; n < 1200 && !/exchange failed/.test(out); n++) await new Promise((x) => setTimeout(x, 50));
+    expect(out).toMatch(/WARNING: the VPN kill switch is on but has no rule for 127\.0\.0\.1 tcp 9: no exchange can leave; restart purser-vpn-killswitch\.service/);
+  }, 120_000);
+
   it("B1 end to end: a responder whose wg exits 1 acknowledges nothing, and the initiator sets nothing", async () => {
     const d = temp(), okWg = fakeWg(d), badWg = join(d, "wg-fails");
     writeFileSync(badWg, `#!/bin/bash\necho "$*" >> "${d}/wg-fails.log"\necho "Unable to modify interface" >&2\nexit 1\n`); chmodSync(badWg, 0o755);
@@ -313,7 +398,7 @@ describe("purser-vpn-pqpsk, the program", () => {
     expect(await init.waitFor(/exchange failed, no new key set/)).toMatch(/exchange failed, no new key set/);
     expect(await resp.waitFor(/not acknowledged/)).toMatch(/wg did not take the key on wg0/);
     expect(existsSync(join(i.run, "wg0/state.json"))).toBe(false);
-    expect(existsSync(join(d, "wg.log"))).toBe(false); // the initiator never ran wg set
+    expect(readFileSync(join(d, "wg.log"), "utf8")).not.toMatch(/^set /m); // the initiator never ran wg set
   }, 120_000);
 
   it("end to end on loopback: responder and initiator agree, each sets it with wg, the status turns post-quantum", async () => {
@@ -343,5 +428,9 @@ describe("purser-vpn-pqpsk, the program", () => {
     const st = spawnSync(tsx, [bin, "status", "wg0"], { encoding: "utf8", env: env(i.etc, i.run, wg), timeout: 60_000 });
     expect(st.stdout).toMatch(/^post-quantum: WireGuard with an ML-KEM-768 pre-shared key/);
     expect(st.status).toBe(0);
+    // R1: on a full tunnel (fwmark 0xca6c) the initiator routed the exchange outside it before its first round.
+    const nftLog = readFileSync(join(d, "nft.log"), "utf8");
+    expect(nftLog).toContain(`meta skuid 0 ip daddr 127.0.0.1 tcp dport ${port} meta mark set 0xca6c ct mark set meta mark`);
+    expect(nftLog).toMatch(/^nft delete table inet purser_vpn_pqpsk_wg0$/m);
   }, 120_000);
 });

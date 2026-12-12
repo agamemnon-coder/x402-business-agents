@@ -161,9 +161,8 @@ export function pqPskStart(me: PqParty, rand: (n: number) => Uint8Array = (n) =>
   return { msg: { v: PQPSK_VERSION, ekE: enc(m1.ekE), ctR: enc(m1.ctR), nI: enc(m1.nI) }, state: { own, eph, ssR: r.sharedSecret, m1, peerEk: me.peerEk } };
 }
 /** Responder, step 2: checks M1, answers M2; the PSK is kept pending until M3 confirms it. */
-export function pqPskRespond(me: PqParty, msg1: unknown, rand: (n: number) => Uint8Array = (n) => new Uint8Array(randomBytes(n))) {
+export function pqPskRespond(me: PqParty, msg1: unknown, rand: (n: number) => Uint8Array = (n) => new Uint8Array(randomBytes(n)), own = pqKeyFromSeed(me.seed)) {
   const m1 = M1.parse(msg1);
-  const own = pqKeyFromSeed(me.seed);
   const ssR = ml_kem768.decapsulate(m1.ctR, own.secretKey);
   const i = ml_kem768.encapsulate(me.peerEk, rand(32)), e = ml_kem768.encapsulate(m1.ekE, rand(32)), nR = rand(NONCE_LEN);
   const th = transcript(me.peerEk, own.publicKey, m1, i.cipherText, e.cipherText, nR);
@@ -220,37 +219,103 @@ export async function pqPskInitiate(c: PqPskConfig, seed: Uint8Array, ms = 5000,
   } finally { sock.destroy(); }
 }
 
+export interface PqServeOptions {
+  /** The deadline for M1 after a connection opens (an idle or half connection frees its slot then). */
+  m1Ms?: number;
+  /** The deadline for M3 after M2. */
+  ms?: number;
+  /** A listen that fails is tried again after this long. */
+  retryMs?: number;
+  /** Exchanges in flight at once; more are refused. One per source address. */
+  maxConcurrent?: number;
+  /** Each kind of refusal is reported at most once per this long, with a count of the ones held back. */
+  logEveryMs?: number;
+}
+
 /**
- * Responder: answers one exchange per connection (from `allow_from` only, when set). `onKey` sets each confirmed PSK and
- * says whether it took; only then is the initiator told, so the initiator never sets a key this end does not have.
- * A socket or listen error never ends the process: a socket's is reported, a listen that fails (the address not up
- * yet) is tried again every `retryMs` until the server is closed.
+ * Responder: answers one exchange per connection (from `allow_from` only, when set). It listens on the internet (the
+ * exchange runs outside the tunnel), so before authentication it holds little: state per connection, at most
+ * `maxConcurrent` exchanges and one per source address, M1 within `m1Ms`, the static key pair made once, refusals
+ * reported at a bounded rate. `onKey` sets each confirmed PSK and says whether it took; only then is the initiator
+ * told, so the initiator never sets a key this end does not have. A socket or listen error never ends the process.
+ * On the server, also set allow_from or an nftables limit (`ct count over 4`, `limit rate`) on the port.
  */
-export function pqPskServe(c: PqPskConfig, seed: Uint8Array, onKey: (psk: Buffer) => boolean, onRefuse: (why: string) => void = () => {}, ms = 5000, retryMs = 10_000): Server {
-  const peerEk = pinnedPeerKey(c);
-  let busy = false, closed = false;
+export function pqPskServe(c: PqPskConfig, seed: Uint8Array, onKey: (psk: Buffer) => boolean, onRefuse: (why: string) => void = () => {}, o: PqServeOptions = {}): Server {
+  const { m1Ms = 2000, ms = 5000, retryMs = 10_000, maxConcurrent = 8, logEveryMs = 10_000 } = o;
+  const peerEk = pinnedPeerKey(c), own = pqKeyFromSeed(seed);
+  const inFlight = new Set<string>();
+  let closed = false;
+  const last = new Map<string, { at: number; held: number }>();
+  const refuse = (kind: string, why: string) => {
+    const now = Date.now(), l = last.get(kind);
+    if (l && now - l.at < logEveryMs) { l.held++; return; }
+    last.set(kind, { at: now, held: 0 });
+    onRefuse(l?.held ? `${why} (and ${l.held} more like it in the last ${Math.round((now - l.at) / 1000)} s)` : why);
+  };
   const server = createServer((sock) => {
     sock.on("error", () => {}); // a reset mid-exchange ends the read in progress, which reports it; never the process
     const from = (sock.remoteAddress ?? "").replace(/^::ffff:/, "");
-    if ((c.allow_from && from !== c.allow_from) || busy) { onRefuse(busy ? "an exchange is already running" : `an exchange from ${from || "?"}, not ${c.allow_from}`); sock.destroy(); return; }
-    busy = true;
+    if (c.allow_from && from !== c.allow_from) { refuse("address", `an exchange from ${from || "?"}, not ${c.allow_from}`); sock.destroy(); return; }
+    if (inFlight.has(from)) { refuse("per-address", `an exchange from ${from} is already running: one per address`); sock.destroy(); return; }
+    if (inFlight.size >= maxConcurrent) { refuse("capacity", `${maxConcurrent} exchanges already running: refused ${from}`); sock.destroy(); return; }
+    inFlight.add(from);
     void (async () => {
       try {
-        const r = pqPskRespond({ seed, peerEk }, await readLine(sock, ms));
+        const r = pqPskRespond({ seed, peerEk }, await readLine(sock, m1Ms), undefined, own);
         send(sock, r.msg);
         const psk = pqPskConfirm(r.pending, await readLine(sock, ms));
         if (onKey(psk)) send(sock, { v: PQPSK_VERSION, ok: true });
-        else onRefuse("the key was confirmed but WireGuard did not take it here: not acknowledged, the initiator keeps its key");
-      } catch (e) { onRefuse((e as Error).message); } finally { busy = false; sock.end(); }
+        else refuse("not-taken", "the key was confirmed but WireGuard did not take it here: not acknowledged, the initiator keeps its key");
+      } catch (e) { refuse("exchange", `${from}: ${(e as Error).message}`); } finally { inFlight.delete(from); sock.destroy(); }
     })();
   });
   server.on("close", () => { closed = true; });
   server.on("error", (e) => {
-    onRefuse(`cannot listen on ${c.responder.ip}:${c.responder.port}: ${e.message}; trying again in ${Math.round(retryMs / 1000)} s`);
+    refuse("listen", `cannot listen on ${c.responder.ip}:${c.responder.port}: ${e.message}; trying again in ${Math.round(retryMs / 1000)} s`);
     if (!server.listening) setTimeout(() => { if (!closed) server.listen(c.responder.port, c.responder.ip); }, retryMs).unref();
   });
   server.listen(c.responder.port, c.responder.ip);
   return server;
+}
+
+/**
+ * The exchange's own route, for a FULL tunnel (AllowedIPs 0.0.0.0/0): there every packet without WireGuard's fwmark goes
+ * into the tunnel, so the exchange would ride the tunnel whose key it is mending. This table gives root's packets to
+ * exactly the responder's address and TCP port that fwmark (WireGuard's own UDP carries it), so they leave by the
+ * physical interface, and restores it on the replies (as wg-quick does for strict reverse-path filtering). Loaded by
+ * purser-vpn-pqpsk on the initiator; with no fwmark (a split tunnel) it is not needed and removed.
+ */
+export function pqRouteRules(iface: string, endpoint: { ip: string; port: number }, fwmark: number): string {
+  const e = Endpoint.parse(endpoint), name = pqRouteTable(iface);
+  if (!Number.isInteger(fwmark) || fwmark <= 0 || fwmark > 0xffffffff) throw new Error("not a WireGuard fwmark");
+  const fam = isIP(e.ip) === 6 ? "ip6" : "ip", mark = `0x${fwmark.toString(16)}`;
+  return [
+    `table inet ${name} {`,
+    "  chain route_out {",
+    "    type route hook output priority mangle; policy accept;",
+    `    meta skuid 0 ${fam} daddr ${e.ip} tcp dport ${e.port} meta mark set ${mark} ct mark set meta mark`,
+    "  }",
+    "  chain replies {",
+    "    type filter hook prerouting priority mangle; policy accept;",
+    `    ${fam} saddr ${e.ip} tcp sport ${e.port} ct mark ${mark} meta mark set ct mark`,
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+}
+/** The route table's name for an interface (nftables names take no "-"). */
+export const pqRouteTable = (iface: string) => `purser_vpn_pqpsk_${IfName.parse(iface).replace(/-/g, "_")}`;
+/** Whether a loaded kill switch (`nft list table inet purser_vpn_killswitch`) lets the exchange out to its endpoint. */
+export function killswitchCovers(listing: string, endpoint: { ip: string; port: number }): boolean {
+  const e = Endpoint.parse(endpoint), fam = isIP(e.ip) === 6 ? "ip6" : "ip";
+  return listing.split("\n").some((l) => l.trim() === `${fam} daddr ${e.ip} tcp dport ${e.port} accept`);
+}
+/** `wg show <iface> fwmark` prints "0xca6c" or "off". */
+export function parseFwmark(out: string): number | null {
+  const t = out.trim();
+  if (!/^(0x[0-9a-f]{1,8}|[0-9]{1,10})$/i.test(t)) return null;
+  const n = Number(t);
+  return n > 0 && n <= 0xffffffff ? n : null;
 }
 
 /** The initiator configs' exchange endpoints, for the kill switch: from root's own files, each checked. */
@@ -287,7 +352,7 @@ export function pqPskAgent(c: PqPskConfig, seed: Uint8Array, deps: PqPskAgentDep
     async round(ms?: number, ackMs?: number): Promise<boolean> {
       try { return took(await pqPskInitiate(c, seed, ms, ackMs)); } catch (e) { log(`${c.iface}: exchange failed, no new key set: ${(e as Error).message}`); return false; }
     },
-    serve(ms?: number, retryMs?: number): Server { return pqPskServe(c, seed, took, (why) => log(`${c.iface}: refused an exchange: ${why}`), ms, retryMs); },
+    serve(o?: PqServeOptions): Server { return pqPskServe(c, seed, took, (why) => log(`${c.iface}: refused an exchange: ${why}`), o); },
   };
 }
 

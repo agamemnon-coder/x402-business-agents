@@ -11,15 +11,16 @@
 // It refuses to start (exit 1, the reason on stderr and in the journal) without its config, its seed or a pinned peer
 // key: the VPN is then classical only, and the VPN app and the Status panel say so. It never sets a PSK an exchange did
 // not confirm. The PSK itself is only in /run (0600, gone when the service stops) and in WireGuard; the state file
-// beside it is public and names the PSK by a fingerprint. PURSER_VPN_PQ_ETC, PURSER_VPN_PQ_RUN and PURSER_WG are for
-// the tests only.
+// beside it is public and names the PSK by a fingerprint. On the initiator, a full tunnel (WireGuard with a fwmark) gets
+// an nftables table that routes exactly the exchange outside the tunnel (src/vpn.ts pqRouteRules). PURSER_VPN_PQ_ETC,
+// PURSER_VPN_PQ_RUN, PURSER_WG and PURSER_NFT are for the tests only.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fingerprint, pinnedPeerKey, pqKeyFromSeed, pqPskAgent, PqPskConfig, vpnPqStatus, wgSetPskArgs } from "../src/vpn.js";
+import { fingerprint, killswitchCovers, parseFwmark, pinnedPeerKey, pqKeyFromSeed, pqPskAgent, PqPskConfig, pqRouteRules, pqRouteTable, vpnPqStatus, wgSetPskArgs } from "../src/vpn.js";
 
-const ETC = process.env.PURSER_VPN_PQ_ETC ?? "/etc/purser/vpn-pq", RUN = process.env.PURSER_VPN_PQ_RUN ?? "/run/purser/vpn-pq", WG = process.env.PURSER_WG ?? "wg";
+const ETC = process.env.PURSER_VPN_PQ_ETC ?? "/etc/purser/vpn-pq", RUN = process.env.PURSER_VPN_PQ_RUN ?? "/run/purser/vpn-pq", WG = process.env.PURSER_WG ?? "wg", NFT = process.env.PURSER_NFT ?? "nft";
 const [cmd, ifaceArg] = process.argv.slice(2);
 const refuse = (why: string): never => { console.error(`purser-vpn-pqpsk: REFUSED: ${why}`); process.exit(1); };
 if (!ifaceArg || !/^[A-Za-z0-9_-]{1,15}$/.test(ifaceArg)) refuse("usage: purser-vpn-pqpsk keygen|pubkey|run|status <iface>");
@@ -89,8 +90,28 @@ if (cmd === "keygen") {
     if (r.status === 0 && line && line.split("\t")[1] !== cur.toString("base64")) { console.error(`purser-vpn-pqpsk: ${iface}: the pre-shared key was replaced (a reconnect); putting the post-quantum one back`); apply(cur); }
   }, 10_000).unref();
   if (c.role === "initiator") {
+    const nft = (args: string[], input?: string) => spawnSync(NFT, args, { encoding: "utf8", timeout: 10_000, ...(input === undefined ? {} : { input }) });
+    // The kill switch must let the exchange out, or no round can mend a key: say so if it is on without that rule.
+    const ks = nft(["list", "table", "inet", "purser_vpn_killswitch"]);
+    if (ks.status === 0 && !killswitchCovers(ks.stdout ?? "", c.responder)) console.error(`purser-vpn-pqpsk: ${iface}: WARNING: the VPN kill switch is on but has no rule for ${c.responder.ip} tcp ${c.responder.port}: no exchange can leave; restart purser-vpn-killswitch.service so it reads /etc/purser/vpn-pq`);
+    // A full tunnel routes everything without WireGuard's fwmark into the tunnel: give the exchange that mark, before
+    // every round (the mark can change when NetworkManager brings the tunnel up again).
+    let routed: number | null | undefined;
+    const route = () => {
+      const r = wg(["show", iface, "fwmark"]);
+      const mark = r.status === 0 ? parseFwmark(r.stdout ?? "") : null;
+      if (mark === routed) return;
+      nft(["delete", "table", "inet", pqRouteTable(iface)]);
+      routed = mark;
+      if (mark === null) return;
+      const a = nft(["-f", "-"], pqRouteRules(iface, c.responder, mark));
+      if (a.status !== 0) { routed = undefined; console.error(`purser-vpn-pqpsk: ${iface}: nft refused the exchange's route: ${(a.stderr ?? "").trim().slice(0, 200)}`); return; }
+      console.log(`purser-vpn-pqpsk: ${iface}: the exchange to ${c.responder.ip}:${c.responder.port} leaves outside the tunnel (fwmark 0x${mark.toString(16)})`);
+    };
+    const stop = () => { if (routed) nft(["delete", "table", "inet", pqRouteTable(iface)]); process.exit(0); };
+    process.on("SIGTERM", stop); process.on("SIGINT", stop);
     // Every interval; 10 s after a failed round, so a mismatch heals at once.
-    const loop = async () => { const ok = await agent.round(); setTimeout(() => void loop(), ok ? c.interval_s * 1000 : 10_000); };
+    const loop = async () => { route(); const ok = await agent.round(); setTimeout(() => void loop(), ok ? c.interval_s * 1000 : 10_000); };
     await loop();
   } else {
     const srv = agent.serve();
