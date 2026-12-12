@@ -54,6 +54,7 @@ import { NEG_CSS, NEG_TRY_JS, negKitJs } from "./try/negotiateKit.js";
 import { SAMPLES } from "./engine/samples.gen.js";
 import WALL from "../../docs/evidence/evidence-wall.json" with { type: "json" };
 import { WAVE_CANVAS_CSS, WAVE_CANVAS_HTML, waveScript } from "../../src/ui/wave.js";
+import { A2A_LIVE_TRY_CSS, a2aLiveTryHtml } from "../../src/redesign/agentToAgent.js";
 
 /**
  * Recorded real runs on the site (kit11, package.json's homepage): its /runs, for when the demo is busy or paused, and
@@ -2354,6 +2355,12 @@ body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.
 :root[data-theme="light"] canvas.pw-wave { opacity: .45; }`;
 export const TRY_WAVE_JS = waveScript({ selector: "canvas.pw-wave", placement: "hero", intensity: 1.15 });
 
+/**
+ * Agent to agent (12 Dec 2026, the owner: an extra block under the core message, never in its place): under the demo's
+ * <main>, server-drawn once in Home's words (src/redesign/agentToAgent.ts); no script, no style attribute, no value from
+ * the API. Its words are held by test/try-page.test.ts beside the noscript block.
+ */
+export const A2A_LIVE_TRY_HTML = a2aLiveTryHtml(SITE_ORIGIN);
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
   const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH };
   if (over) for (const [k, v] of Object.entries(over)) { const c = copy as unknown as Record<string, Record<string, unknown>>; c[k] = { ...(c[k] ?? {}), ...v }; }
@@ -2371,10 +2378,11 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
 <title>Purser · hands-on</title>
-<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}</style></head><body>
+<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${A2A_LIVE_TRY_CSS}</style></head><body>
 ${WAVE_CANVAS_HTML}
 ${siteHeader("try")}
 <main id="main">${noscriptHtml()}</main>
+${A2A_LIVE_TRY_HTML}
 <p class="sr" id="say" role="status" aria-live="polite"></p>
 ${extra ? `<script type="module" nonce="${n}">${extra.script}</script>\n` : ""}<script type="module" nonce="${n}">${script}
 ${TRY_WAVE_JS}
