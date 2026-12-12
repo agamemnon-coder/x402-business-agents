@@ -61,8 +61,11 @@ stateDiagram-v2
   used by an earlier authorisation) while the policy still allows the card; DECLINED for everything else. One window
   approves one purchase: the decision and its record are one immediate transaction, and an approval already given in
   the window counts as its use before Airwallex's webhook reports the transaction. The request's HMAC is checked first,
-  its signed timestamp must be within five minutes (an older one is a replay; the same transaction asked again gets the
-  answer it had), and it is parsed with zod; a bad signature, a body that does not parse, an unknown card, a decision
+  its signed timestamp must be within five minutes (an older one is a replay). The same transaction id asked again is
+  answered from its earlier record only when that record is under five minutes old and the request is the same charge
+  (the card's agent, the amount in cents, the currency, the merchant), and an approval only while the policy still
+  allows the card; anything else under an id already answered is DECLINED, and every repeat is recorded. That lookup
+  is made inside the same immediate transaction, so two requests with one id at once get at most one approval, and it is parsed with zod; a bad signature, a body that does not parse, an unknown card, a decision
   that throws or one reached after 1.5 seconds (even a synchronous one) is DECLINED, and each answer is audited
   (`card.remote_auth`). Tested with the
   Issuing stand-in (`test/card-remote-auth.test.ts`). Not wired to a live endpoint: remote authorisation is a feature

@@ -56,7 +56,7 @@ const cents = (v: string | number): number => {
 /** A merchant's name as compared with the window's: letters and digits, lower case (the sandbox pads with underscores). */
 const merchantKey = (m: string) => m.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-type Decided = RemoteAuthDecision & { agent?: string; transaction_id?: string; amount?: string; merchant?: string };
+type Decided = RemoteAuthDecision & { agent?: string; transaction_id?: string; amount?: string; currency?: string; merchant?: string };
 
 /**
  * Whether an open window of this card expects this charge NOW, its use counted from the ledger: the approved card
@@ -87,7 +87,7 @@ export function decideRemoteAuth(db: DB, raw: unknown, now: Date): Decided {
   if (!p.success) return { decision: "DECLINED", reason: "the request is not a card authorisation Purser reads" };
   const r = p.data;
   const card = db.prepare("SELECT agent, currency, status FROM cards WHERE card_id = ?").get(r.card_id) as { agent: string; currency: string; status: string } | undefined;
-  const base = { transaction_id: r.transaction_id, merchant: (r.merchant?.name ?? "").replace(/_+$/, "").trim().slice(0, 80) };
+  const base = { transaction_id: r.transaction_id, currency: r.transaction_currency, merchant: (r.merchant?.name ?? "").replace(/_+$/, "").trim().slice(0, 80) };
   if (!card) return { ...base, decision: "DECLINED", reason: "not an agent's card" };
   const amountCents = cents(r.transaction_amount);
   const out = { ...base, agent: card.agent, amount: fromCents(amountCents) };
@@ -102,7 +102,31 @@ export function decideRemoteAuth(db: DB, raw: unknown, now: Date): Decided {
   return { ...out, decision: "APPROVED", reason: "the purchase a window Purser opened expects" };
 }
 
-const auditDecision = (db: DB, d: Decided, at: Date) => audit(db, "system", REMOTE_AUTH_EVENT, d.transaction_id ?? null, { decision: d.decision, reason: d.reason, ...(d.agent ? { agent: d.agent } : {}), ...(d.amount ? { amount: d.amount } : {}), ...(d.merchant ? { merchant: d.merchant } : {}) }, at);
+const auditDecision = (db: DB, d: Decided, at: Date) => audit(db, "system", REMOTE_AUTH_EVENT, d.transaction_id ?? null, { decision: d.decision, reason: d.reason, ...(d.agent ? { agent: d.agent } : {}), ...(d.amount ? { amount: d.amount } : {}), ...(d.currency ? { currency: d.currency } : {}), ...(d.merchant ? { merchant: d.merchant } : {}) }, at);
+
+/**
+ * The same transaction id asked again (review, 12 Dec): an earlier answer is repeated only when it is younger than
+ * REPLAY_MS and the request is the same charge (the card's agent, the amount in cents, the currency, the merchant), and,
+ * for an approval, only while the policy still allows the card (no pause, stop or hours since). Anything else with an
+ * id already answered is DECLINED. Null: no earlier answer, decide afresh. Run inside the transaction that records.
+ */
+function repeatOf(db: DB, req: unknown, now: Date): Decided | null {
+  const p = RemoteAuthRequest.safeParse(req);
+  if (!p.success) return null;
+  const r = p.data;
+  const before = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(REMOTE_AUTH_EVENT, r.transaction_id) as { ts: string; payload_json: string } | undefined;
+  if (!before) return null;
+  const was = JSON.parse(before.payload_json) as { decision?: string; reason?: string; agent?: string; amount?: string; currency?: string; merchant?: string };
+  const card = db.prepare("SELECT agent FROM cards WHERE card_id = ?").get(r.card_id) as { agent: string } | undefined;
+  const merchant = (r.merchant?.name ?? "").replace(/_+$/, "").trim().slice(0, 80);
+  const now_ = { transaction_id: r.transaction_id, currency: r.transaction_currency, merchant, ...(card ? { agent: card.agent } : {}), amount: fromCents(cents(r.transaction_amount)) };
+  if (!(now.getTime() - Date.parse(before.ts) < REPLAY_MS)) return { ...now_, decision: "DECLINED", reason: "this transaction was answered more than five minutes ago: not answered again" };
+  const same = card !== undefined && was.agent === card.agent && was.amount === now_.amount && was.currency === r.transaction_currency && merchantKey(was.merchant ?? "") === merchantKey(merchant);
+  if (!same) return { ...now_, decision: "DECLINED", reason: "this transaction id was answered for another charge (card, amount, currency or merchant): declined" };
+  if (was.decision !== "APPROVED") return { ...now_, decision: "DECLINED", reason: `answered before: ${String(was.reason ?? "declined").slice(0, 200)}` };
+  if (!policyAllowsCard(db, card.agent, now) || outsideCardHours(db, card.agent, now)) return { ...now_, decision: "DECLINED", reason: "answered before, but the policy has frozen the card since (a stop, a pause or its hours): declined" };
+  return { ...now_, decision: "APPROVED", reason: `answered before: ${String(was.reason ?? "").slice(0, 200)}` };
+}
 
 /**
  * One remote authorisation request as the relay passed it on: the signature and its freshness, then the decision and
@@ -131,21 +155,15 @@ export async function answerRemoteAuth(db: DB, h: RelayedHook, secret: string, o
   const late = new Promise<{ late: true }>((resolve) => { timer = setTimeout(() => resolve({ late: true }), deadline); });
   const lateWords = `no decision within ${deadline} ms: declined (fail safe)`;
   try {
-    // The same transaction asked again (Airwallex retries): the answer already given, never a second approval.
-    const tx = obj(req) && typeof req.transaction_id === "string" ? req.transaction_id : null;
-    if (tx) {
-      const before = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(REMOTE_AUTH_EVENT, tx) as { payload_json: string } | undefined;
-      if (before) { const p = JSON.parse(before.payload_json) as { decision?: string; reason?: string }; return { decision: p.decision === "APPROVED" ? "APPROVED" : "DECLINED", reason: `answered before: ${String(p.reason ?? "").slice(0, 200)}` }; }
-    }
     const candidate = await Promise.race([Promise.resolve().then(() => (o.decide ?? decideRemoteAuth)(db, req, now())), late]);
     if ("late" in candidate) return record({ decision: "DECLINED", reason: lateWords });
-    // Decided and recorded at once: the window's use is counted again inside the transaction that writes this answer,
-    // and a decision that came after the deadline (a busy synchronous one Promise.race could not cut short) declines.
+    // Decided and recorded at once, in one immediate transaction: an earlier answer to this transaction id is looked up
+    // here (so a second request with the same id at once sees the first's record), the window's use is counted again,
+    // and a decision reached after the deadline (a busy synchronous one Promise.race could not cut short) declines.
     return db.transaction((): RemoteAuthDecision => {
       const d = candidate as Decided;
-      let final: Decided = d.decision === "APPROVED" ? d : { ...d, decision: "DECLINED", reason: d.reason ?? "declined" };
+      let final: Decided = repeatOf(db, req, now()) ?? (d.decision !== "APPROVED" ? { ...d, decision: "DECLINED", reason: d.reason ?? "declined" } : o.decide ? d : decideRemoteAuth(db, req, now()));
       if (clock() - started > deadline) final = { ...final, decision: "DECLINED", reason: lateWords };
-      else if (final.decision === "APPROVED" && !o.decide) final = decideRemoteAuth(db, req, now());
       auditDecision(db, final, now());
       return { decision: final.decision, reason: final.reason };
     }).immediate();

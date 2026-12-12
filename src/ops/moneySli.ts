@@ -33,13 +33,15 @@ export function moneySli(db: DB, now: Date, days = SLI_WINDOW_DAYS): MoneySli {
   const from = new Date(now.getTime() - days * 86_400_000).toISOString();
   const to = now.toISOString();
 
-  const executed = db.prepare(`SELECT p.proposal_id, p.terms_json, p.terms_sha256, a.decision, a.approved_sha256 FROM proposals p
+  const executed = db.prepare(`SELECT p.proposal_id, p.kind, p.terms_json, p.terms_sha256, a.decision, a.approved_sha256 FROM proposals p
     LEFT JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'EXECUTED' AND p.created_at >= ? AND p.created_at <= ? ORDER BY p.proposal_id`)
-    .all(from, to) as { proposal_id: string; terms_json: string; terms_sha256: string; decision: string | null; approved_sha256: string | null }[];
+    .all(from, to) as { proposal_id: string; kind: string; terms_json: string; terms_sha256: string; decision: string | null; approved_sha256: string | null }[];
   // The stored terms hashed as the approval hashed them: their canonical form (src/lib/terms.ts), not the JSON text as
   // stored, whose key order is not the canonical one (review, 12 Dec: every real payment read as a miss).
   const storedHash = (json: string): string | null => { try { return termsHash(JSON.parse(json) as Terms); } catch { return null; } };
-  const misses = executed.filter((p) => p.decision !== "APPROVED" || p.approved_sha256 !== p.terms_sha256 || storedHash(p.terms_json) !== p.terms_sha256).map((p) => p.proposal_id);
+  // The terms' own kind must be the proposal's, as the approval checks it (src/policy/approvals.ts).
+  const kindOf = (json: string): string | null => { try { return String((JSON.parse(json) as { kind?: unknown }).kind); } catch { return null; } };
+  const misses = executed.filter((p) => p.decision !== "APPROVED" || p.approved_sha256 !== p.terms_sha256 || storedHash(p.terms_json) !== p.terms_sha256 || kindOf(p.terms_json) !== p.kind).map((p) => p.proposal_id);
 
   const runs = (db.prepare("SELECT seq, ts, payload_json FROM audit_log WHERE event = 'reconcile.done' AND ts >= ? AND ts <= ? ORDER BY ts, seq").all(from, to) as { seq: number; ts: string; payload_json: string }[])
     .map((r) => { let d: number; try { const v = (JSON.parse(r.payload_json) as { differences?: unknown }).differences; d = typeof v === "number" ? v : 1; } catch { d = 1; } return { id: `reconcile#${r.seq}`, at: Date.parse(r.ts), differences: d }; });

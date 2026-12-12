@@ -5,7 +5,7 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
-import { cardOf, ingestCardTransaction, openCardWindow, setupCards } from "../src/policy/cards.js";
+import { cardOf, ingestCardTransaction, openCardWindow, policyAllowsCard, setupCards } from "../src/policy/cards.js";
 import { answerRemoteAuth, decideRemoteAuth, REMOTE_AUTH_DEADLINE_MS, REPLAY_MS } from "../src/policy/remoteAuth.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
 
@@ -105,5 +105,51 @@ describe("remote authorisation of an agent's card: approved only for the purchas
     expect(await answerRemoteAuth(db, signed(req({ transaction_id: "tx-slow" })), SECRET, { now: () => t0, deadlineMs: 20, clock: () => ms, decide: slowSync })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/no decision within 20 ms/) });
     // None of these used the window: the real purchase is still approved.
     expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0 })).toMatchObject({ decision: "APPROVED" });
+  });
+
+  describe("the same transaction id asked again (review, 12 Dec: the retry shortcut)", () => {
+    const later = (ms: number) => new Date(t0.getTime() + ms);
+    const approveFirst = async () => {
+      await openCardWindow(db, awx, "sourcing", { amountCents: 1900, merchant: "Packwise", why: "test" }, t0);
+      expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => t0 })).toMatchObject({ decision: "APPROVED" });
+    };
+
+    it("refuses another amount, another merchant or another card under an id already approved", async () => {
+      await approveFirst();
+      const other = cardOf(db, "support")!.card_id;
+      for (const over of [{ transaction_amount: -25 }, { merchant: { name: "Evil Shop" } }, { card_id: other }, { transaction_currency: "USD" }]) {
+        expect(await answerRemoteAuth(db, signed(req(over)), SECRET, { now: () => t0 }), JSON.stringify(over)).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/another charge/) });
+      }
+      // Each repeat is recorded too.
+      expect(decisions(db).map((d) => d.decision)).toEqual(["APPROVED", "DECLINED", "DECLINED", "DECLINED", "DECLINED"]);
+    });
+
+    it("does not answer from a record older than five minutes", async () => {
+      await approveFirst();
+      const at = later(REPLAY_MS + 1);
+      expect(await answerRemoteAuth(db, signed(req(), SECRET, at), SECRET, { now: () => at })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/more than five minutes ago/) });
+    });
+
+    it("declines a repeat once the card is paused, or after the emergency stop", async () => {
+      await approveFirst();
+      db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('pause.sourcing', 'on', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(t0.toISOString());
+      expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => later(1000) })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/frozen the card since/) });
+    });
+
+    it("repeats an approval for the same charge while nothing changed, and declines it after the emergency stop", async () => {
+      await approveFirst();
+      expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => later(2000) })).toMatchObject({ decision: "APPROVED", reason: expect.stringMatching(/answered before/) });
+      // The CFO's emergency stop (policy key freeze): the repeat is declined.
+      db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('freeze', 'on', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(t0.toISOString());
+      expect(policyAllowsCard(db, "sourcing", later(3000))).toBe(false);
+      expect(await answerRemoteAuth(db, signed(req()), SECRET, { now: () => later(3000) })).toMatchObject({ decision: "DECLINED", reason: expect.stringMatching(/frozen the card since/) });
+    });
+
+    it("gives at most one approval to the same id asked twice at once with different terms", async () => {
+      await openCardWindow(db, awx, "sourcing", { amountCents: 1900, merchant: "Packwise", why: "test" }, t0);
+      await openCardWindow(db, awx, "sourcing", { amountCents: 2500, merchant: "Packwise", why: "test" }, t0);
+      const both = await Promise.all([req(), req({ transaction_amount: -25 })].map((r) => answerRemoteAuth(db, signed(r), SECRET, { now: () => t0 })));
+      expect(both.filter((b) => b.decision === "APPROVED")).toHaveLength(1);
+    });
   });
 });

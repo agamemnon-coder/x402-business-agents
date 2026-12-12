@@ -12,13 +12,13 @@ import { health } from "../src/ops/health.js";
 const NOW = new Date("2026-12-11T12:00:00Z");
 const ago = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
 
-function executed(db: DB, id: string, o: { signed?: string; tamper?: boolean; at?: Date } = {}): void {
+function executed(db: DB, id: string, o: { signed?: string; tamper?: boolean; at?: Date; kind?: string } = {}): void {
   // Stored as JSON.stringify writes it (not in canonical key order), hashed as the approval hashes it (termsHash).
   const t = { total: "10.00", schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: id, expires_at: "2099-01-01T00:00:00Z" } as unknown as Terms;
   const terms = JSON.stringify(t);
   const h = termsHash(t);
-  db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, 'invoice_payment', ?, ?, 'treasury', 'EXECUTED', ?, ?)")
-    .run(id, o.tamper ? terms.replace("10.00", "99.00") : terms, h, NOW.toISOString(), (o.at ?? ago(24)).toISOString());
+  db.prepare("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'treasury', 'EXECUTED', ?, ?)")
+    .run(id, o.kind ?? "refund_batch", o.tamper ? terms.replace("10.00", "99.00") : terms, h, NOW.toISOString(), (o.at ?? ago(24)).toISOString());
   if (o.signed !== "none") db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', ?, 'cfo', 'passkey', 'x', ?)").run(id, o.signed ?? h, (o.at ?? ago(24)).toISOString());
 }
 const reconciled = (db: DB, at: Date, differences = 0) => audit(db, "system", "reconcile.done", null, { checked: 3, differences }, at);
@@ -45,8 +45,10 @@ describe("money SLIs (P20-032)", () => {
     const db = openDb(":memory:");
     executed(db, "P-ok"); executed(db, "P-none", { signed: "none" }); executed(db, "P-other", { signed: "f".repeat(64) }); executed(db, "P-tamper", { tamper: true });
     executed(db, "P-old", { signed: "none", at: ago(24 * 40) });
+    // Terms of another kind than the proposal run as (the approval checks it too): a miss.
+    executed(db, "P-swap", { kind: "invoice_payment" });
     const s = moneySli(db, NOW);
-    expect(s.approval_correctness).toMatchObject({ executed: 4, correct: 1, misses: ["P-none", "P-other", "P-tamper"] });
+    expect(s.approval_correctness).toMatchObject({ executed: 5, correct: 1, misses: ["P-none", "P-other", "P-swap", "P-tamper"] });
     expect(s.met.approval_correctness).toBe(false);
   });
 
