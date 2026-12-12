@@ -208,7 +208,7 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
 /** The scheduled job: each pilot company whose drip has invoices left, released as they come due; one that fails is skipped. */
 export async function runPilotDrip(d: DripDeps, now: Date, log: (event: string, detail: Record<string, unknown>) => void = () => {}): Promise<{ companies: number; released: number }> {
   // The one query across companies: which have a programme running. Every query after it names its company.
-  const rows = await d.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM pilot_program WHERE id = 'main' AND started_at IS NOT NULL AND released < total ORDER BY updated_at LIMIT 200");
+  const rows = await d.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM pilot_program WHERE id = 'main' AND started_at IS NOT NULL AND released < total AND (stopped IS NULL OR stopped NOT IN ('claude_allowance', 'invoice_quota')) ORDER BY updated_at LIMIT 200");
   let released = 0;
   for (const r of rows) {
     try { released += (await releaseDue(d, r.tenant_id, now)).released; } catch (e) {

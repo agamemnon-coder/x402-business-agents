@@ -12,7 +12,8 @@ const centsOf = (amount: string): number | null => (/^-?\d{1,13}\.\d{2}$/.test(a
 const DAY_MS = 86_400_000;
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 export const WEEKS = 13;
-const OPEN = new Set(["received", "ready", "waiting_cfo", "needs_review", "needs_vendor", "blocked"]);
+// Held invoices (fraud, a real IBAN) are never paid: not an outflow, listed as excluded (money-path review note).
+const OPEN = new Set(["received", "ready", "waiting_cfo", "needs_review", "needs_vendor"]);
 
 /** The treasury the Cash & FX page reads (the runner's snapshot's shape), from the engine's balances and invoices. */
 export function sandboxTreasury(balances: unknown, invoices: readonly InvoiceView[], now: Date): Record<string, unknown> | null {
@@ -24,6 +25,7 @@ export function sandboxTreasury(balances: unknown, invoices: readonly InvoiceVie
   const out = new Map<string, number[]>();
   const excluded: { ref: string; currency: string; cents: number; why: string }[] = [];
   for (const inv of invoices) {
+    if (inv.status === "blocked" && excluded.length < 100 && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}$/.test(inv.id) && /^[A-Z]{3}$/.test(inv.currency)) { const hc = centsOf(inv.total); if (hc !== null && hc > 0) excluded.push({ ref: inv.id, currency: inv.currency, cents: hc, why: "held by Purser's checks: never paid" }); continue; }
     if (!OPEN.has(inv.status) || !/^[A-Z]{3}$/.test(inv.currency)) continue;
     const c = centsOf(inv.total);
     if (c === null || c <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(inv.due_date)) continue;
@@ -49,7 +51,7 @@ export function sandboxTreasury(balances: unknown, invoices: readonly InvoiceVie
   return {
     generated_at: now.toISOString(), as_of: today, money: "test money (Airwallex sandbox)",
     cash,
-    forecast: { opening_source: "the ledger's cash per currency", weeks, currencies, excluded },
+    forecast: { opening_source: "the stand-in bank's balances per currency (test money; a payment made only at the Airwallex sandbox is not taken off them)", weeks, currencies, excluded },
     fx: {
       threshold_eur_cents: null,
       exposures: currencies.map((c) => ({ currency: c.currency, min_closing_cents: c.min_closing_cents, min_week: c.min_week, floor_cents: 0, shortfall_cents: Math.max(0, -c.min_closing_cents), spare_cents: Math.max(0, c.min_closing_cents), eur_cents: c.currency === "EUR" ? c.opening_cents : null, decision: c.min_closing_cents < 0 ? "no_threshold" : "none" })),

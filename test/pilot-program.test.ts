@@ -196,6 +196,14 @@ describe("the sandbox treasury", () => {
     expect((t.forecast as { excluded: { ref: string }[] }).excluded.map((x) => x.ref)).toEqual(["AP-4"]);
     expect(sandboxTreasury({ EUR: "lots" }, [], now)).toBeNull();
   });
+  it("a held invoice (fraud, a real IBAN) is never an outflow: it is listed as excluded, never paid", () => {
+    const now = new Date("2026-12-12T10:00:00Z");
+    const inv = (id: string, status: string, total: string) => ({ id, status, total, due_date: "2026-12-14", currency: "EUR", status_words: "", payable: false, vendor: "V", invoice_no: "1", read_by: "parser", findings: [], doc_sha256: "x", proposal: null });
+    const t = sandboxTreasury({ EUR: "1000.00" }, [inv("AP-1", "ready", "300.00"), inv("AP-9", "blocked", "50000.00")], now)!;
+    const cur = (t.forecast as { currencies: { out_cents: number }[] }).currencies[0]!;
+    expect(cur.out_cents).toBe(30_000);
+    expect((t.forecast as { excluded: { ref: string; why: string }[] }).excluded).toEqual([expect.objectContaining({ ref: "AP-9", why: expect.stringMatching(/never paid/) })]);
+  });
 });
 
 describe("the console's Pilot programme page", () => {
