@@ -2240,7 +2240,23 @@ function platformView(){
           lab(el('td','pay',[el('span','pv',[el('b','num',sum(c.payouts.totals)||'–'),el('span','sub',[t('cs.pf.paid',{n:c.payouts.count}),c.waiting?' · '+t('cs.pf.waiting',{n:c.waiting}):''])]),mainCur?meter(pc,maxP):null]),t('cs.pf.payouts')),
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]))}
       if(!cs.length)tb.append(el('tr','',[el('td','',t('cs.pf.none')),el('td',''),el('td',''),el('td',''),el('td','')]));
-      tbl.append(tb);out.replaceChildren(tiles,el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))}
+      tbl.append(tb);
+      // A new company and its first owner (POST /v1/admin/tenants), with this admin's passkey step-up like every platform
+      // action: the starter key is shown once, here only, for the owner's first passkey (#/start); never stored.
+      const nf=(id,ph)=>{const i=el('input','field');i.id=id;i.placeholder=t(ph);i.setAttribute('aria-label',t(ph));i.autocomplete='off';return i};
+      const nSlug=nf('pf-new-slug','cs.pf.new.slug'),nName=nf('pf-new-name','cs.pf.new.name'),nOwner=nf('pf-new-owner','cs.pf.new.owner');
+      const nPilot=el('input','');nPilot.type='checkbox';nPilot.id='pf-new-pilot';nPilot.checked=true;
+      const nBtn=btn(t('cs.pf.new.make'),'primary','users');const nOut=el('div','');nOut.setAttribute('role','status');
+      nBtn.onclick=async()=>{nBtn.disabled=true;nOut.replaceChildren();
+        const body={slug:nSlug.value.trim().toLowerCase(),name:nName.value.trim(),owner:{display_name:nOwner.value.trim()},pilot:nPilot.checked};
+        try{let {r,j}=await adminCall('/v1/admin/tenants',body);
+          if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants',body))}
+          if(!r.ok)throw new Error(j.error||r.statusText);
+          const key=el('code','idc',j.api_key);const cp=btn(t('cs.pf.new.copy'),'','copy');cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(j.api_key)};
+          nOut.replaceChildren(note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next')))}
+        catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
+      const make=el('div','card',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
+      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
   view().replaceChildren(el('div','head',[el('div','',[el('h1','',t('cs.pf.title')),el('p','lede',t('cs.pf.lede'))]),el('div','tools',[gate])]),out);
