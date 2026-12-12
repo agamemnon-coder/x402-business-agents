@@ -2331,9 +2331,9 @@
   {
    "id": "P08-006",
    "title": "Authenticator attestation and AAGUID policy with documented limitations",
-   "status": "partial",
-   "evidence": "src/passkey/attestation.ts; test/pq-security-key-leg.test.ts; docs/security/pq-passkey.md",
-   "gap": "Attestation is 'none' for most legs (AAGUID is the authenticator's own claim); no AAGUID allowlist enforced for CFO passkeys in Cloud.",
+   "status": "done",
+   "evidence": "src/passkey/attestation.ts; test/pq-security-key-leg.test.ts; docs/security/pq-passkey.md; AAGUID allowlist for approval keys, off until set, fails closed: cloud/src/passkeyAaguid.ts, gate in cloud/src/engine/routes.ts; test/cloud-passkey-aaguid.test.ts; limits in docs/security/pq-passkey.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4781,9 +4781,9 @@
   {
    "id": "P13-042",
    "title": "Period locks, corrections via reversal and audit trail rather than silent editing",
-   "status": "partial",
-   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md; the books push to Xero or Exact refuses a journal entry dated in a closed month (src/workplace/accounting.ts pushBooked closedThrough, from the ledger in src/cli/workplace.ts; test/books-period-lock.test.ts)",
-   "gap": "Month and year locks hold in the ledger and in the books push; the runner's other exports (DATEV, CSV) are not checked against the lock.",
+   "status": "done",
+   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md; the books push to Xero or Exact refuses a journal entry dated in a closed month (src/workplace/accounting.ts pushBooked closedThrough, from the ledger in src/cli/workplace.ts; test/books-period-lock.test.ts); every export checks the period lock: src/ledger/periodLock.ts; closed month DATEV batch fixed (Festschreibung 1); entry written into a closed month refused (409); test/exports-period-lock.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4991,9 +4991,9 @@
   {
    "id": "P14-009",
    "title": "Witness identity, quorum policy, membership change and revocation protocol",
-   "status": "partial",
-   "evidence": "src/notary/policyChain.ts, src/notary/revocation.ts, src/notary/enrolment.ts; test/notary-partners.test.ts",
-   "gap": "Notaries have CFO-signed membership change and revocation; the tlog cosigning witnesses are an owner-edited witnesses.json with no signed change or revocation protocol.",
+   "status": "done",
+   "evidence": "src/notary/policyChain.ts, src/notary/revocation.ts, src/notary/enrolment.ts; test/notary-partners.test.ts; signed genesis-pinned witness membership chain: src/witness/membership.ts, src/witness/verify.ts; npm run witness -- list-sign; test/witness-membership.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5271,9 +5271,9 @@
   {
    "id": "P15-010",
    "title": "PII and secret discovery in logs, backups, prompts, metrics and object stores",
-   "status": "partial",
-   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts); cloud/src/storeSweep.ts sweeps the newest rows of every Purser Cloud log table on the daily cron and logs place and kind (test/cloud-store-sweep.test.ts)",
-   "gap": "The runner's stores on demand and Purser Cloud's D1 log tables daily are swept; R2 objects (blobs, exports) are not swept.",
+   "status": "done",
+   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts); cloud/src/storeSweep.ts sweeps the newest rows of every Purser Cloud log table on the daily cron and logs place and kind (test/cloud-store-sweep.test.ts); daily R2 sweep: cloud/src/blobSweep.ts; test/cloud-blob-sweep.test.ts; docs/privacy/data-inventory.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6181,9 +6181,9 @@
   {
    "id": "P17-034",
    "title": "Rollback tested without restoring revoked credentials or repeating financial actions",
-   "status": "open_code",
-   "evidence": "docs/runbook.md:620 (wrangler rollback); test/resume-approved.test.ts",
-   "gap": "Rollback is a documented command only; no test or drill that a rolled-back version keeps revoked keys revoked and sends no payout twice.",
+   "status": "done",
+   "evidence": "docs/runbook.md:620 (wrangler rollback); test/resume-approved.test.ts; removed admin keys recorded and refused after rollback: cloud/src/adminKeys.ts (admin_keys_seen); drill test/rollback-drill.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6352,8 +6352,8 @@
    "id": "P18-014",
    "title": "Fuzz parser, API, crypto encodings, PDF/OCR, canonicalization, state machines",
    "status": "partial",
-   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md; fuzz/targets/jcs-canonical.ts: a differential target over the four canonical JSON encoders (server, phone, notary, metal-pay), 1,535,656 inputs on 11 Dec with no finding, its seeds run in CI (test/fuzz-jcs-canonical.test.ts)",
-   "gap": "Six coverage-guided targets, JCS canonicalization among them; proof/ERS parsers, API routes and protocol state machines are not fuzzed.",
+   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md; fuzz/targets/jcs-canonical.ts: a differential target over the four canonical JSON encoders (server, phone, notary, metal-pay), 1,535,656 inputs on 11 Dec with no finding, its seeds run in CI (test/fuzz-jcs-canonical.test.ts); Jazzer targets proof-parsers, approval-machine, cloud-routes (90 s each, docs/evidence/fuzzing-coverage-guided.md); seeds in CI via test/fuzz-p18-targets.test.ts; found and fixed ErsError in src/ers/ers.ts",
+   "gap": "Owner: add the three targets and jcs-canonical to the matrix in .github/workflows/fuzz.yml (workflows are not edited by Claude).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6641,9 +6641,9 @@
   {
    "id": "P19-006",
    "title": "Formal specification of hybrid enrollment, authorization, key rotation and recovery",
-   "status": "partial",
-   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh)",
-   "gap": "Hybrid authorization, upgrade, and key enrolment, rotation and revocation are modelled; recovery and cooling-off are not, and the key model has no conformance vectors to the code.",
+   "status": "done",
+   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh); recovery and cooling-off modelled: formal/PurserKeyRotation.tla, formal/KeyRecoveryGuard.tla; 378 conformance vectors formal/vectors/key-recovery.json replayed in test/formal-key-conformance.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -9162,8 +9162,8 @@
    "id": "X-PLAN-028",
    "title": "A second family beside structured lattices (SLH-DSA root, FrodoKEM/McEliece/HQC), combined",
    "status": "partial",
-   "evidence": "docs/security/pq-families-research.md; src/anchor/rootSeal.ts; src/crypto/pqenc/frodokem.ts",
-   "gap": "Hash-based root seal exists; the combined second KEM leg is experimental and not in the default approval or archive path.",
+   "evidence": "docs/security/pq-families-research.md; src/anchor/rootSeal.ts; src/crypto/pqenc/frodokem.ts; X-Wing + FrodoKEM-976 archive suite behind PURSER_ARCHIVE_SECOND_FAMILY: src/crypto/pqenc/archive.ts; downgrade refused: test/pq-archive-second-family.test.ts",
+   "gap": "Built and tested; stays off in the crypto kill switch until an independent review lists FrodoKEM-976.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10571,9 +10571,9 @@
   {
    "id": "X-591-052",
    "title": "End-to-end encrypted, signed, PQ-hybrid sync of brain and settings between devices",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "done",
+   "evidence": "; E2E signed PQ-hybrid device sync: appliance/workstation/src/e2e/signcrypt.ts, deviceSync.ts; replay, fork, rollback refused: test/workstation-device-sync.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "XL"
@@ -11311,9 +11311,9 @@
   {
    "id": "X-591-126",
    "title": "Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) written and read by Purser Office, parsed safely",
-   "status": "partial",
-   "evidence": "appliance/workstation/src/office/ooxml.ts, test/office-ooxml.test.ts",
-   "gap": "Written: .docx, .xlsx and .pptx. Not yet read: opening such a file into Purser Office (a safe, bounded parser).",
+   "status": "done",
+   "evidence": "appliance/workstation/src/office/ooxml.ts, test/office-ooxml.test.ts; .docx/.xlsx/.pptx import into Purser Office: appliance/workstation/src/office/ooxmlRead.ts; test/office-ooxml-read.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -11331,9 +11331,9 @@
   {
    "id": "X-591-128",
    "title": "Secure messages and mail with other people from Purser OS: end-to-end, post-quantum hybrid (the pqenc envelope), keys on the device, through a relay that sees only sealed envelopes",
-   "status": "open_code",
-   "evidence": "src/crypto/pqenc/envelope.ts (sealToRecipient, openWithRecipient)",
-   "gap": "Not built: the envelope exists; the contacts' keys, the relay, the messages and mail apps do not.",
+   "status": "partial",
+   "evidence": "src/crypto/pqenc/envelope.ts (sealToRecipient, openWithRecipient); contacts (pinned, safety number) and secure messages library: appliance/workstation/src/e2e/messages.ts; test/workstation-secure-messages.test.ts",
+   "gap": "Library done; the relay and the messages and mail apps are open.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

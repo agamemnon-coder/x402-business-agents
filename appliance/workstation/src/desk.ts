@@ -32,7 +32,7 @@ export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript(
   + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "hero", intensity: 1 })}};\n`;
 export { CSP };
 /** The calls that take a file, and how large a request for them may be (a 25 MB file, as base64, in JSON). */
-export const UPLOAD_CALLS = ["files.add"] as const;
+export const UPLOAD_CALLS = ["files.add", "office.import"] as const;
 export const UPLOAD_CAP = 36 * 1024 * 1024;
 
 export const READS = ["state", "security", "status", "approvals", "cloud", "agents", "releases", "kb", "brain", "socials", "settings", "welcome", "migrate", "audit"] as const;

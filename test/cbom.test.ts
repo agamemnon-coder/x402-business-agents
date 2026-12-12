@@ -54,7 +54,9 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   // An ML-DSA key's OID (RFC 9881) in quotes: where a raw key becomes an SPKI, to fingerprint it or to hand it to the
   // platform's own ML-DSA as the second verifier (src/crypto/pqVerify.ts).
   [/"2\.16\.840\.1\.101\.3\.4\.3\.(17|18|19)"/g, (m) => ({ "17": "ML-DSA-44", "18": "ML-DSA-65", "19": "ML-DSA-87" })[m[1]!]!],
-  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : m[0].includes("@noble/hashes/sha3.js") ? null : `unknown noble ${m[1]}`)],
+  // @noble/curves' nist module: the curve the file imports names the asset (src/proof/verifyIndependent.ts: p256 for ES256).
+  [/import \{([^}]*)\} from "@noble\/curves\/nist\.js"/g, (m) => (/\bp256\b/.test(m[1]!) ? "ECDSA P-256" : `unknown nist curve in ${m[1]!.trim()}`)],
+  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" || m[2] === "/nist.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : m[0].includes("@noble/hashes/sha3.js") ? null : `unknown noble ${m[1]}`)],
   [/\bFRODOKEM_976_SHAKE\b/g, () => "FrodoKEM-976-SHAKE"],
   // Pre-standard (4 Dec 2026): HQC of the specification v5.1 by its library, Falcon round 3 by its module (above).
   [/"@webpqc\/hqc"/g, () => "HQC-256 (specification v5.1)"],

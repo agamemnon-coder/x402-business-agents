@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:36b6a225-90e7-596b-8d06-59c2c55b5f85",
+  "serialNumber": "urn:uuid:c4b9e52a-81aa-5168-ac0f-078b59efd38f",
   "version": 1,
   "metadata": {
     "component": {
@@ -609,6 +609,9 @@
             "location": "src/witness/heads.ts"
           },
           {
+            "location": "src/witness/membership.ts"
+          },
+          {
             "location": "src/witness/ots.ts"
           },
           {
@@ -628,6 +631,9 @@
           },
           {
             "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/blobSweep.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -786,6 +792,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/eventLog.ts"
+          },
+          {
             "location": "src/attest/sevSnp.ts"
           },
           {
@@ -808,6 +817,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/ops/cloudDrift.ts"
           },
           {
             "location": "src/passkey/attestation.ts"
@@ -860,6 +872,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/attest/eventLog.ts"
+          },
           {
             "location": "src/attest/tpm2.ts"
           },
@@ -1112,6 +1127,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/attest/eventLog.ts"
+          },
           {
             "location": "src/attest/tpm2.ts"
           },
@@ -1726,6 +1744,9 @@
           },
           {
             "location": "src/witness/keys.ts"
+          },
+          {
+            "location": "src/witness/membership.ts"
           },
           {
             "location": "src/witness/tlog.ts"
@@ -3039,6 +3060,9 @@
           },
           {
             "location": "src/proof/figureTrace.ts"
+          },
+          {
+            "location": "src/proof/verifyIndependent.ts"
           },
           {
             "location": "src/redteam/authenticator.ts"

@@ -6,7 +6,7 @@
 
 **Every item the reviews named before real customers and real money, with where it stands and who does it.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 6 done, 9 partly, 4 open](https://img.shields.io/badge/items-19_%C2%B7_6_done%2C_9_partly%2C_4_open-5996f9?style=flat-square&labelColor=1f2937)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-f43f5e?style=flat-square&labelColor=1f2937)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-0ea5e9?style=flat-square&labelColor=1f2937)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 7 done, 8 partly, 4 open](https://img.shields.io/badge/items-19_%C2%B7_7_done%2C_8_partly%2C_4_open-5996f9?style=flat-square&labelColor=1f2937)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-f43f5e?style=flat-square&labelColor=1f2937)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-0ea5e9?style=flat-square&labelColor=1f2937)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
 [How to read it](#how-to-read-it) · [The items](#the-items) · [Runbook](runbook.md) · [Purser Cloud](cloud.md) · [Security](security.md) · [Controls](controls.md)
 
@@ -37,18 +37,18 @@ accounts through Purser (platform)", which carry the sandbox runs of 10 November
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#10b981", "pie3": "#f43f5e", "pie4": "#14b8a6"}}}%%
 pie showData
   title Before real money: the items by status
-  "Partly" : 9
-  "Done" : 5
+  "Partly" : 8
+  "Done" : 6
   "Open" : 4
   "Done, not exercised" : 1
 ```
 
-<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 19 items; Done 5, Done (not exercised) 1, Partly 9, Open 4.</sub>
+<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 19 items; Done 6, Done (not exercised) 1, Partly 8, Open 4.</sub>
 
 | Item | Status | Evidence / what is missing | Who |
 |---|---|---|---|
 | One source of truth for the books | Partly | The payables inbox now posts its accruals into the stored ledger (`89ba10e`), and the cloud computes its reports from that ledger (`test/cloud-sync.test.ts`: the cloud's trial balance, P&L, balance sheet and VAT equal the runner's). The Kit 11 journal (`CHART`, mirrored to T:0) is still a separate chart; folding it in is open. Design for the smallest safe change (a parity guard, then one reader at a time, after 15 November): [plans/books-one-source.md](plans/books-one-source.md). | Code |
-| Period locks everywhere | Partly | Month and year closes lock posting through the latest locked month (`src/ledger/close.ts`, `src/ledger/core.ts`); the vault keeps closed months closed (`7e3acd2`). Not yet checked for every writer outside the ledger (ERP push of a late correction). | Code |
+| Period locks everywhere | Done | Month and year closes lock posting through the latest locked month (`src/ledger/close.ts`, `src/ledger/core.ts`); the vault keeps closed months closed (`7e3acd2`); the books push to Xero or Exact refuses an entry dated in a closed month (`test/books-period-lock.test.ts`); every export checks the lock (`src/ledger/periodLock.ts`): a closed month's DATEV batch is written fixed, an entry written into a month after it closed stops the DATEV batch, the accountant's month export (payables page 409, vault refused), the ledger CSV and the GL journal, shows in the ledger JSON, and the GL CSV says per line whether its month is closed (`test/exports-period-lock.test.ts`). | Code |
 | Reconcile path for stuck money | Done | `npm run reconcile -- --holds` lists stuck holds and releases one only when the money is accounted for or a strict Airwallex lookup finds nothing (`40cd9ee`); hourly reconciliation and its alerts in `src/ops/health.ts`. | Code |
 | Live sandbox confirmation of fees and field limits | Partly | Both payout reasons (`goods_purchased`, `professional_business_services`) and a 140-character reference were accepted by Airwallex's sandbox `transfers/validate` on 9 November (3 calls); the cap is enforced (`61784f7`). On 10 November the sandbox charged EUR 13.41 on a EUR 5.00 SWIFT payout and EUR 2.69 on a EUR 4.84 SEPA payout ([connected accounts](runs/2026-11-10-connected-accounts-sandbox.md), [end to end](runs/2026-11-10-platform-e2e.md)). Beneficiary name length is not confirmed. | Code (one more sandbox call, with Max's ok) |
 | Cloud database: safe concurrent writes | Partly | Guard rows and compare-and-swap instead of locks (`c6cd861`), proven on local D1 under workerd (`634b75a`, `npm run test:d1`). Not yet run against a real Cloudflare D1 database. | Code, after Max's Cloudflare account |

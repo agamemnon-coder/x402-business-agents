@@ -3,8 +3,10 @@
 //   - Sheets: a grid with a formula bar; formulas are calculated by Purser's own engine (office.compute), never run.
 //   - Slides: the deck on the left, the slide in 16:9 with its notes; Present fills the screen, arrows step through.
 //   - Export: a sheet as CSV (formulas defused) or a page; a doc or a deck as a page that loads and runs nothing, or Markdown.
+//   - Open: a .docx, .xlsx or .pptx read into a new doc, sheet or slides by Purser's own bounded reader (office.import):
+//     text only, nothing run or fetched; what was left out is said.
 // Saving is explicit and also every few seconds after a change. Nothing here reaches the network.
-/* global document, window, setTimeout, clearTimeout, setInterval, clearInterval, Blob, URL */
+/* global document, window, setTimeout, clearTimeout, setInterval, clearInterval, Blob, URL, FileReader */
 "use strict";
 (function () {
   var COLS = 12, ROWS = 40;
@@ -19,7 +21,9 @@
 
   /** k.only: "doc", "sheet" or "slides" for the Docs, Sheets and Slides apps; none for Office, which shows all three. */
   function mount(box, k) {
-    var h = k.h, ui = k.ui, act = k.act, call = k.call, reduced = k.reduced, only = k.only || null, KINDS = only ? [only] : ["doc", "sheet", "slides"];
+    var h = k.h, ui = k.ui, act = k.act, call = k.call, upload = k.upload, reduced = k.reduced, only = k.only || null, KINDS = only ? [only] : ["doc", "sheet", "slides"];
+    var OPEN_EXT = { doc: ".docx", sheet: ".xlsx", slides: ".pptx" };
+    var picker = h("input", { type: "file", hidden: true, accept: KINDS.map(function (kd) { return OPEN_EXT[kd]; }).join(","), on: { change: function () { openFile(picker.files && picker.files[0]); picker.value = ""; } } });
     var files = [], cur = null, dirty = false, saveTimer = 0;
     var listBox = h("div", { cls: "of-list" }), editor = h("div", { cls: "of-editor" }), state = h("span", { cls: "of-state", role: "status" });
     var titleIn = h("input", { cls: "of-title", "aria-label": "Title", on: { input: function () { if (cur) { cur.title = titleIn.value; touch(); } } } });
@@ -28,6 +32,7 @@
       h("div", { cls: "of-brand" }, h("b", { text: "Purser" }), h("span", { text: " " + (only ? KIND[only][1] : "Office") })),
       h("p", { cls: "of-sec", text: "Made here, kept in the sealed home. No macros, nothing fetched, nothing sent." }),
       h("div", { cls: "of-new" }, KINDS.map(function (kind) { return act("call.office.new", function () { newFile(kind); }, { label: "+ " + KIND[kind][0] }) || h("span"); })),
+      upload ? (act("call.office.import", function () { picker.click(); }, { label: only ? "Open a " + OPEN_EXT[only] + " file" : "Open a Word, Excel or PowerPoint file" }) || h("span")) : h("span"), picker,
       only === "doc" ? h("div", { cls: "of-templates" }, h("h3", { text: "Start from" }), Object.keys(TEMPLATES).map(function (t) { return ui("pick", t, function () { newFile("doc", t); }); })) : null,
       listBox);
     box.classList.add("office-page");
@@ -38,6 +43,18 @@
         if (!r || !r.ok) return;
         if (template && TEMPLATES[template]) { var f = r.data; f.body = TEMPLATES[template]; call("office.save", { file: f }, function () { load(f.id); }); } else load(r.data.id);
       });
+    }
+    /** A .docx, .xlsx or .pptx from this machine, read by Purser's own reader into a new file (office.import). */
+    function openFile(f) {
+      if (!f || !upload) return;
+      if (f.size > 25 * 1024 * 1024) { state.textContent = "That file is larger than 25 MB"; return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        var bytes = new Uint8Array(rd.result), bin = "", step = 0x8000;
+        for (var j = 0; j < bytes.length; j += step) bin += String.fromCharCode.apply(null, bytes.subarray(j, j + step));
+        upload("office.import", { name: f.name, data: window.btoa(bin) }, function (r) { if (r && r.ok) { state.textContent = r.message || "Opened"; load(r.data.id); } else state.textContent = (r && r.message) || "Not opened"; });
+      };
+      rd.readAsArrayBuffer(f);
     }
     function refresh(select) { call("office.list", {}, function (r) { if (!r || !r.ok) return; files = r.data.filter(function (f) { return KINDS.indexOf(f.kind) >= 0; }); drawList(); if (select) open(select); else if (!cur && files[0]) open(files[0].id); }); }
     function load(id) { refresh(id); }

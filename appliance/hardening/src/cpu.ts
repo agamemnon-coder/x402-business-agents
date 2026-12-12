@@ -11,6 +11,19 @@ export interface CpuProtections {
   control_flow: "protected" | "unprotected" | "unknown";
   /** The kernel's names of the vulnerabilities it reports as vulnerable, sorted. */
   vulnerable: string[];
+  /**
+   * Whether the process that read this (the hardening service) runs with a CET shadow stack, from its
+   * /proc/self/status (x86_Thread_features: shstk): proof that the image's glibc tunable turned it on, not only that the
+   * CPU has it. null when the status was not read or the kernel does not report it.
+   */
+  shadow_stack_in_use: boolean | null;
+}
+
+/** x86_Thread_features in a /proc/<pid>/status: true when it lists shstk, false when it lists none, null when absent. */
+export function shadowStackInUse(status: string | null): boolean | null {
+  const line = status?.split("\n").find((l) => l.startsWith("x86_Thread_features:"));
+  if (line === undefined) return null;
+  return line.slice(line.indexOf(":") + 1).trim().split(/\s+/).includes("shstk");
 }
 
 const CONTROLS: readonly { id: CpuControlId; flag: string }[] = [
@@ -22,7 +35,7 @@ const CONTROLS: readonly { id: CpuControlId; flag: string }[] = [
 const VULN_NAME = /^[a-z0-9_]{1,40}$/;
 
 /** `cpuinfo`: /proc/cpuinfo; `vulns`: each file under /sys/devices/system/cpu/vulnerabilities by name, its text. */
-export function cpuProtections(cpuinfo: string, vulns: Record<string, string>): CpuProtections {
+export function cpuProtections(cpuinfo: string, vulns: Record<string, string>, status: string | null = null): CpuProtections {
   const cpus = cpuinfo.split(/\n\s*\n/).map((block) => {
     const line = block.split("\n").find((l) => /^(flags|Features)\s*:/.test(l));
     return line ? new Set(line.slice(line.indexOf(":") + 1).trim().split(/\s+/)) : null;
@@ -31,5 +44,5 @@ export function cpuProtections(cpuinfo: string, vulns: Record<string, string>): 
   const vulnerable = Object.entries(vulns)
     .filter(([name, text]) => VULN_NAME.test(name) && /^Vulnerable\b/.test(text.trim()))
     .map(([name]) => name).sort();
-  return { controls, control_flow: cpus.length === 0 ? "unknown" : controls.some((c) => c.on) ? "protected" : "unprotected", vulnerable };
+  return { controls, control_flow: cpus.length === 0 ? "unknown" : controls.some((c) => c.on) ? "protected" : "unprotected", vulnerable, shadow_stack_in_use: shadowStackInUse(status) };
 }

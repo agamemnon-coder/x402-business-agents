@@ -73,6 +73,24 @@ Windows VPS ([witness-vps.md](witness-vps.md)), a Linux node, and a named public
 is discovered: the public witness network's production list is "not available yet" (witnesses.now, checked 4 Dec 2026),
 so independence today means witnesses the owner chose.
 
+**Membership changes are signed (12 December, P14-009).** The list is a chain of signed versions
+([`src/witness/membership.ts`](../../src/witness/membership.ts)), anchored outside the file the way the notary policy
+is: `PURSER_WITNESS_GENESIS` pins the SHA-256 of version 1; each later version names the one before by its hash and is
+signed (Ed25519, over `"purser/witness-list/v1\n"` and the version's RFC 8785 JSON) by `threshold` of the signers the
+version before pinned. A witness leaves only by a revocation (its vkey, from when, and why: compromised, retired or
+unreachable); revocations are only added, a revoked key never comes back, a retirement cannot reach back before the
+version it follows (a compromise may), and the version says how many witnesses must cosign (`quorum`). The verifier
+counts a revoked witness's cosignature only when an independent time (Rekor's integratedTime, or the genTime of a TSA
+whose certificate is pinned in `PURSER_TSA_CERTS`: an unpinned token anyone can make)
+shows its batch existed before the revocation, and the cosignature is dated before the revocation and not before that
+time (less five minutes of clock skew): the witness's own clock is never believed alone, since a leaked key can write
+any time into it. A revocation is matched by the key ID, not the name (a witness re-keyed under its name keeps its new
+cosignatures), and its `from` is never after the version that carries it. With a genesis pinned, a plain
+list is refused; without one it is still read, and the command says it is unsigned. `npm run witness -- list-sign
+--chain <file> --doc <version.json> --key <pem>...` appends a version; `test/witness-membership.test.ts` holds the
+refusals (an edited version 1, too few or the wrong signers, a dropped or rewritten revocation, a revoked key put
+back, a cosignature after its revocation, a backdated one from a compromised key, a revocation dated in the future).
+
 ### What the verifier proves
 
 `npm run witness -- verify` ([`src/witness/verify.ts`](../../src/witness/verify.ts)) takes the company's checkpoint file,

@@ -308,6 +308,28 @@ the leg's removal lifts the vouch requirement (there is no platform recovery for
 published to the Chrome Web Store, and an unpacked extension is a trust decision of whoever loads it (check
 `BUILD.json`).
 
+### AAGUID allowlist for approval keys in Purser Cloud (P08-006, 12 December 2026)
+
+A company may list the models of authenticator its approval keys come from (`POST /v1/security/passkey-aaguids`, a
+signed-in owner with a fresh passkey assertion; `cloud/src/passkeyAaguid.ts`). Off until set. Set, a new approval
+passkey or security key for high-risk payments whose registration states an AAGUID not on the list, the all-zero AAGUID,
+or none readable is refused (`403 aaguid_not_allowed`) before the engine sees it, and every owner is told; a stored list
+that cannot be read refuses every enrolment (fail closed). Tested in `test/cloud-passkey-aaguid.test.ts`, refusals
+beside successes, with one company's list never touching another's and every query carrying the tenant id.
+
+Its limits, stated plainly:
+
+- **The AAGUID is a claim, not a proof.** Approval passkeys are enrolled with attestation `none`, so the AAGUID is the
+  authenticator's own word. A software or modified authenticator can state the AAGUID of any listed model. The list
+  keeps honest devices of the wrong kind out (a synced password manager where the company wants hardware keys, a
+  personal phone); it does not stop an attacker who forges the claim. Only attestation checked against the FIDO
+  Metadata Service proves a model, which Purser does for post-quantum security keys (`src/passkey/attestation.ts`), not
+  yet for classical approval passkeys.
+- **The all-zero AAGUID is never listed.** Many synced passkeys (iCloud Keychain among them) send it; it names no
+  model. A company that sets a list therefore enrols none of them.
+- **It is not retroactive.** Keys active when the list is set stay; an owner revokes any that must go.
+- **The post-quantum leg is outside it.** Leg kinds are Purser's own AAGUIDs, with their own attestation rule.
+
 ## 9. The path to native
 
 - **Android credential provider** (Kotlin, `androidx.credentials.provider.CredentialProviderService`): in

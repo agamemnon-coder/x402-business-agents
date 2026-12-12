@@ -211,6 +211,7 @@ export function journalCsv(lines: JournalLine[], extra: { name: string; value: (
   return [head, ...lines.map(row)].join("\r\n") + "\r\n";
 }
 
-export function journalJson(lines: JournalLine[]): string {
-  return JSON.stringify({ chart: CHART, cost_centres: COST_CENTRE_NAMES, lines }, null, 2) + "\n";
+/** The journal as JSON; with `closedThrough` (src/ledger/periodLock.ts periodColumn) it says through which month the books are closed. */
+export function journalJson(lines: JournalLine[], closedThrough?: string | null): string {
+  return JSON.stringify({ chart: CHART, cost_centres: COST_CENTRE_NAMES, ...(closedThrough !== undefined ? { closed_through: closedThrough } : {}), lines }, null, 2) + "\n";
 }

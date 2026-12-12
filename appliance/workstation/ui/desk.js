@@ -146,7 +146,7 @@
   }
   /** A background read of an ungated call for a widget: no toast either way (the widget shows its own state). */
   function peek(id, body, done) { var a = ACTIONS["call." + id]; if (!a || a.gate !== "none") return; api("/api/call", { id: id, body: body || null }).then(done); }
-  /** Hand a file to a call that takes one (/api/upload, larger than other requests): Files only. */
+  /** Hand a file to a call that takes one (/api/upload, larger than other requests): Files, and Office's open. */
   function upload(id, body, done) { var a = ACTIONS["call." + id]; if (!a) return; api("/api/upload", { id: id, body: body }).then(function (r) { finish(r, done); }); }
   function task(t, done) {
     var a = ACTIONS["task." + t.kind]; if (!a) return;
@@ -618,7 +618,7 @@
   function viewOffice() {
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Office" }), h("p", { cls: "lede", style: "margin:0", text: "Documents, sheets and slides, made on this machine and kept in the sealed home. Formulas are calculated by Purser, never run; exports load nothing and run nothing." })));
-    window.PurserOffice.mount(box, { h: h, ui: ui, act: act, call: call, reduced: reduced });
+    window.PurserOffice.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload, reduced: reduced });
     return Promise.resolve(box);
   }
 
@@ -644,7 +644,7 @@
     var lede = { doc: "Documents in Markdown with the page beside them: templates, outline, find and replace, print or save as PDF.", sheet: "Sheets with Purser's own formula engine (never run as code): sort, fill, paste from other sheets, charts, CSV defused.", slides: "Decks with layouts, speaker notes and a timer; present full screen, print each slide as a page." }[kind];
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: title }), h("p", { cls: "lede", style: "margin:0", text: lede })));
-    window.PurserOffice.mount(box, { h: h, ui: ui, act: act, call: call, reduced: reduced, only: kind });
+    window.PurserOffice.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload, reduced: reduced, only: kind });
     return Promise.resolve(box);
   }
   function viewDocs() { return viewOfficeKind("doc", "Docs"); }

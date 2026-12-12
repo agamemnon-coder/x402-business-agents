@@ -44,7 +44,7 @@ import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
-import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
+import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
@@ -1419,25 +1419,32 @@ export class EngineHost {
    * `why: "recovery"` (10 Dec, P08-030): an owner's account was recovered; only the keys enrolled at or before
    * `enrolledBefore` (the recovery) are revoked, each keeping its name with "(revoked: owner recovery)" and recorded as a
    * recovery's revocation, so a key the recovered owner enrolled since stays.
+   * `why: "deactivation"` (12 Dec 2026, cloud/src/people.ts): the person was deactivated, or given a role that does not
+   * approve. Every active key of theirs is revoked, keeping its name with "(revoked: access removed)", and what they
+   * signed that has not run goes back, as for an erasure; a reactivated person enrols a new approval key.
    */
-  forgetPasskey(person: string, o: { why?: "erasure" | "recovery"; enrolledBefore?: string } = {}): Promise<{ revoked: number; voided?: string[] }> {
+  forgetPasskey(person: string, o: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string } = {}): Promise<{ revoked: number; voided?: string[] }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
       const recovery = o.why === "recovery";
+      const deactivation = o.why === "deactivation";
       if (recovery && (typeof o.enrolledBefore !== "string" || !Number.isFinite(Date.parse(o.enrolledBefore)))) throw new Error("a recovery's revocation names the recovery's time (enrolledBefore)");
       db.exec(PASSKEY_PEOPLE);
       const rows = (db.prepare(`SELECT k.credential_id, k.status, k.enrolled_at FROM passkeys k JOIN engine_passkey_people p ON p.credential_id = k.credential_id WHERE p.person = ?`).all(person) as { credential_id: string; status: string; enrolled_at: string }[])
         .filter((r) => !recovery || (r.status === "ACTIVE" && Date.parse(r.enrolled_at) <= Date.parse(o.enrolledBefore!)));
-      const reason = recovery ? "the owner's account was recovered: approval keys from before the recovery are revoked" : "the person was erased";
+      const reason = recovery ? "the owner's account was recovered: approval keys from before the recovery are revoked"
+        : deactivation ? "the person was deactivated, or given a role that does not approve" : "the person was erased";
+      const how = recovery ? "recovery" : deactivation ? "deactivation" : "erasure";
       const voided = db.transaction((): string[] => {
         for (const r of rows) {
           if (recovery) db.prepare("UPDATE passkeys SET status = 'REVOKED', label = label || ' (revoked: owner recovery)' WHERE credential_id = ? AND status = 'ACTIVE'").run(r.credential_id);
+          else if (deactivation) db.prepare("UPDATE passkeys SET status = 'REVOKED', label = label || ' (revoked: access removed)' WHERE credential_id = ? AND status = 'ACTIVE'").run(r.credential_id);
           else db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
           if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason }, now);
-          if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how: recovery ? "recovery" : "erasure" }, now);
+          if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how }, now);
           // 4 Dec review (M1): its post-quantum legs stop with it, each logged.
-          revokeLegsOfPasskey(db, r.credential_id, recovery ? "recovery" : "erasure", now);
+          revokeLegsOfPasskey(db, r.credential_id, how, now);
         }
         // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company, in
         // the same transaction as the revocation.
@@ -1504,6 +1511,38 @@ export class EngineHost {
       }
       return closed;
     })();
+  }
+
+  /**
+   * P07-023, a restore of the company's engine (a Durable Object brought back to an earlier point): approval keys
+   * revoked after that point come back ACTIVE in the restored copy. The host keeps every revocation outside the copy
+   * (Purser Cloud: D1, cloud/src/keylog/setup.ts) and hands the ids here when the engine opens: each one still active is
+   * revoked again as revokeKey does (audited, logged where the log takes it, its post-quantum legs stopped) and what it
+   * signed that has not run goes back. Only ever takes power away; an id the copy does not hold, or holds revoked, is
+   * left as it is. A company left with no active key approves nothing above its limit until a person enrols again.
+   */
+  reapplyRevocations(ids: readonly string[], why: string): Promise<{ revoked: string[]; voided: string[] }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const now = this.now();
+      const unique = [...new Set(ids)];
+      const active = unique.filter((id) => passkeyById(db, id)?.status === "ACTIVE");
+      // A post-quantum leg revoked on its own (its own signature, a recovery) is kept by its id too.
+      const hasLegs = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_legs'").get() !== undefined;
+      const legs = hasLegs ? unique.filter((id) => (db.prepare("SELECT status FROM pq_legs WHERE credential_id = ?").get(id) as { status: string } | undefined)?.status === "ACTIVE") : [];
+      if (!active.length && !legs.length) return { revoked: [], voided: [] };
+      const voided = db.transaction((): string[] => {
+        for (const id of active) {
+          db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(id);
+          audit(db, "system", "passkey.revoked", id, { reason: why.slice(0, 200), mode: "restore" }, now);
+          logRevocation(db, { credential_id: id, how: "recovery", by: "revoked before a restore" }, now);
+          revokeLegsOfPasskey(db, id, "recovery", now);
+        }
+        for (const id of legs) revokeLegRow(db, id, "recovery", now, { by: "revoked before a restore", audited: { actor: "system", payload: { reason: why.slice(0, 200), mode: "restore" } } });
+        return this.voidSignedBy(active, why.slice(0, 200), now);
+      })();
+      return { revoked: [...active, ...legs], voided };
+    });
   }
 
   /**

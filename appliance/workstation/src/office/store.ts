@@ -11,6 +11,7 @@ import { z } from "zod";
 import { htmlPage, mdToHtml, esc } from "./md.js";
 import { evaluate, parseRef, show, toCsv } from "./sheet.js";
 import { docx, pptx, xlsx } from "./ooxml.js";
+import { readDocx, readPptx, readXlsx, READ_LIMITS } from "./ooxmlRead.js";
 
 export const KINDS = ["doc", "sheet", "slides"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -64,6 +65,27 @@ export function officeStore(o: { dir: string | null; now: () => Date; seed?: Off
     compute(body: unknown): Record<string, string> {
       const { cells } = z.object({ cells: Sheet.shape.cells }).parse(body);
       const v = evaluate(cells); return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, show(x)]));
+    },
+    /**
+     * A Word, Excel or PowerPoint file opened into a new doc, sheet or slides (./ooxmlRead.ts: bounded, text only,
+     * nothing run or fetched); the file itself is not kept. `notes` says what was left out.
+     */
+    import(body: unknown): { file: OfficeFile; notes: string[] } {
+      const b = z.strictObject({ name: z.string().min(1).max(255), data: z.string().max(Math.ceil(READ_LIMITS.fileBytes / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }).parse(body);
+      const ext = /\.(docx|xlsx|pptx)$/i.exec(b.name)?.[1]?.toLowerCase();
+      if (!ext) throw new Error("Purser Office opens .docx, .xlsx and .pptx files (a file with macros, .docm .xlsm .pptm, is not opened)");
+      const bytes = Buffer.from(b.data, "base64");
+      const now = o.now().toISOString();
+      const named = (t: string) => Title.parse(t.trim() || b.name.replace(/\.[^.]+$/, "") || "Opened file");
+      if (ext === "docx") { const r = readDocx(bytes); return { file: write({ kind: "doc", id: fresh("doc"), title: named(r.title), updated: now, body: r.body }), notes: r.notes }; }
+      if (ext === "xlsx") {
+        const r = readXlsx(bytes);
+        const keys = Object.keys(r.cells);
+        const cells = keys.length > 5200 ? Object.fromEntries(keys.slice(0, 5200).map((k) => [k, r.cells[k]!])) : r.cells;
+        return { file: write({ kind: "sheet", id: fresh("sheet"), title: named(r.title), updated: now, cells }), notes: keys.length > 5200 ? [...r.notes, `only the first 5,200 of ${keys.length} cells were opened`] : r.notes };
+      }
+      const r = readPptx(bytes);
+      return { file: write({ kind: "slides", id: fresh("slides"), title: named(r.title), updated: now, theme: "purser", slides: r.slides }), notes: r.notes };
     },
     export(body: unknown): { filename: string; mime: string; content: string; encoding?: "base64" } {
       const { id, format } = z.object({ id: Id, format: z.enum(["csv", "html", "md", "docx", "xlsx", "pptx"]) }).parse(body);

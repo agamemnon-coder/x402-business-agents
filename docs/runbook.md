@@ -530,7 +530,12 @@ The platform admin is no longer one shared token (ASVS V2.5.4; `cloud/src/adminK
 cloud holds their own key, named after them, with only the scopes they need (`tenants`: make a company; `recovery`:
 ask for or approve an owner's recovery, which takes two different keys; `read`: the operator's read-only views; `try`: the hands-on deployment's controls), and
 it stops on its last day (90 days at most). The Worker keeps only each key's SHA-256; every use and every refusal is in
-the security log under `platform:<id>`.
+the security log under `platform:<id>`. A key removed from `ADMIN_KEYS` never works again, even if its entry comes
+back (a rollback, an old copy of the secret): the Worker records the removal in D1 (`admin_keys_seen`). Only a
+configuration that names its revision removes: put `serial:<n>` among the entries and raise it on every change. A value
+with no serial, a lower serial than one already seen (an isolate still on the old secret, a rollback), an entry it could
+not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothing (logged as
+`admin_keys_removal_not_inferred`); the same serial with other keys is an error (`admin_keys_serial_reused`).
 
 1. **Make a key** (on the holder's own computer; the key is printed once, to that terminal):
    `npm run cloud:admin-key -- --id <holder>-<quarter> --scopes tenants,recovery,read,try --days 30`.
@@ -559,7 +564,8 @@ the security log under `platform:<id>`.
    used for two calls to that site and not kept; the passkey stays on the device. Once per admin id: a second one is
    refused (a new passkey comes with a new admin key). Browser check: `test/browser/admin-passkey.check.ts`.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
-   `ADMIN_KEYS` again. An expired key answers 401 and says so.
+   `ADMIN_KEYS` again, each time with `serial:<n>` raised by one (e.g. `serial:7` on its own line). An expired key
+   answers 401 and says so.
 4. **Migration from the single token:** while `ADMIN_TOKEN_SHA256` is set, the old token keeps working with every
    scope, so nothing breaks on the deploy; each use is logged as `platform:legacy` with an `admin.legacy_token_used`
    warning. Once the admin keys work (step 2), delete it: `npx wrangler secret delete ADMIN_TOKEN_SHA256 -c <config>`.
@@ -660,6 +666,35 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    previous version (`wrangler rollback -c <config> -m "post-deploy check failed for <sha>" -y`, P10-021,
    `test/deploy-rollback.test.ts`) and the deploy exits non-zero; `--no-rollback` leaves it as deployed. By hand, the
    same command rolls any Worker back; a D1 migration is never rolled back by it (`docs/ops/migrations.md`).
+   **Gradually** (`--canary <1-50>`, purser-try only): the bundle goes up as a new version that serves nothing
+   (`wrangler versions upload`), then serves that percentage beside the live version (`wrangler versions deploy
+   new@P% old@(100-P)%`). The new version itself is checked through the `Cloudflare-Workers-Version-Overrides` header
+   and the mix must answer 200 ten times; then it is promoted to 100%, or the old version is put back alone and the
+   deploy exits non-zero (`test/deploy-canary.test.ts`). Not yet run against the live account.
+   With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (read only) set, each Worker's live script modules are then
+   read back and held to the bundle built and attested, by SHA-384 (P10-020, `src/ops/cloudDrift.ts`
+   `deployedScriptDrift`, `test/cloud-drift.test.ts`); a module changed, added or missing fails the deploy. Without
+   them the run says it was not compared. `npm run cloud:drift` checks bindings, variables, flags and crons (P10-005).
+
+   **What a rollback does not bring back (P17-034; the drill: `test/rollback-drill.test.ts`).** A rollback puts older
+   code on the same data; a restore (D1 Time Travel, a backup, an older ledger file) puts older data under the same
+   code. Neither revives a revoked credential or pays a bill again:
+   - an admin key removed from `ADMIN_KEYS` (by a value with a raised `serial:<n>`) is recorded as removed in D1
+     (`admin_keys_seen`, on the first admin request after the change and on the daily job) and refused whatever
+     `ADMIN_KEYS` lists later, so a version from before the
+     removal, or an old copy of the secret put back, does not bring it back (the deleted legacy token likewise). A key
+     removed by mistake is not re-added: make a new one;
+   - a company API key, a session and a passkey are revoked in D1 rows, which a code rollback leaves as they are; a
+     Worker started fresh on the same database refuses them (the drill runs the schema again, as a version's first
+     request does);
+   - a payout row is written `SUBMITTING` before the bank is called and its request id is derived from the company's
+     key and the bill (`src/payouts/requestId.ts`): older code on the same ledger does not send a paid bill again, and
+     a ledger restored from before the payout plans it under the same request id, which Airwallex refuses as a
+     duplicate (`test/payout-request-id.test.ts` holds the restore cases in full). A company's approver-key log is
+     anchored in D1 outside its own store: a store cut back below the anchor is refused as a rollback
+     (`test/keylog.test.ts`).
+   After any rollback or restore, re-run the rotation of every other secret rotated since the target version was
+   deployed (the session, sealing and checkpoint keys of `docs/security/key-rotation.md`): those are not rows in D1.
 
 4. With `GITHUB_TOKEN` or `GH_TOKEN` set (a token that may write deployments on this repository), it records each
    target as a GitHub Deployment of the full commit (environment `purser-try` or `kit11`) with a success status

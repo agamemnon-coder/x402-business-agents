@@ -41,7 +41,29 @@ export interface WitnessTrust {
   /** The calendars a pending attestation may name, and the Bitcoin headers kept (height -> hex). */
   ots?: { calendars: readonly string[]; headers: Record<string, string>; network?: "bitcoin" | "test" };
   /** The head log's key (an Ed25519 vkey, type 0x01) and the witnesses' cosigner vkeys. */
-  headLog?: { log: Vkey; witnesses: Vkey[]; quorum?: number };
+  headLog?: { log: Vkey; witnesses: Vkey[]; quorum?: number; revoked?: { vkey: Vkey; from: string; reason?: string }[] };
+}
+
+/** How far a witness's clock may be behind the batch's own independent time (Rekor, the TSA) and still be believed. */
+export const REVOKED_CLOCK_SKEW_S = 300;
+
+/**
+ * Whether a revoked witness's cosignature is still counted (review of the merged round, finding 1). Its own time is
+ * chosen by whoever holds the key, and a leaked key can write any time, so that time alone never counts: the batch must
+ * have an independent time (Rekor's integratedTime, or an RFC 3161 genTime from a TSA whose certificate is pinned in
+ * trustedCerts: an unpinned token is self-made as easily as a backdated cosignature) from
+ * before the revocation, and the cosignature must be dated before the revocation and not before that independent time
+ * (less a clock skew): the head log is cosigned after Rekor and the TSA answered (src/witness/publish.ts), so a
+ * cosignature that claims to predate the batch's own proof was backdated. A batch with no independent time gets no
+ * revoked cosignature at all, as before revocations existed, when a dropped witness was not trusted at all. This holds
+ * for every reason (compromised, retired, unreachable): a retired key can leak later too.
+ */
+function revokedCosignatureCounts(w: { time: number }, from: string, independent: number[]): boolean {
+  const fromMs = Date.parse(from);
+  if (!Number.isFinite(fromMs) || !independent.length) return false;
+  const existedBy = Math.min(...independent);
+  const at = w.time * 1000;
+  return existedBy < fromMs && at < fromMs && at >= existedBy - REVOKED_CLOCK_SKEW_S * 1000;
 }
 
 /** Rekor's part of a batch record checked: the entry holds the batch digest, signed by Purser's key, and the log's SET, proof and checkpoint verify with the pinned key. */
@@ -76,16 +98,23 @@ export function verifyBatch(b: BatchRecord, trust: WitnessTrust, now?: Date): Ba
   const out: BatchCheck = { witnessed: [], pending: [], problems: [] };
   const bad = (code: string, detail: string) => out.problems.push({ code, detail: `batch ${b.digest.slice(0, 12)}…: ${detail}` });
   if (b.statement?.schema !== "purser.witness-batch/v1" || !/^[0-9a-f]{64}$/.test(b.statement.root ?? "") || batchDigest(b.statement) !== b.digest) { bad("unknown_batch", "its digest is not its statement's"); return out; }
+  // The times that bound a revoked witness's cosignature (revokedCosignatureCounts): only from keys pinned here. Rekor's
+  // log key is always pinned; a TSA only when its certificate is (trustedCerts): an unpinned token verifies with the
+  // certificate it carries, which anyone can make, dated whenever they like.
+  const independent: number[] = [];
   if (b.rekor && trust.rekor) {
     const c = verifyRekorWitness(b.rekor, b.statement, b.digest, trust.rekor);
-    if (c.ok) out.witnessed.push({ kind: "rekor", at: c.at, by: trust.rekor.log.origin });
+    if (c.ok) { out.witnessed.push({ kind: "rekor", at: c.at, by: trust.rekor.log.origin }); independent.push(Date.parse(c.at)); }
     else bad(c.code, `Rekor: ${c.why}`);
   }
   if (b.tsa && trust.tsa) {
     const t = verifyTimestampToken(Buffer.from(b.tsa.token, "base64"), Buffer.from(b.digest, "hex"));
     if (!t.ok || !t.genTime || !t.signer) bad("bad_witness", `RFC 3161 time-stamp: ${t.detail}`);
     else if (trust.tsa.trustedCerts && !trust.tsa.trustedCerts.includes(t.signer.certSha256)) bad("unknown_log_key", `RFC 3161 time-stamp: signed by ${t.tsa}, whose certificate is not pinned`);
-    else out.witnessed.push({ kind: "tsa", at: t.genTime, by: `${t.tsa}${trust.tsa.trustedCerts ? "" : ` (${TSA_TRUST_NOTE})`}` });
+    else {
+      out.witnessed.push({ kind: "tsa", at: t.genTime, by: `${t.tsa}${trust.tsa.trustedCerts ? "" : ` (${TSA_TRUST_NOTE})`}` });
+      if (trust.tsa.trustedCerts?.includes(t.signer.certSha256)) independent.push(Date.parse(t.genTime));
+    }
   }
   if (b.ots && trust.ots) {
     const v = verifyOts(Buffer.from(b.ots.proof, "base64"), Buffer.from(b.digest, "hex"), trust.ots);
@@ -97,7 +126,21 @@ export function verifyBatch(b: BatchRecord, trust: WitnessTrust, now?: Date): Ba
   }
   if (b.headlog && trust.headLog) {
     const h = b.headlog;
-    const c = verifyCosignedCheckpoint(h.checkpoint, trust.headLog.log, trust.headLog.witnesses, trust.headLog.quorum ?? 1, now);
+    // A revoked witness (src/witness/membership.ts) is checked with the others; its cosignature counts only on the
+    // conditions of revokedCosignatureCounts (a later or backdated one is not counted, and is no conflict either: a
+    // leaked key can sign anything). A revocation is matched by the key ID, not the name: a witness that kept its name
+    // under a new key keeps its new cosignatures. The quorum is counted after that, each witness name once.
+    const revoked = trust.headLog.revoked ?? [];
+    const quorum = trust.headLog.quorum ?? 1;
+    const pinnedTimes = independent.filter(Number.isFinite);
+    const c = verifyCosignedCheckpoint(h.checkpoint, trust.headLog.log, [...trust.headLog.witnesses, ...revoked.map((r) => r.vkey)], 0, now);
+    c.cosigners = c.cosigners.filter((w) => {
+      const r = revoked.find((x) => x.vkey.name === w.name && x.vkey.keyId.toString("hex") === w.keyId);
+      return !r || revokedCosignatureCounts(w, r.from, pinnedTimes);
+    });
+    const counted = new Set(c.cosigners.map((w) => w.name)).size;
+    if (counted < quorum) c.problems.push(`${counted} of the ${trust.headLog.witnesses.length} pinned witness(es) cosigned it; ${quorum} needed`);
+    c.ok = c.problems.length === 0;
     if (!c.ok || !c.checkpoint) bad(c.logSigned ? "bad_witness" : "unknown_log_key", `head log: ${c.problems.join("; ")}`);
     else if (c.checkpoint.size !== h.size || !verifyInclusionPath(leafHashOf(Buffer.from(b.digest, "hex")), h.index, h.size, h.path.map((x) => Buffer.from(x, "hex")), c.checkpoint.root)) bad("bad_witness", "head log: the batch is not at its place in the cosigned tree");
     else for (const w of c.cosigners) out.witnessed.push({ kind: "cosignature", at: new Date(w.time * 1000).toISOString(), by: w.name });

@@ -187,9 +187,12 @@ describe("two independent proof-bundle verifiers give one verdict", () => {
     }
   }, 60_000);
 
-  it("on every change the tamper matrix makes (terms with the hash kept and recomputed, the envelope): both refuse each", async () => {
-    let n = 0;
-    for (const { name, b } of bases) {
+  // One test per base file (eleven), each with its own time limit: the same changes and the same counts, checked at the
+  // end, so a busy shared runner does not time out one long test (12 Dec: 120 s on CI for all eleven at once).
+  const BASES = 11, tally = { tamper: 0, random: 0, refusedBoth: 0 };
+  for (let k = 0; k < BASES; k++) {
+    it(`on every change the tamper matrix makes (terms with the hash kept and recomputed, the envelope): both refuse each, base ${k + 1}`, async () => {
+      const { name, b } = bases[k]!;
       const changed = [
         ...termChanges(b.terms as J).flatMap((c) => (["hash kept", "hash recomputed"] as const).map((v) => ({ what: `${c.path.join(".")} ${c.change} (${v})`, b: applyChange(b, c, v) }))),
         ...ENVELOPE.map((e) => { const x = clone(b); e.apply(x); return { what: `${e.field} ${e.change}`, b: x }; }),
@@ -198,27 +201,29 @@ describe("two independent proof-bundle verifiers give one verdict", () => {
         const [a, s] = [await first(c.b), second(c.b)];
         expect(disagreement(a, s), `${name}: ${c.what}`).toBeNull();
         expect(s.ok, `${name}: ${c.what} accepted`).toBe(false);
-        n++;
+        tally.tamper++;
       }
-    }
-    expect(n).toBeGreaterThan(500);
-  }, 120_000);
+    }, 120_000);
 
-  it("on seeded random changes anywhere in each file, some re-countersigned by Purser: the same verdict, check by check", async () => {
-    const r = prng(0x9e3779b9);
-    let n = 0, refusedBoth = 0;
-    for (const { name, b, purser } of bases) {
+    it(`on seeded random changes anywhere in the file, some re-countersigned by Purser: the same verdict, check by check, base ${k + 1}`, async () => {
+      const r = prng(0x9e3779b9 + k);
+      const { name, b, purser } = bases[k]!;
       for (let i = 0; i < 220; i++) {
         const m = mutate(b, r, purser);
         const [a, s] = [await first(m.b), second(m.b)];
         expect(disagreement(a, s), `${name}, change ${i}: ${m.name}`).toBeNull();
-        n++;
-        if (!a.ok) refusedBoth++;
+        tally.random++;
+        if (!a.ok) tally.refusedBoth++;
       }
-    }
-    expect(n).toBe(bases.length * 220);
-    expect(refusedBoth / n).toBeGreaterThan(0.8);
-  }, 120_000);
+    }, 120_000);
+  }
+
+  it("covered every base: more than 500 tamper changes, 220 random changes each, at least 80% refused by both", () => {
+    expect(bases.length).toBe(BASES);
+    expect(tally.tamper).toBeGreaterThan(500);
+    expect(tally.random).toBe(BASES * 220);
+    expect(tally.refusedBoth / tally.random).toBeGreaterThan(0.8);
+  });
 
   it("what the second found in the first: a fraction of a cent or 2^32 cents never balance (nor lines that are not a list)", async () => {
     const changes: [string, (e: J) => void][] = [
