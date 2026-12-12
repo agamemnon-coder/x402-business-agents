@@ -309,13 +309,15 @@ export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> 
 
 /** A visitor's test company's id starts so (cloud/src/try/start.ts TRY_PREFIX, held equal by a test). */
 export const TRY_TENANT_PREFIX = "t_try_";
+/** A test company's whole id (start.ts: TRY_PREFIX and 16 hex); an admin-made company is t_ and 12 letters or digits. */
+export const TRY_TENANT_ID = /^t_try_[0-9a-f]{16}$/;
 /** Whether the company has a CFO who can sign in: not erased, with at least one passkey. */
 export async function companyHasCfo(sql: Sql, tenantId: string): Promise<boolean> {
   // A visitor's test company of the hands-on demo (t_try_, cloud/src/try/start.ts TRY_PREFIX; test money, deleted after
   // 24 hours) has one person, the visitor, who approves its invoices as its owner. Its agent-to-agent demo gives the
   // same visitor a test CFO account and passkey (cloud/src/try/agentsDemo.ts), which must not take that approval away.
   // The prefix is written out here (start.ts imports this file); test/try-agents-demo.test.ts holds the two equal.
-  if (tenantId.startsWith(TRY_TENANT_PREFIX)) return false;
+  if (TRY_TENANT_ID.test(tenantId)) return false;
   // A deactivated CFO (./people.ts) still counts (money-path review, 12 Dec 2026): deactivating the CFO must never hand
   // an owner the approval (an owner's old approval key could then approve at once). Nobody else gains approve until the
   // CFO is reactivated, erased, or another CFO enrols a passkey.

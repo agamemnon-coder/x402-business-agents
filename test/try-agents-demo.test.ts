@@ -10,7 +10,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { passportChallenge, approvalChallengeOf, verifyKya } from "../src/agentpass/passport.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
-import { TRY_TENANT_PREFIX, companyHasCfo } from "../cloud/src/auth.js";
+import { TRY_TENANT_ID, TRY_TENANT_PREFIX, companyHasCfo } from "../cloud/src/auth.js";
+import { readFileSync } from "node:fs";
 import { TRY_PREFIX } from "../cloud/src/try/start.js";
 import { TRY_ROUTES } from "../cloud/src/try/gate.js";
 import { ROUTES } from "../cloud/src/app.js";
@@ -109,6 +110,19 @@ describe("agent to agent in a visitor's test company", () => {
     // An ordinary company with a CFO still counts it.
     const t = await c.tenant("northwind");
     await (await import("./support/cloud.js")).addPerson(c, "northwind", t.session, "cfo", "Casey CFO");
+    expect(await companyHasCfo(c.env.sql, t.id)).toBe(true);
+  });
+
+  it("only a whole test company id skips the CFO: near misses and an admin-made company's id still count a CFO", async () => {
+    for (const id of ["t_try_0123456789abcdef", "t_try_fedcba9876543210"]) expect(TRY_TENANT_ID.test(id)).toBe(true);
+    for (const id of ["t_try_0123456789abcde", "t_try_0123456789ABCDEF", "t_try_0123456789abcdef0", "t_tryx0123456789abcdef", "xt_try_0123456789abcdef", "t_demo_company"]) expect(TRY_TENANT_ID.test(id)).toBe(false);
+    // POST /v1/admin/tenants makes t_ and 12 letters or digits (every other character becomes x): never a test company's id.
+    const app = readFileSync(new URL("../cloud/src/app.ts", import.meta.url), "utf8");
+    expect(app).toContain('const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;');
+    // A company's slug cannot be one either: no underscore.
+    expect(app).toMatch(/const SLUG = z\.string\(\)\.regex\(\/\^\[a-z0-9\]\[a-z0-9-\]\{1,40\}\$\//);
+    const t = await c.tenant("near-miss");
+    await (await import("./support/cloud.js")).addPerson(c, "near-miss", t.session, "cfo", "Casey CFO");
     expect(await companyHasCfo(c.env.sql, t.id)).toBe(true);
   });
 
