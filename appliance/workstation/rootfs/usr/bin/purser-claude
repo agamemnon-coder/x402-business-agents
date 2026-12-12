@@ -1,0 +1,12 @@
+#!/bin/bash
+# purser-claude: Claude Code in the terminal with the owner's own Claude API key, the one sealed to this machine's TPM
+# in Settings (~/.config/credstore.encrypted/purser-claude.cred). The key is decrypted for this one process and passed
+# in its environment only; it is never written, printed or kept. Everything Claude Code does runs as you, in the
+# folder you start it in; nothing here approves or pays (Purser's money path needs the CFO's passkey).
+set -euo pipefail
+cred="$HOME/.config/credstore.encrypted/purser-claude.cred"
+if [ ! -s "$cred" ]; then echo "purser-claude: no Claude key is sealed yet (Purser Settings, Claude)." >&2; exit 1; fi
+if ! key="$(systemd-creds --user decrypt --name=purser-claude "$cred" -)"; then echo "purser-claude: the sealed key could not be opened (TPM)." >&2; exit 1; fi
+export ANTHROPIC_API_KEY="$key"
+unset key
+exec /usr/bin/claude "$@"
