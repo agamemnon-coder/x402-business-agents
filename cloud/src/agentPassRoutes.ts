@@ -23,6 +23,7 @@ import { z } from "zod";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { verifyAssertion } from "../../worker/src/webauthn.js";
 import * as passportCore from "../../src/agentpass/passportCore.js";
+import { approvalChallengeOf } from "../../src/agentpass/passportCore.js";
 import type { CfoVerify, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
 /** The passport core: it loads no passkey checker, so the Worker starts without one (test/cloud-engine-bundle.test.ts). */
 const lib = async () => passportCore;
@@ -160,7 +161,7 @@ async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
   const { PassportBody, passportSha256, passportChallenge } = await lib();
   const body = PassportBody.parse({
     schema: "purser.agent-passport/v1",
-    passport_id: `ap_${Buffer.from(crypto.getRandomValues(new Uint8Array(15))).toString("hex")}`,
+    passport_id: `ap_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`,
     company: { name: company?.name ?? who.tenantId, key: pub(signer) },
     agent: { id: b.agent_id, name: b.agent_name, key: b.agent_key },
     mandate: {
@@ -279,7 +280,7 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
     if (existing) return { ...answer, ask_id: existing.id, ask_status: existing.status };
     const open = await db.count("agent_spend_asks", { passport_sha256: row.sha256, status: { in: ["waiting", "first_approved"] } });
     if (open >= OPEN_ASKS_MAX) return { ...answer, ask_status: "too_many_open", reason: `${answer.reason}; ${OPEN_ASKS_MAX} asks of this passport already wait for the CFO` };
-    const id = `ask_${Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString("hex")}`;
+    const id = `ask_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`;
     const body = (JSON.parse(row.body_json) as PassportBodyT);
     try {
       await db.apply([db.insert("agent_spend_asks", { id, passport_sha256: row.sha256, request_sha256: answer.request_sha256, request_json: JSON.stringify(b.request), payee: b.charge.payee, amount_cents: b.charge.amount_cents, currency: b.charge.currency, reason: answer.reason, status: "waiting", asked_at: c.now.toISOString(), first_by: null, first_at: null, decided_at: null, decided_by: null })]);
@@ -302,7 +303,7 @@ async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z
   const who = c.caller, db = c.db!;
   if (!who || who.kind !== "session" || !who.user) throw new AgentPassRefused(403, "session_only", "an ask is approved by a person signed in with a passkey; an API key cannot");
   if (who.role !== "cfo" && who.role !== "owner") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask (an owner may be the second person)");
-  if (!/^ask_[0-9a-f]{24}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
+  if (!/^ask_[0-9a-f]{32}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
   const ask = await db.one<AskRow>("agent_spend_asks", { id });
   if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
@@ -314,7 +315,6 @@ async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z
   const b = await readBody();
   const cred = await db.one<CredRow>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
-  const { approvalChallengeOf } = await lib();
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: approvalChallengeOf(ask.request_sha256), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the passkey did not sign this request (${v.why})`);
   let limit: number | null;
@@ -338,7 +338,7 @@ async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z
 async function rejectAsk(c: AgentPassCtx, id: string) {
   const who = c.caller, db = c.db!;
   if (!who || who.kind !== "session" || !who.user || (who.role !== "cfo" && who.role !== "owner")) throw new AgentPassRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, rejects an ask");
-  if (!/^ask_[0-9a-f]{24}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
+  if (!/^ask_[0-9a-f]{32}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
   let n = await db.change(db.update("agent_spend_asks", { id, status: "waiting" }, { status: "rejected", decided_at: c.now.toISOString(), decided_by: who.user }));
   if (n !== 1) n = await db.change(db.update("agent_spend_asks", { id, status: "first_approved" }, { status: "rejected", decided_at: c.now.toISOString(), decided_by: who.user }));
   if (n !== 1) throw new AgentPassRefused(409, "decided", "no waiting ask with that id");

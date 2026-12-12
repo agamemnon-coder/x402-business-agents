@@ -726,7 +726,9 @@ function describeKind(t: Obj, names: Record<string, string>): Facts {
     // What the page itself can check without decoding the call (the runner decodes it and compares cap, budget, payee).
     // A change the page does not know has no list of its own: the one sentence below says it cannot be signed.
     const problems = [
-      ...(/^0x[0-9a-f]{64}$/.test(digest) && ownersExecuteDigest(t) === digest ? [] : ["The terms carry no on-chain digest that follows from their calls, nonce and deadline"]),
+      ...(/^0x[0-9a-f]{64}$/.test(digest) ? [] : ["The terms carry no valid on-chain digest"]),
+      // The phone signs this digest as is, so it must be the one the calls, nonce and deadline it shows give.
+      ...(!/^0x[0-9a-f]{64}$/.test(digest) || ownersExecuteDigest(t) === digest ? [] : ["The on-chain digest does not follow from the calls, nonce and deadline shown"]),
       ...(calls.length === 1 && str(c.target).toLowerCase() === str(t.account).toLowerCase() && str(c.value) === "0" ? [] : ["The call does not go to the account itself with no value"]),
       ...(!selector || str(c.call_data).slice(0, 10) === selector ? [] : ["The call is not the mandate change the words name"]),
       ...(what !== "replace" || replaces ? [] : ["The replace does not name the mandate it replaces and its earlier limits"]),

@@ -206,7 +206,8 @@ describe("an owners_execute the page cannot check", () => {
     const d = describeTerms({ kind: "owners_execute", account: ADDR, expires_at: "2026-11-20T00:00:00Z", valid_until: String(exp), nonce: (2n ** 256n).toString(),
       onchain_digest: `0x${"ab".repeat(32)}`, action: { what: "bind", agent: "sourcing", cap: "0.04", budget: "12.00", payee: ADDR, payee_name: "Stockline" },
       calls: [{ target: ADDR, value: "0", call_data: "0x240c29bb00" }] }, {});
-    expect(d.warnings).toEqual(["The nonce is not a two-owner lane; this cannot be signed"]);
+    // Its digest is made up too (12 Dec: the page works the digest out itself), so that is named as well.
+    expect(d.warnings).toEqual(["The on-chain digest does not follow from the calls, nonce and deadline shown; this cannot be signed", "The nonce is not a two-owner lane; this cannot be signed"]);
     expect(d.approvable).toBe(false);
   });
 });

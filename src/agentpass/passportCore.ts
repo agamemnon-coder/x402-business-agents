@@ -264,11 +264,11 @@ export async function checkSpend(passport: unknown, request: unknown, signature:
   if (!(Math.abs(ms(q.at) - o.now.getTime()) <= win)) {
     // A request the CFO approved over its passport may come back later than the window (the CFO took a while), up to a
     // day after it was made, never before it: its nonce is still reserved once. Anything else is stale.
-    let approvedLate = false;
+    let approvedLate: boolean;
     const age = o.now.getTime() - ms(q.at);
     if (o.cfoApproved && age > 0 && age <= 24 * 3_600_000) {
       try { approvedLate = (await o.cfoApproved.approved(sha256Hex(canonicalJson(q)), v.sha256)) === true; } catch { approvedLate = false; }
-    }
+    } else approvedLate = false;
     if (!approvedLate) return no("stale", "the request's time is outside the window");
   }
   if (q.currency !== m.currency) return no("currency", `the passport spends ${m.currency}, not ${q.currency}`);
@@ -279,7 +279,7 @@ export async function checkSpend(passport: unknown, request: unknown, signature:
   const charge: CheckedCharge = { request_sha256: reqSha, payee: q.payee, amount_cents: q.amount_cents, currency: q.currency, nonce: q.nonce, passport_valid_until: m.valid_until, ...(q.checkout_session_id ? { checkout_session_id: q.checkout_session_id } : {}) };
   // Over a limit: needs_cfo, unless the CFO approved exactly this request with the passkey; then its nonce is reserved once.
   const over = async (reason: string): Promise<SpendAnswer> => {
-    let yes = false;
+    let yes: boolean;
     try { yes = o.cfoApproved ? (await o.cfoApproved.approved(reqSha, v.sha256)) === true : false; } catch { yes = false; }
     if (!yes) return { ...no("needs_cfo", reason), ask, request_sha256: reqSha };
     let r: unknown;
