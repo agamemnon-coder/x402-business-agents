@@ -197,3 +197,26 @@ describe("the sandbox treasury", () => {
     expect(sandboxTreasury({ EUR: "lots" }, [], now)).toBeNull();
   });
 });
+
+describe("the console's Pilot programme page", () => {
+  it("is at #/pilot with the counter, the drip, the pace, time saved (the assumption said as one) and the links, in English and Dutch", async () => {
+    const { consolePage } = await import("../cloud/src/console.js");
+    const { t } = await import("../src/ui/i18n.js");
+    const html = consolePage("n0nce", { origin: "https://x.test", rpId: "x.test", mailDomain: "", engine: true });
+    expect(html).toContain("'/pilot':pilotView");
+    expect(html).toContain("api('/v1/pilot/program')");
+    expect(html).toContain("'/v1/pilot/program/pace'");
+    expect(html).toContain("'/v1/pilot/program/assumption'");
+    expect(html).toContain("role','progressbar'");
+    expect(html).toContain('id="sandboxbar-program"');
+    // Nothing on the page approves or pays.
+    const page = html.slice(html.indexOf("async function pilotView"), html.indexOf("async function pilotView") + 8000);
+    expect(page).not.toMatch(/\/approve|navigator\.credentials/);
+    for (const k of ["cs.pp.h", "cs.pp.used_up", "cs.pp.saved_lede", "cs.pp.l_vat", "cs.pp.l_cash"] as const) {
+      expect(t("en", k)).not.toBe(k);
+      expect(t("nl", k)).not.toBe(k);
+    }
+    expect(t("en", "cs.pp.used_up")).toMatch(/Claude's pilot allowance of 100 reads is used/);
+    expect(t("en", "cs.pp.saved_lede")).toMatch(/assumption/);
+  });
+});
