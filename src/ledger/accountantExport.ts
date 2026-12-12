@@ -3,6 +3,7 @@
 // or the supplier invoice's), the hash of the payment terms the CFO approved for that invoice, and the payment's id
 // at Airwallex (the transfer id, else Purser's request id). What the ledger cannot show is left empty, never guessed.
 // The JSON also says whether the period is locked (by whom, when) and holds the check of the ledger's whole chain.
+// A month holding an entry written into it after it closed is not exported (PeriodLockBreach, src/ledger/periodLock.ts).
 
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import type { DB } from "../db/open.js";
@@ -11,6 +12,7 @@ import { fromCents } from "../lib/money.js";
 import { LEDGER_ACCOUNTS as CHART } from "./accounts.js";
 import { ledgerRows, verifyLedgerRows, type LedgerCheck, type LedgerEntry } from "./core.js";
 import { periodState, type PeriodState } from "./pack.js";
+import { assertPeriodLocks } from "./periodLock.js";
 
 export interface ExportLine {
   account: string;
@@ -99,7 +101,9 @@ export function accountantExport(db: DB, month: string): AccountantExport {
   const period = periodState(db, month);
   const all = ledgerRows(db);
   const from = provenance(db);
-  const entries = all.filter((e) => e.posting_date >= period.from && e.posting_date <= period.to).map((e): ExportEntry => ({
+  const inMonth = all.filter((e) => e.posting_date >= period.from && e.posting_date <= period.to);
+  assertPeriodLocks(db, inMonth);
+  const entries = inMonth.map((e): ExportEntry => ({
     entry: e.entry_id, posting_date: e.posting_date, doc_date: e.doc_date, description: e.description, source_key: e.source_key ?? "", entry_hash: e.entry_hash,
     ...from(e),
     lines: e.lines.map((l) => ({
