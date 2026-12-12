@@ -73,7 +73,22 @@ async function pilotView(){
   if(P.releases.length){const tb=el('tbody','');for(const r of P.releases){const id=r.invoice_id?(()=>{const a=el('a','',r.invoice_id);a.href='#/invoices/'+encodeURIComponent(r.invoice_id);return a})():el('span','sub',r.filed);
       tb.append(el('tr','',[el('td','num',String(r.seq+1)),el('td','',[r.scenario,r.fraud?el('span','pill warn',' '+t('cs.pp.fraud')):null]),el('td','',id),el('td','',r.status||''),el('td','',el('span','sub',r.findings.join(', '))),el('td','r',ppSecs(r.ms))]))}
     where.push(el('div','scroll',el('table','table',[el('thead','',[el('tr','',[el('th','','#'),el('th','',t('cs.pp.scenario')),el('th','',t('cs.pp.invoice')),el('th','',t('cs.pp.status')),el('th','',t('cs.pp.findings')),el('th','r',t('cs.pp.took'))])]),tb])))}
-  view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.lede')),said,
+  // The path every invoice takes, drawn from this company's own releases: dots run along it; the counts are the records'.
+  const flow=(()=>{const NS='http://www.w3.org/2000/svg',S2=(n,a,txt)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,String(a[k]));if(txt!=null)e.textContent=txt;return e};
+    const st={};for(const r of P.releases){const k=r.status||'filing';st[k]=(st[k]||0)+1}
+    const held=st.blocked||0,review=(st.needs_review||0)+(st.needs_vendor||0),ready=(st.ready||0)+(st.waiting_cfo||0)+(st.approved||0),paid=st.paid||0;
+    const N=[['INBOX',String(P.released),'released'],['READ',String(R.used),'by Claude · rest by the parser'],['CHECKS',String(review),'to review'],['CFO PASSKEY',String(ready),'ready or waiting'],['PAID',String(paid),'test money'],['BOOKS · VAT',String(paid),'journal entries'],['CASH · FX','13 wk','forecast']];
+    const W=1200,H=230,y=86,x0=70,dx=(W-140)/(N.length-1),svg=S2('svg',{viewBox:'0 0 '+W+' '+H,class:'pp-flow',role:'img','aria-label':'How each invoice goes through Purser'});
+    const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const line=(d,cls,dur,n)=>{svg.append(S2('path',{d:d,class:cls}));if(still)return;for(let i=0;i<n;i++){const c=S2('circle',{r:2.2,class:'pp-dot'});const m=S2('animateMotion',{dur:dur+'s',repeatCount:'indefinite',path:d,begin:(i*dur/n).toFixed(2)+'s'});c.append(m);svg.append(c)}};
+    for(let i=0;i<N.length-1;i++)line('M'+(x0+i*dx+26)+' '+y+' L'+(x0+(i+1)*dx-26)+' '+y,'pp-edge',2.4,2);
+    const hx=x0+2*dx;line('M'+hx+' '+(y+26)+' C'+hx+' '+(y+70)+' '+(hx+40)+' '+(y+92)+' '+(hx+dx*0.9)+' '+(y+100),'pp-edge held',3.2,1);
+    N.forEach((n,i)=>{const x=x0+i*dx;svg.append(S2('circle',{cx:x,cy:y,r:22,class:'pp-node'+(i===3?' key':'')}));svg.append(S2('circle',{cx:x,cy:y,r:3,class:'pp-core'}));
+      svg.append(S2('text',{x:x,y:y-38,class:'pp-k','text-anchor':'middle'},n[0]));svg.append(S2('text',{x:x,y:y+52,class:'pp-v','text-anchor':'middle'},n[1]));svg.append(S2('text',{x:x,y:y+70,class:'pp-s','text-anchor':'middle'},n[2]))});
+    svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},'HELD · '+held+' · never paid'));
+    return el('section','card pp-flowcard',[el('h2','',t('cs.pp.h')+' · how each invoice goes'),svg,el('p','fine','From this company\'s last '+P.releases.length+' released invoices; above the limit nothing is paid without the CFO\'s passkey over the exact terms.')]);
+  })();
+  view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.lede')),said,flow,
     el('div','pp-grid',[dcard('pp-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),el('div','',claude)),dcard('pp-drip',t('cs.pp.drip_h'),t('cs.pp.drip_sub'),el('div','',drip))]),
     dcard('pp-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),el('div','',saved)),
     dcard('pp-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),el('div','',where)));
@@ -131,4 +146,19 @@ main:has(.pp-grid) .lede, main:has(.pp-grid) .sub { color: rgba(214, 222, 236, .
 .pp-where .pill.warn svg { display: none; }
 .pp-links .btn svg { opacity: .6; }
 .pp-codes code { background: transparent !important; border: 1px solid rgba(186, 198, 220, .14); border-radius: 4px; color: rgba(222, 228, 240, .7); }
+.pp-flowcard { padding: 18px 22px !important; background: rgba(8, 14, 28, .72) !important; border: 1px solid rgba(186, 198, 220, .12) !important; border-radius: 12px !important; box-shadow: none !important; margin-bottom: 16px; }
+.pp-flowcard h2 { font-weight: 400 !important; font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(222, 228, 240, .78) !important; }
+.pp-flow { width: 100%; height: auto; display: block; }
+.pp-flow .pp-edge { stroke: rgba(186, 198, 220, .22); stroke-width: 1; fill: none; stroke-dasharray: 2 5; }
+.pp-flow .pp-edge.held { stroke: rgba(240, 179, 84, .3); }
+.pp-flow .pp-dot { fill: #f3ede0; filter: drop-shadow(0 0 4px rgba(243, 237, 224, .7)); }
+.pp-flow .pp-node { fill: rgba(10, 18, 34, .9); stroke: rgba(200, 211, 230, .35); stroke-width: 1; }
+.pp-flow .pp-node.key { stroke: rgba(243, 237, 224, .75); animation: ppbreath 3.2s ease-in-out infinite; }
+.pp-flow .pp-core { fill: #c8d3e6; }
+.pp-flow .pp-k { fill: rgba(214, 222, 236, .55); font: 400 10.5px Inter, system-ui, sans-serif; letter-spacing: .16em; }
+.pp-flow .pp-k.held { fill: rgba(240, 200, 140, .75); }
+.pp-flow .pp-v { fill: #eef2f8; font: 200 24px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.pp-flow .pp-s { fill: rgba(214, 222, 236, .45); font: 400 10.5px Inter, system-ui, sans-serif; }
+@keyframes ppbreath { 50% { stroke-opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pp-flow .pp-node.key { animation: none; } }
 `;
