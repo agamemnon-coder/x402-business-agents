@@ -219,7 +219,7 @@ export async function chargeInWindow(db: DB, sim: IssuingSim, agent: string, a: 
  * the window of a EUR 1.00 purchase was approved by Airwallex and taken for the purchase). One that does not fit is
  * unexpected: the window closes, and the card is frozen again.
  */
-function expectedByWindow(db: DB, agent: string, transactionId: string, amountCents: number, at: Date): boolean {
+export function expectedByWindow(db: DB, agent: string, transactionId: string, amountCents: number, at: Date): boolean {
   const rows = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'card.window_opened' AND ts <= ? ORDER BY seq DESC LIMIT 20")
     .all(agent, new Date(at.getTime() + WINDOW_SKEW_MS).toISOString()) as { ts: string; payload_json: string }[];
   const fits = rows.filter((r) => {
