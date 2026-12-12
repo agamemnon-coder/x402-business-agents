@@ -25,6 +25,7 @@ import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { posture } from "../src/posture.js";
 import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
+import { agentFlow } from "../src/brain/flow.js";
 import { actionsFor } from "../src/actions.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
@@ -238,6 +239,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
         }, q));
       },
+      "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents(), audit: await backend.reads.audit(), security: await backend.reads.security() })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security(), audit: await backend.reads.audit(), tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security(), audit: await backend.reads.audit() })),
       "kb.search": async (b) => ok(search(index, String((b as { q?: unknown } | null)?.q ?? ""))),

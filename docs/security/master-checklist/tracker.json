@@ -11217,6 +11217,36 @@
    "owner": "code",
    "priority": "P2",
    "effort": "M"
+  },
+  {
+   "id": "X-591-117",
+   "title": "See which AI agent does what: the agents in their lanes (agentic banking, Sentinel and the guard, knowledge, release), live state, what each hands the next, what each may run, one timeline of what they did",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/flow.ts agentFlow; ui/brain-flow.js; brain.flow in src/actions.ts, src/live.ts, branding/sample.ts; test/brain-flow.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-118",
+   "title": "The money path's checks visible where they stand between the agents, each with its invariant and the function that enforces it (checked to exist)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/flow.ts GATES; appliance/workstation/BRAIN.md (Flow); test/brain-flow.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-119",
+   "title": "The money agents' own decisions (Reader, Checker, Coder, Payer) live on the workstation, read from Purser Cloud's audit log with a read-only device key",
+   "status": "open_code",
+   "evidence": "appliance/workstation/src/brain/flow.ts (cloud.decisions says not readable); docs/security/purser-os-workstation.md",
+   "gap": "The workstation holds no read-only device key for Purser Cloud yet, so the flow shows the pipeline, its gates and this machine's own records, not the Cloud's decisions.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
   }
  ]
 }

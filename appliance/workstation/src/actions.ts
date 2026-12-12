@@ -14,7 +14,7 @@ export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -61,6 +61,7 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "brain.link": { label: "Link two notes", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "A [[link]] written in the note" },
   "brain.confirm": { label: "Confirm a note", app: "brain", roles: ["operator", "approver"], gate: "none", hint: "It still holds: no longer faded" },
   "brain.answer": { label: "Answer a question of the brain", app: "brain", roles: ALL, gate: "none", hint: "Stream, rhythm, calendar, chord, lifelines, balance or ranks, with the sentence that reads it" },
+  "brain.flow": { label: "Show which agent does what", app: "brain", roles: ALL, gate: "none", hint: "The agents in their lanes, what each hands the next, the money path's gates between them, and what they did" },
   "brain.health": { label: "Show the weak spots and dead zones", app: "brain", roles: ALL, gate: "none", hint: "Every weak spot from a record, pinned where it is, worst first; and what nothing reaches" },
   "brain.agent": { label: "Ask Purser's agent", app: "brain", roles: ALL, gate: "none", hint: "Claude with read-only tools over this machine, the brain and the repository's records; it proposes, you act" },
   "brain.system": { label: "Show the whole OS with the notes", app: "brain", roles: ALL, gate: "none", hint: "Apps, defences, keys, Sentinel and its detectors, findings, agents and spaces, as one graph" },

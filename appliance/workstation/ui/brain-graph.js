@@ -166,7 +166,14 @@
       });
       // what moves
       ctx.globalCompositeOperation = "lighter";
-      pulses.forEach(function (p) { if (p.t < 0) return; var x = sx(p.a) + (sx(p.b) - sx(p.a)) * p.t, y = sy(p.a) + (sy(p.b) - sy(p.a)) * p.t; var g = sprite(p.col, 3), z = g.width * 1.2; ctx.drawImage(g, x - z / 2, y - z / 2, z, z); ctx.fillStyle = p.col; ctx.fillRect(x - 1, y - 1, 2, 2); });
+      // Each pulse is a comet: a bright head and a tail that fades behind it along its line.
+      pulses.forEach(function (p) {
+        if (p.t < 0) return;
+        var ax = sx(p.a), ay = sy(p.a), dx = sx(p.b) - ax, dy = sy(p.b) - ay, t0 = Math.max(0, p.t - 0.16);
+        var tg = ctx.createLinearGradient(ax + dx * t0, ay + dy * t0, ax + dx * p.t, ay + dy * p.t); tg.addColorStop(0, rgba(p.col, 0)); tg.addColorStop(1, rgba(p.col, 0.7));
+        ctx.strokeStyle = tg; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(ax + dx * t0, ay + dy * t0); ctx.lineTo(ax + dx * p.t, ay + dy * p.t); ctx.stroke();
+        var x = ax + dx * p.t, y = ay + dy * p.t, g = sprite(p.col, 3), z = g.width * 1.3; ctx.drawImage(g, x - z / 2, y - z / 2, z, z); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, 6.2832); ctx.fill();
+      });
       rings.forEach(function (g) { ctx.strokeStyle = rgba(g.col, 1 - g.t); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(sx(g.n), sy(g.n), 3 + g.t * 18, 0, 6.2832); ctx.stroke(); });
       ctx.globalCompositeOperation = "source-over";
       // names: the system's own parts, the selected trail, then the most linked notes where there is room

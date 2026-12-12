@@ -17,6 +17,36 @@ to it through the vault's own checks. Test money only.
 | Living file | Shows each line of a note with where it comes from: a Markdown footnote (`[^1]: the source`), a `[[linked note]]`, or the note's own source or author. It also says whether the note is as Purser signed it; a note changed outside Purser reads **invalid**. Notes that share rarer words with this one are offered as links, without a model | `src/brain/living.ts`, `src/brain/related.ts` |
 | Answers | Each drawn as a chart with its question and a sentence that reads it, on the same filters as the picture (`brain.answer`): **stream** (which space rose and fell: "Money led at first, Board by the end."), **clock** (by weekday and month), **calendar** (a year a block, a square a day), **chord** (which spaces lean on which), **lifelines**, **balance**, **ranks**. Beside them: today's digest (learned, superseded, waiting on you) and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
 
+## Flow: which agent does what
+
+The brain's first form (`brain.flow`, `src/brain/flow.ts`, `ui/brain-flow.js`). Four lanes: **agentic banking**
+(supplier invoice, Reader, Checker, Coder, Payer, Vault, the bank rail), **Sentinel and the guard** (Sentinel, Guard,
+Defense research), **Knowledge and Ask** (Knowledge, Ask, Purser's agent), **Release**. Each agent is a card: its live
+state (a running one breathes), what it does, what thinks in it (Claude, code, a person, the rail), its runs and its last
+activity. The hand-offs are curves with what flows along them; comets travel each, faster into an agent that is running.
+
+On the money lane the money path's checks stand as gates, each with its invariant and the function that holds it,
+checked to exist by `test/brain-flow.test.ts`:
+
+| Gate | Where it stands | Enforced in |
+| --- | --- | --- |
+| Invoice text is data | invoice → Reader | `ClaudeReader` (`src/claude/reader.ts`) |
+| Canary accounts refused | Reader → Checker | `CANARY_ACCOUNTS` (`src/config/canaries.ts`) |
+| The CFO's limit or passkey | Payer → Vault | `decide` (`src/policy/approvals.ts`) |
+| Layered holds | Payer → Vault | `reserveSpend` (`src/policy/holds.ts`) |
+| One cent changed: refused | Vault → rail | `beginExecution` (`src/policy/approvals.ts`) |
+| Never pay twice | Vault → rail | `payoutRequestId` (`src/payouts/requestId.ts`) |
+| A webhook only asks | rail → Payer | `receiveAccountEvent` (`cloud/src/awxPlatform.ts`) |
+| A critical alarm pauses | Sentinel → Payer | `armedStands` (`src/lib/alarmPauseCore.ts`) |
+
+A gate flashes as a comet passes it; hover one for its invariant, click it for where it stands. Click a card for what the
+agent takes and hands on, what it may run (each the registry's own gated button), what it did and where its code is.
+Underneath, one timeline drifts past: the hub's activity and logs, the audit log's runs, Sentinel's findings. Under
+reduced motion everything stands still.
+
+The money agents' own decisions are in Purser Cloud's audit log. This machine cannot read them until it holds a
+read-only device key, so the flow says that instead of drawing decisions it cannot see.
+
 ## Purser's agent
 
 Claude inside the OS, beside the graph (`brain.agent`, `src/brain/agent.ts`). It answers by looking, with read-only
@@ -87,6 +117,7 @@ When the vault is a git repository (the Knowledge sync makes it one), the living
 
 ## Not done yet
 
+- **The money agents' decisions, live.** They stay in Purser Cloud until the workstation holds a read-only device key.
 - **Search by meaning.** Suggestions and recall use words (TF-IDF), not embeddings.
 - **The slider replays by date.** It shows the notes dated up to a point; what a note said then is in its versions (History), not on the picture.
 - **No sync between devices.** No end-to-end encrypted, post-quantum-hybrid sync (X-591-052).

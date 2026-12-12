@@ -16,7 +16,7 @@
 (function () {
   // A calm palette for a black field: each space a hue, all at the same quiet lightness, so no space shouts.
   var PALETTE = ["#8ab4ff", "#5eead4", "#f0b45a", "#f48fb1", "#b39dfc", "#67d3f0", "#f59f6b", "#b5e36b", "#e59bf5", "#9aa7bd"];
-  var FORMS = [["graph", "Graph"], ["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
+  var FORMS = [["flow", "Flow"], ["graph", "Graph"], ["wheel", "Wheel"], ["spheres", "Spheres"], ["clusters", "Clusters"], ["bars", "Bars"], ["grid", "Grid"], ["stream", "Stream"]];
   var ANSWERS = [["stream", "Stream", "Which spaces rose and fell, and where did the focus shift?"], ["rhythm", "Clock", "What is the rhythm, by weekday and month?"], ["calendar", "Calendar", "Which days were written on?"], ["chord", "Chord", "Which spaces lean on which?"], ["lifelines", "Lifelines", "How long has each space been alive?"], ["balance", "Balance", "How is the record shared out?"], ["ranks", "Ranks", "Which notes hold the most together?"], ["weak", "Weak", "Where is this machine weak, worst first?"], ["dead", "Dead", "What does nothing reach?"], ["quiet", "Quiet", ""]];
   var GROUPS = [["space", "Space"], ["author", "Author"], ["status", "Status"], ["kind", "Kind"], ["confidence", "Confidence"]];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -24,10 +24,10 @@
 
   function mount(box, k) {
     var h = k.h, ui = k.ui, act = k.act, call = k.call, read = k.read, reduced = k.reduced;
-    var opt = { form: "graph", group: "space", colour: "space", size: "links", time: "month", edges: true };
+    var opt = { form: "flow", group: "space", colour: "space", size: "links", time: "month", edges: true };
     var filt = {}, view = null, answer = null, answerKind = "quiet", colours = {}, hover = null, selected = null, trail = {}, cutoff = null;
     var zoom = 1, panX = 0, panY = 0, listMode = false, detail = 0.6, swap = false, counts = true;
-    var from = null, anim = 1, sprites = {}, system = true, sys = null, engine = null;
+    var from = null, anim = 1, sprites = {}, system = true, sys = null, engine = null, flowEngine = null;
 
     // ---- the panel: sections of quiet controls --------------------------------------------------------------------
     function section(title, body) { return h("section", { cls: "bp-sec" }, h("h3", { text: title }), body); }
@@ -66,6 +66,7 @@
     // ---- the stage ----------------------------------------------------------------------------------------------
     var canvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain: every note as a point of light" });
     var gcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The living graph: notes and Purser OS, with what moves between them", hidden: true });
+    var fcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "Which AI agent does what: the lanes, the hand-offs, the money path's gates, and what they did", hidden: true });
     var tip = h("div", { cls: "bs-tip", hidden: true });
     var list = h("div", { cls: "bs-list", hidden: true });
     var status = h("div", { cls: "bs-status", role: "status" });
@@ -80,7 +81,7 @@
     });
     if (reduced) play.disabled = true;
     slider.addEventListener("input", onSlide);
-    var stage = h("div", { cls: "bs" }, canvas, gcanvas, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
+    var stage = h("div", { cls: "bs" }, canvas, gcanvas, fcanvas, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
 
     // ---- the drawer: living file, then the summary ------------------------------------------------------------------
     var living = h("div", { cls: "bd-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Reading where each line comes from. Click a note." }));
@@ -109,8 +110,9 @@
     // ---- loading ---------------------------------------------------------------------------------------------------
     function load() {
       status.textContent = "Arranging your record…";
+      if (opt.form === "flow") { loadFlow(); }
       var graph = opt.form === "graph";
-      call("brain.view", Object.assign({}, opt, filt, graph ? { form: "spheres" } : {}), function (r) {
+      call("brain.view", Object.assign({}, opt, filt, graph || opt.form === "flow" ? { form: "spheres" } : {}), function (r) {
         if (!r || !r.ok) { status.textContent = (r && r.message) || "The brain did not answer"; return; }
         var old = {};
         if (view) view.points.forEach(function (p) { old[p.id] = p; });
@@ -125,6 +127,60 @@
         }
         if (answerKind !== "quiet") loadAnswer(); else tick();
       });
+    }
+    /** The agents' flow: which agent does what, from the hub's read, the audit log and Sentinel (brain.flow). */
+    function loadFlow() {
+      if (!flowEngine) flowEngine = window.PurserBrainFlow.create(fcanvas, { reduced: reduced, onPick: flowPick, onHover: flowHover });
+      call("brain.flow", {}, function (r) { if (r && r.ok) { flowEngine.set(r.data); flowData = r.data; paint(); } });
+    }
+    var flowData = null, MINDS = { claude: "Claude thinks in it; code checks what it says", code: "code, no model", person: "a person decides", rail: "the bank rail (test money)" };
+    function flowHover(hh, x, y) {
+      if (!hh || hh.kind === "link" && !hh.obj) { tip.hidden = true; return; }
+      tip.hidden = false; tip.textContent = "";
+      if (hh.kind === "agent") { tip.appendChild(h("b", { text: hh.obj.label })); tip.appendChild(h("span", { text: " " + hh.obj.does })); tip.appendChild(h("span", { cls: "bs-tip-row", text: MINDS[hh.obj.mind] || "" })); }
+      else if (hh.kind === "gate") { tip.appendChild(h("b", { text: hh.obj.label })); tip.appendChild(h("span", { cls: "bs-tip-row", text: hh.obj.invariant })); tip.appendChild(h("span", { cls: "bs-tip-row", text: hh.obj.fn + " · " + hh.obj.file })); }
+      else { tip.appendChild(h("b", { text: hh.obj.from + " → " + hh.obj.to })); tip.appendChild(h("span", { text: " " + hh.obj.data })); }
+      tip.style.left = (x + 14) + "px"; tip.style.top = (y + 14) + "px";
+    }
+    /** A card or a gate, opened beside the flow: what it does, what it may run, what it did, where its code is. */
+    function flowPick(hh) {
+      if (!hh || hh.kind === "link") return;
+      living.textContent = "";
+      if (hh.kind === "gate") {
+        var g = hh.obj;
+        living.appendChild(h("h2", { text: g.label }));
+        living.appendChild(h("p", { cls: "sig sig-ok", text: "A gate on the money path" }));
+        living.appendChild(h("p", { text: g.invariant }));
+        living.appendChild(h("p", { cls: "faint", text: "Enforced in " + g.fn + " (" + g.file + "); its tests are listed in docs/assurance.md." }));
+        var on = flowData.links.filter(function (l) { return l.gates.indexOf(g.id) >= 0; });
+        on.forEach(function (l) { living.appendChild(h("p", { cls: "faint", text: "Stands between " + l.from + " and " + l.to + ": " + l.data })); });
+        return;
+      }
+      var a = hh.obj;
+      living.appendChild(h("h2", { text: a.label }));
+      living.appendChild(h("p", { cls: "sig " + (a.state === "running" ? "sig-ok" : a.state === "waiting" || a.state === "failed" ? "sig-bad" : "sig-none"), text: (a.state === "unknown" ? "No live state on this machine" : a.state) + " · " + (MINDS[a.mind] || "") }));
+      living.appendChild(h("p", { text: a.does }));
+      if (a.area) living.appendChild(h("p", { cls: "faint", text: "Its code: " + a.area }));
+      var into = flowData.links.filter(function (l) { return l.to === a.id; }), out = flowData.links.filter(function (l) { return l.from === a.id; });
+      if (into.length || out.length) {
+        living.appendChild(h("h3", { text: "What it takes and hands on" }));
+        var hl = h("ul", { cls: "plain bd-weak" });
+        into.forEach(function (l) { hl.appendChild(h("li", { text: "← " + l.from + ": " + l.data + (l.gates.length ? " (gates: " + l.gates.join(", ") + ")" : "") })); });
+        out.forEach(function (l) { hl.appendChild(h("li", { text: "→ " + l.to + ": " + l.data + (l.gates.length ? " (gates: " + l.gates.join(", ") + ")" : "") })); });
+        living.appendChild(hl);
+      }
+      if (a.tasks.length) {
+        living.appendChild(h("h3", { text: "What it may run" }));
+        var tl = h("ul", { cls: "plain bd-weak" });
+        a.tasks.forEach(function (t) { tl.appendChild(h("li", null, act("task." + t.kind, function () { window.location.hash = "#agents"; }, { label: t.label }) || h("span", { text: t.label }), t.gate === "pin+key" ? h("span", { cls: "bd-why", text: "PIN and key on the secure screen" }) : null)); });
+        living.appendChild(tl);
+      }
+      var ev = flowData.events.filter(function (e) { return e.agent === a.id; }).slice(0, 12);
+      living.appendChild(h("h3", { text: "What it did" }));
+      if (!ev.length) living.appendChild(h("p", { cls: "faint", text: a.lane === "money" ? flowData.cloud.why : "Nothing on this machine yet." }));
+      var el = h("ul", { cls: "plain bd-weak" });
+      ev.forEach(function (e) { el.appendChild(h("li", null, h("span", { cls: "dot", style: "background:" + (e.level === "bad" ? "#ff5c7a" : e.level === "warn" ? "#f0b45a" : "#5eead4") }), " " + (e.at.length > 5 ? e.at.slice(11, 16) : e.at) + " " + e.text)); });
+      living.appendChild(el);
     }
     /** The living graph's data: the notes with their links, and with System on, Purser OS beside them. */
     function feed() {
@@ -275,12 +331,16 @@
 
     // ---- painting: points, links, frames, labels --------------------------------------------------------------------
     function paint() {
-      if (!view) return;
-      var g = opt.form === "graph" && !(answer && answerKind !== "quiet" && answerKind !== "weak" && answerKind !== "dead");
-      list.hidden = !listMode; canvas.hidden = listMode || g; gcanvas.hidden = listMode || !g;
+      if (!view && opt.form !== "flow") return;
+      var chart = answer && answerKind !== "quiet" && answerKind !== "weak" && answerKind !== "dead";
+      var g = opt.form === "graph" && !chart, fl = opt.form === "flow" && !chart;
+      list.hidden = !listMode; canvas.hidden = listMode || g || fl; gcanvas.hidden = listMode || !g; fcanvas.hidden = listMode || !fl;
       if (engine) { if (g && !listMode) engine.start(); else engine.stop(); }
+      if (flowEngine) { if (fl && !listMode) { flowEngine.redraw(); flowEngine.start(); } else flowEngine.stop(); }
       if (listMode) return drawList();
+      status.hidden = false;
       if (g) { if (engine) engine.redraw(); return; }
+      if (fl) { status.hidden = true; return; }
       geo = size();
       var c = canvas.getContext("2d"); c.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
       c.fillStyle = "#000"; c.fillRect(0, 0, geo.w, geo.h);

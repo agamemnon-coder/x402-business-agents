@@ -47,7 +47,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "brain-graph.js", "brain.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
+  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "brain-graph.js", "brain-flow.js", "brain.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
   return m;
