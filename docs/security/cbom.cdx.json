@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:30eff641-bd04-52b1-b447-994b050b6520",
+  "serialNumber": "urn:uuid:05485629-0fcc-52ca-b1a8-25599aacd8d0",
   "version": 1,
   "metadata": {
     "component": {
@@ -70,6 +70,9 @@
           },
           {
             "location": "src/agentSeparation/release.ts"
+          },
+          {
+            "location": "src/agentpass/passportCore.ts"
           },
           {
             "location": "src/agents/invoice.ts"
@@ -633,6 +636,9 @@
             "location": "cloud/src/adminPasskeyPage.ts"
           },
           {
+            "location": "cloud/src/agentPassRoutes.ts"
+          },
+          {
             "location": "cloud/src/approveView.ts"
           },
           {
@@ -652,6 +658,9 @@
           },
           {
             "location": "cloud/src/console.ts"
+          },
+          {
+            "location": "cloud/src/consolePassports.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
@@ -3623,6 +3632,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/approve/client.ts"
+          },
+          {
             "location": "src/cli/compliancePolicy.ts"
           },
           {
@@ -4016,6 +4028,9 @@
           },
           {
             "location": "cloud/src/adminPasskeys.ts"
+          },
+          {
+            "location": "cloud/src/agentPassRoutes.ts"
           },
           {
             "location": "cloud/src/agentPhoneCard.ts"

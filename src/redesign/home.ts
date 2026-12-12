@@ -5,6 +5,8 @@
 //      loop (src/redesign/heroFlow.ts).
 //   2. The integrations band: the marks of what Purser connects to, drifting (src/redesign/integrations.ts).
 //   2b. Works where your AI already works (the owner, 21 Nov): one animated flow, your AI to Purser to the money to the books.
+//   2c. Agent to agent (12 Dec 2026, the owner: an extra block under the core message, never in place of the hero): the
+//      agent passport, the check by whoever the agent pays, Know Your Agent, the open protocols (./agentToAgent.ts).
 //   3. The agents: four tiles, sourcing and negotiation, payables, treasury, support; each agent's own card and limit as
 //      Airwallex read them back, each tile one link.
 //   4. One proof row: a changed cent, Airwallex's decline, Alta's on-chain refusal, Visa's reused credential; each value
@@ -33,6 +35,7 @@ import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./money
 import { LOGO_BAND_CSS, LOGO_BAND_JS, logoBandHtml } from "./integrations.js";
 import { TOUR_ID, TOUR_MAP_CSS, TOUR_START_HREF, tourMapHtml } from "./tour.js";
 import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, heroStatsHtml } from "./heroWave.js";
+import { A2A_HOME_CSS, a2aHomeHtml } from "./agentToAgent.js";
 
 /** The hub of every connection Purser has, each labelled, with a quickstart (docs/integrations/README.md); in Home's footer. */
 export const CONNECT_HUB_DOC = "docs/integrations/README.md", CONNECT_HUB_LABEL = "Connect to anything";
@@ -601,6 +604,7 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
   ${aiFlowHtml()}
   <div class="e-more"><a class="btn big" href="${esc(AI_CONNECT_URL)}" target="_blank" rel="noopener">${icon("sparkles", 18)}${esc(CONNECT_CLAUDE)}</a><a class="btn big ghost" href="${esc(REPO_URL)}" target="_blank" rel="noopener">${icon("external-link", 18)}${esc(GITHUB_BUTTON)}</a></div>
 </div></section>
+${a2aHomeHtml()}
 <section class="e-agents" aria-labelledby="h-agents"><div class="wrap">
   <p class="eyebrow">${esc(AGENTS_EYEBROW)}</p>
   <h2 class="e-h" id="h-agents">${esc(AGENTS_HEAD)}</h2>
@@ -637,7 +641,7 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
     // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
     // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + LOGO_BAND_JS, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + A2A_HOME_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + LOGO_BAND_JS, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real,

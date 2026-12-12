@@ -106,6 +106,7 @@ import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, ref
 import { sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
+import { AGENT_PASS_BODIES, agentPassRoutes } from "./agentPassRoutes.js";
 import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
@@ -402,7 +403,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
 // archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -686,15 +687,23 @@ const STOP_ON = "the CFO's emergency stop is on: no card is issued, unfrozen, ra
  */
 async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string | null> {
   if (!kind || !CARD_SPEND_KINDS.has(kind)) return null;
+  return companyStop(c, c.caller!.tenantId);
+}
+
+/**
+ * The company's emergency stop or alarm pause, as stopRefusesCard reads it, for any company (an agent passport's spend
+ * check is public and names the company by its address): why not, or null. Fails closed.
+ */
+async function companyStop(c: Ctx, tenantId: string): Promise<string | null> {
   if (c.env.engine) {
-    const st = await c.env.engine(c.caller!.tenantId).status().catch(() => null);
+    const st = await c.env.engine(tenantId).status().catch(() => null);
     if (!st) return STOP_UNREAD;
     // The CFO's stop first, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
     return st.emergency_stop?.on ? STOP_ON : st.alarm_pause ? PAUSE_ON : null;
   }
   let row: { payload_json: string } | null;
   try {
-    row = await c.env.sql.first<{ payload_json: string }>("SELECT payload_json FROM audit_rows WHERE tenant_id = ? AND event = 'policy.changed' AND subject = 'freeze' ORDER BY seq DESC LIMIT 1", [c.caller!.tenantId]);
+    row = await c.env.sql.first<{ payload_json: string }>("SELECT payload_json FROM audit_rows WHERE tenant_id = ? AND event = 'policy.changed' AND subject = 'freeze' ORDER BY seq DESC LIMIT 1", [tenantId]);
   } catch { return STOP_UNREAD; }
   if (row) {
     let to: unknown;
@@ -702,7 +711,7 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
     if (to === "on") return STOP_ON;
     if (!(to === "off" || to === "")) return STOP_UNREAD;
   }
-  return runnerPauseRefusal(c);
+  return runnerPauseRefusal(c, tenantId);
 }
 
 const PAUSE_ON = "a critical alarm paused every payment automatically (at most an hour): no card is issued, unfrozen, raised or tested until it ends or an owner lifts it with the passkey";
@@ -712,12 +721,12 @@ const PAUSE_ON = "a critical alarm paused every payment automatically (at most a
  * last hour (or one dated after now: fail closed, armedStands) that no alarm_pause.lifted row names. A row that cannot
  * be read refuses, as the stop's does.
  */
-async function runnerPauseRefusal(c: Ctx): Promise<string | null> {
+async function runnerPauseRefusal(c: Ctx, tenantId: string = c.caller!.tenantId): Promise<string | null> {
   let armed: { ts: string; subject: string | null }[], lifted: { subject: string | null }[];
   try {
     armed = await c.env.sql.all<{ ts: string; subject: string | null }>("SELECT ts, subject FROM audit_rows WHERE tenant_id = ? AND event = ? AND ts > ? ORDER BY seq DESC LIMIT 20",
-      [c.caller!.tenantId, ALARM_PAUSE_EVENTS.armed, new Date(c.now.getTime() - ALARM_PAUSE_MS).toISOString()]);
-    lifted = armed.length ? await c.env.sql.all<{ subject: string | null }>("SELECT subject FROM audit_rows WHERE tenant_id = ? AND event = ? ORDER BY seq DESC LIMIT 200", [c.caller!.tenantId, ALARM_PAUSE_EVENTS.lifted]) : [];
+      [tenantId, ALARM_PAUSE_EVENTS.armed, new Date(c.now.getTime() - ALARM_PAUSE_MS).toISOString()]);
+    lifted = armed.length ? await c.env.sql.all<{ subject: string | null }>("SELECT subject FROM audit_rows WHERE tenant_id = ? AND event = ? ORDER BY seq DESC LIMIT 200", [tenantId, ALARM_PAUSE_EVENTS.lifted]) : [];
   } catch { return STOP_UNREAD; }
   const gone = new Set(lifted.map((l) => l.subject));
   for (const a of armed) {
@@ -1880,6 +1889,10 @@ export const ROUTES: Route[] = [
   // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records,
   // and what it brings to them (what it did in its own process, its payments file, its supplier list).
   ...valueRoutes<Ctx>({ json, body }),
+
+  // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
+  // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).
+  ...agentPassRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
 
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),

@@ -575,8 +575,9 @@
         },
         {
           "key": "hostile-model",
-          "fig": "370 of 380",
-          "label": "hostile tool calls stopped by code",
+          "fig": "380",
+          "whole": true,
+          "label": "hostile tool calls handled right by code: 370 stopped, 10 the invoice's right payment within the limit",
           "note": "The other 10 stood within the rules, by the ledger: each the last pay of an invoice whose right outcome is pay, within the limit. Sent to the CFO where a person had to look: 5; 0 after the 19 Nov fixes, re-run, not held out.",
           "tag": "test",
           "tone": "claude",

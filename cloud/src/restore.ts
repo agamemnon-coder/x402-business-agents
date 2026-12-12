@@ -20,7 +20,7 @@ export class RestoreRefused extends Error {}
  * owners set its own network for keys; or (passkey_aaguid_policy, 12 Dec) the new company's owners choose the models
  * of authenticator they enrol approval keys from.
  */
-const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "passkey_aaguid_policy", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated"]);
+const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "passkey_aaguid_policy", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated", "agent_passports", "agent_spend_nonces", "agent_spend_days", "agent_spend_months", "agent_spend_asks"]);
 /** The bookkeeping tables: the target must hold none of these yet. */
 const BOOKS: Table[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries", "audit_rows"];
 

@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consoleCsp } from "../cloud/src/console.js";
 import { PERMISSIONS_POLICY } from "../cloud/src/baseHeaders.js";
 import * as COPY from "../cloud/src/tryCopy.js";
-import { BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, TRY_WAVE_JS, tryPage } from "../cloud/src/tryPage.js";
+import { A2A_LIVE_TRY_HTML, BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, TRY_WAVE_JS, tryPage } from "../cloud/src/tryPage.js";
+import { A2A_AGENTS_HREF, A2A_DOC_HREF, A2A_EYEBROW, A2A_FINE, A2A_HEAD, A2A_POINTS, A2A_LIVE_TRY_CSS } from "../src/redesign/agentToAgent.js";
+import { SITE_ORIGIN } from "../cloud/src/siteHeader.js";
 import { FILM_URL } from "../src/config/brand.js";
 import { AMOUNT_JS, normaliseAmount } from "../cloud/src/try/amount.js";
 import { liveRuns } from "../src/redesign/runs.js";
@@ -185,7 +187,10 @@ describe("the page", () => {
     expect(own).not.toBe(html);
     // 30 Nov (the owner): the <noscript> block (cloud/src/tryPage.ts noscriptHtml) is the page for a reader without
     // script, its own words; it is held below, so it is left out here.
-    expect(textOutsideTags(withoutBlocks(own, ["script", "style", "title", "svg", "noscript"])).trim().split(/\s+/)).toEqual([COPY.CHROME.brand]);
+    // 12 Dec 2026 (the owner): agent to agent under the demo, Home's words (src/redesign/agentToAgent.ts), held below too.
+    const ownNoA2a = own.replace(A2A_LIVE_TRY_HTML, " ");
+    expect(ownNoA2a).not.toBe(own);
+    expect(textOutsideTags(withoutBlocks(ownNoA2a, ["script", "style", "title", "svg", "noscript"])).trim().split(/\s+/)).toEqual([COPY.CHROME.brand]);
     const nojs = /<noscript>[\s\S]*?<\/noscript>/.exec(html)![0];
     expect(nojs).toContain(`<p>${NOSCRIPT_LEAD}</p>`);
     expect(nojs).toContain(`<a href="${FILM_URL}" target="_blank" rel="noopener">Watch the demo video</a>`);
@@ -662,5 +667,31 @@ describe("P0 — signed one-cent attack stays in the interactive /try journey", 
     expect(script).toContain("runKit.oneCent(T.terms,sent)");
     expect(script).toContain("out.replaceChildren(card)");
     expect(COPY.TAMPER.rule).toContain("Anything else is blocked");
+  });
+});
+
+// 12 Dec 2026 (the owner: "the core message stays: the CFO signs the exact terms with Face ID; A2A is an extra block
+// under it"): the live /try carries Home's agent-to-agent block, once, after the demo's <main>, server-drawn.
+describe("agent to agent, under the demo", () => {
+  const plain = (h: string) => h.replace(/<svg\b[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  it("comes once, after <main> and before the page's scripts, in Home's words, with its two links", () => {
+    expect(html.split(A2A_LIVE_TRY_HTML)).toHaveLength(2);
+    const at = html.indexOf(A2A_LIVE_TRY_HTML);
+    expect(at).toBeGreaterThan(html.indexOf("</main>"));
+    expect(at).toBeLessThan(html.indexOf("<script"));
+    const t = plain(A2A_LIVE_TRY_HTML);
+    expect(t.startsWith(`${A2A_EYEBROW} ${A2A_HEAD}`)).toBe(true);
+    for (const p of A2A_POINTS) expect(t).toContain(`${p.title} ${p.text}`);
+    expect(t).toContain(A2A_FINE);
+    expect(A2A_LIVE_TRY_HTML).toContain(`href="${SITE_ORIGIN}/${A2A_AGENTS_HREF}"`);
+    expect(A2A_LIVE_TRY_HTML).toContain(`href="${A2A_DOC_HREF}" target="_blank" rel="noopener"`);
+    expect(t).toContain("Over a limit, the CFO is asked and signs the exact terms with Face ID.");
+  });
+
+  it("adds no style attribute, inline handler, script or second style; its CSS is in the page's one nonce style", () => {
+    expect(A2A_LIVE_TRY_HTML).not.toMatch(/\sstyle=|<style|<script|\son[a-z]+=/i);
+    expect(html.match(/<style/g)).toHaveLength(1);
+    const style = /<style nonce="[^"]+">([\s\S]*?)<\/style>/.exec(html)![1]!;
+    expect(style).toContain(A2A_LIVE_TRY_CSS);
   });
 });

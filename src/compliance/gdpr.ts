@@ -87,7 +87,9 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: "Art. 6(1)(b) contracts; (c) bookkeeping", subjects: "Customers who are refunded, payees, the agents' cardholders (placeholders in the sandbox)",
     data: "Amounts, payees, wallet addresses (public testnet), card transactions (merchant, last four), refund recipients; v1.7.0: a bank file's names and IBANs, an open-banking initiation's redirect, a held MCP call's arguments",
     // 4 Dec: the agents' payment mandates (src/ap2/: issuer keys, attestations, each payment's mandate chain).
-    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests"],
+    // 12 Dec: agent passports (the CFO's limits for an agent, the CFO's name and passkey id), Purser's spend counter for
+    // them and the asks over a passport (the payee as the agent wrote it, amounts, who decided).
+    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {

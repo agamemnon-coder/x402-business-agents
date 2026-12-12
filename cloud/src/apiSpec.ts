@@ -98,6 +98,17 @@ export const SDK_OPERATIONS: Record<string, OperationExtra> = {
  */
 export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/health": "getHealth",
+  "POST /v1/agents/passports/draft": "draftAgentPassport",
+  "POST /v1/agents/passports": "issueAgentPassport",
+  "GET /v1/agents/passports": "listAgentPassports",
+  "POST /v1/agents/passports/{id}/revoke": "revokeAgentPassport",
+  "GET /v1/agents/trust": "getAgentTrust",
+  "GET /v1/kya/{company}/{sha256}": "getKyaCard",
+  "POST /v1/agents/spend-check": "checkAgentSpend",
+  "GET /v1/agents/asks": "listAgentAsks",
+  "POST /v1/agents/a2a": "agentToAgentMessage",
+  "POST /v1/agents/asks/{id}/approve": "approveAgentAsk",
+  "POST /v1/agents/asks/{id}/reject": "rejectAgentAsk",
   "POST /v1/security/devices/lost/challenge": "lostDeviceChallenge",
   "POST /v1/security/devices/lost": "reportLostDevice",
   "GET /v1/security/devices/revocations": "listDeviceRevocations",
@@ -388,12 +399,14 @@ export function tagOf(path: string, need: string): string {
   if (path.startsWith("/v1/engine")) return "Engine (payments)";
   if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
   if (path === "/mcp" || path === "/mcp/airwallex" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
+  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/")) return "Agent passports (A2A)";
   if (path.startsWith("/.well-known/agent") || path === "/openapi.json" || path === "/api" || path.startsWith("/v1/openapi")) return "Discovery";
   if (!path.startsWith("/v1/")) return "Site";
   return "Company";
 }
 
 export const TAG_DESCRIPTIONS: Record<string, string> = {
+  "Agent passports (A2A)": "An agent carries the CFO's signed spending limits (a passport); whoever it pays checks a spend against it, reserved on one counter. Above the passport the CFO signs the exact terms with a passkey. Public: the company's agent keys, Know Your Agent and the spend check.",
   Company: "The company's books, read-only for read keys: invoices, documents, suppliers, payments, the transactions register, the ledger and its reports; and the owner's settings.",
   "Engine (payments)": "The company's engine (test money): propose an invoice's payment (read + propose); approving is a signed-in person's passkey only, never a key.",
   Access: "Who may do what: passkey sign-in, sessions, API keys (read, sync, admin, propose) and people.",

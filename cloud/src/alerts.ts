@@ -446,6 +446,33 @@ export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; fin
 }
 
 /**
+ * An agent's spend over its passport waits for the CFO (cloud/src/agentPassRoutes.ts): a message to each of the company's
+ * live alert targets, delivered like a confirmation (idempotent per ask and target, capped per hour, recorded). The
+ * payee is the agent's text, so it passes noLinks and the alert channel's data-loss rule (plain); the one link is
+ * Purser's own console page for the ask. It approves nothing: only the CFO's passkey there can.
+ */
+export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean }): Promise<Delivery[]> {
+  const db = new TenantDb(env.sql, env.tenantId);
+  const link = `${env.origin}/#/passports?ask=${encodeURIComponent(a.ask_id)}`;
+  const subject = `${a.test_money ? "[TEST MONEY] " : ""}An agent asks for your Face ID: ${a.currency} ${a.amount} to ${plain(a.payee)}`;
+  const text = [
+    `${a.test_money ? "[TEST MONEY] " : ""}Purser: an agent's payment is over its passport and waits for your Face ID.`,
+    `${plain(a.agent, 60)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,
+    `Why: ${plain(a.why, 200)}`,
+    `Review it in Purser Cloud: ${link}`,
+    "This message cannot approve anything. Only your passkey (Face ID), in Purser Cloud, can.",
+  ].join("\n");
+  const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
+  const ev = { key: `agent.ask|${a.ask_id}`, invoice_id: a.ask_id.slice(0, 120), event: "agent.ask" };
+  const out: Delivery[] = [];
+  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, { subject: subject.slice(0, 300), text: text.slice(0, 3000) }), { bucket: `agentask:${env.tenantId}`, max: AGENT_ASKS_PER_HOUR }));
+  return out;
+}
+
+/** Agent asks have a bucket of their own (money-path review, 12 Dec): a misbehaving agent never silences the approval alerts. */
+export const AGENT_ASKS_PER_HOUR = 10;
+
+/**
  * One plain message of Purser's own (no button, no action, no link) to one target, on its channel: a removed target
  * told it was removed, a chat hook told it was replaced. Null when this cloud cannot send on that channel. Never throws.
  */
