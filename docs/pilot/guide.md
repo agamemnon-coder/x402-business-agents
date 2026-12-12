@@ -7,6 +7,8 @@ sandbox, no real money moves.
    The starter key works only until the first owner's passkey exists and expires after 7 days; ask us for a new one.
 2. **Invoices in:** drop a PDF, type one, generate a scenario pack (Sandbox page), or let your own AI submit one
    (`submit_invoice`, Settings → Connect your AI). Your AI can submit; it can never approve or pay.
+   Or start the pilot programme (Pilot programme page): 100 invoices over 30 days, at the pace you choose;
+   Claude reads up to 100 of your invoices ([sandbox.md](sandbox.md#the-pilot-programme-100-invoices-over-30-days)).
 3. **Agents propose:** Purser's agents read each invoice and propose a payment, or hold it with the reason.
 4. **You approve:** above your limit, the CFO signs the exact terms with a passkey. One cent changed after that is
    refused. A new or changed supplier account waits for a call-back (Call-backs page).
