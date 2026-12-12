@@ -19,7 +19,7 @@ export class RestoreRefused extends Error {}
  * key_ip_allowlist, 5 Dec) a change a key proposed names keys and people that were not restored, and the new company's
  * owners set its own network for keys.
  */
-const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist"]);
+const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated"]);
 /** The bookkeeping tables: the target must hold none of these yet. */
 const BOOKS: Table[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries", "audit_rows"];
 

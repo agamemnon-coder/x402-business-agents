@@ -27,8 +27,9 @@ import { SUPPLIERS } from "../src/sandbox/generator.js";
 import { addPerson, ORIGIN, RP, signInAssertion, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 /**
- * The three writes are session-only step-up routes (cloud/src/stepUp.ts): a signed-in person's passkey checked in the
- * last five minutes. The test's sessions are older on the test clock, so each write carries a fresh step-up token.
+ * The supplier list is a session-only step-up route (cloud/src/stepUp.ts): a signed-in person's passkey checked in the
+ * last five minutes; the test's sessions are older on the test clock, so it carries a fresh step-up token. The marks and
+ * the payments file are session writes without one (SESSION_WRITE_ROUTES): the token they carry here is not needed.
  */
 const up = (c: TestCloud, t: { session: string; ownerPasskey?: TestTenant["ownerPasskey"]; passkey?: TestTenant["ownerPasskey"] }) => stepUpHeaders(c, t.session, (t.ownerPasskey ?? t.passkey)!);
 
@@ -154,6 +155,16 @@ describe("Shadow mode: only a person's decision counts", () => {
     expect((await c.req("POST", "/v1/shadow/marks", { key: clerk.session, headers: await up(c, clerk), body })).status).toBe(200);
   });
 
+  it("takes what the company did from a signed-in session with no fresh passkey check; the supplier list needs one", async () => {
+    // A session signed in long before (on the test clock) and no step-up token: the marks and the payments file pass.
+    expect((await c.req("POST", "/v1/shadow/marks", { key: A.session, body: { invoice_id: "AP-3", did: "would_pay" } })).status).toBe(200);
+    expect((await c.req("POST", "/v1/shadow/import", { key: A.session, body: { csv: "invoice_no,amount,date\nBT-3,50.00,2026-11-21\n" } })).status).toBe(200);
+    // The supplier list does not.
+    const s = await c.req("POST", "/v1/suppliers/import", { key: A.session, body: { csv: "name,iban,country\nAcme BV,4300,NL\n" } });
+    expect(s.status).toBe(403);
+    expect(s.json.code).toBe("step_up_required");
+  });
+
   it("refuses the payments file to an admin key, a viewer, an accountant and the CFO; nothing is written", async () => {
     const count = async () => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks", []))!.n;
     const before = await count();
@@ -171,6 +182,7 @@ describe("Shadow mode: only a person's decision counts", () => {
   });
 
   it("imports the company's payments file: matched by invoice number, an amount that differs said, a bad row refuses the whole file", async () => {
+    const aRows = (await shadow(A)).payments_file.rows;
     await invoice(B, "AP-B1", { no: "INV-77", total: "1309.50", status: "ready" });
     await invoice(B, "AP-B2", { no: "INV-78", total: "10.00", status: "needs_review", findings: [{ code: "possible_duplicate", level: "review" }] });
     const csv = "invoice_no;amount;date\r\ninv-77;1309,50;2026-11-20\r\n\"INV-78\";12.00;2026-11-21\r\nNOT-SEEN;5;2026-11-22\r\n";
@@ -194,8 +206,8 @@ describe("Shadow mode: only a person's decision counts", () => {
     }
     expect((await c.req("POST", "/v1/shadow/import", { key: B.session, headers: await up(c, B), body: { csv: "x".repeat(200_001) } })).status).toBe(400);
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM shadow_marks WHERE tenant_id = ?", [B.id]))!.n).toBe(n);
-    // A's records are A's: B's file matched none of A's invoices, and A sees no payments file.
-    expect((await shadow(A)).payments_file.rows).toBe(0);
+    // A's records are A's: B's file is not among A's payments.
+    expect((await shadow(A)).payments_file.rows).toBe(aRows);
   });
 });
 

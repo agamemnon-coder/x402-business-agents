@@ -47,6 +47,13 @@ const COLUMNS = {
   pilot_feedback: ["id", "by_actor", "text", "at"],
   supplier_list: ["id", "name", "name_key", "country", "iban_last4", "iban_sha256", "imported_at", "imported_by"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
+  // The pilot's own record (12 Dec; cloud/src/pilotProgram.ts, pilotReads.ts, pilotFigures.ts): read through this layer
+  // too, so the company's export, the demo's reset, the hands-on sweep and the purge take them with the rest. Not restored
+  // into another company (cloud/src/restore.ts NOT_RESTORED): a pilot's practice record does not carry over.
+  pilot_program: ["id", "started_at", "started_by", "pace", "clock_ms", "clock_at", "total", "released", "stopped", "manual_minutes", "updated_at"],
+  pilot_releases: ["seq", "released_at", "scenario", "fraud", "filed", "invoice_id", "status", "payable", "findings", "doc", "ms"],
+  claude_reads: ["doc", "reader", "reason", "started_at", "ms"],
+  sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;

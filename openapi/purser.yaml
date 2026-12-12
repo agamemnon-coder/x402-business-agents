@@ -533,7 +533,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -557,7 +557,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -604,7 +604,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -722,7 +722,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -794,7 +794,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -825,7 +825,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -856,7 +856,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -910,7 +910,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -940,7 +940,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3701,7 +3701,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3726,7 +3726,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3751,7 +3751,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3805,7 +3805,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -3985,7 +3985,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -4060,7 +4060,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4090,7 +4090,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4166,7 +4166,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4212,7 +4212,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4242,7 +4242,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4306,7 +4306,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4336,7 +4336,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4515,7 +4515,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -4756,7 +4756,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -5574,7 +5574,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -5842,7 +5842,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -5888,7 +5888,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -5999,7 +5999,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":
           description: OK
@@ -6341,7 +6341,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7139,7 +7139,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7210,7 +7210,7 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7370,7 +7370,6 @@ paths:
             - ap
       x-purser-needs: ap
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7409,7 +7408,6 @@ paths:
             - ap
       x-purser-needs: ap
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -7494,7 +7492,7 @@ paths:
             - ap
       x-purser-needs: ap
       x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
