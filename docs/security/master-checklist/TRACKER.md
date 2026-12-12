@@ -14,8 +14,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 558 |
-| partial | 398 |
+| done | 561 |
+| partial | 395 |
 | open_code | 48 |
 | open_owner | 78 |
 | open_partner | 9 |
@@ -23,8 +23,8 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | duplicate | 23 |
 | **total** | **1147** |
 
-Who does the open and partial ones: code (a pull request here) 195, of which P1 10,
-P2 117, P3 68; the owner 258, of which P1
+Who does the open and partial ones: code (a pull request here) 192, of which P1 9,
+P2 115, P3 68; the owner 258, of which P1
 88; outside parties 15;
 later (not before a pilot) 66.
 
@@ -33,7 +33,6 @@ later (not before a pilot) 66.
 | Id | Item | Status | Effort | Gap |
 |---|---|---|---|---|
 | P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | The page lists what it does not do yet; rotation is not wired for every key and none has run in production. |
-| P03-018 | PQC key enrollment, rotation, revocation and recovery without a classical bypass | partial | M | Rotation and key log exist; recovery of a lost PQ leg and automatic rotation are not wired, no live log. |
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
 | P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image and Cloudflare's log store are not.
 | P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter. |

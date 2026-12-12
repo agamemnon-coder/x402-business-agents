@@ -32,7 +32,7 @@ export const MUTANTS: TextMutant[] = [
   { id: "terms-hash-eq", what: "terms hash not compared with the file's", from: "add(\"terms hash\", h === b.terms_sha256 && same,", to: "add(\"terms hash\", same," },
   { id: "terms-hash-null", what: "a number in the terms passes the hash check", from: "if (canonical === null) { add(\"terms hash\", false,", to: "if (canonical === null) { add(\"terms hash\", true," },
   // Challenge and client data
-  { id: "challenge-eq", what: "challenge not compared with the hash", from: "add(\"challenge\", ch !== null && h !== null && ch === h,", to: "add(\"challenge\", ch !== null && h !== null," },
+  { id: "challenge-eq", what: "challenge not compared with the hash", from: "isV1 = ch !== null && want1 !== null && ch === want1,", to: "isV1 = ch !== null && want1 !== null," },
   { id: "client-type", what: "ceremony type not checked", from: "add(\"client data\", typeOk && originOk && !framed,", to: "add(\"client data\", originOk && !framed," },
   { id: "client-origin", what: "origin not checked", from: "typeOk && originOk && !framed, pvIsObj(cd)", to: "typeOk && !framed, pvIsObj(cd)" },
   { id: "client-frame", what: "a cross-origin frame accepted", from: "typeOk && originOk && !framed, pvIsObj(cd)", to: "typeOk && originOk, pvIsObj(cd)" },
@@ -72,7 +72,7 @@ export const MUTANTS: TextMutant[] = [
   { id: "ledger-sign", what: "credits added instead of subtracted", from: "pvCent(l.debit_cents) - pvCent(l.credit_cents)", to: "pvCent(l.debit_cents) + pvCent(l.credit_cents)" },
   { id: "ledger-one-line", what: "a one-line entry accepted (< 2 to < 1)", from: "(e.lines || []).length < 2 || off.length", to: "(e.lines || []).length < 1 || off.length" },
   { id: "ledger-balance-forced", what: "balance result ignored", from: "add(\"ledger balance\", !bad,", to: "add(\"ledger balance\", true," },
-  { id: "ledger-none-paid", what: "a payment with no entries passes", from: "mayBeNone = String(b.decision.outcome) === \"refused\";", to: "mayBeNone = true;" },
+  { id: "ledger-none-paid", what: "a payment with no entries passes", from: "mayBeNone = String(b.decision.outcome) === \"refused\" && !paidBefore;", to: "mayBeNone = true;" },
   { id: "ledger-none-head", what: "a refusal's ledger head not checked", from: "mayBeNone && (b.ledger.head === null || HEX.test(String(b.ledger.head)))", to: "mayBeNone" },
   { id: "ledger-hash", what: "entry hash not compared", from: "if (got !== e.entry_hash) return", to: "if (false) return" },
   { id: "ledger-body-prev", what: "prev_hash kept in the hashed body", from: "if (k !== \"entry_hash\" && k !== \"prev_hash\") body[k] = e[k];", to: "if (k !== \"entry_hash\") body[k] = e[k];" },

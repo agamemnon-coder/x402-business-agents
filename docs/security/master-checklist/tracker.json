@@ -701,9 +701,9 @@
   {
    "id": "P03-018",
    "title": "PQC key enrollment, rotation, revocation and recovery without a classical bypass",
-   "status": "partial",
-   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/; recovery of a lost PQ leg: src/passkey/pqLegRecovery.ts (two people confirm with their own sealed passkeys, 72 h cooling-off, cancellable, audited), wired in Purser Cloud's engine (/v1/engine/passkey/pq/recovery...), test/pq-leg.test.ts; npm run keys:due (11 Dec 2026, src/cli/keysDue.ts): the ledger's keys inside their rotation lead time, read only, exit 1 when one is due, for a timer or CI (test/key-rotation.test.ts)",
-   "gap": "The rotation engine's schedule (runSchedule) is built and tested but no host runs it yet: wiring it needs the owner's rotation-log key and witnesses; keys:due lists what is due meanwhile.",
+   "status": "done",
+   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/; recovery of a lost PQ leg: src/passkey/pqLegRecovery.ts (two people confirm with their own sealed passkeys, 72 h cooling-off, cancellable, audited), wired in Purser Cloud's engine (/v1/engine/passkey/pq/recovery...), test/pq-leg.test.ts; npm run keys:due (11 Dec 2026, src/cli/keysDue.ts): the ledger's keys inside their rotation lead time, read only, exit 1 when one is due, for a timer or CI (test/key-rotation.test.ts); host that runs the rotation schedule: src/crypto/rotation/host.ts, src/cli/keysRotate.ts (npm run keys:rotate), test/key-rotation-host.test.ts; refuses classical-only witnesses. Turning it on needs the owner's log key and witnesses (owner checklist).",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -5051,9 +5051,9 @@
   {
    "id": "P14-015",
    "title": "Independent verifier implementation and differential tests",
-   "status": "partial",
-   "evidence": "scripts/mutation-proof-verifier.ts; test/formal-dafny-differential.test.ts; test/pq-differential.test.ts",
-   "gap": "Differential tests exist for Dafny and PQ code, but there is no second, independently written implementation of the proof-bundle verifier.",
+   "status": "done",
+   "evidence": "scripts/mutation-proof-verifier.ts; test/formal-dafny-differential.test.ts; test/pq-differential.test.ts; independent second verifier: src/proof/verifyIndependent.ts, differential test test/proof-verifier-differential.test.ts (2,420 seeded mutations), docs/proof/README.md#a-second-verifier",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -6371,9 +6371,9 @@
   {
    "id": "P18-016",
    "title": "Differential tests across implementations and independent proof verifiers",
-   "status": "partial",
-   "evidence": "test/formal-dafny-differential.test.ts (57,500 comparisons); test/pq-differential.test.ts; formal/vectors/",
-   "gap": "Spec-versus-code differential tests exist; no second independent proof verifier to compare.",
+   "status": "done",
+   "evidence": "test/formal-dafny-differential.test.ts (57,500 comparisons); test/pq-differential.test.ts; formal/vectors/; differential test of two separately written proof verifiers: test/proof-verifier-differential.test.ts; found and fixed non-integer cents in src/proof/bundle.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
