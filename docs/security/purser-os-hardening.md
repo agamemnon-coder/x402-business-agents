@@ -149,10 +149,18 @@ anyone's word; a failing quote is recorded too. **Owner steps (on the device):**
 (`purser-attest enrol` and `activate`, as for N1) and write its `purser.device-attestation-policy/v1`; pin it with N2's
 key id (`notary-n2 --public`) through `POST /v1/engine/notary/devices`; make the laptop its **device-attest key**
 (`POST /v1/security/device-attest-keys` with `{ device, name }`: a signed-in owner with a fresh passkey; shown once) and
-seal it on the laptop with `systemd-creds`; then, on the laptop, at least every `max_age_seconds` (a systemd timer):
-fetch a nonce, convert it to hex (append one `=`, then `basenc --base64url -d | xxd -p -c 64`), run
-`purser-attest quote <nonce hex>` and post its JSON as `evidence` with the nonce to `.../attest`. Until the first
-passing quote the laptop's N2 co-signatures do not count, so pin a laptop only when the timer runs.
+seal it on the laptop as the credential `purser-device-attest-key`
+(`systemd-creds encrypt --with-key=tpm2 --name=purser-device-attest-key - /etc/credstore.encrypted/purser-device-attest-key`);
+then write `/etc/purser/attest-feed.conf` with two lines, `url=https://<Purser Cloud's host>` and `device=<the
+device name in its policy>`. From then on `purser-attest-feed` (P07-017, 12 Dec 2026) fetches the engine's nonce,
+runs `purser-attest quote` over exactly it and posts the evidence to `.../attest`: every 10 minutes
+(`purser-attest-feed.timer`, enabled in the image) and at every trigger of `purser-attest.service` (each boot, so
+after every update and recovery; daily; after every change under `/etc/purser`). It reads the config, never sources
+it; it takes an `https://` host only; the key goes in a header file, never on a command line; an engine that gives
+no nonce (a lost laptop: 409) gets no quote; a failing verdict fails the unit with the engine's reason. A policy with
+`max_age_seconds` under 15 minutes needs a shorter `OnUnitActiveSec` in a drop-in. Until the first passing quote the
+laptop's N2 co-signatures do not count, so pin a laptop only once the feed is configured. Tested with curl and the
+TPM faked: test/purser-os-attest-triggers.test.ts.
 
 **The device-attest key** (`cloud/src/auth.ts DEVICE_ATTEST_PREFIX`) is bound to one device: read scope, at most 90
 days, and it calls that device's `.../nonce` and `.../attest` and nothing else (every other route and every other device
@@ -210,6 +218,14 @@ only the laptop's vault keys, or no key at all, still stops the N2 key pinned to
 (`deviceRefusal`), and the engine hands that laptop no attestation nonce and takes no quote from it
 (`src/notary/deviceFeed.ts`). Tested: test/notary-attestation-feed.test.ts and test/purser-os-followups.test.ts (a report
 with `notary_key_ids: []`).
+
+**A lost laptop is not enrolled again by one owner (P07-020, 12 Dec 2026).** The engine refuses to pin a device policy
+for a laptop reported lost, under its own name (the same or a new N2 key) and under a new name whose policy carries a
+lost laptop's TPM attestation key (its AK Name): `src/notary/deviceFeed.ts registerNotaryDevice`. A laptop that comes
+back is enrolled again only after `purser-lost-wipe` or the owner cleared its TPM (a new AK), under a new device name,
+as a new device. The dual-authorised re-enrolment (two people, each with their own passkey, over the same
+re-enrolment) is still open: it needs the owner's decision on who the second person is in a company with one owner.
+Tested: test/notary-attestation-feed.test.ts ("one owner re-enrolling a lost laptop").
 
 **Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
 `POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and
@@ -294,10 +310,9 @@ the PCR values themselves and the photo.
 
 - The lost-report page in Purser Cloud's console, and N3's key-log endpoint calling `acceptLostReport` (the Cloud's
   routes, N1's link attestation and forwarding, and the engine's attestation feed are done).
-- The laptop's attestation timer for the **engine's** feed (fetch a nonce, `purser-attest quote`, post the evidence) as
-  a unit in the image: the steps are in 7, run by hand or by the owner's own timer until then. (N1's **link**
-  attestation is wired: N2 answers the hub's nonce through `purser-attest-quote.socket`, and N1's installer sets the
-  link-attestation variables with `-LinkDevicePolicy`, `-AttestVerifier` and `-Company`.)
+- Run on the ThinkPad: N1's link attestation (each handshake and every five minutes, `notary/src/dialoutHub.ts`) and
+  the engine's feed (`purser-attest-feed`, section 7) are wired and tested with the TPM faked, not yet against a real
+  TPM.
 - Done 10 December (P06-022): on Purser OS, `pdfText` refuses to parse a PDF in-process when no reader is installed
   (`src/ap/pdfText.ts`, the image's `/usr/libexec/purser/purser-hardening` marks Purser OS), and the payables runner
   installs `purserOsPdfReader` (`src/ap/pdfTextPurserOs.ts`), which hands the bytes by file to `purser-hardening

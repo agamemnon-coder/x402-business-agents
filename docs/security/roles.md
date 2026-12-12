@@ -38,7 +38,9 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
   an owner recovery key keep their one enrolment (there is no owner passkey yet, or none left, to confirm it).
 
 **Does owner imply approve? No** (separation of duties): in a company that has a CFO, the owner does not approve. A
-company "has a CFO" when a CFO who is not erased has a passkey to sign in with. A company without one keeps working as
+company "has a CFO" when a CFO who is not erased has a passkey to sign in with; a CFO an owner deactivated still counts
+(12 Dec 2026, `cloud/src/auth.ts` `companyHasCfo`: deactivating the CFO never hands an owner the approval; the owners
+approve again only once the CFO is erased). A company without one keeps working as
 before: there the owner also holds `approve`, and the console says so on the payment card ("You approve as owner: this
 company has no CFO"). Adding a CFO who signs in takes `approve` from the owners at their next request.
 
@@ -56,6 +58,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | yes | read |
 | See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | yes | read |
 | See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
+| Shadow mode: Purser's decision beside the company's, per invoice | `GET /v1/shadow/decisions` | yes | yes | yes | yes | yes | yes | read |
+| The approvals register: who decided, when, the terms hash, the amount and the outcome (approvers' names as the audit log holds them, also of a person since erased: the log is statutory and hash-chained) | `GET /v1/approvals/register` | yes | yes | yes | yes | yes | yes | read |
+| Suppliers: invoice counts and totals per currency | `GET /v1/suppliers/summary` | yes | yes | yes | yes | yes | yes | read |
 | Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |

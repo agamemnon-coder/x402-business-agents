@@ -7,9 +7,11 @@
 //     the time of the check, each signed by the next, the last by the pinned root, and then the JWS signature;
 //   - the payload ({legalHeader, no, nextUpdate, entries}) is parsed with zod: it is data;
 //   - a BLOB past its nextUpdate is stale and refused (the spec: fetch the next one), unless the caller allows a grace;
-//   - not done offline, and said so: the certificate revocation lists the spec asks for (CRLs need the network). The
-//     chain is pinned to one root and the BLOB is fetched by the owner, so a revoked MDS signer would also need that
-//     root's CA to have issued for it.
+//   - the certificate revocation lists the spec asks for (P08-007, 12 Dec 2026): given `crls` (DER, as each CA's CRL
+//     distribution point serves them), every certificate of the x5c chain needs a current CRL from its issuer (the next
+//     certificate, or the pinned root), signed by that issuer, that does not list its serial. `requireCrls` refuses a
+//     BLOB checked without them; refreshMds (./pqSecurityKeyLeg.ts), the path that applies a new BLOB to the enrolled
+//     legs, always requires them.
 //
 // An entry's status reports decide whether an authenticator model is trusted: REVOKED, ATTESTATION_KEY_COMPROMISE,
 // USER_VERIFICATION_BYPASS, USER_KEY_REMOTE_COMPROMISE and USER_KEY_PHYSICAL_COMPROMISE refuse it (an attestation key
@@ -17,6 +19,7 @@
 
 import { createHash, verify as cryptoVerify, X509Certificate } from "node:crypto";
 import { z } from "zod";
+import { certParts, crlParts } from "../attest/der.js";
 
 /**
  * FIDO's MDS3 root, GlobalSign Root CA - R3 (the BLOB at https://mds3.fidoalliance.org/ chains to it), as published by
@@ -113,6 +116,35 @@ export function chainRefusal(chain: X509Certificate[], roots: X509Certificate[],
   return { ok: false, reason: "the chain does not lead to a pinned root" };
 }
 
+const CRL_HASH: Readonly<Record<string, string>> = {
+  "1.2.840.113549.1.1.11": "sha256", "1.2.840.113549.1.1.12": "sha384", "1.2.840.113549.1.1.13": "sha512", // RSA PKCS#1 v1.5
+  "1.2.840.10045.4.3.2": "sha256", "1.2.840.10045.4.3.3": "sha384", "1.2.840.10045.4.3.4": "sha512", // ECDSA
+};
+
+/**
+ * Each certificate of `chain` (leaf first) against the CRLs: a current CRL (thisUpdate passed, nextUpdate present and not
+ * passed) whose issuer is the certificate's issuer byte for byte and whose signature verifies under that issuer's key
+ * (RSA PKCS#1 v1.5 or ECDSA, SHA-256/384/512), not listing the certificate's serial. The issuer of the last one is
+ * `root`; a chain that ends in the root itself needs no CRL for it. Null, or the refusal.
+ */
+function crlRefusal(chain: X509Certificate[], root: X509Certificate, crls: readonly Uint8Array[], now: Date): string | null {
+  const parsed = crls.map((c) => { try { return crlParts(c); } catch { return null; } });
+  for (const [i, c] of chain.entries()) {
+    if (c.raw.equals(root.raw)) continue;
+    const issuer = chain[i + 1] ?? root;
+    const name = certParts(new Uint8Array(issuer.raw)).subject;
+    const from = parsed.filter((p) => p && Buffer.from(p.issuer).equals(Buffer.from(name)) && CRL_HASH[p.signatureAlgorithm]
+      && (() => { try { return cryptoVerify(CRL_HASH[p.signatureAlgorithm]!, p.tbs, issuer.publicKey, p.signature); } catch { return false; } })());
+    const who = `certificate ${i} (${c.subject.replace(/\n/g, ", ").slice(0, 80)})`;
+    if (!from.length) return `no CRL signed by the issuer of ${who}`;
+    const current = from.filter((p) => p!.thisUpdate.getTime() <= now.getTime() && p!.nextUpdate !== null && now.getTime() <= p!.nextUpdate.getTime());
+    if (!current.length) return `the issuer's CRL for ${who} is not current at ${now.toISOString()}: fetch it again`;
+    const serial = certParts(new Uint8Array(c.raw)).serial;
+    if (current.some((p) => p!.revoked.includes(serial))) return `${who} is revoked by its issuer's CRL`;
+  }
+  return null;
+}
+
 /** Parses PEM or base64 DER certificates. */
 export function certificate(text: string): X509Certificate {
   const t = text.trim();
@@ -123,7 +155,7 @@ export function certificate(text: string): X509Certificate {
  * Verifies an MDS3 BLOB (the JWS text) against pinned roots, at `now`. A BLOB past nextUpdate is refused unless
  * `graceDays` allows it. Throws MdsError with the reason.
  */
-export function verifyMdsBlob(jws: string, o: { roots?: readonly string[]; now: Date; graceDays?: number }): MdsBlob {
+export function verifyMdsBlob(jws: string, o: { roots?: readonly string[]; now: Date; graceDays?: number; crls?: readonly Uint8Array[]; requireCrls?: boolean }): MdsBlob {
   const parts = jws.trim().split(".");
   if (parts.length !== 3) throw new MdsError("the MDS BLOB is not a compact JWS");
   const [h, p, s] = parts as [string, string, string];
@@ -135,6 +167,11 @@ export function verifyMdsBlob(jws: string, o: { roots?: readonly string[]; now: 
   const roots = (o.roots ?? [FIDO_MDS_ROOT_PEM]).map(certificate);
   const c = chainRefusal(chain, roots, o.now);
   if (!c.ok) throw new MdsError(`the MDS BLOB's signing chain: ${c.reason}`);
+  if (o.requireCrls && !o.crls?.length) throw new MdsError("the MDS BLOB's signing chain is checked against its CAs' CRLs: none was given");
+  if (o.crls) {
+    const why = crlRefusal(chain, c.root, o.crls, o.now);
+    if (why) throw new MdsError(`the MDS BLOB's signing chain: ${why}`);
+  }
   const data = Buffer.from(`${h}.${p}`, "ascii");
   const sig = b64url(s);
   const key = chain[0]!.publicKey;

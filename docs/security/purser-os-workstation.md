@@ -72,7 +72,7 @@ The vault is the best compromise on one laptop: much better than a user boundary
 | Choice | Why | Source (read 4 December 2026) |
 |---|---|---|
 | **bootc** for the image and its updates | The CLI and API "are now considered stable"; the image is an OCI container, built and signed like any other, and every update is an atomic new deployment with the previous one kept for rollback (`bootc rollback`) | [bootc.dev](https://bootc.dev/bootc/) ("Status") |
-| The base: **`quay.io/fedora/fedora-silverblue:45`, pinned by digest** (`sha256:741d0e3a…`, version 45.20261204.0, kernel 7.3.6) | Fedora's own GNOME desktop as a bootable container (SELinux enforcing, firewalld, Flatpak, rpm-ostree and bootc on board). These images "are unsigned" ([atomic-desktops/config](https://forge.fedoraproject.org/atomic-desktops/config)), so the base is pinned by its content digest, and Purser signs its own image | `docker buildx imagetools inspect`, 4 Dec 2026 |
+| The base: **`quay.io/fedora/fedora-silverblue:45`, pinned by digest** (`sha256:7d43e131…` since 12 Dec 2026, when quay.io had pruned the first pin, `sha256:741d0e3a…`, version 45.20261204.0; the digest is in the Containerfile's `ARG BASE`) | Fedora's own GNOME desktop as a bootable container (SELinux enforcing, firewalld, Flatpak, rpm-ostree and bootc on board). These images "are unsigned" ([atomic-desktops/config](https://forge.fedoraproject.org/atomic-desktops/config)), so the base is pinned by its content digest, and Purser signs its own image | `docker buildx imagetools inspect`, 4 Dec 2026 |
 | **Not** the Atomic Desktops bootc preview images | Built outside Fedora's infrastructure, "not signed by the Fedora production keys", and they "expire after one month" | [atomic-desktops/bootc-preview](https://forge.fedoraproject.org/atomic-desktops/bootc-preview) (27 Nov 2026) |
 | **Not yet** sealed images (composefs, UKI, systemd-boot) | The fully verified chain is what Purser OS has with mkosi; for bootc it needs the composefs backend, which is "required for sealed images" and still experimental; the sealed Atomic Desktop images are "test images", "not signed with the official keys from Fedora" | [bootc composefs backend](https://bootc.dev/bootc/experimental-composefs.html), [Fedora Magazine, 28 Apr 2026](https://fedoramagazine.org/sealed-atomic-desktops-test-images/) |
 | Updates: `purser-update-stage.timer` (every 6 hours, `bootc upgrade`, stage only) | Automatic and signed (containers-policy refuses any image for `ghcr.io/agamemnon-coder/purser-os-workstation` that is not signed with the owner's sigstore key), but never an unasked restart: bootc's own `bootc-fetch-apply-updates.timer` (which reboots) is masked | `etc/containers/policy.json`, `usr/lib/systemd/system/purser-update-*` |
@@ -173,7 +173,7 @@ tag -s`, which `release.yml`'s gate then checks.
 | Lock | GNOME's lock screen over the timed wallpaper; notifications hidden on the lock screen (dconf, locked) | |
 | Wallpaper | `usr/share/backgrounds/purser/`: four stills of the trust globe at 00, 06, 12 and 18 UTC, cross-faded by GNOME's own timed background | The "live" variant at no cost: no process runs for it |
 | Look | dconf: dark, blue accent, Inter 11, JetBrains Mono 11; app icons (hicolor, scalable); the Ptyxis palette `purser` | |
-| Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Firefox (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Status (the security panel, Uptime), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log: each with its `.desktop` entry |
+| Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Firefox (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Status (the security panel, Uptime), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log; since 5 December also Brain, Office (Docs, Sheets, Slides), Files, Passwords, Print, Pilot, VPS, Pulse, Forge, Net, Journal, Devices, Scan, Stack, Local AI, Task Manager, VPN and Meet: each with its `.desktop` entry (`rootfs/usr/share/applications/`), each listed with its files in [appliance/workstation/README.md](../../appliance/workstation/README.md) |
 | purser-desk | `desk.ts`, `live.ts`: the user's service on 127.0.0.1:8470 (only that user: `workstation.nft`) | The same Content Security Policy as the Purser OS shell, byte for byte; Host, Origin and header checks; zod on every body; the role checked again |
 | Indicator and companion | GNOME Shell extension `purser@purser.os` (`state.js`, `extension.js`) | The guard, the vault and the N1 link, approvals waiting (a badge), notifications for a new approval or incident. The companion: calm, alert, a note, a nudge or asleep; two frames swapped at its period (a few redraws a minute), still under reduced motion, off with one switch; a click opens Ask Purser. Green only on a live answer |
 | Command palette | Ctrl+K in every app | Every action of the role, from one registry (`actions.ts`): the palette, the buttons and the server all use it, so nothing is a dead button |
@@ -182,6 +182,24 @@ tag -s`, which `release.yml`'s gate then checks.
 | `purser` | `cli.ts` | `purser status`, `guard`, `update`, `vault`, `release --dry-run vX.Y.Z`, `kb <words>` through purser-desk's own API (same registry, roles, gate and audit) |
 | os-release | `purser-brand-os-release` | `NAME="Purser OS Workstation"`, `VARIANT_ID=purser-workstation`; `ID` stays `fedora` (toolbox, Flatpak and dnf read it) |
 | Welcome | the Welcome app at first login | Connect Purser Cloud, enrol keys, set up the vault, connect Claude, move from Windows |
+
+### The apps added in December: where each stops
+
+Written and tested here, not booted on the ThinkPad yet. Each app's files: [appliance/workstation/README.md](../../appliance/workstation/README.md).
+
+- **Local AI** (`src/llm.ts`): Qwen3 under llama.cpp's `llama-server`, on 127.0.0.1 only (`IPAddressDeny=any`). The
+  weights are pinned by commit, size and SHA-256, fetched only after the owner's PIN and key (`purser-llm-fetch@`),
+  and checked again before every start. Off until asked; it frees its memory when idle. The advisor proposes text only.
+- **VPN** (`src/vpn.ts`): NetworkManager's connections on and off; a new WireGuard file only after PIN and key. The kill
+  switch (`purser-vpn-killswitch.service`, nftables) lets traffic leave only through the VPN; it is turned on after PIN
+  and key and stays on across reboots while its state file is there.
+- **Meet** (`src/meet.ts`): camera and microphone off for every app (GNOME's privacy switches) until a meeting starts,
+  the meeting in its own Firefox profile, off again when it closes; who holds the camera, live.
+- **Scan, Net, Devices, Task Manager** read the machine (`/proc`, `/sys`, the kernel log, USBGuard). A scan is signed
+  with ML-DSA-65; Task Manager ends only the owner's own processes, never Purser's or the session's.
+- **Stack and Claude Code** (`src/stack/`, `rootfs/usr/bin/purser-claude`): GitHub and Cloudflare with read-only tokens;
+  `api.cloudflare.com` is reached only while that token is on. Claude Code is pinned in the image and gets the sealed
+  Claude key for its own process only; nothing is written or printed.
 
 ### Agents hub: the catalogue, and nothing else
 

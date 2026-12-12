@@ -106,6 +106,19 @@ export interface GlobeOptions {
    *  green flag, every place and the arc to it are coloured by its state (green up, red down, grey unknown), and only an
    *  arc whose place is up carries a running light: nothing is drawn green that the page's own live check did not say. */
   live?: string;
+  /** More motion (Purser OS's opening screen): three lights with tails on each live arc and one coming back, a ping
+   *  around each place that is up, a scan line sweeping the disc and land dots that glint as it passes. Decoration of
+   *  the same places and arcs: no connection is drawn that the live state does not have. Still under reduced motion. */
+  signals?: boolean;
+  /** The operations console (Purser OS's Security Center): an element whose data-orbit attribute is JSON
+   *  {ends: [{k, s, v, e, p}], refused: [{k, n}], note}, read again whenever it changes: this machine's live connections
+   *  (k the remote end, s its scope, v the service, e encrypted or not, p the process) drawn as thin arcs from the
+   *  first place to a ring of endpoints around the globe, placed by scope and service (never by location: nothing is
+   *  geolocated), and the firewall's refusals (k the source, n the packets refused in the hour) as pulses that stop at a
+   *  shield ring. Without the attribute, or with one that is not that JSON, nothing is drawn on the ring. The console's
+   *  look comes with it: no atmosphere, labels as small mono text with a leader, no plates. Omitted, the script is what
+   *  it was, byte for byte (the site's pages and their hashes). */
+  console?: string;
 }
 
 /** A value as a JavaScript literal that is safe wherever the script goes (a file, or a <script> element of a page):
@@ -122,13 +135,66 @@ const num = (n: number): string => {
   return String(n);
 };
 
+/** Text the script carries only with the console option, and text it carries only without it (so the script without
+ *  the option is byte for byte what it was). */
+const on = (o: GlobeOptions, js: string) => (o.console ? js : "");
+const off = (o: GlobeOptions, js: string) => (o.console ? "" : js);
+/** The console's label: small mono capitals beside the place, a hairline leader to it, no plate. */
+const CONSOLE_LABEL = `        if (fit) { placed.push([lx, ly, w]);
+          var lx0 = out ? lx : lx + w - 4; g.strokeStyle = "rgba(" + rgb + ",.55)"; g.lineWidth = 1; g.beginPath(); g.moveTo(vx + (out ? 5 : -5), vy); g.lineTo(lx0 + (out ? 2 : 2), ly); g.stroke();
+          g.fillStyle = lite ? "#1d2d47" : "rgba(226,236,250,.92)"; g.fillText(P[2].toUpperCase(), out ? lx + 6 : lx, ly + 0.5); }
+`;
+/** The console's ring (see GlobeOptions.console): endpoints by scope and service, the arcs to them, the refusals. */
+const ORBIT_JS = `    // The operations console: the live connections as arcs to a ring of endpoints, placed by scope and service (nothing is
+    // geolocated), and the firewall's refusals as pulses that stop at the shield. Eased by the clock, not by the frame.
+    if (OREL) { var os2 = OREL.getAttribute("data-orbit") || ""; if (os2 !== orbS) { orbS = os2; try { var nv = JSON.parse(os2); ORB = nv && Array.isArray(nv.ends) && Array.isArray(nv.refused) ? nv : null; } catch (e) { ORB = null; } } }
+    var odt = orbT ? Math.min(0.1, (now - orbT) / 1000) : 0; orbT = now; var oe = still ? 1 : 1 - Math.exp(-odt * 5);
+    var OR = R * 1.36, SH = R * 1.13, TAU = Math.PI * 2, mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
+    g.lineWidth = 1; g.strokeStyle = "rgba(124,196,255,.18)"; g.beginPath(); g.arc(cx, cy, OR, 0, TAU); g.stroke();
+    g.strokeStyle = "rgba(124,196,255,.2)"; g.beginPath(); for (var tk = 0; tk < 72; tk++) { var ta = tk * TAU / 72, tl = tk % 6 ? 3 : 7; g.moveTo(cx + Math.cos(ta) * OR, cy + Math.sin(ta) * OR); g.lineTo(cx + Math.cos(ta) * (OR + tl), cy + Math.sin(ta) * (OR + tl)); } g.stroke();
+    g.setLineDash([2, 5]); g.strokeStyle = "rgba(255,107,112,.22)"; g.beginPath(); g.arc(cx, cy, SH, Math.PI * 0.56, Math.PI * 0.94); g.stroke(); g.setLineDash([]);
+    g.textBaseline = "middle";
+    if (!ORB) { g.font = "500 10px " + mono; g.fillStyle = "rgba(214,226,246,.45)"; g.textAlign = "center"; g.fillText("CONNECTIONS NOT READ", cx, cy + OR + 22); g.textAlign = "start"; }
+    else {
+      var ov = view(unit(PLACES[0][0], PLACES[0][1]), cr, sr), ox = cx - ov[0] * R, oy = cy - ov[1] * R, ofade = ov[2] > 0 ? 1 : 0.35;
+      var E = ORB.ends.slice(0, 28), n = E.length, A0 = -Math.PI * 0.97, A1 = Math.PI * 0.46, groups = [], gi = -1, seenK = {};
+      E.forEach(function (x, i) { var gk = x.s + "·" + x.v; if (!groups.length || groups[groups.length - 1].k !== gk) { groups.push({ k: gk, s: x.s, v: x.v, n: 0, i0: i }); gi++; } groups[gi].n++; x.gi = gi; });
+      var boxes = [], free = function (x, y, w, al) { var x0 = al === "right" ? x - w : al === "center" ? x - w / 2 : x, b = [x0 - 3, y - 7, x0 + w + 3, y + 7]; for (var q2 = 0; q2 < boxes.length; q2++) { var c2 = boxes[q2]; if (b[0] < c2[2] && b[2] > c2[0] && b[1] < c2[3] && b[3] > c2[1]) return false; } boxes.push(b); return true; };
+      var slots = n + Math.max(0, groups.length - 1) * 0.8, step = (A1 - A0) / Math.max(1, slots), cursor = A0 + step / 2;
+      E.forEach(function (x, i) { if (i && x.gi !== E[i - 1].gi) cursor += step * 0.8; x.ta = cursor; cursor += step; });
+      E.forEach(function (x, i) { var key = "e" + x.k; seenK[key] = 1; if (OA[key] === undefined) OA[key] = { a: x.ta, f: 0 }; var s0 = OA[key]; s0.a += (x.ta - s0.a) * oe; s0.f += (1 - s0.f) * oe;
+        var a = s0.a, ex = cx + Math.cos(a) * OR, ey = cy + Math.sin(a) * OR, mx = cx + Math.cos(a) * R * 0.98 + (ox - cx) * 0.25, my = cy + Math.sin(a) * R * 0.98 + (oy - cy) * 0.25;
+        var rgb = x.e === false && x.s === "internet" ? "255,107,112" : x.s === "local" ? "45,212,191" : "124,196,255";
+        g.globalAlpha = s0.f * ofade; g.strokeStyle = "rgba(" + rgb + ",.42)"; g.lineWidth = 0.8; g.beginPath(); g.moveTo(ox, oy); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+        if (!still) { var u = ((el / 2400) + i * 0.137) % 1, w0 = 1 - u, px = w0 * w0 * ox + 2 * w0 * u * mx + u * u * ex, py = w0 * w0 * oy + 2 * w0 * u * my + u * u * ey; g.fillStyle = "rgba(" + rgb + ",.95)"; g.beginPath(); g.arc(px, py, 1.4, 0, TAU); g.fill(); }
+        g.strokeStyle = "rgba(" + rgb + ",.9)"; g.lineWidth = 1; g.strokeRect(ex - 2.5, ey - 2.5, 5, 5);
+        if (n <= 16 && R >= 120) { var right = Math.cos(a) >= 0, tx = ex + (right ? 1 : -1) * (12 + Math.abs(Math.sin(a)) * 4), ty = ey + Math.sin(a) * 9; g.font = "400 9.5px " + mono; if (free(tx, ty, g.measureText(x.k).width, right ? "left" : "right")) { g.fillStyle = "rgba(214,226,246,.6)"; g.textAlign = right ? "left" : "right"; g.fillText(x.k, tx, ty); } }
+        g.globalAlpha = 1; });
+      groups.forEach(function (gr) { var a0 = E[gr.i0].ta, a1 = E[gr.i0 + gr.n - 1].ta, am = (a0 + a1) / 2, rr = OR + 24, lx = 0, ly = 0, gt = (gr.s + " · " + gr.v).toUpperCase() + "  " + gr.n, al = Math.cos(am) >= 0.2 ? "left" : Math.cos(am) <= -0.2 ? "right" : "center";
+        g.font = "500 10px " + mono; for (var tr = 0; tr < 6; tr++, rr += 13) { lx = cx + Math.cos(am) * rr; ly = cy + Math.sin(am) * rr; if (free(lx, ly, g.measureText(gt).width, al)) break; }
+        g.strokeStyle = "rgba(124,196,255,.35)"; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, OR + 11, a0 - step * 0.35, a1 + step * 0.35); g.stroke();
+        g.fillStyle = gr.s === "internet" ? "rgba(198,226,255,.88)" : "rgba(160,236,222,.88)"; g.textAlign = al; g.fillText(gt, lx, ly); });
+      var Rf = ORB.refused.slice(0, 6), B0 = Math.PI * 0.6, B1 = Math.PI * 0.9;
+      Rf.forEach(function (x, i) { var key = "r" + x.k; seenK[key] = 1; var ta = Rf.length > 1 ? B0 + (B1 - B0) * i / (Rf.length - 1) : (B0 + B1) / 2; if (OA[key] === undefined) OA[key] = { a: ta, f: 0 }; var s0 = OA[key]; s0.a += (ta - s0.a) * oe; s0.f += (1 - s0.f) * oe;
+        var a = s0.a, ca = Math.cos(a), sa = Math.sin(a), per = Math.max(1.1, 7 / Math.log(2 + x.n)), ph = still ? 0.5 : ((el / 1000 + i * 0.61) % per) / per;
+        g.globalAlpha = s0.f; g.strokeStyle = "rgba(255,107,112,.75)"; g.lineWidth = 1; g.beginPath(); g.moveTo(cx + ca * (OR - 3), cy + sa * (OR - 3)); g.lineTo(cx + ca * (OR + 3), cy + sa * (OR + 3)); g.stroke();
+        var travel = Math.min(1, ph / 0.7), rr2 = OR + 16 - (OR + 16 - SH) * travel * travel; if (ph < 0.7) { g.fillStyle = "rgba(255,140,143,.95)"; g.beginPath(); g.arc(cx + ca * rr2, cy + sa * rr2, 1.6, 0, TAU); g.fill(); }
+        else { var fl = 1 - (ph - 0.7) / 0.3; g.strokeStyle = "rgba(255,107,112," + (0.8 * fl).toFixed(3) + ")"; g.lineWidth = 1.2; g.beginPath(); g.arc(cx, cy, SH, a - 0.07 * (2 - fl), a + 0.07 * (2 - fl)); g.stroke(); }
+        g.font = "400 9.5px " + mono; g.fillStyle = "rgba(255,170,172,.8)"; g.textAlign = ca >= 0 ? "left" : "right"; g.fillText(x.k + "  " + x.n, cx + ca * (OR + 14), cy + sa * (OR + 14) + sa * 6); g.globalAlpha = 1; });
+      for (var kk in OA) if (!seenK[kk]) delete OA[kk];
+      g.font = "500 9.5px " + mono; g.fillStyle = "rgba(214,226,246,.42)"; g.textAlign = "left";
+      g.fillText(String(ORB.note || "").toUpperCase().slice(0, 120), 14, H - 14);
+    }
+    g.textAlign = "start";
+`;
+
 export const globeScript = (o: GlobeOptions): string => `
 (function () {
   var c = document.querySelector(${lit(o.selector)}); if (!c || !c.getContext || !window.matchMedia) return;
   var g = c.getContext("2d"); if (!g) return;
   var LAND = ${lit(LAND)}, PLACES = ${lit(o.places)}, ARCL = ${lit(o.arcLabel ?? "")}, AVOID = ${lit(o.avoid ?? "")}, MAXR = ${num(o.maxR ?? 320)};
   var VIEW = ${lit(o.view ?? [-58, 20, 14])}, HOR = ${lit(o.horizon ?? null)}, DIM = ${num(o.dim ?? 1)}, LIFT = ${num(o.lift ?? 0.5)}, LABELS = ${o.labels !== false}, LINKS = ${lit(o.links ?? "")}, lk = [];
-  var LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
+  var SIG = ${o.signals === true}, TWI = SIG${o.console ? " || true" : ""} ? [124, 196, 255] : [255, 130, 90], LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;${on(o, "\n  var OREL = document.querySelector(" + lit(o.console ?? "") + "), orbS = null, ORB = null, OA = {}, orbT = 0;")}
   // Day and night as they are now (subsolar, above): the Sun's direction, again each minute; the cities' lights at night.
   var SUN = ${SUBSOLAR_JS}, CITY = ${lit(CITIES)}, STARS = ${lit(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
   var boxes = LAND.map(function (p) { var b = [999, 999, -999, -999]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; });
@@ -166,7 +232,7 @@ export const globeScript = (o: GlobeOptions): string => `
   function place() {
     var cr = c.getBoundingClientRect(), mg = W >= 700 ? 14 : 6; txt = [];
     if (AVOID && c.parentElement) c.parentElement.querySelectorAll(AVOID).forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width && r.height) txt.push([r.left - cr.left - mg, r.top - cr.top - mg, r.right - cr.left + mg, r.bottom - cr.top + mg]); });
-    var k = 1.16, pad = W >= 700 ? 20 : 8, best = null;
+    var k = ${o.console ? "1.62" : "1.16"}, pad = W >= 700 ? 20 : 8, best = null;
     function fit(x0, y0, x1, y1) { var w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return; var r = Math.min(MAXR, Math.min(w, h) / 2 / k); if (!best || r > best[2]) best = [(x0 + x1) / 2, (y0 + y1) / 2, r]; }
     if (HOR) { var h0 = HOR.filter(function (x) { return W >= x[0]; })[0] || HOR[HOR.length - 1]; R = Math.min(h0[4], h0[3] * W); cx = h0[1] * W; cy = h0[2] * H + R; arcs(h0[5] != null ? h0[5] : LIFT); return; }
     if (txt.length) { var U = [1e9, 1e9, -1e9, -1e9]; txt.forEach(function (T) { U[0] = Math.min(U[0], T[0]); U[1] = Math.min(U[1], T[1]); U[2] = Math.max(U[2], T[2]); U[3] = Math.max(U[3], T[3]); });
@@ -209,8 +275,7 @@ export const globeScript = (o: GlobeOptions): string => `
     if (R < 16) return;
     var wide = R >= 90, rot = ROT + SWAY * Math.sin(el * 2 * Math.PI / PERIOD), cr = Math.cos(rot), sr = Math.sin(rot), i, v;
     for (i = 0; i < sky.length; i++) { var S = sky[i]; g.fillStyle = "rgba(222,235,255," + (S[3] * (S[4] < 0 ? 1 : 0.55 + 0.45 * Math.sin(el / 1400 + S[4]))).toFixed(3) + ")"; g.fillRect(S[0], S[1], S[2], S[2]); }
-    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI * 2); g.fill();
-    g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI * 2); g.fill();\n")}    g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
     // The night side: the Sun's direction in the view, the shade drawn small and smoothly scaled (a soft twilight).
     if (now - sunAt > 60000) { sunAt = now; var s0 = SUN(Date.now()); sunV = unit(s0[0], s0[1]); }
     var sv = view(sunV, cr, sr);
@@ -218,7 +283,7 @@ export const globeScript = (o: GlobeOptions): string => `
       for (var yy = 0; yy < OH; yy++) for (var xx = 0; xx < OW; xx++) { var dx = (cx - (xx + 0.5) * fx) / R, dy = (cy - (yy + 0.5) * fy) / R, r2 = dx * dx + dy * dy, dz = 0, o4 = (yy * OW + xx) * 4;
         if (r2 > 1) { r2 = Math.sqrt(r2); dx /= r2; dy /= r2; } else dz = Math.sqrt(1 - r2);
         var dd = dx * sv[0] + dy * sv[1] + dz * sv[2], nn = night(dd), tw = 4 * nn * (1 - nn) * 0.6, dc = nn > 0.02 ? nc : lc;
-        Dd[o4] = dc[0] + (255 - dc[0]) * tw; Dd[o4 + 1] = dc[1] + (130 - dc[1]) * tw; Dd[o4 + 2] = dc[2] + (90 - dc[2]) * tw; Dd[o4 + 3] = nn > 0.02 ? Math.max(nc[3] * nn, 70 * tw) : lc[3] * Math.sqrt(Math.max(0, dd)); }
+        Dd[o4] = dc[0] + (TWI[0] - dc[0]) * tw; Dd[o4 + 1] = dc[1] + (TWI[1] - dc[1]) * tw; Dd[o4 + 2] = dc[2] + (TWI[2] - dc[2]) * tw; Dd[o4 + 3] = nn > 0.02 ? Math.max(nc[3] * nn, 70 * tw) : lc[3] * Math.sqrt(Math.max(0, dd)); }
       og.putImageData(oimg, 0, 0); g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip(); g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, W, H); g.restore(); }
     g.strokeStyle = grid; g.lineWidth = wide ? 0.7 : 0.5; g.beginPath();
     for (var L = 0; L < GRID.length; L++) { var line = GRID[L], pen = false;
@@ -239,8 +304,21 @@ export const globeScript = (o: GlobeOptions): string => `
     // The cities' lights on the night side: small and warm.
     for (i = 0; i < CITY.length; i++) { var C = CITY[i], cn = night(C[0] * sunV[0] + C[1] * sunV[1] + C[2] * sunV[2]); v = view(C, cr, sr); if (cn < 0.3 || v[2] < 0.08) continue;
       var lx2 = cx - v[0] * R, ly2 = cy - v[1] * R, f2 = cn * Math.min(1, v[2] * 3); if (ly2 > H + 4) continue;
-      g.fillStyle = "rgba(255,170,90," + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
-      g.fillStyle = (lite ? "rgba(217,119,6," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = (SIG${o.console ? " || true" : ""} ? "rgba(124,196,255," : "rgba(255,170,90,") + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = (lite ? "rgba(217,119,6," : SIG${o.console ? " || true" : ""} ? "rgba(198,226,255," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
+    // Signals (the opening screen): a meridian sweeping across the disc, and the land dots near it glinting as it passes.
+    if (SIG && !still) {
+      var sw = (el % 9000) / 9000, sx = cx + (sw * 2.4 - 1.2) * R;
+      if (Math.abs(sx - cx) < R) { var hh = Math.sqrt(R * R - (sx - cx) * (sx - cx)), sg = g.createLinearGradient(sx - 18, 0, sx + 2, 0);
+        sg.addColorStop(0, "rgba(94,234,212,0)"); sg.addColorStop(1, "rgba(94,234,212,.16)"); g.fillStyle = sg; g.fillRect(sx - 18, cy - hh, 20, hh * 2);
+        g.strokeStyle = "rgba(94,234,212,.55)"; g.lineWidth = 1; g.beginPath(); g.moveTo(sx, cy - hh); g.lineTo(sx, cy + hh); g.stroke();
+        g.fillStyle = "rgba(190,255,240,.9)";
+        for (i = 0; i < pts.length; i += 3) { v = view(pts[i], cr, sr); if (v[2] <= 0.05) continue; var gx = cx - v[0] * R; if (Math.abs(gx - sx) > 3) continue; g.fillRect(gx - 1, cy - v[1] * R - 1, 2, 2); } }
+      // A few dots glint at random, seeded by the second, so they move without a timer of their own.
+      var seed = Math.floor(el / 700) * 7919;
+      for (var tw = 0; tw < 14; tw++) { seed = (seed * 16807 + 11) % 2147483647; var pt = pts[seed % pts.length]; v = view(pt, cr, sr); if (v[2] <= 0.15) continue;
+        var ph = ((el % 700) / 700), gx2 = cx - v[0] * R, gy2 = cy - v[1] * R; g.fillStyle = "rgba(168,198,255," + (0.85 * Math.sin(Math.PI * ph)).toFixed(3) + ")"; g.beginPath(); g.arc(gx2, gy2, 1.6, 0, Math.PI * 2); g.fill(); }
+    }
     g.strokeStyle = rim; g.lineWidth = HOR ? 1.6 : wide ? 1.4 : 1; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
     // The arcs: drawn where they are in front of the globe or off its disc, a light running along each.
     var green = lite ? "22,163,74" : "74,222,128", vio = lite ? "81,140,235" : "180,208,254", red = "248,113,113", grey = "148,163,184";
@@ -256,6 +334,9 @@ export const globeScript = (o: GlobeOptions): string => `
         if (prev && ok && prev[2]) { var t = i / (arc.length - 1); g.strokeStyle = "rgba(" + (LIVE ? acol : t < 0.5 ? green : vio) + "," + ((LIVE && ast === "unknown" ? 0.35 : 0.55 + 0.4 * Math.sin(Math.PI * t)) * (dim || prev[3] ? 0.14 : 1)).toFixed(3) + ")"; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(X, Y); g.stroke(); }
         prev = [X, Y, ok, dim];
         if (ok && !dim && Math.abs(i / (arc.length - 1) - run) < 0.5 / (arc.length - 1)) { g.fillStyle = lite ? "rgba(81,140,235,.95)" : "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X, Y, wide ? 2.2 : 1.6, 0, Math.PI * 2); g.fill(); }
+        // Signals: two more lights out, one coming back, each with a fading tail.
+        if (SIG && run >= 0 && ok && !dim) { var tpos = i / (arc.length - 1), stp = 1 / (arc.length - 1), runs = [(run + 0.33) % 1, (run + 0.66) % 1, 1 - run];
+          for (var rr = 0; rr < runs.length; rr++) for (var tl = 0; tl < 6; tl++) { var at2 = rr === 2 ? runs[rr] + tl * stp : runs[rr] - tl * stp; if (Math.abs(tpos - at2) < 0.5 * stp) { g.fillStyle = "rgba(" + (rr === 2 ? "94,234,212" : "255,255,255") + "," + (0.9 * (1 - tl / 6)).toFixed(3) + ")"; g.beginPath(); g.arc(X, Y, (wide ? 2 : 1.4) * (1 - tl / 9), 0, Math.PI * 2); g.fill(); } } }
       } }
     // The route's label at the top of the first arc, small and quiet, when it is in front and clear of the words.
     if (ARCL && ARCS.length && R >= 120) { v = view(ARCS[0][24], cr, sr); if (v[2] > 0 || Math.hypot(v[0], v[1]) > 1) { var ax = cx - v[0] * R, ay = cy - v[1] * R - 12, aw = 0, clear = true;
@@ -271,11 +352,14 @@ export const globeScript = (o: GlobeOptions): string => `
         g.arc(w1 * w1 * ox + 2 * w1 * u2 * mx + u2 * u2 * Q[0], w1 * w1 * oy + 2 * w1 * u2 * my + u2 * u2 * Q[1], 1.6, 0, Math.PI * 2); g.fill(); } } }
     // The places: the green one pulses (still under reduced motion), each with a label on a plate, clear of the words.
     var pulse = still ? 0.45 : (el % 2400) / 2400, placed = [];
-    g.font = "600 " + (R >= 140 ? 12 : 11) + "px Inter, system-ui, sans-serif"; g.textBaseline = "middle";
+    ${o.console ? 'g.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace"; g.textBaseline = "middle";' : 'g.font = "600 " + (R >= 140 ? 12 : 11) + "px Inter, system-ui, sans-serif"; g.textBaseline = "middle";'}
     for (var k2 = 0; k2 < PLACES.length; k2++) {
       var P = PLACES[k2]; v = view(unit(P[0], P[1]), cr, sr);
       if (v[2] <= 0.06) continue;
       var vx = cx - v[0] * R, vy = cy - v[1] * R, fade = Math.min(1, (v[2] - 0.06) / 0.2), rgb = LIVE ? liveRgb(k2) : P[3] ? green : vio, hot = LIVE ? k2 === 0 && liveState(0) === "up" : P[3];
+      // Signals: a wide radar ping around every place that is up, a second ring half a beat later.
+      if (SIG && !still && (LIVE ? liveState(k2) === "up" : P[3])) for (var pg = 0; pg < 2; pg++) { var pp = ((el + pg * 1300) % 2600) / 2600; g.globalAlpha = fade * (1 - pp) * 0.7; g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1; g.beginPath(); g.arc(vx, vy, 6 + pp * Math.min(46, R * 0.3), 0, Math.PI * 2); g.stroke(); }
+      g.globalAlpha = 1;
       if (hot) { g.globalAlpha = fade * (1 - pulse); g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1.5; g.beginPath(); g.arc(vx, vy, 4 + pulse * Math.min(16, R * 0.18), 0, Math.PI * 2); g.stroke();
         g.globalAlpha = fade; g.fillStyle = "rgba(" + rgb + ",.25)"; g.beginPath(); g.arc(vx, vy, 8, 0, Math.PI * 2); g.fill(); }
       g.globalAlpha = fade; g.fillStyle = lite ? "#fff" : "rgba(10,18,32,.95)"; g.beginPath(); g.arc(vx, vy, hot ? 5 : 4, 0, Math.PI * 2); g.fill();
@@ -287,14 +371,14 @@ export const globeScript = (o: GlobeOptions): string => `
           for (var v1 = 0; v1 < placed.length; v1++) { var o2 = placed[v1]; if (lx < o2[0] + o2[2] + 4 && lx + w + 4 > o2[0] && Math.abs(ly - o2[1]) < 24) hit = true; }
           for (var v2 = 0; v2 < txt.length && !hit; v2++) { var T = txt[v2]; if (lx < T[2] && lx + w > T[0] && ly - 11 < T[3] && ly + 11 > T[1]) hit = true; }
           fit = !hit; }
-        if (fit) { placed.push([lx, ly, w]);
+${o.console ? CONSOLE_LABEL : `        if (fit) { placed.push([lx, ly, w]);
           g.fillStyle = lite ? "rgba(255,255,255,.92)" : "rgba(12,20,34,.82)"; g.strokeStyle = "rgba(" + rgb + ",.45)"; g.lineWidth = 1; g.beginPath();
           if (g.roundRect) g.roundRect(lx + 0.5, ly - 10.5, w - 1, 21, 10.5); else g.rect(lx + 0.5, ly - 10.5, w - 1, 21); g.fill(); g.stroke();
           g.fillStyle = lite ? "#1d2d47" : "rgba(239,245,255,.96)"; g.fillText(P[2], lx + 8, ly + 0.5); }
-      }
+`}      }
       g.globalAlpha = 1;
     }
-    if (!still) go();
+${on(o, ORBIT_JS)}    if (!still) go();
   }
   function go() { if (!raf && seen && !document.hidden && c.getClientRects().length) raf = requestAnimationFrame(frame); }
   size();

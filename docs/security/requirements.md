@@ -169,5 +169,11 @@ rebuilding:**
 Moneybird) is HTTPS through Node's or the Workers runtime's `fetch`, which verifies the server's certificate and host
 name by default, before any request header (an API key or a bearer token) is sent; no code turns verification off
 (no `rejectUnauthorized: false`, no `NODE_TLS_REJECT_UNAUTHORIZED`). Node's TLS client offers TLS 1.2 and 1.3 only by
-default. The hosted pages are served by Cloudflare over HTTPS with HSTS. The only plain-HTTP servers are the runner's
+default. **Outbound TLS trust store (P02-023, 12 Dec 2026).** The runner trusts Node's bundled roots. It refuses to
+start with `NODE_TLS_REJECT_UNAUTHORIZED` set to anything but `1`, or with `--tls-min-v1.0` or `--tls-min-v1.1` in
+`NODE_OPTIONS`. A widened or replaced store (`NODE_EXTRA_CA_CERTS`, `--use-openssl-ca`, `--use-system-ca`) starts,
+with a warning naming it on every start (`src/ops/startGate.ts tlsTrustCheck`). A test scans the product code for
+`rejectUnauthorized: false`, an assignment to `NODE_TLS_REJECT_UNAUTHORIZED` and a TLS 1.0/1.1 floor
+(`test/runner-start-gate.test.ts`). Connections that pin instead (the notary link, the PQ channels) pin a certificate
+or a private CA on top of the verification, never instead of it. The hosted pages are served by Cloudflare over HTTPS with HSTS. The only plain-HTTP servers are the runner's
 local pages (dashboard, approvals), which answer loopback addresses only.

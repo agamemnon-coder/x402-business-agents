@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Slides
+Comment=Decks with layouts, speaker notes and a timer; present full screen
+Exec=/usr/libexec/purser/purser-app slides
+Icon=os.purser.Slides
+Terminal=false
+Categories=Office;Presentation;
+Keywords=slides;purser;slides;
+StartupWMClass=os.purser.Slides
+X-GNOME-UsesNotifications=false

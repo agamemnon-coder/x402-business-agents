@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:f883268b-4d5d-5b3d-9cd8-356e00b68244",
+  "serialNumber": "urn:uuid:bf046ce3-290e-5e86-a03c-b2d25ebb1937",
   "version": 1,
   "metadata": {
     "component": {
@@ -474,6 +474,9 @@
             "location": "src/proof/tamperMatrix.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/provenance/aiPins.ts"
           },
           {
@@ -600,6 +603,9 @@
             "location": "src/witness/heads.ts"
           },
           {
+            "location": "src/witness/membership.ts"
+          },
+          {
             "location": "src/witness/ots.ts"
           },
           {
@@ -619,6 +625,9 @@
           },
           {
             "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/blobSweep.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -771,6 +780,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/eventLog.ts"
+          },
+          {
             "location": "src/attest/sevSnp.ts"
           },
           {
@@ -795,7 +807,13 @@
             "location": "src/eidas/tsa.ts"
           },
           {
+            "location": "src/ops/cloudDrift.ts"
+          },
+          {
             "location": "src/passkey/attestation.ts"
+          },
+          {
+            "location": "src/passkey/mds.ts"
           },
           {
             "location": "src/pwa/appPage.ts"
@@ -843,6 +861,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/eventLog.ts"
+          },
+          {
             "location": "src/attest/tpm2.ts"
           },
           {
@@ -859,6 +880,9 @@
           },
           {
             "location": "src/passkey/attestation.ts"
+          },
+          {
+            "location": "src/passkey/mds.ts"
           },
           {
             "location": "src/time/roughtime.ts"
@@ -1092,6 +1116,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/attest/eventLog.ts"
+          },
+          {
             "location": "src/attest/tpm2.ts"
           },
           {
@@ -1279,6 +1306,9 @@
           },
           {
             "location": "src/crypto/rotation/event.ts"
+          },
+          {
+            "location": "src/crypto/rotation/host.ts"
           },
           {
             "location": "src/fraudintel/client.ts"
@@ -1668,6 +1698,9 @@
             "location": "src/proof/bundle.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/time/roughtime.ts"
           },
           {
@@ -1687,6 +1720,9 @@
           },
           {
             "location": "src/witness/keys.ts"
+          },
+          {
+            "location": "src/witness/membership.ts"
           },
           {
             "location": "src/witness/tlog.ts"
@@ -1835,6 +1871,9 @@
             "location": "src/passkey/pqShared.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "notary/src/bankKey.ts"
           },
           {
@@ -1966,6 +2005,9 @@
             "location": "src/passkey/mlDsa.ts"
           },
           {
+            "location": "src/proof/verifyIndependent.ts"
+          },
+          {
             "location": "src/witness/tlog.ts"
           },
           {
@@ -2047,6 +2089,9 @@
           },
           {
             "location": "src/passkey/pqShared.ts"
+          },
+          {
+            "location": "src/proof/verifyIndependent.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -2982,6 +3027,9 @@
           },
           {
             "location": "src/proof/figureTrace.ts"
+          },
+          {
+            "location": "src/proof/verifyIndependent.ts"
           },
           {
             "location": "src/redteam/authenticator.ts"

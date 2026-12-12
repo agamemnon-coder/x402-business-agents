@@ -1,0 +1,8 @@
+# The local model's front door (src/llm.ts): 127.0.0.1:8475. Armed by the Local AI app; nothing loads until a request
+# arrives, then purser-llm-proxy@%i starts the model and passes the connection through.
+[Unit]
+Description=Purser local model (%i): on demand at 127.0.0.1:8475
+Conflicts=purser-llm-fetch@%i.service
+[Socket]
+ListenStream=127.0.0.1:8475
+FreeBind=no

@@ -2,13 +2,13 @@
 // store, none in a .env in the clear, the ledger on an encrypted volume. Every branch on faked files and programs, the
 // refusals first; then the real runner (npm run relay) refusing to start beside a .env that holds a secret.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { importEnvText } from "../src/cli/secrets.js";
-import { commandFor, isSecretName, ledgerAtRestRefusal, loadRunnerSecrets, mountOf, plaintextSecrets, runnerStartGate, storeOf, type GateDeps } from "../src/ops/startGate.js";
+import { commandFor, isSecretName, ledgerAtRestRefusal, loadRunnerSecrets, mountOf, plaintextSecrets, runnerStartGate, storeOf, tlsTrustCheck, type GateDeps } from "../src/ops/startGate.js";
 
 const MOUNTINFO = [
   "22 1 253:1 / / rw,relatime shared:1 - ext4 /dev/mapper/vg-root rw",
@@ -154,4 +154,33 @@ describe("the real runner refuses to start (npm run relay)", () => {
     expect(r.stderr).toMatch(/refused: .*\.env holds 1 secret in the clear \(KIT11_RELAY_TOKEN\)/);
     expect(`${r.stdout}${r.stderr}`).not.toContain("fake_relay_token_value_123");
   }, 60_000);
+});
+
+describe("the outbound TLS trust store is never switched off (P02-023, rule 4)", () => {
+  const start = (env: Record<string, string>) => runnerStartGate({ PURSER_SECRET_STORE: "env", PURSER_LEDGER_AT_REST: "unencrypted-ok", ...env }, linux(), { root: "/r", ledger: ":memory:" });
+
+  it("refuses NODE_TLS_REJECT_UNAUTHORIZED=0 (or any value but 1), and TLS below 1.2 in NODE_OPTIONS", () => {
+    for (const v of ["0", "", "false", "no"]) expect(start({ NODE_TLS_REJECT_UNAUTHORIZED: v }).refusals.join(" "), v).toMatch(/NODE_TLS_REJECT_UNAUTHORIZED/);
+    expect(start({ NODE_OPTIONS: "--max-old-space-size=4096 --tls-min-v1.0" }).refusals.join(" ")).toMatch(/--tls-min-v1\.0/);
+    expect(start({ NODE_OPTIONS: "--tls-min-v1.1" }).refusals.join(" ")).toMatch(/--tls-min-v1\.1/);
+  });
+
+  it("starts with the default store, or with NODE_TLS_REJECT_UNAUTHORIZED=1; a widened or replaced store only warns, naming it", () => {
+    expect(tlsTrustCheck({})).toEqual({ refusals: [], warnings: [] });
+    expect(tlsTrustCheck({ NODE_TLS_REJECT_UNAUTHORIZED: "1", NODE_OPTIONS: "--tls-min-v1.3" })).toEqual({ refusals: [], warnings: [] });
+    const w = tlsTrustCheck({ NODE_EXTRA_CA_CERTS: "/etc/proxy-ca.pem", NODE_OPTIONS: "--use-system-ca" });
+    expect(w.refusals).toEqual([]);
+    expect(w.warnings.join(" ")).toMatch(/\/etc\/proxy-ca\.pem/);
+    expect(w.warnings.join(" ")).toMatch(/--use-system-ca/);
+  });
+
+  it("no product code turns certificate checks off (rejectUnauthorized: false, NODE_TLS_REJECT_UNAUTHORIZED, a TLS 1.0/1.1 floor)", () => {
+    const roots = ["src", "cloud/src", "worker/src", "notary/src", "witness-server", "appliance/shell/src", "appliance/hardening/src", "scripts", "packages", "sdk"];
+    const files: string[] = [];
+    const walk = (d: string) => { for (const n of readdirSync(d)) { if (n === "node_modules" || n.startsWith(".")) continue; const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|js|mjs|cjs)$/.test(n)) files.push(p); } };
+    for (const r of roots) { try { walk(r); } catch { /* a root this checkout does not have */ } }
+    expect(files.length).toBeGreaterThan(500);
+    const bad = files.filter((f) => /rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=|minVersion\s*:\s*["']TLSv1(\.1)?["']/.test(readFileSync(f, "utf8")));
+    expect(bad).toEqual([]);
+  });
 });

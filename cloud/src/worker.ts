@@ -26,6 +26,7 @@ import { dropOldSalts } from "./try/start.js";
 import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
 import { claudeAskModel } from "./ask/model.js";
 import { expireStale } from "./engine/spend.js";
+import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
 import type { ConnectEnv } from "./connect.js";
@@ -38,6 +39,8 @@ import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { sweepCloudLogs } from "./storeSweep.js";
+import { sweepCloudBlobs } from "./blobSweep.js";
+import { observeAdminKeys } from "./adminKeys.js";
 import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
@@ -268,6 +271,8 @@ function envOf(b: Bindings): CloudEnv {
     // Ask Purser (cloud/src/ask/): Claude with the demo's capped key where the engine may call Claude; its switches and
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) } : {}),
+    // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
+    pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : [])],
     guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off" },
     edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
@@ -334,7 +339,17 @@ export default {
         if (r.tried) logEvent(r.revoked < r.tried ? "error" : "info", "recovery_revocations_retried", r);
       } catch (e) { logEvent("error", "recovery_revocations_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); return; }
+    // The pilot programme's drip (./pilotProgram.ts): each pilot company's invoices that are due, into its inbox, on every
+    // cron (the five-minute one paces 10x and "now"); one company that fails is logged and keeps no other from its turn.
+    const drip = async () => {
+      if (!env.engine) return;
+      try {
+        const r = await runPilotDrip({ sql: env.sql, engine: env.engine, ...(b.MAIL_DOMAIN ? { mailDomain: b.MAIL_DOMAIN } : {}) }, new Date(), (e, d) => logEvent("warn", e, d));
+        if (r.companies) logEvent("info", "pilot_drip", r);
+      } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); await drip(); return; }
+    await drip();
     await recoveryRevocations();
     await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
@@ -377,6 +392,9 @@ export default {
       const r = await sweepCloudLogs(env.sql);
       logEvent(r.findings.length ? "error" : "info", "store_sweep", { tables: r.tables.length, rows: r.rows, capped: r.capped, findings: r.findings.length, first: r.findings.slice(0, 20) });
     });
+    // P17-034: an admin key gone from ADMIN_KEYS is recorded as removed, for good (./adminKeys.ts observeAdminKeys), also on
+    // a day no admin request came: a rollback to a version from before the removal does not bring it back.
+    await edge("admin_keys_observe_failed", async () => { await observeAdminKeys(env.sql, { adminKeys: b.ADMIN_KEYS, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "" }, new Date(), true); });
     // The security log keeps a year (./securityLog.ts); its trigger refuses to delete anything younger.
     await edge("security_log_prune_failed", () => pruneSecurityLog(env.sql, new Date()));
     // Keys 14 and 3 days from expiry: their company's owners are told, once each (./keyExpiry.ts; ASVS V2.3.3).
@@ -403,5 +421,13 @@ export default {
       await edge("stats_prune_failed", () => pruneCounts(env.sql, new Date()));
     }
     await guard();
+    // P15-010: and the object store (./blobSweep.ts): a key in any object, any object outside a company's own places, of
+    // a company gone or of an export past its day is a finding; accounts and addresses are counted per place. Last of
+    // the daily jobs: it reads up to 500 objects, and if that runs the invocation into its CPU limit, the prunes, the
+    // key-expiry warnings, the evidence forwarding and the guard above have already run.
+    await edge("blob_sweep_failed", async () => {
+      const r = await sweepCloudBlobs(env.sql, env.blobs, new Date());
+      logEvent(r.findings.length ? "error" : "info", "blob_sweep", { objects: r.objects, read: r.read, partial: r.partial, window: r.window, holding: r.holding, findings: r.findings.length, first: r.findings.slice(0, 20) });
+    });
   },
 };

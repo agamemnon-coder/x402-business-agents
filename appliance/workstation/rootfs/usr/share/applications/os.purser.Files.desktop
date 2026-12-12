@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Files
+Comment=Your files, each sealed on its own in the sealed home
+Exec=/usr/libexec/purser/purser-app files
+Icon=os.purser.Files
+Terminal=false
+Categories=Office;FileManager;
+Keywords=files;purser;files;
+StartupWMClass=os.purser.Files
+X-GNOME-UsesNotifications=false

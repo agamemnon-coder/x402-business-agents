@@ -482,8 +482,8 @@
    "id": "P02-023",
    "title": "Strict certificate validation, trust-store hygiene and key-usage constraints",
    "status": "partial",
-   "evidence": "src/attest/tpm2.ts; src/attest/sevSnp.ts; src/attest/intelRoot.ts; src/crypto/pqCa.ts (keyUsage)",
-   "gap": "Attestation chains are validated to pinned roots; AMD CRLs unchecked and no general trust-store policy for outbound TLS.",
+   "evidence": "src/attest/tpm2.ts; src/attest/sevSnp.ts; src/attest/intelRoot.ts; src/crypto/pqCa.ts (keyUsage); AMD ARK CRL checked fail-closed (sevSnp.ts); start gate refuses TLS checks off or TLS<1.2 (startGate.ts)",
+   "gap": "General outbound trust-store policy beyond the start gate is open.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -701,9 +701,9 @@
   {
    "id": "P03-018",
    "title": "PQC key enrollment, rotation, revocation and recovery without a classical bypass",
-   "status": "partial",
-   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/; recovery of a lost PQ leg: src/passkey/pqLegRecovery.ts (two people confirm with their own sealed passkeys, 72 h cooling-off, cancellable, audited), wired in Purser Cloud's engine (/v1/engine/passkey/pq/recovery...), test/pq-leg.test.ts; npm run keys:due (11 Dec 2026, src/cli/keysDue.ts): the ledger's keys inside their rotation lead time, read only, exit 1 when one is due, for a timer or CI (test/key-rotation.test.ts)",
-   "gap": "The rotation engine's schedule (runSchedule) is built and tested but no host runs it yet: wiring it needs the owner's rotation-log key and witnesses; keys:due lists what is due meanwhile.",
+   "status": "done",
+   "evidence": "src/crypto/rotation/engine.ts; test/pq-leg-rotation.test.ts; docs/security/key-rotation.md; src/keylog/; recovery of a lost PQ leg: src/passkey/pqLegRecovery.ts (two people confirm with their own sealed passkeys, 72 h cooling-off, cancellable, audited), wired in Purser Cloud's engine (/v1/engine/passkey/pq/recovery...), test/pq-leg.test.ts; npm run keys:due (11 Dec 2026, src/cli/keysDue.ts): the ledger's keys inside their rotation lead time, read only, exit 1 when one is due, for a timer or CI (test/key-rotation.test.ts); host that runs the rotation schedule: src/crypto/rotation/host.ts, src/cli/keysRotate.ts (npm run keys:rotate), test/key-rotation-host.test.ts; refuses classical-only witnesses. Turning it on needs the owner's log key and witnesses (owner checklist).",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -1512,8 +1512,8 @@
    "id": "P05-033",
    "title": "Remote attestation freshness, reference measurements, device revocation, verifier independence",
    "status": "partial",
-   "evidence": "src/notary/deviceFeed.ts; src/attest/deviceAttestation.ts; cloud/src/deviceLost.ts; test/notary-attestation-feed.test.ts",
-   "gap": "Nonces, reference policy and revocation exist; verifier is Purser's own engine (not independent); AMD CRLs unchecked.",
+   "evidence": "src/notary/deviceFeed.ts; src/attest/deviceAttestation.ts; cloud/src/deviceLost.ts; test/notary-attestation-feed.test.ts; AMD CRL now required (ASK/ASVK revoked refused)",
+   "gap": "Verifier is Purser's own engine (not independent); EK binding for re-enrolment open.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -2191,9 +2191,9 @@
   {
    "id": "P07-017",
    "title": "Attestation after every update, configuration change and recovery",
-   "status": "partial",
-   "evidence": "appliance/hardening/mkosi.extra/usr/libexec/purser/purser-attest; src/notary/deviceFeed.ts; docs/security/purser-os-hardening.md (Follow-ups); triggers in the image (11 Dec 2026): purser-attest.timer (at every boot, so after every update and recovery, and daily) and purser-attest-config.path (after a change under /etc/purser or the settings), both enabled by the preset (test/purser-os-attest-triggers.test.ts)",
-   "gap": "N1 checking each fresh quote on its handshake is the follow-up (the N1 handshake wiring); not run on hardware yet.",
+   "status": "done",
+   "evidence": "appliance/hardening/mkosi.extra/usr/libexec/purser/purser-attest; src/notary/deviceFeed.ts; docs/security/purser-os-hardening.md (Follow-ups); triggers in the image (11 Dec 2026): purser-attest.timer (at every boot, so after every update and recovery, and daily) and purser-attest-config.path (after a change under /etc/purser or the settings), both enabled by the preset (test/purser-os-attest-triggers.test.ts); purser-attest-feed posts each fresh quote to the engine's device feed (nonce from the engine, key from the credential store)",
+   "gap": "",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2222,8 +2222,8 @@
    "id": "P07-020",
    "title": "Lost/stolen device lockdown and re-enrollment with dual authorization",
    "status": "partial",
-   "evidence": "cloud/src/deviceLost.ts; src/notary/revocation.ts; test/notary-attestation-feed.test.ts; docs/security/purser-os-hardening.md#10",
-   "gap": "Lost report revokes keys and wipes; re-enrolment needs dual authorisation and the Cloud/phone page and N3 endpoint are open.",
+   "evidence": "cloud/src/deviceLost.ts; src/notary/revocation.ts; test/notary-attestation-feed.test.ts; docs/security/purser-os-hardening.md#10; deviceFeed refuses a lost laptop re-enrolling under any name with the same AK",
+   "gap": "Dual authorisation, the Cloud/phone page and EK binding (a new AK on the same TPM) are open.",
    "owner": "code",
    "priority": "P1",
    "effort": "M"
@@ -2331,9 +2331,9 @@
   {
    "id": "P08-006",
    "title": "Authenticator attestation and AAGUID policy with documented limitations",
-   "status": "partial",
-   "evidence": "src/passkey/attestation.ts; test/pq-security-key-leg.test.ts; docs/security/pq-passkey.md",
-   "gap": "Attestation is 'none' for most legs (AAGUID is the authenticator's own claim); no AAGUID allowlist enforced for CFO passkeys in Cloud.",
+   "status": "done",
+   "evidence": "src/passkey/attestation.ts; test/pq-security-key-leg.test.ts; docs/security/pq-passkey.md; AAGUID allowlist for approval keys, off until set, fails closed: cloud/src/passkeyAaguid.ts, gate in cloud/src/engine/routes.ts; test/cloud-passkey-aaguid.test.ts; limits in docs/security/pq-passkey.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -2342,8 +2342,8 @@
    "id": "P08-007",
    "title": "FIDO Metadata Service verification and authenticator status lifecycle",
    "status": "partial",
-   "evidence": "src/passkey/mds.ts; test/support/mds.ts; docs/evidence/fido-mds3-2026-12-04.json",
-   "gap": "BLOB verified offline only (no CRL check); fetched by hand, no scheduled refresh or status-change alarm; not wired into every enrolment path.",
+   "evidence": "src/passkey/mds.ts; test/support/mds.ts; docs/evidence/fido-mds3-2026-12-04.json; signing-chain CRLs required in refreshMds; older BLOB refused; status change revokes legs and audits (src/cli/mdsRefresh.ts)",
+   "gap": "No scheduled fetch yet; CRL scope (IDP, critical extensions) not checked.",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4781,9 +4781,9 @@
   {
    "id": "P13-042",
    "title": "Period locks, corrections via reversal and audit trail rather than silent editing",
-   "status": "partial",
-   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md; the books push to Xero or Exact refuses a journal entry dated in a closed month (src/workplace/accounting.ts pushBooked closedThrough, from the ledger in src/cli/workplace.ts; test/books-period-lock.test.ts)",
-   "gap": "Month and year locks hold in the ledger and in the books push; the runner's other exports (DATEV, CSV) are not checked against the lock.",
+   "status": "done",
+   "evidence": "src/ledger/close.ts; src/ledger/core.ts closedThrough; test/close-gate.test.ts; docs/go-live.md; the books push to Xero or Exact refuses a journal entry dated in a closed month (src/workplace/accounting.ts pushBooked closedThrough, from the ledger in src/cli/workplace.ts; test/books-period-lock.test.ts); every export checks the period lock: src/ledger/periodLock.ts; closed month DATEV batch fixed (Festschreibung 1); entry written into a closed month refused (409); test/exports-period-lock.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4991,9 +4991,9 @@
   {
    "id": "P14-009",
    "title": "Witness identity, quorum policy, membership change and revocation protocol",
-   "status": "partial",
-   "evidence": "src/notary/policyChain.ts, src/notary/revocation.ts, src/notary/enrolment.ts; test/notary-partners.test.ts",
-   "gap": "Notaries have CFO-signed membership change and revocation; the tlog cosigning witnesses are an owner-edited witnesses.json with no signed change or revocation protocol.",
+   "status": "done",
+   "evidence": "src/notary/policyChain.ts, src/notary/revocation.ts, src/notary/enrolment.ts; test/notary-partners.test.ts; signed genesis-pinned witness membership chain: src/witness/membership.ts, src/witness/verify.ts; npm run witness -- list-sign; test/witness-membership.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -5051,9 +5051,9 @@
   {
    "id": "P14-015",
    "title": "Independent verifier implementation and differential tests",
-   "status": "partial",
-   "evidence": "scripts/mutation-proof-verifier.ts; test/formal-dafny-differential.test.ts; test/pq-differential.test.ts",
-   "gap": "Differential tests exist for Dafny and PQ code, but there is no second, independently written implementation of the proof-bundle verifier.",
+   "status": "done",
+   "evidence": "scripts/mutation-proof-verifier.ts; test/formal-dafny-differential.test.ts; test/pq-differential.test.ts; independent second verifier: src/proof/verifyIndependent.ts, differential test test/proof-verifier-differential.test.ts (2,420 seeded mutations), docs/proof/README.md#a-second-verifier",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -5271,9 +5271,9 @@
   {
    "id": "P15-010",
    "title": "PII and secret discovery in logs, backups, prompts, metrics and object stores",
-   "status": "partial",
-   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts); cloud/src/storeSweep.ts sweeps the newest rows of every Purser Cloud log table on the daily cron and logs place and kind (test/cloud-store-sweep.test.ts)",
-   "gap": "The runner's stores on demand and Purser Cloud's D1 log tables daily are swept; R2 objects (blobs, exports) are not swept.",
+   "status": "done",
+   "evidence": "src/lib/redact.ts; src/lib/securityEvents.ts (cleanDetail); test/redact.test.ts; test/log-shipping.test.ts; src/security/storeSweep.ts with npm run store:sweep sweeps the runner's log tables (read-only) and log or backup directories for keys, whole account numbers and e-mail addresses, reporting place and kind, never the value (test/store-sweep.test.ts); cloud/src/storeSweep.ts sweeps the newest rows of every Purser Cloud log table on the daily cron and logs place and kind (test/cloud-store-sweep.test.ts); daily R2 sweep: cloud/src/blobSweep.ts; test/cloud-blob-sweep.test.ts; docs/privacy/data-inventory.md",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6181,9 +6181,9 @@
   {
    "id": "P17-034",
    "title": "Rollback tested without restoring revoked credentials or repeating financial actions",
-   "status": "open_code",
-   "evidence": "docs/runbook.md:620 (wrangler rollback); test/resume-approved.test.ts",
-   "gap": "Rollback is a documented command only; no test or drill that a rolled-back version keeps revoked keys revoked and sends no payout twice.",
+   "status": "done",
+   "evidence": "docs/runbook.md:620 (wrangler rollback); test/resume-approved.test.ts; removed admin keys recorded and refused after rollback: cloud/src/adminKeys.ts (admin_keys_seen); drill test/rollback-drill.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6352,8 +6352,8 @@
    "id": "P18-014",
    "title": "Fuzz parser, API, crypto encodings, PDF/OCR, canonicalization, state machines",
    "status": "partial",
-   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md; fuzz/targets/jcs-canonical.ts: a differential target over the four canonical JSON encoders (server, phone, notary, metal-pay), 1,535,656 inputs on 11 Dec with no finding, its seeds run in CI (test/fuzz-jcs-canonical.test.ts)",
-   "gap": "Six coverage-guided targets, JCS canonicalization among them; proof/ERS parsers, API routes and protocol state machines are not fuzzed.",
+   "evidence": "fuzz/targets/ (webauthn, invoice-text, pdf-budget, approval-terms); src/fuzz/untrustedParsers.ts; docs/evidence/fuzzing-coverage-guided.md; fuzz/targets/jcs-canonical.ts: a differential target over the four canonical JSON encoders (server, phone, notary, metal-pay), 1,535,656 inputs on 11 Dec with no finding, its seeds run in CI (test/fuzz-jcs-canonical.test.ts); Jazzer targets proof-parsers, approval-machine, cloud-routes (90 s each, docs/evidence/fuzzing-coverage-guided.md); seeds in CI via test/fuzz-p18-targets.test.ts; found and fixed ErsError in src/ers/ers.ts",
+   "gap": "Owner: add the three targets and jcs-canonical to the matrix in .github/workflows/fuzz.yml (workflows are not edited by Claude).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -6371,9 +6371,9 @@
   {
    "id": "P18-016",
    "title": "Differential tests across implementations and independent proof verifiers",
-   "status": "partial",
-   "evidence": "test/formal-dafny-differential.test.ts (57,500 comparisons); test/pq-differential.test.ts; formal/vectors/",
-   "gap": "Spec-versus-code differential tests exist; no second independent proof verifier to compare.",
+   "status": "done",
+   "evidence": "test/formal-dafny-differential.test.ts (57,500 comparisons); test/pq-differential.test.ts; formal/vectors/; differential test of two separately written proof verifiers: test/proof-verifier-differential.test.ts; found and fixed non-integer cents in src/proof/bundle.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -6641,9 +6641,9 @@
   {
    "id": "P19-006",
    "title": "Formal specification of hybrid enrollment, authorization, key rotation and recovery",
-   "status": "partial",
-   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh)",
-   "gap": "Hybrid authorization, upgrade, and key enrolment, rotation and revocation are modelled; recovery and cooling-off are not, and the key model has no conformance vectors to the code.",
+   "status": "done",
+   "evidence": "formal/ApprovalQuantum.cfg; formal/ApprovalQuantumUpgrade.cfg; formal/tamarin/pap1.spthy; formal/PurserKeyRotation.tla: enrolment, rotation and revocation of hybrid keys against a quantum adversary that forges classical legs; the bound holds (62 states) and four removed controls are each caught (docs/evidence/formal-model.md, scripts/formal.sh); recovery and cooling-off modelled: formal/PurserKeyRotation.tla, formal/KeyRecoveryGuard.tla; 378 conformance vectors formal/vectors/key-recovery.json replayed in test/formal-key-conformance.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -9162,8 +9162,8 @@
    "id": "X-PLAN-028",
    "title": "A second family beside structured lattices (SLH-DSA root, FrodoKEM/McEliece/HQC), combined",
    "status": "partial",
-   "evidence": "docs/security/pq-families-research.md; src/anchor/rootSeal.ts; src/crypto/pqenc/frodokem.ts",
-   "gap": "Hash-based root seal exists; the combined second KEM leg is experimental and not in the default approval or archive path.",
+   "evidence": "docs/security/pq-families-research.md; src/anchor/rootSeal.ts; src/crypto/pqenc/frodokem.ts; X-Wing + FrodoKEM-976 archive suite behind PURSER_ARCHIVE_SECOND_FAMILY: src/crypto/pqenc/archive.ts; downgrade refused: test/pq-archive-second-family.test.ts",
+   "gap": "Built and tested; stays off in the crypto kill switch until an independent review lists FrodoKEM-976.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10172,8 +10172,8 @@
    "id": "X-591-012",
    "title": "Brain graph view: from the globe to cluster to note, filters by area/time/status, semantic search",
    "status": "partial",
-   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js; appliance/workstation/src/brain/layout.ts (wheel, spheres, bars, grid, stream), appliance/workstation/ui/brain.js (pan, zoom, filters by space, status, author, dates, words)",
-   "gap": "Filters, forms, pan and zoom exist; search by meaning is word-based (TF-IDF), not embeddings.",
+   "evidence": "appliance/workstation/src/kb.ts; appliance/shell/ui/globe3d.js; appliance/workstation/src/brain/layout.ts (wheel, spheres, bars, grid, stream), appliance/workstation/ui/brain.js (pan, zoom, filters by space, status, author, dates, words); appliance/workstation/src/brain/embed.ts (local vectors, nearest by cosine)",
+   "gap": "Search by meaning uses local hashed TF-IDF vectors (embed.ts), not a neural embedding model: shared vocabulary, not paraphrase.",
    "owner": "code",
    "priority": "P2",
    "effort": "L"
@@ -10271,9 +10271,9 @@
   {
    "id": "X-591-022",
    "title": "Brain: live updates without reload and an activity stream per agent",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built; no event stream from notes.",
+   "status": "partial",
+   "evidence": "appliance/workstation/ui/brain.js (loadCommand), appliance/workstation/src/brain/command.ts",
+   "gap": "The command centre reads again every 20 s and its feed is the agents' activity; Flow and Space still read once per open.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10282,8 +10282,8 @@
    "id": "X-591-023",
    "title": "Brain: time slider to replay growth and see what was known on a date",
    "status": "partial",
-   "evidence": "appliance/workstation/ui/brain.js time slider (replays the brain bucket by bucket)",
-   "gap": "The slider replays notes by date; notes keep no versioned history of their text.",
+   "evidence": "appliance/workstation/ui/brain.js time slider (replays the brain bucket by bucket); appliance/workstation/src/brain/history.ts: each note's versions from the vault's git, a version's text, the note as of a day, a line diff to now; the brain commits its own writes (test/brain-history.test.ts)",
+   "gap": "Versions and line diffs per note exist when the vault is a git repository; the picture itself does not yet replay the whole vault as of a past day.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10371,9 +10371,9 @@
   {
    "id": "X-591-032",
    "title": "Brain overlays: Sentinel per area, checklist progress, open issues and PRs as nodes",
-   "status": "open_code",
-   "evidence": "src/sentinel/briefing.ts (data source only)",
-   "gap": "Not built; Sentinel and checklist data are not graph layers.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/command.ts (checklistOf)",
+   "gap": "Checklist progress and Sentinel's findings by sector are on the command centre; open issues and pull requests are not nodes yet.",
    "owner": "code",
    "priority": "P3",
    "effort": "L"
@@ -10391,12 +10391,12 @@
   {
    "id": "X-591-034",
    "title": "Brain features each shipped with tests and an evaluation set of real questions",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No brain eval set exists; features themselves mostly unbuilt.",
+   "status": "done",
+   "evidence": "test/brain-eval.test.ts, test/fixtures/brain-questions.json, test/brain-*.test.ts",
    "owner": "code",
    "priority": "P2",
-   "effort": "M"
+   "effort": "M",
+   "note": "An evaluation set of 16 plain questions against the repository's docs: 12 of 16 found in the first five by the brain's search by question (rank.ts), 0 of 16 by the word search it replaces."
   },
   {
    "id": "X-591-035",
@@ -10571,9 +10571,9 @@
   {
    "id": "X-591-052",
    "title": "End-to-end encrypted, signed, PQ-hybrid sync of brain and settings between devices",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built.",
+   "status": "done",
+   "evidence": "; E2E signed PQ-hybrid device sync: appliance/workstation/src/e2e/signcrypt.ts, deviceSync.ts; replay, fork, rollback refused: test/workstation-device-sync.test.ts",
+   "gap": "",
    "owner": "code",
    "priority": "P3",
    "effort": "XL"
@@ -10601,8 +10601,8 @@
   {
    "id": "X-591-055",
    "title": "Local model fallback for summaries and search when offline",
-   "status": "open_code",
-   "evidence": "appliance/hardening/src/npu.ts (triage only)",
+   "status": "done",
+   "evidence": "appliance/hardening/src/npu.ts (triage only), appliance/workstation/src/llm.ts, appliance/workstation/src/advisor.ts, appliance/workstation/rootfs/usr/lib/systemd/system/purser-llm@.service, test/purser-os-llm.test.ts",
    "gap": "Only NPU triage exists; no local model for summaries or search.",
    "owner": "later",
    "priority": "P3",
@@ -11094,6 +11094,388 @@
    "status": "partial",
    "evidence": "src/sentinel/advisor.ts; src/sentinel/briefing.ts; src/sentinel/runtime.ts",
    "gap": "Sentinel scores and briefs from records; no agent loop that runs on its own via the API, with tools, an eval set it is held to and a feedback record.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "L"
+  },
+  {
+   "id": "X-591-105",
+   "title": "Brain answers drawn as charts, each with its question and one sentence that reads it (stream, clock, calendar, chord, lifelines, balance, ranks)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/answers.ts (stream, rhythm, calendar, chord with sentences); src/brain/service.ts answer; brain.answer in src/actions.ts; ui/brain.js drawAnswer; test/brain-answers-plus.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-106",
+   "title": "What a note rests on: its links followed three steps, lit on the picture and listed beside the living file",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/answers.ts restsOn; src/brain/service.ts living rests_on; ui/brain.js (trail lit, nearest brightest); test/brain-answers-plus.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-107",
+   "title": "Brain picture: clusters form (a cell per space and time), points that travel between forms (none under reduced motion), a detail control from light to named notes, an axis swap",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/layout.ts clusters; ui/brain.js (posOf/ease transitions, detail slider, swap, names without overlap); test/brain-model.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-108",
+   "title": "Brain histogram of the record under the time slider, so the replay shows where the notes are",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/brain.js drawHist (the bars after the slider's point dimmed)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-109",
+   "title": "Brain as a living graph: a force layout that keeps moving, a cluster per space, drag, pan and zoom; still under reduced motion",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/brain-graph.js (grid repulsion, springs, hubs apart); ui/brain.js Graph form; appliance/workstation/BRAIN.md",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-110",
+   "title": "The whole OS in one graph with the notes: apps, defences, keys (names only), vault, Sentinel and detectors, findings, agents, spaces; security made visible as motion (sweep, writes, alarms)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/system.ts systemGraph; brain.system in src/actions.ts, src/live.ts, branding/sample.ts; ui/brain-graph.js pulses and rings; test/brain-system.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-111",
+   "title": "The brain shows what the agents actually do: the hub's pipeline and the data handed on, each agent's code and tasks, and every run from the signed audit log with its outcome",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/system.ts (hub NODES, EDGES, CATALOGUE; audit runs); ui/brain-graph.js flows and runs; test/brain-system.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-112",
+   "title": "One graph across the OS, the repository and the website: code areas and site pages, each checked to exist, linked from the notes that name them",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/system.ts AREAS, SITE_PAGES, mentionsOf; test/brain-system.test.ts (paths on disk, routes in worker/src/core.ts)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-113",
+   "title": "An AI agent built into the OS that knows the whole machine: Claude with read-only tools over the live state, the brain, the weak spots, the graph and the actions; it proposes, the owner acts",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/agent.ts runAgent, TOOLS; brain.agent in src/actions.ts, src/live.ts, branding/sample.ts (branding/sampleAgent.ts); test/brain-agent.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-114",
+   "title": "The agent's guard rails: no write tool, proposals only of the role's own actions, tool results as data that cannot close their block, key and credentials cut, minimised like every model call, capped rounds, refusals said",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/agent.ts asData, runTool; src/lib/modelMinimise.ts MODEL_CALL_SITES; test/brain-agent.test.ts, test/model-minimise.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-115",
+   "title": "Exactly where security is weak: every weak spot from a record (defences, keys, Sentinel, defense research, failed runs, the image, open P1 tracker items) pinned to its place, worst first, with why and the fix",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/health.ts health; ui/brain.js loadHealth (halos and list); test/brain-health.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-116",
+   "title": "No dead zones unseen: notes with no link, code and pages no note names, tasks never run, agents with no trace, apps nothing points at, each shown on the graph",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/health.ts dead zones; test/brain-health.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-117",
+   "title": "See which AI agent does what: the agents in their lanes (agentic banking, Sentinel and the guard, knowledge, release), live state, what each hands the next, what each may run, one timeline of what they did",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/flow.ts agentFlow; ui/brain-flow.js; brain.flow in src/actions.ts, src/live.ts, branding/sample.ts; test/brain-flow.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-118",
+   "title": "The money path's checks visible where they stand between the agents, each with its invariant and the function that enforces it (checked to exist)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/flow.ts GATES; appliance/workstation/BRAIN.md (Flow); test/brain-flow.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-119",
+   "title": "The money agents' own decisions (Reader, Checker, Coder, Payer) live on the workstation, read from Purser Cloud's audit log with a read-only device key",
+   "status": "open_code",
+   "evidence": "appliance/workstation/src/brain/flow.ts (cloud.decisions says not readable); docs/security/purser-os-workstation.md",
+   "gap": "The workstation holds no read-only device key for Purser Cloud yet, so the flow shows the pipeline, its gates and this machine's own records, not the Cloud's decisions.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-120",
+   "title": "A walk-through of one invoice through every money-path gate, and the same with one cent changed, refused at the execution guard, shown step by step (the design, no figure)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/flow.ts JOURNEY_PAY, JOURNEY_TAMPER; ui/brain-flow.js journey, token; ui/brain.js flowStep; test/brain-flow.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-121",
+   "title": "The agents' flow explorable in depth: a camera that flies to an agent or a gate, keyboard walk between agents, a clickable timeline, per-lane activity, still under reduced motion",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/brain-flow.js (fly, focus, keydown, tickBoxes, spark)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-122",
+   "title": "The brain's own vector space: every note embedded on the device (512-d hashed TF-IDF), PCA to 3-D, k-means clusters named by their words, nearest notes by cosine; shown as an orbiting 3-D space and as 'close in meaning'",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/embed.ts space, closest; src/brain/service.ts space, closest; ui/brain-space.js; test/brain-embed.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-123",
+   "title": "An office suite in the OS: documents, sheets and slides made on the device, kept in the sealed home, with no network call",
+   "status": "done",
+   "evidence": "appliance/workstation/OFFICE.md; src/office/store.ts; ui/office.js; office.* in src/actions.ts; test/office-store.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-124",
+   "title": "Sheet formulas that cannot run code: Purser's own parser, errors as values, cycles caught; CSV export defused against formula injection",
+   "status": "done",
+   "evidence": "appliance/workstation/src/office/sheet.ts evaluate, toCsv; test/office-sheet.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-125",
+   "title": "Office exports that load and run nothing: escaped text, no script, no live link, no fetched image, a page CSP of default-src 'none'",
+   "status": "done",
+   "evidence": "appliance/workstation/src/office/md.ts mdToHtml, htmlPage; src/office/store.ts exportFile; test/office-store.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-126",
+   "title": "Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) written and read by Purser Office, parsed safely",
+   "status": "done",
+   "evidence": "appliance/workstation/src/office/ooxml.ts, test/office-ooxml.test.ts; .docx/.xlsx/.pptx import into Purser Office: appliance/workstation/src/office/ooxmlRead.ts; test/office-ooxml-read.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-127",
+   "title": "A test environment in the OS with every beta on, isolated: its own home, no credential, no network beyond the loopback, no Unix socket to the gate or the vault, started only on request",
+   "status": "done",
+   "evidence": "appliance/workstation/src/labs.ts; bin/purser-desk-test.ts; rootfs/usr/lib/systemd/user/purser-desk-test.service; labs.open_test; test/purser-os-labs.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-128",
+   "title": "Secure messages and mail with other people from Purser OS: end-to-end, post-quantum hybrid (the pqenc envelope), keys on the device, through a relay that sees only sealed envelopes",
+   "status": "partial",
+   "evidence": "src/crypto/pqenc/envelope.ts (sealToRecipient, openWithRecipient); contacts (pinned, safety number) and secure messages library: appliance/workstation/src/e2e/messages.ts; test/workstation-secure-messages.test.ts",
+   "gap": "Library done; the relay and the messages and mail apps are open.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "L"
+  },
+  {
+   "id": "X-591-129",
+   "title": "Docs, Sheets and Slides as apps of their own, with the features people expect: formatting toolbar, outline, find and replace, templates; 30 sheet functions, sort, fill, paste, charts; slide layouts, speaker notes and a timer",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/office.js; src/office/sheet.ts; OFFICE.md; test/office-sheet.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-130",
+   "title": "A place for files in the OS, each file sealed on its own with the post-quantum envelope, names in a sealed index, a changed or swapped file refused",
+   "status": "done",
+   "evidence": "appliance/workstation/src/files/vault.ts; ui/files.js; FILES.md; src/crypto/pqenc/envelope.ts (file-vault); test/files-vault.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-131",
+   "title": "Print and PDF from the OS's own apps: a document, a deck (a slide a page) or a sheet laid out for paper, saved as PDF by the print dialog",
+   "status": "done",
+   "evidence": "appliance/workstation/ui/office.js printNow; ui/desk.css (@media print)",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-132",
+   "title": "A report of how the agents work, run offline: pilot acceptance, hostile tool calls, zero trust, adversarial invoices, precedents, Sentinel; the evaluations that need Claude listed as not measured",
+   "status": "done",
+   "evidence": "npm run pilot:acceptance, ap-hostile-eval, zero-trust, eval:adversarial-v17, precedent-eval, sentinel",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-133",
+   "title": "Airplane mode, Bluetooth, Wi-Fi and mobile data in Settings: off in one press, on only with the owner's PIN and key, done by the root gate",
+   "status": "done",
+   "evidence": "appliance/workstation/src/radios.ts; src/gated.ts (radio.on); bin/purser-gated.ts; ui/desk.js radiosCard; test/purser-os-radios.test.ts",
+   "gap": "",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-134",
+   "title": "Radios turned on only through the gate: a program running as the owner cannot unblock a radio itself (/dev/rfkill without the session's uaccess, a guard detector on rfkill changes)",
+   "status": "partial",
+   "evidence": "appliance/shell/src/guard.ts (radio-unblocked, block_radios), appliance/workstation/bin/purser-gated.ts (radio-grant), appliance/workstation/rootfs/usr/lib/udev/rules.d/70-purser-rfkill.rules, test/purser-os-guard-radios.test.ts",
+   "gap": "A radio turned on outside the gate is found and every radio turned off at the next guard pass (each minute), with an alert; a program running as the owner can still keep one on for up to that minute. The gate itself now has /dev/rfkill (its group and DeviceAllow), which it lacked.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-135",
+   "title": "VPS app: Contabo credentials sealed to the TPM, egress only to auth.contabo.com and api.contabo.com when turned on; power and snapshots only after PIN and key",
+   "status": "done",
+   "evidence": "appliance/workstation/src/vps.ts, test/vps-contabo.test.ts",
+   "owner": "code",
+   "priority": "P1",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-136",
+   "title": "VPS app: Contabo firewall rules for RDP from the app (only the owner's address on 3389)",
+   "status": "open_code",
+   "evidence": "appliance/workstation/VPS.md",
+   "gap": "The app reminds the owner to keep RDP behind the firewall; it does not yet set the rule itself.",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-137",
+   "title": "Brain command centre and Purser Print: one posture from every weak spot, agent, gate and note, printed or saved as PDF from the machine's own reads",
+   "status": "done",
+   "evidence": "appliance/workstation/src/brain/command.ts, test/brain-command.test.ts, appliance/workstation/ui/print.js",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-138",
+   "title": "Pilot in the OS: acceptance A1 to A7 from the committed record (stale after a week, never a pass without a record), onboarding steps, rollback, printable report",
+   "status": "done",
+   "evidence": "appliance/workstation/src/pilot.ts, test/purser-os-pilot.test.ts",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "S"
+  },
+  {
+   "id": "X-591-139",
+   "title": "Purser Passwords: a password manager on the workstation sealed with the post-quantum envelope (generator, health, one-time codes, history, import, export after PIN and key)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/passwords/vault.ts, test/passwords-vault.test.ts",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-140",
+   "title": "Purser OS for a tech person: Pulse (system monitor from /proc and /sys) and Forge (hashes, encodings, UUIDs, JWT decode never called verified, CIDR, time); the rest listed in IDEAS.md",
+   "status": "done",
+   "evidence": "appliance/workstation/src/pulse.ts, appliance/workstation/src/forge.ts, test/purser-os-pulse-forge.test.ts, appliance/workstation/IDEAS.md",
+   "owner": "code",
+   "priority": "P3",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-141",
+   "title": "Purser OS: Net (connections map, listening and exposed ports, Wi-Fi radar), Journal (journalctl by priority, unit, words), ML-DSA-65 sign and verify in Forge, and the command centre's kill switch (radios off, screen locked)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/net.ts, appliance/workstation/src/journal.ts, appliance/workstation/src/forge.ts, test/purser-os-net-journal.test.ts, appliance/workstation/IDEAS.md",
+   "owner": "code",
+   "priority": "P3",
+   "effort": "M"
+  },
+  {
+   "id": "X-591-142",
+   "title": "Purser OS: Scan (signed security report), Devices, firewall refusals; dead zones closed (credentials, guard state, firewalld logging, usbguard list, journal ACL, lock, Approvals fields, defense and Sentinel shown as absent)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/scan.ts, appliance/workstation/src/devices.ts, appliance/workstation/src/firewall.ts, appliance/workstation/src/approvalsView.ts, test/purser-os-scan.test.ts, test/purser-os-devices-firewall.test.ts, test/purser-os-approvals-view.test.ts",
+   "owner": "code",
+   "priority": "P2",
+   "effort": "L"
+  },
+  {
+   "id": "X-591-143",
+   "title": "Purser OS: Stack (GitHub, Cloudflare Workers and D1 read-only, the schema from the migrations, the terminal), 120 Hz/4K, Pilot progress from Purser Cloud; Contabo and Cloudflare can be turned on",
+   "status": "done",
+   "evidence": "appliance/workstation/src/stack/, appliance/workstation/ui/stack.js, appliance/workstation/src/pilot.ts, test/purser-os-stack.test.ts, test/purser-os-pilot.test.ts",
    "owner": "code",
    "priority": "P2",
    "effort": "L"

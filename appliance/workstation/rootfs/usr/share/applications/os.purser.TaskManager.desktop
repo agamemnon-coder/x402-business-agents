@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Task Manager
+Comment=Every process: CPU, memory, threads; end your own
+Exec=/usr/libexec/purser/purser-app taskman
+Icon=os.purser.TaskManager
+Terminal=false
+Categories=System;Monitor;
+Keywords=task;manager;process;cpu;memory;kill;
+StartupWMClass=os.purser.TaskManager
+X-GNOME-UsesNotifications=false

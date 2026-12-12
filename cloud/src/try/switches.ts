@@ -29,6 +29,10 @@ export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {
   cap_day_micros_jury: { ceiling: 30_000_000, fallback: 0 },
   cap_day_micros_smoke: { ceiling: 5_000_000, fallback: 0 },
   cap_company_micros: { ceiling: 1_000_000, fallback: 0 },
+  // 12 Dec (the pilot programme, ../pilotReads.ts): a pilot company's own caps, over its 100 reads; unset (0), the
+  // pilot's defaults apply (USD 25 a company, USD 50 a UTC day across every pilot).
+  cap_company_micros_pilot: { ceiling: 50_000_000, fallback: 0 },
+  cap_day_micros_pilot: { ceiling: 100_000_000, fallback: 0 },
   cap_addr_micros: { ceiling: 3_000_000, fallback: 0 },
   cap_action_micros: { ceiling: 500_000, fallback: 0 },
   max_inflight: { ceiling: 20, fallback: 0 },

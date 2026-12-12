@@ -573,6 +573,13 @@ N2 then trusts only that CA, requires the hub's certificate to be exactly the pi
 ML-DSA-65 CertificateVerify (`notary/src/dialoutClient.ts`). A hub still on its old Ed25519 certificate keeps working as
 before.
 
+The CA's life cycle (12 December, `test/pq-ca-lifecycle.test.ts`): `renewEndpoint` renews an endpoint certificate with a
+fresh key once two thirds of its life has gone; `issueCrl` signs an RFC 5280 CRL (v2, ML-DSA-65, a week at most) that
+OpenSSL 3.5 takes as a TLS context's `crl`, and `crlRefusal` refuses a revoked serial, a stale list or one by another
+key; `rolloverCa` introduces a new root with a cross-certificate each way, so during the overlap a peer holding either
+root accepts both generations (`chainRefusal`). Not yet done: a timer on N1 and N2 that calls the renewal, and the
+link's pins moved to the new root by a signed update rather than by hand.
+
 **The hybrid proof** (`src/crypto/pqChannelAuth.ts`) is the dial-out's handshake, generalised. Each end sends its public
 keys and a nonce, checks the other's role and pinned key hash, then signs
 
@@ -1119,9 +1126,17 @@ a leg kind of its own, `security-key` (`src/passkey/pqSecurityKeyLeg.ts`):
   none asked for, `"none"` given, or self attestation. Leg rotation ([key-rotation.md](key-rotation.md)) honours it
   too. A newer BLOB that revokes a model revokes every bound leg of that model (`revalidateLegs`). The passkey then
   approves nothing until a new leg is bound.
+- **The BLOB's CRLs and its refresh (P08-007, 12 Dec 2026).** Given the CRLs of the BLOB's signing chain (DER, from
+  each certificate's CRL distribution point), `verifyMdsBlob` holds every certificate to a current CRL from its issuer,
+  signed by it, that does not list it. `npm run mds:refresh -- --blob <file> --crl <file> ...` applies a BLOB the
+  owner fetched (`refreshMds`): the CRLs are required, a BLOB numbered below the last one applied is refused (a replayed
+  older BLOB would undo a revocation), and a status change that revokes a leg is audited as `mds.status_changed`.
+  Tested: test/pq-security-key-leg.test.ts ("the MDS BLOB's CRLs and its refresh"). Still open: nothing fetches the
+  BLOB and its CRLs on a schedule (the owner runs the command), and an enrolment may still pass no BLOB when the
+  company does not require attestation.
 - **Not taken.** A platform authenticator posing as a security key; an attestation key or CA that signs with ML-DSA
-  (Node's X.509 cannot check one yet: refused, with that reason); ECDAA; and certificate revocation lists, which need
-  the network.
+  (Node's X.509 cannot check one yet: refused, with that reason); ECDAA; and revocation of the authenticator's own
+  attestation chain by CRL (its status comes from the BLOB).
 
 **Checked against the real BLOB.** On 4 December 2026 the MDS3 BLOB (no 305, next update 2027-01-01, 548 entries) was
 fetched and verified with this code: RS256, signer `mds.fidoalliance.org`, root GlobalSign R3. The summary is in

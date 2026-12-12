@@ -680,3 +680,10 @@ e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-ap
 5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:23
 5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:36
 5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:37
+# appliance/workstation/branding/sample.ts in 2d489af: a made-up sample JWT for Forge (header HS256, claims
+# {"sub":"sample","exp":1700000000}, signature "sig"); sample data only, never in the image. Built at run time since.
+2d489af2968d6a4e2e2568ff18d92e49bc7aad67:appliance/workstation/branding/sample.ts:generic-api-key:288
+# test/cloud-passkey-aaguid.test.ts in fa2d759 (P08-006): YUBIKEY is the YubiKey 5 series AAGUID, a public authenticator model id from the FIDO Metadata Service, not a secret.
+fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:generic-api-key:12
+# test/cloud-keylog-revocations.test.ts in 1c7dc9b (P07-023): SECRET is base64 of "test-only-keylog-secret-not-secret", a fake value of the Worker secret's length; the file builds it differently since.
+1c7dc9b41e2e3385002b40f8503cf0567200f638:test/cloud-keylog-revocations.test.ts:generic-api-key:14

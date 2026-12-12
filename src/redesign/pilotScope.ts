@@ -120,16 +120,27 @@ const ANNEX_JS = `(function () {
 
 const box = (name: string, items: [string, string][]) => items.map(([v, l]) => `<label class="ps-c"><input type="checkbox" name="${name}" value="${esc(v)}"><span>${esc(l)}</span></label>`).join("");
 
-const CSS = `.ps{max-width:1120px;margin:0 auto;padding:48px 20px 80px}.ps h1{font-weight:380;font-size:clamp(30px,4vw,44px);margin:0 0 10px}
-.ps .lede{color:var(--muted);max-width:62ch;margin:0 0 28px}.ps-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
-@media (max-width:860px){.ps-g{grid-template-columns:1fr}}
-.ps form{display:grid;gap:18px}.ps fieldset{border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin:0;display:grid;gap:8px}
-.ps legend{padding:0 6px;color:var(--faint);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
-.ps label{display:grid;gap:6px;font-size:14px;color:var(--muted)}.ps .ps-c{display:flex;gap:10px;align-items:flex-start;color:var(--text)}
-.ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{background:var(--sunken);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px 12px;font:inherit}
-.ps .ps-row{display:grid;grid-template-columns:1fr 1fr 100px;gap:10px}
-.ps pre{background:var(--sunken);border:1px solid var(--border);border-radius:14px;padding:18px;white-space:pre-wrap;font-size:13px;line-height:1.55;min-height:420px;margin:0}
-.ps .ps-act{display:flex;gap:10px;margin-top:12px}.ps .note{color:var(--faint);font-size:13px;margin-top:10px}`;
+const CSS = `.ps{max-width:1180px;margin:0 auto;padding:48px 20px 80px}.ps h1{font-weight:380;font-size:clamp(30px,4vw,44px);margin:0 0 10px}
+.ps .lede{color:var(--muted);max-width:62ch;margin:0 0 28px}
+.ps-g{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:32px;align-items:start}
+@media (max-width:920px){.ps-g{grid-template-columns:1fr}}
+.ps form{display:grid;gap:16px;min-width:0}
+.ps fieldset{border:1px solid var(--border);border-radius:14px;padding:16px;margin:0;display:grid;gap:8px;min-width:0}
+.ps legend{padding:0 6px;color:var(--faint);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase}
+.ps label{display:grid;gap:6px;font-size:13px;color:var(--muted);min-width:0}
+.ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{width:100%;box-sizing:border-box;min-width:0;background:var(--sunken);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px 12px;font:inherit;font-size:14px}
+.ps input:focus,.ps select:focus,.ps textarea:focus{outline:none;border-color:color-mix(in srgb,var(--accent,#7cc4ff) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#7cc4ff) 18%,transparent)}
+.ps .ps-c{display:grid;grid-template-columns:18px 1fr;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:14px;cursor:pointer;transition:border-color .15s,background .15s}
+.ps .ps-c:hover{border-color:color-mix(in srgb,var(--accent,#7cc4ff) 35%,var(--border))}
+.ps .ps-c:has(input:checked){border-color:color-mix(in srgb,var(--accent,#7cc4ff) 55%,transparent);background:color-mix(in srgb,var(--accent,#7cc4ff) 8%,transparent)}
+.ps .ps-c input{width:16px;height:16px;margin:0;accent-color:var(--accent,#7cc4ff)}
+.ps .ps-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,110px);gap:10px}
+.ps-side{position:sticky;top:88px;display:grid;gap:12px;min-width:0}
+.ps-side .ps-h{color:var(--faint);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase}
+.ps pre{background:var(--sunken);border:1px solid var(--border);border-radius:14px;padding:18px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6;min-height:360px;max-height:70vh;overflow:auto;margin:0}
+.ps pre:empty::before{content:"Annex A appears here as you fill in the form.";color:var(--faint)}
+.ps .ps-act{display:flex;gap:8px}.ps .ps-act .btn{padding:9px 16px;font-size:14px;border-radius:10px}
+.ps .note{color:var(--faint);font-size:12.5px;margin:0}`;
 
 export function pilotScopePage(): string {
   const body = `<main id="main" class="ps">
@@ -153,7 +164,7 @@ export function pilotScopePage(): string {
   <fieldset><legend>What success looks like</legend>${box("success", SUCCESS)}</fieldset>
   <label>Ending the pilot<textarea name="exit" rows="2" maxlength="300"></textarea></label>
 </form>
-<div><pre id="ps-out" aria-live="polite"></pre>
+<div class="ps-side"><div class="ps-h">Annex A · preview</div><pre id="ps-out" aria-live="polite"></pre>
 <div class="ps-act"><button class="btn primary" id="ps-save" type="button">${icon("file-check", 16)}Save as Markdown</button><button class="btn" id="ps-copy" type="button">Copy</button></div>
 <p class="note">The annex belongs to the pilot agreement (<a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/compliance/templates/pilot-agreement.md">the template</a>). Fill it in together and sign it with the agreement.</p></div>
 </div></main>`;

@@ -4,7 +4,7 @@
 // purser-desk's /api/actions, so the palette, the server and the page agree) or a local control (ui(): tabs, the
 // palette, a note in a list), and test/purser-os-workstation.test.ts holds both lists. Status is shown as the device
 // says it; nothing is green without a live answer.
-/* global document, window, location, fetch, setInterval, setTimeout, matchMedia, Event */
+/* global document, window, location, fetch, setInterval, clearInterval, setTimeout, matchMedia, Event, URLSearchParams, performance */
 "use strict";
 (function () {
   var ACTIONS = Object.create(null), ROLE = "operator", SAMPLE = false, APP = "security", SUB = "", CACHE = {}, reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -36,6 +36,34 @@
     agents: ["M12 5a2 2 0 1 0 0-.01", "M5 19a2 2 0 1 0 0-.01", "M19 19a2 2 0 1 0 0-.01", "M12 7v4", "M12 11 6.5 17.5", "M12 11l5.5 6.5"],
     releases: ["M6 3v12", "M18 9a3 3 0 1 0 0-.01", "M6 21a3 3 0 1 0 0-.01", "M15 6a9 9 0 0 1-9 9"],
     kb: ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"],
+    docs: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h8", "M8 9h2"],
+    sheets: ["M3 3h18v18H3z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"],
+    slides: ["M3 4h18v12H3z", "M8 20h8", "M12 16v4", "M7 8h6", "M7 11h10"],
+    files: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M12 11v5", "M10 13h4"],
+    apps: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"],
+    pulse: ["M4 19h16", "M4 15l4-5 4 3 4-7 4 4"],
+    net: ["M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M5 5l5 5", "M19 5l-5 5", "M5 19l5-5", "M19 19l-5-5", "M4 4h2v2h-2z", "M18 4h2v2h-2z", "M4 18h2v2h-2z", "M18 18h2v2h-2z"],
+    journal: ["M5 4h14v16H5z", "M8 8h8", "M8 12h8", "M8 16h5"],
+    scan: ["M3 7V5a2 2 0 0 1 2-2h2", "M17 3h2a2 2 0 0 1 2 2v2", "M21 17v2a2 2 0 0 1-2 2h-2", "M7 21H5a2 2 0 0 1-2-2v-2", "M7 12h10"],
+    u_kbd: ["M3 7h18v10H3z", "M7 11h.01", "M11 11h.01", "M15 11h.01", "M8 14h8"],
+    u_disk: ["M6 3h9l3 3v15H6z", "M9 3v5h6V3"],
+    u_cam: ["M4 7h4l2-2h4l2 2h4v12H4z", "M12 10a3 3 0 1 0 0 6a3 3 0 0 0 0-6z"],
+    u_hub: ["M12 3v18", "M12 8l-5 4v3", "M12 8l5 4v3", "M5 15h4v4H5z", "M15 15h4v4h-4z"],
+    u_key: ["M14 3a5 5 0 1 1-4.6 7L3 16.4V21h4v-2h2v-2h2l1.4-1.4A5 5 0 0 1 14 3z", "M16 7h.01"],
+    u_net: ["M4 8h16", "M4 16h16", "M8 4l-4 4 4 4", "M16 12l4 4-4 4"],
+    u_dev: ["M6 4h12v16H6z", "M10 17h4"],
+    meet: ["M3 7h12v10H3z", "M15 10l6-3v10l-6-3"],
+    taskman: ["M3 4h18v12H3z", "M7 20h10", "M12 16v4", "M6 12l3-4 3 3 3-5 3 4"],
+    vpn: ["M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z", "M9 12l2 2 4-4"],
+    ai: ["M12 3v3", "M12 18v3", "M3 12h3", "M18 12h3", "M7 7h10v10H7z", "M10 10h4v4h-4z"],
+    stack: ["M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5", "M3 17.5l9 5 9-5"],
+    devices: ["M7 3h10v8H7z", "M9 11v4", "M15 11v4", "M6 15h12v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"],
+    forge: ["M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"],
+    passwords: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2"],
+    pilot: ["M4 21V4", "M4 4h13l-2 4 2 4H4", "M9 16l2 2 4-4"],
+    print: ["M6 9V3h12v6", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v7H6z"],
+    vps: ["M3 4h18v6H3z", "M3 14h18v6H3z", "M7 7h.01", "M7 17h.01", "M11 7h6", "M11 17h6"],
+    office: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5", "M8 9h2"],
     brain: ["M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18", "M12 3v7", "M12 14v7", "M3 12h7", "M14 12h7"],
     socials: ["M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z", "M2 9h4v12H2z", "M4 4a2 2 0 1 0 0-.01"],
     settings: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 8a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 3.6V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"],
@@ -48,6 +76,39 @@
     ext: ["M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", "M15 3h6v6", "M10 14 21 3"],
     lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
   };
+  /** Each app's own colours: its logo, its background, its accents. */
+  /** Four families, dark and quiet: security in deep red, Purser's money and agents in navy, the work apps in black, the
+   *  system in white. Each: the tile's two colours, its hairline, its glyph's two colours, and the page's accent. */
+  var FAMILY = {
+    red: { name: "Security", bg: ["#22102a", "#070614"], edge: "#ff6b70", glyph: ["#ffd3d5", "#ff6b70"], accent: ["#ff6b70", "#c2414a"] },
+    navy: { name: "Money and agents", bg: ["#14315f", "#050c1c"], edge: "#7cc4ff", glyph: ["#f3f8ff", "#7cc4ff"], accent: ["#7cc4ff", "#4fa6ff"] },
+    black: { name: "Work", bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"], accent: ["#c6e2ff", "#7cc4ff"] },
+    white: { name: "System", bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"], accent: ["#2dd4bf", "#7cc4ff"] },
+  };
+  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", stack: "navy", ai: "navy", taskman: "white", vpn: "red", meet: "black", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
+  var famOf = function (name) { return FAMILY[Object.prototype.hasOwnProperty.call(FAMILY_OF, name) ? FAMILY_OF[name] : "navy"]; };
+  var LOGO_N = 0;
+  /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
+  function logo(name, size) {
+    var f = famOf(name), id = "lg" + (++LOGO_N), g = s("svg", { viewBox: "0 0 48 48", width: String(size), height: String(size), class: "logo", "aria-hidden": "true" });
+    var defs = s("defs"), stop = function (el, o, c, op) { el.appendChild(s("stop", { offset: o, "stop-color": c, "stop-opacity": op || "1" })); };
+    var bg = s("linearGradient", { id: id, x1: "0", y1: "0", x2: ".4", y2: "1" }); stop(bg, "0", f.bg[0]); stop(bg, "1", f.bg[1]); defs.appendChild(bg);
+    var ed = s("linearGradient", { id: id + "e", x1: "0", y1: "0", x2: "0", y2: "1" }); stop(ed, "0", f.edge, ".55"); stop(ed, ".45", f.edge, ".06"); stop(ed, "1", f.edge, ".18"); defs.appendChild(ed);
+    var gl = s("linearGradient", { id: id + "g", x1: "0", y1: "0", x2: "1", y2: "1" }); stop(gl, "0", f.glyph[0]); stop(gl, "1", f.glyph[1]); defs.appendChild(gl);
+    var sheen = s("radialGradient", { id: id + "r", cx: ".3", cy: "0", r: ".9" }); stop(sheen, "0", "#ffffff", ".22"); stop(sheen, "1", "#ffffff", "0"); defs.appendChild(sheen);
+    g.appendChild(defs);
+    // A squircle, not a box: the corners as round as an app icon's.
+    var sq = "M24 2C38 2 46 10 46 24S38 46 24 46S2 38 2 24S10 2 24 2Z";
+    g.appendChild(s("path", { d: sq, fill: "url(#" + id + ")" }));
+    g.appendChild(s("path", { d: sq, fill: "url(#" + id + "r)" }));
+    g.appendChild(s("path", { d: "M24 2.6C37.6 2.6 45.4 10.4 45.4 24S37.6 45.4 24 45.4S2.6 37.6 2.6 24S10.4 2.6 24 2.6Z", fill: "none", stroke: "url(#" + id + "e)", "stroke-width": "1" }));
+    var gly = s("g", { transform: "translate(12 12)", class: "logo-g" });
+    (ICON[name] || []).forEach(function (d) { gly.appendChild(s("path", { d: d, fill: "none", stroke: "url(#" + id + "g)", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: "1" })); });
+    g.appendChild(gly);
+    return g;
+  }
+  /** The page takes the app's colours: background, accents (desk.css reads --app-a and --app-b). */
+  function paintTheme(app) { var c = famOf(app).accent, el = document.documentElement, r = el && el.style; if (!r || !r.setProperty) return; r.setProperty("--app-a", c[0]); r.setProperty("--app-b", c[1]); }
   function icon(name) { var g = s("svg", { viewBox: "0 0 24 24", class: "i", "aria-hidden": "true" }); (ICON[name] || []).forEach(function (d) { g.appendChild(s("path", { d: d })); }); return g; }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -59,6 +120,11 @@
   }
   function read(what) { return api("/api/read/" + what).then(function (r) { if (r.ok) CACHE[what] = r.data; return r; }); }
 
+  /** Opened as one app's own window (purser-app <app> loads /?window=<app>): that app alone, no rail of every app. */
+  var WINDOW = (function () { try { var w = new URLSearchParams(location.search).get("window"); return w && /^[a-z]{2,20}$/.test(w) ? w : null; } catch { return null; } })();
+  // App by app, as on a phone or a modern OS: no side menu. Each app fills the screen with its own mark in the bar;
+  // Home and All apps sit at the top left (and the Windows key or Ctrl+Space opens every app).
+  document.documentElement.classList.add("single");
   var LOCAL = { tab: 1, palette: 1, nav: 1, note: 1, node: 1, close: 1, cite: 1, pick: 1 };
   /** A local control (not an action of the registry): tabs, the palette, a note or node to look at. */
   function ui(kind, label, fn, extra) { if (!LOCAL[kind]) throw new Error("unknown local control " + kind); var b = h("button", Object.assign({ type: "button", "data-ui": kind, on: { click: fn } }, extra || {})); add(b, label); return b; }
@@ -78,6 +144,10 @@
     var gate = a.gate === "pin+key" ? secure(a.label) : null;
     api("/api/call", { id: id, body: body || null }).then(function (r) { if (gate) gate.remove(); finish(r, done); });
   }
+  /** A background read of an ungated call for a widget: no toast either way (the widget shows its own state). */
+  function peek(id, body, done) { var a = ACTIONS["call." + id]; if (!a || a.gate !== "none") return; api("/api/call", { id: id, body: body || null }).then(done); }
+  /** Hand a file to a call that takes one (/api/upload, larger than other requests): Files, and Office's open. */
+  function upload(id, body, done) { var a = ACTIONS["call." + id]; if (!a) return; api("/api/upload", { id: id, body: body }).then(function (r) { finish(r, done); }); }
   function task(t, done) {
     var a = ACTIONS["task." + t.kind]; if (!a) return;
     var gate = a.gate === "pin+key" ? secure(a.label) : null;
@@ -102,13 +172,17 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["meet", "Meet", ""], ["taskman", "Task Manager", ""], ["vpn", "VPN", ""], ["ai", "Local AI", ""], ["stack", "Stack", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
+    var tn = document.getElementById("top-nav"); if (tn) { tn.textContent = ""; if (!WINDOW) { tn.appendChild(ui("nav", [icon("apps")], launcher, { title: "All apps (Windows key or Ctrl+Space)", "aria-label": "All apps", cls: "tn-btn" })); tn.appendChild(ui("nav", [h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" })], home, { title: "Home", "aria-label": "Home", cls: "tn-btn" })); } }
+    if (WINDOW) return;
+    r.appendChild(ui("nav", [h("img", { src: "/mark.svg", alt: "", width: "26", height: "26" }), "Home"], home, { title: "Home", "aria-label": "Home", cls: "rail-home" }));
+    r.appendChild(ui("nav", [logo("apps", 28), "All apps"], launcher, { title: "All apps", "aria-label": "All apps", cls: "rail-apps" }));
     APPS.forEach(function (a) {
       if (!ACTIONS["open." + a[0]]) return;
       if (a[2]) r.appendChild(h("div", { cls: "sec", text: a[2] }));
-      r.appendChild(ui("nav", [icon(a[0]), a[1]], function () { go(a[0]); }, { "aria-current": APP === a[0] ? "page" : null, "data-app": a[0] }));
+      r.appendChild(ui("nav", [logo(a[0], 28), a[1]], function () { go(a[0]); }, { "aria-current": APP === a[0] ? "page" : null, "data-app": a[0], title: a[1], "aria-label": a[1] }));
     });
     r.appendChild(h("div", { cls: "spacer" }));
     r.appendChild(h("div", { cls: "foot" }, h("b", { text: "Purser OS Workstation" }), h("br"), "45.2026.12 · signed image", h("br"), h("span", { cls: "tm", text: "Test money only" })));
@@ -119,13 +193,130 @@
     p.onclick = palette;
     var role = document.getElementById("role"); role.textContent = ""; add(role, [h("span", { cls: "dot info" }), ROLE.charAt(0).toUpperCase() + ROLE.slice(1)]);
     var smp = document.getElementById("sample"); smp.hidden = !SAMPLE; smp.textContent = "Sample data";
+    sbar();
     var c = document.getElementById("clock"); var tick = function () { c.textContent = new Date().toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }; tick(); setInterval(tick, 30000);
+  }
+  /** The status bar: what the hub's own state read says, word for word, and UTC to the second. Nothing is assumed: a part the read lacks is not shown. */
+  function sbar() {
+    var b = document.getElementById("sbar"); if (!b) return;
+    var cells = h("div", { cls: "sb-cells" }), clock = h("span", { cls: "sb-clock" });
+    b.textContent = ""; b.appendChild(h("span", { cls: "sb-mark", text: "PURSER OS" })); b.appendChild(cells); b.appendChild(clock);
+    function cell(k, v, lv) { cells.appendChild(h("span", { cls: "sb-cell" }, h("i", { cls: "sb-dot " + lv }), h("span", { cls: "sb-k", text: k }), h("b", { text: String(v) }))); }
+    function paint() {
+      read("state").then(function (r) {
+        cells.textContent = "";
+        var d = r && r.ok ? r.data : null;
+        if (!d) { cell("HUB", "not answering", "bad"); return; }
+        if (d.guard) cell("GUARD", d.guard.state, d.guard.state === "ok" ? "ok" : "bad");
+        if (d.vault) cell("VAULT", d.vault.state + (d.vault.pending ? " · " + d.vault.pending + " pending" : ""), d.vault.state === "ready" ? "ok" : "warn");
+        if (typeof d.n1 === "string") cell("N1", d.n1, d.n1 === "authenticated" ? "ok" : "warn");
+        if (d.approvals) cell("APPROVALS", d.approvals.waiting + " waiting", d.approvals.waiting ? "info" : "ok");
+        if (d.update) cell("UPDATE", d.update.due ? "due" : "current", d.update.due ? "warn" : "ok");
+        if (d.keys) cell("KEYS", d.keys.rotation_due ? "rotation due" : "in date", d.keys.rotation_due ? "warn" : "ok");
+        cell("ROLE", ROLE, "info");
+      });
+    }
+    var tick = function () { clock.textContent = new Date().toISOString().slice(11, 19) + " UTC"; };
+    paint(); tick(); setInterval(paint, 15000); setInterval(tick, 1000);
   }
   function go(app, sub) { location.hash = app + (sub ? "/" + sub : ""); }
   window.addEventListener("hashchange", route);
-  document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette")) { o.hidden = true; o.textContent = ""; } } });
+  document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette, .launcher")) { o.hidden = true; o.textContent = ""; } } });
 
   /** The command palette: every action of the role, searchable; Enter takes it. */
+  /** The opening screen: quiet. The time, a greeting, one command-centre widget (the hub's state, what waits on the owner,
+   *  the last things the audit log saw), the site's network behind, a dock. Every app is one press away: the start
+   *  button, the Windows (Super) key or Ctrl+Space open the app drawer. */
+  var DOCK = ["security", "approvals", "brain", "passwords", "files", "office"];
+  function home() {
+    var o = document.getElementById("overlay"), timers = [];
+    var close = function () { timers.forEach(clearInterval); o.hidden = true; o.textContent = ""; o.classList.remove("home-on"); document.removeEventListener("keydown", keys); };
+    var open = function (app) { close(); go(app); };
+    var hr = new Date().getHours(), greet = hr < 6 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    var clock = h("div", { cls: "hq-clock" }), date = h("div", { cls: "hq-date" }), utc = h("span", { cls: "hq-utc" });
+    var tick = function () { var d = new Date(); clock.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); date.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); utc.textContent = d.toISOString().slice(11, 19) + " UTC"; };
+    // The world clock: the team's and the partners' cities (Airwallex in Singapore), local time only, nothing fetched.
+    var CITIES = [["Amsterdam", "Europe/Amsterdam"], ["London", "Europe/London"], ["New York", "America/New_York"], ["Singapore", "Asia/Singapore"], ["Tokyo", "Asia/Tokyo"]], world = h("div", { cls: "hq-world" });
+    var wtick = function () { var d = new Date(); world.textContent = ""; CITIES.forEach(function (c) { var t; try { t = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: c[1] }); } catch { return; } var hh = Number(t.slice(0, 2)), day = hh >= 7 && hh < 19; world.appendChild(h("div", { cls: "hq-city" + (day ? " day" : "") }, h("i"), h("span", { text: c[0].toUpperCase() }), h("b", { text: t }))); }); };
+    wtick(); tick(); timers.push(setInterval(function () { if (o.hidden) return close(); tick(); if (new Date().getSeconds() === 0) wtick(); }, 1000));
+    // The command centre: one widget.
+    var post = h("span", { cls: "cc-post", text: "READING…" }), head = h("div", { cls: "cc-head" }, h("span", { cls: "cc-title", text: "COMMAND CENTRE" }), post);
+    var cells = h("div", { cls: "cc-cells" }), next = h("div", { cls: "cc-next" }), feed = h("div", { cls: "cc-feed" });
+    var cell = function (lv, k, v) { cells.appendChild(h("div", { cls: "cc-cell " + lv }, h("span", { cls: "cc-k" }, h("i"), k), h("b", { text: String(v) }))); };
+    read("state").then(function (r) {
+      var d = r && r.ok ? r.data : null;
+      if (!d) { post.className = "cc-post bad"; post.textContent = "HUB NOT ANSWERING"; return; }
+      var bad = (d.guard && d.guard.state !== "ok") || (d.vault && d.vault.state !== "ready");
+      post.className = "cc-post " + (bad ? "bad" : "ok"); post.textContent = bad ? "ATTENTION" : "ALL PROTECTIONS HOLD";
+      if (d.guard) cell(d.guard.state === "ok" ? "ok" : "bad", "Guard", d.guard.state);
+      if (d.vault) cell(d.vault.state === "ready" ? "ok" : "warn", "Vault", d.vault.state);
+      if (typeof d.n1 === "string") cell(d.n1 === "authenticated" ? "ok" : "warn", "N2 → N1", d.n1);
+      if (d.approvals) cell(d.approvals.waiting ? "info" : "ok", "Approvals", d.approvals.waiting + " waiting");
+      if (d.update) cell(d.update.due ? "warn" : "ok", "Update", d.update.due ? "due" : "current");
+      if (d.keys) cell(d.keys.rotation_due ? "warn" : "ok", "Keys", d.keys.rotation_due ? "rotation due" : "in date");
+      if (d.approvals && d.approvals.waiting && ACTIONS["open.approvals"]) next.appendChild(ui("pick", [logo("approvals", 30), h("span", null, h("b", { text: d.approvals.waiting + " approval" + (d.approvals.waiting === 1 ? "" : "s") + " waiting" }), h("em", { text: "Sign with your passkey" })), h("span", { cls: "cc-go", text: "→" })], function () { open("approvals"); }, { cls: "cc-next-btn" }));
+    });
+    read("audit").then(function (r) {
+      var es = r && r.ok && r.data && r.data.entries ? r.data.entries.slice(-3).reverse() : [];
+      es.forEach(function (e) { feed.appendChild(h("div", { cls: "cc-ev " + (e.outcome === "done" ? "ok" : e.outcome === "refused" || e.outcome === "failed" ? "bad" : "info") }, h("i"), h("b", { text: String(e.at || "").slice(11, 16) }), h("span", { text: String(e.action || "") }), h("em", { text: String(e.outcome || "") }))); });
+    });
+    // The firewall's last hour as a line in the widget.
+    var fwc = h("canvas", { cls: "cc-fw", role: "img", "aria-label": "Firewall refusals, last hour" }), fwn = h("b", { text: "—" }), fwRow = ACTIONS["call.firewall.read"] ? h("div", { cls: "cc-fwrow" }, h("span", { cls: "cc-k" }, h("i"), "FIREWALL · 1 H"), fwc, fwn) : null;
+    if (fwRow) peek("firewall.read", {}, function (r) {
+      if (!r || !r.ok) { fwn.textContent = "not readable"; return; } var t0 = performance.now();
+      if (!r || !r.ok) return; var pm = r.data.perMinute, n = 0; fwn.textContent = r.data.total + " refused";
+      var draw = function () { if (!fwc.isConnected && n > 2) return; n++; var R = fwc.getBoundingClientRect(), dp = window.devicePixelRatio || 1; fwc.width = R.width * dp; fwc.height = R.height * dp; var g = fwc.getContext("2d"); g.setTransform(dp, 0, 0, dp, 0, 0); var W = R.width, H = R.height, max = Math.max.apply(null, pm.concat([3])), k2 = Math.min(1, (performance.now() - t0) / 800);
+        g.clearRect(0, 0, W, H); g.beginPath(); pm.forEach(function (v, i) { var x = W * i / 59, y = H - 2 - (H - 4) * v / max * k2; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.strokeStyle = "#ff8a8e"; g.lineWidth = 1.5; g.stroke(); g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = "rgba(255,107,112,.12)"; g.fill();
+        if (k2 < 1) window.requestAnimationFrame(draw); };
+      window.requestAnimationFrame(draw);
+    });
+    var kill = ACTIONS["call.panic.now"] ? ui("pick", [h("span", { cls: "cc-kill-dot" }), "Kill switch", h("em", { text: "radios off · screen locked" })], function () { call("panic.now", {}, function () { read("state"); }); }, { cls: "cc-kill" }) : null;
+    var widget = h("section", { cls: "cc" }, head, cells, fwRow, next, kill, h("div", { cls: "cc-sub", text: "AUDIT · LAST THREE" }), feed, ACTIONS["open.security"] ? ui("pick", ["Open the Security Center", h("span", { text: "→" })], function () { open("security"); }, { cls: "cc-more" }) : null);
+    // The dock: the start button, then six apps.
+    var dock = h("nav", { cls: "hq-dock", "aria-label": "Dock" });
+    dock.appendChild(ui("pick", [logo("apps", 46)], function () { close(); launcher(); }, { cls: "hq-start", title: "All apps (Windows key or Ctrl+Space)", "aria-label": "All apps" }));
+    dock.appendChild(h("span", { cls: "hq-sep" }));
+    DOCK.forEach(function (k) { if (ACTIONS["open." + k]) dock.appendChild(ui("pick", [logo(k, 46), h("span", { cls: "hq-dock-l", text: TITLES[k].replace(/^Purser /, "") })], function () { open(k); }, { cls: "hq-dock-app", title: TITLES[k], "aria-label": TITLES[k] })); });
+    var keys = function (e) { if (e.key === "Escape") close(); };
+    o.textContent = "";
+    o.appendChild(h("div", { cls: "hq", role: "dialog", "aria-label": "Purser OS" },
+      h("canvas", { id: "home-net", cls: "hq-net", "aria-hidden": "true" }),
+      h("header", { cls: "hq-strip" }, h("span", { cls: "hq-brand" }, h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" }), "PURSER OS"), h("span", { cls: "hq-mid", text: "WORKSTATION" }), ui("pick", [icon("search"), "Search", h("kbd", { text: "Ctrl K" })], function () { close(); palette(); }, { cls: "hq-search" }), utc, ui("pick", "Enter the desk", close, { cls: "hq-enter" })),
+      h("section", { cls: "hq-time" }, clock, date, h("div", { cls: "hq-hello", text: greet + "." }), world),
+      widget,
+      h("div", { cls: "hq-foot" }, dock, h("div", { cls: "hq-hint", text: "⊞ Windows key or Ctrl+Space: every app · Ctrl K: every action · Esc: the desk" }))));
+    o.classList.add("home-on"); o.hidden = false;
+    document.addEventListener("keydown", keys);
+    setTimeout(function () { if (window.__purserHomeNet) window.__purserHomeNet(); }, 0);
+  }
+  /** Every app of the role as a launcher grid, by section: the desk's own app drawer (each is also an app of the OS). */
+  function launcher() {
+    var o = document.getElementById("overlay"), grid = h("div", { cls: "lx-grid" }), tiles = [], sec = null, n = 0;
+    var close = function () { o.hidden = true; o.textContent = ""; o.onclick = null; o.classList.remove("lx-on"); };
+    // By cluster: security, money and agents, work, system; each cluster in its own colour.
+    ["red", "navy", "black", "white"].forEach(function (fam) {
+      var apps = APPS.filter(function (a) { return ACTIONS["open." + a[0]] && (FAMILY_OF[a[0]] || "navy") === fam; }); if (!apps.length) return;
+      sec = h("div", { cls: "lx-sec lx-" + fam }, h("h3", { text: FAMILY[fam].name.toUpperCase() }), h("div", { cls: "lx-row" })); grid.appendChild(sec);
+      apps.forEach(function (a) {
+        var act2 = ACTIONS["open." + a[0]];
+        var b = ui("pick", [logo(a[0], 58), h("span", { text: a[1] })], function () { close(); go(a[0]); }, { cls: "lx-app", title: act2.hint || a[1], style: "animation-delay:" + (n++ * 14) + "ms" });
+        tiles.push({ el: b, key: (a[1] + " " + a[0] + " " + (act2.hint || "")).toLowerCase(), app: a[0] }); sec.lastChild.appendChild(b);
+      });
+    });
+    var q = h("input", { cls: "lx-q", type: "search", placeholder: "Find an app", "aria-label": "Find an app" });
+    var filter = function () { var v = q.value.toLowerCase().trim(), first = null; tiles.forEach(function (t) { var hit = !v || t.key.indexOf(v) >= 0; t.el.hidden = !hit; if (hit && !first) first = t; }); Array.prototype.forEach.call(grid.children, function (sx) { sx.hidden = !Array.prototype.some.call(sx.lastChild.children, function (c) { return !c.hidden; }); }); return first; };
+    q.addEventListener("input", filter);
+    q.addEventListener("keydown", function (e) { if (e.key === "Enter") { var f = filter(); if (f) { close(); go(f.app); } } if (e.key === "Escape") close(); });
+    o.textContent = ""; o.classList.add("lx-on");
+    o.appendChild(h("div", { cls: "lx", role: "dialog", "aria-label": "All apps" }, h("div", { cls: "lx-head" }, h("b", { text: "All apps" }), q), grid));
+    o.hidden = false; q.focus();
+    o.onclick = function (e) { if (e.target === o) close(); };
+  }
+  // The Windows (Super) key alone, or Ctrl+Space, opens the app drawer; in an app's own window GNOME keeps Super for itself.
+  (function () { var lone = false;
+    document.addEventListener("keydown", function (e) { lone = e.key === "Meta" || e.key === "OS"; if (e.ctrlKey && e.code === "Space") { e.preventDefault(); if (!WINDOW) launcher(); } });
+    document.addEventListener("keyup", function (e) { if ((e.key === "Meta" || e.key === "OS") && lone && !WINDOW) launcher(); lone = false; });
+  })();
   function palette() {
     var o = document.getElementById("overlay"), list = h("ul", { role: "listbox" }), sel = 0, shown = [];
     var input = h("input", { type: "search", placeholder: "Type an app or an action…", "aria-label": "Search actions" });
@@ -172,6 +363,16 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // Security Center
+  /** The globe's ring (src/ui/globe.ts, console): each remote end of an established connection once, by scope and
+   *  service; the firewall's top refused sources. Loopback is left out; nothing is geolocated. */
+  function orbitOf(n, f) {
+    if (!n || !n.ok) return { ends: [], refused: [], note: "Connections not read: " + String((n && n.message) || "no answer").slice(0, 80) };
+    var seen = Object.create(null), ends = [], order = { internet: 0, local: 1 };
+    n.data.conns.forEach(function (c) { if (c.state !== "established" || c.scope === "loopback") return; var k = c.remote + ":" + c.rport; if (seen[k]) return; seen[k] = 1; ends.push({ k: k, s: c.scope, v: c.service, e: c.encrypted, p: c.process }); });
+    ends.sort(function (a, b) { return (order[a.s] - order[b.s]) || String(a.v).localeCompare(String(b.v)) || a.k.localeCompare(b.k); });
+    var fw = f && f.ok ? f.data : null;
+    return { ends: ends.slice(0, 28), refused: fw ? fw.sources.slice(0, 6).map(function (x) { return { k: x.key, n: x.n }; }) : [], note: ends.length + " endpoints · " + (fw ? fw.total + " refused in the last hour" : "firewall not read") + " · placed by scope and service, not by location" };
+  }
   function viewSecurity(sub) {
     sub = sub || "home";
     return read("security").then(function (r) {
@@ -181,6 +382,7 @@
       var d = r.data;
       if (sub === "home") {
         var st = d.state, live = JSON.stringify([st.vault.state === "ready" ? "up" : st.vault.state === "unknown" ? "unknown" : "down", st.n1 === "authenticated" ? "up" : st.n1 === "down" ? "down" : "unknown"]);
+        var globeC = h("canvas", { id: "globe", "data-live": live, "aria-label": "Trust network: this ThinkPad and N1, and this machine's live connections" });
         var hero = h("section", { cls: "card hero" },
           h("div", { cls: "copy" },
             h("div", { cls: "eyebrow" }, h("span", { cls: "dot " + (d.overall === "ok" ? "ok" : d.overall === "alert" ? "bad" : "warn") }), "Purser OS Workstation"),
@@ -190,15 +392,22 @@
               tile("Image", d.image.signed ? "Signed, verified" : "NOT verified", d.image.booted + " · " + d.image.digest, d.image.signed ? "ok" : "bad"),
               tile("Vault", { ready: "Ready, measured", sealed: "Sealed", degraded: "Degraded", down: "Not running", unknown: "Not checked" }[st.vault.state], "Firecracker microVM · vsock API only", lvl(st.vault.state)),
               tile("N2 → N1", { authenticated: "Authenticated", connecting: "Connecting", down: "Down", not_configured: "Not set up", unknown: "Not checked" }[st.n1], "TLS 1.3 + X25519MLKEM768, dial-out only", lvl(st.n1)))),
-          h("canvas", { id: "globe", "data-live": live, "aria-label": "Trust network: this ThinkPad and N1" }));
+          globeC);
         box.appendChild(hero);
         var defs = h("div", { cls: "grid g4" });
-        d.defences.forEach(function (x) { defs.appendChild(h("div", { cls: "card low" }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.name }), h("span", { cls: "dot " + lvl(x.level) })), h("div", { style: "font-weight:650;font-size:16px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
+        d.defences.forEach(function (x) { defs.appendChild(h("div", { cls: "card low" }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.name }), h("span", { cls: "dot " + lvl(x.level) })), h("div", { style: "font-weight:400;font-size:15px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
         box.appendChild(defs);
         box.appendChild(h("div", { cls: "grid g2" },
           h("div", { cls: "card" }, h("h2", { text: "Guard" }), kv([["Open incidents", String(st.guard.incidents), st.guard.incidents ? "bad" : "ok"], ["Proposals", String(st.guard.proposals), st.guard.proposals ? "warn" : ""], ["Last pass", d.guard.last || "never"]]), h("div", { cls: "row", style: "margin-top:12px" }, act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play" }))),
           h("div", { cls: "card" }, h("h2", { text: "Companion" }), h("div", { cls: "companion" }, pet(d.pet.mood), h("div", null, h("div", { style: "font-weight:600", text: d.pet.says }), h("div", { cls: "faint", style: "font-size:12px", text: "Click the companion in the top bar to open Ask Purser. Turn it off in Settings." }))))));
         setTimeout(function () { if (window.__purserGlobe) window.__purserGlobe(); }, 0);
+        // The console around the globe: net.read and firewall.read every 5 s while the globe is on the page.
+        var gSeen = false, gTimer = setInterval(orbit, 5000);
+        function orbit() {
+          if (globeC.isConnected) gSeen = true; else if (gSeen) { clearInterval(gTimer); return; }
+          peek("net.read", {}, function (n) { peek("firewall.read", {}, function (f) { var o = orbitOf(n, f); globeC.setAttribute("data-orbit", JSON.stringify(o)); globeC.setAttribute("aria-label", "Trust network: this ThinkPad and N1. " + o.note); }); });
+        }
+        orbit();
       } else if (sub === "guard") {
         box.appendChild(head("Guard", "This machine's own detectors: USBGuard blocks, wrong PINs, the journal's seal, a self-test that regressed, firewall bursts, the link to N1, Defense findings. It only tightens; undoing is the operator's."));
         box.appendChild(act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play", primary: true }));
@@ -207,6 +416,7 @@
         box.appendChild(h("div", { cls: "card" }, d.guard.findings.length ? t : h("p", { cls: "muted", text: "No findings." })));
       } else if (sub === "defense") {
         box.appendChild(head("Defense", "Read-only research on your own systems only, in the Firecracker sandbox, with your own Claude connection. Off until you switch it on; every scan needs your PIN and key."));
+        if (d.defense.available === false) { box.appendChild(h("div", { cls: "card" }, h("p", { cls: "muted", text: d.defense.why }))); return box; }
         var tg = h("select", { "aria-label": "Target" }); d.defense.targets.forEach(function (x) { tg.appendChild(h("option", { value: x[0], text: x[1] })); });
         box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "muted", text: "Target" }), tg, act("task.defense.scan", function () { task({ kind: "defense.scan", target: tg.value }); }, { icon: "play", primary: true })));
         var ft = h("table", null, h("tr", null, h("th", { text: "Severity" }), h("th", { text: "Target" }), h("th", { text: "Finding" })));
@@ -278,18 +488,18 @@
   function viewApprovals() {
     return read("approvals").then(function (r) {
       var box = h("div", { cls: "stack" });
-      box.appendChild(head("Approvals", "Payments above the CFO's limit. Purser sends the exact terms to the vault; the vault hashes them itself and shows them on its own screen, where you check your three words and touch your security key. This window cannot approve.", act("call.approvals.refresh", function () { route(); })));
+      box.appendChild(head("Approvals", "Payments above the CFO's limit, as Purser Cloud lists them. The CFO signs SHA-256 of the exact terms with Face ID in Purser Cloud; the executor pays only terms whose hash matches. This window cannot approve.", act("call.approvals.refresh", function () { route(); })));
       if (!r.ok) { box.appendChild(fail(r)); return box; }
       var d = r.data;
       box.appendChild(h("div", { cls: "banner" }, h("span", { cls: "dot " + lvl(d.vault.vault) }), h("div", null, h("b", { text: "Vault " + d.vault.vault + ". " }), "Key host " + d.vault.key_host + " · security key " + d.vault.fido2 + " · N2 " + d.vault.n2 + " · " + d.vault.pending + " on its screen now. The strongest setup is still N2 on separate hardware.")));
       if (!d.waiting.length) box.appendChild(empty("No approvals waiting."));
       d.waiting.forEach(function (p) {
         box.appendChild(h("div", { cls: "card appr" },
-          h("div", null, h("div", { cls: "row" }, h("span", { cls: "tag warn", text: "Waiting" }), h("span", { cls: "faint mono", text: p.proposal_id + " · expires " + p.expires_at.slice(11, 16) + " UTC" })),
-            h("div", { cls: "row", style: "margin-top:8px;align-items:baseline" }, h("div", { cls: "amount", text: p.currency + " " + p.amount }), h("div", { style: "font-size:16px;font-weight:600", text: "to " + p.payee })),
+          h("div", null, h("div", { cls: "row" }, h("span", { cls: "tag warn", text: "Waiting" }), h("span", { cls: "faint mono", text: p.proposal_id + (p.expires_at ? " · expires " + p.expires_at.slice(11, 16) + " UTC" : p.due ? " · due " + p.due : p.filed_at ? " · filed " + p.filed_at.slice(0, 16).replace("T", " ") + " UTC" : "") })),
+            h("div", { cls: "row", style: "margin-top:8px;align-items:baseline" }, p.amount ? h("div", { cls: "amount", text: (p.currency || "") + " " + p.amount }) : h("div", { cls: "muted", text: "Amount: in Purser Cloud" }), p.payee ? h("div", { style: "font-size:16px;font-weight:600", text: "to " + p.payee }) : null),
             h("div", { cls: "muted", style: "margin-top:2px", text: p.memo }),
-            h("div", { cls: "hash", style: "margin-top:8px", text: "terms SHA-256 " + p.terms_sha256.slice(0, 16) + "… (the vault recomputes it)" })),
-          act("call.approvals.send_to_vault", function () { call("approvals.send_to_vault", { proposal_id: p.proposal_id }); }, { primary: true, icon: "lock" })));
+            h("div", { cls: "hash", style: "margin-top:8px", text: p.terms_sha256 ? "terms SHA-256 " + p.terms_sha256.slice(0, 16) + "… (the vault recomputes it)" : "terms SHA-256: computed from the exact terms when the CFO signs" })),
+          act("call.approvals.send_to_vault", function () { call("approvals.send_to_vault", { proposal_id: p.proposal_id, kind: p.kind || "invoice" }); }, { primary: true, icon: "lock" })));
       });
       return box;
     });
@@ -305,10 +515,11 @@
       var d = r.data;
       box.appendChild(h("div", { cls: "grid g4" },
         h("div", { cls: "card" }, h("div", { cls: "faint", text: "Health" }), h("div", { style: "margin-top:8px" }, pill(lvl(d.health.state), d.health.label)), h("div", { cls: "faint mono", style: "margin-top:8px", text: d.host })),
-        h("div", { cls: "card row", style: "justify-content:space-around" }, ring(d.sentinel.design, "#6ea8ff", "Design"), ring(d.sentinel.operation, "#34d399", "Operation")),
+        h("div", { cls: "card row", style: "justify-content:space-around" }, d.sentinel.design === null ? h("div", null, h("div", { cls: "faint", text: "Sentinel scores" }), h("p", { cls: "muted", style: "font-size:12.5px", text: "Not available on this machine: the console shows them." })) : ring(d.sentinel.design, "#6ea8ff", "Design"), d.sentinel.operation === null ? null : ring(d.sentinel.operation, "#34d399", "Operation")),
         h("div", { cls: "card" }, h("div", { cls: "faint", text: "Approvals waiting" }), h("div", { style: "font-size:40px;font-weight:720;letter-spacing:-.03em", cls: d.approvals_waiting ? "warn-t" : "", text: String(d.approvals_waiting) }), act("open.approvals", function () { go("approvals"); })),
-        h("div", { cls: "card" }, h("div", { cls: "faint", text: "Session" }), h("div", { style: "margin-top:8px" }, pill(d.session.signed_in ? "ok" : "off", d.session.signed_in ? "Signed in with a passkey" : "Not signed in")), h("div", { cls: "faint", style: "font-size:12px;margin-top:8px", text: d.session.note }))));
+        h("div", { cls: "card" }, h("div", { cls: "faint", text: "Session" }), h("div", { style: "margin-top:8px" }, d.session ? pill(d.session.signed_in ? "ok" : "off", d.session.signed_in ? "Signed in with a passkey" : "Not signed in") : pill("off", "Not known from here")), h("div", { cls: "faint", style: "font-size:12px;margin-top:8px", text: d.session ? d.session.note : "The confined browser profile holds the session; this machine does not read it." }))));
       var sg = h("table", null, h("tr", null, h("th", { text: "Signal" }), h("th", { text: "State" }), h("th", { text: "Detail" })));
+      if (!d.signals.length) sg.appendChild(h("tr", null, h("td", { colspan: "3", cls: "muted", text: "None reported to this machine." })));
       d.signals.forEach(function (x) { sg.appendChild(h("tr", null, h("td", { text: x.name }), h("td", null, pill(lvl(x.level), x.state)), h("td", { cls: "muted", text: x.detail }))); });
       box.appendChild(h("div", { cls: "grid g2" }, h("div", { cls: "card" }, h("h2", { text: "Runtime signals" }), sg), h("div", { cls: "card" }, h("h2", { text: "Sentinel's next steps" }), h("ol", { cls: "muted" }, d.sentinel.next.map(function (n) { return h("li", { text: n, style: "margin-bottom:6px" }); })), act("task.cloud.status", function () { task({ kind: "cloud.status" }, function () { route(); }); }))));
       return box;
@@ -345,7 +556,7 @@
       box.appendChild(h("div", { cls: "hub" }, h("div", { cls: "card", style: "padding:6px" }, g), side));
       var n = d.nodes.filter(function (x) { return x.id === selId; })[0] || d.nodes[0];
       side.appendChild(h("div", null, h("div", { cls: "eyebrow" }, h("span", { cls: "dot " + lvl(n.state) }), n.group), h("h2", { style: "font-size:20px;margin:6px 0 4px", text: n.label }), h("p", { cls: "muted", style: "margin:0", text: n.desc })));
-      side.appendChild(kv([["State", n.state, lvl(n.state)], ["Last run", n.last || "never"], ["Runs today", String(n.runs)]]));
+      side.appendChild(kv([["State", n.state, lvl(n.state)], ["Last run", n.last || "never"], ["Runs today", n.runs === null ? "not known" : String(n.runs)]]));
       var tasksFor = d.tasks.filter(function (t) { return t.node === n.id; });
       if (tasksFor.length) side.appendChild(h("div", { cls: "stack", style: "gap:8px" }, h("div", { cls: "faint", style: "font-size:12px;letter-spacing:.1em;text-transform:uppercase", text: "Tasks (from the catalogue)" }), tasksFor.map(function (t) { return taskButton(t, d); })));
       else side.appendChild(h("p", { cls: "faint", text: n.id === "vault" ? "No task: approvals happen on the vault's own screen (Approvals)." : "No task from here: it runs inside Purser Cloud's engine." }));
@@ -399,6 +610,146 @@
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Brain" }), h("p", { cls: "lede", style: "margin:0", text: "Every note of your vault as one picture: by time, space and link. Faded: superseded, disputed or unconfirmed for a year. Notes a model wrote are marked; private notes never go to a model." })));
     window.PurserBrain.mount(box, { h: h, ui: ui, act: act, call: call, read: read, reduced: reduced });
+    return Promise.resolve(box);
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Office (office.js): documents, sheets and slides made here, in the sealed home; nothing is sent.
+  function viewOffice() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Office" }), h("p", { cls: "lede", style: "margin:0", text: "Documents, sheets and slides, made on this machine and kept in the sealed home. Formulas are calculated by Purser, never run; exports load nothing and run nothing." })));
+    window.PurserOffice.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload, reduced: reduced });
+    return Promise.resolve(box);
+  }
+
+  /** Radios: airplane mode, Bluetooth, Wi-Fi, mobile data. Off is one press; on asks for PIN and key on the secure screen. */
+  function radiosCard() {
+    var card = h("div", { cls: "card stack radios" }), NAMES = { bluetooth: "Bluetooth", wlan: "Wi-Fi", wwan: "Mobile data" };
+    var draw = function (d) {
+      card.textContent = "";
+      card.appendChild(h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Radios" }), pill(d.airplane ? "ok" : "warn", d.airplane ? "Airplane mode" : "On the air")));
+      card.appendChild(h("p", { cls: "muted", style: "margin:0", text: "Turning a radio off is one press. Turning one on asks for your PIN and key on the secure screen: the machine is reachable over the air again only when you say so." }));
+      card.appendChild(d.airplane ? act("call.radios.on", function () { call("radios.on", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "Leave airplane mode" }) : act("call.radios.off", function () { call("radios.off", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "✈ Airplane mode", primary: true }));
+      d.radios.filter(function (r) { return r.present; }).forEach(function (r) {
+        card.appendChild(h("div", { cls: "row between radio-row" }, h("span", null, h("span", { cls: "dot " + (r.on ? "ok" : "off") }), " " + NAMES[r.radio] + (r.hardBlocked ? " · off by the hardware switch" : "")),
+          r.hardBlocked ? h("span", { cls: "faint", text: "switch" }) : r.on ? act("call.radios.off", function () { call("radios.off", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "Turn off" }) : act("call.radios.on", function () { call("radios.on", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "Turn on" })));
+      });
+    };
+    call("radios.status", {}, function (r) { if (r && r.ok) draw(r.data); else card.appendChild(h("p", { cls: "faint", text: "The radios could not be read." })); });
+    return card;
+  }
+
+  // Docs, Sheets, Slides: each its own app, on the same sealed store as Office.
+  function viewOfficeKind(kind, title) {
+    var lede = { doc: "Documents in Markdown with the page beside them: templates, outline, find and replace, print or save as PDF.", sheet: "Sheets with Purser's own formula engine (never run as code): sort, fill, paste from other sheets, charts, CSV defused.", slides: "Decks with layouts, speaker notes and a timer; present full screen, print each slide as a page." }[kind];
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: title }), h("p", { cls: "lede", style: "margin:0", text: lede })));
+    window.PurserOffice.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload, reduced: reduced, only: kind });
+    return Promise.resolve(box);
+  }
+  function viewDocs() { return viewOfficeKind("doc", "Docs"); }
+  function viewSheets() { return viewOfficeKind("sheet", "Sheets"); }
+  function viewSlides() { return viewOfficeKind("slides", "Slides"); }
+  // Pulse (pulse.js) and Forge (forge.js): this machine live, and small local tools.
+  function viewPulse() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Pulse" }), h("p", { cls: "lede", style: "margin:0", text: "This machine, live: read from /proc and /sys as you, every second and a half. Nothing is run and nothing leaves." })));
+    window.PurserPulse.mount(box, { h: h, call: call });
+    return Promise.resolve(box);
+  }
+  function viewNet() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Net" }), h("p", { cls: "lede", style: "margin:0", text: "Who this machine talks to, who can reach it, and the Wi-Fi around it. Read from /proc and NetworkManager; nothing is sent." })));
+    window.PurserNet.mount(box, { h: h, call: call });
+    return Promise.resolve(box);
+  }
+  function viewJournal() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Journal" }), h("p", { cls: "lede", style: "margin:0", text: "The system log, as journalctl gives it to you: by priority, by unit, by words." })));
+    window.PurserJournal.mount(box, { h: h, call: call, ui: ui });
+    return Promise.resolve(box);
+  }
+  function viewDevices() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Devices" }), h("p", { cls: "lede", style: "margin:0", text: "What is plugged in and what USBGuard said about it, the battery's health, how long the boot took. Read only." })));
+    window.PurserDevices.mount(box, { h: h, call: call, icon: icon });
+    return Promise.resolve(box);
+  }
+  function viewScan() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Scan" }), h("p", { cls: "lede", style: "margin:0", text: "A security scan of this machine: its protections, its network, its devices, your passwords and your session. Every answer is read now; what cannot be read is said, never assumed." })));
+    window.PurserScan.mount(box, { h: h, ui: ui, call: call, go: go, icon: icon, titles: TITLES });
+    return Promise.resolve(box);
+  }
+  function viewStack() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Stack" }), h("p", { cls: "lede", style: "margin:0", text: "How it all hangs together, live: your repository and its CI on GitHub, Purser Cloud's Workers and database on Cloudflare, the schema, the terminal. Read only." })));
+    window.PurserStack.mount(box, { h: h, ui: ui, call: call, peek: peek, icon: icon });
+    return Promise.resolve(box);
+  }
+  function viewMeet() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Meet" }), h("p", { cls: "lede", style: "margin:0", text: "Video calls from a closed-off place. Camera and microphone are off for every app until a meeting starts here, and off again when it ends." })));
+    window.PurserMeet.mount(box, { h: h, ui: ui, call: call });
+    return Promise.resolve(box);
+  }
+  function viewTaskman() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Task Manager" }), h("p", { cls: "lede", style: "margin:0", text: "Every process on this machine: CPU, memory, threads and command. You can end your own; Purser's and the session's are not yours to end here." })));
+    window.PurserTaskman.mount(box, { h: h, ui: ui, call: call });
+    return Promise.resolve(box);
+  }
+  function viewVPN() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "VPN" }), h("p", { cls: "lede", style: "margin:0", text: "Your VPN and WireGuard connections through NetworkManager. Connect and disconnect here; a new connection only after your PIN and key." })));
+    window.PurserVPN.mount(box, { h: h, ui: ui, call: call });
+    return Promise.resolve(box);
+  }
+  function viewAI() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Local AI" }), h("p", { cls: "lede", style: "margin:0", text: "Qwen3 on this machine: weights pinned by commit and SHA-256, fetched only after your PIN and key, answering on 127.0.0.1 only. It reads; it never approves, pays or changes anything." })));
+    window.PurserAI.mount(box, { h: h, ui: ui, call: call });
+    return Promise.resolve(box);
+  }
+  function viewForge() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Forge" }), h("p", { cls: "lede", style: "margin:0", text: "Hashes, encodings, UUIDs, a JWT taken apart, CIDR ranges and Unix time. All on this machine." })));
+    window.PurserForge.mount(box, { h: h, ui: ui, call: call });
+    return Promise.resolve(box);
+  }
+  // Passwords (passwords.js): the sealed vault; a secret only when asked for one entry.
+  function viewPasswords() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Passwords" }), h("p", { cls: "lede", style: "margin:0", text: "Logins, one-time codes and secure notes, sealed with the post-quantum envelope on this machine. The list never holds a password; a copied one leaves the clipboard after 30 seconds." })));
+    window.PurserPasswords.mount(box, { h: h, ui: ui, act: act, call: call, toast: toast });
+    return Promise.resolve(box);
+  }
+  // Pilot (pilot.js): where the pilot stands, from the committed records.
+  function viewPilot() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Pilot" }), h("p", { cls: "lede", style: "margin:0", text: "The seven acceptance tests from the committed record, the ten onboarding steps, the rollback. Test money only." })));
+    window.PurserPilot.mount(box, { h: h, ui: ui, call: call });
+    return Promise.resolve(box);
+  }
+  // Print (print.js): reports of the OS from its own reads, printed or saved as a PDF.
+  function viewPrint() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Print" }), h("p", { cls: "lede", style: "margin:0", text: "Reports of this machine, made from its own reads: the brain, the agents, the servers, the files, the documents. Print them, or save them as a PDF from the print dialog." })));
+    window.PurserPrint.mount(box, { h: h, ui: ui, call: call });
+    return Promise.resolve(box);
+  }
+  // VPS (vps.js): the owner's servers at Contabo; power and snapshots after PIN and key.
+  function viewVps() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "VPS" }), h("p", { cls: "lede", style: "margin:0", text: "Your servers at Contabo: status, size, address and snapshots; a remote-desktop file for Windows. Start, stop, restart and snapshots ask for your PIN and key on the secure screen." })));
+    window.PurserVps.mount(box, { h: h, ui: ui, act: act, call: call, pill: pill });
+    return Promise.resolve(box);
+  }
+  // Files (files.js): each file sealed on its own, in the sealed home.
+  function viewFiles() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Files" }), h("p", { cls: "lede", style: "margin:0", text: "Your home, Purser's folders and your drives, confined: nothing outside them is opened, a link that leads out is never followed, keys are never read. The sealed vault keeps each file under Purser's post-quantum envelope." })));
+    window.PurserFiles.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload });
     return Promise.resolve(box);
   }
 
@@ -506,7 +857,7 @@
         h("div", { cls: "row" }, key, act("call.settings.seal_secret", function () { call("settings.seal_secret", { name: "purser-claude", value: key.value }, function () { key.value = ""; route(); }); })),
         h("div", { cls: "row" }, h("span", { cls: "muted", text: "Model" }), model, act("call.settings.list_models", function () { call("settings.list_models", null, function () { route(); }); }), act("call.settings.set", function () { set({ claude: { model: model.value } }); }, { label: "Use this model" }))));
       var integ = h("table", null, h("tr", null, h("th", { text: "Integration" }), h("th", { text: "Reaches" }), h("th", { text: "Token" }), h("th", { text: "" })));
-      d.integrations.forEach(function (x) { integ.appendChild(h("tr", null, h("td", null, h("b", { text: x.name }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail })), h("td", { cls: "mono", text: x.host }), h("td", null, pill(x.sealed ? "ok" : "off", x.sealed ? "sealed" : "none")), h("td", null, act("call.settings.set", function () { var p = {}; p[x.key] = { enabled: !x.enabled }; set(p); }, { label: x.enabled ? "Turn off" : "Turn on" })))); });
+      d.integrations.forEach(function (x) { integ.appendChild(h("tr", null, h("td", null, h("b", { text: x.name }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail })), h("td", { cls: "mono", text: x.host }), h("td", null, x.sealed === null ? pill("off", "held by the gate") : pill(x.sealed ? "ok" : "off", x.sealed ? "sealed" : "none")), h("td", null, act("call.settings.set", function () { var p = {}; p[x.key] = { enabled: !x.enabled }; set(p); }, { label: x.enabled ? "Turn off" : "Turn on" })))); });
       box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Integrations" }), integ));
       var eg = h("table", null, h("tr", null, h("th", { text: "Who" }), h("th", { text: "To" }), h("th", { text: "Why" }), h("th", { text: "" })));
       d.egress.forEach(function (x) { eg.appendChild(h("tr", null, h("td", { text: x.who }), h("td", { cls: "mono", text: x.host + ":" + x.port }), h("td", { cls: "muted", text: x.why }), h("td", null, pill(x.on ? "ok" : "off", x.on ? "allowed" : "off")))); });
@@ -514,6 +865,11 @@
       var roleSel = h("select", { "aria-label": "Role" }, ["operator", "approver", "auditor"].map(function (x) { return h("option", { value: x, text: x, selected: x === ROLE ? "selected" : null }); }));
       box.appendChild(h("div", { cls: "grid g2" },
         h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Companion" }), h("p", { cls: "muted", style: "margin:0", text: "The small shield in the top bar: calm when all is green, alert on a guard incident, a note when approvals wait, a nudge when an update or a key rotation is due. Two frames, a few redraws a minute; still under reduced motion." }), act("call.settings.set", function () { set({ companion: { enabled: !d.companion.enabled } }); }, { label: d.companion.enabled ? "Turn the companion off" : "Turn the companion on" })),
+        radiosCard(),
+        h("div", { cls: "card stack labs" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Labs" }), pill("warn", (d.labs || []).length + " in beta")),
+          h("p", { cls: "muted", style: "margin:0", text: "What is new and still in beta. The test environment runs the same apps with every beta on, on a home of its own, at 127.0.0.1:8471: no key, no network beyond this machine, no way to the gate or the vault, nothing from your notes, Office or keys." }),
+          h("ul", { cls: "plain labs-list" }, (d.labs || []).map(function (l) { return h("li", null, pill(l.stage === "beta" ? "warn" : "off", l.stage), h("b", { text: " " + l.label }), h("span", { cls: "muted", text: " · " + l.what })); })),
+          act("call.labs.open_test", function () { call("labs.open_test", {}, function () {}); }, { label: "Open the test environment", primary: true })),
         h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Role" }), h("p", { cls: "muted", style: "margin:0", text: "Operator administers and ships; approver (the CFO) approves in the vault and reads the Cloud; auditor reads the signed audit and changes nothing." }), h("div", { cls: "row" }, roleSel, act("call.role.switch", function () { call("role.switch", { role: roleSel.value }, function () { location.reload(); }); })))));
       return box;
     });
@@ -565,8 +921,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["meet", viewMeet], ["taskman", viewTaskman], ["vpn", viewVPN], ["ai", viewAI], ["stack", viewStack], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", ai: "Local AI", taskman: "Task Manager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }
@@ -576,14 +932,23 @@
     if (!asked && location.hash) toast("There is no app called \u201c" + hsh[0].slice(0, 40) + "\u201d here; the Security Center is shown.", "warn");
     APP = asked || "security"; SUB = hsh.slice(1).join("/");
     document.getElementById("app-title").textContent = TITLES[APP];
+    paintTheme(APP); var al = document.getElementById("app-logo"); if (al) { al.textContent = ""; al.appendChild(logo(APP, 30)); }
     document.title = TITLES[APP] + " · Purser OS";
     rail();
     var view = VIEWS.get(APP) || viewSecurity;
     view(SUB).then(function (el) { main.textContent = ""; main.appendChild(el); document.dispatchEvent(new Event("purser:rendered")); }, function (e) { main.textContent = ""; main.appendChild(fail({ message: "This view could not be drawn: " + String(e && e.message || e).slice(0, 160) })); document.dispatchEvent(new Event("purser:rendered")); });
   }
-  api("/api/actions").then(function (r) {
-    if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
-    frame(); route();
-  });
+  // The registry, then the first view; but not before every app's script has run (they are deferred after this one, and
+  // the answer can come first: the app's view then found its module missing).
+  var asked = api("/api/actions");
+  function boot() {
+    asked.then(function (r) {
+      if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
+      frame(); route();
+      // The opening screen: on the desk (not in an app's own window) when no app was asked for.
+      if (!WINDOW && !location.hash) { try { home(); } catch (e) { void e; } }
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   window.__purserDesk = { actions: function () { return ACTIONS; } };
 })();

@@ -3,9 +3,13 @@ Description=Purser apps' service, and the indicator's state
 Requires=purser-desk.socket
 [Service]
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-desk.mjs
-LoadCredentialEncrypted=purser-claude:%h/.config/credstore.encrypted/purser-claude.cred
-LoadCredentialEncrypted=purser-github-read:%h/.config/credstore.encrypted/purser-github-read.cred
-LoadCredentialEncrypted=purser-cloud:%h/.config/credstore.encrypted/purser-cloud.cred
+# ImportCredential= (not LoadCredentialEncrypted= with a path): a key not sealed yet is skipped, not a failed start; on
+# a fresh machine none is, and they are sealed from this very service (Settings). Found in ~/.config/credstore.encrypted.
+ImportCredential=purser-claude
+ImportCredential=purser-github-read
+ImportCredential=purser-cloud
+ImportCredential=purser-contabo
+ImportCredential=purser-cloudflare
 NoNewPrivileges=yes
 PrivateTmp=yes
 [Install]

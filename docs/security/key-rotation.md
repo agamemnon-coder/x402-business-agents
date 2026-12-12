@@ -135,6 +135,30 @@ a new leg nor be replaced (tested: the rotated-out leg cannot vouch for a leg th
 
 Every row and every query carries the tenant id: one company's keys and log are never another's (tested).
 
+## The host that runs the schedule
+
+`npm run keys:rotate` (`src/cli/keysRotate.ts`, `src/crypto/rotation/host.ts`) runs `runSchedule` once for the
+ledger's company, for a timer: open rotations are resumed (a logged one is sent to the witnesses again), every due key
+the host can rotate alone is rotated, ended overlap windows are swept (the old leg is revoked). A key that needs a
+person, the CFO's leg or a notary key, is listed as waiting for the CFO and never rotated without them; a leg enrolled
+before rotation existed is listed from its enrolment date. It exits 1 when something waits, so the timer can alert.
+
+The owner gives it, never in the repository, a record or a log line:
+
+| Setting | What |
+|---|---|
+| `PURSER_ROTATION_LOG_KEY` or `PURSER_ROTATION_LOG_KEY_FILE` | the rotation log's Ed25519 key (a file outside the repository, mode 0600; `npm run keys:rotate -- --log-key <file>` makes one). Its ML-DSA-65 half is derived from its seed under the label `purser/key-rotation-log/ml-dsa-65/v1`. |
+| `PURSER_ROTATION_WITNESSES` | a JSON file of pinned witnesses, `[{"label", "url", "vkey"}]`, HTTPS only |
+| `PURSER_ROTATION_LOG_ORIGIN` | optional: the origin prefix. Each company's log is `<prefix>/<blinded log id>` (HKDF of the key's seed and the tenant id), so no company id reaches a witness. `-- --vkey` prints the vkey a witness pins. |
+
+It refuses to start, naming the setting and never the key, rather than run weaker: no log key; a key that is not
+Ed25519, or a file inside the repository or readable by others; ML-DSA not available (the heads would be Ed25519
+alone); no witness list, fewer witnesses than the strictest quorum, or no ML-DSA-44 witness while a policy asks for
+one (witnessing never falls back to classical-only cosigners); a pinned key that is not a witness cosignature key; a
+company's log whose stored heads the configured key did not sign. Tests: `test/key-rotation-host.test.ts` (each
+refusal, a rotation logged while the witnesses were down that counts only once a post-quantum witness cosigned it, a
+second run that makes nothing, a due leg that waits for the CFO, two companies under one key kept apart).
+
 ## What it does not do yet
 
 - **Hooks, not wiring.** The engine and its adapters are real and tested. Where a class's new key takes effect is a hook
@@ -143,7 +167,9 @@ Every row and every query carries the tenant id: one company's keys and log are 
   - the audit checkpointer's signer, a notary's pinned keys in the notary policy chain, and `cloud/src/tenantKeys.ts`'s
     BYOK data keys are not wired yet. The adapters' `activate` hook is where they go. Until then those keys are rotated
     by the procedures in [key-management.md](key-management.md#rotation).
-- **No schedule runs it.** `runSchedule` is a function: no cron, Worker trigger or systemd timer calls it yet.
+- **No timer is installed.** `npm run keys:rotate` is the host (above); no cron, Worker trigger or systemd timer is
+  shipped to call it, because it needs the owner's rotation-log key and witnesses, which only the owner holds. Purser
+  Cloud does not run it either.
 - **No console page.** No page asks the CFO for a rotation's Face ID yet. Rotations that need a person (a leg, a notary
   key) wait as `PREPARED`.
 - **Not in the approver-key log.** A leg's rotation goes into the key-rotation log, not into the approver-key log (the

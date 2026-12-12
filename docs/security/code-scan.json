@@ -1,11 +1,11 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 199,
+  "network": 201,
   "process": 143,
-  "file-write": 467,
+  "file-write": 468,
   "dynamic-code": 15,
-  "time-literal": 52,
+  "time-literal": 53,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -566,6 +566,9 @@
    "process": 7,
    "file-write": 1
   },
+  "src/cli/witness.ts": {
+   "file-write": 1
+  },
   "src/cli/world.ts": {
    "process": 2
   },
@@ -804,6 +807,9 @@
    "file-write": 5,
    "time-literal": 1
   },
+  "src/ops/cloudDrift.ts": {
+   "network": 2
+  },
   "src/ops/ctWatch.ts": {
    "network": 1
   },
@@ -848,6 +854,9 @@
   },
   "src/proof/bundle.ts": {
    "dynamic-code": 1
+  },
+  "src/proof/verifyIndependent.ts": {
+   "time-literal": 1
   },
   "src/pwa/sw.ts": {
    "network": 2

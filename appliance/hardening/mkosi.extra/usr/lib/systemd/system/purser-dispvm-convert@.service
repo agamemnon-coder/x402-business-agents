@@ -14,3 +14,7 @@ ProtectHome=yes
 RuntimeDirectory=purser-dispvm
 RuntimeDirectoryPreserve=yes
 TimeoutStartSec=150
+# P06-017: cgroup v2 limits, so a runaway or hostile input cannot take the machine's memory, processes or CPU.
+MemoryMax=512M
+TasksMax=64
+CPUQuota=100%

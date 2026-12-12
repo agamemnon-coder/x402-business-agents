@@ -18,6 +18,11 @@
 //    dm-crypt/LUKS on Linux, BitLocker on Windows) is refused. A scratch ledger (tests, a throwaway demo) is allowed
 //    only by saying so, PURSER_LEDGER_AT_REST=unencrypted-ok, and the runner then warns on every start.
 // 3. A check that cannot be made is a refusal, never a pass.
+// 4. The trust store for outbound TLS is the platform's, never switched off (P02-023; docs/security/requirements.md,
+//    "Outbound TLS"). NODE_TLS_REJECT_UNAUTHORIZED set to anything but "1" (Node then accepts any certificate, for every
+//    fetch) is refused, as is a NODE_OPTIONS that lowers TLS below 1.2 (--tls-min-v1.0, --tls-min-v1.1). A store
+//    other than Node's bundled roots is allowed with a warning on every start: NODE_EXTRA_CA_CERTS (a proxy's CA,
+//    named) and --use-openssl-ca or --use-system-ca (the machine's own store).
 //
 // The functions take their reads (files, commands, platform) as arguments, so test/runner-start-gate.test.ts runs
 // every branch without a keychain or an encrypted disk.
@@ -187,9 +192,22 @@ export function ledgerAtRestRefusal(path: string, env: Env, deps: GateDeps): { r
   return { refusal: `the ledger ${path} ${why}. Invoices, bank details and payments are kept there: put it on an encrypted volume (FileVault, LUKS, BitLocker) and start again, or, for scratch data only, set ${AT_REST_ENV}=unencrypted-ok (ASVS V6.1.1, V6.1.3)`, warning: null };
 }
 
+/** Rule 4: the outbound TLS trust store, from the environment alone. */
+export function tlsTrustCheck(env: Env): { refusals: string[]; warnings: string[] } {
+  const refusals: string[] = [], warnings: string[] = [];
+  const reject = env.NODE_TLS_REJECT_UNAUTHORIZED;
+  if (reject !== undefined && reject !== "1") refusals.push("NODE_TLS_REJECT_UNAUTHORIZED is set to switch certificate checks off: unset it (every outbound TLS connection is verified against the trust store)");
+  const opts = (env.NODE_OPTIONS ?? "").split(/\s+/).filter(Boolean);
+  for (const bad of ["--tls-min-v1.0", "--tls-min-v1.1"]) if (opts.includes(bad)) refusals.push(`NODE_OPTIONS has ${bad}: outbound TLS is 1.2 at least`);
+  for (const store of ["--use-openssl-ca", "--use-system-ca"]) if (opts.includes(store)) warnings.push(`NODE_OPTIONS has ${store}: outbound TLS trusts this machine's certificate store, not Node's bundled roots; keep it only if you manage that store`);
+  if (env.NODE_EXTRA_CA_CERTS) warnings.push(`NODE_EXTRA_CA_CERTS adds the certificates in ${env.NODE_EXTRA_CA_CERTS} to the trust store for every outbound connection: keep it only for a proxy you run`);
+  return { refusals, warnings };
+}
+
 /** Every rule, in order: secrets from the store, no `.env` secret in the clear, the ledger at rest. */
 export function runnerStartGate(env: Env, deps: GateDeps, o: { root: string; ledger: string }): { refusals: string[]; warnings: string[]; filled: string[] } {
-  const refusals: string[] = [], warnings: string[] = [];
+  const t = tlsTrustCheck(env);
+  const refusals: string[] = [...t.refusals], warnings: string[] = [...t.warnings];
   let filled: string[] = [];
   try { filled = loadRunnerSecrets(env, deps); } catch (e) { refusals.push((e as Error).message); }
   const plain = envFileRefusal(deps, o.root);

@@ -21,6 +21,12 @@ export const Settings = z.strictObject({
   claude: z.strictObject({ enabled: z.boolean(), model: z.string().regex(/^[a-z0-9][a-z0-9.:_-]{2,80}$/).nullable() }),
   github: z.strictObject({ enabled: z.boolean(), repo: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/) }),
   linkedin: z.strictObject({ enabled: z.boolean() }),
+  /** The owner's servers at Contabo (src/vps.ts): off until the owner turns it on; a settings file without it reads as off. */
+  contabo: z.strictObject({ enabled: z.boolean() }).default({ enabled: false }),
+  /** Cloudflare, where Purser Cloud runs (src/stack/cloudflare.ts): read-only, off until turned on; the account's id. */
+  cloudflare: z.strictObject({ enabled: z.boolean(), account: z.string().regex(/^[0-9a-f]{32}$/).nullable() }).default({ enabled: false, account: null }),
+  /** The VPN app's "what does the internet see" (one GET to www.cloudflare.com/cdn-cgi/trace): off until turned on there. */
+  vpn: z.strictObject({ ip_check: z.boolean() }).default({ ip_check: false }),
   kb: z.strictObject({ sync_remote: z.string().regex(/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\/[A-Za-z0-9._/-]{3,200}\.git$/).nullable() }),
   n1: z.strictObject({ host: IPv4.nullable(), port: z.number().int().min(1).max(65535) }),
   companion: z.strictObject({ enabled: z.boolean() }),
@@ -32,6 +38,9 @@ export const defaults = (): Settings => ({
   claude: { enabled: false, model: null },
   github: { enabled: false, repo: "agamemnon-coder/x402-business-agents" },
   linkedin: { enabled: false },
+  contabo: { enabled: false },
+  cloudflare: { enabled: false, account: null },
+  vpn: { ip_check: false },
   kb: { sync_remote: null },
   n1: { host: null, port: 7443 },
   companion: { enabled: true },
@@ -48,6 +57,10 @@ export function egressRules(s: Settings): EgressRule[] {
     { who: "purser-desk", via: "fetch", host: s.cloud_host ?? "(not set)", port: 443, why: "Purser Cloud: live status, approvals waiting, posting a vault-signed approval", on: s.cloud_host !== null },
     { who: "purser-desk", via: "fetch", host: "api.anthropic.com", port: 443, why: "Claude: Ask Purser, Defense, the agents hub, the knowledge base (POST /v1/messages, GET /v1/models)", on: s.claude.enabled },
     { who: "purser-desk", via: "fetch", host: "api.github.com", port: 443, why: "The repository, CI and releases; a release only by workflow dispatch, after PIN and key", on: s.github.enabled },
+    { who: "purser-desk", via: "fetch", host: "auth.contabo.com", port: 443, why: "Signing in to Contabo with the sealed API credentials (Purser VPS)", on: s.contabo.enabled },
+    { who: "purser-desk", via: "fetch", host: "api.contabo.com", port: 443, why: "The owner's servers at Contabo: list, snapshots; power and snapshots only after PIN and key", on: s.contabo.enabled },
+    { who: "purser-desk", via: "fetch", host: "api.cloudflare.com", port: 443, why: "Cloudflare, read only: the Workers and their deployments, the D1 databases' size (Purser Stack)", on: s.cloudflare.enabled },
+    { who: "purser-desk", via: "fetch", host: "www.cloudflare.com", port: 443, why: "The VPN app's 'what does the internet see': one GET of /cdn-cgi/trace, on a click, once turned on there", on: s.vpn.ip_check },
     { who: "purser-desk", via: "fetch", host: "api.linkedin.com", port: 443, why: "Publishing a post the owner confirmed with PIN and key (w_member_social only)", on: s.linkedin.enabled },
     { who: "purser-kb-sync", via: "fetch", host: s.kb.sync_remote ? new URL(s.kb.sync_remote).hostname : "(not set)", port: 443, why: "The knowledge base's optional sync to a private Git repository", on: s.kb.sync_remote !== null },
     ...IMAGE_REGISTRY.map((h): EgressRule => ({ who: "bootc (root, bootc-fetch-apply-updates)", via: "nft", host: h, port: 443, why: "The signed Workstation image (cosign signature checked by containers-policy before it is staged)", on: true })),

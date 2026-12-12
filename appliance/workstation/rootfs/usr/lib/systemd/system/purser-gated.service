@@ -9,14 +9,19 @@ Group=purser-gate
 SupplementaryGroups=purser-vaultctl
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-gated.mjs
 LoadCredentialEncrypted=purser-audit-key:/etc/credstore.encrypted/purser-audit-key.cred
-LoadCredentialEncrypted=purser-github-dispatch:/etc/credstore.encrypted/purser-github-dispatch.cred
-LoadCredentialEncrypted=purser-linkedin:/etc/credstore.encrypted/purser-linkedin.cred
+# Sealed later, through the gate itself: imported when present (/etc/credstore.encrypted), skipped when not, so the gate
+# starts on a fresh machine. The audit key is required: firstboot makes it.
+ImportCredential=purser-github-dispatch
+ImportCredential=purser-linkedin
 StateDirectory=purser-gate
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+# /dev/rfkill only (radio.on, X-591-134): the gate may turn a radio on after the PIN and the key; nothing else of /dev.
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=/dev/rfkill rw
 ReadWritePaths=/var/lib/purser-gate /etc/credstore.encrypted
 ReadOnlyPaths=/etc/purser/workstation
 RestrictAddressFamilies=AF_UNIX AF_INET

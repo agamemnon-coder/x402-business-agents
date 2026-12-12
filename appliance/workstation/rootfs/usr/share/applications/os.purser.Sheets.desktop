@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Sheets
+Comment=Sheets with Purser's own formula engine; sort, fill, charts
+Exec=/usr/libexec/purser/purser-app sheets
+Icon=os.purser.Sheets
+Terminal=false
+Categories=Office;Spreadsheet;
+Keywords=sheets;purser;sheets;
+StartupWMClass=os.purser.Sheets
+X-GNOME-UsesNotifications=false

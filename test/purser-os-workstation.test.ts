@@ -630,7 +630,7 @@ describe("no dead zones: every button, palette entry and app is a working action
         expect(r.json.ok === true || r.json.code === "gate", `${id}: ${JSON.stringify(r.json)}`).toBe(true);
       }
       for (const what of READS) expect((await req("GET", `/api/read/${what}`)).json.ok, what).toBe(true);
-    });
+    }, 30_000); // every call of the registry in turn, the brain's embeddings of the repository's docs among them
     it("every task answers through the catalogue; outward ones are refused without the operator", async () => {
       const sample: Record<string, unknown> = { "release.dry_run": { tag: "v1.8.0" }, "release.publish_dry_run": { tag: "v1.8.0" }, "release.dispatch": { tag: "v1.8.0" }, "release.publish": { tag: "v1.8.0" }, "defense.scan": { target: "repo" }, "social.publish": { draft: "d-7c1e9a42b0" } };
       for (const k of Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]) {

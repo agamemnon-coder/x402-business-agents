@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Net
+Comment=Connections map, listening ports and the Wi-Fi around you
+Exec=/usr/libexec/purser/purser-app net
+Icon=os.purser.Net
+Terminal=false
+Categories=System;Network;
+Keywords=network;wifi;connections;ports;firewall;
+StartupWMClass=os.purser.Net
+X-GNOME-UsesNotifications=false

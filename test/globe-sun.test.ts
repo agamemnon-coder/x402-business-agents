@@ -64,3 +64,41 @@ describe("the page's script", () => {
     expect(globeScript({ selector: "canvas", places: [] })).not.toContain("subsolar(ms)");
   });
 });
+
+describe("the operations console (Purser OS's Security Center)", () => {
+  const PL = [[4.9, 52.37, "This ThinkPad", true], [2.35, 48.86, "N1", false]] as const;
+  /** Runs the script on a stand-in canvas whose drawing calls are recorded; frames are run by hand. */
+  function run(js: string, orbit: string | null) {
+    const calls: string[] = [], texts: string[] = [];
+    const ctx: Record<string, unknown> = new Proxy({}, { get: (_t, k) => k === "measureText" ? (s: string) => ({ width: s.length * 6 }) : k === "fillText" ? (s: string) => { texts.push(s); } : k === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : typeof k === "string" && /^(create|get)/.test(k) ? () => ({ addColorStop: () => undefined }) : (...a: unknown[]) => { calls.push(String(k)); void a; }, set: () => true });
+    const el = (attrs: Record<string, string | null>) => ({ getContext: () => ctx, getBoundingClientRect: () => ({ width: 900, height: 600, left: 0, top: 0, right: 900, bottom: 600 }), getClientRects: () => [1], getAttribute: (n: string) => attrs[n] ?? null, parentElement: null, width: 0, height: 0 });
+    const canvas = el({ "data-live": "[\"up\",\"down\"]", "data-orbit": orbit }), frames: ((t: number) => void)[] = [];
+    const doc = { querySelector: () => canvas, querySelectorAll: () => [], createElement: () => el({}), documentElement: { getAttribute: () => "dark" }, addEventListener: () => undefined, hidden: false };
+    runInNewContext(js, { document: doc, window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1 }, matchMedia: () => ({ matches: false, addEventListener: () => undefined }), getComputedStyle: () => ({ getPropertyValue: () => "" }), requestAnimationFrame: (f: (t: number) => void) => { frames.push(f); return 1; }, performance: { now: () => 0 }, addEventListener: () => undefined, Date, Math, JSON });
+    for (let t = 16; t < 200 && frames.length; t += 16) frames.shift()!(t);
+    return { calls, texts };
+  }
+  it("is opt-in: without it the script is what it was (no ring, no orbit attribute read)", () => {
+    const a = globeScript({ selector: "#g", places: PL, live: "#g" }), b = globeScript({ selector: "#g", places: PL, live: "#g", console: undefined });
+    expect(a).toBe(b);
+    expect(a).not.toContain("data-orbit");
+    const c = globeScript({ selector: "#g", places: PL, live: "#g", console: "#g</script>" });
+    expect(c).toContain("data-orbit");
+    expect(c).not.toContain("</script");
+    expect(() => new Script(c)).not.toThrow();
+  });
+  it("draws the live connections from the page's read, by scope and service, and the refusals; nothing it was not given", () => {
+    const js = globeScript({ selector: "#g", places: PL, live: "#g", console: "#g" });
+    const orbit = { ends: [{ k: "192.0.2.44:443", s: "internet", v: "https", e: true, p: "firefox" }, { k: "198.51.100.12:80", s: "internet", v: "http", e: false, p: "old" }], refused: [{ k: "203.0.113.5", n: 27 }], note: "2 endpoints · placed by scope and service, not by location" };
+    const r = run(js, JSON.stringify(orbit));
+    for (const t of ["192.0.2.44:443", "198.51.100.12:80", "INTERNET · HTTPS  1", "INTERNET · HTTP  1", "203.0.113.5  27", "2 ENDPOINTS · PLACED BY SCOPE AND SERVICE, NOT BY LOCATION", "THIS THINKPAD"]) expect(r.texts, t).toContain(t);
+  });
+  it("an orbit that is missing or not the JSON it expects draws no endpoint and says so", () => {
+    const js = globeScript({ selector: "#g", places: PL, live: "#g", console: "#g" });
+    for (const bad of [null, "not json", "{\"ends\":\"x\"}", "{\"ends\":[]}"]) {
+      const r = run(js, bad);
+      expect(r.texts.filter((t) => /:\d+$/.test(t)), String(bad)).toEqual([]);
+      if (bad !== "{\"ends\":[]}") expect(r.texts, String(bad)).toContain("CONNECTIONS NOT READ");
+    }
+  });
+});

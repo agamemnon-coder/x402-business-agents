@@ -14,17 +14,26 @@ import { z } from "zod";
 import { CSP, SECURITY_HEADERS } from "../../shell/src/server.js";
 import { markSvg } from "../../shell/src/brand.js";
 import { globeScript } from "../../../src/ui/globe.js";
+import { netScript } from "../../../src/ui/netGlobe.js";
 import { type Action, actionById, actionsFor, CALL_IDS, type CallId } from "./actions.js";
 import type { Role } from "./config.js";
 import type { TaskResult } from "./hub.js";
 
 export const PORT = 8470;
 
-/** The Security Center's globe (the 2D trust globe of src/ui/globe.ts): this ThinkPad with its vault and N2, and N1;
- *  each green only when the page's live answer says so (data-live). Wrapped so the page can draw it once the Home
- *  view exists (the CSP allows no inline script). */
-export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]], view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"] })}};\n`;
+/** The Security Center's globe (the 2D trust globe of src/ui/globe.ts) as an operations console: this ThinkPad with its
+ *  vault and N2, and N1, each green only when the page's live answer says so (data-live); around it, the machine's live
+ *  connections from net.read as arcs to a ring of endpoints placed by scope and service (never geolocated), and the
+ *  firewall's refusals as pulses (data-orbit, written by the page). Wrapped so the page can draw it once the Home view
+ *  exists (the CSP allows no inline script). */
+const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]];
+export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 240, live: "#globe", console: "#globe" })}};\n`
+  // The opening screen's ground: the site's network over a dotted Earth (src/ui/netGlobe.ts), the same look as purseragent.com.
+  + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "hero", intensity: 1 })}};\n`;
 export { CSP };
+/** The calls that take a file, and how large a request for them may be (a 25 MB file, as base64, in JSON). */
+export const UPLOAD_CALLS = ["files.add", "office.import"] as const;
+export const UPLOAD_CAP = 36 * 1024 * 1024;
 
 export const READS = ["state", "security", "status", "approvals", "cloud", "agents", "releases", "kb", "brain", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type ReadId = (typeof READS)[number];
@@ -47,7 +56,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "brain.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
+  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "scan.js", "stack.js", "ai.js", "taskman.js", "vpn.js", "meet.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
   return m;
@@ -67,10 +76,10 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
   // Over 64 KiB the body is refused at once with 413 (red team, 11 Dec 2026: destroying the request left the reader's
   // promise waiting forever, one per oversized request, and the caller got no answer); the rest is never read.
   const TOO_LARGE = Symbol("too large");
-  const readBody = (req: IncomingMessage) => new Promise<string | null | typeof TOO_LARGE>((resolve) => {
+  const readBody = (req: IncomingMessage, cap = 64 * 1024) => new Promise<string | null | typeof TOO_LARGE>((resolve) => {
     let b = ""; let done = false;
     const finish = (v: string | null | typeof TOO_LARGE) => { if (!done) { done = true; resolve(v); } };
-    req.on("data", (c: Buffer) => { if (done) return; b += c.toString("utf8"); if (b.length > 64 * 1024) { req.pause(); finish(TOO_LARGE); } });
+    req.on("data", (c: Buffer) => { if (done) return; b += c.toString("utf8"); if (b.length > cap) { req.pause(); finish(TOO_LARGE); } });
     req.on("end", () => finish(b));
     req.on("error", () => finish(null));
     req.on("close", () => finish(null));
@@ -95,12 +104,15 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
     }
     if (req.method !== "POST") return json(res, 405, { ok: false, code: "method", message: "Not allowed." });
     if (req.headers.origin !== origin || !/^application\/json\b/.test(req.headers["content-type"] ?? "")) return json(res, 403, { ok: false, code: "not_this_page", message: "Only Purser's own apps ask." });
-    const text = await readBody(req);
+    // An upload (/api/upload) may be larger, and only for the calls that take a file (UPLOAD_CALLS); everything else
+    // keeps the 64 KiB cap.
+    const text = await readBody(req, url.pathname === "/api/upload" ? UPLOAD_CAP : 64 * 1024);
     if (text === TOO_LARGE) { res.setHeader("Connection", "close"); json(res, 413, { ok: false, code: "too_large", message: "Too large." }); req.destroy(); return; }
     let parsed: unknown;
     try { parsed = JSON.parse(text ?? ""); } catch { return json(res, 400, { ok: false, code: "bad_request", message: "Not JSON." }); }
-    if (url.pathname === "/api/call") {
+    if (url.pathname === "/api/call" || url.pathname === "/api/upload") {
       const c = CallBody.safeParse(parsed);
+      if (c.success && url.pathname === "/api/upload" && !(UPLOAD_CALLS as readonly string[]).includes(c.data.id)) return json(res, 400, { ok: false, code: "not_an_upload", message: "Only a file goes there." });
       if (!c.success) return json(res, 400, { ok: false, code: "not_an_action", message: "Not an action of the registry." });
       if (!may(actionById(`call.${c.data.id}`), role)) return json(res, 403, { ok: false, code: "role", message: `The ${role} role may not do that.` });
       try { return json(res, 200, await o.backend.calls[c.data.id](c.data.body ?? null, { role, pin: c.data.pin })); } catch (e) { return json(res, 200, { ok: false, code: "failed", message: (e as Error).message.slice(0, 200) }); }

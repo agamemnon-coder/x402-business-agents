@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Forge
+Comment=Hashes, encodings, UUIDs, JWT, CIDR and Unix time, on this machine
+Exec=/usr/libexec/purser/purser-app forge
+Icon=os.purser.Forge
+Terminal=false
+Categories=System;Utility;
+Keywords=hash;sha;base64;uuid;jwt;cidr;tools;
+StartupWMClass=os.purser.Forge
+X-GNOME-UsesNotifications=false

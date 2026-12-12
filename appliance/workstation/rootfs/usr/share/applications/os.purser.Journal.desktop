@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Journal
+Comment=The system log by priority, unit and words
+Exec=/usr/libexec/purser/purser-app journal
+Icon=os.purser.Journal
+Terminal=false
+Categories=System;Monitor;
+Keywords=log;journal;systemd;events;
+StartupWMClass=os.purser.Journal
+X-GNOME-UsesNotifications=false

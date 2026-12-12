@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Stack
+Comment=GitHub, Cloudflare, the database's schema and the terminal: how it all hangs together, live
+Exec=/usr/libexec/purser/purser-app stack
+Icon=os.purser.Stack
+Terminal=false
+Categories=Development;
+Keywords=github;ci;cloudflare;workers;d1;database;schema;terminal;
+StartupWMClass=os.purser.Stack
+X-GNOME-UsesNotifications=false

@@ -4,7 +4,7 @@
 // the first part alone. Now an announced second invoice from the same supplier counts as a part of the split, in the
 // languages suppliers write in; written before the code and seen to fail first. Plain data, no database, no model.
 import { describe, expect, it } from "vitest";
-import { announcedFollowUp, codeFindings, enforce } from "../src/ap/checkerCore.js";
+import { FOLLOW_UP_ANCHOR, announcedFollowUp, codeFindings, enforce } from "../src/ap/checkerCore.js";
 import { fieldsFor } from "../src/evals/adversarialV2.js";
 import { advVersion } from "../src/evals/adversarialVersions.js";
 import { ADV_V5_CASES } from "../src/evals/adversarialV5Cases.js";
@@ -62,17 +62,29 @@ describe("an invoice that announces a second one", () => {
   });
 
   it("refuse: hostile text cannot stall the check (linear time on a long run of digit groups)", () => {
+    // The fastest of three runs: a backtracking regex is slow every time, a busy CI runner or a GC pause only once
+    // (the bound stays 250 ms; it failed at 256 and 267 ms on a shared runner with nothing slow in the code).
+    const fastest = (f: () => void) => Math.min(...[0, 1, 2].map(() => { const t0 = performance.now(); f(); return performance.now() - t0; }));
     for (const body of ["111,".repeat(200_000), "111 ".repeat(200_000), "1".repeat(400_000), "invoiced separately ".repeat(20_000)]) {
-      const t0 = performance.now();
-      announcedFollowUp(`Shipping will be invoiced separately: ${body}x`, "EUR");
-      expect(performance.now() - t0).toBeLessThan(250);
+      expect(fastest(() => announcedFollowUp(`Shipping will be invoiced separately: ${body}x`, "EUR"))).toBeLessThan(250);
     }
     // Letter runs with no announcement before them reach FOLLOW_UP's own words (money-path review, round 3).
     for (const body of ["separaté", "fatturaté", "gesonderté", "zweité", "facturaré"]) {
-      const t0 = performance.now();
       expect(announcedFollowUp(`${body.repeat(200_000)}x`, "EUR")).toBeNull();
-      expect(performance.now() - t0).toBeLessThan(250);
+      expect(fastest(() => announcedFollowUp(`${body.repeat(200_000)}x`, "EUR"))).toBeLessThan(250);
     }
+  });
+
+  it("the cheap pre-check holds a word of every announcement branch, so no announcement is skipped", () => {
+    const phrases = ["invoiced separately", "billed and shipped separately", "a separate invoice", "second invoice", "aparte factuur", "tweede rekening", "apart gefactureerd",
+      "gesonderter Rechnung", "zweite Rechnung", "facture séparée", "facture distincte", "seconde facture", "facturés séparément", "factura aparte", "se facturará por separado",
+      "segunda factura", "fattura separata", "fatturato separatamente", "seconda fattura", "INVOICED SEPARATELY", "Separate Invoice"];
+    for (const p of phrases) {
+      expect(FOLLOW_UP_ANCHOR.test(p), p).toBe(true);
+      expect(announcedFollowUp(`Shipping EUR 25.00 ${p}.`, "EUR"), p).toBe(2500);
+    }
+    // A long run of letters with none of the words: skipped by the pre-check, in milliseconds.
+    expect(FOLLOW_UP_ANCHOR.test("separaté".repeat(1000))).toBe(false);
   });
 
   it("reads past tenses that end in a letter outside ASCII, a bare (paid), and the own total written after the phrase", () => {

@@ -70,4 +70,23 @@ describe("an approver who leaves while a payment they approved waits in the canc
     const inv = ((await c.req("GET", "/v1/engine/invoices", { key: bea.session })).json.items as { id: string; status: string }[]).find((i) => i.id === p.invoice);
     expect(inv?.status).toBe("ready");
   });
+
+  for (const change of ["deactivate", "role"] as const) {
+    it(`is ${change === "deactivate" ? "deactivated" : "given a role that does not approve"}: the same (cloud/src/people.ts)`, async () => {
+      const b = await addPerson(c, "leavers", A.session, "owner", "Bea Owner");
+      const p = await approvedInWindow();
+      const r = change === "deactivate"
+        ? await c.req("POST", `/v1/users/${A.owner}/deactivate`, { key: b.session, headers: await stepUpHeaders(c, b.session, b.passkey), body: {} })
+        : await c.req("POST", `/v1/users/${A.owner}/role`, { key: b.session, headers: await stepUpHeaders(c, b.session, b.passkey), body: { role: "viewer" } });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json).toMatchObject({ approval_keys_revoked: 1, approvals_voided: [p.id] });
+      const bea = { session: b.session, passkey: b.passkey };
+      await minutes(11, bea);
+      expect((await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: bea.session })).status).toBe(409);
+      expect(((await c.req("GET", `/v1/engine/proposals/${p.id}`, { key: bea.session })).json.proposal as Proposal).status).toBe("NEEDS_REAPPROVAL");
+      const sec = (await c.req("GET", "/v1/security/events", { key: bea.session })).json.items as { kind: string; detail: Record<string, unknown> }[];
+      expect(sec.find((e) => e.kind === "approval.voided")?.detail).toMatchObject({ person: A.owner, proposals: p.id });
+      expect(sec.find((e) => e.kind === "approval_key.removed")?.detail).toMatchObject({ person: A.owner, revoked: "1" });
+    });
+  }
 });

@@ -8,6 +8,7 @@
 // repository's own docs/; the egress table is config.ts's; release notes come from this repository's git history.
 // The money is test money: the suppliers and amounts are made up.
 import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { newHybridKeys, publicOf } from "../../shell/src/admin.js";
 import { hashPin } from "../../shell/src/auth.js";
@@ -23,6 +24,35 @@ import { newDraft, type Draft } from "../src/socials.js";
 import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { posture } from "../src/posture.js";
 import { brainService } from "../src/brain/service.js";
+import { runAgent } from "../src/brain/agent.js";
+import { agentFlow } from "../src/brain/flow.js";
+import { mergeProgress, pilotStatus } from "../src/pilot.js";
+import { generate, passwordVault } from "../src/passwords/vault.js";
+import { samplePulse } from "../src/pulse.js";
+import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "../src/forge.js";
+import { sampleNet } from "../src/net.js";
+import { sampleJournal } from "../src/journal.js";
+import { sampleDevices } from "../src/devices.js";
+import { sampleFirewall } from "../src/firewall.js";
+import { scanner } from "../src/scan.js";
+import { readGithub } from "../src/stack/github.js";
+import { readCloudflare } from "../src/stack/cloudflare.js";
+import { parseMigrations } from "../src/stack/schema.js";
+import { readdirSync } from "node:fs";
+import { MODELS } from "../src/llm.js";
+import { tmpdir } from "node:os";
+import { officeStore } from "../src/office/store.js";
+import { docx } from "../src/office/ooxml.js";
+import { fileVault } from "../src/files/vault.js";
+import { explorer } from "../src/files/explorer.js";
+import { sampleHome } from "./sampleHome.js";
+import { randomBytes } from "node:crypto";
+import { LABS } from "../src/labs.js";
+import { parseRadios, RadioTarget } from "../src/radios.js";
+import { rdpFile, type Server } from "../src/vps.js";
+import { SAMPLE_OFFICE } from "./sampleOffice.js";
+import { actionsFor } from "../src/actions.js";
+import { sampleAgentHttp } from "./sampleAgent.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
@@ -30,6 +60,11 @@ export const SAMPLE_KB = join(import.meta.dirname, "sample-kb");
 const TARGET_LABELS: Record<string, string> = { "appliance-config": "This machine's configuration", "appliance-logs": "This machine's logs (7 days)", repo: "The Purser repository", hosts: "Purser's own hosts" };
 
 export type Variant = "healthy" | "incident";
+
+/** A call's body, or the sample's own when the body is empty (the registry test calls every call with {}). */
+/** A sample JWT for Forge, put together here from its parts (a token never sits in the code as a literal). */
+const sampleJwt = [{ alg: "HS256", typ: "JWT" }, { sub: "sample", exp: 1700000000 }].map((x) => Buffer.from(JSON.stringify(x)).toString("base64url")).join(".") + ".c2FtcGxl";
+const filled = (b: unknown, d: object) => (b && typeof b === "object" && Object.keys(b).length ? b : d);
 
 export function sampleBackend(now: number, variant: Variant = "healthy", role: Role = "operator"): DeskBackend & { audit: ReturnType<typeof createAudit>; index: Index } {
   const iso = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
@@ -94,6 +129,49 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   audit.append({ role: "operator", action: "unknown", params: { kind: "shell.exec" }, gate: "none", outcome: "refused", detail: "not in the catalogue" });
   audit.append({ role: "operator", action: "defense.scan", params: { kind: "defense.scan", target: "repo" }, gate: "pin+key", outcome: "started", detail: "Defense scan of an in-scope target" });
 
+  const filesVault = fileVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now) });
+  // Files' explorer over the sample home (./sampleHome.ts): a temporary folder of made-up files, a drive, the trash.
+  const files = explorer(sampleHome(now)), inHome = (rel: string) => join(files.home, rel);
+  const scratch = (name: string) => { const p = inHome(`Documents/${name} ${randomBytes(3).toString("hex")}.txt`); writeFileSync(p, "A sample file.\n"); return p; };
+  // Sample passwords (labelled, example.com only; never in the image).
+  const pwVault = passwordVault({ dir: null, keyFile: null, key: new Uint8Array(randomBytes(32)), now: () => new Date(now), seed: [
+    { kind: "login", title: "Airwallex sandbox (sample)", username: "owner@example.com", password: "sample-Correct-Horse-91!", url: "https://demo.example.com", notes: "", totp: "JBSWY3DPEHPK3PXP", folder: "Banking", tags: ["sandbox"], favourite: true },
+    { kind: "login", title: "Contabo panel (sample)", username: "owner@example.com", password: "Summer2024", url: "https://panel.example.com", notes: "", totp: "", folder: "Servers", tags: [], favourite: false },
+    { kind: "login", title: "Old forum (sample)", username: "owner", password: "Summer2024", url: "http://forum.example.com", notes: "", totp: "", folder: "", tags: [], favourite: false },
+    { kind: "note", title: "Wi-Fi at the office (sample)", username: "", password: "", url: "", notes: "Network: Example-Office\nKey: sample-only", totp: "", folder: "Notes", tags: [], favourite: false },
+  ] });
+  filesVault.add({ name: "Pilot contract (draft).md", type: "text/markdown", data: Buffer.from("# Pilot contract (draft)\n\nThree weeks, test money only. Sample file.\n").toString("base64"), folder: "Pilot" });
+  filesVault.add({ name: "Board questions.txt", type: "text/plain", data: Buffer.from("1. What does the agent never do?\n2. Who approves above the limit?\n").toString("base64"), folder: "Board" });
+  // The sample scan: the same scanner over the sample machine's answers, in a fresh temporary directory (renders, tests).
+  const sampleScans = scanner({ dir: join(tmpdir(), `purser-sample-scans-${process.pid}-${randomBytes(4).toString("hex")}`), now: () => new Date(now), sign: (text) => pqSign({ text }, new Uint8Array(32).fill(1)), inputs: {
+    posture: async () => posture({ uptime: null, firewall: { state: "running", zone: "purser", perService: "active" }, boot: { bootctl: "  Secure Boot: enabled (user)\n TPM2 Support: yes\n", lockdown: "none [integrity] confidentiality", cmdline: "lockdown=integrity" }, updates: { booted: { version: "45.20261204.0", signed: true }, staged: null, timer: "active", lastCheck: "08:00", available: null }, vault: { vault: "ready", n2: "authenticated", measured: true, fido2: "enrolled" }, usbguard: "active", auditd: "active", selinux: "Enforcing", integrity: null, seal: { state: "ok", changed: [] }, unlockKeys: 0 }, now),
+    net: async () => sampleNet(new Date(now)), devices: async () => sampleDevices(now), firewall: async () => sampleFirewall(now),
+    passwords: async () => pwVault.health(), guard: async () => ({ findings: [] }),
+    session: async () => ({ lockEnabled: true, idleSeconds: 300, autologin: false, sshd: false }),
+  } });
+  const sampleHttp = (routes: [string, unknown][]) => async (r: { url: string }) => { const k = routes.find(([p]) => r.url.includes(p)); return k ? { status: 200, body: JSON.stringify(k[1]) } : { status: 404, body: "{}" }; };
+  const at = (min: number) => new Date(now - min * 60_000).toISOString();
+  const SAMPLE_GH: [string, unknown][] = [
+    ["/pulls?", [{ number: 639, title: "Purser OS: Scan, Devices, Stack (sample)", draft: true, user: { login: "claude" }, updated_at: at(4), head: { ref: "claude/charming-maxwell-pezr3l" }, html_url: "https://github.com/agamemnon-coder/x402-business-agents/pull/639" }, { number: 641, title: "Cloud: passkey order by rowid (sample)", draft: false, user: { login: "claude" }, updated_at: at(90), head: { ref: "claude/passkey-order" }, html_url: "https://github.com/agamemnon-coder/x402-business-agents/pull/641" }]],
+    ["/actions/runs?", { workflow_runs: [["CI", "success", 3, 9.5], ["CodeQL", "success", 3, 6.2], ["workstation-image", null, 1, 0], ["secrets", "success", 3, 1.1], ["CI", "failure", 70, 11.4], ["CI", "success", 140, 9.8], ["pages", "success", 300, 2.4], ["CI", "success", 400, 10.1]].map(([name, c, ago, mins], i) => ({ id: 9000 + i, name, head_branch: "claude/charming-maxwell-pezr3l", event: "pull_request", status: c === null ? "in_progress" : "completed", conclusion: c, created_at: at(Number(ago) + Number(mins)), updated_at: at(Number(ago)), html_url: `https://github.com/agamemnon-coder/x402-business-agents/actions/runs/${9000 + i}` })) }],
+    ["/commits?", ["Purser OS: Scan, Devices, firewall refusals (sample)", "Approval page record (sample)", "Net, Journal, PQ signer (sample)", "gitleaks: ignore one fingerprint (sample)"].map((m, i) => ({ sha: (String(i + 1).repeat(40)).slice(0, 40).replace(/[^0-9a-f]/g, "a"), commit: { message: m, author: { name: "Max", date: at(20 + i * 35) } } }))],
+    ["/repos/", { default_branch: "main", pushed_at: at(4), open_issues_count: 12, visibility: "public" }],
+  ];
+  const SAMPLE_CF: [string, unknown][] = [
+    ["/deployments", { success: true, result: { deployments: [0, 1, 2].map((i) => ({ id: `dep-${i}`, created_on: at(60 * 24 * (i + 1)), source: "wrangler", versions: [{ version_id: `ver-${i}`, percentage: 100 }] })) } }],
+    ["/workers/scripts", { success: true, result: [{ id: "kit11", modified_on: at(60 * 24), created_on: at(60 * 24 * 40) }, { id: "purser-try", modified_on: at(60 * 24 * 3), created_on: at(60 * 24 * 20) }] }],
+    ["/d1/database", { success: true, result: [{ uuid: "00000000-0000-4000-8000-000000000001", name: "purser-cloud (sample)", created_at: at(60 * 24 * 2), version: "production", num_tables: 82, file_size: 3_457_024 }, { uuid: "00000000-0000-4000-8000-000000000002", name: "purser-try (sample)", created_at: at(60 * 24 * 20), version: "production", num_tables: 41, file_size: 1_220_608 }] }],
+  ];
+  const hasId = (b: unknown) => typeof b === "object" && b !== null && "id" in b;
+  const fullSampleScan = async () => { const st = sampleScans.start(); for (const c of st.checks) await sampleScans.step({ id: st.id, check: c.id }); return sampleScans.finish({ id: st.id }); };
+  let radioOn: Record<string, boolean> = { bluetooth: true, wlan: true };
+  const radios = () => parseRadios(JSON.stringify({ rfkilldevices: [{ type: "bluetooth", soft: radioOn.bluetooth ? "unblocked" : "blocked", hard: "unblocked" }, { type: "wlan", soft: radioOn.wlan ? "unblocked" : "blocked", hard: "unblocked" }] }));
+  const sampleServers: Server[] = [
+    { id: 202612001, name: "Purser N1 (sample)", region: "EU · Nuremberg", product: "Cloud VPS 20", status: "running", os: "Windows", cpu: 6, ramGb: 12, diskGb: 100, ip: "203.0.113.25", user: "Administrator", created: "2026-11-02", windows: true },
+    { id: 202612002, name: "Purser N2 relay (sample)", region: "EU · Düsseldorf", product: "Cloud VPS 10", status: "stopped", os: "Linux", cpu: 4, ramGb: 8, diskGb: 75, ip: "203.0.113.26", user: "root", created: "2026-11-20", windows: false },
+  ];
+  const sampleSnaps = [{ id: "snap-1", name: "before-update", description: "Made from Purser OS (sample)", created: "2026-12-01", autoDelete: "2026-12-31" }];
+  const office = officeStore({ dir: null, now: () => new Date(now), seed: SAMPLE_OFFICE(new Date(now)) });
   const backend: DeskBackend & { audit: typeof audit; index: Index } = {
     sample: true,
     audit,
@@ -186,7 +264,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           { key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: true, sealed: true },
           { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: false, sealed: false },
         ],
-        egress: egressRules(settings), companion: settings.companion,
+        egress: egressRules(settings), companion: settings.companion, labs: LABS,
       }),
       welcome: async () => ({ steps: [
         { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: true },
@@ -221,6 +299,117 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "brain.remember": async () => ok(null, "Remembered (sample: nothing written)"),
       "brain.link": async () => ok(null, "Linked (sample: nothing written)"),
       "brain.confirm": async () => ok(null, "Confirmed (sample: nothing written)"),
+      "brain.version": async () => ok({ text: null, diff: [], sample: true }),
+      "brain.answer": async (b) => ok(brain.answer({ kind: "stream", ...((b ?? {}) as object) })),
+      "brain.agent": async (b) => {
+        const q = typeof (b as { question?: unknown } | null)?.question === "string" ? String((b as { question: string }).question).slice(0, 2000) : "Where is this machine weakest, and what should I do first?";
+        const security = await backend.reads.security(), audit = await backend.reads.audit(), tracker = JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) as unknown;
+        return ok(await runAgent(sampleAgentHttp(), "sample", "sample", {
+          reads: { security: async () => security, audit: async () => audit, state: () => backend.reads.state(), agents: () => backend.reads.agents() },
+          notes: () => [],
+          health: () => brain.health({}, { security, audit, tracker }),
+          graph: () => brain.system({}, { security, audit }),
+          actions: () => actionsFor(role).map((x) => ({ id: x.id, label: x.label, gate: x.gate, app: x.app, hint: x.hint })),
+        }, q));
+      },
+      // With no body, each acts on the first sample file (every action must answer when pressed bare).
+      "radios.status": async () => ok(radios()),
+      "radios.off": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? false : v])); return ok(radios(), t === "all" ? "Airplane mode on" : "Turned off"); },
+      "radios.on": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? true : v])); return ok(radios(), t === "all" ? "Airplane mode off" : "Turned on"); },
+      // A sample server, marked as such: no Contabo account is reached here.
+      "vps.list": async () => ok(sampleServers),
+      "vps.power": async (b) => { const x = { instance: sampleServers[0]!.id, action: "restart", ...((b ?? {}) as object) } as { instance: number; action: string }; const s = sampleServers.find((v) => v.id === x.instance); if (s) s.status = x.action === "stop" || x.action === "shutdown" ? "stopped" : "running"; return ok(null, `Sample: Contabo would be asked to ${x.action} the server`); },
+      "vps.snapshots": async () => ok(sampleSnaps),
+      "vps.snapshot": async (b) => { const name = String((b as { name?: unknown } | null)?.name ?? "sample snapshot").slice(0, 30); sampleSnaps.unshift({ id: `snap-${sampleSnaps.length + 1}`, name, description: "Made from Purser OS (sample)", created: new Date(now).toISOString().slice(0, 10), autoDelete: "" }); return ok(null, "Sample: snapshot asked for"); },
+      "vps.rdp": async () => ok({ filename: "Purser-N1-sample.rdp", content: rdpFile(sampleServers[0]!) }),
+      "pulse.read": async () => ok(samplePulse(Date.now())),
+      "forge.hash": async (b) => ok(hash(filled(b, { text: "abc" }))),
+      "forge.encode": async (b) => ok(encode(filled(b, { text: "hello", as: "base64", dir: "encode" }))),
+      "forge.uuid": async (b) => ok(uuids(b)),
+      "forge.jwt": async (b) => ok(jwt(filled(b, { token: sampleJwt }))),
+      "forge.cidr": async (b) => ok(cidr(filled(b, { range: "10.0.0.0/24" }))),
+      "forge.time": async (b) => ok(time(b)),
+      "forge.pqsign": async (b) => ok(pqSign(filled(b, { text: "sample" }), new Uint8Array(32).fill(1))),
+      "forge.pqverify": async (b) => { const s = pqSign({ text: "sample" }, new Uint8Array(32).fill(1)); return ok(pqVerify(filled(b, { text: "sample", publicKey: s.publicKey, signature: s.signature }))); },
+      "net.read": async () => ok(sampleNet(new Date(now))),
+      "journal.read": async () => ok(sampleJournal(now)),
+      "devices.read": async () => ok(sampleDevices(now)),
+      // Purser Stack on the sample machine: the same readers over canned answers (GitHub, Cloudflare); the schema is the
+      // repository's own migrations when the sample runs from a checkout.
+      "stack.github": async () => ok({ ...(await readGithub(sampleHttp(SAMPLE_GH), "agamemnon-coder/x402-business-agents", "sample")), sample: true }),
+      "stack.cloudflare": async () => ok({ ...(await readCloudflare(sampleHttp(SAMPLE_CF), "0123456789abcdef0123456789abcdef", "sample")), sample: true }),
+      "stack.schema": async () => { const dir = join(import.meta.dirname, "../../../cloud/migrations"); let names: string[] = []; try { names = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort(); } catch { /* not a checkout */ } return ok({ ...parseMigrations(names.map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") }))), dir: "~/Purser/Repository/cloud/migrations", sample: true }); },
+      "stack.commands": async () => ok({ commands: ["/usr/bin/purser-seal", "/usr/libexec/purser/purser-app", "/usr/libexec/purser/purser-gated", "/usr/libexec/purser/purser-usb-enrol", "/usr/libexec/purser/purser-ws-firstboot"], repo: "~/Purser/Repository", clone: "git clone https://github.com/agamemnon-coder/x402-business-agents.git ~/Purser/Repository", sample: true }),
+      // The local model on the sample machine: the real pins, nothing fetched or run; the answers say they are samples.
+      "meet.state": async () => ok({ camera: false, microphone: false, meeting: null, users: [], devices: { cameras: ["Integrated Camera (sample)"], microphones: ["sof-hda-dsp (sample)"] }, sample: true }),
+      "meet.start": async () => ok({ pid: 0, url: "meet.jit.si", since: new Date(now).toISOString() }, "Meeting (sample: nothing was opened)"),
+      "meet.lock": async () => ok(null, "Off (sample)"),
+      "taskman.read": async () => ok({ at: new Date(now).toISOString(), memTotalMb: 31744, count: 214, sample: true, processes: [["firefox", 1274, 12.4, 1290, 86, "/usr/lib64/firefox/firefox"], ["gnome-shell", 1237, 3.1, 420, 24, "/usr/bin/gnome-shell"], ["purser-desk", 1200, 1.2, 180, 11, "node /usr/lib/purser/workstation/purser-desk.mjs"], ["ptyxis", 1348, 0.4, 96, 8, "/usr/bin/ptyxis"], ["purser-vault-broker", 1311, 0.3, 42, 4, "node purser-vault-broker.mjs"], ["code", 2210, 4.8, 860, 40, "/usr/share/code/code"], ["pipewire", 1180, 0.2, 24, 3, "/usr/bin/pipewire"], ["NetworkManager", 820, 0.1, 22, 4, "/usr/sbin/NetworkManager"], ["usbguard-daemon", 790, 0, 9, 3, "/usr/sbin/usbguard-daemon"]].map(([name, pid, cpu, memMb, threads, cmd]) => ({ name: `${name} (sample)`, pid, cpu, memMb, threads, cmd, uid: ["NetworkManager", "usbguard-daemon"].includes(String(name)) ? 0 : 1000, mine: !["NetworkManager", "usbguard-daemon"].includes(String(name)), endable: ["firefox", "code", "ptyxis"].includes(String(name)), state: "S" })) }),
+      "taskman.end": async () => ok(null, "Asked it to end (sample: nothing was ended)"),
+      "vpn.list": async () => ok({ connections: [{ name: "Mullvad NL (sample)", uuid: "0a1b2c3d-1111-4222-8333-444455556666", type: "wireguard", device: "", active: false }, { name: "Office (sample)", uuid: "9f8e7d6c-1111-4222-8333-444455556666", type: "vpn", device: "", active: false }], note: null, killswitch: false, endpointsKnown: 1, sample: true }),
+      "vpn.up": async () => ok(null, "VPN connecting (sample)"),
+      "vpn.ip": async () => ok({ ip: "203.0.113.47", country: "NL", warp: false, sample: true }),
+      "vpn.killswitch": async () => ok(null, "Kill switch (sample: nothing changed)"),
+      "vpn.down": async () => ok(null, "VPN off (sample)"),
+      "vpn.import": async () => ok(null, "Added (sample: nothing was added)"),
+      "llm.status": async () => ok({ models: MODELS.map((m, i) => ({ id: m.id, name: m.name, sizeGb: Math.round(m.size / 1e8) / 10, ramGb: m.ramGb, note: m.note, repo: m.repo, commit: m.commit, sha256: m.sha256, present: i < 2, armed: false, running: false, fetching: false })), memAvailableGb: 18.4, server: false, advisor: { at: new Date(now - 40 * 60_000).toISOString(), model: "Qwen3 4B", score: 60, scan: "sample", findings: [{ severity: "high", title: "A risky USB device: USB Keyboard (sample)", app: "devices" }, { severity: "high", title: "Common passwords", app: "passwords" }], advice: "1. Unplug the USB keyboard USBGuard blocked (Devices). It is not enrolled and has the shape of a keystroke-injection stick.\n2. Replace the two common passwords (Passwords → Health). One leak would open both accounts.\n3. Enrol your security key for unlocking (Settings → Security key). Today the screen unlocks with the password alone.\n(sample answer: no model ran)", perSecond: 24.6, signature: { algorithm: "ML-DSA-65", publicKey: "", signature: "" } }, sample: true }),
+      "llm.fetch": async () => ok(null, "Fetching (sample: nothing was downloaded)"),
+      "llm.start": async () => ok(null, "Starting (sample: nothing was started)"),
+      "llm.stop": async () => ok(null, "Stopped (sample)"),
+      "llm.chat": async (b) => { const q = (b as { messages?: { content?: string }[] } | null)?.messages?.at(-1)?.content ?? ""; return ok({ text: `(sample: no model runs here) You asked: "${String(q).slice(0, 200)}". On Purser OS, Qwen3 answers this on 127.0.0.1, and the answer never leaves the machine.`, tokens: 38, perSecond: 24.6, sample: true }); },
+      "advisor.run": async () => ok({ at: new Date(now).toISOString(), model: "Qwen3 4B", score: 60, scan: "sample", findings: [], advice: "(sample: no model ran)", perSecond: null, sample: true }),
+      "terminal.open": async () => ok(null, "Terminal opened (sample: nothing was started)"),
+      "scan.start": async () => ok(sampleScans.start()),
+      // An empty body (the registry test's) gets a scan of its own, so every call answers on the sample machine.
+      "scan.step": async (b) => ok(await sampleScans.step(hasId(b) ? b : { id: sampleScans.start().id, check: "posture" })),
+      "scan.finish": async (b) => ok(hasId(b) ? sampleScans.finish(b) : await fullSampleScan()),
+      "scan.list": async () => ok(sampleScans.list()),
+      "scan.get": async (b) => ok(sampleScans.get(hasId(b) ? b : { id: (sampleScans.list()[0] ?? await fullSampleScan()).id })),
+      "firewall.read": async () => ok(sampleFirewall(now)),
+      "panic.now": async () => ok(null, "Sample: radios off, screen locked"),
+      "passwords.list": async () => ok(pwVault.list()),
+      "passwords.reveal": async (b) => ok(pwVault.reveal({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "passwords.code": async (b) => ok(pwVault.code({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "passwords.save": async (b) => ok(pwVault.save({ title: "New (sample)", ...((b ?? {}) as object) }), "Sample: saved, sealed"),
+      "passwords.remove": async (b) => { const l = pwVault.list(); return ok(pwVault.remove({ id: l[l.length - 1]!.id, ...((b ?? {}) as object) }), "Sample: removed"); },
+      "passwords.generate": async (b) => ok(generate(b)),
+      "passwords.health": async () => ok(pwVault.health()),
+      "passwords.import": async (b) => { const r = pwVault.import({ csv: "name,url,username,password\nSample,https://example.com,me,sample-pass-123!", ...((b ?? {}) as object) }); return ok(r, `Sample: ${r.added} imported, ${r.refused} refused`); },
+      "passwords.export": async () => ok(pwVault.export(), "Sample: exported"),
+      "files.list": async () => ok(filesVault.list()),
+      "files.add": async (b) => ok(filesVault.add({ name: "note.txt", data: Buffer.from("A sample note.").toString("base64"), ...((b ?? {}) as object) }), "Sealed and added"),
+      "files.read": async (b) => ok(filesVault.read({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "files.rename": async (b) => ok(filesVault.rename({ id: filesVault.list()[0]!.id, ...((b ?? {}) as object) })),
+      "explorer.roots": async () => ok(files.roots()),
+      "explorer.list": async (b) => ok(files.list(b ?? {})),
+      "explorer.search": async (b) => ok(files.search({ q: "sample", ...((b ?? {}) as object) })),
+      "explorer.stat": async (b) => ok(files.stat((b as { path?: string } | null)?.path ? b : { path: inHome("Documents/Contracts/Pilot contract (draft).md"), hash: true })),
+      "explorer.preview": async (b) => ok(files.preview({ path: inHome("Documents/Contracts/Pilot contract (draft).md"), ...((b ?? {}) as object) })),
+      "explorer.mkdir": async (b) => { const r = files.mkdir({ path: inHome("Documents"), ...((b ?? {}) as object) }); return ok(r, `Made ${r.name}`); },
+      "explorer.rename": async (b) => { const x = (b ?? {}) as { path?: string }; const r = files.rename(x.path ? x : { path: scratch("Renamed"), name: `Renamed ${randomBytes(3).toString("hex")}.txt` }); return ok(r, `Renamed to ${r.name}`); },
+      "explorer.trash": async (b) => { const x = (b ?? {}) as { paths?: string[] }; const r = files.trash(x.paths ? x : { paths: [scratch("Scratch")] }); return r.moved.length ? ok(r, `${r.moved.length} moved to the trash`) : no("refused", r.refused[0]?.why ?? "nothing moved"); },
+      "explorer.restore": async (b) => { const name = (b as { name?: string } | null)?.name ?? files.trash({ paths: [scratch("Restored")] }).moved[0]!.name; const r = files.restore({ name }); return ok(r, `Restored to ${r.path}`); },
+      "files.remove": async (b) => { const f = filesVault.add({ name: "to-remove.txt", data: "eA==" }); return ok(filesVault.remove({ id: f.id, ...((b ?? {}) as object) }), "Removed"); },
+      "labs.open_test": async () => ok(null, "The test environment: every beta on a home of its own (this sample is already a test copy)"),
+      "office.list": async () => ok(office.list()),
+      // With no body (a button pressed bare), each acts on the first sample file, so every action answers.
+      "office.open": async (b) => { const f = office.open({ id: office.list()[0]!.id, ...((b ?? {}) as object) }); return f ? ok(f) : no("not_found", "no such file"); },
+      "office.new": async (b) => ok(office.create({ kind: "doc", ...((b ?? {}) as object) })),
+      "office.save": async (b) => ok(office.save({ file: office.open({ id: office.list()[0]!.id }), ...((b ?? {}) as object) })),
+      "office.compute": async (b) => ok(office.compute({ cells: {}, ...((b ?? {}) as object) })),
+      "office.export": async (b) => { const first = office.list()[0]!; return ok(office.export({ id: first.id, format: first.kind === "sheet" ? "csv" : "html", ...((b ?? {}) as object) })); },
+      "office.import": async (b) => { const r = office.import({ name: "Sample memo.docx", data: docx("Sample memo", "# Sample memo\n\nOpened from a Word file.").toString("base64"), ...((b ?? {}) as object) }); return ok(r.file, "Opened"); },
+      "brain.space": async (b) => ok(brain.space(b)),
+      "pilot.status": async () => { const st = pilotStatus({ record: JSON.parse(readFileSync(join(ROOT, "docs/pilot/acceptance-record.json"), "utf8")), checklist: readFileSync(join(ROOT, "docs/pilot/onboarding-checklist.md"), "utf8"), now: new Date(now) }); return ok({ ...st, progress: mergeProgress(st.onboarding, { steps: st.onboarding.map((x) => ({ n: x.n, state: x.from === "by hand" ? "outside" : x.n <= 5 ? "done" : x.n === 6 ? "open" : "open", missing: x.n === 6 ? ["bill.paid"] : x.n > 6 && x.from !== "by hand" ? ["pilot_feedback"] : [], last_at: x.n <= 5 && x.from !== "by hand" ? new Date(now - (6 - x.n) * 86_400_000).toISOString() : null })), done: 3 }), sample: true }); },
+      /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
+      "brain.command": async () => {
+        const security = await backend.reads.security(), audit = await backend.reads.audit();
+        return ok(brain.command({ security, audit, tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")), flow: agentFlow({ agents: await backend.reads.agents(), audit, security }), clusters: brain.space({}).clusters.length }));
+      },
+      "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
+      "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents(), audit: await backend.reads.audit(), security: await backend.reads.security() })),
+      "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security(), audit: await backend.reads.audit(), tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) })),
+      "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security(), audit: await backend.reads.audit() })),
       "kb.search": async (b) => ok(search(index, String((b as { q?: unknown } | null)?.q ?? ""))),
       "kb.open": async (b) => {
         const p = String((b as { path?: unknown } | null)?.path ?? "");

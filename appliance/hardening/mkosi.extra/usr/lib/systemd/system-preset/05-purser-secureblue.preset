@@ -28,6 +28,11 @@ enable purser-auto-reboot.timer
 enable purser-appnet-sync.timer
 enable purser-lost-check.path
 enable purser-attest-quote.socket
+enable purser-attest-feed.timer
 enable purser-attest.timer
 enable purser-attest-config.path
 enable purser-seal-check.service
+# P06-024: the writable paths without exec (home.mount, var-tmp.mount; tmp.mount.d).
+enable home.mount
+enable var-tmp.mount
+enable tmp.mount

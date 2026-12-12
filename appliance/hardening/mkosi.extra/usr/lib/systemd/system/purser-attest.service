@@ -2,6 +2,9 @@
 # Ask the TPM for a fresh quote for N1 (the nonce comes over the N2 link; this unit is the local "now" button).
 [Unit]
 Description=Purser OS: remote attestation quote
+# Each trigger (boot, daily, a configuration change) also sends a fresh quote over the engine's own nonce to Purser
+# Cloud's engine (purser-attest-feed.service; skipped until configured).
+Wants=purser-attest-feed.service
 
 [Service]
 Type=oneshot

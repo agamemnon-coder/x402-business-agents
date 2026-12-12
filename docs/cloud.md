@@ -50,7 +50,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 
 - **Authentication:** `Authorization: Bearer <key or session>`. An API key (`pck_…`) carries scopes `read`, `sync`,
   `admin`, `propose` (files an invoice's payment for the CFO's approval and nothing more; `admin` covers it), never
-  `approve`; a passkey session (`pcs.…`, 15 minutes) carries the person's role: an owner `read` and `admin`, a CFO
+  `approve`; a passkey session (`pcs.…`, 15 or 30 minutes idle by role, 8 hours at most; see Sessions below) carries the person's role: an owner `read` and `admin`, a CFO
   `read` and `approve`, an accountant or viewer `read`, the AP clerk (`clerk`, since 30 November) `read` and `ap`
   (uploads invoices and works the held ones: notes, call-backs; never approves, pays or changes policy, payees or alert
   targets; `admin` covers `ap`, and no key holds it). An owner also holds `approve` only in a company with no CFO who
@@ -158,7 +158,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/recovery` | read | The company's owner recoveries that can still be stopped: waiting for their second platform admin, or issued with the recovery key not redeemed yet. An owner, or an approver whose own approval key is past its cooling-off; never a key. |
 | `POST /v1/recovery/{request}/cancel` | read | Cancel one of them from inside the company, after a fresh passkey assertion (`x-purser-step-up`): the request can no longer be approved, or the unredeemed recovery key is revoked with any invite it started. Same callers. Told to every owner (`recovery.cancelled`). [security/approver-continuity.md](security/approver-continuity.md). |
 | `POST /v1/auth/challenge` | anyone | Start a passkey sign-in: a one-time challenge for the company. |
-| `POST /v1/auth/login` | anyone | Finish a passkey sign-in; returns a 15-minute session token. |
+| `POST /v1/auth/login` | anyone | Finish a passkey sign-in; returns a session token: `expires_in` is how long it lasts idle (15 minutes for an owner or CFO, 30 for an accountant, viewer or clerk), each request moving its end on, `absolute_expires_in` its most (8 hours). Every answer to a request with it says the seconds left in `x-purser-session-left`. |
 | `POST /v1/auth/enrol` | anyone | Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret. |
 | `POST /v1/auth/invite` | anyone | What an invite is for, from its secret: the company's address and name and the person; nothing is used up. |
 | `POST /v1/auth/guest` | anyone | Try as guest: a read-only session (viewer, 15 minutes) for the demo company, made from demo data (no real money, no real company); no passkey, no e-mail. |
@@ -167,6 +167,12 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/auth/logout` | read | Sign out: every session of the signed-in person ends. |
 | `POST /v1/feedback` | read | A pilot user's feedback (X-591-074): `{ text }` of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it. At most 20 a day per person or key (429). |
 | `GET /v1/pilot/progress` | read | A pilot company's onboarding progress ([checklist](pilot/onboarding-checklist.md)) from its own records: each step done, open (with the records it lacks) or outside (no record here can show it); kinds and counts only, never who. |
+| `GET /v1/pilot/program` | read | A pilot company's pilot programme ([Sandbox mode](#sandbox-mode-the-pilot-sandbox), "The pilot programme"): whether it has started, its pace, the 100 invoices released against those due, the 30 days' timeline, Claude's reads against the allowance of 100 (and, when Claude does not read on this deployment, the names of what the operator sets, never a value), time saved (Purser's measured time against the manual baseline, labelled as an assumption), the fraud and duplicate cases stopped, and the newest releases. Reads only. Test money. |
+| `POST /v1/pilot/program/start` | read | A pilot company only; a signed-in owner or CFO: `{ pace? }` (`realtime`, the default, or `10x`). Schedules the 100 generated invoices over 30 days, deterministic from the company's id; the first goes in at once. 409 `pilot_started` when it runs already; 403 `pilot_role` for a key or any other role, `not_pilot` for any other company. Nothing is paid by it. |
+| `POST /v1/pilot/program/pace` | read | A pilot company only; a signed-in owner or CFO: `{ pace }`: `realtime` (30 days), `10x` (3 days) or `now` (the rest at once, over the next scheduled runs). The drip's clock never goes back. 409 `pilot_not_started` before the start. |
+| `POST /v1/pilot/program/assumption` | read | A pilot company only; a signed-in owner or CFO: `{ manual_minutes }` (1 to 240): the minutes a person takes per invoice by hand, the baseline time saved is reckoned against. An assumption, shown as one (default 12). |
+| `GET /v1/company/pages` | read | Which pages the console's menu shows (12 Dec 2026, `cloud/src/consolePages.ts`): `{ non_ap, chosen, pages }`. `non_ap`: the pages outside accounts payable (Receivables, Agents, Tokenisation), hidden by default for a pilot company and shown for every other; `chosen`: an owner set it. Only the menu: every route stays. Also in `GET /v1/me` as `pages`. |
+| `POST /v1/company/pages` | admin | Show or hide the pages outside accounts payable in the console's menu: `{ non_ap: boolean }`. Their routes stay, and a link to one still opens it; the change is a security event (`console.pages_set`). |
 | `GET /v1/sessions` | read | The signed-in person's active sessions (passkey and Google, Microsoft or Apple sign-ins): when each began, until when, the browser and the network it came from; the current one marked. Never a token. A key gets 403. |
 | `DELETE /v1/sessions/{id}` | read | End one of the signed-in person's sessions: its token stops at once, the others keep working. A security event (access.change). |
 | `GET /v1/me` | read | Who is calling: the company, and the key's scopes or the person's role; `approves` (`cfo`, `owner_without_cfo` or null: why this person may approve); the person behind the call, whether an owner has a passkey yet, and the company's inbox address once mail is routed (the console's first run uses these). |
@@ -175,7 +181,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/auth/oidc/{provider}/start` | anyone | Start signing in to a company `{ tenant }` with a linked Google, Microsoft or Apple account: the provider's URL (state, nonce, PKCE where documented) and a browser secret. |
 | `GET /v1/auth/oidc/{provider}/callback` | anyone | The provider's redirect: forwards the code and state to the console's fragment. Stores nothing. |
 | `POST /v1/auth/oidc/apple/callback` | anyone | Apple's `form_post` redirect: forwards the code and state to the console's fragment. Stores nothing. |
-| `POST /v1/auth/oidc/{provider}/finish` | anyone | Finish the sign-in `{ code, state, browser_secret }`: a 15-minute read-only session for the person the account is linked to. |
+| `POST /v1/auth/oidc/{provider}/finish` | anyone | Finish the sign-in `{ code, state, browser_secret }`: a read-only session for the person the account is linked to, idle and absolute ends as a passkey session's (`expires_in`, `absolute_expires_in`). |
 | `GET /v1/me/identities` | read | The signed-in person's own linked sign-in accounts and the providers this cloud offers. Sessions only. |
 | `POST /v1/me/identities/{provider}/start` | read | Link your own Google, Microsoft or Apple account: signed in with your passkey, checked in the last five minutes. Sessions only. |
 | `POST /v1/me/identities/{provider}/finish` | read | Finish linking `{ code, state, browser_secret }`, for the person who started it. |
@@ -197,7 +203,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/agents` | read | The company's agents from its own records: job, Claude model as its runs recorded it, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only. |
 | `GET /v1/authority-map` | read | Who may pay what, per agent, as the runner last pushed it (`src/policy/authorityMap.ts`): what, rail, per payment, in all, from, to, when, under which grant and what needs the CFO; `{ authority_map: null }` before the first push. The console's Agents page shows it under each card. Read only. |
 | `GET /v1/compliance` | read | The runner's compliance evidence in short, as it last pushed it (`src/compliance/evidence.ts` complianceSnapshot): for the last 30 days, per framework how many requirements have evidence in the ledger, a mapped control with no records, documentation only or a gap; per control its records; the gaps of the control map ([compliance/README.md](compliance/README.md)). Counts only; `{ compliance: null }` before the first push. The console's Company page shows it, folded, at its foot. Read only. |
-| `GET /v1/treasury` | read | Cash & FX as the runner last pushed it (`src/treasury/cloudSnapshot.ts` moneyLoopSnapshot, `null` before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision per currency, and the conversions it filed for the CFO's passkey with their status. Test money. Read only: a conversion is approved with the CFO's passkey through the runner's approval flow, never here. The demo company has it seeded (`cloud/src/guest/moneyLoop.gen.ts`, `npm run cloud:money-loop-seed`). |
+| `GET /v1/treasury` | read | Cash & FX as the runner last pushed it (`src/treasury/cloudSnapshot.ts` moneyLoopSnapshot, `null` before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision per currency, and the conversions it filed for the CFO's passkey with their status. Test money. Read only: a conversion is approved with the CFO's passkey through the runner's approval flow, never here. The demo company has it seeded (`cloud/src/guest/moneyLoop.gen.ts`, `npm run cloud:money-loop-seed`). A sandbox company has no runner: before any push, its cash is built from the engine's test-money balances and its unpaid invoices (`source: "engine"`, `cloud/src/pilotTreasury.ts`): no floors, no receivables, no FX proposal, and an invoice held by Purser's checks listed as excluded, never as an outflow. |
 | `GET /v1/receivables` | read | Receivables as the runner last pushed them: customer invoices by number and amount (no customer, contact or payer name), aged debtors per currency, the payments matched to them, the payments waiting for a person (held in suspense) and the reminder steps (drafts a person sends; their text stays on the runner). Test money. Read only. |
 | `GET /v1/partner-rails` | read | T:0 at every payment (each settled payment's T:0 entry, GL account, cost centre, agent, terms hash; the reconcile check against the rails) and each agent's payment token (id and last four, mandate, status, uses, refusals); the company's own records, else the recorded sandbox run, labelled; whether Wallet passes are configured. |
 | `GET /v1/agents/{id}/wallet-pass` | read | The agent card as an Apple Wallet pass (.pkpass): name, limits, the card's last four, status. 404 unless the owner configured passes. |
@@ -218,6 +224,9 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/books/invoices/{id}/journal` | read | The ledger entries that book one supplier invoice, with their lines. |
 | `GET /v1/dashboard` | read | The start screen in one answer, every figure counted from the company's own rows: cash in and out by day, spend by who started it, approvals per week, invoices by state, and the newest decisions in words. |
 | `GET /v1/insights` | read | Payables at a glance: open, due, overdue, waiting, blocked, spend per supplier. |
+| `GET /v1/shadow/decisions` | read | Shadow mode (12 Dec, `cloud/src/valueRoutes.ts`): for the newest invoices Purser read (at most 200, `more` beyond), what Purser would have decided (payable within the CFO's limit, held by its checks, or needs the CFO's signature, with why) beside what the company did (paid alone, paid after the CFO signed, waiting, held, rejected, not paid yet) and whether they agree, with the counts and the limit to pay alone the company's authority map states. From the company's own records; nothing is paid or approved by it. |
+| `GET /v1/approvals/register` | read | The approvals register: every approval and signature decision in the company's audit log (approved, rejected, first of two signatures or keys, within the CFO's limit by code, signed too late), newest first: who, when, the method, the terms' SHA-256, the amount in integer cents and its invoice, the outcome, the audit row's number and hash. `limit` (1 to 200) and `before` (an audit row's number) page it. The console exports it as CSV in the browser. |
+| `GET /v1/suppliers/summary` | read | The suppliers from the company's suppliers on file and its invoices: invoice count (held and paid among them), totals per currency in integer cents, the last invoice, the status on file (or `not_on_file`); most recent first, at most 200; `q` searches by name. |
 | `GET /v1/documents/{sha256}` | read | A document the company holds, by its SHA-256 (the export lists them). |
 | `POST /v1/sync` | sync | The runner's push: vendors, invoices, documents, payments, the transactions register, ledger entries, audit rows (money in from customers by invoice number and amount: no customer or payer name, e-mail address or account), the authority map (a snapshot under a strict schema, at most 128 KB; the newest per company is kept), the compliance evidence in short (counts only, strict schema, at most 64 KB; the newest per company is kept), the money loop in short (cash, the forecast, FX and the receivables by number and amount; no customer or payer name; strict schema: the runner's own texts only in their own shape, a payment's reference refused with an IBAN-shaped word or an e-mail address in it; at most 256 KB; the newest per company is kept). Idempotent. Never passkeys. |
 | `GET /v1/sync/state` | sync | Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds. |
@@ -226,6 +235,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/security/sync-pq` | admin | Require the runner's post-quantum sync proof, or stop requiring it: `{ required }`. Requiring it is a tightening any admin may make; stopping is a loosening only a signed-in owner makes, with a fresh passkey check. |
 | `GET /v1/security/ip-allowlist` | admin | The networks the company's API keys may call from: `{ cidrs, enforced }`; `[]` when none is set (5 Dec, controls A8). |
 | `POST /v1/security/ip-allowlist` | admin | Set them: `{ cidrs }`, at most 50 IPv4 or IPv6 addresses or CIDR ranges, none wider than /8 (/32 for IPv6); `[]` clears it. Set, a call with any of the company's keys from another address, or with none, is refused (`403 ip_not_allowed`), fail closed. A signed-in owner after a fresh passkey assertion; never a key. |
+| `GET /v1/security/passkey-aaguids` | admin | The models of authenticator the company enrols approval keys from: `{ aaguids, enforced }`; `[]` when none is set (12 Dec, P08-006; `cloud/src/passkeyAaguid.ts`). |
+| `POST /v1/security/passkey-aaguids` | admin | Set them: `{ aaguids }`, at most 32 AAGUIDs, never the all-zero one; `[]` clears it. Set, a new approval passkey (`POST /v1/engine/passkey/finish`) or security key (`POST /v1/engine/security-key/finish`) whose registration states another AAGUID, or none readable, is refused (`403 aaguid_not_allowed`) before the engine sees it and every owner is told; a list that cannot be read refuses every enrolment (`403 aaguid_allowlist_unreadable`). Keys already active stay. A signed-in owner after a fresh passkey assertion only; never a key. The AAGUID is the authenticator's own claim (attestation none): the list keeps honest devices of the wrong kind out and proves nothing against a forged claim (docs/security/pq-passkey.md). |
 | `GET /v1/changes` | admin | Changes an API key proposed (5 Dec, controls A4f): a key, a person, an invite, an erasure. Each waits a day at most for an owner. |
 | `POST /v1/changes/{id}/challenge` | admin | The passkey challenge that confirms this change and no other: derived from the change's id and its MAC, one use, five minutes. A signed-in owner; never a key. |
 | `POST /v1/changes/{id}/confirm` | admin | Confirm one: a signed-in owner's own passkey assertion over that change's challenge (`{ challenge_id, credential_id, assertion }`), so one assertion confirms one change; never a key. It runs once, as that owner, with the body that was proposed; a key it makes stays the proposing key's child (its scope and expiry at most, revoked with it); the route's own answer (a key's secret, an invite link) goes to that owner. 409 when it was confirmed, refused, expired or tampered, its key was revoked, or the assertion was for another change. |
@@ -270,9 +281,13 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /.well-known/agent.json` | anyone | The A2A Agent Card: Purser's skills (read and propose; none approves), the bearer auth scheme and where to call it (MCP, REST). |
 | `GET /.well-known/agent-card.json` | anyone | The same A2A Agent Card at its newer well-known name. |
 | `POST /oauth/token` | anyone | `authorization_code` with the PKCE verifier, for an access token. The code is spent on the first try, right or wrong. The token names the connector token it was issued for, never its secret, and lasts 30 days at most (never past the connector token). Revoking the connector token ends it. |
-| `GET /v1/users` | admin | The company's people and their roles; paginated (limit, cursor). |
+| `GET /v1/users` | admin | The company's people and their roles, each with `last_sign_in_at`, `passkeys` (a count) and `deactivated_at` (null: active); paginated (limit, cursor). |
+| `POST /v1/users/{id}/deactivate` | admin | Deactivate a person (a signed-in owner, fresh passkey assertion). First the engine revokes their approval keys (what they signed that has not run goes back; 502 and nothing changed when it cannot be reached); then their sessions end, every API key behind them is revoked, open invites are cancelled, and they cannot sign in or enrol. A deactivated CFO still counts as the company's CFO: no owner gains `approve`. Never the last owner who can sign in, the caller included (409, refused before the engine is asked). |
+| `POST /v1/users/{id}/reactivate` | admin | Reactivate a deactivated person (a signed-in owner, fresh passkey assertion): they sign in with their passkeys again; keys revoked at the deactivation stay revoked. |
+| `POST /v1/users/{id}/role` | admin | Change a person's role, `{ role }` (a signed-in owner, fresh passkey assertion): first the engine revokes their approval keys, on every role change, into the CFO role too (they enrol a new key, endorsed and cooling off; what they signed that has not run goes back; 502 and nothing changed when the engine cannot be reached); then their sessions end and the API keys behind them are revoked. Never the last owner's owner role, and never the company's last CFO's CFO role (409 `last_cfo`: erase them, or add another CFO who signs in first; checked again at commit). |
+| `GET /v1/access-review.csv` | admin | The access review (a signed-in owner, fresh passkey assertion): person, role, created, last sign-in, passkeys, status (active, invited, deactivated, erased); a name that reads as a spreadsheet formula is written as text. |
 | `GET /v1/users/{id}/passkeys` | admin | A person's passkeys (their ids and when each was enrolled). |
-| `DELETE /v1/users/{id}/passkeys/{credential}` | admin | Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey. |
+| `DELETE /v1/users/{id}/passkeys/{credential}` | admin | Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 `last_cfo`: erase them, or add another CFO who signs in first; checked again at commit). |
 | `POST /v1/users/{id}/enrolment` | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). |
 | `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer, clerk); they then enrol a passkey with an enrolment an owner starts. |
 | `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (bookkeeping records are kept for 7 years). |
@@ -436,8 +451,16 @@ commit, so two owners removing each other's at once leave one). Addresses mail s
 write to (postmaster, admin, abuse, …: `RESERVED_SLUGS`) are refused, and a purged company keeps its address, never
 reissued. `test/rt5-cloud.test.ts`.
 
-**Sessions and keys end on time and on events.** A session lasts 15 minutes, and ends at once when the person signs
-out, is erased or gets another role, or when the company is closed. Every key expires; erasing a person revokes every
+**Sessions and keys end on time and on events.** A person's session ends once it sat idle too long or 8 hours after
+its sign-in, whichever comes first (12 Dec 2026, `cloud/src/auth.ts` `SESSION_IDLE_MS`, `SESSION_ABSOLUTE_MS`;
+`cloud/src/sessions.ts` `touchSession`): idle means no request for 15 minutes for an owner or a CFO (who manage and
+approve money and policy) and 30 minutes for an accountant, a viewer or an AP clerk. Each request the person makes moves
+its idle end on (written to the session's row at most once a minute); a page's own background poll, marked
+`x-purser-background: 1`, does not. Every answer says the seconds left (`x-purser-session-left`), and the console warns
+two minutes before. How long a session lasts is all this changes: a money, policy, role or key change still needs a
+fresh passkey check counted from the sign-in or the step-up itself (`stepUp.ts`, the token's own sign-in time), never
+from the last request. The demo's guest and a /try test company keep a fixed 15 minutes. A session also ends at once
+when the person signs out, is erased, deactivated or gets another role, or when the company is closed. Every key expires; erasing a person revokes every
 key behind them, including keys made by their keys (each key records the person behind it, inherited down the chain).
 
 **Throttling.** Sign-in routes are limited per address; failed keys and sessions are counted per address and, past 20
@@ -766,6 +789,23 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   (the same PDF again is a duplicate), the approval keys with their endorsements, cooling-off, revocations, the
   post-quantum requirement and the key log, the audit chain, the object history, the idempotency keys and the anchors.
   The quota's count and the pilot's test money moved are kept too.
+- **The pilot programme (12 Dec 2026; `cloud/src/pilotProgram.ts`, `cloud/src/pilotReads.ts`, migration
+  `0028_pilot_program.sql`).** A signed-in owner or CFO of a pilot company starts it (`POST /v1/pilot/program/start`):
+  100 invoices from the generator (a mixed week and a month end, with a fraud week's cases mixed in) are scheduled
+  across 30 days, deterministic from the company's id. The Worker's scheduled job (`runPilotDrip`) releases each one
+  when it is due into the normal intake path: counted against the quota, rendered to its watermarked PDF, filed through
+  the engine's inbox and checked like any invoice; each is claimed first (compare and set), so two runs never release
+  the same one. The pace is real time (30 days), 10x (3 days) or now; a change of pace never moves the clock back.
+  **Claude's allowance:** Claude reads 100 of a pilot company's invoices, generated or its own; each read is claimed
+  before Claude is asked, in one statement that also checks the count, and given back when Claude was not asked. After
+  100, the parser and Purser's checks read the rest (`claude.capped`, reason `pilot_allowance`), and the drip stops. A
+  pilot's Claude runs under its own pool and caps, so it is on wherever the deployment has `ENGINE_CLAUDE=on` and the
+  key; the platform's switch `claude` set to `off` still stops it. **Time saved** is invoices handled times a manual
+  baseline (12 minutes an invoice by default), minus Purser's own measured time; the baseline is an assumption the
+  owner or CFO sets, labelled as one, never presented as measured. The console's Pilot programme page (`#/pilot`,
+  `cloud/src/consolePilot.ts`) shows the reads, the drip, the pace, time saved, the cases stopped and the path each
+  invoice took. Nothing in the programme approves or pays: above the limit every payment waits for the CFO's passkey
+  over its exact terms.
 
 ## Before real customer data
 
@@ -842,7 +882,7 @@ company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits
 switches it on in Settings, Security ("Ask again before sensitive changes", `POST /v1/security/settings`); switching it
 on or off always needs a fresh passkey check, from a signed-in owner, never a key, and each switch is a security event.
 
-A console session is a bearer token that lives 15 minutes in the browser tab. With the setting on, on sensitive settings a session must also
+A console session is a bearer token that lives in the browser tab (15 or 30 minutes idle by role, 8 hours at most). With the setting on, on sensitive settings a session must also
 show a fresh passkey check (`cloud/src/stepUp.ts`): it was signed in with the passkey less than five minutes ago, or it
 carries a step-up token (`x-purser-step-up`) from the person's own passkey, made less than five minutes ago with
 `POST /v1/auth/step-up`. The step-up token is bound to the session it was made for: next to another session, or after
@@ -954,6 +994,27 @@ the invoice says so.
   terms. After the signature: the conversion and the transfer, each with its request_id from the signed terms and
   `metadata.approval_sha256`; the sandbox simulation moves the transfer to PAID. The transfer id is on the invoice in full.
 - **Pay all ready:** one batch proposal, one signature over its totals and lines; at Airwallex one batch transfer.
+- **The menu (12 Dec 2026):** a pilot company's menu has its own group, Pilot: Pilot programme (`#/pilot`), Sandbox
+  (`#/sandbox`, also for any sandbox company) and Onboarding progress (`#/onboarding`, `GET /v1/pilot/progress`: each
+  checklist step done, open with the records it lacks, or outside Purser Cloud). The pages outside accounts payable
+  (Receivables, Agents, Tokenisation) are left out of a pilot company's menu until an owner shows them (Settings,
+  Menu; `POST /v1/company/pages`); every other company sees them until an owner hides them. Only the menu changes:
+  their routes stay. Tests: `test/cloud-console-menu.test.ts`.
+- **Finding invoices (12 Dec 2026, `cloud/src/invoiceList.ts`):** the Invoices list searches the supplier or the
+  invoice number (case and accents aside), sorts by date (the issue date, else the day received), amount or due date,
+  either way, and filters by status (the chips), supplier and a date range, over the invoices read so far (Load more
+  reads on). Its totals are per currency, in integer cents. A converted total into the largest currency is shown only
+  when every other currency has a rate Purser recorded, the FX advisor's conversions in `GET /v1/treasury` (the newest
+  for the pair, either way round; the rate follows from the recorded buy and sell amounts), and it names each rate,
+  its time and its proposal, marked indicative; otherwise there is none, and the currencies without a rate are said.
+  No rate is made up. Tests: `test/console-invoice-list.test.ts`.
+- **Pay selected (12 Dec 2026):** on Invoices, an owner ticks ready invoices (at most 20; a box in the header ticks the
+  ready ones shown) and **Pay selected** sends them to the same route, `POST /v1/engine/batch`. It bypasses nothing:
+  each invoice is planned as on its own, the batch waits for one passkey signature over every line's exact terms (the
+  CFO's, or an owner's in a company with no CFO; above the limit nothing is paid without it), a key or a session alone
+  approves nothing, and one cent changed is refused. The panel shows what the batch did per invoice: in the batch with
+  its line's proposal (then its status once signed), or not, with the engine's reason. Tests:
+  `test/cloud-pay-selected.test.ts`.
 - **Money in:** a deposit simulation into the USD global account, booked (held in suspense until named).
 - **Agent cards:** not part of these actions; they have their own gateway (`AwxCards`, below).
 

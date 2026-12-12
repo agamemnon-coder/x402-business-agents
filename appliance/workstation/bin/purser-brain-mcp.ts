@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { brainMcpServer } from "../src/brain/mcp.js";
+import { commitBrainWrite, gitRunner } from "../src/brain/history.js";
 
 const i = process.argv.indexOf("--agent");
 const agent = i > 0 ? process.argv[i + 1] ?? "" : "";
@@ -20,7 +21,11 @@ try {
   const server = brainMcpServer({
     vault, docs: existsSync(docs) ? docs : null, agent,
     ...(existsSync(noteKey) ? { sign: { keyFile: noteKey } } : {}),
-    onWrite: (e) => process.stderr.write(`${JSON.stringify({ event: "purser_brain.write", agent, ...e, at: new Date().toISOString() })}\n`),
+    onWrite: (e) => {
+      process.stderr.write(`${JSON.stringify({ event: "purser_brain.write", agent, ...e, at: new Date().toISOString() })}\n`);
+      // In the vault's history too, when it is a repository (../src/brain/history.ts).
+      if (e.action !== "deduplicated") { try { commitBrainWrite(gitRunner(vault), e.path, `${agent} ${e.tool === "brain_link" ? "link" : "remember"}`); } catch { /* history is a by-product */ } }
+    },
   });
   await server.connect(new StdioServerTransport());
 } catch (e) {

@@ -15,11 +15,16 @@
 // - Pinned roots: the ARK public keys of Milan and Genoa as AMD's KDS served them on 4 Dec 2026 (/vcek/v1/<product>/
 //   cert_chain and /vlek/v1/<product>/cert_chain carry the same ARK); SHA-256 of the SubjectPublicKeyInfo below.
 //
+// - The ARK's certificate revocation list (AMD 57230, section 4.1.4, "Get CRL"): /vcek/v1/<product>/crl (the VLEK
+//   chain's ARK is the same key, so its CRL is the same list), DER, signed by the ARK with RSASSA-PSS (SHA-384, salt
+//   48), lists the ASKs and ASVKs AMD revoked. Required (P02-023, P05-033): a chain whose ASK/ASVK the ARK revoked, or
+//   with no current CRL, is refused, as the TDX verifier refuses without the PCK CRL (src/attest/tdx.ts).
+//
 // Turin (5th gen) uses another TCB_VERSION layout (an FMC field) and is not accepted yet: a Turin report is refused
 // (unsupported_product), not misread.
 
-import { createHash, verify as nodeVerify, X509Certificate } from "node:crypto";
-import { certParts, DerError, parseDer, smallIntOf } from "./der.js";
+import { constants, createHash, verify as nodeVerify, X509Certificate } from "node:crypto";
+import { certParts, crlParts, DerError, parseDer, smallIntOf } from "./der.js";
 
 export type AmdProduct = "Milan" | "Genoa";
 export const AMD_PRODUCTS: readonly AmdProduct[] = ["Milan", "Genoa"];
@@ -35,7 +40,7 @@ export type AttestErrorCode =
   | "untrusted_root" | "bad_chain" | "certificate_not_valid_now" | "endorsement_mismatch" | "chip_mismatch" | "tcb_mismatch"
   | "bad_report_signature" | "debug_enabled" | "migration_agent" | "vmpl_mismatch" | "measurement_mismatch" | "tcb_too_old"
   | "guest_svn_too_old" | "abi_too_old" | "host_data_mismatch" | "smt_enabled" | "report_data_mismatch" | "bad_policy"
-  | "untrusted_key" | "bad_cosignature"
+  | "untrusted_key" | "bad_cosignature" | "certificate_revoked"
   // Intel TDX (src/attest/tdx.ts, 4 Dec).
   | "bad_quote" | "bad_quote_signature" | "bad_qe_report_signature" | "qe_binding_mismatch" | "pck_revoked" | "collateral_missing"
   | "bad_collateral" | "collateral_expired" | "qe_identity_mismatch" | "tcb_unsupported" | "tcb_revoked" | "tcb_out_of_date"
@@ -128,8 +133,11 @@ export function guestPolicy(p: bigint): GuestPolicy {
 
 // --- The certificate chain -------------------------------------------------------------------------------------------
 
-/** ARK, then ASK (VCEK chain) or ASVK (VLEK chain), then the VCEK or VLEK: PEM or DER each. */
-export interface AmdCertChain { ark: string | Uint8Array; ask: string | Uint8Array; leaf: string | Uint8Array }
+/**
+ * ARK, then ASK (VCEK chain) or ASVK (VLEK chain), then the VCEK or VLEK: PEM or DER each. `crl` is the ARK's current
+ * CRL (DER, as AMD's KDS serves it from /vcek/v1/<product>/crl): required, a chain without it is refused.
+ */
+export interface AmdCertChain { ark: string | Uint8Array; ask: string | Uint8Array; leaf: string | Uint8Array; crl?: Uint8Array }
 
 const OID_RSASSA_PSS = "1.2.840.113549.1.1.10";
 const OID_PRODUCT = "1.3.6.1.4.1.3704.1.2";
@@ -164,6 +172,23 @@ function psSigned(what: string, der: Uint8Array): Map<string, Uint8Array> {
   try { parts = certParts(der); } catch (e) { throw new AttestError("bad_certificate", `the ${what} does not parse (${e instanceof DerError ? e.message : "DER"})`); }
   if (parts.signatureAlgorithm !== OID_RSASSA_PSS) throw new AttestError("bad_chain", `the ${what} is not signed with RSASSA-PSS`);
   return parts.extensions;
+}
+
+/**
+ * The ARK's CRL (AMD 57230, 4.1.4): issued by the ARK (issuer = the ARK's subject, byte for byte), signed by it with
+ * RSASSA-PSS (SHA-384, salt 48), current at `now` (thisUpdate passed, nextUpdate present and not passed), and not
+ * listing the ASK/ASVK's serial. Throws AttestError: collateral_missing, bad_collateral, collateral_expired,
+ * certificate_revoked.
+ */
+function checkAmdCrl(crl: Uint8Array | undefined, ark: { x: X509Certificate; der: Uint8Array }, ask: { der: Uint8Array }, askName: string, now: Date): void {
+  if (!crl) throw new AttestError("collateral_missing", `the ARK's CRL is required (AMD KDS /vcek/v1/<product>/crl): without it a revoked ${askName} is not seen`);
+  let c;
+  try { c = crlParts(crl); } catch (e) { throw new AttestError("bad_collateral", `the ARK's CRL does not parse (${e instanceof DerError ? e.message : "DER"})`); }
+  if (c.signatureAlgorithm !== OID_RSASSA_PSS) throw new AttestError("bad_collateral", "the ARK's CRL is not signed with RSASSA-PSS");
+  if (Buffer.compare(Buffer.from(c.issuer), Buffer.from(certParts(ark.der).subject)) !== 0) throw new AttestError("bad_collateral", "the CRL was not issued by this ARK");
+  if (!nodeVerify("sha384", c.tbs, { key: ark.x.publicKey, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 48 }, c.signature)) throw new AttestError("bad_collateral", "the CRL's signature does not verify under the ARK");
+  if (c.thisUpdate.getTime() > now.getTime() || !c.nextUpdate || c.nextUpdate.getTime() < now.getTime()) throw new AttestError("collateral_expired", `the ARK's CRL is not current on ${now.toISOString()} (fetch it again from AMD's KDS)`);
+  if (c.revoked.includes(certParts(ask.der).serial)) throw new AttestError("certificate_revoked", `AMD revoked this ${askName} (its serial is on the ARK's CRL)`);
 }
 
 function validNow(what: string, x: X509Certificate, now: Date): void {
@@ -211,7 +236,7 @@ export interface VerifiedSnpReport {
 
 /**
  * Checks that an SEV-SNP report is authentic: the ARK is AMD's pinned root for the product (self-signed, RSA-4096),
- * the ARK signed the ASK/ASVK and that signed the VCEK/VLEK (RSASSA-PSS, each valid now), the VCEK is this chip's
+ * the ARK signed the ASK/ASVK and its current CRL does not list it (checkAmdCrl), the ASK/ASVK signed the VCEK/VLEK (RSASSA-PSS, each valid now), the VCEK is this chip's
  * (hwID = CHIP_ID) and this TCB's (its SPLs = REPORTED_TCB), and the report's ECDSA P-384 signature verifies under it.
  * Throws AttestError naming the first check that failed. It decides nothing about what ran: see checkSnpPolicy.
  */
@@ -240,6 +265,7 @@ export function verifySnpReport(reportBytes: Uint8Array, chain: AmdCertChain, o:
   if (leaf.x.issuer !== ask.x.subject || !leaf.x.verify(ask.x.publicKey)) throw new AttestError("bad_chain", `the ${leafName} is not signed by the ${askName}`);
   validNow(leafName, leaf.x, o.now);
   if (leaf.x.publicKey.asymmetricKeyType !== "ec" || leaf.x.publicKey.asymmetricKeyDetails?.namedCurve !== "secp384r1") throw new AttestError("bad_chain", `the ${leafName} key is not ECDSA P-384`);
+  checkAmdCrl(chain.crl, ark, ask, askName, o.now);
 
   // Which key the certificate is: a VCEK names its chip (hwID), a VLEK its cloud provider (csp_id).
   const hwId = exts.get(OID_HWID);

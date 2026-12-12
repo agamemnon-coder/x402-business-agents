@@ -10,8 +10,8 @@
 #   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
 # PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
 # the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
-# Re-pinned 11 Dec 2026: quay.io pruned the earlier digest (manifest unknown); this is fedora-silverblue:45 that day.
-ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:dde62f361441c633170a07d5ddd1dc7e77bc12bcd4b0fb50ed59fc01d9353745
+# Re-pinned 12 Dec 2026: quay.io prunes the untagged digests of its rolling tag (manifest unknown); this is fedora-silverblue:45 that day.
+ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:7d43e1312044ab98c9768f0ff1d396485fc8d520f23a07a52e875d2dc8eb48ec
 ARG PROFILE=full
 FROM ${BASE}
 ARG PROFILE
@@ -26,7 +26,7 @@ ARG IMAGE_VERSION=dev
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
-    common="usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
+    common="llama-cpp usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg"; \
     if [ "$PROFILE" = full ]; then \
       dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel; \
       dnf -y remove gnome-tour || true; \
@@ -34,6 +34,20 @@ RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca
       dnf -y install $ca --setopt=install_weak_deps=False $common glib2 desktop-file-utils; \
     fi; \
     dnf clean all
+
+# Claude Code, the terminal's coding agent, pinned by version (npm checks the registry's integrity); it is started
+# through purser-claude, which hands it the owner's sealed API key for that one process.
+RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
+    set -eux; \
+    if [ "$PROFILE" = full ]; then \
+      ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi; \
+      dnf -y install $ca --setopt=install_weak_deps=False nodejs24-npm; \
+      export HOME=/tmp/npm-home npm_config_cache=/tmp/npm-cache; mkdir -p "$HOME"; \
+      npm-24 install -g --prefix /usr --omit=dev @anthropic-ai/claude-code@2.1.346; \
+      rm -rf /tmp/npm-home /tmp/npm-cache; \
+      test -x /usr/bin/claude; \
+      dnf clean all; \
+    fi
 
 # Firecracker and its jailer, the release the research sandbox pins (appliance/pins/inputs.env), checked by SHA-256.
 COPY pins/inputs.env /tmp/purser-pins.env
@@ -56,7 +70,7 @@ COPY workstation/dist/ /usr/lib/purser/workstation/
 COPY mkosi.extra/usr/share/plymouth/themes/purser/ /usr/share/plymouth/themes/purser/
 COPY workstation/keys/ /usr/share/purser/workstation/
 # The vault's own image (vault/build-vault.sh: erofs root and the pinned guest kernel), or its placeholder: without the
-# image the vault never starts and the Security Center says so (the workflow builds it before this image).
+# image the vault never starts and the Security Center says so (build it with vault/build-vault.sh first; the published workflow ships the placeholder only).
 COPY workstation/vault/out/ /usr/lib/purser/workstation/vault/
 # The tamper seal's check (the appliance's own script and unit, one copy): PCRs 0, 2, 4, 7 against the owner's record.
 COPY hardening/mkosi.extra/usr/libexec/purser/purser-seal /usr/libexec/purser/purser-seal
@@ -77,6 +91,7 @@ RUN set -eux; \
     /usr/libexec/purser/purser-brand-os-release "$IMAGE_VERSION"; \
     systemd-sysusers; \
     chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/rules.d/10-purser-base.conf; \
+    install -D -m 0600 /usr/share/purser/usbguard/ipc-purser-desktop.conf "/etc/usbguard/IPCAccessControl.d/:purser-desktop"; \
     chmod 0640 /etc/audit/rules.d/50-purser-workstation.rules /etc/audit/rules.d/99-purser-finalize.rules; \
     ln -sf ../libexec/purser/purser-seal /usr/bin/purser-seal; \
     if [ "$PROFILE" = full ]; then \
@@ -88,11 +103,12 @@ RUN set -eux; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
-      purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service; \
+      purser-vpn-killswitch.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service; \
     systemctl --global enable purser-desk.socket purser-fetch.socket; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \
       firewall-offline-cmd --set-default-zone=purser; \
+      firewall-offline-cmd --set-log-denied=unicast; \
       systemctl enable purser-vault-prompt.service; \
       dconf update; \
       /usr/libexec/purser/purser-gdm-background; \

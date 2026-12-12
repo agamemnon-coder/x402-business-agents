@@ -78,7 +78,7 @@ const lastRequest = (v: unknown): string | undefined => {
   return last && /^[\w-]{1,80}$/.test(last) ? last : undefined;
 };
 /** Why Claude was not asked (src/engine/budget.ts): one of these words, nothing else. */
-const CAPPED = new Set(["switch_off", "no_key", "action_budget", "company_cap", "pool_day_cap", "address_cap", "all_time_cap", "busy"]);
+const CAPPED = new Set(["switch_off", "no_key", "action_budget", "company_cap", "pool_day_cap", "address_cap", "all_time_cap", "busy", "pilot_allowance"]);
 const transfer: Pick = (p) => ({ ...money(p.amount), status: p.status, request_id: p.request_id });
 const conversion: Pick = (p) => ({ ...money(p.buy), request_id: p.request_id });
 const fee: Pick = (p) => money(p.fee);

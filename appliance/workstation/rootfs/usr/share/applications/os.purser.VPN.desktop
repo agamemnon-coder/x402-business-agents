@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser VPN
+Comment=VPN and WireGuard connections; on and off
+Exec=/usr/libexec/purser/purser-app vpn
+Icon=os.purser.VPN
+Terminal=false
+Categories=System;Network;
+Keywords=vpn;wireguard;network;privacy;
+StartupWMClass=os.purser.VPN
+X-GNOME-UsesNotifications=false

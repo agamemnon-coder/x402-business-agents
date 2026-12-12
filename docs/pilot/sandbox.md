@@ -50,8 +50,31 @@ approve or pay. How to connect each client: [mcp.md](../mcp.md#a-sandbox-company
 Everything else is Purser as it is for any company: the agents read and propose, code checks every proposal, and above
 the CFO's limit only the CFO's passkey (Face ID) over the exact terms pays.
 
-## Not in this part
+## The pilot programme: 100 invoices over 30 days
 
-The Pilot tab, the 25/50/75/100 pop-ups, the welcome and reports are part 2 (issue #591). Feedback is built
-(`POST /v1/feedback`, the console's Feedback card), and so is the onboarding progress (`GET /v1/pilot/progress`). Alta testnet and
-the Visa sandbox as pilot rails are follow-ups.
+Part 2, started 12 Dec 2026 (`cloud/src/pilotProgram.ts`, `cloud/src/pilotReads.ts`; the full reference:
+[cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox)).
+
+- **Start it.** The owner or the CFO, signed in, opens the console's Pilot programme page (`#/pilot`, linked from the SANDBOX
+  banner) and starts it. 100 generated invoices are scheduled over 30 days; the first arrives at once. Each goes into
+  the same inbox and through the same checks as any invoice, and counts against the month's 100.
+- **The pace.** Real time (30 days), 10x (3 days) or now (the rest at once). The clock never goes back.
+- **Claude reads 100.** Claude reads up to 100 of the company's invoices, the programme's and its own. After that,
+  Purser's parser and checks read the rest, each one marked, and the programme stops releasing.
+- **Time saved, with its assumption shown.** Invoices handled times the minutes a person would take by hand, minus
+  the time Purser measured. The minutes by hand are an assumption (12 by default); the owner or the CFO changes it on
+  the page. It is never presented as measured.
+- **What the page shows.** The reads used, the 30 days released against scheduled, the fraud and duplicate cases
+  stopped, the path each invoice took (read, checks, the CFO's passkey, paid, books), and links to the invoices, the
+  books, the transactions and cash.
+- **Cash & FX.** A pilot company has no runner, so its Cash & FX page is built from its own test-money balances and
+  unpaid invoices. Invoices held by Purser's checks are listed as excluded, never as an outflow.
+
+Nothing in the programme approves or pays: above the limit, every payment still waits for the CFO's passkey over the
+exact terms.
+
+## Not built yet
+
+The 25/50/75/100 pop-ups, the welcome and the reports (issue #591). The usage milestones are in `GET /v1/usage`;
+feedback (`POST /v1/feedback`, the console's Feedback card) and the onboarding progress (`GET /v1/pilot/progress`) are
+built. Alta testnet and the Visa sandbox as pilot rails are follow-ups.

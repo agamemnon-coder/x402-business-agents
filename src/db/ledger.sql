@@ -42,7 +42,12 @@ CREATE TABLE IF NOT EXISTS ledger_locks (
   month TEXT PRIMARY KEY,
   kind TEXT NOT NULL,
   locked_by TEXT NOT NULL,
-  locked_at TEXT NOT NULL
+  locked_at TEXT NOT NULL,
+  -- The ledger's last entry when the month was locked (src/ledger/periodLock.ts): an entry posted into a closed month
+  -- with a higher entry_id was written after the close, whatever its own created_at says. Null on a lock made before
+  -- the columns were added.
+  last_entry_id INTEGER,
+  last_entry_hash TEXT
 );
 CREATE TABLE IF NOT EXISTS stock_items (
   sku TEXT PRIMARY KEY,

@@ -1,0 +1,38 @@
+# The local model (src/llm.ts; X-591-055): llama.cpp's llama-server with the pinned Qwen3 weights, on 127.0.0.1:8476,
+# behind purser-llm-proxy@ (127.0.0.1:8475, socket-activated): it loads only when something asks, and stops when the
+# proxy has been idle 15 minutes (StopWhenUnneeded), so an unused model holds no memory. It has no network beyond the
+# loopback, no home, no devices, a read-only view of its weights, and refuses to start when their SHA-256 is not the
+# pinned one. Off until the desktop user arms it (the Local AI app; polkit, 50-purser.rules).
+[Unit]
+Description=Purser local model (%i, llama-server on 127.0.0.1:8476)
+StopWhenUnneeded=yes
+ConditionPathExists=/var/lib/purser-llm/models/%i.gguf
+Conflicts=purser-llm-fetch@%i.service
+[Service]
+User=purser-llm
+Group=purser-llm
+ExecStartPre=/usr/bin/node /usr/lib/purser/workstation/purser-llm.mjs verify %i
+ExecStart=/usr/bin/llama-server --model /var/lib/purser-llm/models/%i.gguf --host 127.0.0.1 --port 8476 --ctx-size 8192 --no-webui
+# Active only once it answers: the proxy behind it waits for this.
+ExecStartPost=/bin/sh -c 'until curl -sf -o /dev/null http://127.0.0.1:8476/health; do sleep 1; done'
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=10
+Nice=5
+MemoryMax=24G
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadOnlyPaths=/var/lib/purser-llm

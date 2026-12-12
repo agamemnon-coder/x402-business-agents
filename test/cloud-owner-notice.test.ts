@@ -72,7 +72,8 @@ describe("every credential change is a security event told to every owner (cloud
     const w = await world();
     try {
       w.mails.length = 0;
-      const cfo = await addPerson(w.c, "acme", w.t.session, "cfo", "Carla CFO");
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo).
+      const cfo = await addPerson(w.c, "acme", w.t.session, "accountant", "Carla CFO");
       const added = await told(w, "passkey.enrolled", "security.passkey.enrolled", w.b.session, cfo.id);
       expect(added.actor).toBe(cfo.id);
       expect((await w.c.req("DELETE", `/v1/users/${cfo.id}/passkeys/${cfo.passkey.credential_id}`, { key: w.t.session })).status).toBe(200);
@@ -84,7 +85,8 @@ describe("every credential change is a security event told to every owner (cloud
   it("ASVS V2.5.5: the person whose own passkey was added or removed is told too, not only the owners", async () => {
     const w = await world();
     try {
-      const cfo = await addPerson(w.c, "acme", w.t.session, "cfo", "Carla CFO");
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo).
+      const cfo = await addPerson(w.c, "acme", w.t.session, "accountant", "Carla CFO");
       await w.c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ? AND id = ?", ["carla@acme.test", w.t.id, cfo.id]);
       const second = await addPerson(w.c, "acme", w.t.session, "viewer", "Vera Viewer");
       w.mails.length = 0;

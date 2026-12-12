@@ -1,5 +1,6 @@
 // purser-gated (system service, user purser-gate): the operator's gate for outward actions, the holder of the outward
 // tokens and the signer of the audit log (gated.ts). Socket /run/purser-gate/gate.sock (group purser-desktop, 0660).
+import { rfkillArgs } from "../src/radios.js";
 import { appendFileSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { z } from "zod";
@@ -51,6 +52,25 @@ const gated = createGated({
       }
       case "role.switch": writeAtomic(`${VAR}/role.json`, JSON.stringify({ role: a.role }), 0o644); return { summary: `role ${a.role}` };
       case "update.rollback": sys(["start", "purser-update-rollback.service"]); return { summary: "rollback staged for the next restart" };
+      // The owner confirmed on this screen; purser-desk asks Contabo with its own sealed credentials (src/vps.ts).
+      // The owner confirmed on this screen; purser-desk writes the CSV for the owner to save.
+      case "passwords.export": return { summary: `confirmed; purser-desk hands over ${a.entries} entries as a CSV` };
+      // The owner confirmed on this screen: purser-llm-fetch@ downloads the pinned weights and checks their SHA-256.
+      // The owner confirmed on this screen; purser-desk hands the file to NetworkManager (its private key never comes here).
+      // The owner confirmed on this screen: the endpoints for the root unit (it checks them again), then on or off.
+      case "vpn.killswitch":
+        if (a.on) { writeAtomic(`${VAR}/vpn-killswitch.json`, JSON.stringify({ endpoints: a.endpoints }), 0o640); sys(["restart", "purser-vpn-killswitch.service"]); return { summary: `kill switch on (${a.endpoints.length} VPN server(s) allowed)` }; }
+        sys(["start", "purser-vpn-killswitch-off.service"]); return { summary: "kill switch off" };
+      case "vpn.import": return { summary: `confirmed; purser-desk adds the WireGuard connection ${a.name}` };
+      case "llm.fetch": sys(["start", "--no-block", `purser-llm-fetch@${a.model}.service`]); return { summary: `fetching ${a.model}: its SHA-256 is checked before it is kept` };
+      case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
+      case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
+      case "radio.on": {
+        // The grant first: the guard (shell/src/guard.ts, X-591-134) turns off any radio that comes on without one.
+        writeAtomic(`${VAR}/radio-grant.json`, JSON.stringify({ at: Date.now(), radio: a.radio }), 0o640);
+        const r = spawnSync("rfkill", rfkillArgs(true, a.radio), { encoding: "utf8", timeout: 10_000 }); if (r.status !== 0) throw new Error("rfkill refused");
+        return { summary: a.radio === "all" ? "airplane mode off" : `${a.radio} on` };
+      }
       default: throw new Error(`${a.kind} is not an outward action`);
     }
   },
