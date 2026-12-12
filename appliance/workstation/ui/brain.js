@@ -201,6 +201,22 @@
           });
           living.appendChild(rl);
         }
+        // The note's history (the vault's git): each version, and what changed from it to now.
+        if (d.versions && d.versions.length > 1) {
+          living.appendChild(h("h3", { text: "Versions (" + d.versions.length + ")" }));
+          var vl = h("ul", { cls: "plain" }), diffBox = h("div", { cls: "brain-diff" });
+          d.versions.slice(1).forEach(function (ver) {
+            vl.appendChild(h("li", null, ui("pick", ver.at.slice(0, 16).replace("T", " ") + " · " + ver.subject, function () {
+              call("brain.version", { path: d.path, commit: ver.commit }, function (x) {
+                diffBox.textContent = "";
+                if (!x || !x.ok || x.data.text === null) { diffBox.appendChild(h("p", { cls: "faint", text: "That version is not in the history." })); return; }
+                diffBox.appendChild(h("p", { cls: "faint", text: "Since " + ver.at.slice(0, 10) + ": added lines green, removed lines red." }));
+                x.data.diff.forEach(function (l) { if (l.op !== "same") diffBox.appendChild(h("div", { cls: "diff-" + l.op, text: (l.op === "added" ? "+ " : "− ") + l.text })); });
+              });
+            })));
+          });
+          living.appendChild(vl); living.appendChild(diffBox);
+        }
         var conf = act("call.brain.confirm", function () { call("brain.confirm", { path: d.path }, function () { load(); }); }, { label: "It still holds" });
         if (conf) living.appendChild(conf);
         living.appendChild(ui("close", "Close", function () { selected = null; living.textContent = ""; living.appendChild(h("h2", { text: "Living file" })); paint(); }));

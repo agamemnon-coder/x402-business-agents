@@ -49,6 +49,10 @@ What a model cannot do through it:
 
 The tests are `test/brain-mcp.test.ts`, and the server was also run over real stdio.
 
+## History
+
+When the vault is a git repository (the Knowledge sync makes it one), the living file lists a note's versions; clicking one shows what changed since, line by line. The brain commits its own writes there: only the file it wrote, as "Purser Brain", so the owner's other changes stay theirs to commit. git runs without a shell, and paths, revisions and days are checked before they reach it (`src/brain/history.ts`).
+
 ## Not done yet
 
 - **Search by meaning.** Suggestions and recall use words (TF-IDF), not embeddings.

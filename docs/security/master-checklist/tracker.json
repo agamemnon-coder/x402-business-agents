@@ -10282,8 +10282,8 @@
    "id": "X-591-023",
    "title": "Brain: time slider to replay growth and see what was known on a date",
    "status": "partial",
-   "evidence": "appliance/workstation/ui/brain.js time slider (replays the brain bucket by bucket)",
-   "gap": "The slider replays notes by date; notes keep no versioned history of their text.",
+   "evidence": "appliance/workstation/ui/brain.js time slider (replays the brain bucket by bucket); appliance/workstation/src/brain/history.ts: each note's versions from the vault's git, a version's text, the note as of a day, a line diff to now; the brain commits its own writes (test/brain-history.test.ts)",
+   "gap": "Versions and line diffs per note exist when the vault is a git repository; the picture itself does not yet replay the whole vault as of a past day.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"

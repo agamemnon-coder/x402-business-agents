@@ -38,6 +38,7 @@ import { posture } from "./posture.js";
 import { brainService } from "./brain/service.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
 import { notesForModel } from "./brain/forModel.js";
+import { commitBrainWrite, gitRunner } from "./brain/history.js";
 import { STATUS_FILE as UPTIME_FILE, StatusFile } from "./uptime.js";
 
 const HOME = homedir();
@@ -165,7 +166,7 @@ export function liveBackend(): DeskBackend {
   const saveDrafts = (d: Draft[]) => writeAtomic(P.drafts, JSON.stringify(d, null, 1));
   const index = () => buildIndex(loadVault(P.kb, existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null));
   // Purser Brain (./brain/service.ts): the same vault and docs, writes signed with the note key.
-  const brain = brainService({ vault: P.kb, docs: existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null, now: () => new Date(), sign: { keyFile: P.noteKey } });
+  const brain = brainService({ vault: P.kb, docs: existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null, now: () => new Date(), sign: { keyFile: P.noteKey }, git: gitRunner(P.kb) });
   const brainReply = (r: { ok: boolean; reason?: string }) => (r.ok ? ok(r) : no("refused", r.reason ?? "refused"));
   const ghRead = async (): Promise<ReleaseView> => { const t = credential("purser-github-read"); if (!t) throw new Error("no GitHub read token is sealed (Settings)"); return readReleases(proxiedHttp, settings().github.repo, t); };
   const claudeKey = () => { const k = credential(CREDENTIAL); if (!k) throw new Error("no Claude key is sealed (Settings, Claude)"); return k; };
@@ -267,6 +268,7 @@ export function liveBackend(): DeskBackend {
       "brain.remember": async (b) => brainReply(brain.remember(b)),
       "brain.link": async (b) => brainReply(brain.link(b)),
       "brain.confirm": async (b) => brainReply(brain.confirm(b)),
+      "brain.version": async (b) => ok(brain.version(b)),
       "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
       "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
       "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text, { keyFile: P.noteKey }); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },
@@ -291,7 +293,7 @@ export function liveBackend(): DeskBackend {
     task: (raw, pin) => runTask({
       executors, audit: gatedAudit, role,
       // What each agent learned, as its own (untrusted) note in the brain (./brain/agentNotes.ts).
-      onDone: (t, c, summary) => { noteTaskResult(P.kb, { kind: t.kind, node: c.node, label: c.label, summary }, new Date(), { keyFile: P.noteKey }); },
+      onDone: (t, c, summary) => { const r = noteTaskResult(P.kb, { kind: t.kind, node: c.node, label: c.label, summary }, new Date(), { keyFile: P.noteKey }); if (r.ok && r.action !== "deduplicated") commitBrainWrite(gitRunner(P.kb), r.path, "agent note"); },
       authorize: async (t: Task) => { const g = await gated(t, contentFor(t)); if (g.ok && g.grant) { grants.set(JSON.stringify(t), g.grant); return { ok: true }; } return { ok: false, code: "no_touch", reason: g.reason ?? "refused on the secure screen" }; },
     }, raw, pin),
   };

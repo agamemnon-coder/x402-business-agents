@@ -221,6 +221,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "brain.remember": async () => ok(null, "Remembered (sample: nothing written)"),
       "brain.link": async () => ok(null, "Linked (sample: nothing written)"),
       "brain.confirm": async () => ok(null, "Confirmed (sample: nothing written)"),
+      "brain.version": async () => ok({ text: null, diff: [], sample: true }),
       "kb.search": async (b) => ok(search(index, String((b as { q?: unknown } | null)?.q ?? ""))),
       "kb.open": async (b) => {
         const p = String((b as { path?: unknown } | null)?.path ?? "");

@@ -9,6 +9,7 @@ import { answers } from "./answers.js";
 import { layout, type Form, type GroupBy } from "./layout.js";
 import { livingFile, sourced } from "./living.js";
 import { related } from "./related.js";
+import { commitBrainWrite, lineDiff, noteHistory, noteVersion, type GitRun } from "./history.js";
 import { noteSignature } from "../noteSig.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,10 +42,12 @@ const Link = z.strictObject({ from: z.string().max(220), to: z.string().max(220)
 /** At most this many links are sent with a view: the page draws them faint, and 10,000 notes stay light. */
 export const EDGE_CAP = 6000;
 
-export interface BrainServiceOptions { vault: string; docs: string | null; now: () => Date; sign?: { keyFile: string }; dryRun?: boolean }
+export interface BrainServiceOptions { vault: string; docs: string | null; now: () => Date; sign?: { keyFile: string }; dryRun?: boolean; /** The vault's git (./history.ts): history read, the brain's writes committed. */ git?: GitRun }
 
 export function brainService(o: BrainServiceOptions) {
   const load = (): Note[] => loadVault(o.vault, o.docs);
+  /** The brain's own write committed to the vault's git, when it is a repository (./history.ts); never fails a write. */
+  const commit = (path: string, action: string) => { if (o.git) { try { commitBrainWrite(o.git, path, action); } catch { /* history is a by-product */ } } };
   const filtered = (notes: BrainNote[], f: z.infer<typeof ViewBody>, raw: Note[]): BrainNote[] => {
     let ids: Set<string> | null = null;
     if (f.q && f.q.trim()) ids = new Set(recall(raw, f.q, { now: o.now(), includeSuperseded: true, limit: 5000 }).map((h) => h.path));
@@ -84,7 +87,8 @@ export function brainService(o: BrainServiceOptions) {
       // Whether the note is as Purser last wrote it (X-591-033): a change outside Purser reads "invalid".
       let signature: "valid" | "invalid" | "unsigned" | "read-only" = "read-only";
       if (!n.readOnly) { try { signature = o.sign ? noteSignature(o.sign.keyFile, o.vault, n.path, readFileSync(join(o.vault, n.path), "utf8")) : "unsigned"; } catch { signature = "invalid"; } }
-      return { path: n.path, title: n.title, lines, sourced: sourced(lines), backlinks: ix.backlinks(n.path), signature, related: related(raw, n.path, { limit: 5 }) };
+      const versions = o.git && !n.readOnly ? noteHistory(o.git, n.path, 20) : [];
+      return { path: n.path, title: n.title, lines, sourced: sourced(lines), backlinks: ix.backlinks(n.path), signature, related: related(raw, n.path, { limit: 5 }), versions };
     },
     recall(body: unknown) {
       const r = Recall.parse(body ?? {});
@@ -93,15 +97,32 @@ export function brainService(o: BrainServiceOptions) {
     remember(body: unknown) {
       const f = Remember.parse(body);
       if (o.dryRun) return { ok: true as const, path: `${f.space}/(sample).md`, action: "created" as const, sample: true };
-      return remember(o.vault, { ...f, author: "owner" }, o.now(), o.sign);
+      const r = remember(o.vault, { ...f, author: "owner" }, o.now(), o.sign);
+      if (r.ok && r.action !== "deduplicated") { commit(r.path, "remember"); if (r.supersedes) commit(r.supersedes, "supersede"); }
+      return r;
     },
     link(body: unknown) {
       const l = Link.parse(body);
-      return o.dryRun ? { ok: true as const, sample: true } : link(o.vault, l.from, l.to, o.now(), o.sign);
+      if (o.dryRun) return { ok: true as const, sample: true };
+      const r = link(o.vault, l.from, l.to, o.now(), o.sign);
+      if (r.ok && !("already" in r && r.already)) commit(l.from, "link");
+      return r;
     },
     confirm(body: unknown) {
       const { path } = z.strictObject({ path: z.string().max(220) }).parse(body);
-      return o.dryRun ? { ok: true as const, sample: true } : confirm(o.vault, path, o.now(), o.sign);
+      if (o.dryRun) return { ok: true as const, sample: true };
+      const r = confirm(o.vault, path, o.now(), o.sign);
+      if (r.ok) commit(path, "confirm");
+      return r;
+    },
+    /** One version of a note (from the vault's git) and what changed from it to the note as it is now. */
+    version(body: unknown) {
+      const { path, commit: c } = z.strictObject({ path: z.string().max(220), commit: z.string().max(64) }).parse(body);
+      if (!o.git) return { path, text: null, diff: [] };
+      const old = noteVersion(o.git, path, c);
+      let now = "";
+      try { now = readFileSync(join(o.vault, path), "utf8"); } catch { /* deleted since */ }
+      return { path, commit: c, text: old, diff: old === null ? [] : lineDiff(old, now) };
     },
   };
 }

@@ -190,3 +190,6 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .sig-ok { background: rgba(52, 211, 153, .12); color: #34d399; }
 .sig-bad { background: rgba(244, 63, 94, .15); color: #fb7185; }
 .sig-none { background: rgba(148, 163, 184, .12); color: #94a3b8; }
+.brain-diff { font-size: 12px; font-family: ui-monospace, monospace; }
+.brain-diff .diff-added { color: #34d399; }
+.brain-diff .diff-removed { color: #fb7185; }
