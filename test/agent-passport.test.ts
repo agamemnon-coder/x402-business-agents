@@ -184,3 +184,21 @@ describe("agent-to-agent receipts and Know Your Agent", () => {
     expect(() => kyaCard(p.body, "active", { since: "2026-12-01T00:00:00.000Z", payments: 1, within_passport: 1, cfo_approved: 1, refused: 0, disputes: 0 }, now.toISOString(), company)).toThrow();
   });
 });
+
+describe("the Agentic Commerce Protocol allowance (src/agentpass/interop.ts)", () => {
+  it("only from an answer that is ok: exactly the checked amount and currency, for the checked merchant, expiring in time", async () => {
+    const { acpAllowance } = await import("../src/agentpass/interop.js");
+    const p = issue(), r = signSpend(req(p), agent);
+    const a = checkSpend(p, r.request, r.signature, ctx(r.request));
+    const session = { checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7" };
+    expect(acpAllowance(a, r.request, session, { now, passportValidUntil: p.body.mandate.valid_until })).toEqual({ ok: true, allowance: { reason: "one_time", max_amount: 12_000, currency: "eur", checkout_session_id: "csn_test_1", merchant_id: "acct_supplier_7", expires_at: "2026-12-12T12:15:00.000Z" } });
+    expect(acpAllowance(a, r.request, { ...session, merchant_id: "acme" }, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "other_merchant" });
+    expect(acpAllowance(a, r.request, { nope: 1 }, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "session_malformed" });
+    expect(acpAllowance(a, r.request, session, { now, passportValidUntil: now.toISOString() })).toMatchObject({ ok: false, code: "expired" });
+    const big = signSpend(req(p, { amount_cents: 50_001 }), agent);
+    const over = checkSpend(p, big.request, big.signature, ctx(big.request));
+    expect(acpAllowance(over, big.request, session, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "needs_cfo" });
+    const otherReq = signSpend(req(p), agent);
+    expect(acpAllowance(a, { ...otherReq.request, passport_sha256: "d".repeat(64) }, session, { now, passportValidUntil: p.body.mandate.valid_until })).toMatchObject({ ok: false, code: "other_request" });
+  });
+});
