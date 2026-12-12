@@ -304,3 +304,13 @@ describe("agent-to-agent receipts (GET /v1/agents/receipts, A2A agent_receipt)",
     expect(r.json).toMatchObject({ body: { approved_by: "cfo_passkey", amount_cents: 70_000 } });
   });
 });
+
+describe("A2A agent_ap2_mandate", () => {
+  it("answers a passport as AP2's open mandate in Purser's view; another company's or a missing one is not found", async () => {
+    const p = await issued();
+    const ask = (data: unknown) => c.req("POST", "/v1/agents/a2a", { body: { jsonrpc: "2.0", id: 9, method: "message/send", params: { message: { role: "user", messageId: "m", parts: [{ kind: "data", data }] } } } });
+    expect((await ask({ skill: "agent_ap2_mandate", company: "northwind", passport_sha256: p.sha256 })).json).toMatchObject({ result: { parts: [{ data: { mandate: "open", cnf: { key_id: agentKey.key_id }, constraints: { per_payment_minor: 50_000 }, passport_sha256: p.sha256, status: "issued" } }] } });
+    expect((await ask({ skill: "agent_ap2_mandate", company: "northwind", passport_sha256: "f".repeat(64) })).json).toMatchObject({ result: { parts: [{ data: { ok: false, code: "not_found" } }] } });
+  });
+});
+

@@ -23,6 +23,7 @@ import { z } from "zod";
 import { verifyAssertion } from "../../worker/src/webauthn.js";
 import * as passportCore from "../../src/agentpass/passportCore.js";
 import { approvalChallengeOf } from "../../src/agentpass/passportCore.js";
+import { ap2OpenMandateView } from "../../src/agentpass/ap2View.js";
 import { personName, samePerson } from "../../src/lib/personName.js";
 import type { CfoVerify, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
 /** The passport core: it loads no passkey checker, so the Worker starts without one (test/cloud-engine-bundle.test.ts). */
@@ -113,6 +114,7 @@ const A2aSkill = z.discriminatedUnion("skill", [
   z.object({ skill: z.literal("agent_kya"), company: SLUG, passport_sha256: HEX64 }).strict(),
   z.object({ skill: z.literal("agent_trust"), company: SLUG }).strict(),
   z.object({ skill: z.literal("agent_receipt"), company: SLUG, passport_sha256: HEX64, request_sha256: HEX64 }).strict(),
+  z.object({ skill: z.literal("agent_ap2_mandate"), company: SLUG, passport_sha256: HEX64 }).strict(),
 ]);
 
 export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertion: CloudAssertion }).strict();
@@ -390,6 +392,15 @@ async function receipt(c: AgentPassCtx, slug: string, passSha: string, reqSha: s
     terms_sha256: reqSha, payout_id: `spend:${spend.nonce}`, approved_by: spend.approved_by, at: spend.at }, signer);
 }
 
+/** A passport as Google AP2's open mandate, in Purser's view (src/agentpass/interop.ts ap2OpenMandateView): not AP2's wire format. */
+async function ap2Mandate(c: AgentPassCtx, slug: string, passSha: string) {
+  if (!/^[0-9a-f]{64}$/.test(passSha)) throw new AgentPassRefused(404, "not_found", "no such passport");
+  const t = await companyBySlug(c.env.sql, slug);
+  const row = await new TenantDb(c.env.sql, t.id).one<PassportRow>("agent_passports", { sha256: passSha });
+  if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
+  return { ...ap2OpenMandateView(passportOf(row)), passport_sha256: passSha, status: row.revoked_at ? "revoked" : "issued" };
+}
+
 /**
  * A2A task messaging (JSON-RPC 2.0, message/send): another agent asks one of three skills in a data part, and gets the
  * answer as a data part of Purser's message. The same functions as the routes, nothing more: a spend check reserves on
@@ -401,12 +412,13 @@ async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: (tenant
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");
   const part = b.params?.message.parts.find((p) => p.kind === "data");
   const ask = A2aSkill.safeParse(part?.data);
-  if (!ask.success) return fail(-32602, "one data part naming a skill: agent_spend_check, agent_kya, agent_trust or agent_receipt, with its arguments");
+  if (!ask.success) return fail(-32602, "one data part naming a skill: agent_spend_check, agent_kya, agent_trust, agent_receipt or agent_ap2_mandate, with its arguments");
   let data: unknown;
   try {
     const q = ask.data;
     if (q.skill === "agent_trust") data = await trust(c.env.sql, q.company, c.env.origin, c.env.rpId);
     else if (q.skill === "agent_receipt") data = await receipt(c, q.company, q.passport_sha256, q.request_sha256);
+    else if (q.skill === "agent_ap2_mandate") data = await ap2Mandate(c, q.company, q.passport_sha256);
     else if (q.skill === "agent_kya") data = await kya(c, q.company, q.passport_sha256);
     else data = await spendCheck(c, { company: q.company, passport_sha256: q.passport_sha256, request: q.request, signature: q.signature, charge: q.charge }, stopped);
   } catch (e) {

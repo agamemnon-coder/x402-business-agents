@@ -76,6 +76,15 @@ The answers:
 | false | `revoked`, `expired`, `stale` | The passport was revoked or has ended, or the request's time is out of the window. |
 | false | `emergency_stop` | The company's CFO pulled the emergency stop: nothing is spent. |
 
+**A receipt** after a spend (the paying company's signature; check it against `agent_trust`):
+
+```json
+{ "kind": "data", "data": { "skill": "agent_receipt", "company": "<the company address>", "passport_sha256": "<64 hex>", "request_sha256": "<the charge's request_sha256>" } }
+```
+
+**The passport as Google AP2's open mandate** (constraints, `cnf`, the CFO's passkey as the user's authorization), in
+Purser's view, not AP2's wire format: `{ "skill": "agent_ap2_mandate", "company": …, "passport_sha256": … }`.
+
 Other JSON-RPC errors: `-32601` (only `message/send`), `-32602` (no data part with a skill Purser knows).
 
 The same answers are on plain REST: `POST /v1/agents/spend-check`, `GET /v1/kya/{company}/{sha256}` and
