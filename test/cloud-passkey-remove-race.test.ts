@@ -32,7 +32,8 @@ describe("removing a passkey ends every session of the person, even one made whi
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo).
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "accountant" } });
       const uid = u.json.id as string;
       const e = await c.req("POST", `/v1/users/${uid}/enrolment`, { key: t.session });
       const cfo = await redeem(c, "acme", e.json as { enrolment_id: string; token: string });

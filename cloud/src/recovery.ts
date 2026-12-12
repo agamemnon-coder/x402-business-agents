@@ -151,7 +151,7 @@ export async function approveRecovery(sql: Sql, a: { tenantId: string; id: strin
 }
 
 /** An engine able to revoke a recovered owner's earlier approval keys (cloud/src/engine/api.ts forgetPasskey). */
-type RevokingEngine = (tenantId: string) => { forgetPasskey(person: string, o?: { why?: "erasure" | "recovery"; enrolledBefore?: string }): Promise<{ revoked: number; voided?: string[] }> };
+type RevokingEngine = (tenantId: string) => { forgetPasskey(person: string, o?: { why?: "erasure" | "recovery" | "deactivation"; enrolledBefore?: string }): Promise<{ revoked: number; voided?: string[] }> };
 
 /**
  * P08-030: a completed owner recovery revokes the owner's approval keys from before it (cloud/src/app.ts, /v1/auth/enrol).

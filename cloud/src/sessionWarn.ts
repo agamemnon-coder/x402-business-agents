@@ -1,8 +1,10 @@
 // The end of a console session, said before it comes (production walkthrough, 3 Dec: a 15-minute session ended with no
-// warning, and the person landed on the sign-in, their page lost). The session stays 15 minutes (./auth.ts
-// SESSION_TTL_MS) and is never renewed silently: two minutes before its end the console shows a warning whose "Stay
-// signed in" runs a fresh passkey sign-in (the person's Face ID, the existing ceremony); when it ends, the page the
-// person was on opens again after they sign in.
+// warning, and the person landed on the sign-in, their page lost). Since 12 Dec 2026 a session ends once it sat idle
+// too long (15 minutes for an owner or CFO, 30 for an accountant, viewer or clerk) or 8 hours after its sign-in
+// (./auth.ts SESSION_IDLE_MS, SESSION_ABSOLUTE_MS): each request the person makes moves its end on, and each answer
+// says what is left (x-purser-session-left); the page's own background poll does not. Two minutes before its end the
+// console shows a warning whose "Stay signed in" runs a fresh passkey sign-in (the person's Face ID, the existing
+// ceremony); when it ends, the page the person was on opens again after they sign in.
 //
 // The two functions that decide when and where are plain JavaScript in one string, SESSION_JS: the console's script
 // carries it as it is (./console.ts), and test/console-session-warn.test.ts runs that same string. One source, the same

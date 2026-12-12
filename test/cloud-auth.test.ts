@@ -79,10 +79,10 @@ describe("passkey sign-in", () => {
     expect(await lastCause()).toBe("unknown passkey");
   });
 
-  it("ends a session after 15 minutes, and at once for a person erased or given another role", async () => {
+  it("ends an accountant's session after 30 minutes idle (cloud/src/auth.ts SESSION_IDLE_MS), and at once for a person erased or given another role", async () => {
     const p = await person("accountant");
     const s = (await p.login()).json.session as string;
-    c.clock.now = new Date(c.clock.now.getTime() + 16 * 60_000);
+    c.clock.now = new Date(c.clock.now.getTime() + 31 * 60_000);
     expect((await c.req("GET", "/v1/invoices", { key: s })).status).toBe(401);
     const s2 = (await p.login()).json.session as string;
     await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [p.userId]);
