@@ -70,7 +70,13 @@ export function brainMcpServer(o: BrainMcpOptions): McpServer {
     description: "Notes by space, by month, the most linked, each space's lifeline: the notes a model may read.",
     inputSchema: {},
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async () => { const a = answers(brainNotes(readable(), now())); return text({ total: a.total, spaces: a.spaces, lifelines: a.lifelines, ranks: a.ranks.slice(0, 10), status: a.status }); });
+  }, async () => {
+    const b = brainNotes(readable(), now()), a = answers(b);
+    // X-591-027: how many notes leave out a field, and which fields, so a model can say a note is incomplete.
+    const incomplete = b.filter((n) => n.missing.length > 0);
+    const byField = Object.fromEntries([...new Set(incomplete.flatMap((n) => n.missing))].sort().map((f) => [f, incomplete.filter((n) => n.missing.includes(f)).length]));
+    return text({ total: a.total, spaces: a.spaces, lifelines: a.lifelines, ranks: a.ranks.slice(0, 10), status: a.status, incomplete: { notes: incomplete.length, by_field: byField } });
+  });
 
   server.registerTool("brain_contradictions", {
     title: "Contradictions for the owner",

@@ -8,7 +8,7 @@ import type { BrainNote } from "../appliance/workstation/src/brain/model.js";
 
 const now = new Date("2026-12-12T12:00:00Z");
 const flow = agentFlow({});
-const note = (id: string, status: BrainNote["status"], date: string | null): BrainNote => ({ id, title: id, space: "ops", date, updated: null, confirmed: null, author: "me", kind: "note", status, confidence: "high", source: null, tags: [], links: [], backlinks: 0, words: 10, untrusted: null, private: false, readOnly: false });
+const note = (id: string, status: BrainNote["status"], date: string | null): BrainNote => ({ id, title: id, space: "ops", date, updated: null, confirmed: null, author: "me", kind: "note", status, confidence: "high", source: null, tags: [], links: [], backlinks: 0, words: 10, untrusted: null, private: false, readOnly: false, missing: [] });
 const health = (weak: WeakSpot[]): Health => {
   const c = { critical: 0, high: 0, medium: 0, low: 0 }; weak.forEach((w) => c[w.severity]++);
   return { weak, dead: [], counts: { weak: c, dead: 0, orphans: 0 }, sentence: "" };

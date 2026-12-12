@@ -13,7 +13,7 @@
 //                 goes to a model (Ask, the summary, the MCP server).
 // Links are resolved once, both ways, in time linear in the vault (Index.graph() counts degrees per node; here a map).
 
-import { buildIndex, DOCS_PREFIX, type Note } from "../kb.js";
+import { buildIndex, DOCS_PREFIX, NOTE_FIELDS, type Note } from "../kb.js";
 import { isPrivate, untrustedSource, type UntrustedSource } from "../kbGuard.js";
 
 export const DECAY_DAYS = 365;
@@ -41,6 +41,17 @@ export interface BrainNote {
   untrusted: UntrustedSource | null;
   private: boolean;
   readOnly: boolean;
+  /**
+   * The note's fields (kb.ts NOTE_FIELDS: source, date, author, confidence, status) it leaves out or writes in another
+   * form (X-591-027): a note typed by hand, or changed outside Purser, is read anyway, with what it lacks named, so the
+   * owner can complete it; the repository's read-only docs are not asked for them (empty).
+   */
+  missing: string[];
+}
+
+/** Which NOTE_FIELDS a note leaves out or has in another form. */
+export function missingFields(fm: Note["frontmatter"]): string[] {
+  return Object.entries(NOTE_FIELDS).filter(([k, form]) => { const v = fm[k]; return typeof v !== "string" || !form.test(v.trim()); }).map(([k]) => k);
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,6 +104,7 @@ export function brainNotes(notes: readonly Note[], now: Date): BrainNote[] {
       untrusted: untrustedSource(fm),
       private: isPrivate(n.path, fm),
       readOnly: n.readOnly,
+      missing: n.readOnly ? [] : missingFields(fm),
     };
   });
 }

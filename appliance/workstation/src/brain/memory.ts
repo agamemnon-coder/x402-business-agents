@@ -151,9 +151,11 @@ export function contradictions(brain: readonly BrainNote[], raw: readonly Note[]
     .sort((a, b) => a.space.localeCompare(b.space) || a.subject.localeCompare(b.subject));
 }
 
-export function digest(brain: readonly BrainNote[], d: string): { day: string; learned: BrainNote[]; superseded: BrainNote[]; waiting: BrainNote[] } {
+export function digest(brain: readonly BrainNote[], d: string): { day: string; learned: BrainNote[]; superseded: BrainNote[]; waiting: BrainNote[]; incomplete: BrainNote[] } {
   return {
     day: d,
+    // X-591-027: current notes that leave out a field (source, date, author, confidence, status), for the owner to complete.
+    incomplete: brain.filter((b) => b.missing.length > 0 && b.status !== "superseded"),
     learned: brain.filter((b) => b.date === d && b.status !== "superseded"),
     superseded: brain.filter((b) => b.status === "superseded" && b.updated === d),
     waiting: brain.filter((b) => (b.status === "disputed" || (b.untrusted !== null && b.confirmed === null && b.status !== "superseded")) && (b.date === d || b.updated === d)),
