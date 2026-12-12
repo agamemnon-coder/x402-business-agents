@@ -31,6 +31,7 @@ import { halted } from "../../../src/policy/rules.js";
 import { railStop } from "../../../src/policy/emergencyStop.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
+import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
@@ -61,6 +62,8 @@ export interface NodeEngineEnv {
   livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> };
   /** Tests only: told each company's ledger once its engine has started, to lay down records no route makes (a filed bank file). */
   onLedger?: (tenantId: string, db: DB) => void;
+  /** Tests only: the ledger a company's engine opens on (a restored copy), instead of a fresh one in memory. */
+  ledgerFor?: (tenantId: string) => DB | null;
   /**
    * The key log's secret (the Worker's PURSER_CLOUD_CHECKPOINT_KEY; ../keylog/setup.ts), and how owners are told: each
    * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
@@ -77,14 +80,14 @@ function memoryDocs(): DocStore {
   };
 }
 
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null }
+interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string> }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const tenant = new TenantDb(env.sql, tenantId);
   const company = await env.sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
   if (!company) throw new Error("no such company");
-  const db = openDb(":memory:");
+  const db = env.ledgerFor?.(tenantId) ?? openDb(":memory:");
   useDocStore(db, memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
@@ -112,9 +115,11 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   });
   // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
   const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
+  // P07-023, as the Durable Object does: with the key log on or off; a D1 that cannot be read fails the start.
+  const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog };
+  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -122,12 +127,14 @@ export const TRY_MAX_DOCUMENTS = 8;
 
 export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi {
   const engines = new Map<string, Promise<Engine>>();
+  const ready = new Map<string, Engine>();
   return (tenantId) => {
     const host = async (): Promise<EngineHost> => {
       let e = engines.get(tenantId);
       if (!e) {
         e = start(env, tenantId);
         engines.set(tenantId, e);
+        e.then((x) => { ready.set(tenantId, x); }, () => undefined);
         // A start that failed is not kept: the next call tries again.
         e.catch(() => { if (engines.get(tenantId) === e) engines.delete(tenantId); });
       }
@@ -243,12 +250,15 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       wipe: async () => {
         const e = engines.get(tenantId);
         engines.delete(tenantId);
+        ready.delete(tenantId);
         if (e) await e.then((x) => x.db.close(), () => undefined);
       },
     };
-    if (!env.keyLog) return api;
+    // After each action, any revocation it made is mirrored to D1 before it answers (../keylog/revocations.ts).
+    const mirrored = revocationMirroring(api, { db: () => ready.get(tenantId)?.db ?? null, sql: env.sql, tenantId, known: () => ready.get(tenantId)?.revocations ?? null });
+    if (!env.keyLog) return mirrored;
     // After each action, the company's key log flushed (../keylog/setup.ts), as the Durable Object does.
-    return keyLogging(api, { on: true, flush: async () => {
+    return keyLogging(mirrored, { on: true, flush: async () => {
       const e = engines.get(tenantId);
       const kl = e ? (await e.catch(() => null))?.keyLog : null;
       if (kl?.on) await kl.flush();

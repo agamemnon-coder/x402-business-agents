@@ -22,8 +22,8 @@ Every file prints from its own app (Print / PDF): only the file, laid out for pa
 
 ## Not done yet
 
-- **Word, Excel and PowerPoint files.** Export is CSV, a page and Markdown; `.docx`, `.xlsx` and `.pptx` are not
-  written or read yet.
+- **Word, Excel and PowerPoint beyond text.** A file opened from Word, Excel or PowerPoint comes in as its text (below):
+  pictures, charts, styles beyond headings and bold, merged cells and every worksheet after the first are left out.
 - **Editing together.** One person edits a file at a time; there is no merge of two people's changes.
 - **Signing a document.** Files are kept sealed but not signed; a signature like the notes' (`noteSig.ts`) would show a
   file changed outside Purser.
@@ -36,4 +36,15 @@ formula only when Purser's engine read it, with the value it computed cached bes
 text, never as a formula Excel would run); one slide per slide with its layout, theme and number in PowerPoint. No macro,
 no external link, no embedded object is ever written; every text is escaped. The same file writes the same bytes. Checked
 with python-docx, openpyxl, python-pptx and LibreOffice when built; `test/office-ooxml.test.ts` reads every part back.
-Reading such files into Purser Office is not built yet (X-591-126).
+**Opening one (X-591-126).** "Open a Word, Excel or PowerPoint file" reads a `.docx`, `.xlsx` or `.pptx` into a new
+doc, sheet or slides (`src/office/ooxmlRead.ts`, through the larger upload route Files uses); the file itself is not
+kept. Read here with no library and bounded at every step, because the file comes from outside: at most 25 MB, 2,000
+parts, 16 MB a part inflated and 64 MB in all, each part's size and CRC-32 checked against what inflates (a zip bomb
+stops at its declared size and is refused); no zip64, no encryption, no part named to leave the package or named twice.
+The XML is scanned, never parsed by an XML library: a DOCTYPE or an entity declaration is refused. The main part must
+carry its extension's content type, so a file with macros (`.docm`, `.xlsm`, `.pptm`, or a macro content type inside a
+`.docx`) is not opened. What comes in is text: headings, list items, bold and italic, tables (Word); the first
+worksheet's cells within A1:Z200, a formula only when Purser's engine reads it (else the value Excel saved), a text that
+starts with `=` kept as text (Excel); each slide's title, lines and notes (PowerPoint). Macros, pictures, embedded
+objects, field codes, deleted text and links are never read, run or followed; what was left out is said when the file
+opens. `test/office-ooxml-read.test.ts` holds the refusals and reads Purser's own files back.

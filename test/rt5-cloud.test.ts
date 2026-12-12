@@ -71,7 +71,9 @@ describe("red team 5: invites are cancelled", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo; money-path review,
+      // test/cloud-role-change-approvals.test.ts).
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "accountant" } });
       const first = await start(c, t.session, u.json.id as string);
       const second = await start(c, t.session, u.json.id as string);
       expect((await redeem(c, "acme", first)).status).toBe(401);
@@ -83,7 +85,9 @@ describe("red team 5: invites are cancelled", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo; money-path review,
+      // test/cloud-role-change-approvals.test.ts).
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "accountant" } });
       const k = await c.req("POST", "/v1/keys", { key: t.session, body: { name: "erp", scopes: ["read", "admin"], expires_in_days: 1 } });
       // Since 5 Dec (A4f) a key only proposes an invite: none is started, and revoking the key voids the proposal.
       const asked = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: k.json.api_key as string });
@@ -104,7 +108,9 @@ describe("red team 5: invites are cancelled", () => {
       const o2 = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Second owner", role: "owner" } });
       const o2pk = await redeem(c, "acme", await start(c, t.session, o2.json.id as string));
       const s2 = await login(c, "acme", o2pk);
-      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo; money-path review,
+      // test/cloud-role-change-approvals.test.ts).
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "accountant" } });
       const inv = await start(c, s2.session, u.json.id as string);
       expect((await c.req("POST", `/v1/users/${o2.json.id as string}/erase`, { key: t.session })).status).toBe(200);
       expect((await redeem(c, "acme", inv)).status).toBe(401);
@@ -117,7 +123,9 @@ describe("red team 5: an owner sees and removes passkeys", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo; money-path review,
+      // test/cloud-role-change-approvals.test.ts).
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "accountant" } });
       const cfo = await redeem(c, "acme", await start(c, t.session, u.json.id as string));
       const cs = await login(c, "acme", cfo);
       const list = await c.req("GET", `/v1/users/${u.json.id as string}/passkeys`, { key: t.session });
@@ -165,7 +173,9 @@ describe("red team 5: invite links", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "cfo" } });
+      // An accountant: the company's last CFO keeps their last passkey since 12 Dec 2026 (409 last_cfo; money-path review,
+      // test/cloud-role-change-approvals.test.ts).
+      const u = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Fleur", role: "accountant" } });
       const inv = await start(c, t.session, u.json.id as string);
       const q = new URLSearchParams(inv.link.split("#/enrol?")[1]);
       expect([...q.keys()].sort()).toEqual(["e", "k"]);

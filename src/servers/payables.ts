@@ -32,6 +32,7 @@ import { isLang, pickLang, type Lang } from "../ui/i18n.js";
 import { COMPANY } from "../config/brand.js";
 import { latestReconciliations } from "../accounting/reconcileBooks.js";
 import { accountantCsv, accountantExport, accountantJson } from "../ledger/accountantExport.js";
+import { assertMonthLocks, PeriodLockBreach } from "../ledger/periodLock.js";
 import { monthPack } from "../ledger/pack.js";
 import { monthPackPdf } from "../vault/pdf.js";
 
@@ -253,6 +254,8 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
   app.get("/api/payables/reports/:month/pack.pdf", async (req, res) => {
     let m: string;
     try { m = monthOf(req); } catch (e) { res.status(400).json({ error: (e as Error).message }); return; }
+    // A month holding an entry written into it after it closed has no pack (src/ledger/periodLock.ts): 409, as its journal.
+    try { assertMonthLocks(db, m); } catch (e) { if (e instanceof PeriodLockBreach) { res.status(409).json({ error: e.message }); return; } throw e; }
     const pdf = await monthPackPdf(process.env.KIT11_COMPANY ?? COMPANY, monthPack(db, m), langOf(req, res));
     res.type("application/pdf").setHeader("Content-Disposition", `attachment; filename="month-pack-${m}.pdf"`);
     res.send(pdf);
@@ -260,14 +263,18 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
   app.get("/api/payables/reports/:month/journal.csv", (req, res) => {
     let m: string;
     try { m = monthOf(req); } catch (e) { res.status(400).json({ error: (e as Error).message }); return; }
+    let x: ReturnType<typeof accountantExport>;
+    try { x = accountantExport(db, m); } catch (e) { if (e instanceof PeriodLockBreach) { res.status(409).json({ error: e.message }); return; } throw e; }
     res.type("text/csv").setHeader("Content-Disposition", `attachment; filename="journal-${m}.csv"`);
-    res.send(accountantCsv(accountantExport(db, m)));
+    res.send(accountantCsv(x));
   });
   app.get("/api/payables/reports/:month/journal.json", (req, res) => {
     let m: string;
     try { m = monthOf(req); } catch (e) { res.status(400).json({ error: (e as Error).message }); return; }
+    let x: ReturnType<typeof accountantExport>;
+    try { x = accountantExport(db, m); } catch (e) { if (e instanceof PeriodLockBreach) { res.status(409).json({ error: e.message }); return; } throw e; }
     res.type("application/json").setHeader("Content-Disposition", `attachment; filename="journal-${m}.json"`);
-    res.send(accountantJson(accountantExport(db, m), (opts.inbox.now ?? (() => new Date()))()));
+    res.send(accountantJson(x, (opts.inbox.now ?? (() => new Date()))()));
   });
   // The latest reconciliation with each outside book (npm run reconcile-books; src/accounting/reconcileBooks.ts), read-only.
   app.get("/api/payables/reconciliations", (_req, res) => { res.json({ reconciliations: latestReconciliations(db) }); });

@@ -57,7 +57,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // tenant_deks (10 Dec): the company's own data keys, kept only wrapped by Purser's key (P04-003; cloud/src/tenantDek.ts).
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys"], recipients: ["cloudflare", "google", "microsoft", "apple"],
+    // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -77,7 +78,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
-    rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks"],
+    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -167,9 +168,8 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us",
     basis: "Art. 6(1)(f) improving the service during a pilot", interests: "Learning, during a company's pilot, what works and what does not, from what its users choose to tell us",
     subjects: "Users of a pilot company",
-    // 12 Dec: the pilot programme's own row (its pace and progress, and who started it: an internal id).
-    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when; who started the pilot programme (an internal id) and when",
-    rows: ["pilot_feedback", "pilot_program"], recipients: ["cloudflare"],
+    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when",
+    rows: ["pilot_feedback"], recipients: ["cloudflare"],
     retention: "Kept until the company is purged; read only by the platform operator",
   },
   {

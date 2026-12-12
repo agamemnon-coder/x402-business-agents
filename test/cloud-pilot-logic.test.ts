@@ -515,7 +515,7 @@ describe("a pilot company's menu", () => {
     const order = [...SHELL_CSS.matchAll(/\.pilot-nav #tabs a\[data-tab=([a-z]+)\] \{ order: (\d+); \}/g)].sort((a, b) => Number(a[2]) - Number(b[2])).map((m) => m[1]);
     expect(order).toEqual(["overview", "pilot", "invoices", "suppliers", "shadow", "register", "exit", "settings"]);
     // The pilot tab shows for a pilot only; a company that is not one keeps its full menu.
-    expect(html).toContain('<a href="#/pilot" data-tab="pilot" hidden>Pilot programme</a>');
+    expect(html).toMatch(/<a href="#\/pilot" data-tab="pilot" data-t="cs\.nav\.pilot" hidden>/);
     expect(html).toContain("if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')");
   });
 

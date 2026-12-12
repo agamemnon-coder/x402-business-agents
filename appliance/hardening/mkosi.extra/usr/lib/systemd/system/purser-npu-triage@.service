@@ -27,3 +27,5 @@ RestrictAddressFamilies=AF_UNIX
 SystemCallArchitectures=native
 RuntimeMaxSec=30
 MemoryMax=2G
+# P06-017: cgroup v2 limits, so a runaway or hostile input cannot take the machine's memory, processes or CPU.
+TasksMax=64

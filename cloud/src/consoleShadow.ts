@@ -82,8 +82,8 @@ export const FIGURE_WORDS = {
 
 /** The value pages' names in the menu (cloud/src/console.ts paints them in English; a Dutch page renames them here). */
 export const VALUE_TABS = {
-  en: { pilot: "Pilot programme", shadow: "Shadow mode", register: "Approvals register", suppliers: "Suppliers", exit: "Pilot report" },
-  nl: { pilot: "Pilotprogramma", shadow: "Schaduwmodus", register: "Register goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
+  en: { shadow: "Shadow mode", register: "Approvals register", suppliers: "Suppliers", exit: "Pilot report" },
+  nl: { shadow: "Schaduwmodus", register: "Register goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
 } as const;
 
 export const SHADOW_JS = String.raw`

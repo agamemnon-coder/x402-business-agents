@@ -141,7 +141,7 @@ describe("what the picture and the badges state is the code's and the records'",
     // AP2 is named only where its mandates are built in Purser's shape (src/ap2/, the guard and the bundle that carry
     // them) and in the reading aid of /try/negotiate; nothing sends or reads AP2's SD-JWT wire format.
     const ap2 = ["src/", "cloud/src/", "worker/src/"].flatMap(walk).filter((f) => /\bAP2\b/.test(read(f)));
-    expect(ap2.filter((f) => !f.startsWith("src/ap2/"))).toEqual(["src/cli/ap2.ts", "src/cli/verifyBundle.ts", "src/config/cryptoAgility.ts", "src/crypto/agentIdentitySuite.ts", "src/db/open.ts", "src/engine/proofBundle.ts", "src/negotiate/offers.ts", "src/payouts/plan.ts", "src/policy/approvals.ts", "src/policy/loosens.ts", "src/policy/rules.ts", "src/proof/bundle.ts", "src/proof/bundleNode.ts"]);
+    expect(ap2.filter((f) => !f.startsWith("src/ap2/"))).toEqual(["src/cli/ap2.ts", "src/cli/verifyBundle.ts", "src/config/cryptoAgility.ts", "src/crypto/agentIdentitySuite.ts", "src/db/open.ts", "src/engine/proofBundle.ts", "src/negotiate/offers.ts", "src/payouts/plan.ts", "src/policy/approvals.ts", "src/policy/loosens.ts", "src/policy/rules.ts", "src/proof/bundle.ts", "src/proof/bundleNode.ts", "src/proof/verifyIndependent.ts"]);
     expect(read("src/ap2/mandates.ts")).toContain("Not AP2's wire format: the mandates are not SD-JWTs");
     expect(read("src/negotiate/offers.ts")).toContain("not AP2-compatible");
     const roadmap = read("docs/roadmap-v2.md");

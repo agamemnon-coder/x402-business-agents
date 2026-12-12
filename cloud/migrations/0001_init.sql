@@ -733,6 +733,19 @@ CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT N
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));
 CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);
+-- The models of authenticator a company enrols approval keys from (one row, id 'main'; P08-006, cloud/src/passkeyAaguid.ts):
+-- aaguids a JSON list of AAGUIDs, [] or no row for none. When set, a new approval passkey or security key whose stated
+-- AAGUID is not on it is refused. The AAGUID is the authenticator's own claim (attestation none): it proves no model.
+CREATE TABLE IF NOT EXISTS passkey_aaguid_policy (tenant_id TEXT NOT NULL, id TEXT NOT NULL, aaguids TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+
+-- A person's access (12 Dec 2026, 0030_people_access.sql; cloud/src/people.ts): deactivated (by whom, when) and their
+-- last sign-in, one row per person. A deactivated person's sessions and keys stop and they cannot sign in.
+CREATE TABLE IF NOT EXISTS people_access (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, deactivated_at TEXT, deactivated_by TEXT, last_sign_in_at TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, user_id));
+
+-- The pages a company's console menu shows (12 Dec 2026, 0031_console_pages.sql; cloud/src/consolePages.ts): non_ap
+-- shows or hides Receivables, Agents and Tokenisation in the menu (their routes stay). No row: hidden for a pilot company.
+CREATE TABLE IF NOT EXISTS console_pages (tenant_id TEXT NOT NULL, id TEXT NOT NULL, non_ap INTEGER NOT NULL CHECK (non_ap IN (0, 1)), updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+
 -- The pilot made for a real company's records (12 Dec 2026, 0032_pilot_logic.sql; cloud/src/pilotFigures.ts): the
 -- company's own supplier list (never a full IBAN; on it is not on file), what the company did with each invoice in its
 -- own process (Shadow mode's comparison), and the invoices the sandbox tools generated (practice, apart from its own).

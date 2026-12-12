@@ -1,4 +1,5 @@
-// A person's active sessions (ASVS 4.0.3 V3.3.4): each passkey sign-in is recorded (when it began, until when, the
+// A person's active sessions (ASVS 4.0.3 V3.3.4): each passkey sign-in is recorded (when it began, until when (its idle
+// end, moved on by each request: touchSession), the
 // browser's user agent cut short and the network it came from, never the token), its id travels inside the signed
 // session token, and a session whose row is ended or missing stops working at once (./auth.ts fromSession). The person
 // lists them (GET /v1/sessions) and ends any one (DELETE /v1/sessions/{id}); sign-out ends them all, as before.
@@ -32,11 +33,27 @@ export async function recordSession(sql: Sql, a: { tenantId: string; userId: str
   return id;
 }
 
-/** Whether a session id is still live for this person. */
-export async function sessionLive(sql: Sql, id: string, tenantId: string, userId: string): Promise<boolean> {
+/** A session's idle end is written at most once a minute: a request a minute later than the last write moves it. */
+export const SLIDE_STEP_MS = 60_000;
+
+/**
+ * A session's use (12 Dec 2026, ./auth.ts SESSION_IDLE_MS): "ended" when it is not live for this person (ended or
+ * missing), "idle" when it sat idle past its row's expires_at (its idle end) or reached its absolute end. Live, and `slide`, its idle end moves to `idleMs` from now,
+ * never past `absoluteEnd` (the token's own end); written only when it moves by SLIDE_STEP_MS or more, and only while
+ * the row is still live (a sign-out at the same moment wins). Answers when it ends if nothing more happens.
+ */
+export async function touchSession(sql: Sql, a: { id: string; tenantId: string; userId: string; now: Date; idleMs: number; absoluteEnd: number; slide: boolean }): Promise<{ endsAt: number } | "ended" | "idle"> {
   await table(sql);
-  const r = await sql.first<{ ended_at: string | null }>("SELECT ended_at FROM sessions WHERE id = ? AND tenant_id = ? AND user_id = ?", [id, tenantId, userId]);
-  return !!r && !r.ended_at;
+  const r = await sql.first<{ ended_at: string | null; expires_at: string }>("SELECT ended_at, expires_at FROM sessions WHERE id = ? AND tenant_id = ? AND user_id = ?", [a.id, a.tenantId, a.userId]);
+  const now = a.now.getTime();
+  const idleEnd = r ? Date.parse(r.expires_at) : NaN;
+  if (!r || r.ended_at || !Number.isFinite(idleEnd)) return "ended";
+  if (idleEnd <= now || a.absoluteEnd <= now) return "idle";
+  const next = Math.min(a.absoluteEnd, now + a.idleMs);
+  if (!a.slide || next - idleEnd < SLIDE_STEP_MS) return { endsAt: Math.min(idleEnd, a.absoluteEnd) };
+  const iso = a.now.toISOString();
+  const moved = await sql.run("UPDATE sessions SET expires_at = ? WHERE id = ? AND tenant_id = ? AND user_id = ? AND ended_at IS NULL AND expires_at > ?", [new Date(next).toISOString(), a.id, a.tenantId, a.userId, iso]);
+  return moved.changes === 1 ? { endsAt: next } : "ended";
 }
 
 /** The person's live sessions, newest first (at most 50). */

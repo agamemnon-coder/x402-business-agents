@@ -4,7 +4,7 @@
 // A row that says 0, the old default's off (or a choice made under it), is read as on (cloud/migrations/
 // 0021_access_hardening.sql sets those to 1 in D1 as well). Before that day it
 // was off by default (Max's decision of 13 Nov: signing in is already a passkey). It guards against a stolen session: a
-// session is a bearer token that lives 15 minutes in the browser tab, and a stolen one could change who hears about
+// session is a bearer token that lives in the browser tab (15 or 30 minutes idle by role, 8 hours at most: ./auth.ts), and a stolen one could change who hears about
 // payments, make a connector token, add a person or a key. On the routes listed here a session must also show a FRESH
 // passkey check: either it was
 // signed in with the passkey less than five minutes ago, or it carries a step-up token from a passkey assertion made
@@ -59,8 +59,12 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
+  // A person's lifecycle (./people.ts, 12 Dec 2026): deactivating, reactivating, a role, and the access review.
+  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv",
   "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/company",
+  // Which pages the company's menu shows (./consolePages.ts): a company setting like its name and language.
+  "POST /v1/company/pages",
   "POST /v1/engine/security-key/start", "POST /v1/engine/security-key/finish",
   // The approval passkey itself: enrolling one replaces the person's earlier one (security review, 16 Nov).
   "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish",
@@ -70,6 +74,8 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
   // The per-company IP allowlist for the company's API keys (./keyNetwork.ts, A8).
   "POST /v1/security/ip-allowlist",
+  // The models of authenticator approval keys are enrolled from (./passkeyAaguid.ts, P08-006).
+  "POST /v1/security/passkey-aaguids",
 ]);
 /**
  * A policy, limit, payee, role or key change (A4f, 5 Dec 2026): a fresh passkey check always, whatever the company's
@@ -81,7 +87,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
 export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/keys/{id}/pq-channel",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
-  "POST /v1/security/ip-allowlist",
+  "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role",
   "POST /v1/engine/policy/second-key", "POST /v1/engine/policy/cooldown", "POST /v1/engine/invoices/{id}/supplier",
   // The Security settings area (src/policy/securitySettings.ts): a tightening at once after this check; a loosening
   // also needs a fresh passkey ASSERTION in the route itself, then the CFO's passkey over the exact change.
@@ -118,6 +124,8 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // The IP allowlist for keys (A8): an owner's, with a fresh assertion. (Confirming what a key proposed takes its own
   // assertion over that change's challenge: ./pendingChanges.ts.)
   "POST /v1/security/ip-allowlist",
+  // The AAGUID allowlist for approval keys (./passkeyAaguid.ts, P08-006): an owner's, with a fresh assertion.
+  "POST /v1/security/passkey-aaguids",
   // A supplier contact in the master data (X-PLAN-062): what a call-back of a changed bank account is made on; an owner's,
   // with a fresh assertion (a stolen session must not plant the number a fraudster answers).
   "POST /v1/engine/supplier-contacts",
@@ -128,11 +136,14 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // Revealing what an agent was asked behind a payment's intent commitment (src/evidence/disputePack.ts): an owner's,
   // with a fresh assertion (a stolen session must not read the prompts).
   "POST /v1/payments/{id}/evidence/reveal",
+  // A person's lifecycle (./people.ts, 12 Dec 2026): an owner's, with a fresh passkey assertion (a stolen session must
+  // not lock the owners out, nor read who has access).
+  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv",
   // The company's supplier list (./valueRoutes.ts, 12 Dec): a signed-in person's (owner or AP clerk), with a fresh
   // assertion (a stolen session must not plant the account an invoice is then said to match); a key is refused.
   "POST /v1/suppliers/import"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist", "POST /v1/engine/supplier-contacts", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/suppliers/import"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "POST /v1/suppliers/import"]);
 /**
  * Writes a signed-in person's session makes, with no fresh passkey check (12 Dec): what the company did with an invoice
  * in its own process, and its payments file. They record a statement of a person and never move money, approve,
@@ -182,9 +193,12 @@ const bindingOf = async (session: string) => (await sha256Hex(`purser-step-up|${
 /** When a session token was issued (its expiry less the session's life); null for anything that is not one. */
 export async function sessionIssuedAt(secret: string, token: string): Promise<number | null> {
   if (!token.startsWith("pcs.")) return null;
-  const p = await signedPayload(secret, "pcs", token, Infinity) as { exp?: unknown; m?: unknown } | null;
+  const p = await signedPayload(secret, "pcs", token, Infinity) as { exp?: unknown; m?: unknown; i?: unknown } | null;
   // A session signed in with Google, Microsoft or Apple was no passkey check (cloud/src/oidc.ts).
   if (p && p.m !== undefined) return null;
+  // Its sign-in as the token says it (12 Dec 2026: a session's end moves with use, its sign-in never does); a token from
+  // before then carries none and was made SESSION_TTL_MS before its end.
+  if (p && typeof p.i === "number" && Number.isFinite(p.i)) return p.i;
   return p && typeof p.exp === "number" ? p.exp - SESSION_TTL_MS : null;
 }
 

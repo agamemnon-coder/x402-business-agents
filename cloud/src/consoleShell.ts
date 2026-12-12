@@ -19,7 +19,7 @@ import { REPO_BLOB, ROSTER } from "./agentRoster.js";
 /** The frame's words, English and Dutch. */
 export const SHELL_WORDS = {
   en: {
-    g_overview: "Overview & reports", g_money: "Payments", g_agents: "Agents", g_rails: "Integrations", b_overview: "Overview", b_money: "Money",
+    g_overview: "Overview & reports", g_money: "Payments", g_agents: "Agents", g_rails: "Integrations", g_pilot: "Pilot", b_pilot: "Pilot", b_overview: "Overview", b_money: "Money",
     b_agents: "Agents", b_rails: "Connected", b_settings: "Settings", sections: "Sections", pages: "Pages", crumbs: "Breadcrumb", in_group: "Pages in {group}",
     demo_short: "Demo company · made-up data · test money", demo_leave: "Leave", due: "due {day}",
     per_month: "{amt} a month", flow_h: "How invoices flow to payment",
@@ -38,7 +38,7 @@ export const SHELL_WORDS = {
     rails_h: "Connected rails", live: "Live", net_h: "Connected", net_sub: "Amsterdam · the demo company", net_to: "Open Connections",
   },
   nl: {
-    g_overview: "Overzicht & rapporten", g_money: "Betalingen", g_agents: "Agents", g_rails: "Integraties", b_overview: "Overzicht", b_money: "Geld",
+    g_overview: "Overzicht & rapporten", g_money: "Betalingen", g_agents: "Agents", g_rails: "Integraties", g_pilot: "Pilot", b_pilot: "Pilot", b_overview: "Overzicht", b_money: "Geld",
     b_agents: "Agents", b_rails: "Gekoppeld", b_settings: "Instellingen", sections: "Onderdelen", pages: "Pagina's", crumbs: "Kruimelpad",
     in_group: "Pagina's in {group}", demo_short: "Demobedrijf · verzonnen gegevens · testgeld", demo_leave: "Verlaten",
     due: "vervalt {day}", per_month: "{amt} per maand", flow_h: "Van factuur naar betaling",
@@ -61,10 +61,12 @@ export const SHELL_WORDS = {
 
 /** The pages in their groups, in the order of the menu: [group, its pages, the group's icon]. */
 export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])[] = [
-  ["overview", ["overview", "pilot", "shadow", "register", "suppliers", "exit"], "layout-dashboard"],
+  ["overview", ["overview", "shadow", "register", "suppliers", "exit"], "layout-dashboard"],
   ["money", ["invoices", "receivables", "cash", "transactions", "books"], "wallet"],
   ["agents", ["agents", "tokenisation"], "bot"],
   ["rails", ["airwallex", "claude", "connections"], "link-2"],
+  // A pilot company's own pages (12 Dec 2026): shown only for it (console.ts menuTabs).
+  ["pilot", ["pilot", "sandbox", "onboarding"], "flask"],
   ["settings", ["settings"], "settings-2"],
 ];
 
@@ -72,7 +74,8 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const TAB_ICONS: Readonly<Record<string, string>> = {
   overview: "layout-dashboard", invoices: "receipt", receivables: "arrow-down-left", cash: "coins", transactions: "arrow-left-right", books: "file-check", agents: "bot", tokenisation: "credit-card",
   airwallex: "landmark", claude: "sparkles", connections: "link-2", settings: "settings-2",
-  shadow: "arrow-left-right", register: "file-check", suppliers: "users", exit: "file-text", pilot: "sparkles",
+  shadow: "arrow-left-right", register: "file-check", suppliers: "users", exit: "file-text",
+  pilot: "sparkles", sandbox: "flask", onboarding: "circle-check",
 };
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -186,7 +189,7 @@ export const SHELL_CSS = `
 .pilot-nav #tabs a[data-tab=suppliers] { order: 4; } .pilot-nav #tabs a[data-tab=shadow] { order: 5; } .pilot-nav #tabs a[data-tab=register] { order: 6; }
 .pilot-nav #tabs a[data-tab=exit] { order: 7; } .pilot-nav #tabs .ng.sep { order: 8; } .pilot-nav #tabs a[data-tab=settings] { order: 9; }
 .pilot-nav .btabs a[data-group=agents], .pilot-nav .btabs a[data-group=rails] { display: none !important; }
-.pilot-nav .btabs { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.pilot-nav .btabs { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 :root { --side: 248px; --hdr: 65px; --tabbar: 60px; }
 .abrand, .btabs, #ask-slot, #pask-fab .ask-ic { display: none; }
 #subnav[hidden] { display: none; }

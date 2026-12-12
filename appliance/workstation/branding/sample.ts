@@ -42,6 +42,7 @@ import { readdirSync } from "node:fs";
 import { MODELS } from "../src/llm.js";
 import { tmpdir } from "node:os";
 import { officeStore } from "../src/office/store.js";
+import { docx } from "../src/office/ooxml.js";
 import { fileVault } from "../src/files/vault.js";
 import { explorer } from "../src/files/explorer.js";
 import { sampleHome } from "./sampleHome.js";
@@ -397,6 +398,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "office.save": async (b) => ok(office.save({ file: office.open({ id: office.list()[0]!.id }), ...((b ?? {}) as object) })),
       "office.compute": async (b) => ok(office.compute({ cells: {}, ...((b ?? {}) as object) })),
       "office.export": async (b) => { const first = office.list()[0]!; return ok(office.export({ id: first.id, format: first.kind === "sheet" ? "csv" : "html", ...((b ?? {}) as object) })); },
+      "office.import": async (b) => { const r = office.import({ name: "Sample memo.docx", data: docx("Sample memo", "# Sample memo\n\nOpened from a Word file.").toString("base64"), ...((b ?? {}) as object) }); return ok(r.file, "Opened"); },
       "brain.space": async (b) => ok(brain.space(b)),
       "pilot.status": async () => { const st = pilotStatus({ record: JSON.parse(readFileSync(join(ROOT, "docs/pilot/acceptance-record.json"), "utf8")), checklist: readFileSync(join(ROOT, "docs/pilot/onboarding-checklist.md"), "utf8"), now: new Date(now) }); return ok({ ...st, progress: mergeProgress(st.onboarding, { steps: st.onboarding.map((x) => ({ n: x.n, state: x.from === "by hand" ? "outside" : x.n <= 5 ? "done" : x.n === 6 ? "open" : "open", missing: x.n === 6 ? ["bill.paid"] : x.n > 6 && x.from !== "by hand" ? ["pilot_feedback"] : [], last_at: x.n <= 5 && x.from !== "by hand" ? new Date(now - (6 - x.n) * 86_400_000).toISOString() : null })), done: 3 }), sample: true }); },
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */

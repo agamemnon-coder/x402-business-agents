@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# P06-024: /home bound onto itself without exec, setuid or device files: a file a person downloads or a page drops never
+# runs (see tmp.mount.d/50-purser-noexec.conf).
+[Unit]
+Description=Purser OS: /home without exec
+DefaultDependencies=no
+Conflicts=umount.target
+Before=local-fs.target umount.target
+
+[Mount]
+What=/home
+Where=/home
+Type=none
+Options=bind,nosuid,nodev,noexec
+
+[Install]
+WantedBy=local-fs.target

@@ -244,7 +244,13 @@ export function reverseEntry(db: DB, entryId: number, reason: string, by: string
 /** Closes a month for posting. True when it was locked now, false when it already was. */
 export function lockMonth(db: DB, month: string, by: string, now = new Date(), kind: "month" | "year" = "month"): boolean {
   if (!MONTH.test(month)) throw new LedgerRefused(`not a month: ${month} (write 2026-11)`);
-  return db.prepare("INSERT OR IGNORE INTO ledger_locks (month, kind, locked_by, locked_at) VALUES (?, ?, ?, ?)").run(month, kind, by, now.toISOString()).changes === 1;
+  // The ledger's last entry is kept with the lock (src/ledger/periodLock.ts): an entry in a closed month with a higher id
+  // was written after the close, whatever created_at it carries. Read and written in one IMMEDIATE transaction.
+  return db.transaction(() => {
+    const last = db.prepare("SELECT entry_id, entry_hash FROM ledger_entries ORDER BY entry_id DESC LIMIT 1").get() as { entry_id: number; entry_hash: string } | undefined;
+    return db.prepare("INSERT OR IGNORE INTO ledger_locks (month, kind, locked_by, locked_at, last_entry_id, last_entry_hash) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(month, kind, by, now.toISOString(), last?.entry_id ?? 0, last?.entry_hash ?? LEDGER_GENESIS).changes === 1;
+  }).immediate();
 }
 
 /** Every entry with its lines, in posting order. */

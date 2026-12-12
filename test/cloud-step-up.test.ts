@@ -137,7 +137,9 @@ describe("step-up switched on", () => {
 
   it("says in the OpenAPI document which routes need it", async () => {
     const o = (await c.req("GET", "/v1/openapi.json")).json as { paths: Record<string, Record<string, Record<string, unknown>>> };
-    expect(o.paths["/v1/alerts/targets"]!.post!["x-purser-step-up"]).toMatch(/signed-in owner/);
+    // 12 Dec: who may call a route is its x-purser-needs (an AP clerk calls some session-only routes), not "an owner".
+    expect(o.paths["/v1/alerts/targets"]!.post!["x-purser-step-up"]).toMatch(/session only \(no key\), whose role holds x-purser-needs/);
+    expect(o.paths["/v1/alerts/targets"]!.post!["x-purser-needs"]).toBe("admin");
     expect(o.paths["/v1/keys"]!.post!["x-purser-step-up"]).toMatch(/five minutes/);
     expect(o.paths["/v1/invoices"]!.get!["x-purser-step-up"]).toBeUndefined();
   });
