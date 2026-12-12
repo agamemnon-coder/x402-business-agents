@@ -46,6 +46,7 @@ import { brainService } from "./brain/service.js";
 import { runAgent } from "./brain/agent.js";
 import { agentFlow } from "./brain/flow.js";
 import { mergeProgress, pilotStatus } from "./pilot.js";
+import { sealedKeyAge } from "./keyAge.js";
 import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "./forge.js";
@@ -154,7 +155,7 @@ export async function deskState(cloudWaiting: number | null): Promise<Record<str
     n1: v ? v.n2 : "unknown",
     approvals: { waiting: cloudWaiting },
     update: { due: !!upd?.available, version: upd?.available ?? null },
-    keys: { rotation_due: false },
+    keys: { rotation_due: keyRows().some((k) => k.due) },
     ...monitorState(),
   };
 }
@@ -169,6 +170,15 @@ function monitorState(): Record<string, unknown> {
     uptime: up.success && Date.now() - Date.parse(up.data.at) < 5 * 60_000 ? { down: up.data.probes.filter((p) => p.state === "down").map((p) => ({ id: p.id, label: p.label })) } : { down: null },
     integrity: { state: ig.success ? (ig.data.state === "changed" || seal?.state === "changed" ? "changed" : "ok") : seal?.state === "changed" ? "changed" : "unknown" },
   };
+}
+
+/** The keys the desk holds, each with its age from its sealed file and whether it is due for rotation (./keyAge.ts). */
+function keyRows() {
+  const dir = join(HOME, ".config/credstore.encrypted");
+  return ([["Claude API key", CREDENTIAL, "owner's choice"], ["GitHub read token", "purser-github-read", "fine-grained, expiring"], ["Purser Cloud connector", "purser-cloud", "revocable in the Cloud"], ["Contabo API", "purser-contabo", "in Contabo's panel"], ["Cloudflare (read only)", "purser-cloudflare", "in Cloudflare's dashboard"]] as const).map(([name, id, rotation]) => {
+    const a = sealedKeyAge(dir, id, !!credential(id));
+    return { name, where: "systemd-creds (user), TPM", state: a.label, level: !a.sealed ? "off" : a.due ? "warn" : a.days === null ? "off" : "ok", rotation, due: a.due };
+  });
 }
 
 /** The security panel's raw answers (posture.ts decides what they mean). */
@@ -220,7 +230,7 @@ export function liveBackend(): DeskBackend {
   const executors: Executors = {
     "guard.pass": async () => { const r = run("systemctl", ["start", "purser-guard.service"]); return { summary: r.status === 0 ? "Guard pass done" : "The guard pass did not start" }; },
     "ci.status": async () => { const v = await ghRead(); return { summary: `CI on main: ${v.ci.filter((c) => c.state === "success").length} green, ${v.ci.filter((c) => c.state === "failure").length} failing`, data: v.ci }; },
-    "cloud.status": async () => { const h = settings().cloud_host; if (!h) throw new Error("no Purser Cloud host is set"); const d = (await cloudMcp(h, "pending_approvals")) as { invoices?: unknown[]; proposals?: unknown[] }; cloudWaiting = (d?.invoices?.length ?? 0) + (d?.proposals?.length ?? 0); return { summary: `${cloudWaiting} waiting in Purser Cloud` }; },
+    "cloud.status": async () => { const h = settings().cloud_host; if (!h) throw new Error("no Purser Cloud host is set"); cloudWaiting = mapCloudWaiting(await cloudMcp(h, "pending_approvals"), h).length; return { summary: `${cloudWaiting} waiting in Purser Cloud` }; },
     "release.dry_run": async (t) => { const v = await ghRead(); const pkg = (p: string) => readJson<{ version?: string } | null>(join(P.repo, p, "package.json"), null)?.version ?? null; return { summary: `Dry run for ${t.tag}`, data: { tag: t.tag, ...dryRun(t.tag, v, { sdk: pkg("sdk"), mcp: pkg("packages/mcp") }) } }; },
     "kb.summary": async (t) => { const ix = index(); const notes = [...ix.notes.values()].filter((n) => !isPrivate(n.path, n.frontmatter) && (!t.note || n.path === t.note || ix.backlinks(t.note).includes(n.path))).slice(0, 12).map((n) => ({ id: n.path, text: n.body, untrusted: untrustedSource(n.frontmatter) })); const a = await ask(proxiedHttp, claudeKey(), { question: t.note ? `Summarise ${t.note} and the notes that link to it.` : "Summarise these notes: what is decided, what is open.", model: model(), notes }); if (!a.ok) throw new Error(a.text); const w = writeUntrustedNote(P.kb, `Summaries/${new Date().toISOString().slice(0, 10)}.md`, `---\ntitle: Summary ${new Date().toISOString().slice(0, 10)}\ntags: [summary]\n---\n${a.text}\n`, "model"); if (!w.ok) throw new Error(`the summary was not written: ${w.reason}`); return { summary: "Summary written to Summaries/ (marked as written by a model)", data: a }; },
     "defense.scan": (t) => viaGate(t),
@@ -280,9 +290,7 @@ export function liveBackend(): DeskBackend {
             : { available: false, why: "The defense sandbox is not part of this image (research-sandbox/ runs it on its own machine).", targets: [], findings: [] },
           updates: { ...dep, auto: run("systemctl", ["is-active", "purser-update-stage.timer"]).status === 0, last_check: readJson<{ at?: string } | null>(P.update, null)?.at ?? "never" },
           keys: [
-            { name: "Claude API key", where: "systemd-creds (user), TPM", state: credential(CREDENTIAL) ? "Sealed" : "Not set", level: credential(CREDENTIAL) ? "ok" : "off", rotation: "owner's choice", due: false },
-            { name: "GitHub read token", where: "systemd-creds (user), TPM", state: credential("purser-github-read") ? "Sealed" : "Not set", level: credential("purser-github-read") ? "ok" : "off", rotation: "fine-grained, expiring", due: false },
-            { name: "Purser Cloud connector", where: "systemd-creds (user), TPM", state: credential("purser-cloud") ? "Sealed" : "Not set", level: credential("purser-cloud") ? "ok" : "off", rotation: "revocable in the Cloud", due: false },
+            ...keyRows(),
           ],
           activity: run("journalctl", ["-o", "short-iso", "-n", "40", "--no-pager", "-u", "purser-*", "-u", "usbguard", "-u", "firewalld"]).stdout.split("\n").filter(Boolean).slice(-20).reverse().map((l) => ({ at: l.slice(11, 16), unit: (/\s([a-z0-9@._-]+)\[/.exec(l)?.[1] ?? "").slice(0, 40), level: /refus|deny|fail|block/i.test(l) ? "warn" : "ok", message: l.replace(/^\S+\s+\S+\s+/, "").slice(0, 200) })),
           pet,

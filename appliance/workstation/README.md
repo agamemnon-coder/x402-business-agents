@@ -23,6 +23,7 @@ The owner's ThinkPad as a daily desktop, with the Purser Vault beside it. The de
 | `src/devices.ts`, `ui/devices.js`; `src/firewall.ts`; `src/scan.ts`, `ui/scan.js` | Purser Devices (USBGuard's verdicts, the battery, the boot), the firewall's refusals (kernel log, Purser's and firewalld's prefixes), Purser Scan (a security scan from real answers, scored, signed with ML-DSA-65, kept under `~/.local/share/purser/scans`, printable as a PDF) |
 | `src/approvalsView.ts` | Purser Cloud's `pending_approvals`, field by field, for the Approvals app: missing is missing, a link only to the configured Cloud host |
 | `src/stack/*.ts`, `ui/stack.js` | Purser Stack: GitHub (pull requests, CI, commits; the read token), Cloudflare (Workers, deployments, D1; a read-only token, `api.cloudflare.com` only while it is on), the database's schema from `cloud/migrations` in the clone, the terminal (Ptyxis) |
+| `OFFLINE.md`, `scripts/os-preview.ts` (root) | What works with no network from a terminal; `npm run os:preview` shows the apps on the sample machine in a browser |
 | `src/passwords/`, `ui/passwords.js` | Purser Passwords: logins, one-time codes and notes, sealed with the post-quantum envelope ([PASSWORDS.md](PASSWORDS.md)) |
 | `src/pilot.ts`, `ui/pilot.js` | Purser Pilot: acceptance A1 to A7 from the committed record, onboarding, rollback ([PILOT.md](PILOT.md)) |
 | `ui/print.js` | Purser Print: reports of the OS printed or saved as PDF ([PRINT.md](PRINT.md)) |
