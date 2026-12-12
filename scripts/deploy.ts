@@ -470,6 +470,8 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
   const loud = () => { console.error(`\n${"!".repeat(100)}\n${STAGED_WARNING}\n${"!".repeat(100)}\n`); };
   if (mode === "staged") loud();
   let records: CodeLogRecord[] = [];
+  // P10-020: each target's built worker files, kept for the check of the script Cloudflare serves (below).
+  const built = new Map<string, { path: string; sha384: string }[]>();
   if (!checkOnly) {
     git(["fetch", "--quiet", "origin", "main"]);
     const treeRefusal = deployRefusal({
@@ -540,6 +542,7 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     } else try {
       runSteps(chosen.flatMap((t) => deploySteps(t, dir, stamp, t.name === "kit11" ? relayToken() ?? undefined : undefined, process.execPath, mode === "enforced" ? stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!) : undefined)));
     } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+    for (const t of chosen) built.set(t.name, bundleFiles(dir, t.name));
     if (!prebuilt) rmSync(dir, { recursive: true, force: true });
   }
   const perTarget = await Promise.all(targets.map(async (t) => [t.name, await checkLive(t, sha)] as const));
@@ -556,6 +559,21 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     process.exit(1);
   }
   console.log(`live: ${targets.map((t) => t.name).join(" and ")} at ${short(sha)}, baseline headers served`);
+  // P10-020: the script Cloudflare serves is the bundle built and attested (with a read-only token; said when absent).
+  if (built.size) {
+    const token = process.env.CLOUDFLARE_API_TOKEN, account = process.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!token || !account) console.log("live script not compared with the bundle: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not both set");
+    else {
+      const { deployedScriptDrift } = await import("../src/ops/cloudDrift.js");
+      const drift: string[] = [];
+      for (const t of chosen) {
+        try { drift.push(...(await deployedScriptDrift({ token, account, name: t.name, entry: t.entry, bundle: built.get(t.name) ?? [] }))); } catch (e) { drift.push(`${t.name}: ${(e as Error).message}`); }
+      }
+      for (const d of drift) console.error(`post-deploy script check: ${d}`);
+      if (drift.length) process.exit(1);
+      console.log(`live script: ${chosen.map((t) => t.name).join(" and ")} serve exactly the modules built and attested`);
+    }
+  }
   // The live code against its manifest: the one just published, or (--check-only) the one the site serves, checked first.
   const codeProblems: string[] = [];
   let trust: CodeTrust | null = null;

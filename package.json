@@ -257,6 +257,7 @@
     "xsd:compile": "tsx scripts/xsd-compile.ts",
     "code-scan": "tsx scripts/code-scan.ts",
     "secret-scan:artifacts": "tsx scripts/secret-scan-artifacts.ts",
+    "cloud:drift": "tsx scripts/cloud-drift.ts",
     "config-integrity": "tsx scripts/config-integrity.ts",
     "secrets": "tsx src/cli/secrets.ts",
     "gameday": "tsx src/cli/gameday.ts",
