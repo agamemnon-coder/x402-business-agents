@@ -6,13 +6,13 @@
  *   - Nothing is kept open: every call opens the envelope, does one thing and seals it again (atomic rename).
  *   - The list never carries a password, a one-time-code secret or a note: only "reveal" gives one, for one entry.
  *   - The generator uses the OS's CSPRNG (crypto.randomInt), never Math.random; a passphrase draws from 256 words.
- *   - The health check: weak (estimated entropy), reused (the same password in two entries, compared by hash), old
+ *   - The health check: weak (estimated entropy), reused (the same password in two entries, compared in memory), old
  *     (unchanged for a year), common (a list of the most used passwords, offline: no password leaves the machine).
  *   - A URL is text to show and to match, never fetched; nothing here makes a network request.
  *   - Import reads a Chrome, Edge, Firefox or Bitwarden CSV export (name,url,username,password[,note]) and refuses rows
  *     it cannot read; export (a CSV, so other managers can read it) is an outward act: the owner's PIN and key first.
  */
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -127,15 +127,15 @@ export function passwordVault(o: { dir: string | null; keyFile: string | null; n
       const b = strength(e.password);
       if (COMMON.has(e.password.toLowerCase())) out.push("common");
       else if (b < 50) out.push("weak");
-      if ((counts.get(sha(e.password)) ?? 0) > 1) out.push("reused");
+      if ((counts.get(e.password) ?? 0) > 1) out.push("reused");
       if (Date.parse(stamp()) - Date.parse(e.changed) > 365 * 86_400_000) out.push("old");
     }
     if (e.url && /^http:\/\//i.test(e.url)) out.push("no https");
     void all; return out;
   };
-  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
   const listed = (all: Entry[]): Listed[] => {
-    const counts = new Map<string, number>(); for (const e of all) if (e.password) counts.set(sha(e.password), (counts.get(sha(e.password)) ?? 0) + 1);
+    // Reuse: the passwords compared as they are, in this call's memory only (no hash of a password is made or kept).
+    const counts = new Map<string, number>(); for (const e of all) if (e.password) counts.set(e.password, (counts.get(e.password) ?? 0) + 1);
     return all.map((e) => ({ id: e.id, kind: e.kind, title: e.title, username: e.username, url: e.url, host: hostOf(e.url), folder: e.folder, tags: e.tags, favourite: e.favourite, updated: e.updated, changed: e.changed, has: { password: !!e.password, totp: !!e.totp, notes: !!e.notes }, strength: strength(e.password), issues: issuesOf(e, all, counts) }))
       .sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.title.localeCompare(b.title));
   };
