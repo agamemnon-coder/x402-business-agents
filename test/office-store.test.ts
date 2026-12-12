@@ -45,7 +45,7 @@ describe("Purser Office's store", () => {
     const d = st.save({ file: { ...st.create({ kind: "doc", title: "Memo" }), body: "# Hi\n\n<img src=x onerror=alert(1)> [click](https://evil.example) ![p](https://evil.example/p.png)" } });
     const page = st.export({ id: d.id, format: "html" }).content;
     expect(page).toContain("default-src 'none'");
-    expect(page).not.toMatch(/<img|<a |<script|onerror=alert\(1\)>/);
+    expect(page).not.toMatch(/<img|<a |<script|onerror=alert\(1\)>/i);
     expect(page).toContain("click <span class=\"addr\">(https://evil.example)</span>");
     expect(page).toContain("[image: p]");
     const p = st.create({ kind: "slides", title: "Pilot" });

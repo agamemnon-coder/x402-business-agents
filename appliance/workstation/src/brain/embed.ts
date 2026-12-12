@@ -22,8 +22,9 @@ export function words(text: string): { stem: string; word: string }[] {
   const ws = text.toLowerCase().replace(/```[\s\S]*?```/g, " ").replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, " $1 ").match(/[a-z0-9À-ɏ][a-z0-9À-ɏ'-]{1,30}/g) ?? [];
   return ws.map((w) => w.replace(/'s$/, "")).filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w)).map((w) => ({ stem: stem(w), word: w }));
 }
-export function terms(text: string): string[] {
-  const ws = words(text).map((x) => x.stem);
+export function terms(text: string): string[] { return termsOf(words(text)); }
+function termsOf(w: readonly { stem: string }[]): string[] {
+  const ws = w.map((x) => x.stem);
   const out = ws.slice();
   for (let i = 0; i + 1 < ws.length; i++) out.push(`${ws[i]} ${ws[i + 1]}`);
   return out;
@@ -42,18 +43,23 @@ export interface Space {
 export function embed(docs: readonly { id: string; text: string }[]): { vecs: Float32Array[]; bucketTerm: string[] } {
   const surface = new Map<string, Map<string, number>>();
   const tfs = docs.map((d) => {
-    for (const x of words(d.text)) { const m = surface.get(x.stem) ?? surface.set(x.stem, new Map()).get(x.stem)!; m.set(x.word, (m.get(x.word) ?? 0) + 1); }
-    const m = new Map<string, number>(); for (const t of terms(d.text)) m.set(t, (m.get(t) ?? 0) + 1); return m;
+    // One pass of the words per note, and at most the first 24,000 characters: a long document is placed by its start.
+    const ws = words(d.text.length > 24_000 ? d.text.slice(0, 24_000) : d.text);
+    for (const x of ws) { const m = surface.get(x.stem) ?? surface.set(x.stem, new Map()).get(x.stem)!; m.set(x.word, (m.get(x.word) ?? 0) + 1); }
+    const m = new Map<string, number>(); for (const t of termsOf(ws)) m.set(t, (m.get(t) ?? 0) + 1); return m;
   });
-  const whole = (st: string) => { const m = surface.get(st); return m ? [...m].sort((a, b) => b[1] - a[1])[0]![0] : st; };
+  const wholeOf = new Map<string, string>();
+  const whole = (st: string) => { let w = wholeOf.get(st); if (w === undefined) { const m = surface.get(st); let best = st, bc = -1; if (m) for (const [x, c] of m) if (c > bc) { bc = c; best = x; } w = best; wholeOf.set(st, w); } return w; };
   const df = new Map<string, number>();
   for (const m of tfs) for (const t of m.keys()) df.set(t, (df.get(t) ?? 0) + 1);
   const n = Math.max(1, docs.length), bucketBest = new Array<number>(DIM).fill(0), bucketTerm = new Array<string>(DIM).fill("");
+  const hashed = new Map<string, number>();
   const vecs = tfs.map((m) => {
     const v = new Float32Array(DIM);
     for (const [t, c] of m) {
       const idf = Math.log((1 + n) / (1 + df.get(t)!)) + 1, w = (1 + Math.log(c)) * idf * (t.includes(" ") ? 0.7 : 1);
-      const b = fnv(t, 7) % DIM; v[b]! += (fnv(t, 13) & 1 ? 1 : -1) * w;
+      let hb = hashed.get(t); if (hb === undefined) { hb = (fnv(t, 7) % DIM) * 2 + (fnv(t, 13) & 1); hashed.set(t, hb); }
+      const b = hb >> 1; v[b]! += (hb & 1 ? 1 : -1) * w;
       if (!t.includes(" ") && df.get(t)! > 1 && w > bucketBest[b]!) { bucketBest[b] = w; bucketTerm[b] = whole(t); }
     }
     let s = 0; for (let i = 0; i < DIM; i++) s += v[i]! * v[i]!;

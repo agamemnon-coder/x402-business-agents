@@ -399,3 +399,4 @@ td { padding: 9px 10px; border-bottom: 1px solid rgba(157, 184, 255, .07); verti
 .pr-sec { break-inside: auto; } .pr-table tr { break-inside: avoid; }
 @media print { body.printing .print-area .pr-paper { box-shadow: none; max-width: none; padding: 0; border-radius: 0; } }
 @media (max-width: 900px) { .pr { grid-template-columns: 1fr; } .pr-list { position: static; } }
+.vps-side .row { flex-wrap: wrap; gap: 6px; }
