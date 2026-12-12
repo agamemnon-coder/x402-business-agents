@@ -277,8 +277,9 @@ function wgMount(dash,m,W){
   const k=wgKey(m),map=new Map(W);let s=wgState(m);
   const bar=el('div','wg-bar');const box=el('div','wg-box');
   const freq=()=>{const pages=Object.entries(s.uses).filter(([x])=>x.startsWith('p:')&&x!=='p:/overview').sort((a,b)=>b[1]-a[1]).slice(0,4).map(([x])=>x.slice(2));
-    const names={'/invoices':'cs.nav.invoices','/transactions':'cs.nav.transactions','/books':'cs.nav.books','/agents':'cs.nav.agents','/cash':'cs.nav.cash','/receivables':'cs.nav.receivables','/connections':'cs.nav.connections','/settings':'cs.nav.settings','/security':'cs.nav.security'};
-    const links=pages.filter((p)=>names[p]).map((p)=>{const a=el('a','wg-chip',[ic('arrow-up-right'),t(names[p])]);a.href='#'+p;return a});
+    // Every page of the menu, named as the menu names it (consoleShell.ts tabName; 12 Dec 2026: the chips asked for keys
+    // that are not in the catalogue and showed "cs.nav.invoices").
+    const links=pages.map((p)=>p.slice(1)).filter((k)=>Object.prototype.hasOwnProperty.call(TAB_KEY,k)).map((k)=>{const a=el('a','wg-chip',[ic(TAB_IC[k]||'arrow-up-right'),tabName(k)]);a.href='#/'+k;return a});
     return links.length?el('div','wg-freq',[el('span','wg-fl',[ic('sparkles'),t('cs.wg.for_you')]),...links]):null};
   const draw=(editing)=>{
     const order=wgOrder(s);

@@ -511,7 +511,8 @@ describe("a pilot company's menu", () => {
     // Tucked away, not hidden: the menu's search lists every tab that is not hidden, so the others stay searchable.
     expect(html).toContain("a.setAttribute('data-more','')");
     expect(html).toContain("#tabs a[data-tab]:not([hidden])");
-    expect(SHELL_CSS).toContain(".pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng:not(.sep) { display: none !important; }");
+    // 12 Dec 2026 (fewer groups): every group's name is tucked away too; the menu has no separator line any more.
+    expect(SHELL_CSS).toContain(".pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng { display: none !important; }");
     const order = [...SHELL_CSS.matchAll(/\.pilot-nav #tabs a\[data-tab=([a-z]+)\] \{ order: (\d+); \}/g)].sort((a, b) => Number(a[2]) - Number(b[2])).map((m) => m[1]);
     expect(order).toEqual(["overview", "pilot", "invoices", "suppliers", "shadow", "register", "exit", "settings"]);
     // The pilot tab shows for a pilot only; a company that is not one keeps its full menu.

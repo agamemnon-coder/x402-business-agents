@@ -1103,15 +1103,16 @@ async function guestPass() {
     const boxes = await p.locator(nav).evaluateAll((as) => as.map((a) => { const b = a.getBoundingClientRect(); return { top: Math.round(b.top), left: Math.round(b.left), whole: a.scrollWidth <= a.clientWidth + 1 && b.right <= innerWidth + 1 && b.left >= -1 && b.bottom <= innerHeight + 1 }; }));
     const rows = new Set(boxes.map((b) => b.top)).size, cols = new Set(boxes.map((b) => b.left)).size;
     // v1.5.1: Receivables and Cash & FX joined Money, so a laptop's sidebar has twelve.
-    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 16 && cols === 1 && rows === 16 && boxes.every((b) => b.whole),
-      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of sixteen (Claude connected; 12 Dec: Shadow mode, the approvals register and the suppliers, and Post-quantum under Settings), one under the other"} (${JSON.stringify(boxes)})`);
+    // 12 Dec 2026 (fewer groups): Passports & asks under Agents and the Security centre under Security join the menu.
+    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 18 && cols === 1 && rows === 18 && boxes.every((b) => b.whole),
+      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of eighteen (Claude connected; Shadow mode and Suppliers under Money, Passports & asks under Agents, the Security centre, the approvals register, Post-quantum and Settings under Security), one under the other"} (${JSON.stringify(boxes)})`);
     if (width < 1024) {
       // The Ask button sits in the top bar, so it covers nothing; the bottom bar covers nothing at the page's end either.
       ok(await p.evaluate(() => !!document.querySelector(".appbar #ask-slot #pask-fab")), `${tag}: Ask Purser is in the top bar, not over the page`);
       await p.goto(p.url().replace(/#.*$/, "#/books"));
       await p.waitForSelector("#subnav a[aria-current]", { timeout: 20_000 });
       const sub = await p.locator("#subnav a").evaluateAll((as) => as.map((a) => (a as HTMLElement).innerText.trim()));
-      ok(sub.join("|") === "Invoices|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
+      ok(sub.join("|") === "Invoices|Shadow mode|Suppliers|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
       await p.goto(p.url().replace(/#.*$/, "#/overview"));
       await p.waitForSelector(".dash", { timeout: 20_000 });
     }

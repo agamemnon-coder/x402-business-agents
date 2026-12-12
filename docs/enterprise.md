@@ -21,7 +21,7 @@ What a finance team gets beyond the demo; test money today, each with where to c
 ```mermaid
 flowchart LR
   subgraph CO["A company in Purser Cloud"]
-    CON["The console<br/>Overview, Money, Agents,<br/>Connected, Settings"]
+    CON["The console<br/>Overview, Money, Agents,<br/>Rails, Security"]
     AG["Agents<br/>a fixed set of tools, checked by code"]
   end
   AI["Your AI<br/>MCP: read, and propose"] --> CO

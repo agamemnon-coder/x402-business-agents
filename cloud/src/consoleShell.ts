@@ -1,13 +1,14 @@
 // Purser Cloud's frame and the views that tie it together (22 Nov, the owner: "very unclear and unorganised… make it
-// enterprise level, without making it a mess"; on his iPhone the nine pages were a 3×4 grid of words). The pages are
-// grouped as a finance team works:
+// enterprise level, without making it a mess"; on his iPhone the nine pages were a 3×4 grid of words). 12 Dec 2026 (the
+// owner: "cluster the tabs together"): fewer, clearer groups, as a finance team works:
 //   Overview
-//   Money     Invoices, Receivables, Cash & FX, Transactions, Books
-//   Agents    Agents (every agent Purser has, cloud/src/agentRoster.ts), Tokenisation (tokens and the agents' cards)
-//   Connected Airwallex, Claude (once connected: cloud/src/consoleCompany.ts), Connections
-//   Settings
+//   Money     Invoices, Shadow mode, Suppliers, Receivables, Cash & FX, Transactions, Books
+//   Agents    Agents (every agent Purser has, cloud/src/agentRoster.ts), Passports & asks, Tokenisation
+//   Rails     Airwallex, Claude (once connected: cloud/src/consoleCompany.ts), Connections
+//   Pilot     a pilot company's own pages only (console.ts menuTabs, sandboxBar)
+//   Security  Security centre, Approvals register, Post-quantum, Settings
 // A laptop gets a sidebar with the groups (the page's one nav#tabs, so every deep link and check keeps working); a phone
-// gets a compact top bar, a bottom tab bar of the five groups and, inside a group, its pages as a segmented control.
+// gets a compact top bar, a bottom tab bar of the groups and, inside a group, its pages as a segmented control.
 // Ask Purser sits in the phone's top bar, so it never covers a page. The views here are the Overview's "needs you" list,
 // its payments flow and agent activity, and the Agents page's roster: each built from the API's answers with the
 // console's own el() and ic(), text set as text. Its words are its own, in English and Dutch.
@@ -19,8 +20,8 @@ import { REPO_BLOB, ROSTER } from "./agentRoster.js";
 /** The frame's words, English and Dutch. */
 export const SHELL_WORDS = {
   en: {
-    g_overview: "Overview & reports", g_money: "Payments", g_agents: "Agents", g_rails: "Integrations", g_pilot: "Pilot", b_pilot: "Pilot", g_settings: "Settings", b_overview: "Overview", b_money: "Money",
-    b_agents: "Agents", b_rails: "Connected", b_settings: "Settings", sections: "Sections", pages: "Pages", crumbs: "Breadcrumb", in_group: "Pages in {group}",
+    g_overview: "Overview", g_money: "Money", g_agents: "Agents", g_rails: "Rails", g_pilot: "Pilot", b_pilot: "Pilot", g_security: "Security", b_overview: "Overview", b_money: "Money",
+    b_agents: "Agents", b_rails: "Rails", b_security: "Security", sections: "Sections", pages: "Pages", crumbs: "Breadcrumb", in_group: "Pages in {group}",
     demo_short: "Demo company · made-up data · test money", demo_leave: "Leave", due: "due {day}",
     per_month: "{amt} a month", flow_h: "How invoices flow to payment",
     flow_sub: "Where each of the {n} invoices is now, from the inbox to the books.", fl_received: "Received",
@@ -38,8 +39,8 @@ export const SHELL_WORDS = {
     rails_h: "Connected rails", live: "Live", net_h: "Connected", net_sub: "Amsterdam · the demo company", net_to: "Open Connections",
   },
   nl: {
-    g_overview: "Overzicht & rapporten", g_money: "Betalingen", g_agents: "Agents", g_rails: "Integraties", g_pilot: "Pilot", b_pilot: "Pilot", g_settings: "Instellingen", b_overview: "Overzicht", b_money: "Geld",
-    b_agents: "Agents", b_rails: "Gekoppeld", b_settings: "Instellingen", sections: "Onderdelen", pages: "Pagina's", crumbs: "Kruimelpad",
+    g_overview: "Overzicht", g_money: "Geld", g_agents: "Agents", g_rails: "Rails", g_pilot: "Pilot", b_pilot: "Pilot", g_security: "Beveiliging", b_overview: "Overzicht", b_money: "Geld",
+    b_agents: "Agents", b_rails: "Rails", b_security: "Beveiliging", sections: "Onderdelen", pages: "Pagina's", crumbs: "Kruimelpad",
     in_group: "Pagina's in {group}", demo_short: "Demobedrijf · verzonnen gegevens · testgeld", demo_leave: "Verlaten",
     due: "vervalt {day}", per_month: "{amt} per maand", flow_h: "Van factuur naar betaling",
     flow_sub: "Waar elk van de {n} facturen nu staat, van de inbox tot de boeken.", fl_received: "Ontvangen",
@@ -61,21 +62,33 @@ export const SHELL_WORDS = {
 
 /** The pages in their groups, in the order of the menu: [group, its pages, the group's icon]. */
 export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])[] = [
-  ["overview", ["overview", "shadow", "register", "suppliers", "exit"], "layout-dashboard"],
-  ["money", ["invoices", "receivables", "cash", "transactions", "books"], "wallet"],
-  ["agents", ["agents", "tokenisation"], "bot"],
+  ["overview", ["overview"], "layout-dashboard"],
+  ["money", ["invoices", "shadow", "suppliers", "receivables", "cash", "transactions", "books"], "wallet"],
+  ["agents", ["agents", "passports", "tokenisation"], "bot"],
   ["rails", ["airwallex", "claude", "connections"], "link-2"],
-  // A pilot company's own pages (12 Dec 2026): shown only for it (console.ts menuTabs).
-  ["pilot", ["pilot", "sandbox", "onboarding"], "flask"],
-  ["settings", ["settings", "pq"], "settings-2"],
+  // A pilot company's own pages (12 Dec 2026): shown only for it (console.ts menuTabs; the exit report by sandboxBar).
+  ["pilot", ["pilot", "sandbox", "onboarding", "exit"], "flask"],
+  ["security", ["security", "register", "pq", "settings"], "shield-check"],
 ];
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
   overview: "layout-dashboard", invoices: "receipt", receivables: "arrow-down-left", cash: "coins", transactions: "arrow-left-right", books: "file-check", agents: "bot", tokenisation: "credit-card",
-  airwallex: "landmark", claude: "sparkles", connections: "link-2", settings: "settings-2",
-  shadow: "arrow-left-right", register: "file-check", suppliers: "users", exit: "file-text",
-  pilot: "sparkles", sandbox: "flask", onboarding: "circle-check", pq: "shield-check",
+  passports: "key-round", airwallex: "landmark", claude: "sparkles", connections: "link-2", settings: "settings-2", security: "shield-check",
+  shadow: "scan-face", register: "file-text", suppliers: "users", exit: "file-text",
+  pilot: "sparkles", sandbox: "flask", onboarding: "circle-check", pq: "lock",
+};
+
+/**
+ * Each page's name in the menu: its word key in the catalogue (src/ui/i18n.ts, English and Dutch), or null for a
+ * product's own name. The menu, the search, the phone's segmented control and the Overview's "You open often" chips all
+ * read the name from here (the chips once asked for keys that do not exist and showed "cs.nav.invoices").
+ */
+export const TAB_KEYS: Readonly<Record<string, string | null>> = {
+  overview: "cs.nav.overview", invoices: "nav.invoices", shadow: "cs.nav.shadow", suppliers: "cs.nav.suppliers", receivables: "cs.nav.ar", cash: "cs.nav.cash",
+  transactions: "nav.transactions", books: "cs.nav.ledger", agents: "cs.nav.agents", passports: "cs.nav.passports", tokenisation: "cs.nav.tokens",
+  airwallex: "cs.nav.awx", claude: null, connections: "cs.nav.connections", pilot: "cs.nav.pilot", sandbox: "cs.nav.sandbox", onboarding: "cs.nav.onboarding",
+  exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", settings: "cs.nav.settings",
 };
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -86,18 +99,21 @@ const SH_W=` + json(SHELL_WORDS) + String.raw`;
 function sw(k,v){const W=SH_W[NL?'nl':'en'];let s=W[k]??SH_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const NAV_GROUPS=` + json(NAV_GROUPS) + String.raw`;
 const TAB_IC=` + json(TAB_ICONS) + String.raw`;
+// A page's name, in the page's language: its catalogue key (TAB_KEYS), a product's own name as it is, else the id.
+const TAB_KEY=` + json(TAB_KEYS) + String.raw`;
+function tabName(k){const key=Object.prototype.hasOwnProperty.call(TAB_KEY,k)?TAB_KEY[k]:undefined;return key?t(key):key===null?k.charAt(0).toUpperCase()+k.slice(1):k}
 // The menu's words were set from the catalogue at the first paint; each page gets its icon, each group its name.
 for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.prepend(ic(TAB_IC[a.dataset.tab]||'circle-dot'));
 for(const g of document.querySelectorAll('#tabs [data-sg]'))g.textContent=sw('g_'+g.dataset.sg);
 for(const a of document.querySelectorAll('#btabs a[data-group]')){const l=a.querySelector('.bl');if(l)l.textContent=sw('b_'+a.dataset.group)}
 {const b=$('#btabs');if(b)b.setAttribute('aria-label',sw('sections'));for(const [id,k] of [['#tabs','pages'],['#crumbs','crumbs']]){const n=$(id);if(n)n.setAttribute('aria-label',sw(k))}const s=$('#demo .dr-short');if(s)s.textContent=sw('demo_short');const o=$('#demo-out .lv');if(o)o.textContent=sw('demo_leave')}
-const groupOf=(tab)=>NAV_GROUPS.find((g)=>g[1].includes(tab))||(tab==='archive'||tab==='callbacks'?NAV_GROUPS[1]:null);
+const groupOf=(tab)=>NAV_GROUPS.find((g)=>g[1].includes(tab))||(tab==='archive'||tab==='callbacks'?NAV_GROUPS[1]:tab==='security-settings'?NAV_GROUPS.find((g)=>g[0]==='security'):null);
 // The page a group opened last, so its tab goes back there.
 const LAST_IN={};
 function navSync(){
   const tab=(location.hash.split('/')[1]||'').split('?')[0];const g=S?groupOf(tab):null;
   if(g&&g[1].includes(tab))LAST_IN[g[0]]=tab;
-  for(const a of document.querySelectorAll('#btabs a[data-group]')){const k=a.dataset.group;const grp=NAV_GROUPS.find((x)=>x[0]===k);a.href='#/'+(LAST_IN[k]||grp[1][0]);
+  for(const a of document.querySelectorAll('#btabs a[data-group]')){const k=a.dataset.group;const grp=NAV_GROUPS.find((x)=>x[0]===k);a.href='#/'+(LAST_IN[k]||grp[1].find((p)=>{const t=document.querySelector('#tabs a[data-tab='+p+']');return t&&!t.hidden&&!t.hasAttribute('data-more')})||grp[1][0]);
     if(g&&g[0]===k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   // A group's pages, side by side under the top bar on a phone (a laptop has them in the sidebar).
   // A connected tab the company does not have yet (cloud/src/consoleCompany.ts) is left out.
@@ -184,10 +200,10 @@ function openAgentFromQuery(q){const id=q&&q.get&&q.get('a');if(!id)return;
 
 export const SHELL_CSS = `
 /* A pilot company's menu (12 Dec): the eight pages a pilot needs, in the pilot's order; the others stay in the search. */
-.pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng:not(.sep) { display: none !important; }
+.pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng { display: none !important; }
 .pilot-nav #tabs a[data-tab=overview] { order: 1; } .pilot-nav #tabs a[data-tab=pilot] { order: 2; } .pilot-nav #tabs a[data-tab=invoices] { order: 3; }
 .pilot-nav #tabs a[data-tab=suppliers] { order: 4; } .pilot-nav #tabs a[data-tab=shadow] { order: 5; } .pilot-nav #tabs a[data-tab=register] { order: 6; }
-.pilot-nav #tabs a[data-tab=exit] { order: 7; } .pilot-nav #tabs .ng.sep { order: 8; } .pilot-nav #tabs a[data-tab=settings] { order: 9; }
+.pilot-nav #tabs a[data-tab=exit] { order: 7; } .pilot-nav #tabs a[data-tab=settings] { order: 9; } .pilot-nav #tabs a[data-tab=exit] { margin-bottom: 12px; }
 .pilot-nav .btabs a[data-group=agents], .pilot-nav .btabs a[data-group=rails] { display: none !important; }
 .pilot-nav .btabs { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 :root { --side: 248px; --hdr: 65px; --tabbar: 60px; }

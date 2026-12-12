@@ -61,11 +61,14 @@ describe("which pages the menu shows", () => {
 });
 
 describe("the console's menu", () => {
-  it("has a Pilot group with its three pages, hidden until the company is a pilot, and hides the non-AP pages by GET /v1/me", () => {
-    expect(NAV_GROUPS.find((g) => g[0] === "pilot")?.[1]).toEqual(["pilot", "sandbox", "onboarding"]);
-    for (const k of ["pilot", "sandbox", "onboarding"]) expect(TAB_ICONS[k]).toBeTruthy();
+  it("has a Pilot group with its four pages, hidden until the company is a pilot, and hides the non-AP pages by GET /v1/me", () => {
+    // 12 Dec 2026 (fewer groups): the pilot's exit report moved into the pilot's own group; it stays hidden until
+    // sandboxBar shows it for a pilot company.
+    expect(NAV_GROUPS.find((g) => g[0] === "pilot")?.[1]).toEqual(["pilot", "sandbox", "onboarding", "exit"]);
+    for (const k of ["pilot", "sandbox", "onboarding", "exit"]) expect(TAB_ICONS[k]).toBeTruthy();
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
-    for (const k of ["pilot", "sandbox", "onboarding"]) expect(html).toContain(`<a href="#/${k}" data-tab="${k}" data-t="cs.nav.${k}" hidden>`);
+    for (const k of ["pilot", "sandbox", "onboarding", "exit"]) expect(html).toContain(`<a href="#/${k}" data-tab="${k}" data-t="cs.nav.${k}" hidden>`);
+    expect(html).toContain("const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot)");
     expect(html).toContain('<a href="#/pilot" data-group="pilot" hidden>');
     expect(html).toContain("const NON_AP_TABS=['receivables','agents','tokenisation'];");
     expect(html).toContain("nonAp=!(ME.pages&&ME.pages.non_ap===false)");
