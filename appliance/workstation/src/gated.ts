@@ -25,6 +25,7 @@ export const Outward = z.union([
   z.strictObject({ kind: z.literal("update.rollback") }),
   z.strictObject({ kind: z.literal("radio.on"), radio: z.enum(["bluetooth", "wlan", "wwan", "all"]) }),
   z.strictObject({ kind: z.literal("passwords.export"), entries: z.number().int().min(0).max(100_000) }),
+  z.strictObject({ kind: z.literal("vpn.killswitch"), on: z.boolean(), endpoints: z.array(z.strictObject({ ip: z.string().max(45), port: z.number().int().min(1).max(65535) })).max(16) }),
   z.strictObject({ kind: z.literal("vpn.import"), name: z.string().regex(/^[A-Za-z0-9_-]{1,15}$/) }),
   z.strictObject({ kind: z.literal("llm.fetch"), model: z.enum(["qwen3-4b", "qwen3-8b", "qwen3-14b", "qwen3-30b-a3b"]) }),
   z.strictObject({ kind: z.literal("vps.power"), instance: z.number().int().positive().max(1e12), action: z.enum(["start", "stop", "restart", "shutdown"]) }),
@@ -50,6 +51,7 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "role.switch") return { title: `Switch to the ${a.role} role`, rows: [["role", a.role]], params: a };
   if (a.kind === "update.rollback") return { title: "Roll back to the previous image", rows: [["effect", "at the next restart"]], params: a };
   if (a.kind === "passwords.export") return { title: "Export every password as a CSV file", rows: [["entries", String(a.entries)], ["file", "unencrypted CSV, saved on this machine"]], params: a };
+  if (a.kind === "vpn.killswitch") return { title: a.on ? "Turn the VPN kill switch on" : "Turn the VPN kill switch off", rows: a.on ? [["effect", "traffic leaves only through the VPN"], ...a.endpoints.map((e): [string, string] => ["VPN server", `${e.ip}:${e.port}`])] : [["effect", "traffic may leave without the VPN"]], params: a };
   if (a.kind === "vpn.import") return { title: "Add a WireGuard VPN connection", rows: [["name", a.name], ["effect", "a new route for traffic, through NetworkManager"]], params: a };
   if (a.kind === "llm.fetch") return { title: "Fetch a local model's weights from Hugging Face", rows: [["model", a.model], ["from", "huggingface.co, pinned commit and SHA-256"]], params: a };
   if (a.kind === "vps.power") return { title: `${a.action[0]!.toUpperCase()}${a.action.slice(1)} the server at Contabo`, rows: [["server", String(a.instance)], ["action", a.action]], params: a };

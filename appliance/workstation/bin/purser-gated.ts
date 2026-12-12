@@ -57,6 +57,10 @@ const gated = createGated({
       case "passwords.export": return { summary: `confirmed; purser-desk hands over ${a.entries} entries as a CSV` };
       // The owner confirmed on this screen: purser-llm-fetch@ downloads the pinned weights and checks their SHA-256.
       // The owner confirmed on this screen; purser-desk hands the file to NetworkManager (its private key never comes here).
+      // The owner confirmed on this screen: the endpoints for the root unit (it checks them again), then on or off.
+      case "vpn.killswitch":
+        if (a.on) { writeAtomic(`${VAR}/vpn-killswitch.json`, JSON.stringify({ endpoints: a.endpoints }), 0o640); sys(["restart", "purser-vpn-killswitch.service"]); return { summary: `kill switch on (${a.endpoints.length} VPN server(s) allowed)` }; }
+        sys(["start", "purser-vpn-killswitch-off.service"]); return { summary: "kill switch off" };
       case "vpn.import": return { summary: `confirmed; purser-desk adds the WireGuard connection ${a.name}` };
       case "llm.fetch": sys(["start", "--no-block", `purser-llm-fetch@${a.model}.service`]); return { summary: `fetching ${a.model}: its SHA-256 is checked before it is kept` };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };

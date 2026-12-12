@@ -1,0 +1,19 @@
+# The VPN kill switch (bin/purser-killswitch.ts, src/vpn.ts): traffic leaves only through the VPN. Started by
+# purser-gated after the owner's PIN and key; stays on across reboots while its state file is there.
+[Unit]
+Description=Purser VPN kill switch: traffic only through the VPN
+ConditionPathExists=/var/lib/purser-gate/vpn-killswitch.json
+After=network-pre.target
+Before=network.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-killswitch.mjs on
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/run/purser
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+[Install]
+WantedBy=multi-user.target

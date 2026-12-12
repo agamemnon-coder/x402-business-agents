@@ -6,6 +6,8 @@ polkit.addRule(function (action, subject) {
   // loads on the first request, its weights checked first, and stops after 15 minutes idle.
   if (subject.isInGroup("purser-desktop") && subject.local && subject.active && (verb === "start" || verb === "stop") && /^purser-llm-proxy@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.socket$/.test(unit)) return polkit.Result.YES;
   if (subject.isInGroup("purser-desktop") && subject.local && subject.active && verb === "stop" && /^purser-llm(-proxy)?@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
+  // purser-gated, after the PIN and the touch: the VPN kill switch on or off.
+  if (subject.user === "purser-gate" && (verb === "start" || verb === "restart") && (unit === "purser-vpn-killswitch.service" || unit === "purser-vpn-killswitch-off.service")) return polkit.Result.YES;
   // purser-gated, after the PIN and the touch: fetch one model's pinned weights.
   if (subject.user === "purser-gate" && verb === "start" && /^purser-llm-fetch@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
   if (verb !== "start") return polkit.Result.NOT_HANDLED;

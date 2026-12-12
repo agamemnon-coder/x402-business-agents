@@ -1,0 +1,13 @@
+# Turns the VPN kill switch off (purser-gated, after the owner's PIN and key).
+[Unit]
+Description=Purser VPN kill switch: off
+Conflicts=purser-vpn-killswitch.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-killswitch.mjs off
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/run/purser /var/lib/purser-gate
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_OVERRIDE

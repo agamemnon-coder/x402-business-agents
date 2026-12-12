@@ -50,7 +50,8 @@ import { sealedKeyAge } from "./keyAge.js";
 import { MODELS, ModelId, byId, localChat } from "./llm.js";
 import { advisorPrompt } from "./advisor.js";
 import { mayEnd, processTable } from "./taskman.js";
-import { vpnControl, wireguardName } from "./vpn.js";
+import { parseEndpoints, parseTrace, vpnControl, wireguardName } from "./vpn.js";
+import { lookup } from "node:dns/promises";
 import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "./forge.js";
@@ -89,6 +90,7 @@ const P = {
   forgeKey: join(HOME, ".local/share/purser/forge-mldsa.seed"),
   scans: join(HOME, ".local/share/purser/scans"),
   advisor: join(HOME, ".local/share/purser/advisor.json"),
+  vpnEndpoints: join(HOME, ".local/share/purser/vpn-endpoints.json"),
   repo: join(HOME, "Purser/Repository"),
   exports: join(HOME, "Purser/Exports"),
   state: join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "purser/state.json"),
@@ -404,7 +406,19 @@ export function liveBackend(): DeskBackend {
       "forge.pqsign": async (b) => ok(pqSign(b, forgeSeed())),
       "taskman.read": async () => ok(tasks.read()),
       "taskman.end": async (b) => { const pid = z.object({ pid: z.number().int().min(2).max(4_194_304) }).parse(b).pid; const p = tasks.read().processes.find((x) => x.pid === pid); if (!p) return no("gone", "that process has already ended"); if (!mayEnd(p, process.getuid?.() ?? -1)) return no("refused", "only your own processes, never Purser's or the session's"); try { process.kill(pid, "SIGTERM"); } catch { return no("failed", "the process did not take the signal"); } return ok(null, `Asked ${p.name} (${pid}) to end`); },
-      "vpn.list": async () => ok(vpn.list()),
+      "vpn.list": async () => ok({ ...vpn.list(), killswitch: run("systemctl", ["is-active", "purser-vpn-killswitch.service"]).stdout.trim() === "active", endpointsKnown: Object.keys(readJson<Record<string, unknown>>(P.vpnEndpoints, {})).length }),
+      // The address the internet sees, asked once of Cloudflare's trace page through purser-egress --fetch (on a click).
+      "vpn.ip": async () => { if (!settings().vpn.ip_check) return no("off", "checking is off: turn it on here (one request to www.cloudflare.com each time you check)"); const r = await proxiedHttp({ method: "GET", url: "https://www.cloudflare.com/cdn-cgi/trace", headers: {} }); if (r.status !== 200) return no("failed", `Cloudflare answered HTTP ${r.status}`); return ok(parseTrace(r.body)); },
+      // The kill switch: the VPN servers of the WireGuard files added here, resolved now, allowed; all else through the VPN.
+      "vpn.killswitch": async (b) => {
+        const on = z.object({ on: z.boolean() }).parse(b).on;
+        const hosts = Object.values(readJson<Record<string, { host: string; port: number }[]>>(P.vpnEndpoints, {})).flat();
+        const endpoints = on ? (await Promise.all(hosts.map(async (e) => (await lookup(e.host, { all: true }).catch(() => [])).map((a) => ({ ip: a.address, port: e.port }))))).flat().slice(0, 16) : [];
+        if (on && !endpoints.length) return no("no_endpoints", "no VPN server known: add your WireGuard file here first (its Endpoint lines say where the VPN is)");
+        const g = await gated({ kind: "vpn.killswitch", on, endpoints }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused");
+        const r = await askSocket(P.gate, { op: "execute", action: { kind: "vpn.killswitch", on, endpoints }, grant: g.grant }) as { ok: boolean; reason?: string };
+        return r.ok ? ok(null, on ? "Kill switch on: traffic leaves only through the VPN" : "Kill switch off") : no("refused", r.reason ?? "the gate refused");
+      },
       "vpn.up": async (b) => (vpn.up(z.object({ uuid: z.string() }).parse(b).uuid) ? ok(null, "VPN connecting") : no("failed", "NetworkManager did not bring it up")),
       "vpn.down": async (b) => (vpn.down(z.object({ uuid: z.string() }).parse(b).uuid) ? ok(null, "VPN off") : no("failed", "NetworkManager did not take it down")),
       "vpn.import": async (b) => {
@@ -414,7 +428,12 @@ export function liveBackend(): DeskBackend {
         const g = await gated({ kind: "vpn.import", name }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused");
         const r = await askSocket(P.gate, { op: "execute", action: { kind: "vpn.import", name }, grant: g.grant }) as { ok: boolean; reason?: string }; if (!r.ok) return no("refused", r.reason ?? "the gate refused");
         const dir = mkdtempSync(join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "purser-wg-")), f = join(dir, `${name}.conf`);
-        try { writeFileSync(f, x.conf, { mode: 0o600 }); return vpn.importWireguard(f) ? ok(null, `WireGuard connection ${name} added`) : no("failed", "NetworkManager refused the file"); } finally { rmSync(dir, { recursive: true, force: true }); }
+        try {
+          writeFileSync(f, x.conf, { mode: 0o600 }); if (!vpn.importWireguard(f)) return no("failed", "NetworkManager refused the file");
+          // Only where the VPN is (Endpoint lines), for the kill switch; never the keys.
+          writeAtomic(P.vpnEndpoints, JSON.stringify({ ...readJson<Record<string, unknown>>(P.vpnEndpoints, {}), [name]: parseEndpoints(x.conf) }), 0o600);
+          return ok(null, `WireGuard connection ${name} added`);
+        } finally { rmSync(dir, { recursive: true, force: true }); }
       },
       "llm.status": async () => ok(await llmState()),
       "llm.fetch": async (b) => { const model = ModelId.parse(z.object({ model: z.string() }).parse(b).model); const g = await gated({ kind: "llm.fetch", model }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "llm.fetch", model }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, `Fetching ${byId(model).name}: its SHA-256 is checked before it is kept`) : no("refused", r.reason ?? "the gate refused"); },
@@ -488,7 +507,7 @@ export function liveBackend(): DeskBackend {
       "social.draft": async (b) => { const brief = z.object({ brief: z.string().min(3).max(1000) }).parse(b).brief; const g = modelCall(); if (!g.ok) return no("budget", g.reason); const facts = readJson<unknown>(join(P.repo, "docs/assets/test-summary.json"), {}); const r = await proxiedHttp({ method: "POST", url: "https://api.anthropic.com/v1/messages", headers: { "content-type": "application/json", "x-api-key": claudeKey(), "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: model(), max_tokens: 1500, system: DRAFT_SYSTEM, messages: [{ role: "user", content: `<facts>\n${JSON.stringify(facts).slice(0, 20_000)}\n</facts>\n<brief>\n${brief}\n</brief>` }] }) }); const text = r.status === 200 ? ((JSON.parse(r.body) as { content: { type: string; text?: string }[] }).content.filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n").trim().slice(0, 3000)) : ""; if (!text) return no("failed", `Claude did not draft (HTTP ${r.status})`); const d = newDraft(text, null); saveDrafts([d, ...drafts()]); return ok({ id: d.id }, "Claude proposed a draft: read and edit it before anything else"); },
       "social.edit": async (b) => { const x = z.object({ id: z.string(), text: z.string().min(1).max(3000) }).parse(b); saveDrafts(drafts().map((d) => (d.id === x.id ? edit(d, x.text) : d))); return ok(null, "Draft saved; any confirmation is cleared"); },
       "social.discard": async (b) => { const id = z.object({ id: z.string() }).parse(b).id; saveDrafts(drafts().filter((d) => d.id !== id)); return ok(null, "Draft discarded"); },
-      "settings.set": async (b) => { const s = settings(); const patch = (b ?? {}) as Record<string, Record<string, unknown> | undefined>; const next = Settings.safeParse({ ...s, claude: { ...s.claude, ...(patch.claude ?? {}) }, github: { ...s.github, ...(patch.github ?? {}) }, linkedin: { ...s.linkedin, ...(patch.linkedin ?? {}) }, companion: { ...s.companion, ...(patch.companion ?? {}) }, contabo: { ...s.contabo, ...(patch.contabo ?? {}) }, cloudflare: { ...s.cloudflare, ...(patch.cloudflare ?? {}) } }); if (!next.success) return no("bad_setting", "not a valid setting"); if (patch.claude?.model !== undefined) { const m = acceptModel(patch.claude.model, models ?? { ok: false, reason: "", freeText: true }); if (!m.ok) return no("bad_model", m.reason); next.data.claude.enabled = true; } saveSettings(next.data); return ok(null, "Saved"); },
+      "settings.set": async (b) => { const s = settings(); const patch = (b ?? {}) as Record<string, Record<string, unknown> | undefined>; const next = Settings.safeParse({ ...s, claude: { ...s.claude, ...(patch.claude ?? {}) }, github: { ...s.github, ...(patch.github ?? {}) }, linkedin: { ...s.linkedin, ...(patch.linkedin ?? {}) }, companion: { ...s.companion, ...(patch.companion ?? {}) }, contabo: { ...s.contabo, ...(patch.contabo ?? {}) }, cloudflare: { ...s.cloudflare, ...(patch.cloudflare ?? {}) }, vpn: { ...s.vpn, ...(patch.vpn ?? {}) } }); if (!next.success) return no("bad_setting", "not a valid setting"); if (patch.claude?.model !== undefined) { const m = acceptModel(patch.claude.model, models ?? { ok: false, reason: "", freeText: true }); if (!m.ok) return no("bad_model", m.reason); next.data.claude.enabled = true; } saveSettings(next.data); return ok(null, "Saved"); },
       "settings.seal_secret": async (b) => { const x = z.object({ name: z.enum(["purser-claude", "purser-github-read", "purser-cloud", "purser-github-dispatch", "purser-linkedin", "purser-contabo", "purser-cloudflare"]), value: z.string() }).parse(b); if (x.name === "purser-github-dispatch" || x.name === "purser-linkedin") { const g = await gated({ kind: "settings.seal_secret", name: x.name, value: x.value }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "settings.seal_secret", name: x.name, value: x.value }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, "Sealed to the TPM in purser-gated") : no("failed", r.reason ?? "failed"); } const g = await gated({ kind: "settings.seal_secret", name: x.name, value: x.value }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = sealSecret(x.name, x.value, join(HOME, ".config/credstore.encrypted")); return r.ok ? ok(null, "Sealed to the TPM; restart purser-desk to use it") : no("failed", r.reason); },
       "settings.list_models": async () => { models = await listModels(proxiedHttp, claudeKey()); return models.ok ? ok({ models: models.models.length }, `${models.models.length} models for this key`) : no("free_text", `${models.reason}: type the model id instead`); },
       "update.check": async () => { const r = run("systemctl", ["start", "purser-update-check.service"]); return r.status === 0 ? ok(null, "Checked for a newer signed image") : no("failed", "the update check did not start"); },

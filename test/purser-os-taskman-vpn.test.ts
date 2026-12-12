@@ -47,3 +47,26 @@ describe("VPN", () => {
     expect(wireguardName("home.conf")).toBe("home"); expect(wireguardName("../../etc/x.conf")).toBeNull(); expect(wireguardName("toolongname-abcdefghijk.conf")).toBeNull();
   });
 });
+
+import { parseEndpoints, killswitchRules, parseTrace } from "../appliance/workstation/src/vpn.js";
+describe("VPN kill switch and public IP", () => {
+  it("reads a WireGuard file's endpoints (IPv4, IPv6, a host name)", () => {
+    expect(parseEndpoints("[Interface]\nPrivateKey = x\n[Peer]\nEndpoint = 185.65.134.66:51820\n[Peer]\nEndpoint = [2a03:1b20::1]:51820\n[Peer]\nEndpoint = nl-ams-wg-001.relays.example:443\n")).toEqual([{ host: "185.65.134.66", port: 51820 }, { host: "2a03:1b20::1", port: 51820 }, { host: "nl-ams-wg-001.relays.example", port: 443 }]);
+  });
+  it("the rules let traffic out only through the VPN, DHCP and the VPN's own servers; everything else is dropped", () => {
+    const r = killswitchRules([{ ip: "185.65.134.66", port: 51820 }, { ip: "2a03:1b20::1", port: 51820 }]);
+    expect(r).toMatch(/table inet purser_vpn_killswitch/); expect(r).toMatch(/policy drop;/);
+    expect(r).toMatch(/oifname "lo" accept/); expect(r).toMatch(/oifname "wg\*" accept/); expect(r).toMatch(/oifname "tun\*" accept/);
+    expect(r).toMatch(/ip daddr 185\.65\.134\.66 udp dport 51820 accept/); expect(r).toMatch(/ip6 daddr 2a03:1b20::1 udp dport 51820 accept/);
+    expect(r).not.toMatch(/ct state established/);
+  });
+  it("refuses an endpoint that is not an address and port, and an empty list", () => {
+    expect(() => killswitchRules([{ ip: "1.2.3.4; flush ruleset", port: 1 }])).toThrow();
+    expect(() => killswitchRules([{ ip: "1.2.3.4", port: 70000 }])).toThrow();
+    expect(() => killswitchRules([])).toThrow();
+  });
+  it("reads Cloudflare's trace: the address, the country, whether it is WARP", () => {
+    expect(parseTrace("fl=1\nh=www.cloudflare.com\nip=203.0.113.9\nts=1\nloc=NL\nwarp=off\n")).toEqual({ ip: "203.0.113.9", country: "NL", warp: false });
+    expect(() => parseTrace("ip=<script>\n")).toThrow();
+  });
+});
