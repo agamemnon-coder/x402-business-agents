@@ -680,3 +680,6 @@ e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-ap
 5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:23
 5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:36
 5ab87297e724209a4f063060d8cd72cdf75a4757:fuzz/corpus/jcs-canonical/P-0002.json:generic-api-key:37
+# appliance/workstation/branding/sample.ts in 2d489af: a made-up sample JWT for Forge (header HS256, claims
+# {"sub":"sample","exp":1700000000}, signature "sig"); sample data only, never in the image. Built at run time since.
+2d489af2968d6a4e2e2568ff18d92e49bc7aad67:appliance/workstation/branding/sample.ts:generic-api-key:288
