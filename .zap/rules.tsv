@@ -17,6 +17,10 @@
 10027	IGNORE	(Information Disclosure - Suspicious Comments)
 # Informational 10031: user-controllable attribute on /lab?run=. False positive: the parameter is not reflected.
 10031	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/lab\?run=.*$
+# Informational 10031 (12 Dec 2026, issue #635): /pilot-scope?... False positive: the page is static (src/redesign/pilotScope.ts pilotScopePage()
+# takes no input); ZAP submits the form and finds its own fixed option values (airwallex-sandbox, supplier-invoices, no-wrong-payment)
+# in the page's checkboxes. A value of ZAP's own (ZAP, or a quote) is never in the response; the form is read in the browser only.
+10031	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/pilot-scope\?.*$
 # Medium (Low confidence) 10202: no anti-CSRF token in /business's pilot form. Not applicable (3 Dec): the form is
 # anonymous (no session, no cookie: nothing is done with a visitor's authority), and its endpoint refuses any POST,
 # JSON or plain form, whose Origin is not the site's own (worker/src/pilotDesk.ts; test/pilot-request.test.ts).
