@@ -9,12 +9,12 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "socials", "settings", "welcome", "migrate", "audit"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
-  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.command", "pilot.status", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "social.draft", "social.edit", "social.discard",
   "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
   "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
 ] as const;
@@ -40,6 +40,8 @@ const OPEN: Action[] = [
   ["sheets", "Sheets", ALL, "Sheets with Purser's own formula engine; sort, fill, charts"],
   ["slides", "Slides", ALL, "Decks with layouts, speaker notes and a timer; present full screen"],
   ["pulse", "Pulse", ALL, "This machine live: CPU per core, memory, load, network and disk, temperatures, battery, the heaviest processes"],
+  ["net", "Net", ALL, "Every connection of this machine and the process that holds it; the Wi-Fi around it; open networks and plain text marked"],
+  ["journal", "Journal", ALL, "The system log, live, by priority, unit and words"],
   ["forge", "Forge", ALL, "Tools on this machine: hashes, encodings, UUIDs, a JWT taken apart, CIDR ranges, Unix time"],
   ["passwords", "Passwords", OP, "Passwords, logins, one-time codes and secure notes, sealed with the post-quantum envelope; a generator, a health check, import and export"],
   ["pilot", "Pilot", ALL, "Where the pilot stands: acceptance tests A1 to A7 from the committed record, the onboarding steps, the rollback"],
@@ -98,6 +100,11 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "forge.uuid": { label: "Make UUIDs", app: "forge", roles: ALL, gate: "none", hint: "v4 random, v7 sortable by time" },
   "forge.jwt": { label: "Take a JWT apart", app: "forge", roles: ALL, gate: "none", hint: "Header and claims, decoded only: never verified here" },
   "forge.cidr": { label: "Read a CIDR range", app: "forge", roles: ALL, gate: "none", hint: "Network, broadcast, hosts, mask" },
+  "forge.pqsign": { label: "Sign a text with ML-DSA-65", app: "forge", roles: ALL, gate: "none", hint: "Post-quantum (FIPS 204) with this machine's own Forge key; Ed25519's sizes beside it" },
+  "forge.pqverify": { label: "Verify an ML-DSA-65 signature", app: "forge", roles: ALL, gate: "none", hint: "Any public key and signature over exactly this text" },
+  "net.read": { label: "Read the connections and the Wi-Fi", app: "net", roles: ALL, gate: "none", hint: "/proc/net and NetworkManager's last scan; nothing is sent, no name looked up" },
+  "journal.read": { label: "Read the system log", app: "journal", roles: ALL, gate: "none", hint: "journalctl as you: by priority, unit and words" },
+  "panic.now": { label: "Kill switch: radios off, screen locked", app: "security", roles: ALL, gate: "none", hint: "Every radio off and the session locked at once; only takes away, so no PIN is asked" },
   "forge.time": { label: "Convert Unix time", app: "forge", roles: ALL, gate: "none", hint: "Seconds or milliseconds to a date and back" },
   "passwords.list": { label: "List the passwords", app: "passwords", roles: OP, gate: "none", hint: "Titles, users and sites; never a password" },
   "passwords.reveal": { label: "Show one password", app: "passwords", roles: OP, gate: "none", hint: "One entry's password, notes and one-time code; logged" },

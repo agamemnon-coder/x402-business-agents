@@ -31,7 +31,14 @@
     var ti = h("input", { cls: "fg-in", placeholder: "1700000000, 1700000000000 or 2026-12-12T10:00:00Z (empty: now)", "aria-label": "Time" }), to = out();
     var doT = function () { call("forge.time", { value: ti.value }, function (r) { if (!r || !r.ok) return err(to, r); to.textContent = ""; to.appendChild(line("ISO", r.data.iso)); to.appendChild(line("Seconds", String(r.data.seconds))); to.appendChild(line("Millis", String(r.data.millis))); }); };
     ti.addEventListener("input", doT);
+    // Post-quantum signer
+    var pt = h("textarea", { cls: "fg-in", placeholder: "Text to sign", "aria-label": "Text to sign", spellcheck: "false" }), po = out(), last = null;
+    var doSign = function () { call("forge.pqsign", { text: pt.value }, function (r) { if (!r || !r.ok) return err(po, r); last = { text: pt.value, publicKey: r.data.publicKey, signature: r.data.signature }; po.textContent = ""; var z = r.data.sizes;
+      po.appendChild(h("div", { cls: "fg-size" }, h("div", null, h("span", { text: "ML-DSA-65 signature" }), h("i", null, h("s", { style: "width:100%" })), h("b", { text: z.mldsaSignature + " B" })), h("div", null, h("span", { text: "Ed25519 signature" }), h("i", null, h("s", { style: "width:" + Math.max(2, Math.round(100 * z.ed25519Signature / z.mldsaSignature)) + "%" })), h("b", { text: z.ed25519Signature + " B" }))));
+      po.appendChild(line("Public key", r.data.publicKey)); po.appendChild(line("Signature", r.data.signature));
+      po.appendChild(ui("pick", "Verify it", function () { call("forge.pqverify", last, function (v) { po.appendChild(h("div", { cls: v && v.ok && v.data.valid ? "fg-ok" : "fg-err", text: v && v.ok ? (v.data.valid ? "✓ " : "✗ ") + v.data.why : "Refused" })); }); })); }); };
     box.appendChild(h("div", { cls: "fg" },
+      card("Post-quantum signature", "ML-DSA-65 (FIPS 204) with this machine's own Forge key; Ed25519 beside it, for scale.", h("div", null, pt, h("div", { cls: "row fg-acts" }, ui("pick", "Sign", doSign)), po)),
       card("Hash", "SHA-2, SHA-3 and BLAKE2b of a text, as you type.", h("div", null, ht, ho)),
       card("Encode", "base64, base64url, hex or URL; a decode that is not valid is refused.", h("div", null, et, h("div", { cls: "row fg-acts" }, as, ui("pick", "Encode", function () { enc("encode"); }), ui("pick", "Decode", function () { enc("decode"); })), eo)),
       card("UUIDs", "v7 sorts by time; v4 is random.", h("div", null, ui("pick", "New UUIDs", doU), uo)),

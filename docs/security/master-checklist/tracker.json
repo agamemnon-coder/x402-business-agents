@@ -11452,6 +11452,15 @@
    "owner": "code",
    "priority": "P3",
    "effort": "M"
+  },
+  {
+   "id": "X-591-141",
+   "title": "Purser OS: Net (connections map, listening and exposed ports, Wi-Fi radar), Journal (journalctl by priority, unit, words), ML-DSA-65 sign and verify in Forge, and the command centre's kill switch (radios off, screen locked)",
+   "status": "done",
+   "evidence": "appliance/workstation/src/net.ts, appliance/workstation/src/journal.ts, appliance/workstation/src/forge.ts, test/purser-os-net-journal.test.ts, appliance/workstation/IDEAS.md",
+   "owner": "code",
+   "priority": "P3",
+   "effort": "M"
   }
  ]
 }

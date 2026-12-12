@@ -41,7 +41,9 @@ import { agentFlow } from "./brain/flow.js";
 import { pilotStatus } from "./pilot.js";
 import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
-import { cidr, encode, hash, jwt, time, uuids } from "./forge.js";
+import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "./forge.js";
+import { netReader } from "./net.js";
+import { readJournal } from "./journal.js";
 import { officeStore } from "./office/store.js";
 import { fileVault } from "./files/vault.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
@@ -65,6 +67,7 @@ const P = {
   filesKey: join(HOME, ".local/share/purser/files.key"),
   passwords: join(HOME, "Purser/Passwords"),
   passwordsKey: join(HOME, ".local/share/purser/passwords.key"),
+  forgeKey: join(HOME, ".local/share/purser/forge-mldsa.seed"),
   repo: join(HOME, "Purser/Repository"),
   exports: join(HOME, "Purser/Exports"),
   state: join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "purser/state.json"),
@@ -214,7 +217,9 @@ export function liveBackend(): DeskBackend {
   };
 
   const filesVault = fileVault({ dir: P.files, keyFile: P.filesKey, now: () => new Date() });
-  const pulse = pulseSampler();
+  const pulse = pulseSampler(), net = netReader();
+  /** Forge's signing seed: 32 random bytes made on first use, 0600, in the sealed home. */
+  const forgeSeed = (): Uint8Array => { if (!existsSync(P.forgeKey)) writeFileSync(P.forgeKey, randomBytes(32), { mode: 0o600, flag: "wx" }); const k = readFileSync(P.forgeKey); if (k.length !== 32) throw new Error("the Forge key is not 32 bytes"); return new Uint8Array(k); };
   const pwVault = passwordVault({ dir: P.passwords, keyFile: P.passwordsKey, now: () => new Date() });
   const vps = () => { if (!settings().contabo.enabled) throw new Error("the VPS integration is off (Settings)"); const raw = credential("purser-contabo"); if (!raw) throw new Error("no Contabo credentials are sealed (VPS, Connect)"); return contabo(proxiedHttp, ContaboCreds.parse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")))); };
   const office = officeStore({ dir: P.office, now: () => new Date() });
@@ -330,6 +335,12 @@ export function liveBackend(): DeskBackend {
       "forge.jwt": async (b) => ok(jwt(b)),
       "forge.cidr": async (b) => ok(cidr(b)),
       "forge.time": async (b) => ok(time(b)),
+      "forge.pqsign": async (b) => ok(pqSign(b, forgeSeed())),
+      "forge.pqverify": async (b) => ok(pqVerify(b)),
+      "net.read": async () => ok(net.read()),
+      "journal.read": async (b) => ok(readJournal(b)),
+      /* The kill switch: only takes away (radios off as the user, the session locked), so no PIN; both logged. */
+      "panic.now": async () => { const a = spawnSync("rfkill", ["block", "all"], { timeout: 5000 }), l = spawnSync("loginctl", ["lock-session"], { timeout: 5000 }); return a.status === 0 && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a.status === 0 ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal(b)),
       "passwords.code": async (b) => ok(pwVault.code(b)),

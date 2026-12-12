@@ -6,6 +6,8 @@
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { ed25519 } from "@noble/curves/ed25519.js";
 
 export const HASHES = ["sha256", "sha512", "sha3-256", "sha3-512", "blake2b512"] as const;
 const Input = z.string().max(1_000_000);
@@ -67,4 +69,22 @@ export function time(body: unknown, now = Date.now()) {
   const v = value.trim(); let ms: number;
   if (!v) ms = now; else if (/^\d{1,10}$/.test(v)) ms = Number(v) * 1000; else if (/^\d{11,14}$/.test(v)) ms = Number(v); else { ms = Date.parse(v); if (!Number.isFinite(ms)) throw new Error("not a time"); }
   return { iso: new Date(ms).toISOString(), seconds: Math.floor(ms / 1000), millis: ms, local: new Date(ms).toString().slice(0, 33) };
+}
+
+/**
+ * Post-quantum signatures (FIPS 204, ML-DSA-65) of a text, with this machine's own Forge key (a 32-byte seed, made on
+ * first use, 0600; `seed` hands it in), and Ed25519 beside it for scale. Verify takes any public key and signature.
+ */
+export function pqSign(body: unknown, seed: Uint8Array) {
+  const { text } = z.strictObject({ text: z.string().max(100_000) }).parse(body);
+  const msg = new TextEncoder().encode(text), k = ml_dsa65.keygen(seed), sig = ml_dsa65.sign(msg, k.secretKey), ed = ed25519.sign(msg, seed.slice(0, 32));
+  return { algorithm: "ML-DSA-65 (FIPS 204)", publicKey: Buffer.from(k.publicKey).toString("base64"), signature: Buffer.from(sig).toString("base64"), sizes: { mldsaPublicKey: k.publicKey.length, mldsaSignature: sig.length, ed25519PublicKey: 32, ed25519Signature: ed.length } };
+}
+export function pqVerify(body: unknown) {
+  const b = z.strictObject({ text: z.string().max(100_000), publicKey: z.string().max(4000), signature: z.string().max(8000) }).parse(body);
+  const pk = Buffer.from(b.publicKey, "base64"), sig = Buffer.from(b.signature, "base64");
+  if (pk.length !== 1952) return { valid: false, why: "not an ML-DSA-65 public key (1,952 bytes)" };
+  if (sig.length !== 3309) return { valid: false, why: "not an ML-DSA-65 signature (3,309 bytes)" };
+  let ok: boolean; try { ok = ml_dsa65.verify(sig, new TextEncoder().encode(b.text), pk); } catch { ok = false; }
+  return { valid: ok, why: ok ? "the signature is over exactly this text, by this key" : "the signature does not match this text and key" };
 }

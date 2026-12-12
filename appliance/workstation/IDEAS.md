@@ -9,8 +9,8 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | Idea | What | Cost | Status |
 | --- | --- | --- | --- |
 | System monitor ("Pulse") | CPU per core, memory, swap, load, disks, network rx/tx, temperatures, battery, uptime, the heaviest processes; live graphs | S: `/proc`, `/sys`, no root | **Built** |
-| Connections map | Every open socket of this machine: process, remote host, port, encrypted or not; the firewall's drops beside it | M: `ss`, the nft log; the guard's view, read-only | Candidate |
-| Journal viewer | `journalctl` by unit and priority, live, with the sealed journal's verify result | S | Candidate |
+| Connections map | Every open socket of this machine: process, remote host, port, encrypted or not; the firewall's drops beside it | M: `ss`, the nft log; the guard's view, read-only | Built ("Net": sockets, processes, scope, plain text marked, listening and exposed ports, the Wi-Fi radar; the firewall drops next) |
+| Journal viewer | `journalctl` by unit and priority, live, with the sealed journal's verify result | S | Built ("Journal": priority, unit, words, live; the sealed verify next) |
 | Boot measurements | The TPM event log and PCRs as a timeline: what was measured at boot, what changed since the last boot | M: `tpm2_eventlog` | Candidate |
 | Update timeline | `bootc status` and the image history: which signed image is booted, which is staged, rollback in one press (gated) | S | Candidate |
 | USB devices | USBGuard's devices and rules; allow one with the PIN and the key | S | Candidate |
@@ -21,7 +21,7 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | Idea | What | Cost | Status |
 | --- | --- | --- | --- |
 | Toolbox ("Forge") | Hashes (SHA-256, SHA3-512, BLAKE2b), base64 and hex, a JWT decoder that never verifies with a key it does not hold, UUID v4 and v7, Unix time, CIDR, password entropy; all local | S | **Built** |
-| Post-quantum signer | Sign and verify a text or a file with ML-DSA-65, the key on this machine; see the signature's size beside Ed25519's | M | Candidate |
+| Post-quantum signer | Sign and verify a text or a file with ML-DSA-65, the key on this machine; see the signature's size beside Ed25519's | M | Built (in Forge: text; files next) |
 | QR codes, offline | Make a QR code (a Wi-Fi network, a link, a TOTP set-up) without a web service | M: an encoder in code | Candidate |
 | SSH and age keys | Make, list and back up SSH and age keys; the private halves sealed like Passwords | M | Candidate |
 | Secure clipboard | History of the last 20 copies, secrets left out (a copy from Passwords never enters it), cleared at lock | M: needs the session's clipboard | Candidate |
@@ -44,7 +44,7 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | --- | --- | --- | --- |
 | Live threat map | The firewall's refused packets on the globe, by country of the address, red (X-591-049) | M | Candidate |
 | Canary files | Decoy credentials whose reading raises the guard (exists: `honeyfile-read`); a page that shows them and their reads | S | Candidate |
-| Kill switch | One press: radios off, the vault's relay stopped, the screen locked (each already a guard action) | S | Candidate |
+| Kill switch | One press: radios off, the vault's relay stopped, the screen locked (each already a guard action) | S | Built (radios off, screen locked; the relay stop next) |
 | Secure messages | End-to-end, post-quantum hybrid messages with other Purser OS machines (X-591-128) | XL | Open |
 
 ## Rejected, and why

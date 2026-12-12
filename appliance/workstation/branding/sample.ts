@@ -29,7 +29,9 @@ import { agentFlow } from "../src/brain/flow.js";
 import { pilotStatus } from "../src/pilot.js";
 import { generate, passwordVault } from "../src/passwords/vault.js";
 import { samplePulse } from "../src/pulse.js";
-import { cidr, encode, hash, jwt, time, uuids } from "../src/forge.js";
+import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "../src/forge.js";
+import { sampleNet } from "../src/net.js";
+import { sampleJournal } from "../src/journal.js";
 import { officeStore } from "../src/office/store.js";
 import { fileVault } from "../src/files/vault.js";
 import { randomBytes } from "node:crypto";
@@ -290,6 +292,11 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "forge.jwt": async (b) => ok(jwt(filled(b, { token: sampleJwt }))),
       "forge.cidr": async (b) => ok(cidr(filled(b, { range: "10.0.0.0/24" }))),
       "forge.time": async (b) => ok(time(b)),
+      "forge.pqsign": async (b) => ok(pqSign(filled(b, { text: "sample" }), new Uint8Array(32).fill(1))),
+      "forge.pqverify": async (b) => { const s = pqSign({ text: "sample" }, new Uint8Array(32).fill(1)); return ok(pqVerify(filled(b, { text: "sample", publicKey: s.publicKey, signature: s.signature }))); },
+      "net.read": async () => ok(sampleNet(new Date(now))),
+      "journal.read": async () => ok(sampleJournal(now)),
+      "panic.now": async () => ok(null, "Sample: radios off, screen locked"),
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
       "passwords.code": async (b) => ok(pwVault.code({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
