@@ -1,11 +1,11 @@
 // npm run verify-cloud-export -- <manifest.json> [--parts <dir>] [--keys <keys.json>]
 // Checks a Purser Cloud staged export's manifest (the company's archive; cloud/src/exports.ts) offline: Ed25519 AND
 // ML-DSA-65 over its canonical JSON with the key it names (src/crypto/cloudExportManifest.ts), and, with --parts, each
-// part file <dir>/<table>-<n>.json against the SHA-256 the signed manifest lists. --keys is the company's public keys as
+// part file <dir>/<table>-<n>.json against the SHA-256 the signed manifest lists (a listed part missing: NOT VALID). --keys is the company's public keys as
 // GET /v1/pq/keys gives them (or just its export_manifest object): the manifest's key must be that one. Without --keys,
 // whose key signed is not checked and the export is not VALID (anyone can sign a manifest with a key of their own).
 // No database, no network. Exit 0 VALID; 1 a check failed (a signature missing or not verifying, a part changed, another
-// key, an unsigned manifest); 2 a file cannot be read; 3 every check passed but no key was pinned (UNPINNED).
+// key, an unsigned manifest, a part missing with --parts); 2 a file cannot be read; 3 every check passed but no key was pinned (UNPINNED).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { verifyManifest } from "../crypto/cloudExportManifest.js";
@@ -35,7 +35,7 @@ export function verifyCloudExportCli(args: string[], read: (path: string) => Uin
   if (!v.ok) return { code: 1, lines: [`FAIL  ${v.code.padEnd(18)} ${v.why}`, "", `NOT VALID: ${file}`] };
   const lines = [
     `pass  signatures         Ed25519 and ML-DSA-65 both verify over the manifest (key ${v.key_id})`,
-    dir !== null ? `pass  parts              ${v.parts_checked} of ${v.parts} part files hash to the signed SHA-256${v.parts_checked < v.parts ? " (the others were not in the folder: not checked)" : ""}` : `----  parts              not checked (pass --parts <dir>)`,
+    dir !== null ? `pass  parts              all ${v.parts_checked} part files are there and hash to the signed SHA-256` : `----  parts              not checked (pass --parts <dir>)`,
     pinned ? `pass  key                the manifest's key is the one pinned with --keys` : `----  key                UNPINNED: pass --keys <the company's keys, GET /v1/pq/keys>`,
   ];
   if (!pinned) return { code: 3, lines: [...lines, "", `UNPINNED: ${file}: both signatures verify, but not against a key you trust; it is not VALID`] };

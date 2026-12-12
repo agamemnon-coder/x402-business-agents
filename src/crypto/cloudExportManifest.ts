@@ -8,7 +8,7 @@
 //
 // Refused: a manifest with either signature stripped (missing_ed25519, missing_ml_dsa_65), with its signer stripped or
 // changed to another scheme (no downgrade), with a signature that does not verify, signed by a key other than the one
-// pinned, and (with the parts at hand) a part whose bytes do not hash to the manifest's SHA-256. A manifest made before
+// pinned, and (with the parts at hand) a part missing or whose bytes do not hash to the manifest's SHA-256. A manifest made before
 // 12 Dec 2026, or by a cloud without its signing secret, has no signer: it is reported unsigned, never valid.
 import { createHash } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
@@ -36,12 +36,12 @@ export function signManifest<T extends Record<string, unknown>>(manifest: T, sig
 export interface ManifestPart { table: string; n: number; rows: number; bytes: number; sha256: string }
 export type ManifestVerdict =
   | { ok: true; key_id: string; parts: number; parts_checked: number; pinned: boolean }
-  | { ok: false; code: "unsigned" | "not_a_manifest" | "part_changed" | CompositeRefusal; why: string };
+  | { ok: false; code: "unsigned" | "not_a_manifest" | "part_changed" | "part_missing" | CompositeRefusal; why: string };
 
 /**
  * Checks a manifest (as downloaded, or as stored): both signatures with the key it names, that key the pinned one when
- * one is given, and each part's bytes when `partBytes` gives them ("<table>-<n>" to its bytes; a part not given is not
- * checked, and `parts_checked` says how many were). Never throws.
+ * one is given, and, when `partBytes` is given ("<table>-<n>" to its bytes, or null), every part the manifest lists:
+ * one it does not give is refused (part_missing), never passed over. Never throws.
  */
 export function verifyManifest(manifest: unknown, o: { pinned?: { ed25519: string; ml_dsa_65: string } | null; partBytes?: (name: string) => Uint8Array | null } = {}): ManifestVerdict {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return { ok: false, code: "not_a_manifest", why: "not a JSON object" };
@@ -57,7 +57,7 @@ export function verifyManifest(manifest: unknown, o: { pinned?: { ed25519: strin
     if (!o.partBytes) break;
     const name = `${String(p.table)}-${String(p.n)}`;
     const bytes = o.partBytes(name);
-    if (!bytes) continue;
+    if (!bytes) return { ok: false, code: "part_missing", why: `part ${name}, which the signed manifest lists, is not there: an export with a part left out is not the export that was signed` };
     if (createHash("sha256").update(bytes).digest("hex") !== p.sha256) return { ok: false, code: "part_changed", why: `part ${name} does not hash to the SHA-256 the signed manifest lists: it was changed` };
     checked++;
   }

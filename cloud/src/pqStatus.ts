@@ -15,10 +15,10 @@ import { z } from "zod";
 import { COMPOSITE_CONTEXT, WEBHOOK_PQ_HEADER } from "../../src/crypto/compositeSig.js";
 import type { EngineApi } from "./engine/api.js";
 import { cloudPqReady, companyPublicKeys } from "./pqSigning.js";
-import { verifySecurityCheckpoints } from "./securityCheckpoints.js";
+import { securityCheckpointVerdict } from "./securityCheckpoints.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
-import { dekWrapState } from "./tenantDek.js";
+import { dekClassicalRefused, dekWrapState } from "./tenantDek.js";
 
 export type PqState = "hybrid" | "partial" | "classical" | "off" | "broken";
 export interface PqRow {
@@ -92,7 +92,7 @@ async function dataKeys(sql: Sql, db: TenantDb, tenantId: string): Promise<PqRow
   return {
     id: "data_keys", state, count: n, since: w.hybrid_since, from: "tenant_deks, tenant_pq_policy",
     now: !n ? `No data key yet: one is made with the first secret this cloud keeps for you${w.pq_key ? ", wrapped hybrid" : ""}.`
-      : !w.classical ? `All ${n} data key${n === 1 ? " is" : "s are"} wrapped hybrid: X-Wing (X25519 + ML-KEM-768) inside AES-256-GCM; both secrets are needed.${w.hybrid_since ? " A classical-only wrapping is refused for this company (no downgrade)." : ""}`
+      : !w.classical ? `All ${n} data key${n === 1 ? " is" : "s are"} wrapped hybrid: X-Wing (X25519 + ML-KEM-768) inside AES-256-GCM; both secrets are needed.${dekClassicalRefused() ? " This cloud refuses every classical-only wrapping (no downgrade)." : w.hybrid_since ? " Marked hybrid: a classical-only wrapping is refused for this company; the cloud-wide refusal (PURSER_DEK_CLASSICAL_REFUSED) is not set yet." : ""}`
         : `${w.hybrid} of ${n} data keys wrapped hybrid (X25519 + ML-KEM-768 inside AES-256-GCM), ${w.classical} under AES-256-GCM alone${w.pq_key ? ": the rest are wrapped again on use and by the daily job" : ": this cloud has no post-quantum key (PURSER_DEK_PQ_KEY)"}.`,
   };
 }
@@ -141,18 +141,18 @@ async function auditCheckpoints(sql: Sql, engine: EngineApi | null, tenantId: st
   }
 }
 
-async function securityCheckpointsRow(sql: Sql, tenantId: string): Promise<PqRow> {
-  const v = await verifySecurityCheckpoints(sql, tenantId);
+async function securityCheckpointsRow(sql: Sql, tenantId: string, now: Date): Promise<PqRow> {
+  const v = await securityCheckpointVerdict(sql, tenantId, now);
   const base = { id: "security_checkpoints" as const, from: "security_checkpoints, security_events", count: v.checkpoints, since: v.latest?.at ?? null, key_id: v.latest?.key_id ?? null };
   if (v.state === "refused") return { ...base, state: "broken", now: `Refused at checkpoint ${v.problem?.n}: ${v.problem?.why}` };
   if (v.state === "no_key") return { ...base, state: "off", now: "This cloud has no signing secret: your security events are not checkpointed." };
-  if (v.state === "none") return { ...base, state: "hybrid", now: `No checkpoint yet: the daily job signs one over your ${v.uncovered} security event${v.uncovered === 1 ? "" : "s"} (Ed25519 + ML-DSA-65).` };
+  if (v.state === "none") return { ...base, state: "off", now: v.uncovered ? `No checkpoint yet: your ${v.uncovered} security event${v.uncovered === 1 ? " is" : "s are"} not signed until the daily job signs the first (Ed25519 + ML-DSA-65).` : "No security event yet: the daily job signs the first checkpoint once there is one." };
   return { ...base, state: "hybrid", now: `${v.checkpoints} checkpoint${v.checkpoints === 1 ? "" : "s"}, each signed Ed25519 + ML-DSA-65 and chained to the one before; all verify over ${v.latest?.events ?? 0} events${v.uncovered ? `, ${v.uncovered} newer not yet covered` : ""}.` };
 }
 
 /** Every row for the company, in the page's order. */
 export async function pqStatus(sql: Sql, db: TenantDb, tenantId: string, engine: EngineApi | null, now: Date): Promise<{ at: string; rows: PqRow[]; counts: Record<PqState, number> }> {
-  const rows = [await signIn(db), await approvals(engine), await sync(db), await dataKeys(sql, db, tenantId), await exportsRow(db), await webhooks(db, tenantId), await auditCheckpoints(sql, engine, tenantId), await securityCheckpointsRow(sql, tenantId)];
+  const rows = [await signIn(db), await approvals(engine), await sync(db), await dataKeys(sql, db, tenantId), await exportsRow(db), await webhooks(db, tenantId), await auditCheckpoints(sql, engine, tenantId), await securityCheckpointsRow(sql, tenantId, now)];
   const counts: Record<PqState, number> = { hybrid: 0, partial: 0, classical: 0, off: 0, broken: 0 };
   for (const r of rows) counts[r.state]++;
   return { at: now.toISOString(), rows, counts };
@@ -168,7 +168,7 @@ export function pqRoutes<C extends PqCtx>(kit: PqKit): PqRoute<C>[] {
   return [
     { method: "GET", path: "/v1/pq", summary: "What is post-quantum for the company, from its own records: sign-in passkeys, approval signatures and their post-quantum leg, the runner's sync channel, the data keys' wrapping, the export manifests' signatures, the webhooks' signatures, the engine's audit checkpoints and the security-event checkpoints; each { id, state (hybrid, partial, classical, off or broken), now, from, count?, since?, key_id? }, and the counts per state. Reads only.", need: "read", run: async (c) =>
       kit.json(200, await pqStatus(c.env.sql, c.db!, c.caller!.tenantId, c.env.engine?.(c.caller!.tenantId) ?? null, c.now)) },
-    { method: "GET", path: "/v1/pq/keys", summary: "The company's public keys to pin when verifying what Purser Cloud signs for it: export_manifest and security_checkpoint (each Ed25519 + ML-DSA-65: scheme, key_id, ed25519, ml_dsa_65, base64url) and webhook (ML-DSA-65: kid, public_key; the x-purser-signature-pq header is ML-DSA-65 over `${t}.${body}` under the context purser.cloud-webhook/v1); null where this cloud has no signing secret. Public keys only.", need: "read", run: async (c) =>
+    { method: "GET", path: "/v1/pq/keys", summary: "The company's public keys to pin when verifying what Purser Cloud signs for it: export_manifest and security_checkpoint (each Ed25519 + ML-DSA-65: scheme, key_id, ed25519, ml_dsa_65, base64url) and webhook (ML-DSA-65: kid, public_key; the x-purser-signature-pq header is ML-DSA-65 over `${t}.${body}` under the context purser.cloud-webhook/v1); null where this cloud has no signing secret; previous: the same set under the old secret during its rotation (PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS), else null. Public keys only.", need: "read", run: async (c) =>
       kit.json(200, { ...companyPublicKeys(c.caller!.tenantId), webhook_header: WEBHOOK_PQ_HEADER, contexts: { export_manifest: COMPOSITE_CONTEXT.exportManifest, security_checkpoint: COMPOSITE_CONTEXT.securityCheckpoint, webhook: COMPOSITE_CONTEXT.webhook } }) },
   ];
 }

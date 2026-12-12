@@ -44,7 +44,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Admin SSH (N1, N2, the appliance) | `mlkem768x25519-sha256` or `sntrup761x25519-sha512` only; host and user keys Ed25519 | Key exchange **post-quantum hybrid** in every committed config, `go-live:status` checks it; signatures classical, waiting on OpenSSH ([below](#admin-ssh)) |
 | Release tags and their tree | A detached attestation: Ed25519 **and** ML-DSA-87 **and** SLH-DSA-SHA2-192s over the tag object, the commit and a SHA-256 of every file | Code and checks since 4 Dec 2026 (`npm run verify-release`, the appliance's update check); no key made yet, so no release carries one ([below](#release-attestation-tags-and-trees)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
-| Each company's data keys at rest (Purser Cloud) | AES-256-GCM under the Worker's key, **and** inside it AES-256-GCM under a key from a fresh X-Wing encapsulation (X25519 + ML-KEM-768, FIPS 203) to `PURSER_DEK_PQ_KEY`: both secrets needed | Since 12 Dec 2026 once the key is set ([below](#purser-clouds-own-records)): new data keys hybrid at once, old ones on use and by the daily job; a company is then marked and a classical-only wrapping refused (no downgrade). No key set in a deployment yet |
+| Each company's data keys at rest (Purser Cloud) | AES-256-GCM under the Worker's key, **and** inside it AES-256-GCM under a key from a fresh X-Wing encapsulation (X25519 + ML-KEM-768, FIPS 203) to `PURSER_DEK_PQ_KEY`: both secrets needed | Since 12 Dec 2026 once the key is set ([below](#purser-clouds-own-records)): new data keys hybrid at once, old ones on use and by the daily job; no downgrade once the owner sets `PURSER_DEK_CLASSICAL_REFUSED` (the database's per-company mark is defence in depth only). No key set in a deployment yet |
 | Purser Cloud's staged exports (the company's archive), security-event checkpoints | Ed25519 **and** ML-DSA-65, both must verify, by the company's own key | Since 12 Dec 2026 ([below](#purser-clouds-own-records)); `npm run verify-cloud-export` refuses a manifest with either signature stripped; earlier exports unsigned, labelled |
 | Purser Cloud's outbound webhooks | HMAC-SHA256 under the customer's secret, **and** ML-DSA-65 by the company's webhook key (`x-purser-signature-pq`, key at `GET /v1/pq/keys`) | Since 12 Dec 2026: the customer can check either; without the signing secret the HMAC alone, never a weaker header |
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
@@ -683,10 +683,14 @@ What Purser Cloud keeps and sends for a company, beside the engine's ledger:
   with either signature stripped, its scheme changed or its signer swapped is refused. Each company has its own key
   per purpose (export manifests, security-event checkpoints, webhooks), a 32-byte seed derived with HKDF-SHA256 from
   `PURSER_CLOUD_CHECKPOINT_KEY` (no new secret) with the purpose and the company's id. One company's key signs nothing
-  that verifies as another's. `GET /v1/pq/keys` gives the public keys to pin.
+  that verifies as another's. `GET /v1/pq/keys` gives the public keys to pin; during a rotation of the secret
+  (`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set) it gives the old keys as `previous` too, and both verify; only the
+  current one signs. ML-DSA-65 signs hedged (FIPS 204's randomised mode: nothing needs the same bytes twice, and it
+  denies a fault or side channel a repeated signing), Ed25519 deterministically.
 - **Exports and the archive.** The staged export's manifest (the parts' SHA-256 inside it) is signed this way.
   `npm run verify-cloud-export -- <manifest.json> --parts <dir> --keys <keys.json>` checks it offline: VALID only with
-  both signatures, the pinned key and, given the parts, every part's hash. Without the secret an export is still made,
+  both signatures, the pinned key and, given the parts, every part present and matching its hash (a listed part
+  missing from the folder is NOT VALID). Without the secret an export is still made,
   labelled unsigned (`sig_scheme` `none`), and never valid.
 - **Webhooks.** Beside `x-purser-signature` (HMAC-SHA256), `x-purser-signature-pq: t=<seconds>,kid=<16 hex>,ml-dsa-65=<base64url>`:
   ML-DSA-65 over `${t}.${raw body}` under the FIPS 204 context `purser.cloud-webhook/v1`. A receiver may check either;
@@ -694,19 +698,36 @@ What Purser Cloud keeps and sends for a company, beside the engine's ledger:
 - **Security-event checkpoints.** Each company's security events (sign-ins, keys, exports, recoveries, settings) are
   hash-chained in order; the daily job signs a checkpoint over the chain's head whenever there are new events, or a
   day has passed, each naming the one before. A changed, removed or slipped-in event, a stripped signature, a checkpoint
-  cut out of the chain, or a newest one not signed by this cloud's key for the company is refused. Not stopped: a
-  writer of the database deleting the newest checkpoints together with the events after them (as for the engine's anchors).
+  cut out of the chain, or a newest one not signed by this cloud's key for the company (current, or previous during a
+  rotation) is refused. The job verifies the whole chain before it signs another: over a chain or an event that does
+  not verify it signs nothing, and says so (an error line, a tamper alarm, a security event of the company), so a
+  tampered log is never laundered under a fresh signature. Each checkpoint made is also a security event
+  (`security.checkpoint_signed`, its number and id), which the company's evidence sink and signed webhook receive: a copy
+  of every signed head outside Purser's database. Checkpoints deleted while those records remain are refused; a company
+  with events and no checkpoint is shown as not protected, never as hybrid. What Purser Cloud alone does not stop: a
+  writer of the database who deletes the newest checkpoints together with every event after the one left (their
+  records included), or all of a company's checkpoints and security events: the chain ends earlier or starts afresh, and
+  only the copies outside (the evidence sink, the webhook's receiver) show it. The engine's anchors carry the same limit.
 - **Data keys at rest.** The data keys were already wrapped with AES-256-GCM, which no known quantum attack breaks. The
   hybrid wrap adds a second, independent secret with a post-quantum KEM: with `PURSER_DEK_PQ_KEY` set (32 random bytes,
   an X-Wing decapsulation key), each data key is wrapped inside under a key derived from a fresh X-Wing encapsulation,
   outside under the Worker's key as before. New keys are hybrid at once; an old one is wrapped again when next used and
   by the daily job (`PURSER_DEK_PQ_KEY_PREVIOUS` moves keys off an old post-quantum key). Once none of a company's keys
-  is classical only, the company is marked (`tenant_pq_policy`): a classical-only wrapping written back is refused, and
-  without the post-quantum key no new data key is made for it rather than a classical one. A company with its own KMS
-  key keeps that key's AES-256 wrap; no layer is added inside the customer's KMS.
+  is classical only, the daily job marks it (`tenant_pq_policy`; only the job marks, after a deploy's old isolates,
+  which still wrap classically, are gone) and rotates its data keys, so what it seals next is under a key that never
+  had a classical-only wrapping. **The no-downgrade guarantee rests on a Worker setting, not on the database:** once the
+  job logs `tenant_deks_hybrid_wrapped` with `classical_left` 0, the owner sets `PURSER_DEK_CLASSICAL_REFUSED=1`, and from
+  then on a classical-only wrapping is refused for every company, read or written. The mark in the database refuses one
+  for its company too, but only as defence in depth: someone who can write the database and holds `OAUTH_TOKEN_KEY` can
+  delete the mark and plant a classical wrapping, which without the setting would open (and be wrapped again). Without
+  the post-quantum key, a marked company (or every company under the setting) gets no new data key rather than a
+  classical one; a malformed key fails only what needs it, never every request. Copies of the old classical wrappings
+  stay in the database's backups (D1 Time Travel, 30 days) until they expire: with `OAUTH_TOKEN_KEY` such a backup opens
+  what the old keys sealed then. A company with its own KMS key keeps that key's AES-256 wrap; no layer is added
+  inside the customer's KMS.
   X-Wing here is `src/crypto/xwingLean.ts` (ML-KEM-768 and X25519 combined exactly as the draft writes it, so the
-  Worker's bundle carries no other hybrid), held byte for byte to the X-Wing of `src/crypto/pqenc/kems.ts`, which the
-  draft's own vectors hold.
+  Worker's bundle carries no other hybrid), held to the draft's own vectors (draft-11, key generation, encapsulation
+  and decapsulation) and byte for byte to the X-Wing of `src/crypto/pqenc/kems.ts`, a changed ciphertext included.
 
 The console's **Post-quantum** page (Settings, `GET /v1/pq`) shows, for the signed-in company and from its records,
 which of these is hybrid, partly hybrid, classical or not set up, beside the sign-in passkeys (classical), the approval

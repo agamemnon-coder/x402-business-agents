@@ -11,7 +11,7 @@ import { pruneIdempotency } from "./idempotency.js";
 import { fieldKeyring, resealAll, useFieldKey } from "./sealedFields.js";
 import { useCloudPqSecret } from "./pqSigning.js";
 import { runSecurityCheckpoints } from "./securityCheckpoints.js";
-import { hybridWrapDeks, useDekPqKey } from "./tenantDek.js";
+import { hybridWrapDeks, useDekClassicalRefused, useDekPqKey } from "./tenantDek.js";
 import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
@@ -134,6 +134,14 @@ export interface Bindings {
    */
   PURSER_DEK_PQ_KEY?: string;
   PURSER_DEK_PQ_KEY_PREVIOUS?: string;
+  /**
+   * "1": no data key wrapped classically only (w1) is read or written for any company (./tenantDek.ts): the no-downgrade
+   * anchor outside the database. The owner sets it once the daily job logs tenant_deks_hybrid_wrapped with
+   * classical_left 0.
+   */
+  PURSER_DEK_CLASSICAL_REFUSED?: string;
+  /** During a rotation of PURSER_CLOUD_CHECKPOINT_KEY: the one before it, whose composite keys still verify (./pqSigning.ts). */
+  PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string;
   /**
    * Purser's own IAM principal for companies' AWS KMS keys (./tenantKeys.ts, docs/security/byok.md): an access key
    * allowed only kms:GenerateDataKey and kms:Decrypt, on keys in other accounts whose key policy names it. Both secrets;
@@ -264,7 +272,8 @@ function envOf(b: Bindings): CloudEnv {
   // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the hybrid wrap of each company's data keys, and the
   // composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
   useDekPqKey(b.PURSER_DEK_PQ_KEY ?? null, b.PURSER_DEK_PQ_KEY_PREVIOUS ?? null);
-  useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null);
+  useDekClassicalRefused(b.PURSER_DEK_CLASSICAL_REFUSED === "1");
+  useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
   // A company's own key (./tenantKeys.ts): which KMS this cloud reaches, with Purser's own credentials there.
@@ -400,7 +409,9 @@ export default {
       const ring = await fieldKeyring();
       if (!ring) return;
       const r = await hybridWrapDeks(env.sql, ring, new Date());
-      if (r.wrapped || r.unopenable || r.marked) logEvent(r.unopenable ? "error" : "info", "tenant_deks_hybrid_wrapped", r);
+      logEvent(r.unopenable ? "error" : "info", "tenant_deks_hybrid_wrapped", r);
+      // A company just marked had its data keys rotated: its values move under the new ones now (./sealedFields.ts).
+      if (r.rotated) await resealAll(env.sql, new Date());
     });
     // 12 Dec 2026: a signed checkpoint (Ed25519 + ML-DSA-65) over each company's security events (./securityCheckpoints.ts).
     await edge("security_checkpoints_failed", async () => {

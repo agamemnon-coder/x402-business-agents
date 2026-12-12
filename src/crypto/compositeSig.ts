@@ -13,7 +13,7 @@
 // The key: one 32-byte seed per company and purpose (cloud/src/pqSigning.ts derives it from a Worker secret); the Ed25519
 // and ML-DSA-65 seeds are derived apart from it with HKDF-SHA256, as the sync channel's keys are
 // (src/crypto/pqChannelRequest.ts). Ed25519 signs the context's name, a newline and the message (Ed25519 has no context
-// of its own); ML-DSA-65 signs the message under the context (FIPS 204's ctx). Signing is deterministic.
+// of its own); ML-DSA-65 signs the message under the context (FIPS 204's ctx), hedged (randomised), Ed25519 deterministically.
 //
 // Nothing here throws on a bad input when verifying: a signature, key or record that is not well formed is a refusal
 // with a code, which the callers and the verifier CLI print (src/cli/verifyCloudExport.ts).
@@ -72,7 +72,9 @@ export function compositeSigner(seed: Uint8Array): CompositeSigner {
   const edSeed = new Uint8Array(hkdfSync("sha256", seed, SALT, "ed25519", 32));
   const ml = ml_dsa65.keygen(new Uint8Array(hkdfSync("sha256", seed, SALT, "ml-dsa-65", 32)));
   const pub = { ed25519: toB64u(ed25519.getPublicKey(edSeed)), ml_dsa_65: toB64u(ml.publicKey) };
-  const mlSign = (purpose: CompositePurpose, m: Uint8Array) => toB64u(ml_dsa65.sign(m, ml.secretKey, { context: enc.encode(COMPOSITE_CONTEXT[purpose]), extraEntropy: false }));
+  // Hedged ML-DSA (FIPS 204's default: fresh randomness mixed in), as nothing here needs the same bytes twice; it keeps
+  // a fault or side channel on a repeated signing from leaking the key. Ed25519 stays deterministic (RFC 8032).
+  const mlSign = (purpose: CompositePurpose, m: Uint8Array) => toB64u(ml_dsa65.sign(m, ml.secretKey, { context: enc.encode(COMPOSITE_CONTEXT[purpose]) }));
   return {
     scheme: COMPOSITE_SCHEME, key_id: compositeKeyId(pub), ...pub, ml_dsa_key_id: mlDsaKeyId(pub.ml_dsa_65),
     sign: (purpose, m) => ({ ed25519: toB64u(ed25519.sign(edMessage(purpose, m), edSeed)), ml_dsa_65: mlSign(purpose, m) }),

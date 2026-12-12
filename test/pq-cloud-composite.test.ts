@@ -20,8 +20,11 @@ describe("a composite signature (Ed25519 + ML-DSA-65)", () => {
     expect(verifyComposite("exportManifest", msg, publicOf(A), sig)).toEqual({ ok: true, key_id: A.key_id });
     expect(A.key_id).toMatch(/^[0-9a-f]{16}$/);
     expect(A.key_id).not.toBe(B.key_id);
-    // Deterministic: the same record signs to the same bytes.
-    expect(A.sign("exportManifest", msg)).toEqual(sig);
+    // ML-DSA-65 is hedged (fresh randomness each time), Ed25519 deterministic: both signings verify.
+    const again = A.sign("exportManifest", msg);
+    expect(again.ed25519).toBe(sig.ed25519);
+    expect(again.ml_dsa_65).not.toBe(sig.ml_dsa_65);
+    expect(verifyComposite("exportManifest", msg, publicOf(A), again)).toMatchObject({ ok: true });
     // Another kind of record (another context) does not accept it.
     expect(verifyComposite("securityCheckpoint", msg, publicOf(A), sig)).toMatchObject({ ok: false, code: "bad_ed25519" });
   });
@@ -71,6 +74,7 @@ describe("a signed export manifest (the company's archive)", () => {
     expect(verifyManifest(noScheme)).toMatchObject({ ok: false, code: "scheme" });
     expect(verifyManifest({ ...m, parts: [{ ...m.parts[0]!, rows: 2 }] })).toMatchObject({ ok: false, code: "bad_ed25519" });
     expect(verifyManifest(m, { partBytes: () => enc.encode("[{}]") })).toMatchObject({ ok: false, code: "part_changed" });
+    expect(verifyManifest(m, { partBytes: () => null })).toMatchObject({ ok: false, code: "part_missing" });
     expect(verifyManifest(signManifest({ ...base }, B), { pinned: A })).toMatchObject({ ok: false, code: "not_pinned" });
     // A manifest with every trace of its signature removed is unsigned: never valid.
     const { signer: _k, signatures: _g, sig_scheme: _x, ...bare } = m;
@@ -87,7 +91,11 @@ describe("a signed export manifest (the company's archive)", () => {
     const ok = verifyCloudExportCli(["m.json", "--keys", "keys.json", "--parts", "parts"], read);
     expect(ok.code).toBe(0);
     expect(ok.lines.join("\n")).toContain("VALID: m.json");
-    expect(ok.lines.join("\n")).toContain("1 of 1 part files");
+    expect(ok.lines.join("\n")).toContain("all 1 part files are there");
+    // With --parts, a part the signed manifest lists but the folder lacks: NOT VALID, never passed over.
+    const lacking = verifyCloudExportCli(["m.json", "--keys", "keys.json", "--parts", "empty"], read);
+    expect(lacking.code).toBe(1);
+    expect(lacking.lines.join("\n")).toContain("part_missing");
     expect(verifyCloudExportCli(["m.json"], read).code).toBe(3);
     const stripped = verifyCloudExportCli(["stripped.json", "--keys", "keys.json"], read);
     expect(stripped.code).toBe(1);
@@ -120,6 +128,24 @@ describe("the webhook's ML-DSA-65 header (x-purser-signature-pq)", () => {
 });
 
 describe("X-Wing for the Worker (src/crypto/xwingLean.ts)", () => {
+  it("matches draft-connolly-cfrg-xwing-kem-11's own vectors: key generation, encapsulation and decapsulation", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { xwingDecap, xwingEncap, xwingKeygen } = await import("../src/crypto/xwingLean.js");
+    const fx = JSON.parse(readFileSync("test/fixtures/pqenc/xwing-kem-11-vectors.json", "utf8")) as { vectors: { seed: string; sk: string; pk: string; eseed: string; ct: string; ss: string }[] };
+    expect(fx.vectors.length).toBeGreaterThan(0);
+    const hex = (h: string) => new Uint8Array(Buffer.from(h, "hex"));
+    for (const v of fx.vectors) {
+      const k = xwingKeygen(hex(v.seed));
+      expect(Buffer.from(k.publicKey).toString("hex")).toBe(v.pk);
+      expect(Buffer.from(k.secretKey).toString("hex")).toBe(v.sk);
+      const e = xwingEncap(k.publicKey, hex(v.eseed));
+      expect(Buffer.from(e.enc).toString("hex")).toBe(v.ct);
+      expect(Buffer.from(e.sharedSecret).toString("hex")).toBe(v.ss);
+      expect(Buffer.from(xwingDecap(hex(v.ct), hex(v.sk))).toString("hex")).toBe(v.ss);
+    }
+  });
+
+
   it("is byte for byte the X-Wing held to the draft's vectors (src/crypto/pqenc/kems.ts), and a changed ciphertext gives another secret", async () => {
     const { X_WING, loadXWing } = await import("../src/crypto/pqenc/kems.js");
     const { xwingDecap, xwingEncap, xwingKeygen } = await import("../src/crypto/xwingLean.js");
@@ -132,8 +158,14 @@ describe("X-Wing for the Worker (src/crypto/xwingLean.ts)", () => {
       expect(Buffer.from(b.enc).toString("hex")).toBe(Buffer.from(a.enc).toString("hex"));
       expect(Buffer.from(b.sharedSecret).toString("hex")).toBe(Buffer.from(a.sharedSecret).toString("hex"));
       expect(Buffer.from(xwingDecap(b.enc, seed)).toString("hex")).toBe(Buffer.from(a.sharedSecret).toString("hex"));
-      const bad = Uint8Array.from(b.enc); bad[5]! ^= 1;
-      expect(Buffer.from(xwingDecap(bad, seed)).toString("hex")).not.toBe(Buffer.from(a.sharedSecret).toString("hex"));
+      // A changed ciphertext, in its ML-KEM part or its X25519 part: another secret (implicit rejection), the
+      // library's very same one, never an error.
+      for (const at of [5, 1088 + 7]) {
+        const bad = Uint8Array.from(b.enc); bad[at]! ^= 1;
+        const mine = Buffer.from(xwingDecap(bad, seed)).toString("hex");
+        expect(mine).not.toBe(Buffer.from(a.sharedSecret).toString("hex"));
+        expect(mine).toBe(Buffer.from(X_WING.decap(bad, seed, ref.publicKey)).toString("hex"));
+      }
     }
   });
 });

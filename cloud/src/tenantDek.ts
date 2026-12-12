@@ -41,11 +41,21 @@
 // format to keep DEKs under an ML-KEM layer whatever happens to the outer key.
 //   migration    new DEKs are wrapped w2 as soon as the key is set; a w1 DEK is wrapped again w2 when it is next used
 //                (re-wrapped on read) and by the daily job (hybridWrapDeks), which also moves w2 DEKs off a previous PQ
-//                key (PURSER_DEK_PQ_KEY_PREVIOUS, during its rotation). No value is sealed again.
-//   no downgrade once none of a company's DEKs is w1 any more, the company is marked hybrid (tenant_pq_policy, a row
-//                that is never removed while the company lives): from then on a w1 wrapping of its DEK is refused when
-//                read (one written behind Purser's back does not open), and a new DEK is refused while this cloud has
-//                no PQ key, rather than made classical-only.
+//                key (PURSER_DEK_PQ_KEY_PREVIOUS, during its rotation). The daily job marks a company hybrid once none
+//                of its DEKs is w1 (only the job marks: a deploy's old isolates, which still wrap w1, are gone by then)
+//                and rotates its DEKs then, so what it seals next is under a DEK that never had a classical-only
+//                wrapping; resealAll moves its values over. Copies of the old w1 wrappings stay in the database's
+//                backups (D1 Time Travel, 30 days) until those expire: with OAUTH_TOKEN_KEY, a backup opens what the
+//                old DEK sealed then.
+//   no downgrade the anchor is outside the database: the Worker setting PURSER_DEK_CLASSICAL_REFUSED=1, which the
+//                owner sets once the job reports no w1 DEK left (tenant_deks_hybrid_wrapped, left 0): from then on a
+//                w1 wrapping is refused for every company, read or written, whatever the database holds. The mark
+//                in the database (tenant_pq_policy) refuses a w1 wrapping for that company too, but it is defence in
+//                depth only: a writer of the database (with OAUTH_TOKEN_KEY leaked) can delete the row, plant a w1
+//                DEK, and see it re-wrapped. Without the PQ key, a marked company (or every company under the
+//                setting) gets no new DEK rather than a classical-only one.
+//   a bad key    a PURSER_DEK_PQ_KEY that is not 32 bytes of base64 fails only what needs it (wrapping a new DEK,
+//                opening a w2 one: DekUnavailable, logged), never every request.
 //
 // Every statement names the company (tenant_id = ?), but the daily job's lists of every company's DEKs, which are the
 // platform's; each write those lists lead to names the company again.
@@ -92,25 +102,48 @@ const wrapAadPq = (r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">, 
 interface PqKek { kid: string; publicKey: Uint8Array; secretKey: Uint8Array }
 let pqSeeds: { current: Uint8Array; previous: Uint8Array | null } | null = null;
 let pqKeys: Promise<{ current: PqKek; previous: PqKek | null }> | null = null;
+/** A PQ key that is set but unusable: what fails is only what needs it (never every request). */
+let pqBroken: string | null = null;
+/** PURSER_DEK_CLASSICAL_REFUSED: no w1 wrapping is read or written for any company (the anchor outside the database). */
+let classicalRefused = false;
 
 function seedOf(b64: string | null | undefined, name: string): Uint8Array | null {
   if (!b64 || !b64.trim()) return null;
-  const raw = fromB64(b64.trim());
+  let raw: Uint8Array;
+  try { raw = fromB64(b64.trim()); } catch { throw new Error(`${name} is not base64`); }
   if (raw.byteLength !== 32) throw new Error(`${name} must be 32 random bytes in base64 (openssl rand -base64 32), not ${raw.byteLength} bytes`);
   return raw;
 }
 
-/** The post-quantum layer's key for this isolate (the Worker's PURSER_DEK_PQ_KEY), and the one before it during its rotation. */
+/**
+ * The post-quantum layer's key for this isolate (the Worker's PURSER_DEK_PQ_KEY), and the one before it during its
+ * rotation. One that is not 32 bytes of base64 is logged and fails closed where it is needed; this never throws.
+ */
 export function useDekPqKey(b64: string | null | undefined, previous: string | null = null): void {
-  const current = seedOf(b64, "PURSER_DEK_PQ_KEY");
-  pqSeeds = current ? { current, previous: seedOf(previous, "PURSER_DEK_PQ_KEY_PREVIOUS") } : null;
   pqKeys = null;
+  try {
+    const current = seedOf(b64, "PURSER_DEK_PQ_KEY");
+    pqSeeds = current ? { current, previous: seedOf(previous, "PURSER_DEK_PQ_KEY_PREVIOUS") } : null;
+    pqBroken = null;
+  } catch (e) {
+    pqSeeds = null;
+    pqBroken = e instanceof Error ? e.message : "PURSER_DEK_PQ_KEY is unusable";
+    logEvent("error", "dek_pq_key_unusable", { reason: pqBroken });
+  }
 }
 
-/** Whether new DEKs are wrapped hybrid here (the PQ key is set). */
+/** The Worker setting PURSER_DEK_CLASSICAL_REFUSED ("1"): from then on no classical-only (w1) wrapping, for any company. */
+export function useDekClassicalRefused(on: boolean): void {
+  classicalRefused = on;
+}
+
+/** Whether new DEKs are wrapped hybrid here (the PQ key is set and usable). */
 export const dekPqReady = (): boolean => pqSeeds !== null;
+/** Whether this cloud refuses every classical-only wrapping (PURSER_DEK_CLASSICAL_REFUSED). */
+export const dekClassicalRefused = (): boolean => classicalRefused;
 
 async function pqKeysOf(): Promise<{ current: PqKek; previous: PqKek | null } | null> {
+  if (pqBroken) throw new DekUnavailable(`no data key is wrapped or opened hybrid here: ${pqBroken}`);
   if (!pqSeeds) return null;
   const seeds = pqSeeds;
   pqKeys ??= (async () => {
@@ -192,6 +225,7 @@ async function wrapHybrid(kek: KeyEntry, pq: PqKek, raw: Uint8Array<ArrayBuffer>
 async function wrap(sql: Sql, kek: KeyEntry, raw: Uint8Array<ArrayBuffer>, r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">): Promise<string> {
   const pq = await pqKeysOf();
   if (pq) return wrapHybrid(kek, pq.current, raw, r);
+  if (classicalRefused) throw new DekUnavailable("this cloud refuses classical-only data keys (PURSER_DEK_CLASSICAL_REFUSED) and has no post-quantum key (PURSER_DEK_PQ_KEY): no data key is wrapped");
   const since = await dekHybridSince(sql, r.tenant_id);
   if (since) throw new DekUnavailable(`this company's data keys are hybrid post-quantum since ${since}, and this cloud has no post-quantum key (PURSER_DEK_PQ_KEY): no data key is wrapped classically only for it`);
   return wrapClassical(kek, raw, r);
@@ -212,6 +246,10 @@ async function unwrapRaw(sql: Sql, ring: SealKeyring, r: DekRow): Promise<Uint8A
   if (parts[0] === WRAP) {
     const [, iv, ct, extra] = parts;
     if (!iv || !ct || extra !== undefined) throw new DekUnavailable("the company's data key is not stored in a form this cloud reads");
+    if (classicalRefused) {
+      logEvent("error", "tenant_dek_downgrade_refused", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id, by: "PURSER_DEK_CLASSICAL_REFUSED" });
+      throw new DekUnavailable("the company's data key is wrapped classically only, and this cloud refuses every classical-only wrapping (PURSER_DEK_CLASSICAL_REFUSED): refused (no downgrade)");
+    }
     const since = await dekHybridSince(sql, r.tenant_id);
     if (since) {
       logEvent("error", "tenant_dek_downgrade_refused", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id });
@@ -253,6 +291,7 @@ async function dekKey(sql: Sql, ring: SealKeyring, r: DekRow): Promise<CryptoKey
   kekOf(ring, r);
   // A classical-only wrapping is checked against the company's mark on every use, kept or not (no downgrade).
   if (r.wrapped.startsWith(`${WRAP}.`) && kept.has(`${r.tenant_id}|${r.purpose}|${r.id}|${r.version}|${r.kek_id}|${r.wrapped}`)) {
+    if (classicalRefused) throw new DekUnavailable("the company's data key is wrapped classically only, and this cloud refuses every classical-only wrapping (PURSER_DEK_CLASSICAL_REFUSED): refused (no downgrade)");
     const since = await dekHybridSince(sql, r.tenant_id);
     if (since) throw new DekUnavailable(`the company's data key is wrapped classically only, but its data keys are hybrid post-quantum since ${since}: refused (no downgrade)`);
   }
@@ -305,7 +344,6 @@ async function activeDek(sql: Sql, ring: SealKeyring, tenantId: string, purpose:
     const i = insertOf(r);
     await sql.run(i.sql, i.params);
     logEvent("info", "tenant_dek_created", { tenant: tenantId, purpose, dek: r.id, version: r.version, wrap: r.wrapped.slice(0, 2) });
-    await markIfHybrid(sql, tenantId, "first_key").catch(() => false);
     return r;
   } catch (e) {
     const won = await activeRow(sql, tenantId, purpose);
@@ -345,14 +383,14 @@ export async function openUnderDek(sql: Sql, ring: SealKeyring, tenantId: string
 
 /**
  * Re-wrapped on read: a DEK this cloud just used, still wrapped classically only (w1), or hybrid under a previous PQ
- * key, is wrapped again hybrid under the current one, written only if its row still holds what was read; the company
- * is marked hybrid once none of its DEKs is w1. Best effort: the request it rides on is never failed by it.
+ * key, is wrapped again hybrid under the current one, written only if its row still holds what was read (the daily
+ * job marks the company). Best effort: the request it rides on is never failed by it.
  */
 async function upgradeOnRead(sql: Sql, ring: SealKeyring, r: DekRow): Promise<void> {
   try {
     const pq = await pqKeysOf();
     if (!pq || pqKidOf(r.wrapped) === pq.current.kid) return;
-    if (await rewrapOne(sql, ring, r, pq.current)) await markIfHybrid(sql, r.tenant_id, "rewrapped_on_read");
+    await rewrapOne(sql, ring, r, pq.current);
   } catch (e) {
     logEvent("warn", "tenant_dek_upgrade_waits", { tenant: r.tenant_id, purpose: r.purpose, dek: r.id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
   }
@@ -369,10 +407,13 @@ async function rewrapOne(sql: Sql, ring: SealKeyring, r: DekRow, pq: PqKek): Pro
 /**
  * The daily job's sweep to the hybrid wrap: every DEK wrapped classically only (w1), or hybrid under a PQ key that is
  * not the current one, is wrapped again hybrid under the current keys; each company left with no w1 DEK is marked
- * hybrid. Nothing without the PQ key. unopenable: DEKs that do not unwrap (each logged).
+ * hybrid, and its active DEKs rotated (rotated: how many), so that what it seals from now on is under a DEK that never
+ * had a classical-only wrapping (the caller then runs resealAll). Nothing without the PQ key. unopenable: DEKs that do
+ * not unwrap (each logged). classical_left: w1 DEKs still stored after the run, for every company: 0 is when the owner
+ * may set PURSER_DEK_CLASSICAL_REFUSED.
  */
-export async function hybridWrapDeks(sql: Sql, ring: SealKeyring, now = new Date()): Promise<{ wrapped: number; left: number; unopenable: number; marked: number }> {
-  const out = { wrapped: 0, left: 0, unopenable: 0, marked: 0 };
+export async function hybridWrapDeks(sql: Sql, ring: SealKeyring, now = new Date()): Promise<{ wrapped: number; left: number; unopenable: number; marked: number; rotated: number; classical_left: number }> {
+  const out = { wrapped: 0, left: 0, unopenable: 0, marked: 0, rotated: 0, classical_left: 0 };
   const pq = await pqKeysOf();
   if (!pq) return out;
   const rows = await sql.all<DekRow>(`SELECT ${COLS} FROM tenant_deks WHERE wrapped NOT LIKE ?`, [`${WRAP_PQ}.${pq.current.kid}.%`]);
@@ -390,7 +431,16 @@ export async function hybridWrapDeks(sql: Sql, ring: SealKeyring, now = new Date
   }
   // A company whose DEKs were all hybrid already (made after the key was set) is marked too.
   for (const t of (await sql.all<{ tenant_id: string }>(`SELECT DISTINCT tenant_id FROM tenant_deks WHERE wrapped LIKE ?`, [`${WRAP_PQ}.%`]))) companies.add(t.tenant_id);
-  for (const t of companies) if (await markIfHybrid(sql, t, "sweep", now)) out.marked++;
+  for (const t of companies) {
+    if (!(await markIfHybrid(sql, t, "sweep", now))) continue;
+    out.marked++;
+    for (const d of await sql.all<Pick<DekRow, "purpose">>("SELECT purpose FROM tenant_deks WHERE tenant_id = ? AND state = 'active'", [t])) {
+      try { await rotateTenantDek(sql, ring, t, d.purpose, now); out.rotated++; } catch (e) {
+        logEvent("warn", "tenant_dek_rotation_waits", { tenant: t, purpose: d.purpose, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+      }
+    }
+  }
+  out.classical_left = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM tenant_deks WHERE wrapped LIKE ?", [`${WRAP}.%`]))?.n ?? 0;
   return out;
 }
 
