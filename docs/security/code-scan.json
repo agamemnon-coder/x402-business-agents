@@ -3,7 +3,7 @@
  "totals": {
   "network": 199,
   "process": 143,
-  "file-write": 467,
+  "file-write": 468,
   "dynamic-code": 15,
   "time-literal": 52,
   "opaque-blob": 0,
@@ -564,6 +564,9 @@
   },
   "src/cli/voiceTakes.ts": {
    "process": 7,
+   "file-write": 1
+  },
+  "src/cli/witness.ts": {
    "file-write": 1
   },
   "src/cli/world.ts": {
