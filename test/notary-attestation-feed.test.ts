@@ -156,6 +156,17 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n6-thinkpad", ak_name: `000b${"5".repeat(64)}` }) })).toMatchObject({ ok: true });
   });
 
+  it("refuses (P05-033): a lost laptop whose TPM was cleared (a new AK) under a new name, when its EK is the same", async () => {
+    const e = engine();
+    const ek = `000b${"9".repeat(64)}`;
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ ek_name: ek }) });
+    await e.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "e".repeat(64) });
+    expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n7-thinkpad", ak_name: `000b${"5".repeat(64)}`, ek_name: ek }) })).toMatchObject({ ok: false, reason: expect.stringMatching(/this TPM \(its EK\) is purser-n2-thinkpad's, which was reported lost/) });
+    expect(e.db.prepare("SELECT device FROM notary_device_policies ORDER BY device").all()).toEqual([{ device: DEVICE }]);
+    // Another chip (another EK) under the new name: a new device.
+    expect(await e.host.notaryDevice({ key_id: "cd".repeat(8), policy: policy({ device: "purser-n7-thinkpad", ak_name: `000b${"5".repeat(64)}`, ek_name: `000b${"8".repeat(64)}` }) })).toMatchObject({ ok: true });
+  });
+
   it("refuses: a ledger missing one of the device tables (made before it existed) still refuses an unattested pinned key", async () => {
     const e = engine();
     await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });

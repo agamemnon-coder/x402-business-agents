@@ -44,7 +44,7 @@ const policyOf = (db: DB, device: string): DevicePolicy | null => {
  * elsewhere; and a laptop reported lost (P07-020), under its own name or under another one with the same TPM
  * attestation key (AK Name): re-enrolling a lost laptop is not one owner's call. Until the dual-authorised
  * re-enrolment exists (docs/security/purser-os-hardening.md, 10), a lost laptop is enrolled again only after its TPM
- * was cleared (a new AK) and under a new device name.
+ * was cleared (a new AK) and under a new device name, and never when its policy pins the same EK (P05-033).
  */
 export function registerNotaryDevice(db: DB, input: unknown, now: Date): { device: string; key_id: string; policy_id: string } {
   const r = RegisterDevice.parse(input);
@@ -56,6 +56,8 @@ export function registerNotaryDevice(db: DB, input: unknown, now: Date): { devic
     for (const row of db.prepare("SELECT device, policy_json FROM notary_device_policies").all() as { device: string; policy_json: string }[]) {
       if (row.device === r.policy.device || !deviceLostRefusal(db, row.device)) continue;
       const pinned = DevicePolicy.safeParse(JSON.parse(row.policy_json));
+      // P05-033: a cleared TPM has a new AK but the same EK; the EK names the chip.
+      if (pinned.success && r.policy.ek_name && pinned.data.ek_name === r.policy.ek_name) throw new Error(`this TPM (its EK) is ${row.device}'s, which was reported lost: a lost laptop is not enrolled again, even after its TPM was cleared`);
       if (pinned.success && pinned.data.ak_name === r.policy.ak_name) throw new Error(`this TPM attestation key is ${row.device}'s, which was reported lost: a lost laptop is not enrolled again under another name (clear its TPM first, then enrol it as a new device)`);
     }
     const had = db.prepare("SELECT policy_id FROM notary_device_policies WHERE device = ?").get(r.policy.device) as { policy_id: string } | undefined;

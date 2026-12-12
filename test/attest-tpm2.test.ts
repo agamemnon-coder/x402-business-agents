@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { afterAll, describe, expect, it } from "vitest";
-import { attestDevice, checkActivation, enrolChallenge, mayCoSign, policyId, type DevicePolicy } from "../src/attest/deviceAttestation.js";
+import { attestDevice, checkActivation, ekBindingRefusal, enrolChallenge, mayCoSign, policyId, reenrolChallenge, type DevicePolicy } from "../src/attest/deviceAttestation.js";
 import { makeCredential, parsePublic, pcrValuesFromRead, policyPcrDigest, replayIma, Tpm2Error, TPM_ALG, verifyQuote } from "../src/attest/tpm2.js";
 import { certDer, ephemeralCert } from "../notary/src/selfCert.js";
 import type { NotarySetting } from "../src/notary/guard.js";
@@ -213,6 +213,21 @@ describe("enrolment and the policy's id", () => {
   it("gives no enrolment challenge to an EK whose certificate is for another key", () => {
     const other = certDer(ephemeralCert().cert);
     expect(code(() => enrolChallenge({ ekPublic: fx("ek.tss"), ekCertDer: other, ekChainPem: [], ekRootSpkiSha256: [], akPublic: fx("ak.pub"), now: NOW }))).toBe("ek_untrusted");
+  });
+
+  it("refuses (P05-033) a re-enrolment from another TPM's EK, without a pinned EK, or of a lost laptop", () => {
+    const ekName = parsePublic(fx("ek.tss")).name.toString("hex");
+    const other = certDer(ephemeralCert().cert);
+    const input = { ekPublic: fx("ek.tss"), ekCertDer: other, ekChainPem: [], ekRootSpkiSha256: [], akPublic: fx("ak.pub"), now: NOW };
+    expect(ekBindingRefusal(fx("ek.tss"), policy({ ek_name: `000b${"7".repeat(64)}` }))).toMatch(/not the TPM .* enrolled with/);
+    expect(ekBindingRefusal(fx("ek.tss"), policy())).toMatch(/pins no EK/);
+    expect(ekBindingRefusal(fx("ek.tss"), policy({ ek_name: ekName }), { reportedLost: true })).toMatch(/reported lost/);
+    expect(ekBindingRefusal(fx("ak.pub").subarray(0, 4), policy({ ek_name: ekName }))).toMatch(/^the EK: /);
+    expect(code(() => reenrolChallenge({ ...input, pinned: policy({ ek_name: `000b${"7".repeat(64)}` }) }))).toBe("ek_untrusted");
+    expect(() => reenrolChallenge({ ...input, pinned: policy({ ek_name: `000b${"7".repeat(64)}` }) })).toThrow(/not the TPM/);
+    // The same EK passes the binding and reaches the certificate check (here: a certificate for another key).
+    expect(ekBindingRefusal(fx("ek.tss"), policy({ ek_name: ekName }))).toBeNull();
+    expect(() => reenrolChallenge({ ...input, pinned: policy({ ek_name: ekName }) })).toThrow(/certificate is for another key/);
   });
 
   it("names a policy version by its content: the same policy, the same id; one PCR value changed, another", () => {
