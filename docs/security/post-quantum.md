@@ -455,6 +455,13 @@ handshake (TLS alert 40, handshake failure) on the same day. Limits, said plainl
 - One day's reading from one place. The nightly workflow repeats it (informational: a partner without ML-KEM does
   not fail it; only our own hosts do).
 
+**Set at start, and said when it cannot be (12 December 2026).** The runner's entry (`src/ops/runnerStart.ts`) now
+calls `ensurePqTls()` before the start gate and before anything connects, so every outbound connection of the process
+offers the list above, not only the partner clients that call it. Rule 5 of the start gate (`pqKexWarnings` in
+`src/ops/startGate.ts`) warns on every start when this Node's OpenSSL has no ML-KEM group, or when
+`tls.DEFAULT_ECDH_CURVE` was set elsewhere to a list without X25519MLKEM768: "outbound TLS uses classical key exchange
+only". A warning, not a refusal: a partner reached classically still works. Tests: `test/pq-start-gate.test.ts`.
+
 ### Outbound: the Workers to partners
 
 Purser Cloud (`purser-cloud`, `purser-try`) and the relay (`kit11`) run as Cloudflare Workers, the two public ones on
@@ -650,6 +657,8 @@ with touch and PIN.
 | N2, the ThinkPad (server) | [`node-linux/ssh/50-purser-node.conf`](../../node-linux/ssh/50-purser-node.conf) | Fedora 45 ships 10.6p1 ([linux-node.md](linux-node.md)) |
 | The appliance (server, remote-admin profile only) | `appliance/mkosi.profiles/remote-admin/.../10-purser.conf` | OpenSSH 10.x in Fedora 45. **sshd is off by default**: `10-purser.preset` disables `sshd.service` and `sshd.socket` |
 | The owner's client | [`ops/go-live/ssh/admin-ssh_config`](../../ops/go-live/ssh/admin-ssh_config) | 9.9 or later: `mlkem768x25519-sha256` arrived in 9.9 and became the default in 10.0 ([openssh.com/pq.html](https://www.openssh.org/pq.html)); `sntrup761x25519-sha512` was 9.0's default |
+| Purser OS Workstation, system-wide client (since 12 Dec 2026) | [`appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf`](../../appliance/workstation/rootfs/etc/ssh/ssh_config.d/05-purser-pq.conf) | OpenSSH 10.x in Fedora 45; read before Fedora's crypto-policy drop-ins, so every `ssh` and `git` over SSH on the machine refuses a server without a hybrid exchange |
+| Purser OS Workstation, server (sshd off in Silverblue; not enabled) | [`appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf`](../../appliance/workstation/rootfs/etc/ssh/sshd_config.d/05-purser-pq.conf) | the same; keys only |
 
 `npm run go-live:status` has a layer for this (`ssh-pq`, `ops/go-live/sshPq.ts`). It reads `staged` while every
 committed file is post-quantum only and the appliance keeps sshd off. It reads **`wrong`** (exit 1) if any of these
@@ -1625,6 +1634,19 @@ every CI run: either step without its review fails the build. The core already r
 the sealed-backup and anchor-seal suites while the switch keeps them off (`REACHED_WHILE_OFF`); that list only shrinks.
 The FHE and MPC-TLS prototypes were listed before the rule, each behind its own opt-in that is off by default; putting
 either on the money path needs the review too. No review is on record today, so nothing experimental is enabled.
+
+## Readiness report
+
+`npm run pq:report` (`src/crypto/pqReadiness.ts`, `src/cli/pqReport.ts`) lists every use of cryptography Purser has in
+one place, read from the [CBOM](cbom.cdx.json), Purser OS's [CBOM](os-cbom.json) and the committed configuration (each
+SSH file, checked line by line; the appliance's Rosenpass tunnel; the Workstation's ML-KEM pre-shared key and crypto
+policy; Firefox; the runner's TLS groups), as post-quantum, hybrid, symmetric (nothing Shor's algorithm breaks) or
+classical only. Each classical-only use carries its reason and its plan. The record is
+[`docs/evidence/pq-readiness.json`](../evidence/pq-readiness.json), with a summary in
+[`pq-readiness.md`](../evidence/pq-readiness.md). The report refuses to be written, and `test/pq-readiness-report.test.ts`
+fails, when a new classical-only use has no listed reason, when a configuration falls back to a classical exchange, when
+a status line is one it does not understand, or when a reason is left for a use that is gone. After `npm run cbom` or
+`npm run os:cbom` changes a status, run it again.
 
 ## Transition plan
 

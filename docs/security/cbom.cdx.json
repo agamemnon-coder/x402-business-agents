@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:bf046ce3-290e-5e86-a03c-b2d25ebb1937",
+  "serialNumber": "urn:uuid:dfeebe71-0585-56f9-a0c0-b34b523f6b9c",
   "version": 1,
   "metadata": {
     "component": {
@@ -2268,6 +2268,9 @@
             "location": "src/config/cryptoAgility.ts"
           },
           {
+            "location": "src/crypto/pqReadiness.ts"
+          },
+          {
             "location": "src/fraudintel/evaluator.ts"
           },
           {
@@ -3461,6 +3464,9 @@
             "location": "src/compliance/screening.ts"
           },
           {
+            "location": "src/crypto/pqReadiness.ts"
+          },
+          {
             "location": "src/crypto/steward/policy.ts"
           },
           {
@@ -4435,6 +4441,9 @@
             "location": "src/crypto/pqCa.ts"
           },
           {
+            "location": "src/crypto/pqReadiness.ts"
+          },
+          {
             "location": "src/icc/pqTransport.ts"
           },
           {
@@ -4448,6 +4457,12 @@
           },
           {
             "location": "src/nightly/agentsNight.ts"
+          },
+          {
+            "location": "src/ops/runnerStart.ts"
+          },
+          {
+            "location": "src/ops/startGate.ts"
           },
           {
             "location": "notary/src/dialout.ts"

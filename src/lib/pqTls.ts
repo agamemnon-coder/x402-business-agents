@@ -87,6 +87,12 @@ function nodeTls(): TlsGroups | null {
   return tls && typeof tls.createSecureContext === "function" && typeof tls.DEFAULT_ECDH_CURVE === "string" ? tls : null;
 }
 
+/** Whether this Node's OpenSSL can offer X25519MLKEM768 at all (true, false; null when not Node). Changes nothing. */
+export function mlkemAvailable(tls: TlsGroups | null = nodeTls()): boolean | null {
+  if (!tls) return null;
+  try { tls.createSecureContext({ ecdhCurve: PQ_GROUP }); return true; } catch { return false; }
+}
+
 let state: PqTlsState | null = null;
 
 /**
