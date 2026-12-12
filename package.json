@@ -61,7 +61,7 @@
     "test:properties": "tsx scripts/test-properties.ts",
     "check:changed": "tsx scripts/check-changed.ts",
     "test:coverage": "vitest run --coverage && tsx test/coverage-areas.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node --max-old-space-size=6144 node_modules/typescript/bin/tsc --noEmit",
     "cloud:time-travel": "tsx cloud/scripts/d1TimeTravel.ts",
     "cloud:typecheck": "tsc --noEmit -p cloud && tsx cloud/scripts/checkBindings.ts",
     "pap:vectors": "tsx scripts/pap-vectors.ts",
