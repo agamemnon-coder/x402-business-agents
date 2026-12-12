@@ -158,6 +158,13 @@ parsed with zod and matched on CVE ids only (`src/sentinel/sensors/advisories.ts
 `test/threat-intel.test.ts`). They are files a person hands over, like the OSV output: no scheduled job fetches them
 yet, and the committed record is made without them.
 
+**Security metrics (12 December, P20-033).** `npm run security-metrics` reads every committed version of
+`security/record/purser-security.json` from git and writes [docs/evidence/security-metrics.json](../evidence/security-metrics.json):
+per severity, how many findings are open and for how long (median and longest), how many closed and after how long,
+the ten oldest open ones, and the patch time of dependency advisories (first seen to gone). Whole days between the
+records' dates, so it is as fine as the records are frequent (two days so far, 4 and 11 December). Not measured:
+incident response time, since no production month is on record (`src/sentinel/metrics.ts`, `test/security-metrics.test.ts`).
+
 ## Limits
 
 - A live record attests the build that was deployed when it was made; it does not prove that this branch's code is
