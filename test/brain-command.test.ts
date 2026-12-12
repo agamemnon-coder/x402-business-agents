@@ -1,7 +1,7 @@
 // The Brain's command centre (appliance/workstation/src/brain/command.ts): the posture from the weak spots, the agents'
 // events and what the brain doubts; blips on the radar in their sector, worse nearer the centre; counts only, no amounts.
 import { describe, expect, it } from "vitest";
-import { command, posture, sectorOf } from "../appliance/workstation/src/brain/command.js";
+import { checklistOf, command, posture, sectorOf } from "../appliance/workstation/src/brain/command.js";
 import { agentFlow } from "../appliance/workstation/src/brain/flow.js";
 import type { Health, WeakSpot } from "../appliance/workstation/src/brain/health.js";
 import type { BrainNote } from "../appliance/workstation/src/brain/model.js";
@@ -58,6 +58,15 @@ describe("the command centre", () => {
   it("counts only: no amount, no currency", () => {
     const c = command({ health: health([spot("src/payouts/requestId.ts", "medium")]), flow, notes: [note("a", "current", null)], contradictions: 0, clusters: 1, now });
     expect(JSON.stringify(c)).not.toMatch(/[€$£]|\bEUR\b|\bUSD\b|cents/);
+  });
+
+  it("the master checklist as counts: done of what applies; a tracker it cannot read gives none, and the gates tile stays", () => {
+    const tracker = { items: [{ status: "done" }, { status: "done" }, { status: "open_code" }, { status: "open_owner" }, { status: "not_applicable" }, { status: "duplicate" }, { status: "partial" }] };
+    expect(checklistOf(tracker)).toEqual({ done: 2, applies: 5, total: 7, partial: 1, open_code: 1, open_owner: 1, open_partner: 0 });
+    const c = command({ health: health([]), flow, notes: [], contradictions: 0, clusters: 0, now, tracker });
+    expect(c.tiles.find((t) => t.id === "checklist")).toMatchObject({ value: 2, of: 5 });
+    expect(checklistOf({ items: "no" })).toBeNull();
+    expect(command({ health: health([]), flow, notes: [], contradictions: 0, clusters: 0, now, tracker: null }).tiles.find((t) => t.id === "gates")).toBeTruthy();
   });
 
   it("posture bands", () => {

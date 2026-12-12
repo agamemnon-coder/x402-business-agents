@@ -32,6 +32,18 @@ every agent and its events, the money path's gates and the notes folded into one
 "Print / PDF: brain report" in the panel prints the same picture as paper (Purser Print, [PRINT.md](PRINT.md)).
 Test: `test/brain-command.test.ts`.
 
+## Ask: search by question
+
+"Ask or search the notes" and `brain.recall` find notes by their words and by question (`src/brain/rank.ts`): BM25 over a
+note's title, path and body (a note named for the word comes before one that only says it often; records of runs,
+releases and evals after explanations; the words a question is made of left out), blended with the cosine of the
+embeddings below. Each hit says whether it came by words or by meaning. Measured on 16 plain questions against the
+repository's docs (`test/fixtures/brain-questions.json`, `test/brain-eval.test.ts`): 12 of 16 have the answering doc
+in the first five; the word search alone had 0 of 16. Local; nothing sent; private notes left out.
+
+The command centre reads again every 20 seconds while it is on screen, and shows the master checklist (done of what
+applies, and who has the rest).
+
 ## Space: the brain's vectors
 
 The second form (`brain.space`, `src/brain/embed.ts`, `ui/brain-space.js`). Every note is embedded on this machine and

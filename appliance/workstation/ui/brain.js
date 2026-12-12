@@ -158,7 +158,14 @@
     function loadCommand() {
       if (!cmdEngine) cmdEngine = window.PurserBrainCommand.create(ccanvas, { reduced: reduced, onHover: cmdHover, onPick: function (b) { if (b) { sentence.textContent = b.severity + " · " + b.at + ": " + b.title; } } });
       call("brain.command", {}, function (r) { if (r && r.ok) { cmdEngine.set(r.data); sentence.textContent = r.data.sentence; paint(); } else status.textContent = (r && r.message) || "The command centre did not answer"; });
+      // Live: read again every 20 s while the command centre is on screen; the picture updates without a reload.
+      if (!cmdTimer) cmdTimer = setInterval(function () {
+        if (!ccanvas.isConnected) { clearInterval(cmdTimer); cmdTimer = 0; return; }
+        if (opt.form !== "command" || document.hidden) return;
+        call("brain.command", {}, function (r) { if (r && r.ok && cmdEngine) cmdEngine.update(r.data); });
+      }, 20000);
     }
+    var cmdTimer = 0;
     function cmdHover(b, x, y) {
       if (!b) { tip.hidden = true; return; }
       tip.hidden = false; tip.textContent = "";

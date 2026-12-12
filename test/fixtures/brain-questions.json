@@ -1,0 +1,21 @@
+{
+  "note": "Questions in plain words with the docs that answer them; a hit is any expected doc in the first five. Scored by test/brain-eval.test.ts.",
+  "questions": [
+    { "q": "Which invariants does the money path keep?", "expect": ["repo-docs/assurance.md"] },
+    { "q": "How do I install Purser?", "expect": ["repo-docs/install.md"] },
+    { "q": "What does the CFO policy say about limits?", "expect": ["repo-docs/cfo-policy.md"] },
+    { "q": "How are fraud and prompt injection handled?", "expect": ["repo-docs/fraud-and-injection.md", "repo-docs/security/runbooks/prompt-injection.md"] },
+    { "q": "How do I connect Claude to Purser?", "expect": ["repo-docs/connect-claude.md", "repo-docs/connect-any-ai.md"] },
+    { "q": "What does accessibility cover?", "expect": ["repo-docs/accessibility.md", "repo-docs/accessibility-statement.md"] },
+    { "q": "What must happen before real money?", "expect": ["repo-docs/go-live.md"] },
+    { "q": "Where are Purser's own books kept?", "expect": ["repo-docs/ledger.md"] },
+    { "q": "What is in the pilot onboarding checklist?", "expect": ["repo-docs/pilot/onboarding-checklist.md"] },
+    { "q": "How do we roll back the pilot?", "expect": ["repo-docs/pilot/acceptance-and-rollback.md"] },
+    { "q": "What is the architecture?", "expect": ["repo-docs/architecture.md"] },
+    { "q": "What does the agent API offer?", "expect": ["repo-docs/agent-api.md"] },
+    { "q": "How does Ask Purser answer a question?", "expect": ["repo-docs/ask-purser.md"] },
+    { "q": "How do I report a vulnerability?", "expect": ["repo-docs/security/disclosure-policy.md"] },
+    { "q": "How are disputes handled?", "expect": ["repo-docs/evidence-for-disputes.md"] },
+    { "q": "How is the workstation hardened?", "expect": ["repo-docs/hardening.md", "repo-docs/security/purser-os-workstation.md"] }
+  ]
+}

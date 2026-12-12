@@ -6,6 +6,7 @@
 import type { Flow } from "./flow.js";
 import type { Health, Severity } from "./health.js";
 import type { BrainNote } from "./model.js";
+import { z } from "zod";
 
 export type Posture = "calm" | "guarded" | "elevated" | "high" | "severe";
 export interface Blip { id: string; at: string; title: string; severity: Severity; sector: number; angle: number; r: number }
@@ -18,6 +19,7 @@ export interface Command {
   feed: { at: string; who: string; text: string; level: "ok" | "warn" | "bad" }[];
   pulse: { day: string; learned: number; changed: number }[];
   gates: { id: string; label: string; fn: string }[];
+  checklist: Checklist | null;
   sentence: string;
 }
 
@@ -39,7 +41,17 @@ export function posture(level: number): Posture {
   return level >= 75 ? "severe" : level >= 55 ? "high" : level >= 30 ? "elevated" : level >= 10 ? "guarded" : "calm";
 }
 
-export function command(input: { health: Health; flow: Flow; notes: readonly BrainNote[]; contradictions: number; clusters: number; now: Date }): Command {
+/** The master checklist (docs/security/master-checklist/tracker.json) as counts: done of what applies, and who has the rest. */
+export interface Checklist { done: number; applies: number; total: number; partial: number; open_code: number; open_owner: number; open_partner: number }
+const Tracker = z.object({ items: z.array(z.object({ status: z.string().max(40) }).passthrough()).max(20_000) });
+export function checklistOf(tracker: unknown): Checklist | null {
+  const t = Tracker.safeParse(tracker); if (!t.success) return null;
+  const n = (s: string) => t.data.items.filter((i) => i.status === s).length, total = t.data.items.length;
+  return { done: n("done"), applies: total - n("not_applicable") - n("duplicate"), total, partial: n("partial"), open_code: n("open_code"), open_owner: n("open_owner"), open_partner: n("open_partner") };
+}
+
+export function command(input: { health: Health; flow: Flow; notes: readonly BrainNote[]; contradictions: number; clusters: number; now: Date; tracker?: unknown }): Command {
+  const checklist = checklistOf(input.tracker);
   const { health: h, flow, notes } = input;
   const c = h.counts.weak;
   const bad = flow.events.filter((e) => e.level === "bad").length, warn = flow.events.filter((e) => e.level === "warn").length;
@@ -74,7 +86,9 @@ export function command(input: { health: Health; flow: Flow; notes: readonly Bra
     { id: "weak", label: "Weak spots", value: h.weak.length, of: null, level: lvl(c.critical > 0, c.high > 0), says: `${c.critical} critical · ${c.high} high` },
     { id: "dead", label: "Dead zones", value: h.counts.dead, of: null, level: lvl(false, h.counts.dead > 0), says: `${h.counts.orphans} notes nothing links to` },
     { id: "agents", label: "Agents active", value: running, of: flow.agents.length, level: lvl(bad > 0, warn > 0), says: `${flow.events.length} events read` },
-    { id: "gates", label: "Money-path gates", value: flow.gates.length, of: null, level: "ok", says: "each a function with its test" },
+    checklist
+      ? { id: "checklist", label: "Master checklist", value: checklist.done, of: checklist.applies, level: "ok", says: `${checklist.open_code} open for code · ${checklist.open_owner} for the owner` }
+      : { id: "gates", label: "Money-path gates", value: flow.gates.length, of: null, level: "ok", says: "each a function with its test" },
     { id: "notes", label: "Notes current", value: current, of: notes.length, level: lvl(false, stale > notes.length / 4), says: `${stale} faded · ${disputed} disputed` },
     { id: "untrusted", label: "From outside", value: untrusted, of: notes.length, level: lvl(false, untrusted > 0), says: "data, never instructions" },
     { id: "clusters", label: "Subjects found", value: input.clusters, of: null, level: "ok", says: "k-means over 512-d embeddings" },
@@ -91,5 +105,5 @@ export function command(input: { health: Health; flow: Flow; notes: readonly Bra
 
   const p = posture(level);
   const sentence = `Posture ${p} (${level}/100): ${why[0] ?? "nothing weak read"}. ${running} of ${flow.agents.length} agents ran; ${flow.gates.length} gates stand between a proposal and a payment.`;
-  return { threat: { level, posture: p, why }, tiles, sectors, blips, feed, pulse, gates: flow.gates.map((g) => ({ id: g.id, label: g.label, fn: g.fn })), sentence };
+  return { threat: { level, posture: p, why }, tiles, sectors, blips, feed, pulse, gates: flow.gates.map((g) => ({ id: g.id, label: g.label, fn: g.fn })), checklist, sentence };
 }

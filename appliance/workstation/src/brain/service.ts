@@ -7,6 +7,7 @@ import { z } from "zod";
 import { buildIndex, loadVault, type Note } from "../kb.js";
 import { mentionsOf, systemGraph } from "./system.js";
 import { closest, space, type Space } from "./embed.js";
+import { rankIndex } from "./rank.js";
 import { isPrivate } from "../kbGuard.js";
 import { health } from "./health.js";
 import { command } from "./command.js";
@@ -54,12 +55,19 @@ export interface BrainServiceOptions { vault: string; docs: string | null; now: 
 
 export function brainService(o: BrainServiceOptions) {
   const load = (): Note[] => loadVault(o.vault, o.docs);
+  let meaningCache: { key: string; value: ReturnType<typeof rankIndex> } | null = null;
   let spaceCache: { key: string; value: Space } | null = null;
+  /** Search by question (./rank.ts) over the notes that may be searched this way (private ones left out), kept until they change. */
+  const ranked = (raw: readonly Note[]) => {
+    const open = raw.filter((n) => !isPrivate(n.path, n.frontmatter)), key = open.map((n) => `${n.path}:${n.body.length}`).join("|");
+    if (meaningCache?.key !== key) meaningCache = { key, value: rankIndex(open.map((n) => ({ id: n.path, title: n.title, body: n.body }))) };
+    return meaningCache.value;
+  };
   /** The brain's own write committed to the vault's git, when it is a repository (./history.ts); never fails a write. */
   const commit = (path: string, action: string) => { if (o.git) { try { commitBrainWrite(o.git, path, action); } catch { /* history is a by-product */ } } };
   const filtered = (notes: BrainNote[], f: z.infer<typeof ViewBody>, raw: Note[]): BrainNote[] => {
     let ids: Set<string> | null = null;
-    if (f.q && f.q.trim()) ids = new Set(recall(raw, f.q, { now: o.now(), includeSuperseded: true, limit: 5000 }).map((h) => h.path));
+    if (f.q && f.q.trim()) ids = new Set([...recall(raw, f.q, { now: o.now(), includeSuperseded: true, limit: 5000 }).map((h) => h.path), ...ranked(raw).query(f.q, 40).map((h) => h.id)]);
     return notes.filter((n) => (!f.space || n.space === f.space) && (!f.status || n.status === f.status) && (!f.author || n.author === f.author)
       && (!f.from || (n.date !== null && n.date >= f.from)) && (!f.to || (n.date !== null && n.date <= f.to)) && (!ids || ids.has(n.id)));
   };
@@ -124,7 +132,7 @@ export function brainService(o: BrainServiceOptions) {
       const raw = load(), notes = brainNotes(raw, o.now());
       const mentions = new Map(raw.map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
       const h = health(systemGraph(notes, { security: input.security, audit: input.audit, mentions }, o.now()), notes, input);
-      return command({ health: h, flow: input.flow, notes, contradictions: contradictions(notes, raw).length, clusters: input.clusters, now: o.now() });
+      return command({ health: h, flow: input.flow, notes, contradictions: contradictions(notes, raw).length, clusters: input.clusters, now: o.now(), tracker: input.tracker });
     },
     /** One answer as a chart's data (the same filters as a view): stream, rhythm, calendar, chord, lifelines, balance, ranks. */
     answer(body: unknown) {
@@ -159,7 +167,14 @@ export function brainService(o: BrainServiceOptions) {
     },
     recall(body: unknown) {
       const r = Recall.parse(body ?? {});
-      return r.q.trim() ? recall(load(), r.q, { now: o.now(), includeSuperseded: r.superseded }) : [];
+      if (!r.q.trim()) return [];
+      const raw = load(), words = recall(raw, r.q, { now: o.now(), includeSuperseded: r.superseded });
+      // By meaning as well (./embed.ts): a question in plain words finds the notes that answer it even when it does
+      // not share their exact words. Private notes are left out, as in the space; the word hits keep their place first.
+      const seen = new Set(words.map((w) => w.path)), brain = new Map(brainNotes(raw, o.now()).map((b) => [b.id, b])), byPath = new Map(raw.map((n) => [n.path, n]));
+      const meant = ranked(raw).query(r.q, 12).filter((m) => !seen.has(m.id)).map((m) => ({ m, b: brain.get(m.id)!, n: byPath.get(m.id)! })).filter((x) => x.b && x.n && (r.superseded || x.b.status !== "superseded"))
+        .map(({ m, b, n }) => ({ path: m.id, title: b.title, snippet: n.body.replace(/\s+/g, " ").slice(0, 180), score: m.score, status: b.status, confidence: b.confidence, untrusted: b.untrusted, date: b.date, source: b.source, space: b.space, by: "meaning" as const }));
+      return [...words.map((w) => ({ ...w, by: "words" as const })), ...meant].slice(0, 20);
     },
     remember(body: unknown) {
       const f = Remember.parse(body);

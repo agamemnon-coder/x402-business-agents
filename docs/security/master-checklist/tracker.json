@@ -10271,9 +10271,9 @@
   {
    "id": "X-591-022",
    "title": "Brain: live updates without reload and an activity stream per agent",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "Not built; no event stream from notes.",
+   "status": "partial",
+   "evidence": "appliance/workstation/ui/brain.js (loadCommand), appliance/workstation/src/brain/command.ts",
+   "gap": "The command centre reads again every 20 s and its feed is the agents' activity; Flow and Space still read once per open.",
    "owner": "code",
    "priority": "P3",
    "effort": "M"
@@ -10371,9 +10371,9 @@
   {
    "id": "X-591-032",
    "title": "Brain overlays: Sentinel per area, checklist progress, open issues and PRs as nodes",
-   "status": "open_code",
-   "evidence": "src/sentinel/briefing.ts (data source only)",
-   "gap": "Not built; Sentinel and checklist data are not graph layers.",
+   "status": "partial",
+   "evidence": "appliance/workstation/src/brain/command.ts (checklistOf)",
+   "gap": "Checklist progress and Sentinel's findings by sector are on the command centre; open issues and pull requests are not nodes yet.",
    "owner": "code",
    "priority": "P3",
    "effort": "L"
@@ -10391,12 +10391,12 @@
   {
    "id": "X-591-034",
    "title": "Brain features each shipped with tests and an evaluation set of real questions",
-   "status": "open_code",
-   "evidence": "",
-   "gap": "No brain eval set exists; features themselves mostly unbuilt.",
+   "status": "done",
+   "evidence": "test/brain-eval.test.ts, test/fixtures/brain-questions.json, test/brain-*.test.ts",
    "owner": "code",
    "priority": "P2",
-   "effort": "M"
+   "effort": "M",
+   "note": "An evaluation set of 16 plain questions against the repository's docs: 12 of 16 found in the first five by the brain's search by question (rank.ts), 0 of 16 by the word search it replaces."
   },
   {
    "id": "X-591-035",

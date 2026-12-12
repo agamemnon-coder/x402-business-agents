@@ -16,7 +16,8 @@
 export const DIM = 512;
 const STOP = new Set("a an and are as at be been but by can did do does for from had has have he her his i if in into is it its itself just me more most my no nor not now of on once only or other our out over own same she should so some such than that the their them then there these they this those through to too under until up very was we were what when where which while who whom why will with would you your yours de het een en van op te dat die is in voor met niet zijn".split(" "));
 
-function stem(w: string): string { return w.length > 5 ? w.replace(/(ingly|edly|ations|ation|ments|ment|ness|ings|ing|ies|ers|ed|es|s)$/, "") : w; }
+/** A light stem: the common endings off, then a final e, so dispute and disputes, invoice and invoices meet. */
+function stem(w: string): string { if (w.length <= 5) return w; const s = w.replace(/(ingly|edly|ations|ation|ments|ment|ness|ings|ing|ies|ers|ed|es|s)$/, ""); return s.length > 4 ? s.replace(/e$/, "") : s; }
 /** The words of a text as stems, with the word each stem came from (for naming clusters in whole words). */
 export function words(text: string): { stem: string; word: string }[] {
   const ws = text.toLowerCase().replace(/```[\s\S]*?```/g, " ").replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, " $1 ").match(/[a-z0-9À-ɏ][a-z0-9À-ɏ'-]{1,30}/g) ?? [];
@@ -40,7 +41,7 @@ export interface Space {
 }
 
 /** Embeddings of the given texts: id -> unit vector in DIM dimensions; and, per bucket, the term that fills it most. */
-export function embed(docs: readonly { id: string; text: string }[]): { vecs: Float32Array[]; bucketTerm: string[] } {
+export function embed(docs: readonly { id: string; text: string }[]): { vecs: Float32Array[]; bucketTerm: string[]; vectorOf: (text: string) => Float32Array } {
   const surface = new Map<string, Map<string, number>>();
   const tfs = docs.map((d) => {
     // One pass of the words per note, and at most the first 24,000 characters: a long document is placed by its start.
@@ -66,7 +67,32 @@ export function embed(docs: readonly { id: string; text: string }[]): { vecs: Fl
     const k = s > 0 ? 1 / Math.sqrt(s) : 0; for (let i = 0; i < DIM; i++) v[i]! *= k;
     return v;
   });
-  return { vecs, bucketTerm };
+  /** A new text (a question) in the same space: the documents' own IDF, so it lands where they are. */
+  const vectorOf = (text: string): Float32Array => {
+    const v = new Float32Array(DIM), m = new Map<string, number>();
+    for (const t of termsOf(words(text.slice(0, 4000)))) m.set(t, (m.get(t) ?? 0) + 1);
+    for (const [t, c] of m) {
+      const d = df.get(t) ?? 0; if (!d) continue; // a word no document has says nothing about where the question lies
+      const idf = Math.log((1 + n) / (1 + d)) + 1, w = (1 + Math.log(c)) * idf * (t.includes(" ") ? 0.7 : 1);
+      const hb = (fnv(t, 7) % DIM) * 2 + (fnv(t, 13) & 1); v[hb >> 1]! += (hb & 1 ? 1 : -1) * w;
+    }
+    let q = 0; for (let i = 0; i < DIM; i++) q += v[i]! * v[i]!;
+    const k = q > 0 ? 1 / Math.sqrt(q) : 0; for (let i = 0; i < DIM; i++) v[i]! *= k;
+    return v;
+  };
+  return { vecs, bucketTerm, vectorOf };
+}
+
+/** Search by meaning: the documents ranked by cosine to the question, in the same hashed TF-IDF space. */
+export function meaningIndex(docs: readonly { id: string; text: string }[]) {
+  const { vecs, vectorOf } = embed(docs);
+  return {
+    size: docs.length,
+    query(text: string, k = 10, min = 0.06): { id: string; score: number }[] {
+      const q = vectorOf(text); if (!q.some((x) => x !== 0)) return [];
+      return vecs.map((v, i) => ({ id: docs[i]!.id, score: cosine(q, v) })).filter((x) => x.score >= min).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, k);
+    },
+  };
 }
 export const cosine = (a: Float32Array, b: Float32Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]! * b[i]!; return s; };
 

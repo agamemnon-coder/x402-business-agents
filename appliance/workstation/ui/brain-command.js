@@ -194,7 +194,9 @@
     canvas.addEventListener("mousemove", function (e) { var b = at(e); hover = b; canvas.style.cursor = b ? "pointer" : "default"; if (o.onHover) o.onHover(b, e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top); if (o.reduced) draw(); });
     canvas.addEventListener("mouseleave", function () { hover = null; if (o.onHover) o.onHover(null); });
     canvas.addEventListener("click", function (e) { var b = at(e); pinned = b ? b.id : null; if (o.onPick) o.onPick(b); if (o.reduced) draw(); });
-    return { set: set, start: start, stop: stop, redraw: draw, data: function () { return d; } };
+    /** New reads in place: the gauge eases to the new level, blips the sweep already lit stay lit. */
+    function update(data) { d = data; if (o.reduced) draw(); }
+    return { set: set, update: update, start: start, stop: stop, redraw: draw, data: function () { return d; } };
   }
 
   window.PurserBrainCommand = { create: create };
