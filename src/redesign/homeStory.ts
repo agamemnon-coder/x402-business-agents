@@ -56,7 +56,7 @@ export function storyFacts(rec: { runs?: WalkRec[] } | null = readRec()): StoryF
     invoice: { supplier: wf.invoice.supplier, number: wf.invoice.number, amount: wf.invoice.amount },
     walk: { run: run.run, day: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(run.started_at)), browser: run.browser === "webkit" ? "WebKit" : String(run.browser ?? "") },
     bars: [
-      { key: "read", label: "Read and check", ms: read, detail: "Claude agents read it; code holds the limit" },
+      { key: "read", label: "Read and check", ms: read, detail: "Reader and Checker agents (Claude); code holds the limit" },
       { key: "sign", label: run.passkey === "software-passkey" ? "Signed · test passkey" : "Signed · passkey", ms: sign, detail: `Exact terms · sha256 ${signed.approval_sha256.slice(0, 8)}…` },
       { key: "paid", label: "Paid · Airwallex sandbox", ms: paid, detail: path },
     ],
