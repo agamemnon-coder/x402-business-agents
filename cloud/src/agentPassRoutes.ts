@@ -47,7 +47,7 @@ export const issuedHere: CfoVerify = (assertion, _sha, key, challenge) => {
 };
 import { canonicalJson } from "../../src/lib/canonicalJson.js";
 import { compositeKeyId, COMPOSITE_SCHEME, type CompositeKey } from "../../src/crypto/compositeSig.js";
-import { withinRate, type Caller } from "./auth.js";
+import { TRY_TENANT_ID, withinRate, type Caller } from "./auth.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
@@ -335,16 +335,27 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
  * amount is ever weaker for an agent's ask than for an invoice. Two accounts under one person's name are one person, as
  * the engine's four eyes counts them (src/policy/samePeople.ts).
  */
-export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>) {
+/**
+ * The rule an ask is approved under: two people (every company, always), or, for a test company of the hands-on demo
+ * only (t_try_...), the CFO alone, after its visitor switched that test company's rule (cloud/src/try/agentsDemo.ts
+ * POST /v1/try/agents/rule, kept in try_ask_rules). The product route never passes cfoAlone.
+ */
+export interface AskRule { cfoAlone?: boolean }
+
+export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>, rule: AskRule = {}) {
   const who = c.caller, db = c.db!;
   if (!who || who.kind !== "session" || !who.user) throw new AgentPassRefused(403, "session_only", "an ask is approved by a person signed in with a passkey; an API key cannot");
   if (who.role !== "cfo" && who.role !== "owner") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask (an owner may be the second person)");
+  // The CFO alone only ever in a test company of the hands-on demo, and only for its CFO: everywhere else, two people.
+  const alone = rule.cfoAlone === true;
+  if (alone && (!TRY_TENANT_ID.test(who.tenantId) || db.tenantId !== who.tenantId || who.role !== "cfo")) throw new AgentPassRefused(403, "four_eyes", "a second, different person approves every ask; only a hands-on test company's CFO may be set to approve alone");
   if (!/^ask_[0-9a-f]{32}$/.test(id)) throw new AgentPassRefused(404, "not_found", "no such ask");
   const ask = await db.one<AskRow>("agent_spend_asks", { id });
   if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
   if (ask.status === "waiting" && who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first");
-  if (ask.status === "first_approved") {
+  // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
+  if (ask.status === "first_approved" && !(alone && ask.first_by === who.user)) {
     const names = await db.select<{ id: string; display_name: string }>("users", { id: { in: [ask.first_by ?? "", who.user] } }, { limit: 2 });
     const nameOf = (id: string | null) => personName(names.find((u) => u.id === id)?.display_name ?? "");
     if (ask.first_by === who.user || !ask.first_by || samePerson(nameOf(ask.first_by), nameOf(who.user))) throw new AgentPassRefused(403, "same_person", "the second approval is a different person's (two accounts under one name are one person)");
@@ -357,7 +368,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: approvalChallengeOf(ask.request_sha256), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the passkey did not sign this request (${v.why})`);
-  const needsTwo = true;
+  const needsTwo = !alone;
   const at = c.now.toISOString();
   const next = ask.status === "waiting" && needsTwo
     ? db.update("agent_spend_asks", { id, status: "waiting" }, { status: "first_approved", first_by: who.user, first_at: at })
@@ -370,7 +381,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   const after = await db.one<AskRow>("agent_spend_asks", { id });
   const want = ask.status === "waiting" && needsTwo ? "first_approved" : "approved";
   if (after?.status !== want) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
-  return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}) };
+  return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}), ...(alone ? { rule: "cfo_alone", approved_by: [who.user] } : {}) };
 }
 
 async function rejectAsk(c: AgentPassCtx, id: string) {

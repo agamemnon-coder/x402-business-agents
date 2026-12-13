@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
-import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
+import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { PRIVACY_PAGE } from "../src/servers/dashboard.js";
@@ -139,9 +139,12 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
       const res = pageResponse(new Request(`https://x.test${p}`), pages);
       if (res) expect(res.headers.get("set-cookie"), p).toBeNull();
     }
-    // The one cookie anywhere is the relay's passkey sign-in, and the page names it.
+    // The cookies anywhere: the relay's passkey sign-in, and the hands-on demo's mark on the browser that invited a second
+    // approver (cloud/src/try/agentsDemo.ts); the page names both.
     expect(read("worker/src/core.ts")).toContain(`SESSION_COOKIE = "${RELAY_COOKIE}"`);
     expect(said).toContain(RELAY_COOKIE);
+    expect(read("cloud/src/try/agentsDemo.ts")).toContain(`CFO_MARK_COOKIE = "${TRY_MARK_COOKIE}"`);
+    expect(said).toContain(TRY_MARK_COOKIE);
     for (const f of ["src", "cloud/src", "worker/src"]) expect(grepFiles(f, /document\.cookie|googletagmanager|google-analytics|plausible\.io|cloudflareinsights/)).toEqual([]);
   }, 120_000);
 

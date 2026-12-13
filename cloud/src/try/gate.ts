@@ -66,6 +66,10 @@ export const TRY_ROUTES: readonly string[] = [
   "POST /v1/try/agents/pay",
   "POST /v1/try/agents/pay/again",
   "POST /v1/try/agents/asks/{id}/approve",
+  // 13 Dec 2026: the second approver from another browser session (its invite), and the CFO-alone rule of a test company.
+  // The second session's own calls (POST /v1/try/second/open, /approve) are public: they carry no session at all.
+  "POST /v1/try/agents/asks/{id}/invite",
+  "POST /v1/try/agents/rule",
 ];
 /** In the list only while the switch own_upload is on. */
 export const UPLOAD_ROUTE = "POST /v1/engine/documents";

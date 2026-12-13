@@ -87,8 +87,14 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },
 ];
-/** The one cookie: the approval relay's sign-in (worker/src/core.ts SESSION_COOKIE), set only when an operator signs in with a passkey. */
+/** The approval relay's sign-in cookie (worker/src/core.ts SESSION_COOKIE), set only when an operator signs in with a passkey. */
 export const RELAY_COOKIE = "__Host-kit11_session";
+/**
+ * The hands-on demo's mark (13 Dec 2026, cloud/src/try/agentsDemo.ts CFO_MARK_COOKIE, held equal by
+ * test/privacy-page.test.ts): set only when a visitor, as the test CFO, invites a second approver; that browser cannot
+ * then be the second approver. A random value, kept by the server as its SHA-256 only.
+ */
+export const TRY_MARK_COOKIE = "__Host-purser_try_cfo";
 export const NO_TRACKING_LINE = "No tracking cookies and no analytics: browser storage only for your sign-in, your settings, the demo's progress and Ask Purser's conversations.";
 
 /** Markdown in a record's cell ("[Cloud](../privacy/retention.md)") as plain text for the page. */
@@ -245,7 +251,8 @@ export function privacyPage(): string {
     ])}
     ${foldHtml("What your browser keeps", [
       ...BROWSER_STORAGE.map((s) => esc(`${s.what[0]!.toUpperCase()}${s.what.slice(1)} (${s.store}).`)),
-      esc(`The one cookie, ${RELAY_COOKIE}, only when an operator signs in with a passkey to their own approval relay: needed for that sign-in, and gone after 12 hours.`),
+      esc(`A cookie, ${RELAY_COOKIE}, only when an operator signs in with a passkey to their own approval relay: needed for that sign-in, and gone after 12 hours.`),
+      esc(`A cookie, ${TRY_MARK_COOKIE}, only when you invite a second approver in the hands-on demo: a random mark so that this browser cannot also be the second approver, gone after 3 hours. No other cookie.`),
     ])}`);
   const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(controllerLine())}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   return productPage({

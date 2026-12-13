@@ -53,6 +53,8 @@ const PUBLIC: Record<string, string> = {
   "GET /v1/try/stage/stats": "stage mode's wall: counts of the event pool only, no names, ids or addresses (cloud/src/try/stage.ts)",
   "POST /v1/try/stage/qr": "stage mode's QR code: draws a live event token the caller already holds; keeps and sets nothing",
   "POST /v1/try/feedback": "the demo's feedback form",
+  "POST /v1/try/second/open": "the hands-on demo's second approver in another browser session: the one-time invite token (256 bits, kept as its SHA-256, bound to the test company and the ask) is the credential; refused from the CFO's own session or browser (cloud/src/try/agentsDemo.ts)",
+  "POST /v1/try/second/approve": "the same second approver: the second session's secret (256 bits, kept as its SHA-256) and a passkey signature over the ask are the credentials; four eyes through approveAsk (cloud/src/try/agentsDemo.ts)",
   "GET /v1/try/ops": "answers 404 unless the platform admin's token is sent with POST",
   "GET /connect-ai": "a page",
   "GET /favicon.ico": "an icon", "GET /favicon.svg": "an icon", "GET /apple-touch-icon.png": "an icon", "GET /icon.png": "an icon",

@@ -11,17 +11,30 @@
 //                                              demo's shop, and the shop asks Purser over A2A (message/send,
 //                                              agent_spend_check: a2a()): within, reserved once; over, needs_cfo
 //   POST /v1/try/agents/pay/again             { request, signature }: exactly that signed request, sent again (A2A)
-//   POST /v1/try/agents/asks/{id}/approve     { as: cfo | second, credential_id, x?, y?, assertion }: approveAsk(), the
-//                                              CFO's passkey first, then the second person's
+//   POST /v1/try/agents/asks/{id}/approve     { as: cfo, credential_id, assertion }: approveAsk(), the CFO's passkey
+//                                              first; as: second is refused here (second_elsewhere)
+//   POST /v1/try/agents/asks/{id}/invite      {}: after the CFO's approval, a one-time invite (10 minutes) for a second
+//                                              approver in another browser session: a link and its QR code
+//   POST /v1/try/second/open                  public: { tenant, ask_id, invite }: another browser session opens the
+//                                              invite, once, and gets a second session's secret (10 minutes)
+//   POST /v1/try/second/approve               public: { tenant, ask_id, session, credential_id, x, y, assertion }: that
+//                                              session's own new passkey signs the ask as the second approver
 //
 // What is the demo's, and said so on the page:
 // - The agent and the shop are Purser's demo, run on the server: the agent's composite key (Ed25519 + ML-DSA-65) is
 //   derived for this test company only (HKDF from the deployment's session secret, the company's id) and never stored
 //   or sent; it signs each request, and every check of it is the real one.
-// - The visitor holds both passkeys: the test company's test CFO ("Test CFO (you)") and the second approver ("Second
-//   approver (you, a labelled test passkey)"). Four eyes is the real rule (approveAsk: a different person signs second);
-//   in this test company both people are the visitor, and the page says that in a real company the second is another
-//   person (as the main run's labelled test passkey, src/config/brand.ts SECOND_APPROVER).
+// - The visitor holds the test CFO's passkey ("Test CFO (you)"). The second approval comes from another browser session
+//   (13 Dec 2026, the owner: "at the 2 passkeys of A2A I could just make my own twice, so that already bypasses it"):
+//   the CFO's session asks for an invite for that one ask (a one-time token, kept as its SHA-256 only, bound to the test
+//   company and the ask, 10 minutes); the page shows it as a link and a QR code; another browser (a phone) opens it once
+//   and gets a second session of its own (a secret kept as its SHA-256 only, 10 minutes), makes its own new passkey and
+//   signs the ask. Refused: the CFO's own session (its session token sent along), the browser that made the invite (the
+//   mark it got as a cookie, __Host-purser_try_cfo, kept as its SHA-256), an invite or second session that is missing,
+//   wrong, used or past its end, the CFO's passkey (its id or its public key), a passkey that signed before. Four eyes
+//   stays the real rule (approveAsk: a different person signs second). What this proves, and the page says so: another
+//   browser session and another passkey, not another human; in a real company the second approver is a separate,
+//   signed-in person.
 // A passkey stored before its first signature is removed again when that signature is refused, so a key nobody proved
 // is never left in the company's trust.
 //
@@ -29,10 +42,14 @@
 // other company is refused (403 try_only). Every body is read with zod first; every row is the company's own (TenantDb).
 import { hkdfSync, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { approvalChallengeOf } from "../../../src/agentpass/passportCore.js";
+import { randomToken, sameString, sha256Hex } from "../crypto.js";
+import { qrParts } from "./stageRoutes.js";
+import { signedTrySession } from "./gate.js";
 import { compositeSigner, publicOf, type CompositeSigner } from "../../../src/crypto/compositeSig.js";
 import { signSpend, SpendRequest } from "../../../src/agentpass/passportCore.js";
 import { a2a, AgentPassRefused, ApproveAskBody, approveAsk, draft, IssueBody, issue, kya, type AgentPassCtx } from "../agentPassRoutes.js";
-import { bump, type Caller } from "../auth.js";
+import { bump, noteFailedAuth, withinRate, type Caller } from "../auth.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import { isTryTenant, TryRefused } from "./start.js";
@@ -50,9 +67,15 @@ export const DEMO = {
   overCents: 12_000,
 } as const;
 export const TEST_CFO_NAME = "Test CFO (you)";
-export const SECOND_APPROVER_NAME = "Second approver (you, a labelled test passkey)";
+export const SECOND_APPROVER_NAME = "Second approver (another browser session, a test passkey)";
 /** Per test company, over its life. */
-export const DRAFTS_PER_COMPANY = 10, PAYS_PER_COMPANY = 40, APPROVALS_PER_COMPANY = 20;
+export const DRAFTS_PER_COMPANY = 10, PAYS_PER_COMPANY = 40, APPROVALS_PER_COMPANY = 20, INVITES_PER_COMPANY = 20;
+/** How long an invite waits to be opened, and how long the second session it opens lasts (minutes). */
+export const INVITE_MINUTES = 10, SECOND_SESSION_MINUTES = 10;
+/** The mark the browser that made an invite gets (HttpOnly, Secure, SameSite=Strict): that browser is not the second approver. */
+export const CFO_MARK_COOKIE = "__Host-purser_try_cfo";
+/** Opens and second approvals per address and minute (each token is 256 random bits; this keeps a flood cheap). */
+export const SECOND_CALLS_PER_MINUTE = 30;
 
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/);
 /** A P-256 coordinate: 32 bytes, base64url without padding. */
@@ -61,15 +84,27 @@ const NewKey = z.object({ credential_id: B64U.min(16).max(1400), x: COORD, y: CO
 export const DraftDemoBody = NewKey;
 export const PayBody = z.object({ kind: z.enum(["within", "over"]) }).strict();
 export const AgainBody = z.object({ request: SpendRequest, signature: z.object({ ed25519: B64U.max(200), ml_dsa_65: B64U.max(6000) }).strict() }).strict();
-export const ApproveDemoBody = z.object({ as: z.enum(["cfo", "second"]), credential_id: B64U.min(16).max(1400), x: COORD.optional(), y: COORD.optional(), assertion: ApproveAskBody.shape.assertion }).strict();
+export const ApproveDemoBody = z.object({ as: z.enum(["cfo", "second"]), credential_id: B64U.min(16).max(1400), assertion: ApproveAskBody.shape.assertion }).strict();
+export const InviteBody = z.object({}).strict();
+export const RuleBody = z.object({ asks: z.literal("cfo_alone") }).strict();
+/** What the page says once a visitor switched the rule (and the state answers): the honest line, word for word. */
+export const CFO_ALONE_LINE = "This test company now needs only the CFO; a real company sets two people.";
+const TOKEN = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const TRY_TENANT = z.string().regex(/^t_try_[0-9a-f]{16}$/);
+const ASK_ID = z.string().regex(/^ask_[0-9a-f]{32}$/);
+export const SecondOpenBody = z.object({ tenant: TRY_TENANT, ask_id: ASK_ID, invite: TOKEN }).strict();
+export const SecondApproveBody = z.object({ tenant: TRY_TENANT, ask_id: ASK_ID, session: TOKEN, credential_id: B64U.min(16).max(1400), x: COORD, y: COORD, assertion: ApproveAskBody.shape.assertion }).strict();
 export const TRY_AGENT_BODIES: Record<string, z.ZodType> = {
   "POST /v1/try/agents/passport/draft": DraftDemoBody, "POST /v1/try/agents/passport": IssueBody, "POST /v1/try/agents/pay": PayBody,
-  "POST /v1/try/agents/pay/again": AgainBody, "POST /v1/try/agents/asks/{id}/approve": ApproveDemoBody,
+  "POST /v1/try/agents/pay/again": AgainBody, "POST /v1/try/agents/asks/{id}/approve": ApproveDemoBody, "POST /v1/try/agents/asks/{id}/invite": InviteBody, "POST /v1/try/agents/rule": RuleBody,
+  "POST /v1/try/second/open": SecondOpenBody, "POST /v1/try/second/approve": SecondApproveBody,
 };
+/** The link a second approver opens: /try with the company, the ask and the one-time token in its fragment (never sent to a server by a browser). */
+export const secondInviteUrl = (origin: string, tenant: string, askId: string, token: string): string => `${origin}/try#second=${tenant}.${askId}.${token}`;
 
 export interface TryAgentsCtx {
-  env: { sql: Sql; origin: string; rpId: string; sessionSecret?: string };
-  url: URL; params: string[]; caller: Caller | null; now: Date;
+  env: { sql: Sql; origin: string; rpId: string; sessionSecret?: string; tryIt?: unknown };
+  req: Request; url: URL; params: string[]; caller: Caller | null; now: Date;
 }
 export interface TryAgentsKit<C extends TryAgentsCtx> {
   json(status: number, body: unknown): Response;
@@ -77,7 +112,7 @@ export interface TryAgentsKit<C extends TryAgentsCtx> {
   /** The company's emergency stop (cloud/src/app.ts companyStop): why nothing may be spent now, or null. */
   stopped(c: C, tenantId: string): Promise<string | null>;
 }
-export interface TryAgentsRoute<C extends TryAgentsCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }
+export interface TryAgentsRoute<C extends TryAgentsCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "public"; run: (c: C) => Promise<Response> }
 
 /** The visitor of a test company, or a refusal: nothing here runs for any other company or caller. */
 function visitorOf(c: TryAgentsCtx): { tenant: string; hex: string } {
@@ -149,6 +184,50 @@ async function viaA2a(c: TryAgentsCtx, tenant: string, signed: { request: z.infe
   return { a2a: { method: "message/send", skill: "agent_spend_check" }, answer: out.result?.parts?.[0]?.data ?? out.error ?? null };
 }
 
+
+interface InviteRow { id: string; ask_id: string; token_sha256: string; mark_sha256: string; created_by: string; created_at: string; expires_at: string; opened_at: string | null; session_sha256: string | null; used_at: string | null; credential_id: string | null }
+
+/** The mark cookie's value on this request, or null. */
+function markOf(req: Request): string | null {
+  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === CFO_MARK_COOKIE) { const val = v.join("="); return /^[A-Za-z0-9_-]{43}$/.test(val) ? val : null; }
+  }
+  return null;
+}
+
+/**
+ * The second approver's calls come from another browser session, never the CFO's: refused when the request carries a
+ * session token this cloud signed for the same test company (the CFO's own session, the visitor's), or the mark the
+ * browser that made the invite got with it.
+ */
+async function notTheCfosBrowser(c: TryAgentsCtx, tenant: string, row: InviteRow | null): Promise<void> {
+  const signedFor = c.env.sessionSecret ? await signedTrySession(c.env.sessionSecret, c.req.headers.get("authorization")) : null;
+  if (signedFor === tenant) throw new TryRefused(403, "same_session", "The second approval comes from another browser session than the test CFO's: open the link on another device.");
+  const mark = markOf(c.req);
+  if (row && mark && sameString(await sha256Hex(mark), row.mark_sha256)) throw new TryRefused(403, "same_browser", "This browser made the invite as the test CFO; the second approval comes from another browser (a phone, or another browser on this computer).");
+}
+
+/** A public second-approver call: the hands-on deployment only, a few a minute per address, and a live test company. */
+async function secondGate(c: TryAgentsCtx, tenant: string): Promise<TenantDb> {
+  if (!c.env.tryIt) throw new TryRefused(404, "not_found", "The hands-on demo is not on this deployment.");
+  if (!isTryTenant(tenant)) throw new TryRefused(404, "invite_unknown", "No such invite.");
+  const ip = c.req.headers.get("cf-connecting-ip") ?? "unknown";
+  if (!(await withinRate(c.env.sql, `trysecond:${ip}`, c.now, { windowSec: 60, max: SECOND_CALLS_PER_MINUTE }))) throw new TryRefused(429, "limit", "Too many second-approver requests from this address; wait a minute.");
+  const row = await c.env.sql.first<{ expires_at: string; wiped_at: string | null }>("SELECT expires_at, wiped_at FROM try_companies WHERE tenant_id = ?", [tenant]);
+  if (!row || row.wiped_at || row.expires_at <= c.now.toISOString()) throw new TryRefused(410, "gone", "This test company was deleted after 24 hours.");
+  return new TenantDb(c.env.sql, tenant);
+}
+async function unknownInvite(c: TryAgentsCtx, code: string, message: string): Promise<never> {
+  await noteFailedAuth(c.env.sql, c.req.headers.get("cf-connecting-ip") ?? "unknown", null, c.now);
+  throw new TryRefused(code === "second_session" ? 401 : 404, code, message);
+}
+const hex16 = () => randomBytes(16).toString("hex");
+/** This test company's ask rule: when its visitor switched it to the CFO alone, or null (two people, the default). */
+async function cfoAloneSince(db: TenantDb): Promise<{ cfo_alone_at: string; set_by: string } | null> {
+  return db.one<{ cfo_alone_at: string; set_by: string }>("try_ask_rules", { id: "asks" });
+}
+
 function refusal(kit: { json(status: number, body: unknown): Response }, e: unknown): Response {
   if (e instanceof AgentPassRefused) return kit.json(e.status, { error: e.message, code: e.code, message: e.message });
   throw e;
@@ -157,7 +236,7 @@ function refusal(kit: { json(status: number, body: unknown): Response }, e: unkn
 export function tryAgentRoutes<C extends TryAgentsCtx>(kit: TryAgentsKit<C>): TryAgentsRoute<C>[] {
   const go = (f: (c: C) => Promise<unknown>, status = 200) => async (c: C) => { try { return kit.json(status, await f(c)); } catch (e) { return refusal(kit, e); } };
   return [
-    { method: "GET", path: "/v1/try/agents", summary: "The agent-to-agent demo of your test company (the hands-on demo only): { demo: { agent, shop, currency, per_payment_cents, per_day_cents, per_month_cents }, passport (its id, SHA-256, limits and validity, or null), asks (its asks: id, amount in integer cents, status), kya (the company's signed Know Your Agent card for it, or null) }. Reads only.", need: "read", run: go(async (c) => {
+    { method: "GET", path: "/v1/try/agents", summary: "The agent-to-agent demo of your test company (the hands-on demo only): { demo: { agent, shop, currency, per_payment_cents, per_day_cents, per_month_cents }, passport (its id, SHA-256, limits and validity, or null), asks (its asks: id, amount in integer cents, status), kya (the company's signed Know Your Agent card for it, or null), rule (the test company's ask rule: two_people, or cfo_alone with its line) }. Reads only.", need: "read", run: go(async (c) => {
       const { tenant } = visitorOf(c);
       const db = new TenantDb(c.env.sql, tenant), p = await demoPassport(db);
       const asks = p ? await db.select<{ id: string; amount_cents: number; currency: string; status: string; asked_at: string }>("agent_spend_asks", { passport_sha256: p.sha256 }, { order: ["asked_at"], desc: true, limit: 20 }) : [];
@@ -168,6 +247,7 @@ export function tryAgentRoutes<C extends TryAgentsCtx>(kit: TryAgentsKit<C>): Tr
         passport: p ? { passport_id: p.passport_id, sha256: p.sha256, issued_at: p.issued_at, mandate: (JSON.parse(p.body_json) as { mandate: unknown }).mandate } : null,
         asks: asks.map((a) => ({ id: a.id, amount_cents: a.amount_cents, currency: a.currency, status: a.status, asked_at: a.asked_at })),
         kya: card,
+        rule: await cfoAloneSince(db) ? { asks: "cfo_alone", line: CFO_ALONE_LINE } : { asks: "two_people" },
       };
     }) },
     { method: "POST", path: "/v1/try/agents/passport/draft", summary: "The demo's passport, drafted (the hands-on demo only): { credential_id, x, y } with the P-256 passkey this browser just made, stored as your test company's test CFO's (Test CFO (you)). Answers the body Purser would issue for the demo's agent (EUR 50.00 a payment, 150.00 a day, 500.00 a month, one day), its SHA-256 and the passport challenge your passkey signs: SHA-256(\"purser/agent-passport/v1\" || sha256), never a payment approval. 409 already_issued while the demo's passport is valid.", need: "read", run: go(async (c) => {
@@ -218,27 +298,92 @@ export function tryAgentRoutes<C extends TryAgentsCtx>(kit: TryAgentsKit<C>): Tr
       await count(c, tenant, "pay", PAYS_PER_COMPANY);
       return { request: b.request, signature: b.signature, ...(await viaA2a(c, tenant, b, (t) => kit.stopped(c, t))) };
     }) },
-    { method: "POST", path: "/v1/try/agents/asks/{id}/approve", summary: "Approves the demo's ask with a passkey (the hands-on demo only), through the passport route's own approval (approveAsk(): SHA-256(\"purser/approve/v1\" || the request's SHA-256), exactly that request): { as: cfo (Test CFO (you), first) | second (Second approver (you, a labelled test passkey): a different person's account, as four eyes asks), credential_id, x?, y? (a new second passkey's P-256 key), assertion }. In this test company you hold both passkeys; in a real company the second is another person.", need: "read", run: go(async (c) => {
+    { method: "POST", path: "/v1/try/agents/asks/{id}/approve", summary: "Approves the demo's ask with the test CFO's passkey (the hands-on demo only), through the passport route's own approval (approveAsk(): SHA-256(\"purser/approve/v1\" || the request's SHA-256), exactly that request): { as: cfo, credential_id, assertion }. The second approval is never made here (403 second_elsewhere): it comes from another browser session, through POST /v1/try/agents/asks/{id}/invite and /v1/try/second/*.", need: "read", run: go(async (c) => {
       const { tenant, hex } = visitorOf(c);
       const id = c.params[0] ?? "";
       const db = new TenantDb(c.env.sql, tenant);
       if (!/^ask_[0-9a-f]{32}$/.test(id) || !(await db.one("agent_spend_asks", { id }))) throw new TryRefused(404, "not_found", "No such ask in this test company.");
       const b = await kit.body(c, ApproveDemoBody, 16_000);
+      if (b.as === "second") throw new TryRefused(403, "second_elsewhere", "The second approver signs in another browser session: ask for the invite and open it on another device.");
       await count(c, tenant, "approve", APPROVALS_PER_COMPANY);
-      const user = b.as === "cfo" ? cfoId(hex) : secondId(hex);
+      // The test company's own rule: two people, unless its visitor switched it to the CFO alone (POST /v1/try/agents/rule).
+      const alone = (await cfoAloneSince(db)) !== null;
+      return await approveAsk(as(c, tenant, cfoId(hex), "cfo"), id, async () => ({ credential_id: b.credential_id, assertion: b.assertion }), (t) => kit.stopped(c, t), { cfoAlone: alone });
+    }) },
+    { method: "POST", path: "/v1/try/agents/rule", summary: "Switches this test company's ask rule to the CFO alone (the hands-on demo only, for a visitor with no second device): { asks: cfo_alone }. Recorded with its time and the visitor; from then on the test CFO's one passkey approval completes an ask (approveAsk under the CFO-alone rule, recorded as the CFO alone, never as two people). Every other company's asks always need two people. Answers { rule: cfo_alone, since, line }.", need: "read", run: go(async (c) => {
+      const { tenant } = visitorOf(c);
+      await kit.body(c, RuleBody, 200);
+      const db = new TenantDb(c.env.sql, tenant);
+      const who = c.caller!.user!;
+      await c.env.sql.run("INSERT INTO try_ask_rules (tenant_id, id, cfo_alone_at, set_by) VALUES (?, 'asks', ?, ?) ON CONFLICT (tenant_id, id) DO NOTHING", [tenant, c.now.toISOString(), who]);
+      const r = await cfoAloneSince(db);
+      return { rule: "cfo_alone", since: r?.cfo_alone_at ?? null, line: CFO_ALONE_LINE };
+    }) },
+    { method: "POST", path: "/v1/try/agents/asks/{id}/invite", summary: "An invite for the second approver of the demo's ask, in another browser session (the hands-on demo only): {} once the test CFO approved it (409 cfo_first before). Answers { url, qr: { size, d }, expires_at, approver }: /try with the company, the ask and a one-time token (kept as its SHA-256 only, 10 minutes) in its fragment, and its QR code; an earlier unused invite for the ask ends. Sets a mark on this browser (the cookie __Host-purser_try_cfo, HttpOnly, its SHA-256 kept with the invite): this browser cannot open the invite.", need: "read", run: async (c) => { try {
+      const { tenant, hex } = visitorOf(c);
+      const id = c.params[0] ?? "";
+      const db = new TenantDb(c.env.sql, tenant);
+      const ask = /^ask_[0-9a-f]{32}$/.test(id) ? await db.one<{ status: string }>("agent_spend_asks", { id }) : null;
+      if (!ask) throw new TryRefused(404, "not_found", "No such ask in this test company.");
+      await kit.body(c, InviteBody, 200);
+      if (ask.status === "waiting") throw new TryRefused(409, "cfo_first", "The test CFO approves the ask first; then the second approver is invited.");
+      if (ask.status !== "first_approved") throw new TryRefused(409, "decided", `This ask was ${ask.status} already.`);
+      await count(c, tenant, "invite", INVITES_PER_COMPANY);
+      const token = randomToken(32), mark = randomToken(32), at = c.now.toISOString();
+      const expires = new Date(c.now.getTime() + INVITE_MINUTES * 60_000).toISOString();
+      await db.apply([
+        // An earlier invite for this ask that nobody used ends now: one invite is open at a time.
+        db.update("try_second_invites", { ask_id: id, used_at: null, expires_at: { op: ">", v: at } }, { expires_at: at }),
+        db.insert("try_second_invites", { id: `inv_${hex16()}`, ask_id: id, token_sha256: await sha256Hex(token), mark_sha256: await sha256Hex(mark), created_by: cfoId(hex), created_at: at, expires_at: expires }),
+      ]);
+      const url = secondInviteUrl(c.env.origin, tenant, id, token);
+      const r = kit.json(201, { url, qr: qrParts(url), expires_at: expires, approver: SECOND_APPROVER_NAME });
+      r.headers.append("set-cookie", `${CFO_MARK_COOKIE}=${mark}; Path=/; Max-Age=${3 * 3600}; HttpOnly; Secure; SameSite=Strict`);
+      return r;
+    } catch (e) { return refusal(kit, e); } } },
+    { method: "POST", path: "/v1/try/second/open", summary: "Another browser session opens the hands-on demo's second-approver invite (public; the link's fragment): { tenant, ask_id, invite }. Once only, within its 10 minutes, never from the test CFO's session (403 same_session) or the browser that made the invite (403 same_browser). Answers { session (this second session's secret, 10 minutes, kept as its SHA-256 only), session_expires_at, approver, ask: { id, amount_cents, currency, payee, request_sha256, challenge } }; 404 invite_unknown, 410 invite_used or invite_expired.", need: "public", run: go(async (c) => {
+      const b = await kit.body(c, SecondOpenBody, 2_000);
+      const db = await secondGate(c, b.tenant);
+      await notTheCfosBrowser(c, b.tenant, null);
+      const row = await db.one<InviteRow>("try_second_invites", { ask_id: b.ask_id, token_sha256: await sha256Hex(b.invite) });
+      if (!row) return unknownInvite(c, "invite_unknown", "No such invite: ask the test CFO's screen for a new QR code.");
+      await notTheCfosBrowser(c, b.tenant, row);
+      if (row.opened_at || row.used_at) throw new TryRefused(410, "invite_used", "This invite was opened already; each one opens once. Ask the test CFO's screen for a new QR code.");
+      if (row.expires_at <= c.now.toISOString()) throw new TryRefused(410, "invite_expired", "This invite has ended; ask the test CFO's screen for a new QR code.");
+      const ask = await db.one<{ id: string; status: string; amount_cents: number; currency: string; payee: string; request_sha256: string }>("agent_spend_asks", { id: b.ask_id });
+      if (!ask || ask.status !== "first_approved") throw new TryRefused(409, "decided", "This ask does not wait for a second approver.");
+      const secret = randomToken(32), at = c.now.toISOString();
+      const ends = new Date(c.now.getTime() + SECOND_SESSION_MINUTES * 60_000).toISOString();
+      const n = await db.change(db.update("try_second_invites", { id: row.id, opened_at: null, used_at: null, expires_at: { op: ">", v: at } }, { opened_at: at, session_sha256: await sha256Hex(secret), expires_at: ends }));
+      if (n !== 1) throw new TryRefused(410, "invite_used", "This invite was opened already; each one opens once.");
+      return { session: secret, session_expires_at: ends, approver: SECOND_APPROVER_NAME,
+        ask: { id: ask.id, amount_cents: ask.amount_cents, currency: ask.currency, payee: ask.payee, request_sha256: ask.request_sha256, challenge: approvalChallengeOf(ask.request_sha256) } };
+    }) },
+    { method: "POST", path: "/v1/try/second/approve", summary: "The second approver signs the hands-on demo's ask in their own browser session (public; the session POST /v1/try/second/open made): { tenant, ask_id, session, credential_id, x, y, assertion } with a passkey made in that session, new to the company (403 cfo_passkey for the test CFO's, 409 passkey_used for one that signed before), through approveAsk() (four eyes: a different person signs second). Never from the test CFO's session or browser (403 same_session, same_browser). Once per invite (410 invite_used); 401 second_session for a missing or wrong session, 410 invite_expired past its end.", need: "public", run: go(async (c) => {
+      const b = await kit.body(c, SecondApproveBody, 16_000);
+      const db = await secondGate(c, b.tenant);
+      await notTheCfosBrowser(c, b.tenant, null);
+      const row = await db.one<InviteRow>("try_second_invites", { ask_id: b.ask_id, session_sha256: await sha256Hex(b.session) });
+      if (!row || !row.opened_at) return unknownInvite(c, "second_session", "This second session is not known: open the invite again from a new QR code.");
+      await notTheCfosBrowser(c, b.tenant, row);
+      if (row.used_at) throw new TryRefused(410, "invite_used", "This invite signed already; each one signs once.");
+      if (row.expires_at <= c.now.toISOString()) throw new TryRefused(410, "invite_expired", "This second session has ended; ask the test CFO's screen for a new QR code.");
+      const hex = b.tenant.slice("t_try_".length), user = secondId(hex), at = c.now.toISOString();
+      // A passkey new to the company: never the test CFO's (by its id or its public key), never one that signed before.
+      const held = await db.one<{ user_id: string }>("credentials", { credential_id: b.credential_id }) ?? await db.one<{ user_id: string }>("credentials", { x: b.x, y: b.y });
+      if (held?.user_id === cfoId(hex)) throw new TryRefused(403, "cfo_passkey", "That is the test CFO's passkey; the second approver signs with a passkey of their own.");
+      if (held) throw new TryRefused(409, "passkey_used", "That passkey signed before; a second approval is made with a passkey new to this test company.");
+      await count(c, b.tenant, "approve", APPROVALS_PER_COMPANY);
+      // The invite is claimed first (one signature per invite, also under two requests at once), released if the signature fails.
+      if ((await db.change(db.update("try_second_invites", { id: row.id, used_at: null }, { used_at: at, credential_id: b.credential_id }))) !== 1) throw new TryRefused(410, "invite_used", "This invite signed already; each one signs once.");
       let stored = false;
-      if (b.as === "second") {
-        await person(c.env.sql, tenant, user, SECOND_APPROVER_NAME, "owner", c.now);
-        const mine = await db.one<{ user_id: string }>("credentials", { credential_id: b.credential_id });
-        if (!mine) {
-          if (!b.x || !b.y) throw new TryRefused(400, "new_passkey", "A new second passkey comes with its public key (x, y).");
-          stored = await storeKey(db, user, { credential_id: b.credential_id, x: b.x, y: b.y }, c.now);
-        }
-      }
       try {
-        return await approveAsk(as(c, tenant, user, b.as === "cfo" ? "cfo" : "owner"), id, async () => ({ credential_id: b.credential_id, assertion: b.assertion }), (t) => kit.stopped(c, t));
+        await person(c.env.sql, b.tenant, user, SECOND_APPROVER_NAME, "owner", c.now);
+        stored = await storeKey(db, user, { credential_id: b.credential_id, x: b.x, y: b.y }, c.now);
+        return await approveAsk(as(c, b.tenant, user, "owner"), b.ask_id, async () => ({ credential_id: b.credential_id, assertion: b.assertion }), (t) => kit.stopped(c, t));
       } catch (e) {
-        if (stored && e instanceof AgentPassRefused) await dropKey(db, user, b.credential_id);
+        if (stored) await dropKey(db, user, b.credential_id);
+        await db.change(db.update("try_second_invites", { id: row.id, used_at: at, credential_id: b.credential_id }, { used_at: null, credential_id: null }));
         throw e;
       }
     }) },
