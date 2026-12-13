@@ -9,7 +9,6 @@ import type { ClaudeReader } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { agentApiServer } from "../platform/mcpServer.js";
 import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from "./productPage.js";
-import { PROOF_CHAIN_CSS, type ChainStep } from "./proofRuns.js";
 import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { COPY_JS } from "./runs.js";
 import { TRY_URL, esc, icon } from "./ui.js";
@@ -128,23 +127,11 @@ export const TOOL_PURPOSE: Readonly<Record<string, string>> = {
   request_limit_raise: "Ask for a higher limit",
   ask_for_task_card: "A card per task",
 };
-/** The path of a request, from your AI to the rails: what /docs draws above the cards. */
-export const DOCS_FLOW: readonly ChainStep[] = [
-  { icon: "agent", title: "Your AI", text: "Asks" },
-  { icon: "link-2", title: "MCP", text: "Reads, proposes" },
-  { icon: "database", title: "Purser", text: "Checks" },
-  { icon: "scan-face", title: "CFO's Face ID", text: "Approves above the limit" },
-  { icon: "landmark", title: "The rails", text: "Pay" },
-];
-
 /** The owner, 21 Nov: Purser as the control layer where AI already works (Home's "Works where your AI already works"), in one line. */
 export const DOCS_AI_LINE = "Airwallex now reaches agents in ChatGPT. Purser adds the controls a company needs: limits in code, your passkey above them.";
-export const DOCS_CSS = `${PROOF_CHAIN_CSS}
-${LOGO_BAND_CSS}
+export const DOCS_CSS = `${LOGO_BAND_CSS}
 .dband .dai { margin: 4px auto 12px; max-width: 44em; text-align: center; font-size: 15px; color: var(--muted); }
 .dband { min-width: 0; max-width: 100%; margin: 8px 0 28px; padding: 24px 0 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-@media (min-width: 761px) { ol.pchain.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-ol.pchain.n5 { margin: 0; }
 .pc .promise { font-size: 17px; font-weight: 600; line-height: 1.45; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .cchip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; padding: 0 0 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); }
