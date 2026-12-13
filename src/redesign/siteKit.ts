@@ -142,7 +142,7 @@ export function codeHtml(label: string, code: string): string {
   const lines = code.split("\n");
   const copy = lines.map((l) => l.replace(/^\$ /, "")).join("\n");
   const shown = lines.map((l) => (l.startsWith("$ ") ? `<span class="p" aria-hidden="true">$ </span>${esc(l.slice(2))}` : esc(l))).join("\n");
-  return `<div class="sk-code"><div class="sk-code-h"><span class="sk-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="l">${esc(label)}</span><button type="button" class="cp" data-copy="${esc(copy)}" aria-label="${esc(`Copy: ${label}`)}" hidden>${icon("copy", 16)}</button></div><pre><code>${shown}</code></pre></div>`;
+  return `<div class="sk-code"><div class="sk-code-h"><span class="sk-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="l">${esc(label)}</span><button type="button" class="cp" data-copy="${esc(copy)}" aria-label="${esc(`Copy: ${label}`)}" hidden>${icon("copy", 16)}</button></div><pre tabindex="0" aria-label="${esc(label)}"><code>${shown}</code></pre></div>`;
 }
 
 // Drawings.
