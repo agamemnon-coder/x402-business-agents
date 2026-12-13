@@ -332,9 +332,10 @@ export const CLAUDE_CSP = styleOnlyCsp(CLAUDE_PAGE);
 /** /airwallex/calls (15 Nov): every Airwallex sandbox API call in the run records (src/redesign/awxTrailPage.ts); no script, a style-only policy. */
 export const AWX_CALLS_PAGE = awxCallsPage();
 export const AWX_CALLS_CSP = styleOnlyCsp(AWX_CALLS_PAGE);
-/** /partners/airwallex (30 Nov): for Airwallex's partnerships team (src/redesign/partnersAirwallex.ts); no script. */
+/** /partners/airwallex (30 Nov): for Airwallex's partnerships team (src/redesign/partnersAirwallex.ts). */
 export const PARTNERS_AWX_PAGE = partnersAirwallexPage();
-export const PARTNERS_AWX_CSP = styleOnlyCsp(PARTNERS_AWX_PAGE);
+// Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
+export const PARTNERS_AWX_CSP = PARTNERS_AWX_PAGE.includes("<script>") ? styleAndScriptCsp(PARTNERS_AWX_PAGE) : styleOnlyCsp(PARTNERS_AWX_PAGE);
 /**
  * /security (12 Nov), the product page under "More" (src/ui/more.ts). Since 21 Nov (Max: "security page is still not
  * upgraded") one inline script, the wave behind its heading (src/ui/wave.ts), so its hash and the style's; nothing
