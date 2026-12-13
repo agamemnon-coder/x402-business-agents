@@ -122,11 +122,14 @@ export function silkScript(o: SilkOptions): string {
   // "hero" (Home): over the top screen the strands lie lower, under the globe, and rise into place as the page scrolls
   // (13 Dec 2026, the owner: "it is in front of the globe, making it busy: a bit below").
   function curve(s, t, sy) {
-    var q = sy / Math.max(h, 1), lift = h * 0.16 * Math.sin(q * 0.9 * s.depth + s.phase) + (O.fade === "hero" ? h * 0.3 * Math.max(0, 1 - q / 0.9) : 0), tt = t + q * 0.35 * s.depth;
+    var q = sy / Math.max(h, 1), lift = h * 0.16 * Math.sin(q * 0.9 * s.depth + s.phase) + (O.fade === "hero" ? h * 0.18 * Math.max(0, 1 - q / 0.9) : 0), tt = t + q * 0.35 * s.depth;
     var sway = Math.sin(tt + s.phase), sway2 = Math.cos(tt * 0.8 + s.phase * 1.3);
-    return { x0: -0.15 * w, y0: h * s.y0 + lift, x3: 1.15 * w, y3: h * s.y1 + lift * 0.6,
-      c1x: w * (0.30 + 0.06 * sway2 + 0.07 * lean), c1y: h * (s.y0 - s.a) + h * 0.10 * sway + lift - h * 0.03 * Math.abs(lean),
-      c2x: w * (0.64 - 0.06 * sway + 0.07 * lean), c2y: h * (s.y1 - s.b) + h * 0.10 * sway2 + lift * 0.8 };
+    // On Home's hero (13 Dec 2026, the owner: "it is in front of the globe; a bit below"): the strands' right ends, which
+    // climb to the top right corner, drop under the globe at the top of the page, and rise to their place as you scroll.
+    var low = O.fade === "hero" ? h * 0.4 * Math.max(0, 1 - q / 0.9) : 0;
+    return { x0: -0.15 * w, y0: h * s.y0 + lift, x3: 1.15 * w, y3: h * s.y1 + lift * 0.6 + low,
+      c1x: w * (0.30 + 0.06 * sway2 + 0.07 * lean), c1y: h * (s.y0 - s.a) + h * 0.10 * sway + lift - h * 0.03 * Math.abs(lean) + low * 0.55,
+      c2x: w * (0.64 - 0.06 * sway + 0.07 * lean), c2y: h * (s.y1 - s.b) + h * 0.10 * sway2 + lift * 0.8 + low * 0.9 };
   }
   // One fibre of the bundle, offset from the strand's line, as a subpath of the current path.
   function sub(g, C, off) {
