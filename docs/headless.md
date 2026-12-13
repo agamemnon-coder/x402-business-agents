@@ -24,11 +24,12 @@ refused, every field is bounded, and unknown fields are refused.
 
 ## Delegation
 
-The CFO signs, with the passkey, a time-boxed delegation to one deputy: at most an amount **per ask**, one currency,
-1 to 30 days (`cloud/src/headless/delegation.ts`). The challenge is SHA-256("purser/delegate/v1" || terms_sha256), never
-a payment approval's. Inside it, the deputy's own passkey stands for the CFO's **first** approval of an agent ask; a
-second, different person still signs. Expired, revoked, over the amount, another currency or another company: refused
-(`test/headless.test.ts`).
+The owner's decision (13 Dec 2026): **only the CFO approves.** The CFO signs, with the passkey, a time-boxed delegation
+to one deputy (at most an amount per ask, one currency, 1 to 30 days; challenge SHA-256("purser/delegate/v1" ||
+terms_sha256), never a payment approval's). Within it the deputy may only **prepare**: file a payment ask so the engine
+makes its proposal. Approving that proposal, and every agent ask, stays the CFO's own passkey over the exact terms. A
+delegation stands only while the deputy is still in the company and not a viewer, and the CFO who signed is still the
+CFO; it is revocable at once (`test/headless.test.ts`).
 
 ## Auditor links
 

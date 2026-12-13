@@ -54,7 +54,6 @@ import { d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
-import { deputyCovers } from "./headless/delegation.js";
 import type { Outbound } from "./monitor.js";
 
 /** A passport route refused, in words and a code; nothing was written. */
@@ -347,9 +346,7 @@ export interface AskRule { cfoAlone?: boolean }
 export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>, rule: AskRule = {}) {
   const who = c.caller, db = c.db!;
   if (!who || who.kind !== "session" || !who.user) throw new AgentPassRefused(403, "session_only", "an ask is approved by a person signed in with a passkey; an API key cannot");
-  // A deputy (./headless/delegation.ts): any other role stands in for the CFO's FIRST approval only within a delegation
-  // the CFO signed with the passkey (this company's, this person's, unexpired, unrevoked, this currency, at most its amount).
-  const otherRole = who.role !== "cfo" && who.role !== "owner";
+  if (who.role !== "cfo" && who.role !== "owner") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask (an owner may be the second person)");
   // The CFO alone only ever in a test company of the hands-on demo, and only for its CFO: everywhere else, two people.
   const alone = rule.cfoAlone === true;
   if (alone && (!TRY_TENANT_ID.test(who.tenantId) || db.tenantId !== who.tenantId || who.role !== "cfo")) throw new AgentPassRefused(403, "four_eyes", "a second, different person approves every ask; only a hands-on test company's CFO may be set to approve alone");
@@ -357,10 +354,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   const ask = await db.one<AskRow>("agent_spend_asks", { id });
   if (!ask) throw new AgentPassRefused(404, "not_found", "no such ask");
   if (ask.status !== "waiting" && ask.status !== "first_approved") throw new AgentPassRefused(409, "decided", `this ask was ${ask.status} already`);
-  let deputy: { id: string } | null = null;
-  if (ask.status === "waiting" && who.role !== "cfo" && !alone) deputy = await deputyCovers(db, who.user, ask.amount_cents, ask.currency, c.now);
-  if (ask.status === "waiting" && who.role !== "cfo" && !deputy) throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first (or a deputy, within a delegation the CFO signed)");
-  if (ask.status === "first_approved" && otherRole) throw new AgentPassRefused(403, "cfo_only", "the second approval is an owner's or another CFO's");
+  if (ask.status === "waiting" && who.role !== "cfo") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask first");
   // Under the CFO-alone rule, the CFO who approved first may complete the ask with a new signature: one person, recorded as one.
   if (ask.status === "first_approved" && !(alone && ask.first_by === who.user)) {
     const names = await db.select<{ id: string; display_name: string }>("users", { id: { in: [ask.first_by ?? "", who.user] } }, { limit: 2 });
@@ -388,7 +382,7 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   const after = await db.one<AskRow>("agent_spend_asks", { id });
   const want = ask.status === "waiting" && needsTwo ? "first_approved" : "approved";
   if (after?.status !== want) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
-  return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}), ...(alone ? { rule: "cfo_alone", approved_by: [who.user] } : {}), ...(deputy ? { delegation: deputy.id } : {}) };
+  return { ask_id: id, status: want, request_sha256: ask.request_sha256, ...(want === "first_approved" ? { needs: "a second person (an owner or another CFO) approves it too: the company's four-eyes limit" } : {}), ...(alone ? { rule: "cfo_alone", approved_by: [who.user] } : {}) };
 }
 
 async function rejectAsk(c: AgentPassCtx, id: string) {

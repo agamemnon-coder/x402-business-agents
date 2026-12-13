@@ -1,6 +1,6 @@
 // Headless Purser (cloud/src/headless/, docs/headless.md): asks from an AI, a chat or an API only RECORD; the CFO's
-// passkey stays the only yes. Delegation: a deputy's passkey stands for the CFO's FIRST approval of an agent ask only
-// inside a delegation the CFO signed (its own challenge), and a second, different person still signs.
+// passkey stays the only yes. Delegation (the owner, 13 Dec 2026: "just the CFO"): a deputy may only prepare (file) a
+// payment ask inside a delegation the CFO signed; approving is always the CFO's own passkey.
 // Refusals: an API key or another role delegating, a delegation signed over the payment challenge, an expired, revoked,
 // over-the-amount or other-currency delegation, another company's ask or auditor link, a revoked auditor link.
 import { randomBytes } from "node:crypto";
@@ -47,19 +47,17 @@ const approve = (askId: string, reqSha: string, who: TestPerson) =>
   c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: who.session, body: { credential_id: who.passkey.credential_id, assertion: cloudAssertion(who.passkey, challengeFor(reqSha)) } });
 
 describe("delegation: a deputy stands for the CFO's first approval only inside what the CFO signed", () => {
-  it("without a delegation the deputy is refused; with one, the deputy approves first and a second person still signs", async () => {
+  it("a deputy never approves an agent ask, with or without a delegation; the CFO does", async () => {
     const { askId, reqSha } = await passportAsk(70_000);
     expect((await approve(askId, reqSha, deputy)).json).toMatchObject({ code: "cfo_only" });
     const dg = await delegate();
     expect(dg.status, JSON.stringify(dg.json)).toBe(201);
     expect(dg.json).toMatchObject({ status: "active", deputy: deputy.id, max_cents: 80_000 });
-    const first = await approve(askId, reqSha, deputy);
-    expect(first.json, JSON.stringify(first.json)).toMatchObject({ status: "first_approved", delegation: dg.json.id });
-    // The deputy cannot be the second person too, and a second non-CFO, non-owner is refused.
     expect((await approve(askId, reqSha, deputy)).json).toMatchObject({ code: "cfo_only" });
+    expect((await approve(askId, reqSha, cfo)).json).toMatchObject({ status: "first_approved" });
   });
 
-  it("refuses: over the amount, another currency, expired, revoked", async () => {
+  it("a delegation is revoked, expires and never makes a deputy an approver", async () => {
     const dg = await delegate({ max_cents: 60_000 });
     expect(dg.status).toBe(201);
     const big = await passportAsk(70_000);

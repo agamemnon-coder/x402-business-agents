@@ -14,6 +14,7 @@ import { withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
+import { deputyCovers } from "./delegation.js";
 
 /** How long an ask waits for the CFO before it lapses (nothing happens when it does). */
 export const ASK_DAYS = 7;
@@ -101,9 +102,22 @@ export interface FileEnv { engine?: (tenantId: string) => EngineApi; freshPasske
  * read, a new supplier, one agent's pause, a rule the grammar did not map); those stay waiting for a person.
  */
 export async function fileAsk(sql: Sql, caller: Caller | null, id: string, now: Date, origin: string, f: FileEnv) {
-  const who = approver(caller, "filing an ask for approval");
+  // The CFO files an ask; so may a deputy, for a payment ask within a delegation the CFO signed (the owner, 13 Dec 2026:
+  // "just the CFO" approves). Filing only prepares the engine's proposal: approving it is always the CFO's passkey.
+  let who: Caller & { user: string };
+  let deputyFiling = false;
+  if (caller && caller.kind === "session" && caller.user && !caller.scopes.has("approve")) { who = caller as Caller & { user: string }; deputyFiling = true; }
+  else who = approver(caller, "filing an ask for approval");
   const db = new TenantDb(sql, who.tenantId);
   const r = await oneAsk(db, id);
+  if (deputyFiling) {
+    if (r.kind !== "payment") throw new HeadlessRefused(403, "cfo_only", "a deputy files only payment asks; the rest is the CFO's");
+    const e0 = f.engine?.(who.tenantId);
+    const t0 = JSON.parse(r.terms_json) as { invoice_id?: unknown };
+    const inv0 = e0 && typeof t0.invoice_id === "string" ? await e0.invoice(t0.invoice_id) : null;
+    const cents = inv0 ? Math.round(Number(inv0.total) * 100) : NaN;
+    if (!inv0 || !Number.isFinite(cents) || !(await deputyCovers(db, who.user, cents, inv0.currency ?? "EUR", now))) throw new HeadlessRefused(403, "cfo_only", "filing an ask is the CFO's, or a deputy's within a delegation the CFO signed");
+  }
   const st = statusOf(r, now);
   if (st !== "waiting") throw new HeadlessRefused(409, st === "expired" ? "expired" : "decided", `this ask is ${st}`);
   if (!f.engine) throw new HeadlessRefused(409, "runner_only", "this company's payments are filed on its own computer (its runner), not in the cloud; nothing was filed");
