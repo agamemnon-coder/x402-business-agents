@@ -85,29 +85,29 @@ text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 <rect class="card cd" x="610" y="172" width="160" height="88" rx="9" stroke-width="1.5"/><rect x="610" y="172" width="5" height="88" rx="2.5" fill="#5996f9"/>
 <text class="ink l" x="626" y="192">Execution guard</text><text class="muted s" x="626" y="210">sent hash = signed hash?</text><text class="ink s" x="626" y="227">re-checked before paying</text><text class="muted code" x="626" y="244">src/policy/hashFirst.ts</text>
 <rect class="ngx" x="606" y="168" width="168" height="96" rx="12" fill="none" stroke="#f43f5e" stroke-width="3"/>
-<path class="edge" d="M770 216L794 216"/><path class="lit npy" d="M770 216L794 216" stroke="#10b981"/><path d="M794 216L787.0 220.0L787.0 212.0z" fill="#3d444d"/>
-<rect class="npy" x="794" y="168" width="152" height="96" rx="12" fill="#10b981"/>
-<rect class="card cd" x="798" y="172" width="144" height="88" rx="9" stroke-width="1.5"/><rect x="798" y="172" width="5" height="88" rx="2.5" fill="#10b981"/>
+<path class="edge" d="M770 216L794 216"/><path class="lit npy" d="M770 216L794 216" stroke="#6ea0ff"/><path d="M794 216L787.0 220.0L787.0 212.0z" fill="#3d444d"/>
+<rect class="npy" x="794" y="168" width="152" height="96" rx="12" fill="#6ea0ff"/>
+<rect class="card cd" x="798" y="172" width="144" height="88" rx="9" stroke-width="1.5"/><rect x="798" y="172" width="5" height="88" rx="2.5" fill="#6ea0ff"/>
 <text class="ink l" x="814" y="192">Airwallex sandbox</text><text class="muted s" x="814" y="210">SWIFT payout</text><text class="ink s" x="814" y="227">EUR 1,850.00</text><text class="muted code" x="814" y="244">src/executors/</text>
-<path class="edge" d="M900 260L900 394"/><path class="lit nlg" d="M900 260L900 394" stroke="#14b8a6"/><path d="M900 394L896.0 387.0L904.0 387.0z" fill="#3d444d"/>
-<rect class="nlg" x="636" y="390" width="310" height="82" rx="12" fill="#14b8a6"/>
-<rect class="card cd" x="640" y="394" width="302" height="74" rx="9" stroke-width="1.5"/><rect x="640" y="394" width="5" height="74" rx="2.5" fill="#14b8a6"/>
+<path class="edge" d="M900 260L900 394"/><path class="lit nlg" d="M900 260L900 394" stroke="#a8c6ff"/><path d="M900 394L896.0 387.0L904.0 387.0z" fill="#3d444d"/>
+<rect class="nlg" x="636" y="390" width="310" height="82" rx="12" fill="#a8c6ff"/>
+<rect class="card cd" x="640" y="394" width="302" height="74" rx="9" stroke-width="1.5"/><rect x="640" y="394" width="5" height="74" rx="2.5" fill="#a8c6ff"/>
 <text class="ink l" x="656" y="414">Hash-chained audit log</text><text class="muted s" x="656" y="432">each hash over the one before</text><text class="muted code" x="656" y="449">src/audit/log.ts</text>
-<rect class="r0" x="832" y="416" width="20" height="14" rx="3" fill="#14b8a6"/>
-<rect class="r1" x="858" y="416" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M852 423h6" stroke-width="1.5"/>
-<rect class="r2" x="884" y="416" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M878 423h6" stroke-width="1.5"/>
-<rect class="r3" x="910" y="416" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M904 423h6" stroke-width="1.5"/>
-<rect class="r4" x="832" y="438" width="20" height="14" rx="3" fill="#14b8a6"/>
-<rect class="r5" x="858" y="438" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M852 445h6" stroke-width="1.5"/>
-<rect class="r6" x="884" y="438" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M878 445h6" stroke-width="1.5"/>
+<rect class="r0" x="832" y="416" width="20" height="14" rx="3" fill="#a8c6ff"/>
+<rect class="r1" x="858" y="416" width="20" height="14" rx="3" fill="#a8c6ff"/><path class="edge" d="M852 423h6" stroke-width="1.5"/>
+<rect class="r2" x="884" y="416" width="20" height="14" rx="3" fill="#a8c6ff"/><path class="edge" d="M878 423h6" stroke-width="1.5"/>
+<rect class="r3" x="910" y="416" width="20" height="14" rx="3" fill="#a8c6ff"/><path class="edge" d="M904 423h6" stroke-width="1.5"/>
+<rect class="r4" x="832" y="438" width="20" height="14" rx="3" fill="#a8c6ff"/>
+<rect class="r5" x="858" y="438" width="20" height="14" rx="3" fill="#a8c6ff"/><path class="edge" d="M852 445h6" stroke-width="1.5"/>
+<rect class="r6" x="884" y="438" width="20" height="14" rx="3" fill="#a8c6ff"/><path class="edge" d="M878 445h6" stroke-width="1.5"/>
 <rect class="r7" x="910" y="438" width="20" height="14" rx="3" fill="#f43f5e"/><path class="edge" d="M904 445h6" stroke-width="1.5"/>
-<path class="edge" d="M640 431L612 431"/><path class="lit nck" d="M640 431L612 431" stroke="#14b8a6"/><path d="M612 431L619.0 427.0L619.0 435.0z" fill="#3d444d"/>
-<rect class="nck" x="414" y="390" width="198" height="82" rx="12" fill="#14b8a6"/>
-<rect class="card cd" x="418" y="394" width="190" height="74" rx="9" stroke-width="1.5"/><rect x="418" y="394" width="5" height="74" rx="2.5" fill="#14b8a6"/>
+<path class="edge" d="M640 431L612 431"/><path class="lit nck" d="M640 431L612 431" stroke="#a8c6ff"/><path d="M612 431L619.0 427.0L619.0 435.0z" fill="#3d444d"/>
+<rect class="nck" x="414" y="390" width="198" height="82" rx="12" fill="#a8c6ff"/>
+<rect class="card cd" x="418" y="394" width="190" height="74" rx="9" stroke-width="1.5"/><rect x="418" y="394" width="5" height="74" rx="2.5" fill="#a8c6ff"/>
 <text class="ink l" x="434" y="414">Ed25519 checkpoint</text><text class="muted s" x="434" y="432">signs the log's head</text><text class="muted code" x="434" y="449">src/audit/checkpoint.ts</text>
-<path class="edge" d="M418 431L390 431"/><path class="lit nwh" d="M418 431L390 431" stroke="#14b8a6"/><path d="M390 431L397.0 427.0L397.0 435.0z" fill="#3d444d"/>
-<rect class="nwh" x="192" y="390" width="198" height="82" rx="12" fill="#14b8a6"/>
-<rect class="card cd" x="196" y="394" width="190" height="74" rx="9" stroke-width="1.5"/><rect x="196" y="394" width="5" height="74" rx="2.5" fill="#14b8a6"/>
+<path class="edge" d="M418 431L390 431"/><path class="lit nwh" d="M418 431L390 431" stroke="#a8c6ff"/><path d="M390 431L397.0 427.0L397.0 435.0z" fill="#3d444d"/>
+<rect class="nwh" x="192" y="390" width="198" height="82" rx="12" fill="#a8c6ff"/>
+<rect class="card cd" x="196" y="394" width="190" height="74" rx="9" stroke-width="1.5"/><rect x="196" y="394" width="5" height="74" rx="2.5" fill="#a8c6ff"/>
 <text class="ink l" x="212" y="414">Your webhook</text><text class="muted s" x="212" y="432">audit.checkpoint: a copy</text><text class="ink s" x="212" y="449">kept outside Purser</text>
 <rect class="nat" x="170" y="66" width="388" height="72" rx="12" fill="#f59e0b"/>
 <rect class="card cd" x="174" y="70" width="380" height="64" rx="9" stroke-width="1.5"/><rect x="174" y="70" width="5" height="64" rx="2.5" fill="#f59e0b"/>
@@ -124,10 +124,10 @@ text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 <g class="p2" fill="#5996f9"><circle cx="462" cy="260" r="9" opacity=".25"/><circle cx="462" cy="260" r="4.5"/></g>
 <g class="p3" fill="#f59e0b"><circle cx="576" cy="333" r="9" opacity=".25"/><circle cx="576" cy="333" r="4.5"/></g>
 <g class="p4" fill="#5996f9"><circle cx="690" cy="296" r="9" opacity=".25"/><circle cx="690" cy="296" r="4.5"/></g>
-<g class="p5" fill="#10b981"><circle cx="770" cy="216" r="9" opacity=".25"/><circle cx="770" cy="216" r="4.5"/></g>
-<g class="p6" fill="#14b8a6"><circle cx="900" cy="260" r="9" opacity=".25"/><circle cx="900" cy="260" r="4.5"/></g>
-<g class="p7" fill="#14b8a6"><circle cx="640" cy="431" r="9" opacity=".25"/><circle cx="640" cy="431" r="4.5"/></g>
-<g class="p8" fill="#14b8a6"><circle cx="418" cy="431" r="9" opacity=".25"/><circle cx="418" cy="431" r="4.5"/></g>
+<g class="p5" fill="#6ea0ff"><circle cx="770" cy="216" r="9" opacity=".25"/><circle cx="770" cy="216" r="4.5"/></g>
+<g class="p6" fill="#a8c6ff"><circle cx="900" cy="260" r="9" opacity=".25"/><circle cx="900" cy="260" r="4.5"/></g>
+<g class="p7" fill="#a8c6ff"><circle cx="640" cy="431" r="9" opacity=".25"/><circle cx="640" cy="431" r="4.5"/></g>
+<g class="p8" fill="#a8c6ff"><circle cx="418" cy="431" r="9" opacity=".25"/><circle cx="418" cy="431" r="4.5"/></g>
 <g class="pr" fill="#f43f5e"><circle cx="554" cy="102" r="9" opacity=".25"/><circle cx="554" cy="102" r="4.5"/></g>
 <g class="pv" fill="#f43f5e"><circle cx="740" cy="168" r="9" opacity=".25"/><circle cx="740" cy="168" r="4.5"/></g>
 <text class="muted s" x="18" y="500">Figures: docs/proof/try-paid.json and try-refused.json. The cancel window is off unless the CFO sets it; checkpoints</text>
