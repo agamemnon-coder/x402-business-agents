@@ -25,7 +25,7 @@ import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
 import { PURSER_CLOUD_URL } from "../ui/more.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { TOUR_ID, TOUR_START_HREF } from "./tour.js";
-import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, WORKFLOW_RECORD } from "./heroWave.js";
+import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, heroStatsHtml, WORKFLOW_RECORD } from "./heroWave.js";
 import { A2A_HOME_CSS, a2aHomeHtml } from "./agentToAgent.js";
 import { STORY_CSS, storyFacts, storyHtml } from "./homeStory.js";
 
@@ -58,7 +58,7 @@ main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hi
 .e-hero p.cloud::before { content: ""; width: 28px; height: 1px; border-radius: 0; background: linear-gradient(90deg, transparent, var(--accent)); box-shadow: none; }
 .e-hero p.pqline { margin: 14px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); } .e-hero p.pqline svg { color: var(--accent); flex: none; }
 .e-hero .h-hero { font-size: clamp(42px, 5.6vw, 64px); line-height: 1.06; letter-spacing: -.04em; font-weight: 790; } .e-hero .h-hero span { display: block; padding-bottom: .1em; margin-bottom: -.06em; }
-@media (min-width: 1040px) { .e-hero .h-hero { font-size: clamp(52px, 4.6vw, 68px); } .e-hero .h-hero span { white-space: nowrap; } .e-hero .h-hero span + span { white-space: normal; max-width: 13em; } }
+@media (min-width: 1040px) { .e-hero .h-hero { font-size: clamp(54px, 5vw, 72px); } .e-hero .h-hero span { white-space: nowrap; } }
 .e-hero .h-hero span + span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .e-hero .what { margin: 22px 0 0; font-size: 19.5px; line-height: 1.5; color: var(--muted); max-width: 30em; }
 .e-hero p.finalist a { color: inherit; text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; } /* a 44 px tap target (pages check) */
@@ -154,29 +154,9 @@ export function whyCompanyHtml(): string {
 </div></section>`;
 }
 
-/**
- * Home's heading (13 Dec 2026, site v2; the owner: "Home written for CFOs, one line"): what Purser does for the CFO, in a
- * CFO's words. HERO stays the brand's line (the film, the link preview, the README).
- */
-export const HOME_LINE = "AI pays your invoices. You approve the big ones with Face ID.";
-/** The three benefits under it (site v2): time, never paying wrong, control. Each one is what the code does. */
-export const HOME_BENEFITS: { icon: string; title: string; text: string }[] = [
-  { icon: "clock", title: "Save hours", text: "Agents read each supplier invoice, check it and prepare the payment." },
-  { icon: "shield-check", title: "Never pay wrong", text: "Duplicates, changed bank details and one changed cent are stopped before money moves." },
-  { icon: "scan-face", title: "Stay in control", text: "Above your limit nothing is paid until you approve the exact terms with Face ID." },
-];
-export const BENEFITS_CSS = `.benefits { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 980px; }
-.benefits li { display: grid; gap: 6px; align-content: start; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 62%, transparent); border: 1px solid color-mix(in srgb, #6ea0ff 22%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.benefits .b-t { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 17px; }
-.benefits .b-t .i { color: #a8c6ff; flex: none; }
-:root[data-theme="light"] .benefits .b-t .i { color: #2f6fe0; }
-.benefits p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.45; }
-@media (max-width: 760px) { .benefits { grid-template-columns: minmax(0, 1fr); gap: 8px; } .benefits li { padding: 12px 14px; } }`;
-export const benefitsHtml = () => `<ul class="benefits">${HOME_BENEFITS.map((b) => `<li><span class="b-t">${icon(b.icon, 18)}${esc(b.title)}</span><p>${esc(b.text)}</p></li>`).join("")}</ul>`;
-
-/** The heading's markup: HOME_LINE's two sentences, each its own line (A10: the break comes between sentences, never mid-sentence). */
+/** The heading's markup: HERO's two sentences, each its own line (A10: the break comes after "spend.", never mid-sentence). */
 export function homeHeadingHtml(): string {
-  const [first, ...rest] = HOME_LINE.split(/(?<=\.)\s+/);
+  const [first, ...rest] = HERO.split(/(?<=\.)\s+/);
   return `<h1 class="h-hero"><span>${esc(first!)}</span> <span>${esc(rest.join(" "))}</span></h1>`;
 }
 /**
@@ -190,8 +170,7 @@ export const HOME_SUB = IDEA;
  */
 // 11 Dec 2026 (the owner: "take Test money only out of the description"): test money is said on the cent's tile and in the
 // footer's "What's real?".
-// 13 Dec 2026, site v2: the heading now says the CFO's part, so this sentence says the rest, plainly.
-export const HOME_SUB_PHONE = "Purser's AI agents read, check and pay supplier invoices within the limit you set. Above it, nothing moves until you approve.";
+export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID.";
 /**
  * A fact the owner confirmed (30 Nov): Purser is a finalist of the hackathon. Said as it is, in words: no logo, no
  * endorsement, no ranking beyond "finalist".
@@ -215,8 +194,7 @@ export const CLOUD_EYEBROW = "Agentic banking for companies";
 export const TOUR_BUTTON = "Start the judge tour";
 export const START = "Try it";
 export const WATCH_BUTTON = "Watch the demo";
-// 13 Dec 2026, site v2 (the owner: a "Free pilot" CTA): the pilot is the one primary button; the demo and the film follow.
-export const PILOT_CTA = "Start a free pilot";
+export const PILOT_CTA = "Start a pilot";
 /** "What is not finished" (review, 21 Nov), in Home's footer: /security's own list. */
 export const NOT_FINISHED = ["security#not-finished", "What is not finished"] as const;
 // Site audit, 20 Nov (finding 6.3): a short sandbox disclosure beside the buttons.
@@ -333,9 +311,10 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     <p class="eyebrow cloud">${esc(CLOUD_EYEBROW)}</p>
     ${homeHeadingHtml()}
     <p class="what">${esc(HOME_SUB_PHONE)}</p>
-    ${benefitsHtml()}
-    <div class="ctas"><a class="btn primary big pilot-go" href="${BUSINESS_HREF}#pilot">${esc(PILOT_CTA)}${icon("arrow-right", 18)}</a><a class="btn big ghost start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 16)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a></div>
-    <p class="finalist">${esc(FINALIST_LINE)} · <a href="trust">${esc("Trust Center")}</a> · <a href="#real" data-real>${esc(WHATS_REAL)}</a></p>
+    ${heroStatsHtml()}
+    <div class="ctas"><a class="btn primary big start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 18)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a><a class="btn big ghost pilot" href="${BUSINESS_HREF}">${esc(PILOT_CTA)}${icon("arrow-right", 16)}</a></div>
+    <p class="finalist">${esc(FINALIST_LINE)} · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a> · <a href="#real" data-real>${esc(WHATS_REAL)}</a></p>
+    <p class="pqline">${icon("shield-check", 16)}<span>${esc(PQ_LINE)}</span></p>
   </div>
 </div></section>
 ${storyHtml(story)}
@@ -355,7 +334,7 @@ ${a2aHomeHtml()}
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
     // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
     // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + BENEFITS_CSS + HERO_WAVE_CSS + STORY_CSS + A2A_HOME_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS, stage: false, flow: { invite: HOME_PARTNER_HREF },
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + STORY_CSS + A2A_HOME_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS, stage: false, flow: { invite: HOME_PARTNER_HREF },
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real,

@@ -27,12 +27,12 @@ export function companyPage(): string {
   <div class="sk-grid">${COMPANY_FACTS.map((f) => `<article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(f.icon, 20)}</span></div><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p><div class="sk-links">${f.link[2] ? outLink(f.link[0], f.link[1]) : siteLink(f.link[0], f.link[1])}</div></article>`).join("")}</div></section>`;
   const partners = `<section class="sk-sec" id="partners">${headHtml("Works with", "The services Purser uses", "Names only say which services Purser uses; no endorsement implied.", "partners-h")}
   <p class="co-links">${PARTNERS.map(([h, l]) => siteLink(h, l)).join("")}</p></section>`;
-  const contact = `<section class="sk-sec" id="contact"><div class="sk-card co-contact"><h3>${esc(CONTACT_LINE)}</h3><p>${esc("A free pilot on test money: a name and a work e-mail, nothing else. A person answers.")}</p><div class="sk-links"><a class="btn primary" href="business#pilot">${esc("Request a free pilot")}${icon("arrow-right", 16)}</a></div></div></section>`;
+  const contact = `<section class="sk-sec" id="contact"><div class="sk-card co-contact"><h3>${esc(CONTACT_LINE)}</h3><p>${esc("A pilot on test money: a name and a work e-mail, nothing else. A person answers.")}</p><div class="sk-links"><a class="btn primary" href="business#pilot">${esc("Start a pilot")}${icon("arrow-right", 16)}</a></div></div></section>`;
   return productPage({
     key: "company", title: "Company", h1: "Company", label: "Test money only", lead: COMPANY_LEAD,
-    hero: heroHtml({ eyebrow: "Company", pill: labelPill("Test money only"), h1: "Company", lead: COMPANY_LEAD, actions: [{ href: "business#pilot", label: "Free pilot", primary: true, icon: "arrow-right" }, { href: "#about", label: "How it is built", icon: "info" }] }),
+    hero: heroHtml({ eyebrow: "Company", pill: labelPill("Test money only"), h1: "Company", lead: COMPANY_LEAD, actions: [{ href: "business#pilot", label: "Start a pilot", primary: true, icon: "arrow-right" }, { href: "#about", label: "How it is built", icon: "info" }] }),
     flow: { invite: false },
-    description: "Purser, the company: the control layer between AI agents and a company's money, built in the Netherlands (EU), in the open, merged by a person. Free pilot on test money.",
+    description: "Purser, the company: the control layer between AI agents and a company's money, built in the Netherlands (EU), in the open, merged by a person. A pilot on test money.",
     css: `${KIT_CSS}\n.co-links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; } .co-contact { max-width: 640px; }`,
     body: `${facts}\n${partners}\n${contact}`,
     source: "Source: src/redesign/company.ts, GOVERNANCE.md.",
