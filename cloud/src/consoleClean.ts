@@ -159,6 +159,44 @@ body.signed-in { background:
   .ilist-tools > .ilist-d { flex: 0 0 auto; } .ilist-tools > .btn { flex: none; }
 }
 
+/* --- 13 Dec 2026, the enterprise pass (Max: "Purser colours only, never green, red only for refusals") ---------------
+   A wait is no longer amber: it is Purser's pale blue with a dashed ring (not yet), a done thing a solid pale blue, a
+   refusal rose. Tiles, charts and the activity feed take the accent's blues; the partners' own marks keep theirs. */
+.signed-in { --warn: #a8c6ff; --warn-soft: color-mix(in srgb, #a8c6ff 10%, transparent); }
+:root[data-theme="light"] .signed-in { --warn: #1e4fa3; --warn-soft: #e8f1fd; }
+.signed-in #view .pill.warn, .signed-in #view .obadge.wait { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); border: 1px dashed color-mix(in srgb, var(--warn) 55%, transparent); }
+.signed-in #view .tile, .signed-in #view .tile.k-fee, .signed-in #view .tile.k-wait, .signed-in #view .tile.k-in, .signed-in #view .tile.calm { --kc: var(--accent); }
+.signed-in #view .tile.alert { --kc: var(--bad); }
+.signed-in .r2 { stroke: #a8c6ff; } .signed-in .rlegend li i.r2, .signed-in .chtip .sw.r2, .signed-in .feed .f-wait .fd { background: #a8c6ff; }
+/* Transactions: the rail as one calm line (its mark, its name, the proof id under it), not a wrapped coloured chip. */
+.signed-in .trow .rail .rc { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; box-shadow: none; color: var(--text); font-weight: 450; white-space: nowrap; line-height: 1.4; }
+.signed-in .trow .rail .rc::before { margin: 0; }
+/* Ids and hashes in one mono line; dates and amounts never break. */
+.signed-in #view :is(code.vx-hash, code.idc, .mono) { white-space: nowrap; }
+.signed-in #view .table td.num, .signed-in #view .vx table td.num { white-space: nowrap; }
+.signed-in .trow .rail .rc { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.signed-in .trow .rail .rc::before { display: inline-block; margin-right: 6px; }
+/* The forecast: a week under the CFO's floor in the deep electric blue, the others pale, the floor a dashed pale line. */
+.signed-in svg.chart.mlfc .b.low, .signed-in .klegend i.low, .signed-in .chtip .sw.low { fill: #5996f9; background: #5996f9; }
+.signed-in .ml-aged .seg span.s1, .signed-in .ml-aged .legend i.s1 { background: #6ea0ff; } .signed-in .ml-aged .seg span.s2, .signed-in .ml-aged .legend i.s2 { background: #5996f9; }
+
+/* Colour and life inside Purser's palette (13 Dec 2026, Max: "very colourless … it needs to be enterprise grade"): the
+   page's focal figure, its first, is lit: an electric-blue edge, a soft glow under it and its figure in the blues'
+   gradient. Everything else stays calm glass, so the eye lands once. */
+.signed-in #view :is(.tiles > .tile:first-child, .vx-figs > .vx-fig:first-child, .rg-figs > .rg-fig:first-child) { position: relative; }
+.signed-in #view :is(.tiles > .tile:first-child, .ov-k > a.ovk:first-child) {
+  border-color: color-mix(in srgb, #6ea0ff 55%, transparent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #6ea0ff 18%, transparent), 0 24px 60px -28px color-mix(in srgb, #5996f9 75%, transparent), inset 0 1px 0 color-mix(in srgb, #a8c6ff 35%, transparent) !important;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, #5996f9 22%, transparent), transparent 60%), var(--cl-glass) !important; }
+.signed-in #view :is(.tiles > .tile:first-child .v, .ov-k > a.ovk:first-child .ovk-v, .vx-figs > .vx-fig:first-child .vx-v, .rg-figs > .rg-fig:first-child .rg-fv) {
+  background: linear-gradient(90deg, #c4d8ff, #8fb6ff 45%, #6ea0ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.signed-in #view :is(.vx-figs > .vx-fig:first-child, .rg-figs > .rg-fig:first-child)::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: linear-gradient(90deg, #5996f9, #a8c6ff, transparent); border-radius: 2px; }
+/* The tiles' icons as small electric squares; meters and bars in the blues' gradient. */
+.signed-in #view .tile .l .ic { color: #a8c6ff; background: color-mix(in srgb, #5996f9 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #6ea0ff 40%, transparent); }
+.signed-in #view .btn.primary { box-shadow: 0 12px 30px -14px #5996f9, inset 0 1px 0 rgba(255, 255, 255, .25); }
+/* Empty states: one calm box, an icon, a line; never an error colour for "nothing here yet". */
+.signed-in #view .empty.state.info { border: 1px dashed var(--cl-line-hi); background: transparent; border-radius: 12px; }
+
 /* --- Motion: a page fades in, cards rise in turn; nothing moves under reduced motion -------------------------------- */
 @media (prefers-reduced-motion: no-preference) {
   #view.cl-in { animation: clIn .38s var(--cl-ease) both; }

@@ -277,7 +277,7 @@ function securityViewOf(p,el,h){
 // The console's wiring: the page, and its card on an owner's Settings.
 async function securityView(){
   title(scw('title'));const m=await me();
-  if(!securityShown(m)){view().replaceChildren(head(scw('title')),note(scw('only_owner'),'bad'));return}
+  if(!securityShown(m)){view().replaceChildren(head(scw('title')),stateBox('info','shield-check',scw('only_owner'),'',[]));return}
   const p=await api('/v1/security/posture');
   const download=async()=>{const s=await api('/v1/security/signals');saveFile(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'purser-signals-'+String(s.generated_at).slice(0,10)+'.json')};
   // Sentinel Guard (./guardView.ts): first, since it may hold something that waits for this owner. Undo and confirm ask for the passkey.

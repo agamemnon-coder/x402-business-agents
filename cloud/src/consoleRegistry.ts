@@ -23,7 +23,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const REGISTRY_WORDS = {
   en: {
-    lede: "Every agent Purser has, its model, limits and passport. Open a row for its card, authority, decisions and agent-to-agent receipts.",
+    lede: "Every agent, its model, limits and passport. Open one for its full record.",
     f_agents: "Agents", f_here: "At work here", f_spend: "Card spend this month", f_spend_s: "of {cap} in limits", f_dec: "Decisions on record", f_pass: "Passports in force",
     all: "All", at_work: "At work", stopped: "Paused or revoked", off: "Not run here", search: "Search agents", filter: "Status",
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Spend this month", c_pass: "Passport", c_last: "Newest decision",
@@ -35,7 +35,7 @@ export const REGISTRY_WORDS = {
     sandbox: "Agents' cards in the Airwallex sandbox (live run)", design: "Card design", awx: "Agents' cards in the Airwallex sandbox",
   },
   nl: {
-    lede: "Elke agent van Purser, zijn model, limieten en paspoort. Open een rij voor zijn kaart, bevoegdheden, beslissingen en ontvangstbewijzen tussen agents.",
+    lede: "Elke agent, zijn model, limieten en paspoort. Open er een voor zijn volledige dossier.",
     f_agents: "Agents", f_here: "Aan het werk hier", f_spend: "Kaartuitgaven deze maand", f_spend_s: "van {cap} aan limieten", f_dec: "Beslissingen vastgelegd", f_pass: "Geldige paspoorten",
     all: "Alle", at_work: "Aan het werk", stopped: "Gepauzeerd of ingetrokken", off: "Hier niet gedraaid", search: "Zoek agents", filter: "Status",
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Uitgaven deze maand", c_pass: "Paspoort", c_last: "Nieuwste beslissing",
@@ -164,6 +164,7 @@ export const REGISTRY_CSS = `
 .rg-last { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .rg-open { appearance: none; border: 0; background: none; color: var(--muted); width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
 .rg-open:hover, .rg-open:focus-visible { color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.rg-table td .sub { font-weight: 400; color: var(--faint, var(--muted)); }
 .rg-pass { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--cl-line, var(--border)); border-radius: 12px; }
 .rg-pass h3, .rg-pass p { margin: 0; }
 @media (max-width: 760px) {
