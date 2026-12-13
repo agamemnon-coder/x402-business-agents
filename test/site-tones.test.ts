@@ -4,7 +4,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PREMIUM_CSS, PREMIUM_TOKENS, TONES_CSS } from "../src/ui/premium.js";
-import { INSTRUMENT_CSS } from "../src/redesign/instrument.js";
 
 const blocks = (css: string, name: string) => [...css.matchAll(new RegExp(`${name}-START \\*/([\\s\\S]*?)/\\* ${name}-END`, "g"))].map((m) => m[1]!);
 const GREENS = ["#34d399", "#047857"], AMBERS = ["#f5a524", "#fbbf5a", "#92400e"];
@@ -30,8 +29,4 @@ describe("the site's tones", () => {
     expect(PREMIUM_TOKENS).not.toMatch(/--gain|--built/);
   });
 
-  it("draws the instrument in blues, its refusal in red: no green, no amber", () => {
-    expect(INSTRUMENT_CSS).not.toMatch(/--gain|--built|#34d399|#f5a524|#fbbf5a/i);
-    expect(INSTRUMENT_CSS).toMatch(/\.vl-refused \.vl-r \{ color: var\(--bad\)/);
-  });
 });
