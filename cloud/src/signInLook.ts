@@ -1,31 +1,17 @@
 // Purser Cloud's landing: what a visitor sees at the cloud's address before signing in (sign-in, first run, a passkey's
-// enrolment). 13 Dec 2026, Max: "make the cloud landing page cinematic", then, on the first try: "so busy again". So:
-// the site's header, one headline, one line under it, the sign-in card, a quiet "Start a pilot" link and one line of
-// three words; lots of navy space, the site's silk light (src/ui/silk.ts, unchanged) the only decoration, a soft glow
-// behind the card. Only the look: the card, the passkey, the guest way and the session are cloud/src/console.ts
-// signInView's, unchanged. No style attribute; the Dutch words are set as text when the person chose Dutch. Under
-// prefers-reduced-motion the silk is one still frame.
+// enrolment). 13 Dec 2026, Max: "make the cloud landing page cinematic", then "so busy again", then, of the live look:
+// exactly that, nothing else. So: the site's header, the two words "Purser Cloud" large and thin on the left, the
+// sign-in card on the right; behind them only the site's silk light (src/ui/silk.ts, unchanged) and a soft dotted
+// horizon glow. Only the look: the card, the passkey, the guest way and the session are cloud/src/console.ts
+// signInView's, unchanged. No style attribute; the name is the same in Dutch. Under prefers-reduced-motion the silk is
+// one still frame.
 
 import { SILK_CSS, SILK_HTML, silkScript } from "../../src/ui/silk.js";
 import { t as tr } from "../../src/ui/i18n.js";
-import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
-/** The landing's words, English and Dutch (the English is the page's markup; the script sets the Dutch as text). */
-export const LANDING_WORDS = {
-  en: { h: "Agents pay. The CFO signs the exact terms.", sub: "Claude agents propose payments; above your limit, only your Face ID approves.", pilot: "Start a pilot", facts: "Test money · Face ID · Post-quantum" },
-  nl: { h: "Agents betalen. De CFO tekent de exacte voorwaarden.", sub: "Claude-agents stellen betalingen voor; boven jouw limiet keurt alleen jouw Face ID goed.", pilot: "Start een pilot", facts: "Testgeld · Face ID · Post-quantum" },
-} as const;
-type WordKey = keyof typeof LANDING_WORDS.en;
-
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const w = (k: WordKey, tag: string, cls: string) => `<${tag} class="${cls}" data-si="${k}">${esc(LANDING_WORDS.en[k])}</${tag}>`;
-
-/** The landing: the name, the headline, one line, a quiet pilot link and three words; the silk behind the page. */
+/** The landing: the name alone, large and thin; the silk and the horizon behind the page. */
 export const SIGNIN_HERO = `${SILK_HTML}<section class="hero" aria-labelledby="si-side-h"><div class="side">
 <h2 id="si-side-h" data-t="cs.side.title">${tr("en", "cs.side.title")}</h2>
-${w("h", "p", "si-h")}
-${w("sub", "p", "si-sub")}
-<p class="si-foot"><a class="si-pilot" href="${esc(DESIGN_PARTNER_URL)}" target="_blank" rel="noopener noreferrer" data-si="pilot">${esc(LANDING_WORDS.en.pilot)}</a><span class="si-facts" data-si="facts">${esc(LANDING_WORDS.en.facts)}</span></p>
 </div></section>`;
 
 export const SIGNIN_CSS = SILK_CSS + `
@@ -33,25 +19,21 @@ export const SIGNIN_CSS = SILK_CSS + `
 .signed-in canvas.silk { display: none; }
 :root:has(> body.signed-out) { background: #020814; }
 :root[data-theme] body.signed-out { background: transparent; }
-.signed-out main { background: transparent; isolation: isolate; }
+.signed-out main { position: relative; background: transparent; isolation: isolate; }
 .signed-out .appbar .test { display: none; }
 @media (min-width: 760px) { .signed-out .appbar { display: none; } }
 .signed-out .hero { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 28px; border: 0; background: transparent; align-content: start; justify-items: start; }
-.signed-out .hero::before { content: ""; position: absolute; z-index: -1; inset: -10% -40% 0 -10%; pointer-events: none;
-  background: radial-gradient(40% 36% at 30% 12%, color-mix(in srgb, #5996f9 14%, transparent), transparent 70%), radial-gradient(50% 40% at 70% 90%, color-mix(in srgb, #6ea0ff 10%, transparent), transparent 75%); }
-.signed-out .side { position: relative; z-index: 1; display: grid; justify-items: start; gap: 18px; max-width: 620px; margin: 0; padding: 0; }
-.signed-out .side h2 { margin: 0; display: inline-flex; align-items: center; gap: 10px; font: 500 12px/1 Inter, system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #a8c6ff; background: none; -webkit-text-fill-color: currentColor; }
-.signed-out .side h2::before { content: ""; width: 22px; height: 1px; background: linear-gradient(90deg, transparent, #6ea0ff); }
-.signed-out .side p.si-h { margin: 0; max-width: 17ch; font-size: clamp(40px, 4.4vw, 66px); line-height: 1.02; font-weight: 300; letter-spacing: -.045em; color: #f3f7ff; text-wrap: balance;
-  background: linear-gradient(180deg, #ffffff 35%, #a8c6ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-bottom: .05em; }
-.signed-out .side p.si-sub { margin: 0; max-width: 54ch; font-size: clamp(15px, 1.1vw, 17px); line-height: 1.6; font-weight: 400; color: #9fb0cf; }
-.signed-out p.si-foot { margin: 14px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; font-size: 13px; }
-.signed-out a.si-pilot { color: #a8c6ff; text-decoration: none; border-bottom: 1px solid color-mix(in srgb, #a8c6ff 35%, transparent); padding-bottom: 2px; transition: color .2s ease, border-color .2s ease; }
-.signed-out a.si-pilot:hover, .signed-out a.si-pilot:focus-visible { color: #fff; border-color: #fff; outline: none; }
-.signed-out .si-facts { color: #6f7f9f; letter-spacing: .04em; }
+.signed-out .side { position: relative; z-index: 1; display: grid; justify-items: start; max-width: 720px; margin: 0; padding: 0; }
+/* The wordmark: the two words, large and thin, white into ice. */
+.signed-out .side h2 { margin: 0; font-size: clamp(56px, 7.4vw, 118px); line-height: .98; font-weight: 200 !important; letter-spacing: -.055em; color: #f3f7ff; text-transform: none; text-wrap: balance;
+  background: linear-gradient(180deg, #ffffff 30%, #a8c6ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-bottom: .06em; }
+/* The soft dotted horizon: a field of fine points under a low arc of light, at the foot of the page. */
+.signed-out main::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 52%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, #7cc4ff 55%, transparent) .8px, transparent 1.2px) 0 0 / 18px 18px;
+  -webkit-mask-image: radial-gradient(70% 90% at 50% 120%, #000 0%, rgba(0,0,0,.55) 45%, transparent 75%); mask-image: radial-gradient(70% 90% at 50% 120%, #000 0%, rgba(0,0,0,.55) 45%, transparent 75%); opacity: .55; }
 /* The card, as glass, beside the scene: the sign-in itself is the console's (signInView). */
-.signed-out main::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
-  background: radial-gradient(38% 42% at 50% 48%, color-mix(in srgb, #5996f9 26%, transparent), transparent 70%), radial-gradient(30% 30% at 62% 60%, color-mix(in srgb, #8b9dff 14%, transparent), transparent 70%); }
+.signed-out main::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 60%; pointer-events: none;
+  background: radial-gradient(60% 55% at 50% 112%, color-mix(in srgb, #5996f9 24%, transparent), color-mix(in srgb, #8b9dff 8%, transparent) 55%, transparent 75%); }
 .signed-out .auth { position: relative; border-radius: 24px; padding: 38px 38px 28px; border: 1px solid color-mix(in srgb, #6ea0ff 24%, transparent);
   background: linear-gradient(180deg, color-mix(in srgb, #0f2142 82%, transparent), color-mix(in srgb, #071429 76%, transparent));
   -webkit-backdrop-filter: blur(22px) saturate(1.25); backdrop-filter: blur(22px) saturate(1.25);
@@ -81,15 +63,11 @@ export const SIGNIN_CSS = SILK_CSS + `
   .signed-out .auth { max-width: 420px; }
 }
 @media (max-width: 1023px) {
-  .signed-out .hero::before { display: none; }
   .signed-out .hero { padding: 36px 22px 28px; min-height: 0; }
-  .signed-out .side p.si-h { display: block; font-size: clamp(30px, 6.4vw, 44px); max-width: 16ch; }
 }
 @media (max-width: 640px) {
   .signed-out .hero { padding: 22px 16px 18px; }
-  .signed-out .side { gap: 10px; }
-  .signed-out .side p.si-h { font-size: 30px; }
-  .signed-out .side p.si-sub, .signed-out .side p.si-foot { display: none; }
+  .signed-out .side h2 { font-size: 44px; }
   .signed-out .auth { padding: 22px 18px 16px; border-radius: 20px; }
   .signed-out .auth h1 { font-size: 26px; margin-bottom: 10px; }
   .signed-out .auth .addr, .signed-out .auth .addr .field { min-height: 50px; }
@@ -101,12 +79,8 @@ export const SIGNIN_CSS = SILK_CSS + `
 @media (min-width: 1920px) { .signed-out .side { max-width: 820px; } .signed-out .auth { max-width: 560px; padding: 48px 48px 36px; } }
 @media (min-width: 2400px) { .signed-out .side, .signed-out .auth { zoom: 1.3; } }
 @media (min-width: 3200px) { .signed-out .side, .signed-out .auth { zoom: 1.65; } }
-@media (prefers-reduced-motion: reduce) { .signed-out a.si-pilot, .signed-out .auth .btn.primary.big, .signed-out .auth .guest .btn.ghost { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .signed-out .auth .btn.primary.big, .signed-out .auth .guest .btn.ghost { transition: none; } }
 `;
 
-/** The landing's script: the silk (moving only while signed out) and the Dutch words. */
-export const SIGNIN_JS = silkScript({ selector: "canvas.silk", intensity: 1.1, moveWhile: "body.signed-out" }) + `
-(function () {
-  var N = ${JSON.stringify(LANDING_WORDS.nl).replace(/</g, "\\u003c")};
-  if (L.lang === "nl") document.querySelectorAll("[data-si]").forEach(function (e) { var k = e.getAttribute("data-si"); if (N[k]) e.textContent = N[k]; });
-})();`;
+/** The landing's script: the silk, moving only while signed out. */
+export const SIGNIN_JS = silkScript({ selector: "canvas.silk", intensity: 1.1, moveWhile: "body.signed-out" });
