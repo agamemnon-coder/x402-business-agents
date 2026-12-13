@@ -168,5 +168,5 @@ export function pilotScopePage(): string {
 <div class="ps-act"><button class="btn primary" id="ps-save" type="button">${icon("file-check", 16)}Save as Markdown</button><button class="btn" id="ps-copy" type="button">Copy</button></div>
 <p class="note">The annex belongs to the pilot agreement (<a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/compliance/templates/pilot-agreement.md">the template</a>). Fill it in together and sign it with the agreement.</p></div>
 </div></main>`;
-  return page({ title: "Pilot scope", path: "/pilot-scope", tab: "business", description: "Draft your Purser pilot's Annex A in your browser: what it covers, where test payments run, the CFO's limits, who approves, how long and what success looks like. Nothing is sent.", css: CSS, body, stage: false, js: ANNEX_JS, source: "Source: docs/compliance/templates/pilot-agreement.md (Annex A)." });
+  return page({ title: "Pilot scope", path: "/pilot-scope", tab: "business", description: "Draft your Purser pilot's Annex A in your browser: what it covers, where test payments run, the CFO's limits, who approves, how long and what success looks like. Nothing is sent.", css: CSS, body, stage: false, js: ANNEX_JS, flow: { invite: "business#pilot" }, source: "Source: docs/compliance/templates/pilot-agreement.md (Annex A)." });
 }

@@ -1,5 +1,6 @@
 // "Checked on every change" (15 Nov, Max: "add the CI"): one line per CI job on /proof and /security, each job one that
 // the workflows really run, the test count from the last full run's summary, text links only.
+import { withoutAccent } from "../src/ui/siteFlow.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CI_NOTE, CI_RUNS_URL, CI_TITLE, CODEQL_URL, DOCS_SKIP, ciChecksHtml, ciJobs, otherChecks } from "../src/redesign/ciChecks.js";
@@ -73,10 +74,10 @@ describe("Checked on every change", () => {
   });
 
   it("is on /proof (under the fold, above the utility links) and on /security", () => {
-    const proof = proofPage();
+    const proof = withoutAccent(proofPage()); // the accent words are the site's (src/ui/siteFlow.ts)
     expect(proof).toContain(`<h2 id="cichk-h">${CI_TITLE}</h2>`);
     expect(proof.indexOf('class="cichk"')).toBeGreaterThan(proof.indexOf('id="details"'));
     expect(proof.indexOf('class="cichk"')).toBeLessThan(proof.indexOf('<nav class="util"'));
-    expect(securityPage()).toContain(`<h2 id="cichk-h">${CI_TITLE}</h2>`);
+    expect(withoutAccent(securityPage())).toContain(`<h2 id="cichk-h">${CI_TITLE}</h2>`);
   });
 });

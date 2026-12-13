@@ -5,6 +5,7 @@
 // how to start in three steps. The honesty rules of the jury panel (A1 to A10) still hold: no recorded run called live,
 // simulated and test money said where a reader meets them, one note line, every figure from a record, every amount with
 // its currency, no fetch, no award wording; no customer, no competitor, no founder.
+import { PILOT_BUTTON } from "../src/ui/siteFlow.js";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CAVEAT_LINE, CHAIN_TEST, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, HOME_PARTNER_HREF, FILM_URL, HERO, SECOND_APPROVER } from "../src/config/brand.js";
@@ -69,7 +70,7 @@ describe("Home, 21 Nov: one short story", () => {
   it("is seven parts in this order, each with one heading at most: the hero, the band, the AI flow, agent to agent, the agents, the proof, the judge tour", () => {
     for (const html of [ON, OFF]) {
       const main = mainOf(html);
-      expect(main.match(/<section\b[^>]*>/g)).toEqual(['<section class="e-hero">', '<section class="e-band" aria-label="Integrations">', '<section class="e-ai" id="ai" aria-labelledby="h-ai">', '<section class="e-a2a" id="agent-to-agent" aria-labelledby="h-a2a">', '<section class="e-agents" aria-labelledby="h-agents">', '<section class="e-proof" aria-labelledby="h-proof">', '<section class="e-tour" id="tour" aria-labelledby="h-tour">']);
+      expect(main.match(/<section\b[^>]*>/g)).toEqual(['<section class="e-hero">', '<section class="e-band" aria-label="Integrations">', '<section class="e-ai" id="ai" aria-labelledby="h-ai">', '<section class="e-a2a" id="agent-to-agent" aria-labelledby="h-a2a">', '<section class="e-agents" aria-labelledby="h-agents">', '<section class="e-proof" aria-labelledby="h-proof">', '<section class="e-tour" id="tour" aria-labelledby="h-tour">', '<section class="sf-invite" aria-label="Start a pilot">']); // 12 Dec 2026: the site's pilot invitation ends every page (src/ui/siteFlow.ts)
       expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2", "<h2"]);
       expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([AI_HEAD, A2A_HEAD, AGENTS_HEAD, PROOF_HEAD, TOUR_HEAD]);
       expect(text(/<h1[\s\S]*?<\/h1>/.exec(main)![0])).toBe(HERO);
@@ -90,14 +91,15 @@ describe("Home, 21 Nov: one short story", () => {
   // The owner's concept (21 Nov): "clear Try / Demo / Pilot actions" in the hero; the judge tour's button under its map.
   it("has three buttons in the hero, Try (primary), Watch the demo and Start a pilot (to /business), Connect Claude and GitHub under the AI block, For companies under the agents, the proof's two at its row, and the judge tour's under its map; nothing else is a button", () => {
     const buttons = (html: string) => [...mainOf(html).matchAll(/<a class="btn[^"]*" href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => [decode(m[1]!), text(m[2]!)]);
-    for (const html of [ON, OFF]) expect(buttons(html)).toEqual([[TRY_URL, START], [FILM_URL, WATCH_BUTTON], [BUSINESS_HREF, PILOT_CTA], [AI_CONNECT_URL, CONNECT_CLAUDE], [REPO_URL, GITHUB_BUTTON], [A2A_AGENTS_HREF, A2A_AGENTS_LABEL], [A2A_DOC_HREF, A2A_DOC_LABEL], [BUSINESS_HREF, BUSINESS_BUTTON], ["proof", PROOF_BUTTON], ["/verify", VERIFY_BUTTON], [TOUR_START_HREF, TOUR_BUTTON]]);
+    for (const html of [ON, OFF]) expect(buttons(html)).toEqual([[TRY_URL, START], [FILM_URL, WATCH_BUTTON], [BUSINESS_HREF, PILOT_CTA], [AI_CONNECT_URL, CONNECT_CLAUDE], [REPO_URL, GITHUB_BUTTON], [A2A_AGENTS_HREF, A2A_AGENTS_LABEL], [A2A_DOC_HREF, A2A_DOC_LABEL], [BUSINESS_HREF, BUSINESS_BUTTON], ["proof", PROOF_BUTTON], ["/verify", VERIFY_BUTTON], [TOUR_START_HREF, TOUR_BUTTON], [HOME_PARTNER_HREF, PILOT_BUTTON]]);
     // Max, 21 Nov: a clearly visible route from Home to /business, under the three steps to a pilot (not a primary button).
     expect([BUSINESS_HREF, BUSINESS_BUTTON]).toEqual(["business", "For companies: the 30-day pilot"]);
     // Max, 21 Nov: "add a connect to GitHub and Claude".
     expect([CONNECT_CLAUDE, GITHUB_BUTTON]).toEqual(["Connect Claude", "The code on GitHub"]);
     expect([START, WATCH_BUTTON, PILOT_CTA, TOUR_BUTTON]).toEqual(["Try it", "Watch the demo", "Start a pilot", "Start the judge tour"]);
     for (const html of [ON, OFF]) expect(section(html, "e-tour")).toContain(`<a class="btn big tour" href="${TOUR_START_HREF}" data-tour-start>`);
-    for (const html of [ON, OFF]) expect(mainOf(html).match(/class="btn primary/g)).toHaveLength(1);
+    // 12 Dec 2026: two primaries, Try at the top and the pilot's invitation at the end (src/ui/siteFlow.ts).
+    for (const html of [ON, OFF]) expect(mainOf(html).match(/class="btn primary/g)).toHaveLength(2);
     expect(homePage(undefined, { verifyUrl: "" })).not.toContain(VERIFY_BUTTON);
     expect(mainOf(pagesFor({ TRY_SIGN_ENABLED: "on" }).home!)).toBe(mainOf(ON));
     expect(pagesFor({}).home).toBe(OFF);
@@ -445,7 +447,7 @@ describe("Home, 12 Dec 2026: agent to agent", () => {
 
   it("over a limit the CFO signs the exact terms with Face ID; per payment, day and month; counted once across receivers; 'works with', never a partner", () => {
     const all = A2A_POINTS.map((p) => p.text).join(" ");
-    expect(all).toContain("Over a limit, the CFO is asked and signs the exact terms with Face ID.");
+    expect(all).toContain("Over a limit, the CFO signs the exact terms with Face ID.");
     expect(all).toContain("per payment, per day and per month");
     expect(all).toContain("counted once across every receiver");
     expect(all).toContain("OpenAI and Stripe's Agentic Commerce Protocol (one allowance per checked spend) and the A2A agent card");

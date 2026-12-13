@@ -4,6 +4,7 @@
 // the red team's October rounds are gone. Nothing on it is typed in by hand. It is served by the Worker and by
 // `npm run judge` under a style-only policy (no script), linked from "More" and from the footer, and named in llms.txt.
 // /pricing went on 13 Nov, evening (owner): it answers 302 to /home, and nothing links to it.
+
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CHECK_PATHS } from "../src/cli/judge.js";
@@ -98,7 +99,7 @@ describe("the page on the site, and the one that went", () => {
   it("carries one script, the network behind its hero, and is served under a policy of its own that hashes it and its style", () => {
     for (const [name, html, csp] of [["security", SECURITY_PAGE, SECURITY_CSP]] as const) {
       expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 1 });
-      expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="sx-net" aria-hidden="true">']);
+      expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="sf-rb" aria-hidden="true">', '<canvas class="sx-net" aria-hidden="true">']); // 12 Dec 2026: the site's ribbons first (src/ui/siteFlow.ts)
       expect({ name, styles: (html.match(/<style>/g) ?? []).length }).toEqual({ name, styles: 1 });
       expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/) });
       expect(pages.csp[name]).toBe(csp);
