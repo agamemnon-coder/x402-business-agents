@@ -21,8 +21,34 @@ function hueOf(hex: string): { h: number; s: number } {
 }
 
 describe("the look: Purser's colours only", () => {
+  // 13 Dec 2026 (Max: "green when positive, in the black; red when negative, in debt"): green is allowed for money's
+  // gain and loss only, in the layer's one MONEY-TONES block (inflow, a rise, a surplus); anywhere else it stays out.
+  const MONEY = /MONEY-TONES-START \*\/([\s\S]*?)\/\* MONEY-TONES-END/.exec(CLEAN_CSS)?.[1] ?? "";
+  // 13 Dec 2026, later (Max: orange for "built, not live": simulated, sandbox only, not run here, staged): in its own
+  // BUILT-NOT-LIVE block, on those states' selectors only.
+  const BUILT = /BUILT-NOT-LIVE-START \*\/([\s\S]*?)\/\* BUILT-NOT-LIVE-END/.exec(CLEAN_CSS)?.[1] ?? "";
+  const REST = CLEAN_CSS.replace(MONEY, "").replace(BUILT, "");
+  it("orange only for built-not-live states, in its own block", () => {
+    expect(BUILT).toContain("--built: #f5a524;");
+    expect([...BUILT.matchAll(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi)].map((m) => m[0]).filter((h) => h.toLowerCase() !== "#ffffff")).toEqual(["#f5a524"]);
+    for (const rule of BUILT.split("}").filter((r) => r.includes("var(--built"))) {
+      const sel = rule.split("{")[0]!.trim();
+      if (sel === ".signed-in") continue;
+      expect(sel, sel).toMatch(/rg-chip\.off|dk-hon|\.aw\.(demo|created|pending)|demo-ribbon|sandboxbar|data-tab=(shadow|sandbox)/);
+    }
+    expect(REST).not.toContain("--built");
+  });
+  it("green only for money's gain, in its own block, on money figures and charts", () => {
+    expect(MONEY).toContain("--gain: #34d399;");
+    expect([...MONEY.matchAll(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi)].map((m) => m[0])).toEqual(["#34d399"]);
+    for (const rule of MONEY.split("}").filter((r) => r.includes("var(--gain)") && !r.includes("--gain-soft:"))) {
+      const sel = rule.split("{")[0]!;
+      expect(sel, sel).toMatch(/\.amt\.in|\.ovk-s\.pos|\.kpi\.pos/);
+    }
+    expect(REST).not.toContain("--gain");
+  });
   it("every colour the layer names is a blue of Purser's or a grey: no green, no new hue", () => {
-    const hexes = [...CLEAN_CSS.matchAll(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi)].map((m) => m[0]);
+    const hexes = [...REST.matchAll(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi)].map((m) => m[0]);
     expect(hexes.length).toBeGreaterThan(10);
     for (const hex of hexes) {
       const { h, s } = hueOf(hex);

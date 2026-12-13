@@ -159,15 +159,30 @@ body.signed-in { background:
   .ilist-tools > .ilist-d { flex: 0 0 auto; } .ilist-tools > .btn { flex: none; }
 }
 
-/* --- 13 Dec 2026, the enterprise pass (Max: "Purser colours only, never green, red only for refusals") ---------------
-   A wait is no longer amber: it is Purser's pale blue with a dashed ring (not yet), a done thing a solid pale blue, a
-   refusal rose. Tiles, charts and the activity feed take the accent's blues; the partners' own marks keep theirs. */
-.signed-in { --warn: #a8c6ff; --warn-soft: color-mix(in srgb, #a8c6ff 10%, transparent); }
-:root[data-theme="light"] .signed-in { --warn: #1e4fa3; --warn-soft: #e8f1fd; }
-.signed-in #view .pill.warn, .signed-in #view .obadge.wait { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); border: 1px dashed color-mix(in srgb, var(--warn) 55%, transparent); }
-.signed-in #view .tile, .signed-in #view .tile.k-fee, .signed-in #view .tile.k-wait, .signed-in #view .tile.k-in, .signed-in #view .tile.calm { --kc: var(--accent); }
-.signed-in #view .tile.alert { --kc: var(--bad); }
-.signed-in .r2 { stroke: #a8c6ff; } .signed-in .rlegend li i.r2, .signed-in .chtip .sw.r2, .signed-in .feed .f-wait .fd { background: #a8c6ff; }
+/* --- 13 Dec 2026, the enterprise pass (Max: "the colours feel monotone"; Purser's family, never a rainbow) ----------
+   A wider blue spectrum on the navy: electric #5996f9, sky #7cc4ff, periwinkle #8b9dff, ice #a8c6ff, and white. Each
+   menu group has its own tint for its icons and its page's focal figure (Money electric, Agents periwinkle, Rails sky,
+   Security ice); a status says itself in a tone: done or active electric, waiting periwinkle with a dashed ring (not
+   yet), off slate, refused rose. Charts use two or three of the tones. The partners' own marks keep theirs. */
+.signed-in { --tint: #5996f9; --tint-2: #7cc4ff;
+  --ok: #6ea0ff; --ok-soft: color-mix(in srgb, #5996f9 16%, transparent);
+  --warn: #8b9dff; --warn-soft: color-mix(in srgb, #8b9dff 12%, transparent);
+  --sky: #7cc4ff; --c0: #5996f9; --c1: #7cc4ff; --c2: #8b9dff; --c3: #a8c6ff; --c4: #64748b;
+  --g0: #5996f9; --g1: #7cc4ff; --g2: #8b9dff; --g3: #a8c6ff; --g4: #6ea0ff; --g5: #64748b; }
+:root[data-theme="light"] .signed-in { --warn: #4a5fc0; --warn-soft: #eceffd; --ok: #1f5fb8; }
+body.signed-in:has(#tabs a[aria-current]:is([data-tab=agents], [data-tab=passports], [data-tab=tokenisation])) { --tint: #8b9dff; --tint-2: #a8c6ff; }
+body.signed-in:has(#tabs a[aria-current]:is([data-tab=airwallex], [data-tab=claude], [data-tab=connections])) { --tint: #7cc4ff; --tint-2: #a8c6ff; }
+body.signed-in:has(#tabs a[aria-current]:is([data-tab=security], [data-tab=register], [data-tab=pq], [data-tab=settings], [data-tab=shadow])) { --tint: #a8c6ff; --tint-2: #8b9dff; }
+.signed-in #tabs a:is([data-tab=invoices], [data-tab=suppliers], [data-tab=receivables], [data-tab=cash], [data-tab=transactions], [data-tab=books]) .ic { color: #5996f9 !important; }
+.signed-in #tabs a:is([data-tab=agents], [data-tab=passports], [data-tab=tokenisation]) .ic, .signed-in #btabs a[data-group=agents] svg { color: #8b9dff !important; }
+.signed-in #tabs a:is([data-tab=airwallex], [data-tab=claude], [data-tab=connections]) .ic, .signed-in #btabs a[data-group=rails] svg { color: #7cc4ff !important; }
+.signed-in #tabs a:is([data-tab=security], [data-tab=register], [data-tab=pq], [data-tab=settings]) .ic, .signed-in #btabs a[data-group=security] svg { color: #a8c6ff !important; }
+.signed-in #btabs a[data-group=money] svg { color: #5996f9 !important; }
+.signed-in #view .pill.warn, .signed-in #view .obadge.wait { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); border: 1px dashed color-mix(in srgb, var(--warn) 60%, transparent); }
+.signed-in #view .rg-chip.ok i { background: #5996f9; box-shadow: 0 0 0 3px color-mix(in srgb, #5996f9 25%, transparent), 0 0 8px #5996f9; }
+.signed-in #view .rg-chip.off i, .signed-in #view .rg-chip.none i { background: #64748b; box-shadow: none; }
+.signed-in #view .tile { --kc: var(--tint); } .signed-in #view .tile.alert { --kc: var(--bad); }
+.signed-in .r2 { stroke: #8b9dff; } .signed-in .rlegend li i.r2, .signed-in .chtip .sw.r2, .signed-in .feed .f-wait .fd { background: #8b9dff; }
 /* Transactions: the rail as one calm line (its mark, its name, the proof id under it), not a wrapped coloured chip. */
 .signed-in .trow .rail .rc { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; box-shadow: none; color: var(--text); font-weight: 450; white-space: nowrap; line-height: 1.4; }
 .signed-in .trow .rail .rc::before { margin: 0; }
@@ -176,23 +191,42 @@ body.signed-in { background:
 .signed-in #view .table td.num, .signed-in #view .vx table td.num { white-space: nowrap; }
 .signed-in .trow .rail .rc { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .signed-in .trow .rail .rc::before { display: inline-block; margin-right: 6px; }
-/* The forecast: a week under the CFO's floor in the deep electric blue, the others pale, the floor a dashed pale line. */
-.signed-in svg.chart.mlfc .b.low, .signed-in .klegend i.low, .signed-in .chtip .sw.low { fill: #5996f9; background: #5996f9; }
-.signed-in .ml-aged .seg span.s1, .signed-in .ml-aged .legend i.s1 { background: #6ea0ff; } .signed-in .ml-aged .seg span.s2, .signed-in .ml-aged .legend i.s2 { background: #5996f9; }
+/* --- Money's own two colours (13 Dec 2026, Max: "green when positive, in the black; red when negative, in debt"): only
+   for gain and loss in money figures and charts (inflow, a rise, a surplus; overdue, a shortfall, a loss). Everything
+   else stays in the blue family. test/console-clean.test.ts holds green to these selectors. MONEY-TONES-START */
+.signed-in { --gain: #34d399; --gain-soft: color-mix(in srgb, var(--gain) 14%, transparent); }
+.signed-in #view .trow .amt.in { color: color-mix(in srgb, var(--gain) 82%, var(--text)); }
+.signed-in #view .ovk-s.pos, .signed-in #view .kpi.pos b { color: color-mix(in srgb, var(--gain) 85%, var(--text)) !important; }
+.signed-in #view .ovk-s.neg, .signed-in #view .kpi.neg b { color: color-mix(in srgb, var(--bad) 85%, var(--text)) !important; }
+.signed-in svg.chart.mlfc .b.low, .signed-in .klegend i.low, .signed-in .chtip .sw.low { fill: color-mix(in srgb, var(--bad) 70%, transparent); background: color-mix(in srgb, var(--bad) 70%, transparent); }
+.signed-in .ml-aged .seg span.s1, .signed-in .ml-aged .legend i.s1, .signed-in .ml-agec .chtip .sw.s1 { background: color-mix(in srgb, var(--bad) 55%, transparent); }
+.signed-in .ml-aged .seg span.s2, .signed-in .ml-aged .legend i.s2, .signed-in .ml-agec .chtip .sw.s2 { background: var(--bad); }
+/* MONEY-TONES-END */
+/* --- Built, not live (13 Dec 2026, Max: orange for "built, not live": simulated, sandbox only, not run here, staged,
+   off by default). Calm, one tone, only on those states; test/console-clean.test.ts holds it to these selectors.
+   BUILT-NOT-LIVE-START */
+.signed-in { --built: #f5a524; --built-soft: color-mix(in srgb, var(--built) 12%, transparent); }
+.signed-in #view .rg-chip.off { color: color-mix(in srgb, var(--built) 80%, var(--text)); }
+.signed-in #view .rg-chip.off i { background: var(--built); box-shadow: 0 0 0 3px var(--built-soft); }
+.signed-in .dk-st .dk-hon, .signed-in #view .dk-hon { color: color-mix(in srgb, var(--built) 80%, var(--text)); }
+.signed-in .co .aw.demo i, .signed-in .co .aw.created i, .signed-in .co .aw.pending i, .signed-in .demo-ribbon .dr > .ic, .signed-in .sandboxbar .ic { color: var(--built); background: var(--built); }
+.signed-in .demo-ribbon .dr > .ic { background: none; }
+body.signed-in:has(#tabs a[aria-current][data-tab=shadow]), body.signed-in:has(#tabs a[aria-current][data-tab=sandbox]) { --tint: var(--built); --tint-2: color-mix(in srgb, var(--built) 60%, #ffffff); }
+/* BUILT-NOT-LIVE-END */
 
 /* Colour and life inside Purser's palette (13 Dec 2026, Max: "very colourless … it needs to be enterprise grade"): the
    page's focal figure, its first, is lit: an electric-blue edge, a soft glow under it and its figure in the blues'
    gradient. Everything else stays calm glass, so the eye lands once. */
 .signed-in #view :is(.tiles > .tile:first-child, .vx-figs > .vx-fig:first-child, .rg-figs > .rg-fig:first-child) { position: relative; }
 .signed-in #view :is(.tiles > .tile:first-child, .ov-k > a.ovk:first-child) {
-  border-color: color-mix(in srgb, #6ea0ff 55%, transparent) !important;
-  box-shadow: 0 0 0 1px color-mix(in srgb, #6ea0ff 18%, transparent), 0 24px 60px -28px color-mix(in srgb, #5996f9 75%, transparent), inset 0 1px 0 color-mix(in srgb, #a8c6ff 35%, transparent) !important;
-  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, #5996f9 22%, transparent), transparent 60%), var(--cl-glass) !important; }
+  border-color: color-mix(in srgb, var(--tint) 60%, transparent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 20%, transparent), 0 24px 60px -26px color-mix(in srgb, var(--tint) 80%, transparent), inset 0 1px 0 color-mix(in srgb, var(--tint-2) 40%, transparent) !important;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tint) 26%, transparent), transparent 60%), radial-gradient(80% 80% at 100% 100%, color-mix(in srgb, var(--tint-2) 10%, transparent), transparent 70%), var(--cl-glass) !important; }
 .signed-in #view :is(.tiles > .tile:first-child .v, .ov-k > a.ovk:first-child .ovk-v, .vx-figs > .vx-fig:first-child .vx-v, .rg-figs > .rg-fig:first-child .rg-fv) {
-  background: linear-gradient(90deg, #c4d8ff, #8fb6ff 45%, #6ea0ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-.signed-in #view :is(.vx-figs > .vx-fig:first-child, .rg-figs > .rg-fig:first-child)::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: linear-gradient(90deg, #5996f9, #a8c6ff, transparent); border-radius: 2px; }
+  background: linear-gradient(90deg, var(--tint-2), var(--tint)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.signed-in #view :is(.vx-figs > .vx-fig:first-child, .rg-figs > .rg-fig:first-child)::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: linear-gradient(90deg, var(--tint), var(--tint-2), transparent); border-radius: 2px; box-shadow: 0 0 12px var(--tint); }
 /* The tiles' icons as small electric squares; meters and bars in the blues' gradient. */
-.signed-in #view .tile .l .ic { color: #a8c6ff; background: color-mix(in srgb, #5996f9 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #6ea0ff 40%, transparent); }
+.signed-in #view .tile .l .ic { color: var(--tint-2); background: color-mix(in srgb, var(--tint) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 40%, transparent); }
 .signed-in #view .btn.primary { box-shadow: 0 12px 30px -14px #5996f9, inset 0 1px 0 rgba(255, 255, 255, .25); }
 /* Empty states: one calm box, an icon, a line; never an error colour for "nothing here yet". */
 .signed-in #view .empty.state.info { border: 1px dashed var(--cl-line-hi); background: transparent; border-radius: 12px; }
