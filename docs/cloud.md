@@ -227,6 +227,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/agents/passports/draft` | read | Agent passports (12 Dec, `cloud/src/agentPassRoutes.ts`, [security/agent-passport.md](security/agent-passport.md)): the CFO, signed in (a key, or another role, is refused, 403), asks for an agent's passport: the agent's own public key, the limits per payment, day and month in integer cents, payees and categories, how many days (1 to 90) and which of the CFO's own passkeys signs. The answer is the body, its SHA-256 and the challenge, SHA-256("purser/agent-passport/v1" ‖ hash): never a payment approval. Stores nothing. |
 | `POST /v1/agents/passports` | read | Issues it: the body (a draft from the last 15 minutes) and the CFO's passkey assertion over the challenge the page works out from that body, checked against this signed-in CFO's own enrolled passkey; the company signs it (Ed25519 + ML-DSA-65) and keeps it. One changed cent and the assertion no longer matches. |
 | `GET /v1/agents/passports` | read | The company's passports: id, SHA-256, agent, limits, validity, who issued it, whether revoked. |
+| `GET /v1/agents/passports/{id}/activity` | read | One passport's agent-to-agent activity (13 Dec 2026, for the console's Passports & asks): its reserved spends with who allowed each (passport or the CFO's passkey) and the address of its signed receipt, its asks and how each was decided, today's and this month's counter, and its KYA card's address. Refused spend checks are not kept. Another company's passport: 404. |
 | `POST /v1/agents/passports/{id}/revoke` | read | An owner or the CFO, signed in, revokes a passport for good: every spend check after is refused and its KYA card says revoked. |
 | `GET /v1/agents/trust` | anyone | What a verifier pins for one company's agents (`?company=<address>`): the company's agent keys and its CFO passkeys (COSE, with their site). Public keys only. |
 | `GET /v1/kya/{company}/{sha256}` | anyone | Know Your Agent: the company's signed card for one passport, found by the passport's SHA-256: the agent, its owner, the passport's status, currency, per-payment limit and end, and its record. |
@@ -852,8 +853,9 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   payments file (`shadow_marks`). The pilot page's steps: bring your suppliers (`supplier_list`, never a full IBAN; on
   the list is not on file), send invoices, Purser checks, the CFO signs one payment with the passkey (a link to an
   invoice waiting for the CFO; nothing approves on the pilot page), the report. A pilot company's menu shows Overview,
-  Pilot programme, Invoices, Suppliers, Shadow mode, Approvals register, Pilot report and Settings; the other pages
-  stay in the menu's search.
+  Pilot programme, Invoices, Suppliers, Approvals register, Pilot report and Settings; the other pages stay in the
+  menu's search. Shadow mode left every menu on 13 Dec 2026 (its page, `#/shadow`, opens from Settings and from the
+  pilot programme's third step).
 
 ## Before real customer data
 

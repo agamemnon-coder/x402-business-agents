@@ -149,27 +149,7 @@ function learnBlock(a,demo){const L=a.learning;if(!L)return null;
     rows.length?el('div','rates',[el('h4','',t('cs.agents.rate_h')),...rows.map((r)=>el('div','rgrp',[el('b','',r.kind.charAt(0).toUpperCase()+r.kind.slice(1)),rateBar(r.this_month,t('cs.agents.rate_this')+' · '+mon(r.month)),rateBar(r.last,t('cs.agents.rate_last')+' · '+mon(r.last_month))]))]):null,
     L.cases?el('p','fine',t('cs.agents.rate_note',{other:t('cs.agents.rate_other',other)})):null,
     L.suggestions.length?el('div','sugg',[el('h4','',t('cs.agents.sugg_h')),el('ul','plain',L.suggestions.map((s)=>el('li','',[ic(s.key?'zap':'circle-dot'),el('span','',s.text+' ('+s.evidence.join(', ')+')')]))),el('p','fine',[ic('lock'),t('cs.agents.sugg_note')])]):null])}
-async function agentsView(q){
-  title(t('cs.nav.agents'));
-  const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
-  const [m,r,tk0,CV,D]=await Promise.all([me(),api('/v1/agents'),soft('/v1/tokenisation'),soft('/v1/cards'),soft('/v1/dashboard')]);
-  const P=await partnerData().catch((e)=>{if(e instanceof Expired)throw e;return null});
-  // 23 Nov (cloud/src/agentWallet.ts): every agent as its own card, at work first; its record one tap away in a drawer.
-  const ctx={demo:!!m.demo,CV,P};
-  const deck=await agentDeck(r.agents||[],ctx);shell();
-  // The live sandbox run's cards (6 Nov), folded: they are Airwallex's, not the demo company's simulated ones.
-  const sbx=tk0&&tk0.agent_cards?el('details','dk-sandbox',[el('summary','',dw('sandbox')),sandboxCards(tk0)]):null;
-  view().replaceChildren(head(t('cs.nav.agents'),dw('lede')+(m.demo?' '+t('cs.agents.read_only'):''),[deck.designBtn]),
-    deckStats(deck.items,D&&D.agents?D.agents.decisions:null),ticker(deck.items)||el('span',''),
-    deck.items.length?deck.grid:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    // 11 Dec: the negotiation agent right under the cards at work, then the agents without a card of their own.
-    negoBand(),deck.rest,note(t('cs.agents.controls')),sbx||el('span',''),
-    // 14 Nov: the agents' cards as the Airwallex sandbox holds them now, with their limits and authorizations.
-    el('p','links',[(()=>{const a=el('a','ext',[ic('credit-card'),' '+t('cs.awl.agents_link'),' ',ic('chevron-right')]);a.href='#/airwallex';return a})()]));
-  // A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result.
-  if(cardMsg&&cardMsg.agent){const x=deck.items.find((i)=>i.r.id===cardMsg.agent);if(x)openDrawer(x,ctx)}
-  openAgentFromQuery(q);
-}
+// The Agents page itself is the agent registry (cloud/src/consoleRegistry.ts agentsView, 13 Dec 2026).
 
 // --- Books --------------------------------------------------------------------------------------------------------
 // The independent ledger check (partner review, 14 Nov): books close only when T:0 agrees. The numbers come from the

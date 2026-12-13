@@ -1,139 +1,95 @@
-// Purser Cloud's signed-out screens (sign-in, first run, a passkey's enrolment). 21 Nov, Max, from his mockup: "upgrade
-// purser cloud login page to exactly this, only not with all the text left: just Purser Cloud and some small USP, and
-// animating". 26 Nov, later (Max: "the big one in the cloud sign in page its in front of the glow looks a bit weird and
-// the page looks simple and amateur"): one scene, not a globe pasted on a glow. The Earth is a horizon across the bottom
-// of the page (src/ui/globe.ts, horizon mode), dim and in the page's own ground, its lit limb the brightest line; the
-// purple glow rises from behind that limb, so it reads as light from beyond the Earth; the arc from the demo company
-// (Amsterdam) leaps over it. Above: the Purser mark, "Purser Cloud", one line, a quiet status strip (only what is true of
-// this page: the sandbox's test money, sign-in by passkey) and three points. Near the arc floats one small card from the
-// demo company's own records: its invoice that waits for the CFO's Face ID (the guest seed, not typed here), labelled
-// demo and test money. On the right the card as glass. Only the look and one canvas: authentication is unchanged
-// (cloud/src/console.ts signInView). Scoped to .signed-out and written in the theme's own variables, light and dark.
-// Under prefers-reduced-motion the Earth is drawn once and nothing floats.
+// Purser Cloud's landing: what a visitor sees at the cloud's address before signing in (sign-in, first run, a passkey's
+// enrolment). 13 Dec 2026, Max: "make the cloud landing page cinematic", then, on the first try: "so busy again". So:
+// the site's header, one headline, one line under it, the sign-in card, a quiet "Start a pilot" link and one line of
+// three words; lots of navy space, the site's silk light (src/ui/silk.ts, unchanged) the only decoration, a soft glow
+// behind the card. Only the look: the card, the passkey, the guest way and the session are cloud/src/console.ts
+// signInView's, unchanged. No style attribute; the Dutch words are set as text when the person chose Dutch. Under
+// prefers-reduced-motion the silk is one still frame.
 
-import { netScript } from "../../src/ui/netGlobe.js";
+import { SILK_CSS, SILK_HTML, silkScript } from "../../src/ui/silk.js";
 import { t as tr } from "../../src/ui/i18n.js";
+import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
+/** The landing's words, English and Dutch (the English is the page's markup; the script sets the Dutch as text). */
+export const LANDING_WORDS = {
+  en: { h: "Agents pay. The CFO signs the exact terms.", sub: "Claude agents propose payments; above your limit, only your Face ID approves.", pilot: "Start a pilot", facts: "Test money · Face ID · Post-quantum" },
+  nl: { h: "Agents betalen. De CFO tekent de exacte voorwaarden.", sub: "Claude-agents stellen betalingen voor; boven jouw limiet keurt alleen jouw Face ID goed.", pilot: "Start een pilot", facts: "Testgeld · Face ID · Post-quantum" },
+} as const;
+type WordKey = keyof typeof LANDING_WORDS.en;
 
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const w = (k: WordKey, tag: string, cls: string) => `<${tag} class="${cls}" data-si="${k}">${esc(LANDING_WORDS.en[k])}</${tag}>`;
 
-/** The left panel (11 Dec 2026, the owner: "just Purser Cloud, that's it"): the name, and the Earth's canvas under it.
- *  Test money is said inside the console (its demo ribbon and sandbox bar). */
-export const SIGNIN_HERO = `<section class="hero" aria-labelledby="si-side-h"><div class="side"><h2 id="si-side-h" data-t="cs.side.title">${tr("en", "cs.side.title")}</h2></div>
-<canvas class="si-globe" aria-hidden="true"></canvas></section>`;
+/** The landing: the name, the headline, one line, a quiet pilot link and three words; the silk behind the page. */
+export const SIGNIN_HERO = `${SILK_HTML}<section class="hero" aria-labelledby="si-side-h"><div class="side">
+<h2 id="si-side-h" data-t="cs.side.title">${tr("en", "cs.side.title")}</h2>
+${w("h", "p", "si-h")}
+${w("sub", "p", "si-sub")}
+<p class="si-foot"><a class="si-pilot" href="${esc(DESIGN_PARTNER_URL)}" target="_blank" rel="noopener noreferrer" data-si="pilot">${esc(LANDING_WORDS.en.pilot)}</a><span class="si-facts" data-si="facts">${esc(LANDING_WORDS.en.facts)}</span></p>
+</div></section>`;
 
-export const SIGNIN_CSS = `
-/* The left panel: words above, the Earth's horizon below, the glow rising from behind its limb (one scene). */
-.signed-out .hero { position: relative; isolation: isolate; border-right: 0; border-bottom: 0; align-content: start; justify-items: start; background: transparent; }
-.signed-out .hero::before { content: ""; position: absolute; z-index: -3; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none;
-  background: radial-gradient(50% 30% at var(--si-gx, 30%) var(--si-gy, 74%), color-mix(in srgb, var(--accent) var(--si-ga, 42%), transparent), color-mix(in srgb, var(--accent) 9%, transparent) 55%, transparent 82%),
-    radial-gradient(22% 20% at calc(var(--si-gx, 30%) + 12%) calc(var(--si-gy, 74%) - 2%), color-mix(in srgb, #e879f9 16%, transparent), transparent 75%),
-    radial-gradient(95% 70% at calc(var(--si-gx, 30%) + 26%) -6%, color-mix(in srgb, #4382e8 var(--si-nb, 11%), transparent), transparent 75%),
-    radial-gradient(55% 45% at calc(var(--si-gx, 30%) - 6%) 4%, color-mix(in srgb, var(--accent) var(--si-nb2, 7%), transparent), transparent 72%); }
-/* 26 Nov, later (Max: "the glow like really far or the stars like space"): depth, back to front: the stars (the
-   canvas, dark only), a far violet and indigo haze high in the sky, the glow at the limb, the Earth. */
-.signed-out main { background: transparent; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .signed-out .hero { --si-ga: 30%; --si-nb: 6%; --si-nb2: 4%; } }
-:root[data-theme="light"] .signed-out .hero { --si-ga: 30%; --si-nb: 6%; --si-nb2: 4%; }
-.signed-out canvas.pw-wave { display: none; }
-.signed-out .hero canvas.si-globe { position: absolute; z-index: -2; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
-.signed-out .trust { position: relative; z-index: 1; }
-/* Signed out, no "test money" chip in the header: the status strip says it, quietly, and the trust line under the card. */
+export const SIGNIN_CSS = SILK_CSS + `
+/* The landing (cloud/src/signInLook.ts): navy, the silk light, thin type, the preview as tilted glass. */
+.signed-in canvas.silk { display: none; }
+:root:has(> body.signed-out) { background: #020814; }
+:root[data-theme] body.signed-out { background: transparent; }
+.signed-out main { background: transparent; isolation: isolate; }
 .signed-out .appbar .test { display: none; }
 @media (min-width: 760px) { .signed-out .appbar { display: none; } }
-.signed-out .side { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; max-width: 520px; margin: 0; padding: 0 0 0 clamp(8px, 2vw, 40px); }
-.signed-out .side .side-mk { order: -1; display: grid; place-items: center; width: 52px; height: 52px; margin: 0 0 26px; border-radius: 15px; color: var(--text);
-  border: 1px solid var(--glass-line, color-mix(in srgb, var(--accent) 30%, var(--border))); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 34%, var(--surface)), color-mix(in srgb, var(--accent) 10%, var(--surface)));
-  box-shadow: 0 14px 36px -16px color-mix(in srgb, var(--accent) 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, .14); }
-.signed-out .side .side-mk svg { width: 25px; height: 25px; }
-.signed-out .side h2 { margin: 0; font-size: clamp(40px, 3.7vw, 60px); line-height: 1; font-weight: 760; letter-spacing: -.04em; color: var(--text);
-  background: linear-gradient(180deg, var(--text) 30%, color-mix(in srgb, var(--text) 62%, var(--accent))); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-bottom: .06em; }
-.signed-out .side > p:not(.si-st) { margin: 14px 0 0; max-width: 30ch; font-size: clamp(17px, 1.3vw, 20px); line-height: 1.45; color: var(--muted); text-wrap: balance; }
-/* The status strip: what is true of this page, in a quiet mono line. */
-.signed-out .side p.si-st { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0; margin: 22px 0 0; padding: 0; border: 1px solid var(--glass-line, var(--border)); border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 55%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font: 600 11.5px/1 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.signed-out .side p.si-st > span { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; }
-.signed-out .side p.si-st > span + span { border-left: 1px solid var(--glass-line, var(--border)); }
-.signed-out .side p.si-st i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
-.signed-out .side p.si-st svg { width: 12px; height: 12px; color: var(--faint); }
-/* Three points: a hairline above, one row of three. */
-.signed-out .side ul { list-style: none; margin: 30px 0 0; padding: 20px 0 0; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; border-top: 1px solid var(--glass-line, var(--border)); }
-.signed-out .side li { display: grid; align-content: start; justify-items: start; gap: 10px; font-size: 14px; font-weight: 550; line-height: 1.35; color: var(--muted); }
-.signed-out .side .si { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: color-mix(in srgb, var(--accent) 75%, var(--text));
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.signed-out .side .si svg { width: 15px; height: 15px; } .signed-out .side .si .i { margin: 0; color: inherit; }
-/* The floating card: one invoice from the demo company's records, near the arc, labelled demo and test money. */
-.signed-out .si-float { display: none; }
-@media (min-width: 1024px) {
-  .signed-out .si-float { position: absolute; z-index: 1; left: calc(clamp(8px, 2vw, 40px) + 48px); bottom: clamp(48px, 9%, 120px); display: flex; gap: 13px; align-items: flex-start; width: 340px; padding: 13px 15px 12px 13px; border-radius: 16px;
-    border: 1px solid var(--glass-line, var(--border)); background: color-mix(in srgb, var(--surface) 72%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
-    box-shadow: 0 24px 60px -28px rgba(8, 6, 28, .7), 0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent), inset 0 1px 0 rgba(255, 255, 255, .06); animation: si-bob 7s ease-in-out infinite; }
-}
-.signed-out .sf-i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--sunken, var(--surface))); }
-.signed-out .sf-b { display: grid; gap: 3px; min-width: 0; flex: 1; }
-.signed-out .sf-t { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.signed-out .sf-w { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; font-weight: 650; color: var(--accent); }
-.signed-out .sf-w i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: si-ping 2.4s ease-out infinite; }
-.signed-out .sf-d { flex: none; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--glass-line, var(--border)); font: 600 10px/1.3 var(--mono, ui-monospace, monospace); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
-.signed-out .sf-r { display: flex; justify-content: space-between; gap: 10px; font-size: 14.5px; color: var(--text); } .signed-out .sf-r b:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.signed-out .sf-r .num { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 700; }
-.signed-out p.trust > span:first-child { text-shadow: 0 0 10px var(--bg), 0 0 3px var(--bg); }
-.signed-out .sf-b small { font-size: 11.5px; color: var(--faint); } .signed-out .sf-b { gap: 5px; }
-@keyframes si-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-@keyframes si-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
-/* The trust line under the card: two calm lines with air. */
-.signed-out p.trust { gap: 4px; font-size: 12.5px; line-height: 1.55; color: var(--faint); max-width: 560px; justify-self: center; margin-left: auto; margin-right: auto; text-wrap: balance; }
-.signed-out p.trust span:last-child { display: inline-flex; justify-self: center; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; font-size: 12px; background: color-mix(in srgb, var(--bg) 70%, transparent); }
-/* The right: the card as glass over a soft light. */
-.signed-out main { isolation: isolate; }
-.signed-out main::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; background: radial-gradient(46% 46% at 50% 45%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%); }
-.signed-out .auth { position: relative; border-radius: 24px; padding: 38px 38px 28px; border: 1px solid var(--glass-line, color-mix(in srgb, var(--accent) 20%, var(--border)));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 82%, transparent), color-mix(in srgb, var(--surface) 66%, transparent));
+.signed-out .hero { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 28px; border: 0; background: transparent; align-content: start; justify-items: start; }
+.signed-out .hero::before { content: ""; position: absolute; z-index: -1; inset: -10% -40% 0 -10%; pointer-events: none;
+  background: radial-gradient(40% 36% at 30% 12%, color-mix(in srgb, #5996f9 14%, transparent), transparent 70%), radial-gradient(50% 40% at 70% 90%, color-mix(in srgb, #6ea0ff 10%, transparent), transparent 75%); }
+.signed-out .side { position: relative; z-index: 1; display: grid; justify-items: start; gap: 18px; max-width: 620px; margin: 0; padding: 0; }
+.signed-out .side h2 { margin: 0; display: inline-flex; align-items: center; gap: 10px; font: 500 12px/1 Inter, system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #a8c6ff; background: none; -webkit-text-fill-color: currentColor; }
+.signed-out .side h2::before { content: ""; width: 22px; height: 1px; background: linear-gradient(90deg, transparent, #6ea0ff); }
+.signed-out .side p.si-h { margin: 0; max-width: 17ch; font-size: clamp(40px, 4.4vw, 66px); line-height: 1.02; font-weight: 300; letter-spacing: -.045em; color: #f3f7ff; text-wrap: balance;
+  background: linear-gradient(180deg, #ffffff 35%, #a8c6ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-bottom: .05em; }
+.signed-out .side p.si-sub { margin: 0; max-width: 54ch; font-size: clamp(15px, 1.1vw, 17px); line-height: 1.6; font-weight: 400; color: #9fb0cf; }
+.signed-out p.si-foot { margin: 14px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; font-size: 13px; }
+.signed-out a.si-pilot { color: #a8c6ff; text-decoration: none; border-bottom: 1px solid color-mix(in srgb, #a8c6ff 35%, transparent); padding-bottom: 2px; transition: color .2s ease, border-color .2s ease; }
+.signed-out a.si-pilot:hover, .signed-out a.si-pilot:focus-visible { color: #fff; border-color: #fff; outline: none; }
+.signed-out .si-facts { color: #6f7f9f; letter-spacing: .04em; }
+/* The card, as glass, beside the scene: the sign-in itself is the console's (signInView). */
+.signed-out main::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: radial-gradient(38% 42% at 50% 48%, color-mix(in srgb, #5996f9 26%, transparent), transparent 70%), radial-gradient(30% 30% at 62% 60%, color-mix(in srgb, #8b9dff 14%, transparent), transparent 70%); }
+.signed-out .auth { position: relative; border-radius: 24px; padding: 38px 38px 28px; border: 1px solid color-mix(in srgb, #6ea0ff 24%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, #0f2142 82%, transparent), color-mix(in srgb, #071429 76%, transparent));
   -webkit-backdrop-filter: blur(22px) saturate(1.25); backdrop-filter: blur(22px) saturate(1.25);
-  box-shadow: 0 40px 90px -40px rgba(8, 6, 28, .55), 0 0 0 1px color-mix(in srgb, var(--accent) 7%, transparent), inset 0 1px 0 rgba(255, 255, 255, .07); }
-.signed-out .auth::before { content: ""; position: absolute; left: 18%; right: 18%; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 75%, #fff), transparent); }
-.signed-out .auth h1 { margin: 0 0 22px; font-size: clamp(30px, 2.4vw, 38px); font-weight: 760; letter-spacing: -.03em; }
-.signed-out .auth label { font-weight: 650; font-size: 14.5px; }
+  box-shadow: 0 40px 90px -40px rgba(2, 6, 20, .8), 0 0 0 1px color-mix(in srgb, #6ea0ff 7%, transparent), inset 0 1px 0 rgba(255, 255, 255, .07); }
+.signed-out .auth::before { content: ""; position: absolute; left: 18%; right: 18%; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, #6ea0ff 75%, #fff), transparent); }
+.signed-out .auth h1 { margin: 0 0 22px; font-size: clamp(28px, 2.2vw, 34px); font-weight: 300 !important; letter-spacing: -.035em; }
+.signed-out .auth label { font-weight: 500; font-size: 14px; }
 .signed-out .auth .addr { min-height: 54px; border-radius: 14px; border-color: color-mix(in srgb, var(--accent) 32%, var(--border)); background: color-mix(in srgb, var(--bg) 55%, var(--surface)); }
 .signed-out .auth .addr .field { min-height: 52px; font-size: 16px; background: transparent; }
 .signed-out .auth .addr span { align-self: stretch; display: grid; place-items: center; padding: 0 16px; border-left: 1px solid var(--border); font-size: 15.5px; color: var(--text); }
-.signed-out .auth .btn.primary.big { width: 100%; min-height: 54px; margin-top: 16px; border-radius: 14px; font-size: 16.5px; font-weight: 700; border: 0;
+.signed-out .auth .btn.primary.big { width: 100%; min-height: 54px; margin-top: 16px; border-radius: 14px; font-size: 16px; font-weight: 600; border: 0;
   background: var(--btn-bg, var(--accent)); color: var(--btn-ink, #fff); box-shadow: 0 16px 34px -14px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, .25); transition: transform .15s ease, box-shadow .15s ease, filter .15s ease; }
 .signed-out .auth .btn.primary.big:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 20px 40px -14px color-mix(in srgb, var(--accent) 90%, transparent); }
 .signed-out .auth .btn.primary.big:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 3px; }
-.signed-out .auth .alt { margin: 16px 0 0; text-align: center; font-size: 14.5px; color: var(--muted); }
-.signed-out .auth .alt a { font-weight: 700; }
+.signed-out .auth .alt { margin: 16px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+.signed-out .auth .alt a { font-weight: 600; }
 .signed-out .auth .guest { margin-top: 16px; gap: 12px; }
-.signed-out .auth .guest .btn.ghost { min-height: 50px; border-radius: 14px; font-size: 15.5px; font-weight: 650; background: color-mix(in srgb, var(--surface) 40%, transparent); border-color: color-mix(in srgb, var(--text) 18%, var(--border)); }
+.signed-out .auth .guest .btn.ghost { min-height: 50px; border-radius: 14px; font-size: 15px; font-weight: 500; background: color-mix(in srgb, var(--surface) 40%, transparent); border-color: color-mix(in srgb, var(--text) 18%, var(--border)); }
 .signed-out .auth .guest .btn.ghost:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .signed-out .auth .guest .gsub { font-size: 12.5px; }
-.signed-out .trust { font-size: 12px; color: var(--faint); }
-/* A laptop or wider: the Earth runs under both columns (the canvas and the glow twice the panel's width), the words at the top. */
-@media (min-width: 1024px) {
-  .signed-out .hero { overflow: visible; padding-top: clamp(40px, 8vh, 84px); --si-gx: 30%; }
-  .signed-out .hero::before, .signed-out .hero canvas.si-globe { width: 200%; right: auto; }
-  .signed-out .auth { max-width: 460px; } }
-@media (min-width: 1024px) and (max-width: 1279px) { .signed-out .si-float { width: 312px; left: 36px; } }
-/* Ask Purser floats at the bottom right: signed out it is the round mark only, and the trust line keeps clear of it. */
+/* Ask Purser floats at the bottom right: signed out it is the round mark only. */
 .signed-out #pask-fab { padding: 0 7px; }
 .signed-out #pask-fab .pask-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.signed-out p.trust { padding-left: 76px; padding-right: 76px; }
+/* A laptop or wider: the words on the left, centred in the height; the card on the right. */
+@media (min-width: 1024px) {
+  .signed-out .hero { justify-content: center; padding: 0 48px clamp(60px, 10vh, 120px) clamp(40px, 6vw, 110px); }
+  .signed-out .auth { max-width: 420px; }
+}
 @media (max-width: 1023px) {
-  .signed-out .hero { overflow: hidden; padding: 26px 22px 118px; --si-gx: 70%; --si-gy: 72%; --si-ga: 50%; }
-  .signed-out .hero::before, .signed-out .hero canvas.si-globe { -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent); mask-image: linear-gradient(180deg, #000 72%, transparent); }
-  .signed-out .side { padding: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; max-width: min(620px, 100%); }
-  .signed-out .side .side-mk { width: 44px; height: 44px; margin: 0; border-radius: 13px; } .signed-out .side .side-mk svg { width: 21px; height: 21px; }
-  .signed-out .side h2 { font-size: 32px; }
-  .signed-out .side > p:not(.si-st) { flex-basis: 100%; margin: 8px 0 0; font-size: 16px; max-width: 40ch; }
-  .signed-out .side p.si-st { margin: 14px 0 0; }
-  .signed-out .side ul { flex-basis: 100%; margin-top: 18px; padding-top: 14px; }
+  .signed-out .hero::before { display: none; }
+  .signed-out .hero { padding: 36px 22px 28px; min-height: 0; }
+  .signed-out .side p.si-h { display: block; font-size: clamp(30px, 6.4vw, 44px); max-width: 16ch; }
 }
 @media (max-width: 640px) {
-  .signed-out .hero { padding: 18px 16px 66px; --si-gy: 66%; }
-  .signed-out .side h2 { font-size: 27px; }
-  .signed-out .side > p:not(.si-st) { display: block; margin: 6px 0 0; font-size: 14.5px; }
-  .signed-out .side p.si-st { display: none; }
-  .signed-out .side ul { display: none; }
-  .signed-out p.trust { padding-left: 12px; padding-right: 68px; }
+  .signed-out .hero { padding: 22px 16px 18px; }
+  .signed-out .side { gap: 10px; }
+  .signed-out .side p.si-h { font-size: 30px; }
+  .signed-out .side p.si-sub, .signed-out .side p.si-foot { display: none; }
   .signed-out .auth { padding: 22px 18px 16px; border-radius: 20px; }
   .signed-out .auth h1 { font-size: 26px; margin-bottom: 10px; }
   .signed-out .auth .addr, .signed-out .auth .addr .field { min-height: 50px; }
@@ -142,25 +98,15 @@ export const SIGNIN_CSS = `
   .signed-out .auth .guest .btn.ghost { min-height: 46px; }
 }
 /* 4K (Max, 21 Nov: "razor-sharp at 4K"): a larger measure on very wide screens, never a narrow column. */
-@media (min-width: 1920px) { .signed-out .side { max-width: 680px; } .signed-out .side li { font-size: 16px; } .signed-out .auth { max-width: 580px; padding: 48px 48px 36px; } }
-@media (min-width: 2400px) { .signed-out .side, .signed-out .auth, .signed-out .trust, .signed-out .si-float { zoom: 1.3; } }
-@media (min-width: 3200px) { .signed-out .side, .signed-out .auth, .signed-out .trust, .signed-out .si-float { zoom: 1.65; } }
-@media (prefers-reduced-motion: reduce) { .signed-out .auth .btn.primary.big, .signed-out .auth .guest .btn.ghost { transition: none; } .signed-out .si-float, .signed-out .sf-w i { animation: none; } }
-
-/* 11 Dec 2026 (the owner: "darker, only the logo, Purser Cloud and test money"): the panel's glow off, the ground navy
-   black, the name large and light, one amber test-money tag under it. */
-.signed-out .hero::before { opacity: .35; }
-.signed-out { background: #020814; }
-.signed-out .side { display: grid; justify-items: start; align-content: center; gap: 18px; }
-@media (min-width: 641px) { .signed-out .side { min-height: 52vh; } }
-@media (max-width: 640px) { .signed-out .side h2 { font-size: 36px; } .signed-out .hero { min-height: 0 !important; height: auto !important; padding-top: 18px !important; padding-bottom: 18px !important; } }
-.signed-out .side h2 { font-size: clamp(44px, 5vw, 68px); font-weight: 300 !important; letter-spacing: -.045em; line-height: 1.02; margin: 0; }
-.signed-out .side .side-mk { margin: 0; }
-.signed-out p.si-tm { margin: 0; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; font: 500 12.5px/1.2 Inter, system-ui, sans-serif; color: #fcd34d; background: rgba(251, 191, 36, .08); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .3); }
-.signed-out p.si-tm i { width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+@media (min-width: 1920px) { .signed-out .side { max-width: 820px; } .signed-out .auth { max-width: 560px; padding: 48px 48px 36px; } }
+@media (min-width: 2400px) { .signed-out .side, .signed-out .auth { zoom: 1.3; } }
+@media (min-width: 3200px) { .signed-out .side, .signed-out .auth { zoom: 1.65; } }
+@media (prefers-reduced-motion: reduce) { .signed-out a.si-pilot, .signed-out .auth .btn.primary.big, .signed-out .auth .guest .btn.ghost { transition: none; } }
 `;
 
-/** The sign-in's script (11 Dec 2026, the owner: "the format of the site, everywhere"): the network over a dotted Earth
- *  rising as a horizon at the foot of the panel (src/ui/netGlobe.ts), the same ground as the site's pages. It names no
- *  place: the old globe's Amsterdam and San Francisco went with it. */
-export const SIGNIN_JS = netScript({ selector: "canvas.si-globe", placement: "horizon", intensity: 1.35 });
+/** The landing's script: the silk (moving only while signed out) and the Dutch words. */
+export const SIGNIN_JS = silkScript({ selector: "canvas.silk", intensity: 1.1, moveWhile: "body.signed-out" }) + `
+(function () {
+  var N = ${JSON.stringify(LANDING_WORDS.nl).replace(/</g, "\\u003c")};
+  if (L.lang === "nl") document.querySelectorAll("[data-si]").forEach(function (e) { var k = e.getAttribute("data-si"); if (N[k]) e.textContent = N[k]; });
+})();`;

@@ -102,6 +102,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/agents/passports": "issueAgentPassport",
   "GET /v1/agents/passports": "listAgentPassports",
   "POST /v1/agents/passports/{id}/revoke": "revokeAgentPassport",
+  "GET /v1/agents/passports/{id}/activity": "getAgentPassportActivity",
   "GET /v1/agents/trust": "getAgentTrust",
   "GET /v1/kya/{company}/{sha256}": "getKyaCard",
   "POST /v1/agents/spend-check": "checkAgentSpend",

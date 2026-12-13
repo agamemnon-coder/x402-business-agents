@@ -168,11 +168,12 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   // "Purser Cloud", one line and (on a wider screen) three small points. 26 Nov, later (Max: "the big one ... its in front
   // of the glow"): the Earth as a horizon under them, the glow rising from behind its limb; no wave.
   ok(await p.locator(".auth .btn.primary").count() === 1 && await p.isVisible("#guest") && await p.isVisible(".auth .alt a[href='#/start']") && await p.locator(".auth p.what, .auth .pk-note").count() === 0, `${tag}: one primary action (the passkey), set it up, the guest way, no paragraph`);
-  ok((await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero canvas.si-globe") && await p.locator("canvas.si-wave").count() === 0, `${tag}: the panel: Purser Cloud, the Earth's horizon`);
-  // 11 Dec 2026 (the owner: "only the logo, Purser Cloud and test money"): no floating card, no points, no line under the card.
-  ok(await p.locator(".hero .si-float, .hero .side li, .hero .si-st, .hero .side-mk, .hero .si-tm, .trust, .auth .gsub").count() === 0, `${tag}: the panel is the name alone; nothing under the card`);
-  const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.si-globe") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
-  ok(drawn > 50, `${tag}: the globe is drawn (${drawn} samples)`);
+  // 13 Dec 2026 (Max: "cinematic", then "so busy again"): Purser Cloud, one headline, one line, a quiet pilot link and
+  // three words beside the card; no buttons, rows or previews of its own, the site's silk the only decoration.
+  ok((await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero p.si-h") && await p.locator(".hero a").count() === 1 && await p.locator(".hero button, .hero figure, .hero ul").count() === 0 && await p.locator("canvas.si-globe, canvas.si-wave").count() === 0, `${tag}: the landing: Purser Cloud, a headline, one line, a pilot link; nothing busy`);
+  ok(await p.locator(".hero .si-float, .hero .side li, .hero .si-st, .hero .side-mk, .hero .si-tm, p.trust, .auth .gsub").count() === 0, `${tag}: none of the old panel's pieces; nothing in the card but the sign-in`);
+  const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.silk") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
+  ok(drawn > 50, `${tag}: the silk is drawn (${drawn} samples)`);
   if (width >= 2560 && card) ok(card.width >= 560, `${tag}: the card is no narrow column (${Math.round(card.width)} px)`);
   ok(await p.locator("header .brand .mk svg").count() === 1, `${tag}: the brand's feather mark`);
   // 12 Nov: signed out too, the test-money chip is on the page, in the console's bar under the site's header.
@@ -240,14 +241,9 @@ await settle();
 ok((await text()).includes("BTX-2026-24"), "the overview lists the invoice that waits for the CFO");
 ok(!(await page.isVisible(".hero")) && !(await page.isVisible(".trust")), "signed in: no illustration and no trust line");
 await shot("05-overzicht");
-// 11 Dec: the architecture map's stops are buttons: a tap opens the stop's panel with its link; the guard's goes to Purser Security.
-{
-  const stops = page.locator(".ov-arch button.arch-card");
-  ok(await stops.count() === 6, `the Overview's map has its six stops as buttons (${await stops.count()})`);
-  await page.locator('.ov-arch button.arch-card[data-k="guard"]').click();
-  ok(await page.locator(".arch-panel:not([hidden]) a.arch-go").getAttribute("href") === "#/security" && await page.locator(".ov-arch .arch-card.sel").count() === 1, "a stop tapped opens its panel; the guard's leads to Purser Security");
-  await shot("05b-architectuur");
-}
+// 13 Dec 2026 (Max: "remove How a payment moves through Purser"): no system map; the key figures as one grid.
+ok(await page.locator(".ov-arch, .arch-card").count() === 0 && !(await text()).includes("How a payment moves through Purser"), "the Overview has no system map");
+ok(await page.locator(".ov-k a.ovk").count() >= 4, `the Overview's key figures are one grid (${await page.locator(".ov-k a.ovk").count()})`);
 
 await page.goto(`${ORIGIN}/#/invoices`);
 await page.waitForSelector(".row:not(.th)");
@@ -1033,7 +1029,8 @@ async function engineArchive(E: EnginePass) {
   // 21 Nov: Claude's tab is in the menu, hidden until the company has connected it (cloud/src/consoleCompany.ts).
 // v1.5.1: Receivables and Cash & FX joined Money: eleven.
 // 12 Dec 2026 (fewer groups): Passports & asks and the Security centre joined the menu: seventeen (Claude not connected).
-ok(await p.locator("#tabs a:not([hidden])").count() === 17 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its seventeen items (12 Dec: Shadow mode, the approvals register, the suppliers, Passports & asks, the Security centre and Post-quantum)");
+// 13 Dec 2026 (Max: "Shadow mode nobody will use"): Shadow mode left the menu (one way in from Settings): sixteen.
+ok(await p.locator("#tabs a:not([hidden])").count() === 16 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its sixteen items (the approvals register, the suppliers, Passports & asks, the Security centre and Post-quantum; Shadow mode from Settings)");
   const files = (await apiAs(E, "/v1/engine/vault")).files as VaultFile[];
   ok(files.length >= 2 && await p.locator(".archive ul.files li").count() === files.length, `archive: every file of GET /v1/engine/vault is in the tree (${files.length})`);
   const tree = await p.$$eval(".archive details", (ds) => ds.map((d) => { let depth = 0; for (let x = d.parentElement; x; x = x.parentElement) if (x.tagName === "DETAILS") depth++; return { name: d.querySelector("summary")?.textContent ?? "", depth, open: (d as HTMLDetailsElement).open }; }));
@@ -1105,15 +1102,15 @@ async function guestPass() {
     const rows = new Set(boxes.map((b) => b.top)).size, cols = new Set(boxes.map((b) => b.left)).size;
     // v1.5.1: Receivables and Cash & FX joined Money, so a laptop's sidebar has twelve.
     // 12 Dec 2026 (fewer groups): Passports & asks under Agents and the Security centre under Security join the menu.
-    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 18 && cols === 1 && rows === 18 && boxes.every((b) => b.whole),
-      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of eighteen (Claude connected; Shadow mode and Suppliers under Money, Passports & asks under Agents, the Security centre, the approvals register, Post-quantum and Settings under Security), one under the other"} (${JSON.stringify(boxes)})`);
+    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 17 && cols === 1 && rows === 17 && boxes.every((b) => b.whole),
+      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of seventeen (Claude connected; Suppliers under Money (Shadow mode left the menu, 13 Dec 2026), Passports & asks under Agents, the Security centre, the approvals register, Post-quantum and Settings under Security), one under the other"} (${JSON.stringify(boxes)})`);
     if (width < 1024) {
       // The Ask button sits in the top bar, so it covers nothing; the bottom bar covers nothing at the page's end either.
       ok(await p.evaluate(() => !!document.querySelector(".appbar #ask-slot #pask-fab")), `${tag}: Ask Purser is in the top bar, not over the page`);
       await p.goto(p.url().replace(/#.*$/, "#/books"));
       await p.waitForSelector("#subnav a[aria-current]", { timeout: 20_000 });
       const sub = await p.locator("#subnav a").evaluateAll((as) => as.map((a) => (a as HTMLElement).innerText.trim()));
-      ok(sub.join("|") === "Invoices|Shadow mode|Suppliers|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
+      ok(sub.join("|") === "Invoices|Suppliers|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
       await p.goto(p.url().replace(/#.*$/, "#/overview"));
       await p.waitForSelector(".dash", { timeout: 20_000 });
     }
@@ -1127,11 +1124,11 @@ async function guestPass() {
     // 21 Nov (Max's Overview): on the Overview the demo is said by the header's one quiet pill; the ribbon stays on the other pages.
     // 26 Nov (the console redesign): the demo's one quiet line on every page, the Overview too (in the top bar on a laptop).
     ok(await p.isVisible("#demo") && /Demo company/.test((await p.textContent("#demo")) ?? ""), `${tag}: the demo ribbon says what it is`);
-    // 26 Nov (Max: "enterprise grade"): the Overview's own header (no landing-page headline, no globe), four figures (cash
-    // position, waiting for the CFO, paid this month, agent spend against limits), the approvals queue, the cash line,
+    // 26 Nov (Max: "enterprise grade"): the Overview's own header (no landing-page headline, no globe), six figures (cash
+    // position, waiting for the CFO, paid this month, agent spend against limits, passports, post-quantum), the approvals queue, the cash line,
     // the agents' status, the activity feed, the connected rails and the flow.
-    ok(await p.locator(".ov-k a.ovk").count() === 4 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 1,
-      `${tag}: the dashboard's figures, queue, cash line, agents, feed and the map (the invoices' flow starts hidden since 11 Dec 2026)`);
+    ok(await p.locator(".ov-k a.ovk").count() === 6 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 0,
+      `${tag}: the dashboard's six figures (passports and post-quantum among them), queue, cash line, agents and feed; no system map (13 Dec 2026), the invoices' flow starts hidden`);
     // 27 Nov: one cash figure. The Overview's cash position is the ledger's EUR bank, as Books and Cash & FX show it.
     { const k = ((await p.textContent(".ov-k a.ovk:first-child")) ?? "").replace(/\u00a0/g, " ");
       ok(k.includes("EUR 49,881.33") && k.includes("EUR 35,072.99"), `${tag}: the Overview's cash position is the ledger's EUR bank, its opening balance said (${k.slice(0, 120)})`); }
@@ -1157,26 +1154,35 @@ async function guestPass() {
     const logos = await p.locator(".cx-logos img").count();
     ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
     await p.goto(`${ORIGIN}/#/agents`);
-    // 23 Nov: every agent Purser has (cloud/src/agentRoster.ts) as its own payment card, the three at work here first.
-    await p.waitForSelector("button.dk-face .acard");
-    const face = p.locator("button.dk-face").first();
-    // 26 Nov (the owner: "far too busy"): what it spent is under the card, with its status and honesty label as words.
-    // 11 Dec (Max: "messy"): the three at work as cards, the other six as rows of one list under the negotiation agent.
-    ok(await p.locator("article.dk-item").count() + await p.locator("li.dk-row").count() === 9 && await p.locator("article.dk-item.on").count() === 3 && await p.locator("article.dk-item").count() === 3 && await p.locator("section.dk-nego h2").innerText() !== "" && /EUR/.test((await p.locator("article.dk-item .dk-meta").first().innerText()) ?? ""), `${tag}: Agents shows every agent in Purser: the three at work as cards with what each spent under it, the others as rows`);
+    // 13 Dec 2026 (Max: "Agents is very busy … make it enterprise"): one registry of every agent Purser has
+    // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
+    await p.waitForSelector("table.rg-table tbody tr");
+    const regRows = p.locator("table.rg-table tbody tr");
+    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(await regRows.first().innerText()) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
+      `${tag}: Agents is one registry of every agent (9 rows), its key figures above, what each spent in its row; no wall of cards or ticker`);
+    await p.locator(".rg-seg button[data-g=at_work]").click();
+    ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
     if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });
-    ok(await p.locator("article.dk-item .dk-hon").count() === 3 && /test money/.test(await p.locator("article.dk-item .dk-hon").first().innerText()), `${tag}: each card is labelled under it (a sandbox or simulated card, test money), not with a badge on it`);
-    ok(await p.locator(".acard img").count() === 0 && await p.locator(".acard .ac-tag, .acard .ac-chip, .acard .ac-model, .acard .ac-meter").count() === 0 && await p.locator(".acard .ac-net.txt").count() === 3, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
-    await face.click();
+    await p.locator(".rg-seg button[data-g=all]").click();
+    // A phone shows the registry as a list without column headers; the headers sort from a tablet up.
+    if (await p.locator("table.rg-table thead").isVisible()) {
+      await p.locator("table.rg-table th button.gt-s").nth(3).click();
+      ok(await p.locator("table.rg-table th[aria-sort=ascending]").count() === 1, `${tag}: a column header sorts the registry and says so`);
+    }
+    await regRows.filter({ hasText: "EUR" }).first().click();
     await p.waitForSelector("dialog.dk-drawer[open] .adec");
+    ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
+    ok(await p.locator("dialog.dk-drawer[open] .acard img").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-tag, dialog.dk-drawer[open] .acard .ac-chip").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-net.txt").count() === 1, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
     ok(await p.locator("dialog.dk-drawer[open] .dk-facts img[alt=Claude]").count() >= 1 && await p.locator('dialog.dk-drawer[open] img:not([src^="data:"])').count() === 0, `${tag}: the card's details carry the real marks (Claude), none fetched from elsewhere`);
-    ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible(), `${tag}: a card opens the agent's record in a drawer`);
+    ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible() && await p.locator("dialog.dk-drawer[open] section.rg-pass").count() === 1, `${tag}: a row opens the agent's record in a drawer, with its passport`);
     ok(await p.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), `${tag}: the drawer: nothing wider than it`);
-    await p.keyboard.press("Escape");
-    // Add to phone: Apple Wallet said to wait for its certificate (none here), and the QR to the card's read-only view.
-    await p.locator("article.dk-item.on .dk-acts button").first().click();
+    if (shots) await p.screenshot({ path: join(shots, `agent-detail-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`) });
+    // Add to phone, in the drawer: Apple Wallet said to wait for its certificate (none here), and the QR to the card's read-only view.
+    await p.locator("dialog.dk-drawer[open] .dk-acts button").first().click();
     await p.waitForSelector("dialog.dk-phone[open] img.dk-qri", { timeout: 20_000 });
     ok(/waiting for the pass certificate/.test(await p.locator("dialog.dk-phone[open]").innerText()) && await p.locator("dialog.dk-phone[open] button.dk-wal").isDisabled(), `${tag}: Add to phone: Apple Wallet waits for its certificate, the QR is there`);
     const cardUrl = await p.locator("dialog.dk-phone[open] .dk-qa a").getAttribute("href");
+    await p.keyboard.press("Escape");
     await p.keyboard.press("Escape");
     const phone = await c.newPage();
     await phone.goto(cardUrl!);
@@ -1282,15 +1288,9 @@ async function dutchPass() {
   await settleOn(p);
   for (const h of await p.locator("main a[href^='#/invoices/']").evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href") ?? ""))])) await open(h);
   await p.goto(`${ORIGIN}/#/agents`);
-  await p.waitForSelector("button.dk-face");
-  for (let i = 0; i < await p.locator("button.dk-face").count(); i++) {
-    await p.locator("button.dk-face").nth(i).click();
-    await p.waitForSelector("dialog.dk-drawer[open]");
-    await look(`#/agents, card ${i + 1}`);
-    await p.keyboard.press("Escape");
-  }
-  for (let i = 0; i < await p.locator("li.dk-row .wmore").count(); i++) {
-    await p.locator("li.dk-row .wmore").nth(i).click();
+  await p.waitForSelector("table.rg-table tbody tr .rg-open");
+  for (let i = 0; i < await p.locator("table.rg-table tbody tr .rg-open").count(); i++) {
+    await p.locator("table.rg-table tbody tr .rg-open").nth(i).click();
     await p.waitForSelector("dialog.dk-drawer[open]");
     await look(`#/agents, row ${i + 1}`);
     await p.keyboard.press("Escape");
