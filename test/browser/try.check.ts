@@ -360,7 +360,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   if (main2 && width >= 760) ok(main2.y + main2.height <= height, `${tag}: agent to agent's Start in view without scrolling too`);
   const ctext = (await page.textContent(".start .dm-cfo"))!;
   ok(ctext.includes("Bergtex Textil GmbH") && ctext.includes("EUR 1,850.00") && ctext.includes("BTX-2026-21"), `${tag}: the CFO's card shows the engine's sample invoice`);
-  ok(JSON.stringify(await page.locator(".start .dm-cfo .pst .sl").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
+  ok(JSON.stringify(await page.locator(".start .dm-cfo .pst .sw").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
   // 2 Dec (site audit): the card's steps are the run's four stages, one set of names on every screen (cloud/src/tryCopy.ts).
   ok(ctext.includes("Above EUR 500.00: to you") && !/Within limits/.test(ctext) && ctext.includes("Change one cent"), `${tag}: the CFO's preview says EUR 1,850.00 is above the limit, and the one-cent test is in the card`);
   ok(!/Claude \(live\)/.test(ctext), `${tag}: no "Claude (live)" before a run has shown it`);

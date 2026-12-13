@@ -402,7 +402,7 @@ h2.agc-t { margin: 4px 0 0; font-size: clamp(26px, 3vw, 38px); font-weight: 300;
 .invite .pilotgo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 /* A phone: the stage shorter, the rail's words only for the current stage, the QR panel stacked. */
 @media (max-width: 640px) {
-  ol.agr { gap: 4px; } ol.agr li .agr-l { display: none; } ol.agr li.now .agr-l { display: flex; grid-column: span 1; } ol.agr li.now { grid-column: span 3; }
+  ol.agr { display: flex; gap: 4px; } ol.agr li { flex: 1 1 0; } ol.agr li.now { flex: 4 1 0; } ol.agr li .agr-l { display: none; } ol.agr li.now .agr-l { display: flex; }
   .agst { height: clamp(280px, 46vh, 380px); border-radius: 20px; }
   .ag-node { width: 92px; top: 28%; } .ag-mk { width: 54px; height: 54px; border-radius: 17px; } .ag-mk .i { width: 26px; height: 26px; } .ag-nl { font-size: 11.5px; }
   .ag-pass { min-width: 0; width: 82%; padding: 12px; } .agp-ls { gap: 10px; } .agp-l b { font-size: 15px; }

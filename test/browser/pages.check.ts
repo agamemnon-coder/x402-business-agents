@@ -976,7 +976,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // 30 Nov (buyer review): /business 200, for what you need, what we need from you and the review links (169 at 360 px).
     // 2 Dec (site audit): /business 300, the plans after the pilot and who runs this (284 at 360 px).
     // 10 Dec (the owner: no prices, tighter, name and e-mail only): /business 135, /one-pager 600 (as test/site-v4.test.ts).
-    for (const [path, budget] of [["/business", 135], ["/one-pager", 600]] as const) {
+    // 13 Dec 2026 (the owner: "a full cinematic enterprise upgrade" of For companies): /business 850 (as test/site-v4.test.ts).
+    for (const [path, budget] of [["/business", 850], ["/one-pager", 600]] as const) {
       const res = await page.goto(`${base}${path}`, { waitUntil: "load" });
       if (!res || res.status() !== 200) { fail(`${path} ${tag}: status ${res?.status()}`); continue; }
       await look(page, `${path} ${tag}`, w);
