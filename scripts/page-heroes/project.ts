@@ -6,7 +6,7 @@
 //   agent), the seven money-path invariants as each file words them, the checks before a push, and that a person
 //   reviews and merges. Both files are read as instructions by agents, so only a compact header (the mark, badges, jump
 //   links; no second title) and the picture go above their first heading; every line below is left as it was.
-// - CHANGELOG.md: the releases from v1.2.0 to v1.9.0, their dates (ROADMAP.md's table) and the pull requests each
+// - CHANGELOG.md: the releases from v1.2.0 to v2.0.0, their dates (ROADMAP.md's table) and the pull requests each
 //   release's notes count. Its header is scripts/changelog.ts's, which puts the picture under it.
 // - CONTRIBUTING.md: from a branch to main (checks, CI's required checks, the AI review where it runs, a person merges),
 //   money as integer cents and the refusal test rule.
@@ -60,6 +60,7 @@ export const RELEASES: readonly { versions: readonly string[]; date: string; prs
   { versions: ["v1.8.0"], date: "4 Dec 2026", prs: 8, since: "v1.7.0" },
   { versions: ["v1.8.1"], date: "5 Dec 2026", prs: 17, since: "v1.7.0" },
   { versions: ["v1.9.0"], date: "12 Dec 2026", prs: 35, since: "v1.8.1" },
+  { versions: ["v2.0.0"], date: "13 Dec 2026", prs: 7, since: "v1.9.0" },
 ];
 
 /** The seven money-path invariants as each page words them: what the picture says, and words of that item in the page. */
@@ -184,7 +185,7 @@ export function changelogSvg(theme: Theme): string {
     const bar = r.prs === undefined
       ? mono(c, 262, yy + 29, "patches · counted in v1.6.0's notes", c.faint, 12, 500)
       : `<rect x="262" y="${yy + 12}" width="${Math.max(6, Math.round((r.prs / max) * 250))}" height="10" rx="5" fill="${col}"${last ? "" : ' opacity=".8"'}/>` +
-        mono(c, 262, yy + 39, `since ${r.since}`, c.faint, 11, 500) +
+        // 13 Dec 2026: no "since" line under each bar, so the picture stays under 16 KB with v2.0.0 (the notes say it).
         `<text x="596" y="${yy + 22}" text-anchor="end" font-family="${MONO}" font-size="14" font-weight="800" fill="${col}">${r.prs}</text>`;
     return `<rect x="${X + 24}" y="${yy}" width="${610 - X - 24}" height="${h}" rx="12" fill="${c.card}" stroke="${last ? col : c.line}"${last ? ' stroke-opacity=".5"' : ""}/>` +
       (last ? `<circle class="ping" cx="${X}" cy="${yy + h / 2}" r="9" fill="${col}"/>` : "") +

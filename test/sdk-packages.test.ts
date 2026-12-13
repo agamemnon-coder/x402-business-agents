@@ -60,7 +60,8 @@ console.log(JSON.stringify({ ids, asked, ops: Object.keys(OPERATIONS).length, er
 `);
     // A bare environment: no NODE_OPTIONS, so no loader of any kind; the package's own JavaScript is what runs.
     const run = await exec(process.execPath, ["check.mjs"], { cwd: app, env: bareEnv(), encoding: "utf8" });
-    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 10, error: "PurserError", tools: ["function", "function", "propose_invoice_payment", "propose_invoice_payment"] });
+    // 13 Dec 2026: 15 operations, with the five Headless calls (ask, getAsk, listAsks, talk, brief).
+    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 15, error: "PurserError", tools: ["function", "function", "propose_invoice_payment", "propose_invoice_payment"] });
     expect(readdirSync(join(app, "node_modules/purser-client")).sort()).toEqual(["LICENSE", "README.md", "dist", "package.json"]);
   });
 });
@@ -101,6 +102,6 @@ print(json.dumps({"version": purser_client.__version__, "installed": purser_clie
   "name": m["Name"], "meta_version": m["Version"], "license": m["License-Expression"], "python": m["Requires-Python"],
   "requires": md.requires("purser-client"), "ops": len(purser_client.OPERATIONS), "repr": repr(purser_client.Purser("https://purser.example.com", "pck_test"))}))
 `], { cwd: work, encoding: "utf8", env: bareEnv(), timeout: 60_000 });
-    expect(JSON.parse(out.stdout)).toEqual({ version: "1.9.0", installed: true, name: "purser-client", meta_version: "1.9.0", license: "MIT", python: ">=3.10", requires: null, ops: 10, repr: "Purser('https://purser.example.com')" });
+    expect(JSON.parse(out.stdout)).toEqual({ version: "2.0.0", installed: true, name: "purser-client", meta_version: "2.0.0", license: "MIT", python: ">=3.10", requires: null, ops: 15, repr: "Purser('https://purser.example.com')" });
   });
 });

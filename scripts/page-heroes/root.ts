@@ -31,7 +31,7 @@ export const FACTS = {
   roadmap: {
     /** The releases in ROADMAP.md's "Shipped so far" table: the versions a row names, and its date cell. */
     releases: [
-      { versions: ["v1.0-submission"], date: "8 Nov 2026" },
+      // 13 Dec 2026: the picture starts at v1.1-submission (v1.0-submission stays in the table), so it stays under 16 KB with v2.0.0.
       { versions: ["v1.1-submission"], date: "15 Nov 2026" },
       { versions: ["v1.2.0"], date: "19 Nov 2026" },
       // 12 Dec 2026: v1.3.0 to v1.4.0 share a chip (20 and 21 Nov), so the picture stays under 16 KB with v1.9.0.
@@ -44,6 +44,7 @@ export const FACTS = {
       // v1.8.0 has no chip: tagged on 5 Dec 2026 but never published (its release gate failed); v1.8.1 ships its work.
       { versions: ["v1.8.1"], date: "5 Dec 2026" },
       { versions: ["v1.9.0"], date: "12 Dec 2026" },
+      { versions: ["v2.0.0"], date: "13 Dec 2026" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],
@@ -174,7 +175,7 @@ ${label(c, gridEnd + 34, "NEXT · FROM NOW TO THE END OF 2027")}
 ${halo((gridEnd + r.end) / 2, 260)}
 ${r.svg}
 ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list and an outside security audit", "red")}`;
-  return pframe(c, 640, nb + 92, `Shipped so far, and what comes next. Shipped so far in 2026: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${chipDate(x.date)})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
+  return pframe(c, 640, nb + 92, `Shipped so far, and what comes next. In 2026: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${chipDate(x.date)})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
 }
 
 // ---------------------------------------------------------------- SECURITY.md

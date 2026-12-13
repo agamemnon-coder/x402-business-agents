@@ -4,7 +4,7 @@
 openapi: "3.1.0"
 info:
   title: Purser Cloud API
-  version: "1.9.0"
+  version: "2.0.0"
   description: "Everything a company's finance runs on, in one place: invoices, documents, suppliers, payments, the ledger and its reports. Test money only until a company goes live."
 servers:
   - url: "https://{host}"
@@ -7886,7 +7886,7 @@ paths:
       operationId: talk
       tags:
         - Company
-      summary: "Any AI talks to Purser (the propose scope): { message }. A fixed grammar reads it (pay invoice X, what is waiting, stop all agents, rule: ...); an optional model is asked only when the grammar finds nothing, and its answer is parsed with zod. Reads answer from the records (counts, no amounts); everything else becomes an ask with a signing link. Never approves; executed is always false."
+      summary: "Any AI, or a person by voice, talks to Purser (the read scope; an ask needs the propose scope): { message }, typed or spoken (the console's microphone sends the browser's transcript, never audio). A fixed grammar reads it in English or Dutch (pay invoice X, what is waiting, brief, would €1,250 to a new supplier pass?, stop all agents, rule: ...); an optional model is asked only when the grammar finds nothing, and its answer is parsed with zod. Reads and dry runs answer from the records and the default rules; a sentence that would make an ask needs the propose scope (403 propose_scope otherwise) and becomes an ask with a signing link. Never approves; executed is always false."
       requestBody:
         required: true
         content:
@@ -7903,8 +7903,8 @@ paths:
               additionalProperties: false
       security:
         - bearer:
-            - propose
-      x-purser-needs: propose
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK

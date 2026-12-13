@@ -103,6 +103,12 @@ export const OPERATIONS = {
   getPaymentDossier: ["GET", "/v1/engine/proposals/{id}/dossier"],
   runShadowMode: ["POST", "/v1/engine/shadow"],
   getKeyLog: ["GET", "/v1/engine/keylog"],
+  // Headless Purser (13 Dec 2026): an AI asks, the CFO decides. None of these approves.
+  proposeHeadlessAsk: ["POST", "/v1/headless/asks"],
+  listHeadlessAsks: ["GET", "/v1/headless/asks"],
+  getHeadlessAsk: ["GET", "/v1/headless/asks/{id}"],
+  talk: ["POST", "/v1/talk"],
+  getDailyBrief: ["GET", "/v1/headless/brief"],
 } as const;
 export type OperationId = keyof typeof OPERATIONS;
 
@@ -118,7 +124,7 @@ export class PurserError extends Error {
 }
 
 /** This client's version, sent in its User-Agent (purser-client/<version>); the package's own (test/sdk-typescript.test.ts). */
-export const VERSION = "1.9.0";
+export const VERSION = "2.0.0";
 export const USER_AGENT = `purser-client/${VERSION}`;
 
 export interface PurserOptions {
@@ -335,7 +341,36 @@ export class Purser {
     if (q.from !== undefined && !(Number.isInteger(q.from) && q.from >= 0)) throw new Error("from is the size of a tree head you saw: a whole number, 0 or more");
     return this.#call("getKeyLog", undefined, { from: q.from, credential: q.credential });
   }
+
+  /**
+   * Ask (a propose key): a payment `{ invoice_id }`, a supplier, a limit change, a rule in plain words or pausing an agent.
+   * The answer is the ask, its terms' SHA-256 and the CFO's signing link; executed is always false. Only the CFO's
+   * passkey over those exact terms turns it into anything.
+   */
+  async ask(kind: AskKind, terms: unknown, o: PostOptions = {}): Promise<Ask> {
+    return (await this.#call<{ ask: Ask }>("proposeHeadlessAsk", undefined, undefined, o, { type: "application/json", text: JSON.stringify({ kind, terms }) })).ask;
+  }
+  /** One ask, by its id: where it stands (waiting, filed, rejected, expired). */
+  async getAsk(id: string): Promise<Ask> { return (await this.#call<{ ask: Ask }>("getHeadlessAsk", id)).ask; }
+  /** The company's asks, newest first; `status` narrows them. */
+  async listAsks(status?: Ask["status"]): Promise<Ask[]> { return (await this.#call<{ asks: Ask[] }>("listHeadlessAsks", undefined, { status })).asks; }
+  /**
+   * Talk to Purser in a sentence (English or Dutch): "what is waiting", "brief", "pay invoice AP-0004", "would €1,250 to
+   * a new supplier pass?". A fixed grammar answers; an ask it makes waits for the CFO; nothing is approved or paid.
+   */
+  talk(message: string, o: PostOptions = {}): Promise<TalkAnswer> {
+    if (typeof message !== "string" || !message.trim() || message.length > 500) throw new Error("talk needs a sentence of 1 to 500 characters");
+    return this.#call("talk", undefined, undefined, o, { type: "application/json", text: JSON.stringify({ message }) });
+  }
+  /** The day in a few sentences, from the company's own records (test money). */
+  brief(): Promise<DailyBrief> { return this.#call("getDailyBrief"); }
 }
+
+/** What an AI may ask (Headless Purser): the CFO files it and signs the exact terms with Face ID; nothing here approves. */
+export type AskKind = "payment" | "supplier" | "limit_change" | "rule" | "pause_agent";
+export interface Ask { id: string; kind: AskKind; status: "waiting" | "filed" | "rejected" | "expired"; terms: unknown; terms_sha256: string; executed: false; signing_link?: string; [field: string]: unknown }
+export interface TalkAnswer { intent: string; text: string; executed: false; [field: string]: unknown }
+export interface DailyBrief { date: string; text: string; lines: string[]; source: string; sandbox: true }
 
 /** Waits, or rejects as soon as the signal fires. */
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {

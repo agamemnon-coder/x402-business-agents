@@ -1,13 +1,13 @@
 {
   "format": "purser.fuzzing/v1",
-  "checked": "2026-12-12",
+  "checked": "2026-12-13",
   "how": "npm run fuzz: fast-check properties (src/fuzz/properties.ts) at high run counts, each within a time limit, with a fixed seed per property; a failure is shrunk to a small counterexample and kept with the seed and path that replay it. In process, no network.",
   "totals": {
     "properties": 17,
     "runs": 315305,
     "passed": 17,
     "failed": 0,
-    "ms": 102236
+    "ms": 102852
   },
   "artifacts": {
     "bundles": [
@@ -184,11 +184,11 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 4777,
+      "ms": 4029,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261119,
-      "notes": "slowest single read 15.8 ms"
+      "notes": "slowest single read 11.5 ms"
     },
     {
       "id": "parser-compose-roundtrip",
@@ -198,7 +198,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 107950,
-      "ms": 5877,
+      "ms": 5452,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261120
@@ -211,7 +211,7 @@
       "runs_asked": 300,
       "runs_done": 300,
       "skipped": 1792,
-      "ms": 2034,
+      "ms": 1920,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261121
@@ -224,7 +224,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 374,
+      "ms": 307,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261122
@@ -237,7 +237,7 @@
       "runs_asked": 50000,
       "runs_done": 50000,
       "skipped": 4312,
-      "ms": 9722,
+      "ms": 10867,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261123
@@ -250,7 +250,7 @@
       "runs_asked": 30000,
       "runs_done": 30000,
       "skipped": 0,
-      "ms": 5860,
+      "ms": 6203,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261124
@@ -263,7 +263,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 1825,
+      "ms": 1902,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261125
@@ -276,7 +276,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 3907,
+      "ms": 3791,
       "time_limit_ms": 60000,
       "interrupted": false,
       "seed": 20261126
@@ -289,7 +289,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 5169,
+      "ms": 5031,
       "time_limit_ms": 60000,
       "interrupted": false,
       "seed": 20261127
@@ -302,7 +302,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 285,
-      "ms": 18213,
+      "ms": 16664,
       "time_limit_ms": 180000,
       "interrupted": false,
       "seed": 20261128
@@ -315,7 +315,7 @@
       "runs_asked": 10000,
       "runs_done": 10002,
       "skipped": 458,
-      "ms": 17038,
+      "ms": 16218,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261129
@@ -328,7 +328,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 0,
-      "ms": 8011,
+      "ms": 6366,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261130
@@ -341,7 +341,7 @@
       "runs_asked": 10000,
       "runs_done": 10003,
       "skipped": 365,
-      "ms": 4455,
+      "ms": 4515,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261131
@@ -354,7 +354,7 @@
       "runs_asked": 50000,
       "runs_done": 50000,
       "skipped": 15,
-      "ms": 1196,
+      "ms": 1221,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261132
@@ -367,7 +367,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 913,
-      "ms": 461,
+      "ms": 539,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261133
@@ -380,7 +380,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 0,
-      "ms": 11574,
+      "ms": 16275,
       "time_limit_ms": 150000,
       "interrupted": false,
       "seed": 20261134
@@ -393,7 +393,7 @@
       "runs_asked": 5000,
       "runs_done": 5000,
       "skipped": 0,
-      "ms": 1743,
+      "ms": 1552,
       "time_limit_ms": 150000,
       "interrupted": false,
       "seed": 20261135

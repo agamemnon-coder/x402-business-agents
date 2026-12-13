@@ -52,7 +52,9 @@ describe("openapi/purser.yaml and the route table", () => {
     expect(paths["/v1/engine/invoices/{id}/pay"]!.post!["x-purser-needs"]).toBe("propose");
     expect(paths["/v1/engine/proposals/{id}/approve"]!.post!.summary).toMatch(/a session only/);
     // 13 Dec 2026 (Headless Purser): an ask from an AI, a chat or an ACP checkout needs the propose scope too; it only records.
-    expect(ROUTES.filter((r) => r.need === "propose").map((r) => `${r.method} ${r.path}`).sort()).toEqual(["POST /v1/engine/invoices/{id}/pay", "POST /v1/headless/acp/checkout-sessions", "POST /v1/headless/asks", "POST /v1/talk"].sort());
+    // 13 Dec 2026 (voice): POST /v1/talk opens to the read scope so a CFO can ask by voice what waits; a sentence that
+    // makes an ask still needs the propose scope inside it (403 propose_scope, test/headless.test.ts).
+    expect(ROUTES.filter((r) => r.need === "propose").map((r) => `${r.method} ${r.path}`).sort()).toEqual(["POST /v1/engine/invoices/{id}/pay", "POST /v1/headless/acp/checkout-sessions", "POST /v1/headless/asks"].sort());
   });
 
   it("holds schemas that compile as JSON Schema 2020-12 (components and request bodies)", () => {

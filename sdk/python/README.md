@@ -67,6 +67,18 @@ if payable:
 print(purser.get_proposal("P-0009")["status"])   # PENDING_APPROVAL, then APPROVED and EXECUTED, or REJECTED or EXPIRED
 ```
 
+## Ask and talk (Headless Purser)
+
+An AI asks; the CFO decides with Face ID. A propose key can ask; nothing here approves.
+
+```python
+ask = purser.ask("payment", {"invoice_id": "AP-0004"})  # waiting, executed False, signing_link for the CFO
+purser.get_ask(ask["id"])                                # waiting, filed, rejected or expired
+purser.talk("would €1,250 to a new supplier pass?")      # a dry run: who must act, and why
+purser.talk("wat staat er klaar")                        # Dutch too
+purser.brief()                                           # the day in a few sentences
+```
+
 ## It cannot approve
 
 Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses every key there, and

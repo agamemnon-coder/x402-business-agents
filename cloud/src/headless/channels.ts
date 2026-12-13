@@ -24,6 +24,7 @@ import { headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import { createAsk, HeadlessRefused, listAsks, waitingCount } from "./asks.js";
+import { briefOf } from "./stats.js";
 
 /** An optional model that turns a message the grammar did not know into an intent. Its answer is untrusted: parsed with Intent. */
 export type TalkModel = (message: string) => Promise<unknown>;
@@ -70,6 +71,11 @@ export async function answerIntent(env: TalkEnv, a: { tenantId: string; intent: 
       // The dry run on Purser Cloud's default rules: nothing is asked, stored or paid.
       const r = simulatePayment(SimulateQuery.parse({ amount_eur: a.intent.amount_eur, payee: a.intent.payee }));
       return { ...base, text: `${r.says} A dry run on the default rules: nothing is asked or paid.`, simulation: r };
+    }
+    case "brief": {
+      // Read only: the same figures as the CFO app's Daily brief, from the company's own records.
+      const b = await briefOf(new TenantDb(env.sql, a.tenantId), env.engine?.(a.tenantId) ?? null, a.now);
+      return { ...base, text: b.text, brief: b };
     }
     default:
       return { ...base, text: TALK_HELP };

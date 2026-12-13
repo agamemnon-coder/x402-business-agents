@@ -161,10 +161,10 @@ describe("what the pictures and badges state is the code's and the records'", ()
       expect({ v: r.versions[0], line: notes.includes(`**Full changelog:** ${r.prs} pull request${r.prs === 1 ? "" : "s"} merged into main since ${r.since}`) }).toEqual({ v: r.versions[0], line: true });
     }
     // Every release with notes from v1.2.0 on is drawn (the patches v1.5.1 to v1.5.4 as one row), in order.
-    const noted = readdirSync(new URL("../docs/releases", import.meta.url)).map((f) => f.replace(/\.md$/, "")).filter((v) => /^v1\.\d+\.\d+$/.test(v) && v >= "v1.2.0");
+    const noted = readdirSync(new URL("../docs/releases", import.meta.url)).map((f) => f.replace(/\.md$/, "")).filter((v) => /^v\d+\.\d+\.\d+$/.test(v) && v >= "v1.2.0"); // 13 Dec 2026: v2.0.0 counts too
     const drawn = RELEASES.flatMap((r) => r.versions.length === 2 ? noted.filter((v) => v >= r.versions[0]! && v <= r.versions[1]!) : r.versions);
     expect(drawn).toEqual(noted.sort((a, b) => a.localeCompare(b, "en", { numeric: true })));
-    expect(releaseName(RELEASES.at(-1)!.versions)).toBe("v1.9.0");
+    expect(releaseName(RELEASES.at(-1)!.versions)).toBe("v2.0.0");
     // The latest release counts what this changelog lists, since the same tag.
     const md = read("CHANGELOG.md"), since = /since `(v[^`]+)`/.exec(md)![1];
     if (since === RELEASES.at(-1)!.since) expect(Number(/, (\d+) in all/.exec(md)![1])).toBe(RELEASES.at(-1)!.prs);

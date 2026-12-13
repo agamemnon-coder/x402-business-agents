@@ -14,6 +14,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { SITE_URL } from "../ui/siteUrl.js";
+import { DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
 import { agentCard } from "./forAgents.js";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -21,10 +22,31 @@ const read = (p: string) => readFileSync(new URL(p, ROOT), "utf8");
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents";
 const blob = (p: string) => `${REPO}/blob/main/${p}`;
 
-export const AGENT_FILES = ["capabilities", "integrations", "security", "limitations", "status", "changelog"] as const;
+export const AGENT_FILES = ["quickstart", "capabilities", "integrations", "security", "limitations", "status", "changelog"] as const;
 export type AgentFile = (typeof AGENT_FILES)[number];
 
 const base = (name: string, site: string, sources: string[]) => ({ schema: `purser.agents.${name}/v1`, site, test_money_only: true as const, sources });
+
+/**
+ * The steps an AI agent takes to work with Purser (13 Dec 2026, the owner: "more AI"): read, ask before paying, propose,
+ * follow, talk. Every address is one Purser Cloud or this site serves (cloud/src/headless/routes.ts, cloud/src/claude/);
+ * the propose key is the company's, made by its owner. The last step is always the CFO's: nothing here approves.
+ */
+export function quickstartFile(site = SITE_URL, cloud = PURSER_CLOUD_URL) {
+  return {
+    ...base("quickstart", site, ["cloud/src/headless/routes.ts", "cloud/src/claude/mcp.ts", "src/lib/policySimulator.ts", "src/headless/terms.ts"]),
+    summary: "Read, check, propose, follow. An AI agent never approves: above the limit the CFO signs the exact terms with Face ID.",
+    steps: [
+      { step: 1, what: "Read the books (demo company, read only)", how: "Add a remote MCP server", url: PURSER_CLOUD_MCP, token: DEMO_CONNECTOR_TOKEN, ask: "What needs my Face ID?" },
+      { step: 2, what: "Ask before paying: would this payment pass?", how: "GET, nothing stored or paid", url: `${site}/for-agents/simulate?amount_eur=1250.00&payee=new` },
+      { step: 3, what: "Propose a payment for a company", how: "POST with the company's propose-scoped API key (its owner makes one); answers 201 with the ask, its terms' SHA-256 and the CFO's signing link; executed is always false", url: `${cloud}v1/headless/asks`, body: { kind: "payment", terms: { invoice_id: "AP-0004" } } },
+      { step: 4, what: "Follow it", how: "GET until it is filed, rejected or expired", url: `${cloud}v1/headless/asks/{id}` },
+      { step: 5, what: "Or just talk", how: "POST a sentence; the grammar is fixed and answers in plain words (English or Dutch)", url: `${cloud}v1/talk`, body: { message: "would €1,250 to a new supplier pass?" }, examples: ["what is waiting", "pay invoice AP-0004", "brief", "stop all agents", "wat staat er klaar"] },
+      { step: 6, what: "The CFO decides", how: "The CFO opens the signing link and signs SHA-256 of the exact terms with a passkey; one changed cent is refused before any transfer", url: `${cloud}app` },
+    ],
+    never: ["approve", "pay", "change a limit without the CFO's passkey"],
+  };
+}
 
 /** What an agent can do, from the agent card's skills; and the one thing it never can. */
 export function capabilitiesFile(site = SITE_URL) {
@@ -127,7 +149,7 @@ export function changelogFile(site = SITE_URL, dir = "docs/releases/") {
 /** Every file, as the Worker serves it: name to JSON text. */
 export function agentFiles(site = SITE_URL): Record<AgentFile | "index", string> {
   const j = (o: unknown) => JSON.stringify(o, null, 2);
-  const files = { capabilities: capabilitiesFile(site), integrations: integrationsFile(site), security: securityFile(site), limitations: limitationsFile(site), status: statusFile(site), changelog: changelogFile(site) };
+  const files = { quickstart: quickstartFile(site), capabilities: capabilitiesFile(site), integrations: integrationsFile(site), security: securityFile(site), limitations: limitationsFile(site), status: statusFile(site), changelog: changelogFile(site) };
   const index = { ...base("index", site, ["src/redesign/agentFiles.ts"]), files: AGENT_FILES.map((f) => ({ name: f, url: `${site}/agents/${f}.json` })), not_published: { pricing: "the pilot is free; the pilot prices on /one-pager are not on sale yet" } };
   return { index: j(index), ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, j(v)])) } as Record<AgentFile | "index", string>;
 }

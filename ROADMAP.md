@@ -41,7 +41,8 @@ timeline
   3 Dec 2026 : v1.7.1, bank statement reconciliation, tripwires and agent framework guards
   4 Dec 2026 : v1.8.0, post-quantum approvals, notaries, AI defence, proofs and Purser OS, tagged but never published
   5 Dec 2026 : v1.8.1, the first published release of v1.8.0's work
-  12 Dec 2026 : v1.9.0 notes, post-quantum Cloud and OS, the pilot for real companies, Purser OS Brain
+  12 Dec 2026 : v1.9.0, post-quantum Cloud and OS, the pilot for real companies, Purser OS Brain
+  13 Dec 2026 : v2.0.0 notes, Headless Purser, voice, the dry run and agent files
 ```
 
 | Release | Date | What it brought | Notes |
@@ -60,7 +61,8 @@ timeline
 | ✅ `v1.7.1` | 3 Dec 2026 | camt.053 bank statements reconciled against bank file payouts, the canary IBAN tripwire and the structuring check on the payment path, `withPurserGuard` for the Vercel AI SDK, the OpenAI Agents SDK and LangChain, the dossier, shadow mode and the bank file in both clients, Purser Cloud onboarding (sign-in, enrolment and OIDC no longer tell whether a company exists, a session-end warning, lost-passkey help); the notes are written, the maintainer signs the tag | [notes](docs/releases/v1.7.1.md) |
 | ⛔ `v1.8.0` | 4 Dec 2026 | The security round: a post-quantum ML-DSA leg beside the CFO's passkey, approval and partner notaries with the bank key behind their quorum, the PAP-1 specification, AI defence (reading kept apart from acting, fraud defences, Sentinel Guard), Purser Security, a verified core of the execution guard with zero-knowledge and STARK proofs, and Purser OS; most of it built and tested offline, not yet deployed. Tagged on 5 Dec on 8a806624 but never published: its release gate failed (GHSA-3924-r96c-gp9w in minimatch, published overnight, turned `static` red) and the release tags ruleset keeps a `v*` tag from moving, so its work ships in v1.8.1 | [notes](docs/releases/v1.8.0.md) |
 | ✅ `v1.8.1` | 5 Dec 2026 | The first published release of v1.8.0's work, with minimatch 11.0.10 for GHSA-3924-r96c-gp9w ([#573](https://github.com/agamemnon-coder/x402-business-agents/pull/573)) | [notes](docs/releases/v1.8.1.md) |
-| 📝 `v1.9.0` | 12 Dec 2026 | Post-quantum in Purser Cloud (hybrid X-Wing data-key wraps, Ed25519 + ML-DSA-65 signed exports, webhooks and security checkpoints, the Post-quantum page) and on Purser OS (a post-quantum VPN key, TPM records, Brain, Office, Files, Print, VPS, radios); the pilot for real companies (Shadow mode, the supplier list, the sandbox, onboarding); Sentinel's 14 layers; security round 4 (card authorisation once per window, restorable exports, redirect and relay hardening); the master checklist tracked; most of it built and tested offline, not yet deployed; the notes are written, the maintainer signs the tag | [notes](docs/releases/v1.9.0.md) |
+| ✅ `v1.9.0` | 12 Dec 2026 | Post-quantum in Purser Cloud (hybrid X-Wing data-key wraps, Ed25519 + ML-DSA-65 signed exports, webhooks and security checkpoints, the Post-quantum page) and on Purser OS (a post-quantum VPN key, TPM records, Brain, Office, Files, Print, VPS, radios); the pilot for real companies (Shadow mode, the supplier list, the sandbox, onboarding); Sentinel's 14 layers; security round 4 (card authorisation once per window, restorable exports, redirect and relay hardening); the master checklist tracked; most of it built and tested offline, not yet deployed; the notes are written, the maintainer signs the tag | [notes](docs/releases/v1.9.0.md) |
+| 📝 `v2.0.0` | 13 Dec 2026 | Headless Purser: an AI, a chat, an e-mail or your voice asks; only the CFO approves with Face ID. A dry run ("would this payment pass?"), agent files built from records, talk in English and Dutch, ask and talk in the TypeScript and Python clients, the purseragent.com domain | [notes](docs/releases/v2.0.0.md) |
 
 ## What the project intends to do
 

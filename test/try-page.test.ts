@@ -59,7 +59,8 @@ describe("GET /try", () => {
     // But the Payment Request API (4 Dec, spc-approvals): the console approves through Secure Payment Confirmation
     // (payment=(self)); /try does not, so it keeps it off (payment=()), the rest of the policy the same.
     expect(a.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY);
-    expect(cons.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)"));
+    // 13 Dec 2026: and the microphone for its own origin, to talk to Purser by voice (cloud/src/consoleVoice.ts); /try keeps it off.
+    expect(cons.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)").replace("microphone=()", "microphone=(self)"));
     expect(a.headers.get("link")).toBe('<https://kit11.max-31b.workers.dev/try>; rel="canonical"');
     expect(cons.headers.get("link")).toBeNull();
   });
