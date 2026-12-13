@@ -608,7 +608,7 @@ export function proofSummary(run: AgentRun, o: { owners?: OwnersRun | null; vic3
     out.push({ icon: "credit-card", fig: fid ? `${fid.currency} ${fid.amount}` : `${s3.paid} paid`, title: "Visa via Airwallex's Airi, after Face ID", href: "visa", rec: VIC3_RUN_FILE, text: `Airwallex sandbox, test card, ${dayShortUtc(v3.started_at)}: ${vic3Lead(v3)}.` });
   }
   const sp = split(run.record);
-  if (sp.decisions) out.push({ icon: "bot", fig: `${sp.byClaude}/${sp.decisions}`, title: "Claude decides, code enforces", href: "#claude", rec: run.file, text: `Decisions by Claude in ${run.record.run}${companyOf(run) ? ` (${companyOf(run)})` : ""}; ${sp.fallbacks} ${sp.fallbacks === 1 ? "fallback" : "fallbacks"}.` });
+  if (sp.decisions) out.push({ icon: "agent", fig: `${sp.byClaude}/${sp.decisions}`, title: "Claude decides, code enforces", href: "#claude", rec: run.file, text: `Decisions by Claude in ${run.record.run}${companyOf(run) ? ` (${companyOf(run)})` : ""}; ${sp.fallbacks} ${sp.fallbacks === 1 ? "fallback" : "fallbacks"}.` });
   return out;
 }
 
@@ -632,7 +632,7 @@ export function proofFacts(run: AgentRun = agentRun()): ProofFact[] {
     ...(awx && hash?.match ? [{ key: "awx" as const, icon: "lock", fig: `${hash.signed.slice(0, 8)}…`, text: `${awx.text}.`, href: awx.href, link: "Airwallex's record", rec: hash.file }] : []),
     ...(hold && held && ended ? [{ key: "awx" as const, icon: "landmark", fig: held, text: `Held by Airwallex until a person approved it there; then ${ended}.`, href: `${REPO_BLOB}${hold.record}`, link: "record ↗", rec: hold.record }] : []),
     ...(alta && altaNo ? [{ key: "metal" as const, icon: "octagon-x", fig: altaNo, text: "Refused on chain by Alta: over the agent's mandate.", href: alta.href, link: "explorer ↗", rec: run.file }] : []),
-    ...(sp.decisions ? [{ key: "claude" as const, icon: "bot", fig: String(sp.byClaude), text: `Decisions by Claude in the main run, ${sp.fallbacks} ${sp.fallbacks === 1 ? "fallback" : "fallbacks"}; code enforces the limits.`, href: "claude", link: "how it decides", rec: run.file }] : []),
+    ...(sp.decisions ? [{ key: "claude" as const, icon: "agent", fig: String(sp.byClaude), text: `Decisions by Claude in the main run, ${sp.fallbacks} ${sp.fallbacks === 1 ? "fallback" : "fallbacks"}; code enforces the limits.`, href: "claude", link: "how it decides", rec: run.file }] : []),
     ...(runs ? [{ key: "runs" as const, icon: "circle-check", fig: String(runs), text: "Live runs in sandboxes and on testnet, each listed with its id and record.", href: "#live-runs", link: "every run ↓", rec: "docs/runs" }] : []),
   ];
 }

@@ -134,7 +134,7 @@ export const mainRunWorst = (): string => `The main run's worst case is ${README
 /** The other invoice the page shows on screen 5, as the server's test world has it (worker/src/trySign.ts). */
 const NEXT = { id: NEXT_INVOICE.id, amount: NEXT_INVOICE.amount, payee: NEXT_INVOICE.payee, reference: NEXT_INVOICE.reference };
 /** Who does each of the agents' steps, by its icon: the reader agent, Purser's code, Airwallex, the Treasury agent, the terms. */
-const STEP_ICONS: Record<AgentStep, string> = { read: "bot", check: "shield-check", quote: "arrow-left-right", advise: "landmark", ready: "scan-face" };
+const STEP_ICONS: Record<AgentStep, string> = { read: "agent", check: "shield-check", quote: "arrow-left-right", advise: "landmark", ready: "scan-face" };
 /** The payment that waits on screen 1 (T-0002), by its id. */
 const WAITING = FIXED_PROPOSALS.find((p) => p.id === "T-0002")!;
 
@@ -1768,7 +1768,7 @@ ${scr(7, `  <h2 tabindex="-1" id="d-head">${esc(W.done.head)}</h2>
   const html = page({
     title: "Sign with your own Face ID", description: "Try it yourself in 60 seconds: an agent asks to pay, you sign the exact terms with Face ID, try to cheat, change the rule, and see the agent pay alone. A test world of your own; nothing real moves.",
     tab: "try", css: trySignCss(), body, js: JS, stage: false,
-    data: { icons: iconSet(["link-2", "landmark", "octagon-x", "clock", "scan-face", "triangle-alert", "circle-check", "check", "lock", "external-link", "arrow-right", "receipt", "bot", "shield-check", "arrow-left-right"]), locks, cfo: cfoApproval().line, fields: TAMPER_FIELDS, verdict: TAMPER_VERDICT, receipt: RECEIPT_FORMAT, recordedFx: recordedQuote(), end: TRY_SIGN_END, film: TRY_SIGN_FILM, codeLabel: CODE_LABEL,
+    data: { icons: iconSet(["link-2", "landmark", "octagon-x", "clock", "scan-face", "triangle-alert", "circle-check", "check", "lock", "external-link", "arrow-right", "receipt", "agent", "shield-check", "arrow-left-right"]), locks, cfo: cfoApproval().line, fields: TAMPER_FIELDS, verdict: TAMPER_VERDICT, receipt: RECEIPT_FORMAT, recordedFx: recordedQuote(), end: TRY_SIGN_END, film: TRY_SIGN_FILM, codeLabel: CODE_LABEL,
       steps: TRY_SIGN_STEPS, screens: TRY_SIGN_SCREENS, channels: LOCK_CHANNELS, perDay: ALONE_PER_DAY, waiting: WAITING.id, blocked: FIXED_PROPOSALS.find((p) => p.id !== WAITING.id)!.id, next: NEXT, otherIban: OTHER_IBAN,
       policy: { fields: POLICY_FIELDS, words: FIELD_WORDS, state: TRY_POLICY.state, paidAlone: PAID_ALONE, worstCase: TRY_POLICY.worstCase, saidBefore: TRY_POLICY.saidBefore, worstCaseChain: TRY_POLICY.worstCaseChain, ifSigned: TRY_POLICY.ifSigned } },
     source: "Source: a test world made for you (worker/src/trySign.ts); nothing in it is recorded anywhere else. The lock examples: docs/demo/main-run.json and docs/runs/visa-tap-live-2026-11-02.json.",

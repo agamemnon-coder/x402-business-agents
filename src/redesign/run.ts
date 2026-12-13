@@ -391,7 +391,7 @@ function scenes(r: RunRecord, ev: Ev[]): Scene[] {
     const steps: Step[] = [{ icon: "trending-up", text: `${supplier} ${old ? `${old} → ` : ""}${price}`, tone: "info" }];
     if (chain) steps.push({ icon: "ban", text: chain.letThrough ? "Alta refused it · on chain" : "Refused · recorded on chain", tone: "bad", proof: chain.proof });
     const toOptions = timings(r).toOptions;
-    if (replan) steps.push({ icon: "bot", text: `${nameOf("treasury")} · ${family(replan.model)} replans${toOptions !== null ? `: options in ${toOptions} s` : ""}`, tone: "ok" });
+    if (replan) steps.push({ icon: "agent", text: `${nameOf("treasury")} · ${family(replan.model)} replans${toOptions !== null ? `: options in ${toOptions} s` : ""}`, tone: "ok" });
     if (signed) steps.push({ icon: "scan-face", text: `${signed.signers.length} of ${signed.signers.length} signatures`, tone: "face" });
     if (replaced && newCap) steps.push({ icon: "circle-check", text: `Mandate replaced: cap ${newCap}`, tone: "ok" });
     // The main run's #24: Purser let it through on purpose (defense in depth), so the sentence says so (final review, 4 Nov),

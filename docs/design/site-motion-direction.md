@@ -4,6 +4,16 @@ The owner showed a screen recording of a landing page with flowing light: "compe
 with the globe but then this smooth flow". This file records the **style** asked for, in our own terms. It copies no
 other product's words, layout or assets. Purser's own content, figures and records stay exactly as they are.
 
+## 13 December 2026: silk, not ribbons
+
+The owner, after seeing the thin ribbons: "they look like a weird ripple", and a second reference with soft, thick,
+glowing strands that flow like silk. Since then one renderer, `src/ui/silk.ts`, draws 3 to 5 long strands (each a bundle
+of fine fibres over a wide, low-alpha glow; one with a bright core) from Purser's navy through #6ea0ff to #a8c6ff,
+behind Home, the site's pages and /try. They drift slowly and move with the scroll; one still frame under
+prefers-reduced-motion; the loop stops in a hidden tab. The light-blue wipes are gone. Home after the globe is a short
+story (`src/redesign/homeStory.ts`), and /try starts with the choice of two demos as two cinematic cards
+(`cloud/src/try/entry.ts`). An agent is marked with Purser's own four-point spark (`src/ui/agentMark.ts`).
+
 ## What the style is
 
 - **One continuous flow on scroll.** The hero starts with Purser's globe. As the visitor scrolls, thin luminous ribbons

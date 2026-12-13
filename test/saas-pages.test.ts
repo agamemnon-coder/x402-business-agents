@@ -99,7 +99,7 @@ describe("the page on the site, and the one that went", () => {
   it("carries one script, the network behind its hero, and is served under a policy of its own that hashes it and its style", () => {
     for (const [name, html, csp] of [["security", SECURITY_PAGE, SECURITY_CSP]] as const) {
       expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 1 });
-      expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="sf-rb" aria-hidden="true">', '<canvas class="sx-net" aria-hidden="true">']); // 12 Dec 2026: the site's ribbons first (src/ui/siteFlow.ts)
+      expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="silk" aria-hidden="true">', '<canvas class="sx-net" aria-hidden="true">']); // 13 Dec 2026: the site's silk light first (src/ui/silk.ts; it replaced the ribbons) (src/ui/siteFlow.ts)
       expect({ name, styles: (html.match(/<style>/g) ?? []).length }).toEqual({ name, styles: 1 });
       expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/) });
       expect(pages.csp[name]).toBe(csp);

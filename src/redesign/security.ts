@@ -205,7 +205,7 @@ export const NEW_SECURITY: readonly { icon: string; h: string; p: string; doc: s
   { icon: "users", h: "An auditor key that ends", p: "Read-only, its own company only, at most 30 days; a legal hold keeps records while a court asks.", doc: "docs/security/roles.md" },
   { icon: "lock", h: "Signed out on an anomaly", p: "Five failed passkey checks by a person's own session end every session; honeytokens raise their own alarm.", doc: "docs/cloud.md", anchor: "#signed-out-on-an-anomaly" },
   { icon: "check", h: "Hard limits", p: "No list answers more than 200 items; one post-quantum verification per request; WebCrypto keys never extractable.", doc: "docs/security.md", anchor: "#limits-on-every-external-call" },
-  { icon: "bot", h: "Agentic AI Top 10", p: "OWASP's ten risks for AI agents, each mapped to what stops it and the test that shows it.", doc: "docs/security/SECURITY-MAPPING.md" },
+  { icon: "agent", h: "Agentic AI Top 10", p: "OWASP's ten risks for AI agents, each mapped to what stops it and the test that shows it.", doc: "docs/security/SECURITY-MAPPING.md" },
 ];
 export const NEW_CSS = `
 /* 11 Dec: what is new, six cards. */
