@@ -67,7 +67,6 @@ export const START = {
    * pill, a short headline and one line; one centred card that is the demo (its steps, the engine's sample invoice, the
    * checks it will run, the button that starts the real run); three key numbers from the evidence wall; one tiny line.
    */
-  eyebrow: "Two live demos · Sandbox",
   heading: "Try an AI payment end-to-end.",
   // 12 Dec 2026 (the owner: "remove a lot of text, just thin clean text"): one short line, the card's rows short.
   // 13 Dec 2026 (the owner: "unclear whether to click one or two"): the line says there are two, and to pick one.
@@ -861,10 +860,12 @@ const FORM_WORDS = [INVOICE.supplier, INVOICE.payee, INVOICE.invoiceNo, INVOICE.
 // 13 Dec 2026: the CFO card's preview shows the sample's line and the four steps (the rows' own lines left with the old card).
 const LANE_WORDS = [...START.steps, START.card.invoice, START.card.due, START.keys];
 /**
- * Agent to agent (cloud/src/try/agentsScene.ts, its routes cloud/src/try/agentsDemo.ts): six steps on the real routes,
- * in the visitor's own test company. What is the demo's is said: the agent and the shop are Purser's, run on the
- * server; the visitor holds both passkeys, and in a real company the second is another person. {per}, {day}, {month},
- * {within}, {over} are the demo's limits and amounts, put in from the server's own figures.
+ * Agent to agent (cloud/src/try/agentsScene.ts, its routes cloud/src/try/agentsDemo.ts): a show in seven stages on the
+ * real routes, in the visitor's own test company. What is the demo's is said: the agent and the shop are Purser's, run
+ * on the server; the visitor holds the test CFO's passkey; the second approver signs in another browser session with a
+ * passkey of its own (13 Dec 2026, the owner: "I could just make my own twice"), which proves another session and
+ * another passkey, not another person; with no second device the visitor may switch this test company to the CFO alone,
+ * said as such. {per}, {day}, {month}, {within}, {over} are the demo's limits and amounts, from the server's own figures.
  */
 export const AGENTS = {
   heading: "Agent to agent.",
@@ -872,24 +873,31 @@ export const AGENTS = {
   nodes: { agent: "Your agent", shop: "A shop's agent", purser: "Purser", cfo: "You" },
   steps: {
     passport: { title: "Sign the passport", line: "{per} a payment, {day} a day, {month} a month." },
-    within: { title: "Pay within it", line: "{within}. The shop asks Purser over A2A." },
-    again: { title: "The same request again", line: "A copy should not pay twice." },
-    over: { title: "Over the limit", line: "{over}. The agent must ask." },
-    approve: { title: "Approve the exact request", line: "Your Face ID, then a second person's." },
-    once: { title: "The same request, once", line: "Approved by two people, it goes once." },
+    within: { title: "Pay within it", line: "{within}. The shop's agent checks it with Purser." },
+    again: { title: "The same request again", line: "A copy never pays twice." },
+    over: { title: "Over the limit", line: "{over}. The gate stops it; it becomes an ask." },
+    approve: { title: "Your Face ID", line: "You sign the exact request." },
+    second: { title: "A second approver", line: "Another device signs with its own passkey." },
+    once: { title: "The receipt", line: "Approved, the same request goes once." },
   },
   buttons: {
-    create: "Create a test passkey", sign: "Sign the passport with Face ID", within: "Pay {within}", again: "Send it again", over: "Pay {over}",
-    approveCfo: "Approve with Face ID", createSecond: "Create the second test passkey", approveSecond: "Approve as the second person", once: "Send it again",
+    create: "Create a test passkey", sign: "Sign the passport with Face ID", approveCfo: "Approve with Face ID",
+    alone: "Continue with one passkey", aloneSign: "Approve alone with Face ID", invite: "New QR code",
   },
+  /** The checks the shop's agent asks Purser for, as the stage shows them ticking (each answer's own verdict decides). */
+  checks: ["Passport", "Signature", "Limit"],
   /** The verdicts, by the answer's own decision or code. */
   verdict: {
     issued: "Passport signed", within: "Within · reserved once", replayed: "Refused · already used", needs_cfo: "Over the limit · asks you",
-    first_approved: "Approved once · a second person next", approved: "Approved by two people", cfo_approved: "Approved · accepted once", other: "Refused",
+    first_approved: "Your approval · a second one next", approved: "Approved", cfo_approved: "Approved · accepted once", other: "Refused",
   },
-  facts: { left: "Left today", sha: "Request", ask: "Ask", passport: "Passport", agent: "Agent", owner: "Owner", status: "Status", record: "Payments" },
+  facts: { left: "Left today", sha: "Request", ask: "Ask", passport: "Passport", agent: "Agent", owner: "Owner", status: "Status", record: "Payments", rule: "Rule", expires: "Ends" },
   answer: "The answer",
-  second: "Second person: a labelled test passkey you hold. In a real company, this is another person.",
+  /** The second approver, on the test CFO's screen. */
+  scan: "Scan with another device, or open the link in another browser.",
+  waitingSecond: "Waiting for the second approver…",
+  second: "This proves another browser session and another passkey, not another person. In a real company, the second approver is a separate, signed-in person.",
+  aloneLine: "No second device? This test company can need only the CFO.",
   demo: "Test money in your own test company. The agent and the shop are Purser's demo, run on its server.",
   kya: "Know Your Agent",
   chips: ["Ed25519 + ML-DSA-65", "A2A message/send", "Works with the Agentic Commerce Protocol"],
@@ -900,6 +908,22 @@ export const AGENTS = {
   failed: "That did not work. Try again.",
 };
 
+/**
+ * The second approver's own screen (/try#second=…, another browser or a phone): the ask's exact request as the server
+ * answers it, a passkey made here, and its signature. Said plainly what it proves.
+ */
+export const SECOND = {
+  heading: "Second approver.",
+  lede: "A test CFO asks you to approve one exact request.",
+  opening: "Opening the invite…",
+  create: "Create a passkey here",
+  approve: "Approve with Face ID",
+  done: "Approved. The test CFO's screen goes on.",
+  honest: "A test passkey in a test company: this proves another browser session and another passkey, not another person.",
+  facts: { amount: "Amount", payee: "To", sha: "Request", ends: "Ends" },
+  missing: "This link is not complete. Scan the QR code again.",
+};
+
 /** The end of both demos: one invitation, into the site's pilot request (its form on /business, as Home links it). */
 export const PILOT_INVITE = {
   line: "Run this on your own invoices.",
@@ -907,30 +931,30 @@ export const PILOT_INVITE = {
   url: "https://kit11.max-31b.workers.dev/business#pilot",
 };
 
-/** Agent to agent's six steps, each its title and line. */
-const AGENT_STEP_WORDS = Object.values(AGENTS.steps).flatMap((x) => [x.title, x.line]);
+/** Agent to agent's seven stages: every title on its rail, and one stage's caption at a time (counted at its longest). */
+const AGENT_STEP_WORDS = [...Object.values(AGENTS.steps).map((x) => x.title), AGENTS.steps.over.line];
 /** The two cards' words on the start (13 Dec 2026): each its number, title, line, size and preview words; the second
  * card's own Start button (the first card's is START.button). */
-const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.n, CHOOSE.cfo.title, CHOOSE.cfo.line, CHOOSE.cfo.meta, ...Object.values(CHOOSE.cfo.pv).map((w) => w.replace("{limit}", ALONE)),
-  CHOOSE.agents.n, CHOOSE.agents.title, CHOOSE.agents.line, CHOOSE.agents.meta, ...Object.values(CHOOSE.agents.pv), CHOOSE.agents.button,
+const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.n, CHOOSE.cfo.title, CHOOSE.cfo.line, ...Object.values(CHOOSE.cfo.pv).map((w) => w.replace("{limit}", ALONE)),
+  CHOOSE.agents.n, CHOOSE.agents.title, CHOOSE.agents.line, ...Object.values(CHOOSE.agents.pv), CHOOSE.agents.button,
   // Agent to agent's preview names four of its steps (its stepper).
   AGENTS.steps.passport.title, AGENTS.steps.within.title, AGENTS.steps.over.title, AGENTS.steps.approve.title];
 /** Inside a demo, the small way back to the choice: "Both demos", "You are in" and the demo's title. */
 const CRUMB_WORDS = [CHOOSE.back, CHOOSE.current, CHOOSE.agents.title];
-/** What agent to agent always shows: its heading, the way back, the line, the lane and the six steps. */
-const AGENTS_TOP = [AGENTS.heading, ...CRUMB_WORDS, AGENTS.lede, ...Object.values(AGENTS.nodes), ...AGENT_STEP_WORDS];
+/** What agent to agent always shows: its heading, the way back, the line, the stage's four names, its checks, the rail and a caption. */
+const AGENTS_TOP = [AGENTS.heading, ...CRUMB_WORDS, AGENTS.lede, ...Object.values(AGENTS.nodes), ...AGENTS.checks, ...AGENT_STEP_WORDS];
 export const VISIBLE = {
   start: [
-    [START.eyebrow, START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.button, START.fine],
-    [START.eyebrow, START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.starting, START.fine],
-    [START.eyebrow, START.heading, ...CHOOSER_WORDS, START.failed, ...LANE_WORDS, START.button, START.fine],
-    [START.eyebrow, START.heading, ...CHOOSER_WORDS, START.runs, ...LANE_WORDS, START.button, START.fine],
+    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.button, START.fine],
+    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.starting, START.fine],
+    [START.heading, ...CHOOSER_WORDS, START.failed, ...LANE_WORDS, START.button, START.fine],
+    [START.heading, ...CHOOSER_WORDS, START.runs, ...LANE_WORDS, START.button, START.fine],
   ],
-  // 12 Dec 2026: agent to agent (./try/agentsScene.ts): the chooser, the lane, the six steps and the step's button;
-  // the answers' cards are the live panel's kind (each the server's answer), outside the count.
+  // 12 Dec 2026: agent to agent (./try/agentsScene.ts): the stage, its rail, the stage's caption and its one button;
+  // the answers' facts are the server's own (each the live panel's kind), outside the count.
   agents: [
     [...AGENTS_TOP, AGENTS.buttons.create, AGENTS.demo],
-    [...AGENTS_TOP, AGENTS.buttons.approveCfo, AGENTS.second, AGENTS.demo],
+    [...AGENTS_TOP, AGENTS.buttons.approveCfo, AGENTS.demo],
     // A passkey's prompt open, then Purser asked (the button's own label while it runs).
     [...AGENTS_TOP, AGENTS.waiting, AGENTS.demo],
     [...AGENTS_TOP, AGENTS.working, AGENTS.demo],
@@ -940,6 +964,10 @@ export const VISIBLE = {
     [...AGENTS_TOP, AGENTS.failed, AGENTS.buttons.create, AGENTS.demo],
     // The end: each step's answer folded ("The answer"), the company's Know Your Agent card, its chips, the pilot.
     [...AGENTS_TOP, AGENTS.answer, AGENTS.kya, ...AGENTS.chips, PILOT_INVITE.line, PILOT_INVITE.button, AGENTS.demo],
+    // 13 Dec 2026: the second approver: the QR code and its link, waiting, what it proves, and the way with one passkey.
+    [...AGENTS_TOP, AGENTS.scan, AGENTS.waitingSecond, AGENTS.second, AGENTS.aloneLine, AGENTS.buttons.alone, AGENTS.buttons.invite, AGENTS.demo],
+    // The visitor chose one passkey: the server's line for the rule, then the CFO's one approval.
+    [...AGENTS_TOP, AGENTS.buttons.aloneSign, AGENTS.second, AGENTS.demo],
   ],
   invoice: [
     [INVOICE.heading, INVOICE.tabSample, INVOICE.tabWrite, INVOICE.loading, INVOICE.send],
@@ -1145,7 +1173,7 @@ export const VISIBLE = {
 // 16 Nov (owner: the agent pays alone up to EUR 500.00 in a test company): "Ready to pay" says who signs in fewer words
 // (-8: "work 2", "work 12", "work 15", "work 16"); "work 17" is an invoice within the limit, which the agent pays on its
 // own; "invoice 6" carries the sample inside the limit (+9). Each pinned at its count.
-export const OVER_BUDGET: Record<string, number> = { "start 0": 164, "start 1": 161, "start 2": 160, "start 3": 154, /* 13 Dec 2026, later ("go all in"): the A2A preview's passport limits, the shop's three checks and its gate, and its size with the second device (+10 each). 13 Dec 2026 (the owner: "two large cinematic cards, each a living preview, one plain line, its size and a big Start"): the two cards' numbers, titles, lines, sizes, previews and the second Start (+41 on "start 0"); the old card's row lines left */ /* 12 Dec 2026 (the owner: "two /try things"; "remove a lot of text"): +25 for the chooser's two cards, -17 for the line and the card's rows cut short */ /* agent to agent: its chooser, lane, six steps (each a title and a line), the step's button and who is the demo's; with the second person's label on the approval */ "agents 0": 112, "agents 1": 128, "agents 2": 112, "agents 3": 110, "agents 4": 118, "agents 5": 126, "agents 6": 118, "agents 7": 132 /* -15 each, 13 Dec 2026: the chooser at the top gave way to the small way back to the choice */ /* +7 each, 2 Dec (site audit): one set of step names on every screen, the card's rows the run's four stages */ /* +3 each, 21 Nov, later (owner: say what competitors advertise): the tiny line says "no account needed" */ /* -149, 21 Nov (Max: "this is too much"; mockup 175): the pill, the headline, one line, the card that is the demo and the tiny line; the partners' row, the proof band and the trailer left the start */ /* +29, 21 Nov (Max: "an app start screen: right, the sample invoice you'll use"): the sample invoice's card (its title, label, due and four steps) and the one-cent step's tag; the button is "Start the live demo" */ /* +26 each, 21 Nov (the new direction): the fork, paying alone within the limit and the passkey above it, and "Test money only: no real payment is made." */ /* -1 each, 20 Nov (owner): "Watch the 3-minute demo" for the trailer link */, "pay 7": 104 /* +1, 21 Nov (owner): the refusal reads "Payment refused." */, "pay 8": 154 /* +1, 21 Nov: "Payment refused." */, "invoice 4": 60, "invoice 5": 61, "books 0": 88 /* +13, 17 Nov (jury): why the fee is what it is */, "books 1": 81 /* +13, 17 Nov (jury): why the fee */, "work 4": 83, "work 5": 65, "work 6": 77, "books 3": 60, "books 4": 58, "books 5": 55, "company 0": 194, "company 1": 184, "company 2": 200, "company 3": 210 /* +5 each, 3 Dec (production walkthrough): the Cloud link says it opens the demo, "See a full company in Purser Cloud (demo)" */, "approve 2": 72, "approve 4": 72, "approve 9": 64, "approve 10": 65, "approve 11": 71, "approve 12": 70, "approve 13": 65, "approve 14": 64, "approve 15": 74, "approve 5": 62, "invoice 6": 101 /* -2, 17 Nov (jury): the cash sample's line says "Cash says wait", as its result does; +8, 17 Nov: the cash sample's line; */ /* +3, 15 Nov (Max): the Clean sample says the agents can negotiate it; +9, 16 Nov: the sample inside the agent's limit; +7, 16 Nov (owner): "Held on purpose" over the four Purser stops */, "approve 6": 60, "approve 7": 58, "approve 8": 55, "approve 16": 60, "company 4": 195, "approve 3": 48, "invoice 2": 52, "invoice 3": 56, "work 15": 109, "pay 1": 60, "pay 2": 64, "pay 3": 64, "pay 4": 88, "pay 5": 59, "pay 6": 69, "pay 9": 104 /* +1, 21 Nov */, "work 2": 90, "work 3": 73, "work 10": 104, "work 11": 86, "work 12": 93, "invoice 7": 67, "pay 10": 167 /* +1, 21 Nov */, "company 5": 206 , "work 7": 57, "work 16": 211, "books 7": 86 /* +13, 17 Nov (jury): why the fee; */ /* 16 Nov (owner): paid by the agent, two words fewer than books 0 */, "work 17": 87 /* +3, 16 Nov (owner): "Checks passed. Approved by your policy." in place of "Ready to pay." */, "work 18": 155 /* 17 Nov: inside the limit, held by the cash check (CASH): the figures' labels, the rule, what was not sent, what would make it payable */ };
+export const OVER_BUDGET: Record<string, number> = { "start 0": 144, "start 1": 141, "start 2": 140, "start 3": 134, /* 13 Dec 2026, later ("go all in", then "so much; enterprise grade"): the A2A preview's passport limits, the shop's three checks and its gate (+10 each), then no pill over the headline and no size line on the cards (-20 each). 13 Dec 2026 (the owner: "two large cinematic cards, each a living preview, one plain line, its size and a big Start"): the two cards' numbers, titles, lines, sizes, previews and the second Start (+41 on "start 0"); the old card's row lines left */ /* 12 Dec 2026 (the owner: "two /try things"; "remove a lot of text"): +25 for the chooser's two cards, -17 for the line and the card's rows cut short */ /* agent to agent: its chooser, lane, six steps (each a title and a line), the step's button and who is the demo's; with the second person's label on the approval */ "agents 0": 83, "agents 1": 83, "agents 2": 83, "agents 3": 81, "agents 4": 89, "agents 5": 97, "agents 6": 89, "agents 7": 103, "agents 8": 136, "agents 9": 107 /* 13 Dec 2026, later (agent to agent as a show): the rail's seven titles and one caption at a time (-29 each); the second approver's QR code with what it proves ("agents 8") and the CFO alone ("agents 9") */ /* -15 each, 13 Dec 2026: the chooser at the top gave way to the small way back to the choice */ /* +7 each, 2 Dec (site audit): one set of step names on every screen, the card's rows the run's four stages */ /* +3 each, 21 Nov, later (owner: say what competitors advertise): the tiny line says "no account needed" */ /* -149, 21 Nov (Max: "this is too much"; mockup 175): the pill, the headline, one line, the card that is the demo and the tiny line; the partners' row, the proof band and the trailer left the start */ /* +29, 21 Nov (Max: "an app start screen: right, the sample invoice you'll use"): the sample invoice's card (its title, label, due and four steps) and the one-cent step's tag; the button is "Start the live demo" */ /* +26 each, 21 Nov (the new direction): the fork, paying alone within the limit and the passkey above it, and "Test money only: no real payment is made." */ /* -1 each, 20 Nov (owner): "Watch the 3-minute demo" for the trailer link */, "pay 7": 104 /* +1, 21 Nov (owner): the refusal reads "Payment refused." */, "pay 8": 154 /* +1, 21 Nov: "Payment refused." */, "invoice 4": 60, "invoice 5": 61, "books 0": 88 /* +13, 17 Nov (jury): why the fee is what it is */, "books 1": 81 /* +13, 17 Nov (jury): why the fee */, "work 4": 83, "work 5": 65, "work 6": 77, "books 3": 60, "books 4": 58, "books 5": 55, "company 0": 194, "company 1": 184, "company 2": 200, "company 3": 210 /* +5 each, 3 Dec (production walkthrough): the Cloud link says it opens the demo, "See a full company in Purser Cloud (demo)" */, "approve 2": 72, "approve 4": 72, "approve 9": 64, "approve 10": 65, "approve 11": 71, "approve 12": 70, "approve 13": 65, "approve 14": 64, "approve 15": 74, "approve 5": 62, "invoice 6": 101 /* -2, 17 Nov (jury): the cash sample's line says "Cash says wait", as its result does; +8, 17 Nov: the cash sample's line; */ /* +3, 15 Nov (Max): the Clean sample says the agents can negotiate it; +9, 16 Nov: the sample inside the agent's limit; +7, 16 Nov (owner): "Held on purpose" over the four Purser stops */, "approve 6": 60, "approve 7": 58, "approve 8": 55, "approve 16": 60, "company 4": 195, "approve 3": 48, "invoice 2": 52, "invoice 3": 56, "work 15": 109, "pay 1": 60, "pay 2": 64, "pay 3": 64, "pay 4": 88, "pay 5": 59, "pay 6": 69, "pay 9": 104 /* +1, 21 Nov */, "work 2": 90, "work 3": 73, "work 10": 104, "work 11": 86, "work 12": 93, "invoice 7": 67, "pay 10": 167 /* +1, 21 Nov */, "company 5": 206 , "work 7": 57, "work 16": 211, "books 7": 86 /* +13, 17 Nov (jury): why the fee; */ /* 16 Nov (owner): paid by the agent, two words fewer than books 0 */, "work 17": 87 /* +3, 16 Nov (owner): "Checks passed. Approved by your policy." in place of "Ready to pay." */, "work 18": 155 /* 17 Nov: inside the limit, held by the cash check (CASH): the figures' labels, the rule, what was not sent, what would make it payable */ };
 
 /**
  * The live panel (outside the word budget): who did a step, and one line per engine event (cloud/src/tryEvents.ts).

@@ -32,7 +32,7 @@ import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
 import { CASH } from "./tryCopy.js";
 import { APPROVE, BAND, INBOX, RECEIPT, FX_HOLD, WORK_CHECKS, BOOKS, COMPANY, ENDED, FX_CARD, GONE, GUIDE, PAYOUT_CARD, INVOICE, INVOICE_FIELDS, LIVE, METHOD, OPEN, FINISH_LINKS, PAY, PROOF_BAND, PROPOSAL_FIELDS, RECORDED, RUN, SAME_STEP, START, STEPS, TAMPER, WHY, WORK } from "./tryCopy.js";
-import { TWO_LOCKS, VERIFY_YOURSELF, AGENTS, CHOOSE, PILOT_INVITE } from "./tryCopy.js";
+import { TWO_LOCKS, VERIFY_YOURSELF, AGENTS, CHOOSE, PILOT_INVITE, SECOND } from "./tryCopy.js";
 import { TRY_ALONE_LIMIT } from "../../src/config/policy.js";
 import { EVENT_LINE_JS } from "./tryEvents.js";
 import { AGENT_TRACE_JS } from "./try/agentTrace.js";
@@ -844,6 +844,9 @@ function icon(name,size){
 
 // The token from the link (#e=… or #j=…): read once, taken out of the address bar at once, and sent only in the start
 // request's body.
+// 13 Dec 2026: the second approver's link (#second=<test company>.<ask>.<one-time invite>), from the QR code on the test
+// CFO's screen: read here, before the fragment leaves the address bar, and sent only in that screen's open request.
+const SECOND_LINK=(()=>{const h=location.hash;if(!h.startsWith('#second='))return null;const m=/^#second=(t_try_[0-9a-f]{16})\.(ask_[0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/.exec(h);return m?{tenant:m[1],ask:m[2],invite:m[3]}:{bad:true}})();
 const TOKEN=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.hash);if(location.hash)history.replaceState(null,'',location.pathname+location.search);return m?m[2]:null})();
 
 // The state: one object, kept in this tab (sessionStorage), or in memory only where storage throws.
@@ -2251,6 +2254,8 @@ for(const [name,words] of [['gone',C.gone],['ended',C.ended]])screen(name,{headi
 async function boot(){
   // Judges, 14 Nov: a skip link first in the tab order, to the screen's heading.
   const skip=el('a','skip',C.invoice.skip);skip.href='#main';skip.addEventListener('click',(e)=>{e.preventDefault();const h=$('#main h1');if(h)h.focus()});document.body.prepend(skip);
+  // Another device opened the second approver's link: its own screen, with no session of this tab's.
+  if(SECOND_LINK){showSecond();return}
   restore();
   if(!S.session){show('start');return}
   if(due()&&!(await renew()))return;
@@ -2358,11 +2363,11 @@ body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.
 @media (min-width: 1280px) { body:has(#main .screen):not(:has(.screen.start)) main#main { padding-left: 12px !important; padding-right: 12px !important; } }`;
 /** The silk's script (its own block in the page's one script: one animation loop, paused in a hidden tab; it moves on the
  * start, and holds its frame on the run's screens, whose glass card would otherwise be blurred again every frame). */
-export const TRY_SILK_JS = silkScript({ selector: "canvas.silk", moveWhile: ".screen.start" });
+export const TRY_SILK_JS = silkScript({ selector: "canvas.silk", moveWhile: ".screen.start", lean: [".dm-cfo:hover, .dm-cfo:focus-within", ".dm-agents:hover, .dm-agents:focus-within"] });
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
   const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH,
-    choose: CHOOSE, pilot: PILOT_INVITE, agents: { ...AGENTS, cur: DEMO.currency, fig: { per_payment_cents: DEMO.perPaymentCents, per_day_cents: DEMO.perDayCents, per_month_cents: DEMO.perMonthCents, within_cents: DEMO.withinCents, over_cents: DEMO.overCents } } };
+    choose: CHOOSE, pilot: PILOT_INVITE, secondApprover: SECOND, agents: { ...AGENTS, cur: DEMO.currency, fig: { per_payment_cents: DEMO.perPaymentCents, per_day_cents: DEMO.perDayCents, per_month_cents: DEMO.perMonthCents, within_cents: DEMO.withinCents, over_cents: DEMO.overCents } } };
   if (over) for (const [k, v] of Object.entries(over)) { const c = copy as unknown as Record<string, Record<string, unknown>>; c[k] = { ...(c[k] ?? {}), ...v }; }
   const icons = { bot: ICONS.bot, agent: AGENT_ICON, lock: ICONS.lock, users: ICONS.users, "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,

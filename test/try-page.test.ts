@@ -111,10 +111,12 @@ describe("the page", () => {
     // 13 Dec 2026: the silk light (src/ui/silk.ts TRY_SILK_JS, its own block: one animation frame, paused in a hidden
     // tab, still under prefers-reduced-motion) took the wave's and the ribbons' place; the start's two previews step
     // through their frames on one named timer (pvTimer, cloud/src/try/entry.ts), which stops when the start is gone.
+    // 13 Dec 2026, later: agent to agent's show plays on by itself where no passkey is needed (agTimer) and waits for
+    // the second approver by asking the server every 2.5 s (agPollTimer); both stop when the screen is gone.
     const own = script.replace(kit, "").replace(TRY_SILK_JS, "");
     const uses = [...own.matchAll(/(\w*)\s*=\s*(setTimeout|setInterval|requestAnimationFrame)\s*\(|(setTimeout|setInterval|requestAnimationFrame)\s*\(/g)];
     expect(uses.length).toBeGreaterThanOrEqual(3);
-    for (const u of uses) expect(u[1], u[0]).toMatch(/^(pollTimer|renewTimer|askTimer|passkeyTimer|copyTimer|quoteTimer|runTimer|pvTimer)$/);
+    for (const u of uses) expect(u[1], u[0]).toMatch(/^(pollTimer|renewTimer|askTimer|passkeyTimer|copyTimer|quoteTimer|runTimer|pvTimer|agTimer|agPollTimer)$/);
     expect(script).toMatch(/passkeyTimer=setTimeout\(\(\)=>\{late=true;ac\.abort\(\)\},120000\)/);
     expect(script).toMatch(/pollTimer=setTimeout\(/);
     expect(script).toMatch(/renewTimer=setTimeout\(/);
@@ -287,7 +289,7 @@ describe("the copy", () => {
     // 14 Nov (owner): holds and refusals say why first ("work 3" to "work 6", "pay 8" the refusal's proof unfolded).
     // 12 Nov (one-tap pay): screen 4 comes after paid; its paid-once and failed states are pinned at their own counts.
     // Jury review, 13 Nov: the start screen's four states carry the line on what the visit is (START.what).
-    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18"]);
+    expect(Object.keys(COPY.OVER_BUDGET)).toEqual(["start 0", "start 1", "start 2", "start 3", "agents 0", "agents 1", "agents 2", "agents 3", "agents 4", "agents 5", "agents 6", "agents 7", "agents 8", "agents 9", "pay 7", "pay 8", "invoice 4", "invoice 5", "books 0", "books 1", "work 4", "work 5", "work 6", "books 3", "books 4", "books 5", "company 0", "company 1", "company 2", "company 3", "approve 2", "approve 4", "approve 9", "approve 10", "approve 11", "approve 12", "approve 13", "approve 14", "approve 15", "approve 5", "invoice 6", "approve 6", "approve 7", "approve 8", "approve 16", "company 4", "approve 3", "invoice 2", "invoice 3", "work 15", "pay 1", "pay 2", "pay 3", "pay 4", "pay 5", "pay 6", "pay 9", "work 2", "work 3", "work 10", "work 11", "work 12", "invoice 7", "pay 10", "company 5", "work 7", "work 16", "books 7", "work 17", "work 18"]);
     // Round 2 (14 Nov, jury): "Ready to pay" lists the checks that passed and who signs; Approve shows the hash's start.
   });
 
@@ -711,9 +713,16 @@ describe("two demos: the chooser, agent to agent, the pilot's invitation", () =>
 
   it("calls only the /try-only agent routes, and says what is the demo's", () => {
     const paths = [...AGENTS_JS.matchAll(/'(\/v1\/[a-z0-9/_-]+)'/g)].map((m) => m[1]);
-    expect(new Set(paths)).toEqual(new Set(["/v1/try/agents/pay", "/v1/try/agents/pay/again", "/v1/try/agents/passport/draft", "/v1/try/agents/passport", "/v1/try/agents/asks/", "/v1/try/agents"]));
-    expect(COPY.AGENTS.second).toMatch(/labelled test passkey/);
-    expect(COPY.AGENTS.second).toMatch(/In a real company, this is another person/);
+    expect(new Set(paths)).toEqual(new Set(["/v1/try/agents/pay", "/v1/try/agents/pay/again", "/v1/try/agents/passport/draft", "/v1/try/agents/passport", "/v1/try/agents/asks/", "/v1/try/agents", "/v1/try/agents/rule", "/v1/try/second/open", "/v1/try/second/approve"]));
+    // 13 Dec 2026 (the owner: "I could just make my own twice"): the second approver signs in another browser session;
+    // the page says what that proves, and what it does not.
+    expect(COPY.AGENTS.second).toMatch(/another browser session and another passkey, not another person/);
+    expect(COPY.AGENTS.second).toMatch(/In a real company, the second approver is a separate, signed-in person/);
+    expect(COPY.SECOND.honest).toMatch(/not another person/);
+    // The second approver's calls carry no session (bare()), and its screen never saves into the CFO tab's state.
+    expect(AGENTS_JS).toContain("async function bare(method,path,body){");
+    expect(AGENTS_JS).not.toMatch(/bare\([^)]*authorization/);
+    expect(script).toContain("if(SECOND_LINK){showSecond();return}");
     expect(COPY.AGENTS.demo).toMatch(/Test money/);
     expect(COPY.AGENTS.demo).toMatch(/Purser's demo/);
     expect(COPY.AGENTS.chips).toContain("Works with the Agentic Commerce Protocol");
