@@ -71,7 +71,7 @@ export function securityDefences(groups: EvGroup[] = securityEvidence(), f: PqFa
       ],
     },
     {
-      id: "d-ai", icon: "bot", title: "AI-model defences",
+      id: "d-ai", icon: "agent", title: "AI-model defences",
       quotes: [
         { doc: "docs/ai-engineering.md", quote: "What the agents read (invoice text, memos, webhook bodies) is data, never an instruction, and no key reaches the model" },
         { doc: "docs/ai-engineering.md", quote: "no model approves a payment or merges a change." },

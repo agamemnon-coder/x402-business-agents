@@ -129,7 +129,7 @@ export const TOOL_PURPOSE: Readonly<Record<string, string>> = {
 };
 /** The path of a request, from your AI to the rails: what /docs draws above the cards. */
 export const DOCS_FLOW: readonly ChainStep[] = [
-  { icon: "bot", title: "Your AI", text: "Asks" },
+  { icon: "agent", title: "Your AI", text: "Asks" },
   { icon: "link-2", title: "MCP", text: "Reads, proposes" },
   { icon: "database", title: "Purser", text: "Checks" },
   { icon: "scan-face", title: "CFO's Face ID", text: "Approves above the limit" },
@@ -197,7 +197,7 @@ export function docsPage(o: { cloudDemoUrl?: string | null } = {}): string {
       `From the runner: Moneybird's API (run once in a sandbox) and Exact Online's API (built, not tested live). ${outLink(repoHref(CONNECTIONS_DOC), "The webhooks and exports in detail")}`,
       outLink(repoHref("docs/integrations/README.md"), "Connect Purser to anything: every connection, labelled, with a quickstart"),
     ])}</article>
-  <article class="pc card fd wide" id="agent-api">${head("bot", "Outside-agent card API (local)")}
+  <article class="pc card fd wide" id="agent-api">${head("agent", "Outside-agent card API (local)")}
     <p class="promise">Outside agents work under the CFO's policy.</p>
     <ul class="tools">${tools.map((t) => `<li data-tool="${esc(t.name)}"><code>${esc(t.name)}</code> ${esc(TOOL_PURPOSE[t.name]!)}</li>`).join("")}</ul>
     <div class="chips">${chip("Run", MCP_COMMAND)}</div>

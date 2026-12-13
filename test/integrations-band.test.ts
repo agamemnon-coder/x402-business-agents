@@ -67,14 +67,13 @@ describe("The integrations band", () => {
     expect(logoBandHtml().match(/<ul class="lb-row">/g)).toHaveLength(1);
   });
 
-  it("is on Home, under the hero, and on /docs, each page with its script", () => {
-    for (const html of [homePage(), docsPage()]) {
-      expect(html).toContain('<div class="lband" role="group"');
-      expect(html).toContain("lb-drift");
-      expect(html).toContain('dup.classList.add("lb-dup")');
-    }
-    const home = homePage();
-    expect(home.indexOf('<section class="e-band"')).toBeGreaterThan(home.indexOf('<section class="e-hero"'));
-    expect(home.indexOf('<section class="e-band"')).toBeLessThan(home.indexOf('<section class="e-agents"'));
+  // 13 Dec 2026 (the owner: "after the globe, clean; remove the old stuff"): the band left Home; /docs keeps it.
+  it("is on /docs, with its script, and no longer on Home", () => {
+    const docs = docsPage();
+    expect(docs).toContain('<div class="lband" role="group"');
+    expect(docs).toContain("lb-drift");
+    expect(docs).toContain('dup.classList.add("lb-dup")');
+    expect(homePage()).not.toContain('<div class="lband"');
+    expect(homePage()).not.toContain('<section class="e-band"');
   });
 });

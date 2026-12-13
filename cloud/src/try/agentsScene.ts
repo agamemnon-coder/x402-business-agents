@@ -2,45 +2,22 @@
 // other one with the CFO; really clean, thin text, visual, animations, like the homepage and Purser Cloud"; then a
 // landing page's flowing light as the level to reach, in Purser's own colours: docs/design/site-motion-direction.md).
 //
-// AGENTS_JS (put into the page's one script, cloud/src/tryPage.ts): the chooser at the top of the start, the screen
-// 'agents' (six steps on the real routes of ./agentsDemo.ts), the italic accent word of every heading, the soft wipe
-// between the chooser and a demo and into the pilot, and the pilot's invitation at the end of both demos.
-// RIBBONS_JS: thin light ribbons behind the page, drawn again only when the page scrolls or resizes (scroll-linked,
-// never scroll-jacked; no loop of their own, so the wave stays the page's one animation loop), still under
-// prefers-reduced-motion. AGENTS_CSS: their styles, on the site's tokens only (navy and light blue; no new hue).
+// AGENTS_JS (put into the page's one script, cloud/src/tryPage.ts): the screen 'agents' (six steps on the real routes of
+// ./agentsDemo.ts), the italic accent word of every heading and the pilot's invitation at the end of both demos. The
+// choice between the two demos is ./entry.ts (13 Dec 2026); the thin ribbons and the light-blue wipe gave way to the silk
+// light (src/ui/silk.ts; the owner: "they look like a weird ripple"). AGENTS_CSS: their styles, on the site's tokens only
+// (navy and light blue; no new hue).
 // Every value from an answer goes on the page as text; nothing is drawn from markup.
 
 export const AGENTS_JS = String.raw`
-// --- The look: one accent word per heading, the wipe, the pilot's invitation ---
-const AG=C.agents,CH=C.choose,PI=C.pilot;
+// --- The look: one accent word per heading, and the pilot's invitation ---
+const AG=C.agents,PI=C.pilot;
 // The last word of a heading in italics (its punctuation kept outside): "Agent to *agent*."
 function accent(text){const m=/^(.*\s)?([^\s]+?)([.!?…]*)$/.exec(String(text||''));if(!m)return text;return [m[1]||'',el('em','',m[2]),m[3]||'']}
-const calm=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
-// A band of Purser's light blue sweeps across, and the next view comes in under it; a cross-fade under reduced motion.
-let wipeTimer=null;
-function wipe(then){
-  const w=document.querySelector('.wipe')||document.body.appendChild(el('div','wipe'));w.setAttribute('aria-hidden','true');
-  w.classList.remove('go','fade');void w.offsetWidth;w.classList.add(calm()?'fade':'go');
-  clearTimeout(wipeTimer);wipeTimer=setTimeout(()=>{then();wipeTimer=setTimeout(()=>{wipeTimer=null;w.classList.remove('go','fade')},calm()?240:570)},calm()?160:380);
-}
 // main: false on the CFO demo's finish, whose one main button stays "See a full company in Purser Cloud (demo)".
 function pilotInvite(main=true){
   const b=el('a','btn'+(main?' primary':'')+' big pilotgo',[PI.button,icon('arrow-right',18)]);b.href=PI.url;
-  b.addEventListener('click',(e)=>{e.preventDefault();wipe(()=>{location.href=PI.url})});
   return el('section','invite',[el('p','inv-line',accent(PI.line)),b]);
-}
-// The chooser: two calm cards, the current one marked; the other one moves under the wipe.
-function chooser(current){
-  const card=(key,ic)=>{const T=CH[key];const b=el('button','ch'+(key===current?' on':''),[el('span','ch-i',icon(ic,20)),el('span','ch-t',[el('b','',accent(T.title)),el('small','',T.line)])]);b.type='button';
-    b.setAttribute('aria-pressed',String(key===current));b.addEventListener('click',()=>{if(key===current)return;go(key,b)});return b};
-  const nav=el('div','choose',[card('cfo','scan-face'),card('agents','bot')]);nav.setAttribute('role','group');nav.setAttribute('aria-label',CH.label);
-  return nav;
-}
-function go(key,b){
-  if(key==='cfo'){wipe(()=>show(S.session?'invoice':'start'));return}
-  if(S.session){wipe(()=>show('agents'));return}
-  b.disabled=true;
-  startCompany().then((r)=>{b.disabled=false;if(r.ok)wipe(()=>show('agents'))});
 }
 
 // --- Agent to agent: six steps on the real routes (./agentsDemo.ts) ---
@@ -68,12 +45,12 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
   const lede=el('p','lede',AG.lede);
   // The lane: your agent, the shop's agent, Purser, you; a light moves along it to the step's place.
   const node=(k,ic)=>el('li','agn agn-'+k,[el('span','agn-i',icon(ic,18)),el('span','agn-l',AG.nodes[k])]);
-  const lane=el('ol','lane',[node('agent','bot'),node('shop','wallet'),node('purser','feather'),node('cfo','scan-face')]);lane.setAttribute('aria-hidden','true');
+  const lane=el('ol','lane',[node('agent','agent'),node('shop','wallet'),node('purser','feather'),node('cfo','scan-face')]);lane.setAttribute('aria-hidden','true');
   const list=el('ol','agt');
   const said=el('div','agsaid');said.setAttribute('aria-live','polite');
   const act=btn('',true);act.classList.add('agact');
   const fine=el('p','fine',AG.demo);
-  box.append(chooser('agents'),lede,lane,list,said,act,fine);
+  box.append(lede,lane,list,said,act,fine);
   const busy=(t)=>{act.disabled=true;act.replaceChildren(el('span','ring'),t)};
   const ready=(t,f)=>{act.disabled=false;act.replaceChildren(t);act.onclick=f;act.hidden=false};
   const fail=(j,e)=>{said.replaceChildren(note(e&&e.name==='NotAllowedError'?AG.cancelled:e&&(e.name==='NotSupportedError'||e.name==='SecurityError'||e.message==='not P-256')?AG.noPasskey:words(j||{},AG.failed)))};
@@ -138,58 +115,11 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
 }});
 `;
 
-/** The ribbons: a few dozen thin curves of the site's light blue, moved by the scroll, drawn only when it changes. */
-export const RIBBONS_JS = String.raw`
-(()=>{
-  const cv=document.querySelector('canvas.rb');if(!cv||!cv.getContext)return;const cx=cv.getContext('2d');
-  const calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
-  let w=0,h=0,dpr=1,queued=false;
-  const tone=()=>(getComputedStyle(document.documentElement).getPropertyValue('--accent')||'#7cc4ff').trim()||'#7cc4ff';
-  function size(){dpr=Math.min(2,window.devicePixelRatio||1);w=innerWidth;h=innerHeight;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);cx.setTransform(dpr,0,0,dpr,0,0)}
-  function draw(){queued=false;cx.clearRect(0,0,w,h);const c=tone();const y0=calm?0:scrollY;const N=w<600?9:14;
-    cx.globalCompositeOperation='lighter';
-    for(let i=0;i<N;i++){const t=i/(N-1);const phase=y0/900+t*2.4;const x=w*(.08+.84*t);
-      cx.beginPath();cx.moveTo(x+Math.sin(phase)*w*.12,-20);
-      cx.bezierCurveTo(x+Math.sin(phase+1.1)*w*.22,h*.3,x+Math.cos(phase+.6)*w*.18,h*.66,x+Math.sin(phase+2)*w*.14,h+20);
-      cx.strokeStyle=c;cx.globalAlpha=.035+.03*Math.sin(t*3.1+1);cx.lineWidth=6;cx.stroke();cx.globalAlpha=.16;cx.lineWidth=.8;cx.stroke()}
-    cx.globalAlpha=1;cx.globalCompositeOperation='source-over'}
-  const ask=()=>{if(!queued&&!document.hidden){queued=true;requestAnimationFrame(draw)}};
-  size();draw();addEventListener('resize',()=>{size();ask()});if(!calm)addEventListener('scroll',ask,{passive:true});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask()});
-})();
-`;
-
-export const RIBBONS_HTML = `<canvas class="rb" aria-hidden="true"></canvas>`;
-
 export const AGENTS_CSS = `
 /* The look (12 Dec 2026; docs/design/site-motion-direction.md): thin type, one italic accent word, glass, Purser's own blues. */
-canvas.rb { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; }
 :root #main h1 { font-weight: 300 !important; letter-spacing: -.035em; }
-#main h1 em, .ch-t b em, .inv-line em, .kya-h em { font-style: italic; font-weight: 300; color: var(--accent); padding-right: .04em; }
+#main h1 em, .inv-line em, .kya-h em { font-style: italic; font-weight: 300; color: var(--accent); padding-right: .04em; }
 #main .lede { font-weight: 300; }
-.wipe { position: fixed; inset: 0; z-index: 80; pointer-events: none; transform: translateX(-110%);
-  background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--accent) 22%, var(--bg)) 22%, color-mix(in srgb, var(--accent) 55%, var(--bg)) 50%, color-mix(in srgb, var(--accent) 22%, var(--bg)) 78%, transparent 100%); }
-.wipe.go { animation: wipe .95s cubic-bezier(.65, 0, .25, 1) both; }
-.wipe.fade { transform: none; opacity: 0; background: var(--bg); animation: wipefade .4s ease both; }
-@keyframes wipe { from { transform: translateX(-110%); } to { transform: translateX(110%); } }
-@keyframes wipefade { 0%, 100% { opacity: 0; } 45% { opacity: .9; } }
-
-/* The chooser: two glass cards, one line each. */
-.choose { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 22px; }
-.choose .ch { display: flex; align-items: flex-start; gap: 10px; text-align: left; min-height: 64px; padding: 14px; border-radius: 18px; border: 1px solid var(--glass-line); background: var(--glass); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--hi); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease; }
-.choose .ch.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: var(--hi), 0 18px 40px -26px var(--glow); }
-.choose .ch:not(.on):hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
-.ch-i { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
-.ch-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.ch-t b { font-weight: 400; font-size: 16px; letter-spacing: -.01em; }
-.ch-t small { font-size: 13px; line-height: 1.4; font-weight: 300; color: var(--muted); }
-@media (max-width: 420px) { .choose .ch { flex-direction: column; gap: 8px; padding: 12px; } .ch-t small { font-size: 12.5px; } }
-/* On the start the button stays on the first screen (a phone, and a 1440x900 laptop): the chooser is two slim tabs there;
-   each card's line is on agent to agent. */
-.screen.start .choose { margin-bottom: 12px; } .screen.start .choose .ch { flex-direction: row; align-items: center; min-height: 48px; padding: 8px 10px; gap: 8px; } .screen.start .ch-t small { display: none; } .screen.start .ch-i { width: 30px; height: 30px; border-radius: 9px; }
-@media (min-width: 521px) { .screen.start .choose { max-width: 560px; margin-left: auto; margin-right: auto; } }
-/* A 1440x900 laptop: the stages strip and the line sit closer, so the card's button stays above the fold (test/browser/try.check.ts). */
-@media (min-width: 521px) and (max-height: 960px) { .screen.start .choose { margin-bottom: 8px; } .screen.start .lede { margin-bottom: 10px; } .screen.start .flowstrip { margin-top: 6px; margin-bottom: 10px; } }
 
 /* Agent to agent: the lane, the steps, the answers. */
 .ag .lane { list-style: none; margin: 18px 0 22px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; position: relative; }
@@ -233,5 +163,5 @@ canvas.rb { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; p
 .invite { margin: 26px 0 8px; padding: 20px; border-radius: 20px; text-align: center; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), var(--glass); box-shadow: var(--hi), 0 22px 50px -32px var(--glow); }
 .inv-line { margin: 0 0 12px; font-size: 20px; font-weight: 300; letter-spacing: -.015em; }
 .invite .pilotgo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
-@media (prefers-reduced-motion: reduce) { .ag .lane::after, .agt > li, .choose .ch { transition: none; } .agc { animation: none; } .ag .agact .ring { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ag .lane::after, .agt > li { transition: none; } .agc { animation: none; } .ag .agact .ring { animation: none; } }
 `;

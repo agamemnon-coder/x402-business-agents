@@ -89,7 +89,7 @@ export function visaCardHeroHtml(s: VisaCardScene | null, file = VIC3_RUN_FILE):
 export function visaArchHtml(): string {
   const box = (ic: string, t: string, sub: string, cls = "") => `<li class="aa-n${cls}"><span class="aa-ic">${icon(ic, 20)}</span><b>${esc(t)}</b><span>${esc(sub)}</span></li>`;
   return `<section class="aarch varch card" id="${VISA_ARCH_ID}" aria-labelledby="va-h"><h2 class="vc-h" id="va-h">${esc("The card flow")}</h2>
-<ol class="aa-flow">${box("bot", "Agent", "asks to buy; Claude picks the rail")}${box("shield-check", "Purser", "the CFO's limits, Face ID, the signed terms", " lock")}${box("credit-card", "Airi", "a single-use credential for those terms", " lock")}${box("landmark", "Airwallex checkout", "sandbox: pays, the terms read back")}</ol></section>`;
+<ol class="aa-flow">${box("agent", "Agent", "asks to buy; Claude picks the rail")}${box("shield-check", "Purser", "the CFO's limits, Face ID, the signed terms", " lock")}${box("credit-card", "Airi", "a single-use credential for those terms", " lock")}${box("landmark", "Airwallex checkout", "sandbox: pays, the terms read back")}</ol></section>`;
 }
 
 export const VISA_CARD_HERO_CSS = `.vcard { padding: 18px 20px 14px; display: grid; gap: 14px; }

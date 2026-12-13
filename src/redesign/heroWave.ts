@@ -77,7 +77,7 @@ export const WORKFLOW_HEAD = "Workflow";
 export const WORKFLOW_TAG = "Sandbox · no account needed";
 export const WORKFLOW_NOTE = "Two recorded /try runs of its sample invoice.";
 export const WORKFLOW_STEPS: readonly { icon: string; title: string }[] = [
-  { icon: "bot", title: "Agent proposes a payment" },
+  { icon: "agent", title: "Agent proposes a payment" },
   { icon: "shield-check", title: "Purser checks policy & risk" },
   { icon: "scan-face", title: "CFO authorizes with Face ID" },
   { icon: "landmark", title: "Payment executed via Airwallex" },
@@ -149,7 +149,7 @@ export const HERO_WAVE_CSS = `
 main.ent section.e-hero { isolation: isolate; }
 .e-hero::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background:
   radial-gradient(50% 60% at 82% 48%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
-  radial-gradient(40% 40% at 10% 100%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%); }
+  radial-gradient(40% 32% at 10% 72%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%); }
 canvas.h-wave { position: absolute; left: 0; top: 0; z-index: -1; width: 100%; height: min(100%, 940px); pointer-events: none;
   -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent); mask-image: linear-gradient(180deg, #000 78%, transparent); }
 @media (max-width: 1039px) { canvas.h-wave { height: min(100%, 760px); } }

@@ -7,8 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consoleCsp } from "../cloud/src/console.js";
 import { PERMISSIONS_POLICY } from "../cloud/src/baseHeaders.js";
 import * as COPY from "../cloud/src/tryCopy.js";
-import { BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, TRY_WAVE_JS, tryPage } from "../cloud/src/tryPage.js";
-import { AGENTS_CSS, AGENTS_JS, RIBBONS_HTML, RIBBONS_JS } from "../cloud/src/try/agentsScene.js";
+import { BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, TRY_SILK_JS, tryPage } from "../cloud/src/tryPage.js";
+import { AGENTS_CSS, AGENTS_JS } from "../cloud/src/try/agentsScene.js";
+import { ENTRY_CSS, ENTRY_JS } from "../cloud/src/try/entry.js";
+import { SILK_HTML } from "../src/ui/silk.js";
 import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
 import { FILM_URL } from "../src/config/brand.js";
 import { AMOUNT_JS, normaliseAmount } from "../cloud/src/try/amount.js";
@@ -106,12 +108,13 @@ describe("the page", () => {
     expect(script).toContain(kit);
     // 21 Nov (Max: "the same high flow background"): the site's wave (src/ui/wave.ts, its own animation frame, still under
     // prefers-reduced-motion and paused off screen) is the page's own block too, outside this count.
-    // 12 Dec 2026: the ribbons (cloud/src/try/agentsScene.ts RIBBONS_JS) draw a frame only when the page scrolls or resizes,
-    // their own block like the wave; the wipe between views has one named timer.
-    const own = script.replace(kit, "").replace(TRY_WAVE_JS, "").replace(RIBBONS_JS, "");
+    // 13 Dec 2026: the silk light (src/ui/silk.ts TRY_SILK_JS, its own block: one animation frame, paused in a hidden
+    // tab, still under prefers-reduced-motion) took the wave's and the ribbons' place; the start's two previews step
+    // through their frames on one named timer (pvTimer, cloud/src/try/entry.ts), which stops when the start is gone.
+    const own = script.replace(kit, "").replace(TRY_SILK_JS, "");
     const uses = [...own.matchAll(/(\w*)\s*=\s*(setTimeout|setInterval|requestAnimationFrame)\s*\(|(setTimeout|setInterval|requestAnimationFrame)\s*\(/g)];
     expect(uses.length).toBeGreaterThanOrEqual(3);
-    for (const u of uses) expect(u[1], u[0]).toMatch(/^(pollTimer|renewTimer|askTimer|passkeyTimer|copyTimer|quoteTimer|runTimer|wipeTimer)$/);
+    for (const u of uses) expect(u[1], u[0]).toMatch(/^(pollTimer|renewTimer|askTimer|passkeyTimer|copyTimer|quoteTimer|runTimer|pvTimer)$/);
     expect(script).toMatch(/passkeyTimer=setTimeout\(\(\)=>\{late=true;ac\.abort\(\)\},120000\)/);
     expect(script).toMatch(/pollTimer=setTimeout\(/);
     expect(script).toMatch(/renewTimer=setTimeout\(/);
@@ -123,15 +126,15 @@ describe("the page", () => {
     // One start request in the whole script, inside the start button's click handler: never on load or on hover.
     expect(script.match(/\/v1\/try\/start/g)).toHaveLength(1);
     expect(script).not.toMatch(/mouseover|mouseenter|pointerenter|pointerover|focusin/);
-    const click = script.indexOf("b.addEventListener('click',async()=>{\n    b.disabled=true;label(T.starting,false);");
-    expect(click).toBeGreaterThan(-1);
-    expect(script.indexOf("'/v1/try/start'")).toBeGreaterThan(click);
+    // 13 Dec 2026: a card's click (cloud/src/try/entry.ts launch) starts the company; the previews read the hover with
+    // :hover in their timer, so no hover listener exists at all.
+    expect(script).toContain("card.addEventListener('click',(e)=>{");
+    expect(script).toContain("const r=S.session?{ok:true}:await startCompany();");
     // Then, not awaited, before screen 1: the engine's status and the samples, in parallel; screen 1 takes the samples' answer.
-    // 12 Dec 2026: the start request is startCompany() (cloud/src/try/run.ts), called by the start button and by the
-    // chooser's Agent to agent card, each on its click; then, not awaited, the engine's status and the samples.
-    expect(script.match(/startCompany\(\)/g)).toHaveLength(3);
-    expect(script).toContain("const r=await startCompany();\n    if(r.ok){show('invoice');return}");
-    expect(script).toContain("startCompany().then((r)=>{b.disabled=false;if(r.ok)wipe(()=>show('agents'))})");
+    // 12 Dec 2026: the start request is startCompany() (cloud/src/try/run.ts); 13 Dec 2026: called once, by launch(),
+    // on a card's click, then that demo's first screen; then, not awaited, the engine's status and the samples.
+    expect(script.match(/startCompany\(\)/g)).toHaveLength(2);
+    expect(script).toContain("if(r.ok){show(d.key==='cfo'?'invoice':'agents');if(zoom)zoom.out();launching=false;return}");
     expect(script).toMatch(/WARM\.engine=api\('GET','\/v1\/engine'\);WARM\.samples=api\('GET','\/v1\/engine\/samples'\);/);
     // H3 (12 Nov): screen 1 takes the warm-up's read through loadSamples (its own read when there is none, and on Retry).
     expect(script).toContain("(r0||api('GET','/v1/engine/samples')).then(");
@@ -225,14 +228,15 @@ describe("the frame and the start", () => {
     // 21 Nov (Max: "the only purpose of this page is the demo and some key numbers"; "this is too much"): the partners'
     // row left the start (their proof is on /proof, /airwallex, /alta and /visa, linked from the key numbers).
     expect(COPY.START.fine).toBe("Sandbox · test money · no account needed · deleted after 24 hours");
-    // 12 Dec 2026 (the owner: "remove a lot of text"): one short line.
-    expect(COPY.START.text).toBe("An agent reads an invoice. You sign it with Face ID. One cent changed, and Purser refuses it.");
+    // 12 Dec 2026 (the owner: "remove a lot of text"): one short line; 13 Dec 2026 ("unclear whether to click one or two"):
+    // it says there are two demos, and to pick one.
+    expect(COPY.START.text).toBe("Two short demos on test money. Pick one; you can switch at any time.");
     // 2 Dec (site audit): one set of step names on every screen (test/try-one-flow.test.ts).
     expect(COPY.START.card.rows.map((r) => r.h)).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]);
     // EUR 1,850.00 is above the agent's limit: the check row says so, never "within limits".
     expect(COPY.START.card.rows[0]!.r).toBe("Claude or Purser's code; above EUR 500.00 it needs you");
     expect(`Alta ${COPY.START.formerly}`).toBe("Alta (formerly Metal)");
-    expect(COPY.VISIBLE.start.every((state) => state.includes(COPY.START.fine) && state.includes(COPY.START.card.rows[3]!.h))).toBe(true);
+    expect(COPY.VISIBLE.start.every((state) => state.includes(COPY.START.fine) && state.includes(COPY.START.card.rows[3]!.h) && state.includes(COPY.CHOOSE.cfo.title) && state.includes(COPY.CHOOSE.agents.title))).toBe(true);
   });
 });
 
@@ -681,17 +685,28 @@ describe("P0 — signed one-cent attack stays in the interactive /try journey", 
 // the chooser at the top of the start, the agents' screen on the real routes (cloud/src/try/agentsDemo.ts), the ribbons,
 // and one invitation into the site's pilot request at the end of both demos. The static block of 12 Dec is gone.
 describe("two demos: the chooser, agent to agent, the pilot's invitation", () => {
-  it("draws the chooser and the agents' screen in the page's one script, from the copy, with its CSS in the one nonce style", () => {
+  // 13 Dec 2026 (the owner: "two large cinematic cards; obvious there are two choices and which one you are in"): the
+  // start is the choice (cloud/src/try/entry.ts), each card its preview, line, size and Start; a way back in each demo.
+  it("draws the choice, the agents' screen and the way back in the page's one script, from the copy, with its CSS in the one nonce style", () => {
     expect(script).toContain(AGENTS_JS.trim().slice(0, 200));
-    expect(script).toContain("box.prepend(chooser('cfo'))");
+    expect(script).toContain(ENTRY_JS.trim().slice(0, 200));
+    expect(script).toContain("const cards=[demoCard('cfo',T.button,cfoPreview(T)),demoCard('agents',CH.agents.button,agentPreview())];");
+    expect(script).toContain("const back=name==='start'||!S.session?[]:[crumb(name==='agents'?'agents':'cfo')];");
     expect(script).toContain("screen('agents',");
     expect(html).toContain(AGENTS_CSS);
-    expect(html).toContain(RIBBONS_HTML);
+    expect(html).toContain(ENTRY_CSS);
+    expect(html).toContain(SILK_HTML);
+    expect(html).not.toMatch(/canvas class="(rb|pw-wave)"/);
+    // The zoom into a demo and the previews' frames are drawn with the DOM and the Web Animations API, never markup.
+    expect(ENTRY_JS).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|setAttribute\('style'/);
     expect(html.match(/<style/g)).toHaveLength(1);
     expect(html).not.toContain('id="agent-to-agent"');
     expect([COPY.CHOOSE.cfo.title, COPY.CHOOSE.agents.title]).toEqual(["The CFO signs", "Agent to agent"]);
     // One line each, short.
     for (const k of ["cfo", "agents"] as const) expect(words(COPY.CHOOSE[k].line)).toBeLessThanOrEqual(14);
+    // Each card says its size: its steps (the CFO's four stages; agent to agent's six steps).
+    expect(COPY.CHOOSE.cfo.meta.startsWith(`${COPY.START.steps.length} steps`)).toBe(true);
+    expect(COPY.CHOOSE.agents.meta.startsWith(`${Object.keys(COPY.AGENTS.steps).length} steps`)).toBe(true);
   });
 
   it("calls only the /try-only agent routes, and says what is the demo's", () => {

@@ -105,7 +105,7 @@ export function altaSceneHtml(s: AltaScene | null): string {
 export function altaArchHtml(): string {
   const box = (n: number, ic: string, t: string, sub: string, cls = "") => `<li class="aa-n${cls}" data-n="${n}"><span class="aa-ic">${icon(ic, 20)}</span><b>${esc(t)}</b><span>${esc(sub)}</span></li>`;
   return `<section class="aarch card" id="${ALTA_ARCH_ID}" aria-labelledby="aa-h"><h2 class="as-h" id="aa-h">${esc("Two locks on every payment")}</h2>
-<ol class="aa-flow">${box(1, "bot", "Agent", "asks to pay, over x402")}${box(2, "shield-check", "Purser policy", "the CFO's rules, before signing", " lock")}${box(3, "link-2", "Alta mandate", "cap, budget, payee, expiry", " lock")}${box(4, "database", "Alta testnet", "pays, or records MandateRefused")}</ol></section>`;
+<ol class="aa-flow">${box(1, "agent", "Agent", "asks to pay, over x402")}${box(2, "shield-check", "Purser policy", "the CFO's rules, before signing", " lock")}${box(3, "link-2", "Alta mandate", "cap, budget, payee, expiry", " lock")}${box(4, "database", "Alta testnet", "pays, or records MandateRefused")}</ol></section>`;
 }
 
 

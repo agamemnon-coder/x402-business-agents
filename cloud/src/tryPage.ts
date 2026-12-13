@@ -53,8 +53,10 @@ import { VIS_CSS, visScript } from "./try/visuals.js";
 import { NEG_CSS, NEG_TRY_JS, negKitJs } from "./try/negotiateKit.js";
 import { SAMPLES } from "./engine/samples.gen.js";
 import WALL from "../../docs/evidence/evidence-wall.json" with { type: "json" };
-import { WAVE_CANVAS_CSS, WAVE_CANVAS_HTML, waveScript } from "../../src/ui/wave.js";
-import { AGENTS_CSS, AGENTS_JS, RIBBONS_HTML, RIBBONS_JS } from "./try/agentsScene.js";
+import { AGENTS_CSS, AGENTS_JS } from "./try/agentsScene.js";
+import { ENTRY_CSS, ENTRY_JS } from "./try/entry.js";
+import { AGENT_ICON } from "../../src/ui/agentMark.js";
+import { SILK_CSS, SILK_HTML, silkScript } from "../../src/ui/silk.js";
 import { DEMO } from "./try/agentsDemo.js";
 
 /**
@@ -984,7 +986,9 @@ function show(name,arg,how){
   const h=el('h1','',accent(typeof d.heading==='function'?d.heading(arg):d.heading));h.tabIndex=-1;
   const box=el('div','screen '+name);
   const top=d.band===false||!S.session?[]:[steps(name),band()].filter(Boolean);
-  $('#main').replaceChildren(...top,h,box);
+  // 13 Dec 2026: inside either demo, the small way back to the choice and the demo's name (cloud/src/try/entry.ts).
+  const back=name==='start'||!S.session?[]:[crumb(name==='agents'?'agents':'cfo')];
+  $('#main').replaceChildren(...back,...top,h,box);
   d.draw(box,arg);
   // The end of the CFO demo: the pilot's invitation (the agents' end draws its own).
   if(name==='company')box.append(pilotInvite(false));
@@ -2338,54 +2342,49 @@ const NOSCRIPT_CSS = `.nojs { max-width: 640px; margin: 32px auto; padding: 0 16
 .nojs p { margin: 0; line-height: 1.5; } .nojs a { color: var(--accent); font-weight: 650; }
 .nojs-inv { margin: 0; display: grid; gap: 6px; } .nojs-inv div { display: flex; gap: 12px; } .nojs-inv dt { min-width: 7em; color: var(--muted); } .nojs-inv dd { margin: 0; font-weight: 600; }`;
 
-/** The site's wave behind /try (21 Nov, Max: "the same high flow background"): full on the start in dark, quieter after it and in light. */
-const TRY_WAVE_CSS = `${WAVE_CANVAS_CSS}
-/* 21 Nov (Max: "the same high flow background, high quality"): Home's wave at full strength behind the start, the glass
-   card readable over it; Home's violet glows under it. Quieter once the run has started. */
-canvas.pw-wave { z-index: -1; opacity: 1; height: min(100%, 1100px); -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent); mask-image: linear-gradient(180deg, #000 82%, transparent); }
-body:has(.screen.start)::after { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none; background:
-  radial-gradient(60% 55% at 85% 30%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%),
-  radial-gradient(45% 40% at 10% 90%, color-mix(in srgb, var(--accent-ink, var(--accent)) 20%, transparent), transparent 70%); }
-body:not(:has(.screen.start)) canvas.pw-wave { opacity: .3; }
+/**
+ * The silk light behind /try (13 Dec 2026, the owner: the thin ribbons "look like a weird ripple"; his reference's soft
+ * strands of light; src/ui/silk.ts), in place of the network globe (Home keeps it in its hero): one canvas, pinned behind
+ * the page, still under prefers-reduced-motion. After the start, the run's screens sit in one centred glass card on it.
+ */
+const TRY_WAVE_CSS = `${SILK_CSS}
 /* 21 Nov (Max: "the run inside the same card"): after the start, the run's steps (the stage bar, the guide line and each
-   screen) sit in one centred glass card on the wave, as the start's card does; the engine's rail stays beside it. */
+   screen) sit in one centred glass card, as the start's cards do; the engine's rail stays beside it. */
 body:has(#main .screen):not(:has(.screen.start)) main#main { max-width: 780px; margin-top: 18px; margin-bottom: 40px; padding: clamp(16px, 2.4vw, 26px) clamp(14px, 2.4vw, 26px) !important; border-radius: 24px;
   border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
   box-shadow: var(--hi, none), 0 40px 90px -40px var(--glow, rgba(0,0,0,.35)), var(--shadow); }
 body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.refusal), body:has(#main .screen):not(:has(.screen.start)) main#main .pv-stages { background: color-mix(in srgb, var(--surface) 72%, transparent); }
 @media (max-width: 560px) { body:has(#main .screen):not(:has(.screen.start)) main#main { margin: 10px 8px 28px; border-radius: 20px; } }
-@media (min-width: 1280px) { body:has(#main .screen):not(:has(.screen.start)) main#main { padding-left: 12px !important; padding-right: 12px !important; } }
-@media (prefers-color-scheme: light) { canvas.pw-wave { opacity: .45; } }
-:root[data-theme="light"] canvas.pw-wave { opacity: .45; }`;
-export const TRY_WAVE_JS = waveScript({ selector: "canvas.pw-wave", placement: "hero", intensity: 1.15 });
+@media (min-width: 1280px) { body:has(#main .screen):not(:has(.screen.start)) main#main { padding-left: 12px !important; padding-right: 12px !important; } }`;
+/** The silk's script (its own block in the page's one script: one animation loop, paused in a hidden tab; it moves on the
+ * start, and holds its frame on the run's screens, whose glass card would otherwise be blurred again every frame). */
+export const TRY_SILK_JS = silkScript({ selector: "canvas.silk", moveWhile: ".screen.start" });
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
   const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH,
     choose: CHOOSE, pilot: PILOT_INVITE, agents: { ...AGENTS, cur: DEMO.currency, fig: { per_payment_cents: DEMO.perPaymentCents, per_day_cents: DEMO.perDayCents, per_month_cents: DEMO.perMonthCents, within_cents: DEMO.withinCents, over_cents: DEMO.overCents } } };
   if (over) for (const [k, v] of Object.entries(over)) { const c = copy as unknown as Record<string, Record<string, unknown>>; c[k] = { ...(c[k] ?? {}), ...v }; }
-  const icons = { bot: ICONS.bot, lock: ICONS.lock, users: ICONS.users, "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
+  const icons = { bot: ICONS.bot, agent: AGENT_ICON, lock: ICONS.lock, users: ICONS.users, "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,
     feather: ICONS.feather, "arrow-right": ICONS["arrow-right"], sparkles: ICONS.sparkles, "scan-face": ICONS["scan-face"], zap: ICONS.zap, "file-check": ICONS["file-check"],
     "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"], wallet: ICONS.wallet };
   const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}`).replace("__BOOKS__", () => BOOKS_JS)
     .replace("__DID__", () => `${didGlobals(json)}\n${DID_KIT_JS}\n${DID_SCREEN_JS}`)
     .replace("__ICONS__", () => json(icons)).replace("__RUNS__", () => json(RUNS_URL)).replace("__PROOF__", () => json(PROOF_URL))
-    .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst LOGOS=${json(START_LOGOS)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\nconst KEYNUMS=${json(keyNumbers())};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}`).replace("__TOUR__", () => TOUR_JS);
+    .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst LOGOS=${json(START_LOGOS)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\nconst KEYNUMS=${json(keyNumbers())};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}\n${ENTRY_JS}`).replace("__TOUR__", () => TOUR_JS);
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
 <meta name="color-scheme" content="dark">
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
 <title>Purser · hands-on</title>
-<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}</style></head><body>
-${WAVE_CANVAS_HTML}
-${RIBBONS_HTML}
+<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}</style></head><body>
+${SILK_HTML}
 ${siteHeader("try")}
 <main id="main">${noscriptHtml()}</main>
 <p class="sr" id="say" role="status" aria-live="polite"></p>
 ${extra ? `<script type="module" nonce="${n}">${extra.script}</script>\n` : ""}<script type="module" nonce="${n}">${script}
-${TRY_WAVE_JS}
-${RIBBONS_JS}
+${TRY_SILK_JS}
 ${visScript(json)}</script>
 </body></html>`;
 }

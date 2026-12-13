@@ -1,24 +1,21 @@
 // Home as one story, in a browser: used by pages.check.ts (360, 390, 768 and 1440 px, light and dark, with and without
-// /try/sign) and redesign.check.ts. Rewritten for the Home of 21 Nov (Max: "We have enormously many headings on the
-// homepage. Make it clean, tighter and prettier"): the hero with the product card (src/redesign/heroFlow.ts), the
-// integrations band, four agents, one proof row, the judge tour's map and how to start in three steps.
+// /try/sign) and redesign.check.ts. Rewritten for the Home of 13 Dec 2026 (the owner: "keep the globe; after it the page
+// scrolls clean and rich; remove the old stuff"): the hero, the story's three chapters each with its panel, the three
+// numbers large, agent to agent small, the pilot's invitation.
 //
-// Checked: two buttons in the hero (the judge tour, then Try), the first with its sandbox line in the first screen; no
-// Watch link and no replay stage in Home's main part. The card: once, named by its record, its five steps, and every
-// value the record holds, in its own style, inside the screen, the same size while it plays; with reduced motion one
-// still frame. "What's real?" opens the footer's fold. The band: every mark loaded, the list once for readers; with
-// reduced motion it stands still. The agents: four tiles, each card chip as Airwallex read it back. The proof row: one
-// tile per proofTiles(), each value from its record. The judge tour: its map of seven stops; the hero's first button
-// starts it, the bar shows "1 of 7", Next and Back walk it, a stop on the site shows the bar there, and the close button
-// ends it. Home makes no request after it has loaded. Every link and button in <main> is at least 44 px high. On a
-// phone the first two screens show one date, the card's due date, and say "test money". On a wide screen the heading's
-// two sentences are two lines. Every expected value is read from the records, not typed here.
+// Checked: three buttons in the hero (Try the one primary, the film, the pilot), the first in the first screen; no Watch
+// link and no replay stage in Home's main part. The story: three chapters, each its panel, every part visible before any
+// scroll (a full-page screenshot shows it); the run's three bars, the passport's three limits, the refusal; the numbers as
+// the evidence wall holds them. "What's real?" opens the footer's fold. The judge tour: its quiet link starts it, the bar
+// shows "1 of 7", Next walks it, and the close button ends it. Home makes no request after it has loaded. Every link and
+// button in <main> is at least 44 px high. With reduced motion nothing moves. Every expected value is read from the
+// records, not typed here.
 import type { Page } from "playwright";
 import { FLOW } from "../../src/redesign/heroFlow.js";
 import { heroStats, RUN_DAY } from "../../src/redesign/heroWave.js";
-import { agentRoster, agentTiles, BUSINESS_HREF, PILOT_CTA, proofTiles, START, TOUR_BUTTON, WATCH_BUTTON, WHATS_REAL } from "../../src/redesign/home.js";
+import { BUSINESS_HREF, PILOT_CTA, START, TOUR_BUTTON, WATCH_BUTTON, WHATS_REAL } from "../../src/redesign/home.js";
+import { STORY_CHAPTERS, storyFacts } from "../../src/redesign/homeStory.js";
 import { FILM_URL } from "../../src/config/brand.js";
-import { BAND } from "../../src/redesign/integrations.js";
 import { TOUR_STOPS } from "../../src/redesign/tour.js";
 
 /** The text in sight above a line of the page (document px): no hidden step, no closed fold, no script. */
@@ -49,7 +46,7 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   if (JSON.stringify(ctas.map((c) => c.href)) !== JSON.stringify([o.tryHref, FILM_URL, BUSINESS_HREF])) fail(`the hero's buttons lead to ${JSON.stringify(ctas.map((c) => c.href))}, not to ${o.tryHref}, ${FILM_URL} and ${BUSINESS_HREF}`);
   if (JSON.stringify(ctas.map((c) => c.text)) !== JSON.stringify([START, WATCH_BUTTON, PILOT_CTA])) fail(`the hero's buttons say ${JSON.stringify(ctas.map((c) => c.text))}, not "${START}", "${WATCH_BUTTON}" and "${PILOT_CTA}"`);
   if ((await page.locator("main .e-hero .ctas a.btn.primary").getAttribute("href")) !== o.tryHref) fail("the hero's primary button is not Try");
-  if ((await page.locator(`main .e-tour a.btn[data-tour-start]`).count()) !== 1 || (await page.locator(`main .e-tour a.btn[data-tour-start]`).innerText()).trim() !== TOUR_BUTTON) fail(`the judge tour's part has no "${TOUR_BUTTON}" button`);
+  if ((await page.locator("main a[data-tour-start]").count()) !== 1 || (await page.locator("main a[data-tour-start]").innerText()).trim() !== TOUR_BUTTON) fail(`Home has no one "${TOUR_BUTTON}" link`);
   if ((await page.locator("main .e-hero .ctas a.btn.primary").count()) !== 1) fail("the hero has not exactly one primary button");
   const first = await page.locator("main .e-hero .ctas a.btn.primary").boundingBox();
   if (!first || first.y + first.height > o.height) fail("the first button is not in the first screen");
@@ -73,27 +70,26 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   const asked: string[] = [];
   const onRequest = (r: { url(): string }) => { asked.push(r.url()); };
   page.on("request", onRequest);
-  // The band: each mark once for readers (the copy for the loop is hidden from them), every image loaded.
-  const band = await page.evaluate(() => ({
-    names: [...document.querySelectorAll("main .lband .lb-row:not(.lb-dup) .lb-i")].map((li) => (li.querySelector("img")?.getAttribute("alt") || li.textContent || "").trim()),
-    dupHidden: [...document.querySelectorAll("main .lband .lb-dup")].every((u) => u.getAttribute("aria-hidden") === "true"),
-    broken: [...document.querySelectorAll("main .lband img")].filter((i) => !(i as HTMLImageElement).complete || !(i as HTMLImageElement).naturalWidth).map((i) => i.getAttribute("src")),
-  }));
-  if (JSON.stringify(band.names) !== JSON.stringify(BAND.map((b) => b.name))) fail(`the band shows ${JSON.stringify(band.names)}, not ${JSON.stringify(BAND.map((b) => b.name))}`);
-  if (!band.dupHidden) fail("the band's second copy is not hidden from screen readers");
-  if (band.broken.length) fail(`the band's marks did not load: ${band.broken.join(", ")}`);
-  // The agents: four tiles, in order, each card chip the last four digits Airwallex read back.
-  const tiles = await page.locator("main ul.agents > li").evaluateAll((ls) => ls.map((l) => ({ title: (l.querySelector("b.ag-t")?.textContent ?? "").trim(), card: (l.querySelector(".card")?.textContent ?? "").trim() })));
-  const roster = agentRoster();
-  const wantTiles = agentTiles().map((t) => ({ title: t.title, card: (() => { const a = roster.find((r) => r.id === t.id); return a ? `••${a.last4}` : ""; })() }));
-  if (JSON.stringify(tiles) !== JSON.stringify(wantTiles)) fail(`the agents are ${JSON.stringify(tiles)}, not ${JSON.stringify(wantTiles)}`);
-  // The proof row: one tile per record, each value as proofTiles() reads it.
-  const proof = await page.locator("main ul.prow > li .pv").allInnerTexts();
-  const wantProof = proofTiles().map((t) => t.value);
-  if (JSON.stringify(proof.map(squash)) !== JSON.stringify(wantProof)) fail(`the proof row is ${JSON.stringify(proof)}, not the records' ${JSON.stringify(wantProof)}`);
-  // The tour's map: the seven stops, in order.
-  const stops = (await page.locator("main ol.tmap li b").allInnerTexts()).map(squash);
-  if (JSON.stringify(stops) !== JSON.stringify(TOUR_STOPS.map((s) => s.title))) fail(`the tour's map is ${JSON.stringify(stops)}`);
+  // The story: three chapters, each with its panel, and every part fully visible before any scroll (13 Dec 2026: a
+  // full-page screenshot shows the content; a part fades and rises only once the reader scrolls to it).
+  const chapters = await page.locator("main section.st[id]").evaluateAll((ss) => ss.map((s) => s.id));
+  if (JSON.stringify(chapters) !== JSON.stringify(STORY_CHAPTERS.map((c) => c.id))) fail(`the story's chapters are ${JSON.stringify(chapters)}`);
+  const dim = await page.evaluate(() => [...document.querySelectorAll("main section.st, main section.e-a2a, main .sf-invite")].filter((s) => Number(getComputedStyle(s).opacity) < 1).map((s) => s.className));
+  if (dim.length) fail(`before any scroll these parts are not fully shown: ${dim.join(", ")}`);
+  const f = storyFacts();
+  if (f) {
+    const bars = (await page.locator("main .pn-run .rb-h").allInnerTexts()).map(squash);
+    const want = f.bars.map((b) => `${b.label} ${(b.ms / 1000).toFixed(1)} s`);
+    if (JSON.stringify(bars) !== JSON.stringify(want)) fail(`the run's bars say ${JSON.stringify(bars)}, not ${JSON.stringify(want)}`);
+    if (!(await page.locator("main .pn-cent .ct-no").isVisible())) fail("the refusal is not shown in its panel");
+  }
+  if ((await page.locator("main .pn-pass dl.pp-lim > div").count()) !== 3) fail("the passport does not show its three limits");
+  const nums = (await page.locator("main ul.bign b").allInnerTexts()).map(squash);
+  if (JSON.stringify(nums) !== JSON.stringify(heroStats().map((s) => s.value))) fail(`the numbers are ${JSON.stringify(nums)}, not the wall's ${JSON.stringify(heroStats().map((s) => s.value))}`);
+  // The page scrolled to its end and back: still no request (the silk and the reveals are drawn here).
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(900);
+  await page.evaluate(() => window.scrollTo(0, 0));
   page.off("request", onRequest);
   if (asked.length) fail(`Home made ${asked.length} request(s) after it loaded: ${asked.slice(0, 3).join(", ")}`);
 
@@ -139,15 +135,15 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   }
 
 
-  // The judge tour: its button under the map starts it at stop 1, on Home's map, with the bar.
+  // The judge tour: its quiet link starts it at stop 1, with the bar.
   await page.evaluate(() => window.scrollTo(0, 0));
-  const start = page.locator("main .e-tour a.btn[data-tour-start]");
+  const start = page.locator("main a[data-tour-start]");
   await (o.touch ? start.tap() : start.click());
   await page.waitForLoadState("load");
   await page.waitForTimeout(500);
-  const bar = async () => page.evaluate(() => { const b = document.querySelector("aside.tbar") as HTMLElement | null; return b && !b.hidden ? { key: (b.querySelector(".tb-k span")?.textContent ?? "").trim(), title: (b.querySelector(".tb-t")?.textContent ?? "").trim(), on: document.querySelector("ol.tmap li.on")?.getAttribute("data-stop") ?? null, offscreen: b.getBoundingClientRect().right > innerWidth + 1 || b.getBoundingClientRect().left < -1 || b.getBoundingClientRect().bottom > innerHeight + 1 } : null; });
+  const bar = async () => page.evaluate(() => { const b = document.querySelector("aside.tbar") as HTMLElement | null; return b && !b.hidden ? { key: (b.querySelector(".tb-k span")?.textContent ?? "").trim(), title: (b.querySelector(".tb-t")?.textContent ?? "").trim(), offscreen: b.getBoundingClientRect().right > innerWidth + 1 || b.getBoundingClientRect().left < -1 || b.getBoundingClientRect().bottom > innerHeight + 1 } : null; });
   const b1 = await bar();
-  if (!b1 || b1.key !== `1 of ${TOUR_STOPS.length}` || b1.title !== TOUR_STOPS[0]!.title || b1.on !== "1") fail(`the tour's first button does not start the tour at stop 1 (${JSON.stringify(b1)})`);
+  if (!b1 || b1.key !== `1 of ${TOUR_STOPS.length}` || b1.title !== TOUR_STOPS[0]!.title) fail(`the tour's link does not start the tour at stop 1 (${JSON.stringify(b1)})`);
   if (b1?.offscreen) fail("the tour's bar runs off the screen");
   await o.shot?.("tour");
   // Next to the first stop on the site, whose page carries the bar; Back from there.
@@ -165,7 +161,7 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   if (await bar()) fail("the tour is still running after it was ended");
   if (o.quick) return;
 
-  // Reduced motion: the hero stands still, and the band too.
+  // Reduced motion: the hero stands still, and the story's panels too.
   const still = await page.context().browser()!.newPage({ viewport: { width: o.width, height: o.height }, reducedMotion: "reduce" });
   try {
     await still.goto(o.url, { waitUntil: "load" });
@@ -175,8 +171,9 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
     await still.waitForTimeout(1500);
     const b = await still.locator("main .e-hero ul.hstats").boundingBox();
     if (JSON.stringify(a) !== JSON.stringify(b)) fail("with reduced motion the hero's figures still move");
-    const moving = await still.evaluate(() => [...document.querySelectorAll("main .lband *, main .e-hero .copy *")].filter((e) => getComputedStyle(e).animationName !== "none").length);
-    if (moving) fail(`with reduced motion ${moving} part(s) of the hero or the band still animate`);
-    if (await still.locator("main .lband .lb-dup").isVisible()) fail("with reduced motion the band's second copy shows");
+    await still.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
+    await still.waitForTimeout(600);
+    const moving = await still.evaluate(() => [...document.querySelectorAll("main section.st *, main section.st, main .e-hero .copy *")].filter((e) => getComputedStyle(e).animationName !== "none").length);
+    if (moving) fail(`with reduced motion ${moving} part(s) of the hero or the story still animate`);
   } finally { await still.close(); }
 }

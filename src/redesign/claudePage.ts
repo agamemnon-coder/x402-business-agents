@@ -167,7 +167,7 @@ export function agentCards(agents: AgentFigures[], rec?: string): string {
   // 21 Nov (Max): each card is one link to the record its counts are read from.
   const open = rec ? `<a class="cag-a" href="${esc(`${REPO_BLOB}${rec}`)}" target="_blank" rel="noopener">` : "", close = rec ? "</a>" : "";
   return `<h2 class="csec" id="agents">Three agents</h2><div class="cagents">${agents.map((a) => `<article class="cag card" data-agent="${esc(a.id)}">${open}
-<div class="top"><span class="ic">${icon(AGENT_ICON[a.id] ?? "bot", 20)}</span><h3>${esc(a.short)}</h3><span class="model fam">${esc(modelName(a.model, a.family))}</span></div>
+<div class="top"><span class="ic">${icon(AGENT_ICON[a.id] ?? "agent", 20)}</span><h3>${esc(a.short)}</h3><span class="model fam">${esc(modelName(a.model, a.family))}</span></div>
 <span class="v">${a.decisions}<small>decisions</small></span>${bar(a.decisions, all, `${a.short}: ${a.decisions} of ${all} decisions`)}
 <span class="s">${a.calls} Claude calls</span>${close}</article>`).join("")}</div>`;
 }

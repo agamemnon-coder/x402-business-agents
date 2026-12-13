@@ -35,7 +35,7 @@ export const netScript = (o: NetOptions): string => `
   var cs = getComputedStyle(document.documentElement);
   var NET = (cs.getPropertyValue("--net") || "").trim() || "#7cc4ff";
   function rgb(h) { var m = /^#?([0-9a-f]{6})$/i.exec(h); if (!m) return [124, 196, 255]; var v = parseInt(m[1], 16); return [v >> 16, (v >> 8) & 255, v & 255]; }
-  var C = rgb(NET), RED = [255, 93, 108], GRN = [94, 227, 143];
+  var C = rgb(NET), RED = [255, 93, 108], GRN = [168, 198, 255];
   function col(c3, a) { return "rgba(" + c3[0] + "," + c3[1] + "," + c3[2] + "," + Math.max(0, Math.min(1, a * INT)).toFixed(3) + ")"; }
   function inPoly(lo, la, p) { var ins = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { var a = p[i], b = p[j]; if ((a[1] > la) !== (b[1] > la) && lo < (b[0] - a[0]) * (la - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; }
   // Each outline's box first, so a point far from it costs four comparisons, not a walk round its edge.

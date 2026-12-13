@@ -75,7 +75,7 @@ export function moneyFlowHtml(f: MoneyFlowFacts | null = moneyFlowFacts(), whats
   return `<figure class="mx" data-rec="${esc(MONEY_FLOW_RECORDS.join(" "))}" aria-labelledby="mx-cap">
   <div class="mx-card">
   <div class="mx-steps"><span class="mx-rail" aria-hidden="true"><span class="mx-fill"></span><span class="mx-dot"></span></span><ol class="mx-flow">
-    ${step(0, icon("bot", 18), s0, `${esc(f.vendor)} · <span class="mx-num">${esc(f.amount)}</span>`)}
+    ${step(0, icon("agent", 18), s0, `${esc(f.vendor)} · <span class="mx-num">${esc(f.amount)}</span>`)}
     ${step(1, icon("shield-check", 18), s1, esc("Above the agent's limit, so the CFO decides"))}
     ${step(2, `${ring}${icon("scan-face", 18)}`, s2, `With a passkey · fingerprint <code>${esc(f.signed)}…</code>`)}
     ${step(3, icon("check", 18), s3, esc(MONEY_FLOW_RAILS))}

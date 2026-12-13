@@ -57,7 +57,7 @@ export const QUESTIONS: readonly Question[] = [
     ],
   },
   {
-    id: "q-ai", nav: "AI", title: "AI and evals", icon: "bot",
+    id: "q-ai", nav: "AI", title: "AI and evals", icon: "agent",
     answer: "Claude decides; code enforces. The evals use a script that always says pay, so they measure the rules.",
     blocks: [{ id: "pq-ai", title: "Claude decides, code enforces", keys: [EVAL_TILE, "worst-case", "hostile-model", "claude-main", "try-claude", "try-cost"] }],
   },

@@ -30,7 +30,7 @@ export interface ArchLayer {
 /** The path, in order: five layers, and the trust boundary after each but the last. */
 export const ARCH_LAYERS: readonly ArchLayer[] = [
   {
-    id: "ar-agent", zone: "Untrusted input", tone: "untrusted", icon: "bot", title: "The agent asks; Claude reads the invoice",
+    id: "ar-agent", zone: "Untrusted input", tone: "untrusted", icon: "agent", title: "The agent asks; Claude reads the invoice",
     line: "The invoice is data, never instructions. If Claude fails or answers outside its schema, code's own parser reads the invoice instead.",
     controls: [
       { name: "CSP and headers", does: "A policy per page, scripts and styles by hash; HSTS; no framing.", code: "src/relay/assets.ts" },

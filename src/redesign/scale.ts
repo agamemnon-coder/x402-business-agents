@@ -129,7 +129,7 @@ export function scaleStats(f: ScaleFigures = scaleFigures()): ScaleStat[] {
   if (f.liveRuns) out.push({ n: f.liveRuns, label: "sandbox and testnet runs", title: "Every run with the partners' sandboxes or Alta's testnet, each with its record; rehearsals, control tests and partial runs not counted", icon: "calendar-range", href: "runs" });
   if (f.airwallexCalls.calls) out.push({ n: f.airwallexCalls.calls, label: AWX_CALLS_LABEL, title: `Airwallex sandbox API calls in ${f.airwallexCalls.records} committed run records, each listed on /airwallex/calls with what came back`, icon: "landmark", href: "airwallex/calls" });
   if (f.metalTx) out.push({ n: f.metalTx, label: "Alta testnet transactions, all runs", title: "Distinct transactions linked to Alta's testnet explorer from the run records and run logs", icon: "link-2", href: "alta" });
-  if (f.claudeCalls) out.push({ n: f.claudeCalls, label: "Claude calls with request ids, all runs and evals", title: "Distinct Anthropic request ids in the run and eval records", icon: "bot", href: "claude" });
+  if (f.claudeCalls) out.push({ n: f.claudeCalls, label: "Claude calls with request ids, all runs and evals", title: "Distinct Anthropic request ids in the run and eval records", icon: "agent", href: "claude" });
   if (f.refusals) out.push({ n: f.refusals, label: "refusals on record", title: "Audit rows of a refusal, a decline, a rejection or a fraud stop in the run records: over a limit, at the rail, on chain", icon: "ban", href: "proof#stops", tone: "bad" });
   return out;
 }

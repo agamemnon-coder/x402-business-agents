@@ -70,42 +70,9 @@ const runKit=(()=>{
 
 /** The start screen (screen 0), in the page's script: its words from C.start, the logos from LOGOS. */
 export const START_JS = String.raw`
-// 0 Start (21 Nov, Max: "the only purpose of this page is the demo and some key numbers, so make it central"; mockup
-// 175): the pill, the headline (show() draws it) and one line; one centred card that is the demo: the four stages, the
-// engine's sample invoice, the rows of what the run will do, and the button that starts the real run; under it three
-// key numbers from the evidence wall (KEYNUMS), each a link to its proof; one tiny line. The layout is CSS (START_CSS).
-screen('start',{heading:C.start.heading,band:false,draw(box){
-  const T=C.start;box.classList.add('start','v3');
-  const eyebrow=el('p','eyebrow',[el('span','dot'),T.eyebrow]);
-  const text=el('p','lede',T.text);
-  const stp=el('ol','stp');T.steps.forEach((w,i)=>stp.append(el('li',i===0?'now':'',[el('span','sn',String(i+1)),el('span','sl',w)])));
-  const SX=T.sample;
-  const inv=SX?el('div','inv',[el('span','fi',icon('file-text',20)),el('span','iw',[el('b','',SX.vendor),el('span','',T.card.invoice+' '+SX.invoice_no+' · '+T.card.due+' '+SX.due)]),el('span','am',SX.money)]):null;
-  const rows=el('ul','rws');T.card.rows.forEach((r,i)=>rows.append(el('li','rw rw'+(i+1)+(i===3?' bad':''),[el('span','rd',i===3?icon('ban',14):null),el('span','rh',r.h),el('span','rr',r.r)])));
-  const b=btn(T.button,true);
-  const label=(words,glyph)=>b.replaceChildren(...[words,glyph?icon('arrow-right',18):null].filter(Boolean));label(T.button,true);
-  const card=el('section','dcard',[stp,inv,rows,el('div','cta',[b])]);card.setAttribute('aria-label',T.heading);
-  const keys=el('ul','keys');
-  for(const k of KEYNUMS){const a=el('a','',[el('span','kv',k.fig),el('span','kl',k.label)]);a.href=k.href;a.target='_blank';a.rel='noopener';keys.append(el('li','',a))}
-  keys.setAttribute('aria-label',T.keys);
-  // 11 Dec: the path an invoice takes, four stops and a light running along them (CSS, aria-hidden: the card says it).
-  const flow=T.flow?el('ol','flowstrip',T.flow.map((f,i)=>{const li=el('li','',[el('span','fsi',icon(f.icon,18)),el('span','fsl',f.label)]);li.style.setProperty('--i',String(i));return li})):null;
-  if(flow)flow.setAttribute('aria-hidden','true');
-  box.append(eyebrow,text,...(flow?[flow]:[]),card,el('p','fine',T.fine),...(KEYNUMS.length?[keys]:[]));
-  // 12 Dec 2026: the chooser at the top (cloud/src/try/agentsScene.ts): The CFO signs (this start) or Agent to agent.
-  box.prepend(chooser('cfo'));
-  b.addEventListener('click',async()=>{
-    b.disabled=true;label(T.starting,false);
-    const r=await startCompany();
-    if(r.ok){show('invoice');return}
-    b.disabled=false;label(T.button,true);
-    const said=typeof r.json.message==='string'&&r.json.message?r.json.message:T.failed;
-    const why=el('div','',[el('p','note',said)]);
-    if(r.status===429||r.status===503){const a=el('a','',T.runs);a.href=RUNS;a.rel='noopener';why.append(el('p','',a))}
-    text.replaceWith(why);
-  });
-}});
-// A test company for the visitor, the one both demos share. Only after a click: never on load or on hover, which would
+// 0 Start: the choice between the two demos is drawn by cloud/src/try/entry.ts (13 Dec 2026), which starts the company
+// below on a card's click.
+// A test company for the visitor, the one both demos share. Only after a card's click: never on load or on hover, which would
 // start a company for every crawler and spend the start limits.
 async function startCompany(){
   const r=await call('POST','/v1/try/start',TOKEN?{token:TOKEN}:{});

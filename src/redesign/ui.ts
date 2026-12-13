@@ -19,9 +19,12 @@ import { ICON_VERSION } from "../ui/brand/mark.js";
 import { versioned } from "../ui/assetVersions.js";
 import { BUILT_ON_ALT, BUILT_ON_CSS, BUILT_ON_LABEL } from "../ui/builtOn.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
+import { AGENT_ICON } from "../ui/agentMark.js";
 import { SITE_FLOW_CSS, SITE_FLOW_HTML, SITE_FLOW_JS, accentHeadings, pilotInviteHtml } from "../ui/siteFlow.js";
 
 const EXTRA: Record<string, Icon> = {
+  // 13 Dec 2026 (the owner: "the robot pictogram looks ugly"): Purser's own four-point agent mark (src/ui/agentMark.ts).
+  agent: AGENT_ICON,
   // /privacy (21 Nov): where data lives, erasure, leaving, the company.
   globe: [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }], ["path", { d: "M2 12h20" }]],
   "trash-2": [["path", { d: "M3 6h18" }], ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" }], ["path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" }], ["line", { x1: "10", x2: "10", y1: "11", y2: "17" }], ["line", { x1: "14", x2: "14", y1: "11", y2: "17" }]],
@@ -359,7 +362,7 @@ ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
 
 /** Each agent's avatar: an icon for its job (Sourcing buys, Support answers, Treasury holds the money). */
 export const AVATAR: Record<string, string> = { sourcing: "package", support: "headphones", treasury: "landmark" };
-export const avatarHtml = (id: string, size = 22) => `<span class="av ${esc(id)}" aria-hidden="true">${icon(AVATAR[id] ?? "bot", size)}</span>`;
+export const avatarHtml = (id: string, size = 22) => `<span class="av ${esc(id)}" aria-hidden="true">${icon(AVATAR[id] ?? "agent", size)}</span>`;
 
 /** The stage's markup; the script below plays events on it. */
 export function stageHtml(agents: { id: string; short: string; family: string }[], start: string): string {

@@ -230,7 +230,8 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(hero(HOME)).not.toContain(REASSURE.sign);
     expect(heroStats()).toHaveLength(3);
     expect(hero(HOME).match(/class="btn[^"]*"/g)).toEqual(['class="btn primary big start"', 'class="btn big ghost film"', 'class="btn big ghost pilot"']);
-    expect(HOME).toContain(`<a class="btn big tour" href="${TOUR_START_HREF}" data-tour-start>`);
+    // 13 Dec 2026 (the owner: "remove the old stuff"): the judge tour's map left Home; one quiet link still starts it.
+    expect(HOME).toContain(`<a href="${TOUR_START_HREF}" data-tour-start>`);
     // Every Try call to action opens the hands-on demo (TRY_URL), with /try/sign in the bundle or not.
     expect(hero(HOME)).toContain('<a class="btn primary big start" href="/try">');
     expect(HOME).not.toContain("Watch the agents");

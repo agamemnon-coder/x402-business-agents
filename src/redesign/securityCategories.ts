@@ -76,7 +76,7 @@ export function securityCategories(o: CategoryInputs): SecCategory[] {
       folds: [{ summary: "The policy in OPA (Rego)", html: `<ul class="pl"><li>${says(OPA_DOC, "It is an export, not a second engine.", "#what-it-is")}</li><li>${says(OPA_DOC, "Purser still enforces in its own code and at the rails, whatever OPA answers: Purser never reads the Rego, and changing a rule in it changes nothing Purser does.", "#what-it-is")}</li><li>${outLink(repoHref(OPA_TEST), OPA_TEST)} ${outLink(repoHref("docs/cfo-policy.md"), "The CFO policy")}</li></ul>` }],
     },
     {
-      id: "c-agents", icon: "bot", nav: "Agents", title: "Agents and keys",
+      id: "c-agents", icon: "agent", nav: "Agents", title: "Agents and keys",
       line: "Each agent pays under its own mandate and card limits and holds only its own key; a model holds none.",
       items: [ev("e-hostile"), fromWall("c-card-cent", "card-cent", w), fromWall("c-mandate", "alta-refusals", w), fromWall("c-passkeys", "passkeys-onchain", w)],
       points: [
