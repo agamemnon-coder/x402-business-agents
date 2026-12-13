@@ -80,6 +80,8 @@ export const STORY_CHAPTERS = [
   { id: "cent", label: "One cent", head: "One cent changed. Refused.", text: ["The signature covers the exact terms.", "Change one cent after it: nothing is paid."] },
 ] as const;
 export const NUMBERS_HEAD = "Every figure, from its record.";
+/** Under the numbers: /proof, where every figure and its badge live (test/browser/awx-proof.check.ts). */
+const NUMBERS_ALL = "See every record";
 
 const rec = (file: string, words: string) => `<a class="pn-rec" href="${esc(REPO_BLOB + file)}" target="_blank" rel="noopener" title="${esc(file)}">${esc(words)}${icon("external-link", 12)}<span class="vh">${esc(`: the recorded walk ${opensSaid(REPO_BLOB + file, true).trim()}`)}</span></a>`;
 
@@ -124,6 +126,7 @@ function numbersHtml(stats: HeroStat[]): string {
   <p class="st-n">The numbers</p>
   <h2 class="st-h" id="h-nums">${esc(NUMBERS_HEAD)}</h2>
   <ul class="bign">${stats.map((s) => `<li data-rec="${esc(s.rec)}"><a href="${esc(s.href)}" title="${esc(s.source)}"><b>${esc(s.value)}</b><span>${esc(s.words)}</span></a></li>`).join("")}</ul>
+  <a class="st-go" href="proof">${esc(NUMBERS_ALL)}${icon("arrow-right", 16)}</a>
 </div></section>`;
 }
 
