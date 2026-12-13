@@ -22,6 +22,7 @@ const CENTS = z.number().int().positive().max(100_000_000_00);
 const CURRENCY = z.enum(["EUR", "GBP", "USD"]);
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** Free text a supplier, a chat or a model wrote: kept as data, bounded, control characters refused. */
+// eslint-disable-next-line no-control-regex -- refusing control characters is the point
 export const UntrustedText = (max: number) => z.string().max(max).refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/.test(s), "no control or direction-changing characters");
 const NAME = UntrustedText(120).pipe(z.string().min(1));
 const IBAN = z.string().transform((s) => s.replace(/\s+/g, "").toUpperCase()).pipe(z.string().regex(/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/, "an IBAN"));
@@ -55,8 +56,6 @@ export const PauseTerms = z.strictObject({ agent: z.union([z.literal("all"), z.e
 
 export const TERMS_OF: Record<AskKind, z.ZodType> = { payment: PaymentTerms, supplier: SupplierTerms, limit_change: LimitTerms, rule: RuleTerms, pause_agent: PauseTerms };
 
-/** The fields of an ask's terms a supplier, a chat or a model wrote: shown as untrusted wherever they appear. */
-export const UNTRUSTED_FIELDS: readonly string[] = ["supplier_name", "invoice_no", "memo", "name", "reason", "text"];
 
 export class AskTermsRefused extends Error {
   constructor(readonly issues: string) { super(`the ask's terms do not fit: ${issues}; nothing was proposed`); }

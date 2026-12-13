@@ -3,8 +3,9 @@
 // signed (terms, hash, the challenge and the CFO's public passkey, to verify), the engine's payments as the read model
 // holds them, and the refusals (rejected or expired asks, quarantined mail). Nothing in it writes or approves.
 //
-// The link: /v1/headless/audit/{token}, token = base64url(payload) "." HMAC-SHA256 over it with a key derived from the
-// session secret for this purpose only. The payload names the company and the link's row; the row must exist in that
+// The link: /v1/headless/audit/{token}, token = "<company id>.<link id>." HMAC-SHA256 (base64url) over "<company id>.<link
+// id>" with a key derived from the session secret for this purpose only (short enough for the router's 120 characters).
+// It names the company and the link's row; the row must exist in that
 // company, be unexpired and unrevoked: a token for another company, an altered one or an old one shows nothing. Every
 // read goes through the tenant-scoped data layer of the company the verified token names (invariant 4).
 
@@ -29,7 +30,7 @@ export async function makeAuditLink(sql: Sql, caller: Caller | null, b: z.infer<
   const id = `al_${randomBytes(12).toString("hex")}`;
   const expires = new Date(a.now.getTime() + b.days * 86_400_000).toISOString();
   await db.apply([db.insert("headless_auditor_links", { id, label: b.label, created_by: caller.user, created_at: a.now.toISOString(), expires_at: expires, revoked_at: null })]);
-  const payload = Buffer.from(JSON.stringify({ t: caller.tenantId, l: id, e: expires })).toString("base64url");
+  const payload = `${caller.tenantId}.${id}`;
   const token = `${payload}.${sign(a.secret, payload)}`;
   return { id, label: b.label, expires_at: expires, url: `${a.origin}/v1/headless/audit/${token}`, note: "read only; shown once; anyone with the link reads this company's approvals record until it ends or is revoked" };
 }
@@ -44,13 +45,11 @@ export async function revokeAuditLink(sql: Sql, caller: Caller | null, id: strin
 /** The company a token names, once its signature, its row, its end and its revocation are checked; else 404 (nothing told). */
 async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date): Promise<{ tenantId: string; link: { id: string; label: string; expires_at: string } }> {
   const gone = () => new HeadlessRefused(404, "not_found", "this auditor's link is not valid (altered, ended or revoked)");
-  const m = /^([A-Za-z0-9_-]{10,300})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  const m = /^(t_[A-Za-z0-9_-]{6,64})\.(al_[0-9a-f]{24})\.([A-Za-z0-9_-]{43})$/.exec(token);
   if (!m) throw gone();
-  const want = Buffer.from(sign(secret, m[1]!)), got = Buffer.from(m[2]!);
+  const want = Buffer.from(sign(secret, `${m[1]}.${m[2]}`)), got = Buffer.from(m[3]!);
   if (want.length !== got.length || !timingSafeEqual(want, got)) throw gone();
-  let p: { t?: unknown; l?: unknown; e?: unknown };
-  try { p = JSON.parse(Buffer.from(m[1]!, "base64url").toString("utf8")) as typeof p; } catch { throw gone(); }
-  if (typeof p.t !== "string" || typeof p.l !== "string" || !/^t_[A-Za-z0-9_-]{6,64}$/.test(p.t)) throw gone();
+  const p = { t: m[1]!, l: m[2]! };
   const db = new TenantDb(sql, p.t);
   const row = await db.one<{ id: string; label: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", { id: p.l });
   if (!row || row.revoked_at || Date.parse(row.expires_at) <= now.getTime()) throw gone();

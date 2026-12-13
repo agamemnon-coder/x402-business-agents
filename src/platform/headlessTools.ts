@@ -6,6 +6,7 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { Json } from "@metalntwx/metal-pay/mandates";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { askTermsSha256, LIMIT_KEYS, parseTerms, ruleDraftOf, type AskKind } from "../headless/terms.js";
@@ -23,7 +24,7 @@ export function recordAsk(db: DB, agent: string, kind: AskKind, raw: unknown, no
   const terms = parseTerms(kind, raw);
   const sha = askTermsSha256(kind, terms);
   const subject = `ask:${sha.slice(0, 16)}`;
-  audit(db, "system", HEADLESS_ASK_EVENT, subject, { agent, kind, terms, terms_sha256: sha, executed: false }, now);
+  audit(db, "system", HEADLESS_ASK_EVENT, subject, { agent, kind, terms: terms as Json, terms_sha256: sha, executed: false }, now);
   return { terms_sha256: sha, subject };
 }
 

@@ -8,7 +8,6 @@ import { waitingCount } from "./asks.js";
 
 /** "1234.56" as integer cents; null for anything that is not a plain decimal amount. */
 export const centsOf = (s: string): number | null => (/^-?\d{1,12}(\.\d{1,2})?$/.test(s) ? Math.round(Number(s) * 100) : null);
-const sum = (xs: (number | null)[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
 const fmt = (cents: number, cur: string) => `${cur} ${(cents / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export async function statsOf(db: TenantDb, engine: EngineApi | null, now: Date) {
