@@ -115,14 +115,13 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
 <div class="sxh-t">
 <p class="sxh-pill"><span class="pill note">${icon("info", 14)}${esc("Sandbox and testnet only")}</span>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p>
 <h1 id="sxh-h">${esc(SECURITY_H1)}</h1>
-<p class="lead"><b class="sx-strong">${esc(lead.slice(0, cut))}</b></p>
+<p class="lead"><b class="sx-strong">${esc(lead.slice(0, cut))}</b> <span class="sx-att">${esc(lead.slice(cut + 1))}</span></p>
 <p class="sxh-go"><a class="btn primary" href="#invariants">${esc("The seven layers")}</a><a class="btn" href="#report">${esc("Report a vulnerability")}</a></p>
 </div>
 <figure class="sxm sxm-solo" aria-label="${esc("Purser Security")}"><div class="sxm-art"><svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg></div></figure>
 </div>
 </section>
 <section class="sxh-grid" aria-label="${esc("Four figures from the records, and the four layers around the record")}"><div class="wrap">
-<p class="sxh-att">${esc(lead.slice(cut + 1))}</p>
 <ul class="sxstats" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul>
 <ul class="sxm-ls">${layers.map((l, i) => `<li class="sxm-l l${i + 1} t-${l.tone}"><span class="sxm-ic" aria-hidden="true">${icon(LAYER_ICON[l.key]!, 18)}</span><span class="sxm-tx"><b>${esc(l.title)}</b><code>${esc(l.line)}</code></span></li>`).join("")}</ul>
 <p class="sxh-more"><a href="#defences">${esc("Four layers of defence")}</a><a href="#classical">${esc("What is still classical")}</a><a href="#hybrid">${esc("The post-quantum hybrid")}</a></p>
@@ -241,7 +240,8 @@ main.secp .sxh .sxm, main.secp .sxh-grid .sxm-ls { --sxm-copper: #8494b8; --sxa-
 .secp > section.sxh > .wrap { grid-template-areas: "t" "m"; }
 @media (min-width: 1000px) { .secp > section.sxh > .wrap { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "t m"; } }
 .sxh h1 { font-size: clamp(44px, 6.6vw, 86px); line-height: 1.02; letter-spacing: -.045em; margin: 14px 0 14px; }
-.sxh .lead .sx-strong { font-size: clamp(20px, 2vw, 26px); font-weight: 300 !important; color: var(--muted); }
+.sxh .lead .sx-strong { display: block; font-size: clamp(20px, 2vw, 26px); font-weight: 300 !important; color: var(--text); }
+.sxh .lead .sx-att { display: block; margin-top: 6px; font-size: 16px; color: var(--muted); }
 .sxh-go { gap: 12px; } .sxh-go .btn { height: 48px; }
 figure.sxm-solo { justify-self: center; margin: 0; }
 figure.sxm-solo .sxm-art svg { width: min(300px, 64vw); height: auto; overflow: visible; filter: drop-shadow(0 30px 60px rgba(30, 58, 110, .6)); }
