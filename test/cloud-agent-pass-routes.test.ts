@@ -263,6 +263,18 @@ describe("A2A task messaging (POST /v1/agents/a2a)", () => {
   });
 });
 
+describe("A2A payment_simulate (13 Dec 2026): the dry run, reading no company and paying nothing", () => {
+  const send = (data: unknown) => c.req("POST", "/v1/agents/a2a", { body: { jsonrpc: "2.0", id: 8, method: "message/send", params: { message: { role: "user", messageId: "m2", parts: [{ kind: "data", data }] } } } });
+  it("says who must act and why, labelled a simulation; a fact it cannot read, or a company or approval smuggled in, is -32602", async () => {
+    const r = await send({ skill: "payment_simulate", amount_eur: "1250.00", payee: "new" });
+    expect(r.json).toMatchObject({ result: { parts: [{ data: { verdict: "cfo_face_id", nothing_paid: true, simulation: true } }] } });
+    expect((await send({ skill: "payment_simulate", amount_eur: "400.00", alone_limit_eur: "500.00" })).json).toMatchObject({ result: { parts: [{ data: { verdict: "code_pays_alone" } }] } });
+    for (const bad of [{ skill: "payment_simulate" }, { skill: "payment_simulate", amount_eur: "-1" }, { skill: "payment_simulate", amount_eur: "10", company: "northwind" }, { skill: "payment_simulate", amount_eur: "10", approve: true }]) {
+      expect((await send(bad)).json, JSON.stringify(bad)).toMatchObject({ error: { code: -32602 } });
+    }
+  });
+});
+
 describe("the spend check's limit per passport", () => {
   it("at most SPEND_CHECKS_PER_MINUTE a minute for one passport; the next minute it answers again", async () => {
     const { SPEND_CHECKS_PER_MINUTE } = await import("../cloud/src/agentPassRoutes.js");
