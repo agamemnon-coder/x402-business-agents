@@ -318,3 +318,45 @@ describe("A2A agent_ap2_mandate", () => {
   });
 });
 
+
+describe("a passport's A2A activity for the console (GET /v1/agents/passports/{id}/activity)", () => {
+  it("lists its reserved spends with their receipts, its asks, the counter and its KYA card; reads only", async () => {
+    const p = await issued();
+    const s = spend(p);
+    const ok = await check(p, s);
+    const reqSha = (ok.json.charge as { request_sha256: string }).request_sha256;
+    const over = await check(p, spend(p, { amount_cents: 70_000 }));
+    const before = await c.env.sql.all("SELECT * FROM agent_spend_nonces", []);
+    const r = await c.req("GET", `/v1/agents/passports/${p.body.passport_id}/activity`, { key: t.session });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({
+      passport_id: p.body.passport_id, sha256: p.sha256, status: "active", issued_by: "Casey CFO",
+      agent: { id: "sourcing", key_id: agentKey.key_id, scheme: "ed25519+ml-dsa-65" },
+      counter: { today_cents: 12_000, month_cents: 12_000 },
+      spends: [{ amount_cents: 12_000, payee: "acct_supplier_7", currency: "EUR", approved_by: "passport", request_sha256: reqSha }],
+      asks: [{ id: over.json.ask_id, amount_cents: 70_000, status: "waiting" }],
+      links: { kya: `/v1/kya/northwind/${p.sha256}`, a2a: "/v1/agents/a2a" },
+      refused_checks_kept: false,
+    });
+    // The receipt it names is the paying company's signed receipt for exactly that spend.
+    const receipt = (r.json.spends as { receipt: string }[])[0]!.receipt;
+    expect(receipt).toBe(`/v1/agents/receipts?company=northwind&passport_sha256=${p.sha256}&request_sha256=${reqSha}`);
+    expect((await c.req("GET", receipt)).json).toMatchObject({ body: { amount_cents: 12_000, approved_by: "passport", terms_sha256: reqSha }, key: { scheme: "ed25519+ml-dsa-65" } });
+    // An API key with read reads it too; nothing was written by reading.
+    expect((await c.req("GET", `/v1/agents/passports/${p.body.passport_id}/activity`, { key: t.key })).status).toBe(200);
+    expect(await c.env.sql.all("SELECT * FROM agent_spend_nonces", [])).toEqual(before);
+  });
+
+  it("refuses: no session, another company's passport (404, nothing of it shown), a malformed id", async () => {
+    const p = await issued();
+    await check(p, spend(p));
+    const other = await c.tenant("otherco");
+    expect((await c.req("GET", `/v1/agents/passports/${p.body.passport_id}/activity`)).status).toBe(401);
+    const theirs = await c.req("GET", `/v1/agents/passports/${p.body.passport_id}/activity`, { key: other.session });
+    expect(theirs.status).toBe(404);
+    expect(JSON.stringify(theirs.json)).not.toContain(p.sha256);
+    expect((await c.req("GET", `/v1/agents/passports/${p.body.passport_id}/activity`, { key: other.key })).status).toBe(404);
+    expect((await c.req("GET", "/v1/agents/passports/ap_'%20OR%201=1/activity", { key: t.session })).status).toBe(404);
+    expect((await c.req("GET", "/v1/agents/passports/nope/activity", { key: t.session })).status).toBe(404);
+  });
+});

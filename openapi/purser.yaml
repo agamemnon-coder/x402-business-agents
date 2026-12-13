@@ -8064,6 +8064,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/agents/passports/{id}/activity":
+    get:
+      operationId: getAgentPassportActivity
+      tags:
+        - Agent passports (A2A)
+      summary: "One passport's agent-to-agent activity in this company: its reserved spends (newest first, at most 200; each the agent's signed request a receiving agent checked, with who allowed it, passport or cfo_passkey, and the address of its signed receipt), its asks to the CFO and how each was decided, today's and this month's counter, and the addresses of its KYA card, the company's trust and the A2A endpoint. Refused spend checks are answered to the receiver and not kept. Reads only; another company's passport is 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/agents/passports/{id}/revoke":
     post:
       operationId: revokeAgentPassport
