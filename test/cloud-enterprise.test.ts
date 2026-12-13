@@ -182,10 +182,10 @@ describe("the console", () => {
   it("has the tabs in order, Invoices and Books apart, and says what Purser Cloud is", () => {
     // 22 Nov: in their groups (cloud/src/consoleShell.ts): Overview; Money; Agents and tokens; payment rails; Settings.
     // 12 Dec 2026: a pilot company's own group (Pilot programme, Sandbox, Onboarding progress), hidden for every other.
-    // 12 Dec 2026, later (the owner: "cluster the tabs together"): six groups. Shadow mode and Suppliers in Money beside
-    // the invoices they read, Passports & asks in Agents, the pilot report in the pilot's own group, the security
+    // 12 Dec 2026, later (the owner: "cluster the tabs together"): six groups. Suppliers in Money beside the invoices
+    // they read (13 Dec 2026: Shadow mode out of the menu, linked from Settings), Passports & asks in Agents, the pilot report in the pilot's own group, the security
     // centre, the approvals register and Post-quantum with Settings under Security.
-    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "invoices", "shadow", "suppliers", "receivables", "cash", "transactions", "books", "agents", "passports", "tokenisation", "airwallex", "claude", "connections", "pilot", "sandbox", "onboarding", "exit", "security", "register", "pq", "settings"]);
+    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "invoices", "suppliers", "receivables", "cash", "transactions", "books", "agents", "passports", "tokenisation", "airwallex", "claude", "connections", "pilot", "sandbox", "onboarding", "exit", "security", "register", "pq", "settings"]);
     // 21 Nov: the Claude tab (hidden until Claude is connected) sits in the Rails group beside Airwallex.
     expect([...html.matchAll(/data-sg="([a-z]+)"/g)].map((m) => m[1])).toEqual(["money", "agents", "rails", "pilot", "security"]);
     expect([...html.matchAll(/data-group="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "money", "agents", "rails", "pilot", "security"]);

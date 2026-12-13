@@ -848,8 +848,9 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   payments file (`shadow_marks`). The pilot page's steps: bring your suppliers (`supplier_list`, never a full IBAN; on
   the list is not on file), send invoices, Purser checks, the CFO signs one payment with the passkey (a link to an
   invoice waiting for the CFO; nothing approves on the pilot page), the report. A pilot company's menu shows Overview,
-  Pilot programme, Invoices, Suppliers, Shadow mode, Approvals register, Pilot report and Settings; the other pages
-  stay in the menu's search.
+  Pilot programme, Invoices, Suppliers, Approvals register, Pilot report and Settings; the other pages stay in the
+  menu's search. Shadow mode left every menu on 13 Dec 2026 (its page, `#/shadow`, opens from Settings and from the
+  pilot programme's third step).
 
 ## Before real customer data
 

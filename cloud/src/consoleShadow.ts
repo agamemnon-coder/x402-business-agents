@@ -32,6 +32,7 @@ export const SHADOW_WORDS = {
     file: "Payments file: {rows} payments; {matched} matched one invoice; {unmatched} match no invoice Purser read; {ambiguous} match several.",
     amount_differs: "the amount in your file differs from the invoice",
     checks_h: "Purser's checks",
+    set_sub: "Replay what Purser would have decided for each invoice beside what your company decided. Reads only.", set_go: "Open Shadow mode",
   },
   nl: {
     h: "Schaduwmodus", lede: "Per factuur die Purser las: wat Purser zou hebben besloten, naast wat uw bedrijf besloot. Alleen het besluit van een persoon telt: wat u in uw eigen proces deed, of een handtekening, afwijzing of vrijgave in Purser. Op deze pagina wordt niets betaald of goedgekeurd.",
@@ -48,6 +49,7 @@ export const SHADOW_WORDS = {
     file: "Betalingsbestand: {rows} betalingen; {matched} bij één factuur; {unmatched} bij geen factuur die Purser las; {ambiguous} bij meerdere.",
     amount_differs: "het bedrag in uw bestand wijkt af van de factuur",
     checks_h: "De controles van Purser",
+    set_sub: "Zet per factuur naast elkaar wat Purser zou hebben besloten en wat uw bedrijf besloot. Alleen lezen.", set_go: "Open Schaduwmodus",
   },
 } as const;
 
@@ -130,6 +132,9 @@ const vxWriter=(m)=>!!m&&((m.scopes||[]).includes('ap')||(m.scopes||[]).includes
 // --- Shadow mode -----------------------------------------------------------------------------------------------------
 const SDW=` + json(SHADOW_WORDS) + String.raw`;
 const sdw=(k,v)=>vxw(SDW,k,v);
+// 13 Dec 2026 (Max: "Shadow mode nobody will use, I think"): out of the menu; Settings keeps one quiet way in.
+function shadowCard(){const a=el('a','btn',[ic('scan-face'),sdw('set_go')]);a.href='#/shadow';
+  return el('div','card panel',[el('h2','',sdw('h')),el('p','sub',sdw('set_sub')),el('div','row2',[a])])}
 async function shadowView(){
   title(sdw('h'));
   const D=await api('/v1/shadow/decisions');const who=await me().catch(()=>null);const may=vxWriter(who);

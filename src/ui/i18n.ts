@@ -385,7 +385,6 @@ const EN = {
   "cs.nav.books": "Invoices & books",
   "cs.nav.settings": "Settings",
   // 12 Dec 2026, the menu in fewer groups (cloud/src/consoleShell.ts TAB_KEYS): every page's name in both languages.
-  "cs.nav.shadow": "Shadow mode",
   "cs.nav.suppliers": "Suppliers",
   "cs.nav.passports": "Passports & asks",
   "cs.nav.exit": "Pilot report",
@@ -2779,7 +2778,6 @@ const NL: { readonly [K in Key]: string } = {
   "cs.nav.overview": "Overzicht",
   "cs.nav.books": "Facturen & boeken",
   "cs.nav.settings": "Instellingen",
-  "cs.nav.shadow": "Schaduwmodus",
   "cs.nav.suppliers": "Leveranciers",
   "cs.nav.passports": "Paspoorten & verzoeken",
   "cs.nav.exit": "Pilotrapport",

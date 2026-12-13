@@ -1743,7 +1743,7 @@ async function sandboxView(){
 function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot);const pp=$('#sandboxbar-program');if(pp)pp.hidden=!(sb&&ME.sandbox.pilot);const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot);pilotNav(sb&&ME.sandbox.pilot)}
 // A pilot company's menu (12 Dec): only the pages a pilot needs, in the pilot's order (the stylesheet's .pilot-nav); every
 // other page stays one search away (the menu's search lists every page not hidden) and its deep links still work.
-const PILOT_TABS=['overview','pilot','invoices','suppliers','shadow','register','exit','settings'];
+const PILOT_TABS=['overview','pilot','invoices','suppliers','register','exit','settings'];
 // Whether the Pilot programme tab shows is menuTabs's (a pilot company with an engine); this only tucks the rest away.
 function pilotNav(on){document.body.classList.toggle('pilot-nav',!!on);
   for(const a of document.querySelectorAll('#tabs a[data-tab]')){if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')}}
@@ -1996,14 +1996,14 @@ async function settingsView(q){
   const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts).
   const kt=await keyLogCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
-  if(!owner){const sk=CFG.engine&&m.kind==='session'&&m.scopes.includes('approve')?securityKeyCard():null;view().replaceChildren(...[head(t('cs.nav.settings')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,access].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),sessions,note(t('cs.only_owner',{name:m.tenant.name})),ids,sk,danger].filter(Boolean));scrollToAt(q);return}
+  if(!owner){const sk=CFG.engine&&m.kind==='session'&&m.scopes.includes('approve')?securityKeyCard():null;view().replaceChildren(...[head(t('cs.nav.settings')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,access].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),sessions,note(t('cs.only_owner',{name:m.tenant.name})),ids,sk,shadowCard(),danger].filter(Boolean));scrollToAt(q);return}
   const people=el('div','card panel');people.id='people';const keys=el('div','card panel');keys.id='keys';const dataCard=el('div','card panel');dataCard.id='data';
   const security=m.kind==='session'&&!m.demo?await securityCard():null;
   // Purser Security's command centre (./securityCentreView.ts): a signed-in owner's link to #/security.
   const centre=securityCentreCard(m);
   // Which pages the menu shows (./consolePages.ts): an owner's choice; the demo company keeps its menu.
   const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
-  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),centre,access,security,sessions,ids,el('div','split2',[people,keys]),menuCard,dataCard,offboardingCard(m),danger].filter(Boolean));
+  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),centre,access,security,sessions,ids,el('div','split2',[people,keys]),menuCard,dataCard,shadowCard(),offboardingCard(m),danger].filter(Boolean));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
   // QR code, for 30 minutes and one passkey. The owner passes it on; nothing is mailed.
   const invites=el('div','');

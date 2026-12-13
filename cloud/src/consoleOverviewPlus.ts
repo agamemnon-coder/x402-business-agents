@@ -90,7 +90,7 @@ function ovPaidRun(pd,mo,now){const end=+new Date(now).toISOString().slice(8,10)
 function ovKpi(o){const s=o.sub?el('span','ovk-s'+(o.tone?' '+o.tone:''),o.sub):null;
   const a=el('a','card ovk rise '+o.k+(o.hot?' hot':'')+(o.spark?' sp':''),[el('div','ovk-top',[el('span','ovk-i',ic(o.icon)),el('span','ovk-l',o.label)]),el('div','ovk-b',[el('b','num ovk-v',o.value),o.meter||null,s]),o.spark||null]);a.href=o.href;return a}
 // Passports and post-quantum, two more figures in the key figures' grid (12 Dec 2026, the owner: "add the new goodies
-and the PQC"; 13 Dec, one grid): the passports in force (not revoked, still valid) with the asks
+// and the PQC"; 13 Dec, one grid): the passports in force (not revoked, still valid) with the asks
 // that wait for a Face ID, and how many of the company's protections are hybrid. Only what the routes answer.
 function ovTrust(PS,AK,PQ,now){
   const ps=PS&&Array.isArray(PS.passports)?PS.passports:null,ak=AK&&Array.isArray(AK.asks)?AK.asks:null,c=PQ&&PQ.counts?PQ.counts:null;

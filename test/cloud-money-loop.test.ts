@@ -300,7 +300,7 @@ describe("the demo company's seeded money loop", () => {
 describe("the console's Cash & FX and Receivables pages", () => {
   const page = consolePage("nonce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "in.cloud.test" });
   it("are in the menu, in the Money group, in English and Dutch", () => {
-    expect(NAV_GROUPS.find((g) => g[0] === "money")![1]).toEqual(["invoices", "shadow", "suppliers", "receivables", "cash", "transactions", "books"]);
+    expect(NAV_GROUPS.find((g) => g[0] === "money")![1]).toEqual(["invoices", "suppliers", "receivables", "cash", "transactions", "books"]);
     expect(page).toContain('<a href="#/cash" data-tab="cash" data-t="cs.nav.cash">Cash &amp; FX</a>'.replace("&amp;", "&"));
     expect(page).toContain('href="#/receivables" data-tab="receivables"');
     expect(MESSAGES.nl["cs.nav.cash"]).toBe("Kas & valuta");
