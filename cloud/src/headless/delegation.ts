@@ -1,8 +1,7 @@
 // Delegation (docs/headless.md): the CFO signs, with the passkey, a time-boxed delegation to one deputy: at most an
-// amount in one currency, until an end date. Within it, and only within it, the deputy's own passkey stands where the
-// CFO's first approval of an agent ask does (cloud/src/agentPassRoutes.ts approveAsk); a second, different person still
-// approves every ask. Outside it (expired, over the amount, another currency, revoked, another company) the deputy is
-// refused as any non-CFO is.
+// amount in one currency, until an end date. The owner's decision (13 Dec 2026): only the CFO approves. A delegation is
+// the CFO's signed record of who may prepare; it never makes a deputy an approver (cloud/src/agentPassRoutes.ts
+// approveAsk is unchanged), and filing still needs the approve scope. Expired, revoked or another company's: nothing.
 //
 // The CFO signs SHA-256("purser/delegate/v1" || terms_sha256) over the delegation's exact terms, a challenge of its own:
 // a delegation's signature is never a payment approval, and a payment approval is never a delegation. Every row through
@@ -96,23 +95,4 @@ export async function revokeDelegation(db: TenantDb, caller: Caller | null, id: 
   const n = await db.change(db.update("headless_delegations", { id, revoked_at: null }, { revoked_at: now.toISOString(), revoked_by: caller.user }));
   if (n !== 1) throw new HeadlessRefused(409, "not_active", "no delegation with that id that is not revoked");
   return { id, status: "revoked" };
-}
-
-/**
- * The delegation under which this person may stand in for the CFO's first approval of exactly this amount, or null:
- * this company's (the data layer adds its id), this deputy's, not revoked, started, not ended, the same currency and at
- * most its amount. Read at the moment of the approval, never cached.
- */
-export async function deputyCovers(db: TenantDb, user: string, amountCents: number, currency: string, now: Date): Promise<DelegationRow | null> {
-  const rows = await db.select<DelegationRow>("headless_delegations", { deputy_user: user, revoked_at: null }, { limit: 50 });
-  const at = now.getTime();
-  const hit = rows.find((r) => Date.parse(r.starts_at) <= at && at < Date.parse(r.ends_at) && r.currency === currency && Number.isInteger(amountCents) && amountCents > 0 && amountCents <= r.max_cents) ?? null;
-  if (!hit) return null;
-  // Read again at the moment of approval: the deputy is still in this company and not a viewer, and the CFO who signed
-  // is still this company's CFO (not erased, not demoted); otherwise the delegation stands for nothing.
-  const people = await db.select<{ id: string; role: string; erased_at: string | null }>("users", { id: { in: [user, hit.cfo_user] } }, { limit: 2 });
-  const dep = people.find((p) => p.id === user), cfo = people.find((p) => p.id === hit.cfo_user);
-  if (!dep || dep.erased_at || dep.role === "viewer") return null;
-  if (!cfo || cfo.erased_at || cfo.role !== "cfo") return null;
-  return hit;
 }

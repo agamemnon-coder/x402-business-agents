@@ -437,7 +437,7 @@ write that fails half way leaves nothing to read. `GET /v1/health` then reports 
 
 ### Headless Purser (13 Dec 2026, docs/headless.md)
 
-Asks from an AI, a chat, an e-mail or an ACP checkout only RECORD: a pending row with the exact terms and their SHA-256; the CFO files one and approves the engine's proposal with Face ID. A deputy stands for the CFO's first approval of an agent ask only inside a delegation the CFO signed with the passkey.
+Asks from an AI, a chat, an e-mail or an ACP checkout only RECORD: a pending row with the exact terms and their SHA-256; the CFO files one and approves the engine's proposal with Face ID. Only the CFO approves; a delegation the CFO signs is a record of who may prepare, never an approval.
 
 | Endpoint | Scope | What it does |
 |---|---|---|
@@ -460,7 +460,7 @@ Asks from an AI, a chat, an e-mail or an ACP checkout only RECORD: a pending row
 | `POST /v1/headless/acp/checkout-sessions` | propose | An Agentic Commerce Protocol checkout as a proposal source (the propose scope): { checkout_session (as the merchant returned it), merchant? }. Read strictly (status ready_for_payment, a total, line items); answers 201 { ask } of kind payment. Purser does not complete an ACP checkout: it holds no delegated payment token and calls no merchant. |
 | `GET /v1/headless/delegations` | read | The CFO's delegations: deputy, most per ask, currency, window, terms SHA-256, status (active, expired, revoked). |
 | `POST /v1/headless/delegations/draft` | approve | The CFO, signed in, asks for a delegation's terms: { deputy (a person of the company, not a viewer), max_cents, currency, days (1 to 30) }. Answers the terms, their SHA-256 and the challenge the passkey signs, SHA-256("purser/delegate/v1" \|\| terms_sha256): never a payment approval. Stores nothing. |
-| `POST /v1/headless/delegations` | approve | The CFO signs a delegation: { terms (a draft of the last 15 minutes), credential_id (the CFO's own passkey), assertion }. Within it the deputy's own passkey may give an agent ask's first approval (up to max_cents, that currency, until ends_at); a second person still approves. 201 { delegation }. |
+| `POST /v1/headless/delegations` | approve | The CFO signs a delegation: { terms (a draft of the last 15 minutes), credential_id (the CFO's own passkey), assertion }. A record of who may prepare; it never makes the deputy an approver (only the CFO approves). |
 | `POST /v1/headless/delegations/{id}/revoke` | read | An owner or the CFO, signed in, revokes a delegation for good; the deputy is refused from then on. |
 | `POST /v1/headless/auditor-links` | read | An owner or the CFO, signed in, makes an auditor's read-only link: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row. |
 | `POST /v1/headless/auditor-links/{id}/revoke` | read | An owner or the CFO, signed in, ends an auditor's link at once. |

@@ -46,7 +46,7 @@ async function delegate(o: { max_cents?: number; currency?: string; days?: numbe
 const approve = (askId: string, reqSha: string, who: TestPerson) =>
   c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: who.session, body: { credential_id: who.passkey.credential_id, assertion: cloudAssertion(who.passkey, challengeFor(reqSha)) } });
 
-describe("delegation: a deputy stands for the CFO's first approval only inside what the CFO signed", () => {
+describe("delegation: only the CFO approves; a delegation never makes a deputy an approver", () => {
   it("a deputy never approves an agent ask, with or without a delegation; the CFO does", async () => {
     const { askId, reqSha } = await passportAsk(70_000);
     expect((await approve(askId, reqSha, deputy)).json).toMatchObject({ code: "cfo_only" });
@@ -195,7 +195,7 @@ describe("more refusals from the money-path review", () => {
     const token = String(l.json.url).split("/").pop()!;
     const other = await c.tenant("other-co");
     const parts = token.split(".");
-    const swapped = [other.tenantId ?? "t_otherco00", parts[1], parts[2]].join(".");
+    const swapped = [other.id, parts[1], parts[2]].join(".");
     expect((await c.req("GET", `/v1/headless/audit/${swapped}`)).status).toBe(404);
   });
 
