@@ -150,9 +150,7 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   await p.waitForTimeout(500);
   const box = (sel: string) => p.locator(sel).first().boundingBox();
   // 11 Dec 2026 (the owner: "nothing under the sign-in"): the trust line is gone; the card is in view, centred on a wide screen.
-  // 13 Dec 2026 (the cinematic landing): under 1024 px the scene's parts stack around the card (.hero is display:
-  // contents), so a phone measures its words (.hero .side).
-  const [hero, card] = [await box(width < 1024 ? ".hero .side" : ".hero"), await box(".auth")];
+  const [hero, card] = [await box(".hero"), await box(".auth")];
   ok(!!hero && !!card, `${tag}: the illustration and the card are shown`);
   if (hero && card) {
     ok(card.y + card.height <= height, `${tag}: the card is in view without scrolling`);
@@ -170,9 +168,9 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   // "Purser Cloud", one line and (on a wider screen) three small points. 26 Nov, later (Max: "the big one ... its in front
   // of the glow"): the Earth as a horizon under them, the glow rising from behind its limb; no wave.
   ok(await p.locator(".auth .btn.primary").count() === 1 && await p.isVisible("#guest") && await p.isVisible(".auth .alt a[href='#/start']") && await p.locator(".auth p.what, .auth .pk-note").count() === 0, `${tag}: one primary action (the passkey), set it up, the guest way, no paragraph`);
-  // 13 Dec 2026 (Max: "make the cloud landing page cinematic"): Purser Cloud, a headline, three choices (the card, the
-  // demo company as a guest, a pilot), four facts with their proofs and the Overview as a preview, over the site's silk.
-  ok((await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero p.si-h") && await p.locator(".hero .si-go a").count() === 3 && await p.locator(".hero ul.si-proof a.si-pf").count() === 4 && await p.locator(".hero figure.si-prev").count() === 1 && await p.locator("canvas.si-globe, canvas.si-wave").count() === 0, `${tag}: the scene: Purser Cloud, a headline, three choices, four proofs, the preview`);
+  // 13 Dec 2026 (Max: "cinematic", then "so busy again"): Purser Cloud, one headline, one line, a quiet pilot link and
+  // three words beside the card; no buttons, rows or previews of its own, the site's silk the only decoration.
+  ok((await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero p.si-h") && await p.locator(".hero a").count() === 1 && await p.locator(".hero button, .hero figure, .hero ul").count() === 0 && await p.locator("canvas.si-globe, canvas.si-wave").count() === 0, `${tag}: the landing: Purser Cloud, a headline, one line, a pilot link; nothing busy`);
   ok(await p.locator(".hero .si-float, .hero .side li, .hero .si-st, .hero .side-mk, .hero .si-tm, p.trust, .auth .gsub").count() === 0, `${tag}: none of the old panel's pieces; nothing in the card but the sign-in`);
   const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.silk") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
   ok(drawn > 50, `${tag}: the silk is drawn (${drawn} samples)`);
