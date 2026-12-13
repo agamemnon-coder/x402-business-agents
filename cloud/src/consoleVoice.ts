@@ -44,7 +44,7 @@ export const VOICE_CSS = `
 /* A phone (the console's app bar, cloud/src/consoleShell.ts placeAsk): the mic sits in the top bar beside Ask Purser,
    over nothing; the orb opens under the bar. */
 .appbar #pvoice-fab{position:static;width:36px;height:36px;border:0;border-radius:10px;box-shadow:none;background:transparent;color:var(--accent,#89b5fc)}
-@media (max-width:1023px){#pvoice{top:calc(62px + env(safe-area-inset-top));bottom:auto}}
+@media (max-width:1023px){#pvoice{top:calc(62px + env(safe-area-inset-top));bottom:auto}body>#pvoice-fab{bottom:calc(var(--tabbar,64px) + env(safe-area-inset-bottom) + 12px)}}
 #pvoice input{flex:1;min-width:0;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(137,181,252,.3);background:#06101f;color:inherit;font:inherit}
 `;
 
@@ -123,6 +123,8 @@ if (!document.getElementById('pvoice-fab')) {
   const place = () => { const slot = document.getElementById('ask-slot'); const inBar = !!slot && PHONE.matches && document.body.classList.contains('signed-in'); if (inBar && fab.parentElement !== slot) slot.prepend(fab); else if (!inBar && fab.parentElement !== document.body) document.body.append(fab); };
   const sync = () => { const on = !!(S && S.token); fab.hidden = !on; if (!on && !panel.hidden) open(false); place(); };
   sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); PHONE.addEventListener('change', place); setTimeout(sync, 0);
+  // Signing in sets body.signed-in after the hash moves: follow the class itself.
+  new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { open(false); fab.focus(); } });
 }
 }
