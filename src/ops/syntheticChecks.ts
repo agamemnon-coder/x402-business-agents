@@ -193,8 +193,31 @@ export function checksHtml(s: StatusSummary | null): string {
   const label = (w: (typeof WINDOWS)[number]) => (w.key === "all" ? `Since ${esc(day(first))}` : esc(w.label));
   const rows = s.endpoints.map((e) => `<tr><th scope="row">${esc(e.label)}</th><td data-label="Last">${e.last ? `${e.last.ok ? "Pass" : "Fail"} <span class="muted">${e.last.status || "no answer"}</span>` : "—"}</td>${WINDOWS.map((w) => `<td data-label="${label(w)}">${pct(e.windows[w.key])}<br> <span class="muted">${e.windows[w.key].checks} checks · ${lat(e.windows[w.key])}</span></td>`).join("")}</tr>`).join("");
   return `<p>${esc(head)}. ${s.checks} checks on record, the latest ${when(s.last_check_at!)}.</p>
+    ${groupsHtml(s)}
     <div class="ck-wrap"><table class="ck"><thead><tr><th scope="col">Address</th><th scope="col">Last</th>${WINDOWS.map((w) => `<th scope="col">${label(w)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted">Uptime, then checks · p50 / p95 latency to the full answer.</p>`;
+}
+
+/**
+ * The components the checks cover (13 Dec 2026, the owner: an enterprise status page): each group's addresses, its state
+ * from their latest checks (passing only when every one passed; failing when one failed; not checked when none has a
+ * check) and its uptime over the last 7 days, all addresses' checks together. Nothing that the checks did not measure.
+ */
+export const CHECK_GROUPS: readonly { key: string; name: string; targets: readonly string[] }[] = [
+  { key: "site", name: "Site", targets: ["home", "proof", "try", "health"] },
+  { key: "cloud", name: "Purser Cloud", targets: ["try_api", "cloud_signin", "cloud_health"] },
+  { key: "mcp", name: "MCP server", targets: ["mcp"] },
+];
+export function groupState(s: StatusSummary, targets: readonly string[]): { state: "up" | "down" | "unknown"; uptime7d: number | null; checks7d: number } {
+  const es = s.endpoints.filter((e) => targets.includes(e.key));
+  const lasts = es.map((e) => e.last);
+  const state = !lasts.length || lasts.some((l) => l === null) ? (lasts.some((l) => l && !l.ok) ? "down" : "unknown") : lasts.every((l) => l!.ok) ? "up" : "down";
+  const checks7d = es.reduce((n, e) => n + e.windows["7d"].checks, 0), passed = es.reduce((n, e) => n + e.windows["7d"].passed, 0);
+  return { state, uptime7d: checks7d ? Math.round((passed / checks7d) * 10_000) / 100 : null, checks7d };
+}
+function groupsHtml(s: StatusSummary): string {
+  const words = { up: "Passing", down: "Failing", unknown: "Not checked yet" } as const;
+  return `<ul class="ck-groups">${CHECK_GROUPS.map((g) => { const r = groupState(s, g.targets); return `<li class="ck-g ${r.state}" data-group="${g.key}"><span class="ck-dot" aria-hidden="true"></span><b>${esc(g.name)}</b><span>${words[r.state]}</span><small>${r.uptime7d === null ? "No checks in 7 days" : `${r.uptime7d.toFixed(2)}% over 7 days, ${r.checks7d} checks`}</small></li>`; }).join("")}</ul>`;
 }
 
 /** /status with the checks' card filled in (the page as built, with the card's static text between the markers). */

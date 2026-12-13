@@ -16,8 +16,9 @@ import { RUNNER_DOWN_AFTER_MS } from "../ops/publicHealth.js";
 import { CHECKS_END, CHECKS_START } from "../ops/syntheticChecks.js";
 import { SITE_URL } from "../ui/meta.js";
 import { REPO_BLOB } from "./metalStory.js";
-import { outLink, productPage, repoHref, siteLink } from "./productPage.js";
-import { RUNS_TITLE, RUNS_URL, liveRuns, recordPaths, type RunRow } from "./runs.js";
+import { labelPill, outLink, productPage, repoHref, siteLink } from "./productPage.js";
+import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
+import { RUNS_TITLE, RUNS_URL, liveRuns, partnerNamesOf, recordPaths, type RunRow } from "./runs.js";
 import { esc, icon } from "./ui.js";
 
 export type StatusMode = "hosted" | "offline";
@@ -69,8 +70,10 @@ export const STATUS_JS = `(function () {
     if (!d || isNaN(d.getTime())) return null;
     return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC";
   }
+  function comp(id, text, state) { var e = document.getElementById(id); if (e) { e.textContent = text; e.className = "st-chip " + state; } }
   function unread() {
     card.setAttribute("data-tone", "unread");
+    comp("st-c-site", "Not read", "unknown"); comp("st-c-relay", "Not read", "unknown");
     put("st-head", "The status could not be read just now");
     put("st-site", "Not read"); put("st-runner", "Not read"); put("st-sync", "Not read"); put("st-alarms", "Not read");
     agents(null);
@@ -86,6 +89,8 @@ export const STATUS_JS = `(function () {
     var last = b.last_sync == null ? null : when(b.last_sync);
     if (quiet && b.last_sync != null && !last) return unread();
     put("st-site", "Up", "good");
+    comp("st-c-site", "Up", "up");
+    comp("st-c-relay", b.runner === "up" ? "Syncing" : b.runner === "off" ? "Off between runs" : b.runner === "down" ? "Not syncing" : "No sync on record", b.runner === "up" ? "up" : b.runner === "down" ? "down" : "unknown");
     if (quiet) {
       card.setAttribute("data-tone", "quiet");
       put("st-head", "Site up, no live run right now");
@@ -117,18 +122,49 @@ export const STATUS_JS = `(function () {
 })();`;
 
 /** The page's own few rules: the status lines (label left, value right) and the runs' days; the design system's tokens only. */
-const STATUS_CSS = `.kv { margin: 0; }
+const STATUS_CSS = `${KIT_CSS}
+/* 13 Dec 2026 (the owner: an enterprise status page): up is Purser's blue, down red, not known grey; thin type. */
+main.sp.sk { --st-up: #6ea0ff; --st-down: #ff5d6c; --st-unknown: #8494b8; }
+#now { padding: clamp(20px, 3vw, 32px); border-radius: 24px; }
+#now h2 { font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; align-items: center; }
+#now h2 .ic { width: 46px; height: 46px; border-radius: 50%; position: relative; color: var(--st-unknown); background: rgba(132, 148, 184, .14); }
+#now[data-tone="ok"] h2 .ic, #now[data-tone="quiet"] h2 .ic { color: var(--st-up) !important; background: rgba(110, 160, 255, .16); box-shadow: 0 0 0 6px rgba(110, 160, 255, .08), 0 0 30px rgba(110, 160, 255, .35); }
+#now[data-tone="alarm"] h2 .ic { color: var(--st-down) !important; background: rgba(255, 93, 108, .14); box-shadow: 0 0 0 6px rgba(255, 93, 108, .08); }
+@media (prefers-reduced-motion: no-preference) { #now[data-tone="ok"] h2 .ic, #now[data-tone="quiet"] h2 .ic { animation: st-pulse 3.2s ease-in-out infinite; } }
+@keyframes st-pulse { 50% { box-shadow: 0 0 0 12px rgba(110, 160, 255, 0), 0 0 40px rgba(110, 160, 255, .45); } }
+.kv dd.good { color: var(--st-up) !important; } .kv dd.bad { color: var(--st-down) !important; }
+.st-comps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.st-comps > li { display: grid; gap: 6px; align-content: start; padding: 16px 18px; border-radius: 18px; min-width: 0; }
+.st-comps .st-top { display: flex; align-items: center; gap: 10px; }
+.st-comps .sk-ic { width: 36px; height: 36px; border-radius: 11px; }
+.st-comps b { font-size: 16px; color: var(--text); }
+.st-comps small { color: var(--muted); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.st-comps small a { color: var(--sk-pale); }
+.st-chip { justify-self: start; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid rgba(132, 148, 184, .35); color: #b9c3d9; }
+.st-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st-unknown); }
+.st-chip.up { border-color: rgba(110, 160, 255, .45); color: #cfe0ff; } .st-chip.up::before { background: var(--st-up); box-shadow: 0 0 10px var(--st-up); }
+.st-chip.down { border-color: rgba(255, 93, 108, .45); color: #ffc2c8; } .st-chip.down::before { background: var(--st-down); }
+.st-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; color: var(--muted); font-size: 14px; }
+ul.ck-groups { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+li.ck-g { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--sk-line, var(--border)); }
+li.ck-g .ck-dot { width: 10px; height: 10px; border-radius: 50%; background: #8494b8; grid-row: span 3; align-self: start; margin-top: 6px; }
+li.ck-g.up .ck-dot { background: #6ea0ff; box-shadow: 0 0 10px #6ea0ff; } li.ck-g.down .ck-dot { background: #ff5d6c; }
+li.ck-g b { font-size: 15px; } li.ck-g span { font-size: 14px; color: var(--muted); } li.ck-g.down span { color: #ff8f9a; } li.ck-g small { font-size: 13px; color: var(--muted); }
+/* The latest runs as a timeline: a dot per run on one line. */
+#runs ul.pl { position: relative; list-style: none; padding-left: 20px; }
+#runs ul.pl::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(180deg, rgba(110, 160, 255, .6), rgba(110, 160, 255, .1)); }
+#runs ul.pl li:not(.grp) { position: relative; border-left: 0; }
+#runs ul.pl li:not(.grp)::before { content: ""; position: absolute; left: -19px; top: .55em; width: 9px; height: 9px; border-radius: 50%; background: #0b1730; border: 1.5px solid #6ea0ff; }
+.kv { margin: 0; }
 .kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 16px; line-height: 1.4; }
 .kv > div[hidden] { display: none; }
 .kv dt { color: var(--muted); flex: none; }
-.kv dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
-.kv dd.good { color: var(--ok); } .kv dd.bad { color: var(--bad); }
+.kv dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 #st-head { flex: 1 1 0; min-width: 0; }
 #now[data-tone="unread"] .kv dd { color: var(--muted); }
-#now[data-tone="ok"] h2 .ic { color: var(--ok); } #now[data-tone="alarm"] h2 .ic { color: var(--bad); } #now[data-tone="unread"] h2 .ic { color: var(--muted); }
 ul.pl time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; white-space: nowrap; }
 ul.pl li.grp { border-left: 0; padding-left: 0; color: var(--muted); font-weight: 600; }
-#checks { margin-top: 16px; }
+#checks { margin-top: 16px; } .cols > #checks { margin-top: 0; }
 #checks .muted { color: var(--muted); font-weight: 400; }
 .ck-wrap { overflow-x: auto; max-width: 100%; }
 table.ck { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
@@ -175,6 +211,37 @@ function checksCard(mode: StatusMode): string {
     <div class="links">${link}</div></article>`;
 }
 
+/** A component the status covers, and what its state comes from. */
+interface Comp { key: string; icon: string; name: string; from: string; chip: { id?: string; text: string }; run?: RunRow | undefined }
+
+/** The newest run with this partner in /runs' list: a dated record, never a live state. */
+const newestWith = (rows: RunRow[], partner: string) => [...rows].filter((r) => partnerNamesOf(r).includes(partner)).sort((a, b) => b.iso.localeCompare(a.iso))[0];
+
+/**
+ * The components (13 Dec 2026, the owner: an enterprise status page), each from what checks it today and nothing else:
+ * the site and the relay from /health, read by this page; Purser Cloud and the MCP server from the hourly checks (their
+ * state is in that card); Airwallex's sandbox, Alta's testnet and Claude are not checked live, so they say so, with the
+ * newest run on record; A2A is not checked either.
+ */
+function componentsHtml(): string {
+  const all = liveRuns().filter((r) => !r.partial);
+  const notLive = { text: "Not checked live" };
+  const comps: Comp[] = [
+    { key: "site", icon: "globe", name: "Site", from: "This site's /health, read as the page opens", chip: { id: "st-c-site", text: "Not read yet" } },
+    { key: "relay", icon: "arrow-left-right", name: "Relay and runner", from: "/health: whether the live runner syncs", chip: { id: "st-c-relay", text: "Not read yet" } },
+    { key: "cloud", icon: "database", name: "Purser Cloud", from: "purser-try: sign-in, API health and the /try API, checked hourly", chip: { text: "Hourly checks" } },
+    { key: "mcp", icon: "link-2", name: "MCP server", from: "MCP initialize on Purser Cloud, checked hourly", chip: { text: "Hourly checks" } },
+    { key: "airwallex", icon: "landmark", name: "Airwallex sandbox", from: "Newest run on record:", chip: notLive, run: newestWith(all, "Airwallex") },
+    { key: "alta", icon: "landmark", name: "Alta testnet", from: "Newest run on record:", chip: notLive, run: newestWith(all, "Alta") },
+    { key: "claude", icon: "agent", name: "Claude", from: "Newest run on record:", chip: notLive, run: newestWith(all, "Claude") },
+    { key: "a2a", icon: "users", name: "A2A", from: "Agent to agent on Purser Cloud; described in the agent card", chip: notLive },
+  ];
+  const li = (c: Comp) => `<li class="card" data-comp="${esc(c.key)}"><span class="st-top"><span class="sk-ic">${icon(c.icon, 18)}</span><b>${esc(c.name)}</b></span><span${c.chip.id ? ` id="${c.chip.id}"` : ""} class="st-chip unknown">${esc(c.chip.text)}</span><small>${esc(c.from)}${c.run ? ` <a href="${esc(recordHref(c.run))}" target="_blank" rel="noopener">${esc(c.run.date.replace(/ \d{4}$/, ""))}, ${esc(c.run.title.split(/: | \(/)[0]!)}</a>` : c.key === "cloud" || c.key === "mcp" ? ` <a href="#checks">See the checks</a>` : c.key === "a2a" ? ` <a href="/.well-known/agent-card.json">The agent card</a>` : ""}</small></li>`;
+  return `<section class="sk-sec" id="components" aria-labelledby="components-h">${headHtml("Components", "What runs, and what checks it", "", "components-h")}
+<p class="st-legend"><span class="st-chip up">Answering</span><span class="st-chip down">Failing</span><span class="st-chip unknown">Not known</span></p>
+<ul class="st-comps">${comps.map(li).join("")}</ul></section>`;
+}
+
 export function statusPage(mode: StatusMode = "hosted"): string {
   // A partial run (runs.ts PARTIAL_RUNS) is not a live run here either.
   const rows = liveRuns().filter((r) => !r.partial).slice(0, STATUS_RUNS), runs = latestRuns(rows), { pill, groups } = runLabels(rows);
@@ -185,16 +252,20 @@ export function statusPage(mode: StatusMode = "hosted"): string {
     : `<article class="pc card" id="now"><h2><span class="ic">${icon("circle-dot", 19)}</span>No live status in this copy</h2>
     <p>It runs on your computer, with no runner behind it.</p>
     <div class="links">${outLink(`${SITE_URL}/status`, "The hosted status page")}</div></article>`;
-  const body = `<div class="cols c2">
-  ${now}
+  const comps = mode === "hosted" ? componentsHtml() : "";
+  const body = `${now}
+${comps}
+<div class="cols c2">
   <article class="pc card" id="runs"><h2><span class="ic">${icon("calendar-range", 19)}</span>Latest live runs<span class="pill dated">Dated records</span>${pill === null ? "" : `<span class="pill">${esc(pill)}</span>`}</h2>
     <ul class="pl">${runs.map((r, i) => `${groups && (i === 0 || rows[i]!.money !== rows[i - 1]!.money) ? `<li class="grp">${esc(rows[i]!.money)}</li>` : ""}<li data-rec="${esc(recordPaths(rows[i]!))}"><time datetime="${esc(r.iso)}">${esc(r.day)}</time> <a class="pf" href="${esc(r.href)}" target="_blank" rel="noopener" title="${esc(r.title)}">${esc(r.short)} ↗</a></li>`).join("")}</ul>
     <div class="links">${siteLink(RUNS_URL, RUNS_TITLE)}</div></article>
-</div>
-${checksCard(mode)}`;
+${checksCard(mode)}
+</div>`;
+  const lead = mode === "hosted" ? STATUS_LEAD : "An offline copy, with no live status.";
   return productPage({
-    key: "status", title: "Status", h1: "Status", label: "Sandbox and testnet only",
-    lead: mode === "hosted" ? STATUS_LEAD : "An offline copy, with no live status.",
+    key: "status", title: "Status", h1: "Status", label: "Sandbox and testnet only", lead,
+    // The offline copy (npm run judge) keeps the plain head and no script: no silk light there.
+    ...(mode === "hosted" ? { hero: heroHtml({ eyebrow: "Live, and from the records", pill: labelPill("Sandbox and testnet only"), h1: "Status", lead }), flow: { invite: false } } : {}),
     description: "Purser's status in plain words: whether the site is up and a live run is in progress, the runner's last sync and alarms, and the five latest live runs. Sandbox and testnet only.",
     body, css: STATUS_CSS, ...(mode === "hosted" ? { js: STATUS_JS } : {}),
     source: "Source: this site's own /health (worker/src/core.ts) and each run's record, as /runs lists them (src/redesign/runs.ts).",

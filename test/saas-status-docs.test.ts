@@ -318,7 +318,8 @@ function fakeDocument(html: string) {
   for (const m of (/<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "").matchAll(/<[a-z0-9]+\b[^>]*\bid="([a-z-]+)"[^>]*>([^<]*)/g)) {
     els.set(m[1]!, { textContent: decode(m[2]!), className: /\bclass="([^"]*)"/.exec(m[0])?.[1] ?? "", hidden: /\shidden(?:[\s>]|$)/.test(m[0]), attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
   }
-  return { els, document: { getElementById: (id: string) => els.get(id) ?? null } };
+  // 13 Dec 2026: the page's script also carries the site's silk light (src/ui/siteFlow.ts), which finds no canvas here.
+  return { els, document: { getElementById: (id: string) => els.get(id) ?? null, querySelector: () => null } };
 }
 /**
  * Runs the page's own script (the one inline script of the HTML given) against `health`, the answer to its one request,
@@ -359,7 +360,7 @@ describe("/status: what the page says before anything is read, and without JavaS
     // 19 Nov: a third card, the hourly synthetic checks (src/ops/syntheticChecks.ts; test/status-checks.test.ts), whose
     // numbers the Worker writes in when it serves the page: as built it has none, so the page stays short.
     expect([...html.matchAll(/<article class="pc card[^"]*" id="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["now", "runs", "checks"]);
-    expect(visibleWords(html)).toBeLessThanOrEqual(150); // 2 Dec: the lead says what is live and what is a dated record
+    expect(visibleWords(html)).toBeLessThanOrEqual(270); // 2 Dec: the lead says what is live and what is a dated record; +120, 13 Dec 2026 (the owner: an enterprise status page): eight components, each with what checks it and its state (251 as built)
     expect(visibleWords(statusPage("offline"))).toBeLessThanOrEqual(110);
   });
 
@@ -616,8 +617,10 @@ describe("/status: the latest live runs", () => {
   });
 
   it("shows no number that is not a run's own day or title", () => {
-    const allowed = new Set(all.slice(0, 5).flatMap((r) => numbers(`${r.date.replace(/ \d{4}$/, "")} ${r.title}`)));
-    const text = mainText(html);
+    // 13 Dec 2026: the components name the newest run with each partner, its day and title from /runs' list too; "A2A" is a name.
+    const comps = [...html.matchAll(/<li class="card" data-comp="[a-z0-9]+">[\s\S]*?<\/li>/g)].map((m) => mainText(m[0]));
+    const allowed = new Set([...all.slice(0, 5), ...all.filter((r) => comps.some((c) => c.includes(`${r.date.replace(/ \d{4}$/, "")}, ${r.title.split(/: | \(/)[0]!}`)))].flatMap((r) => numbers(`${r.date.replace(/ \d{4}$/, "")} ${r.title}`)));
+    const text = mainText(html).replace(/\bA2A\b/g, "agent to agent");
     expect(numbers(text).filter((n) => !allowed.has(n))).toEqual([]);
     expect(numbers(`${text} 99.9% uptime`).filter((n) => !allowed.has(n))).toEqual(["99.9"]);
   });
@@ -677,7 +680,10 @@ describe("/status on the site", () => {
     expect(now).toContain(`<a class="pf" href="${SITE_URL}/status" target="_blank" rel="noopener">The hosted status page ↗</a>`);
     expect(html).toContain('<p class="lead">An offline copy, with no live status.</p>');
     // The runs are the same list.
-    expect(card(html, "runs")).toBe(card(STATUS_PAGE, "runs"));
+    // 13 Dec 2026: hosted, the flow sets a heading's last word in the accent, and "(formerly Metal)" goes with Alta's first
+    // mention on the page, now in the components above the runs.
+    const same = (h: string) => h.replace(/<em class="sf-acc">([^<]*)<\/em>/g, "$1").replace(/ \(formerly Metal\)/g, "");
+    expect(same(card(html, "runs"))).toBe(same(card(STATUS_PAGE, "runs")));
   });
 
   it("is no longer in the menu or the footer (12 Nov, owner); the page itself still answers", () => {
