@@ -29,6 +29,33 @@ const DARK = String.raw`
   --mk-bg:#ffffff; --mk-ink:#000000; --mk-wm:#ffffff; --mk-line:transparent;
   color-scheme:dark;`;
 
+/**
+ * Colour by meaning (13 Dec 2026, Max): blues for structure and identity; red for refusal and negative money; green only
+ * for money's gain (cash up, in the black, inflow); amber only for built, not live (simulated, sandbox only, test money,
+ * staged, not run here). Green and amber live only in these two marked blocks, the tokens here and their uses in
+ * TONES_CSS, as Purser Cloud's console keeps them (cloud/src/consoleClean.ts); test/site-tones.test.ts holds them there.
+ */
+const TONE_TOKENS = String.raw`/* MONEY-TONES-START */
+:root { --gain: #34d399; --gain-soft: color-mix(in srgb, var(--gain) 12%, transparent); }
+:root[data-theme="light"] { --gain: #047857; }
+/* MONEY-TONES-END */
+/* BUILT-NOT-LIVE-START */
+:root { --built: #f5a524; --built-ink: #fbbf5a; --built-soft: color-mix(in srgb, var(--built) 10%, transparent); }
+:root[data-theme="light"] { --built-ink: #92400e; }
+/* BUILT-NOT-LIVE-END */
+`;
+
+const INST_DARK = "--elec:#5996f9; --sky:#7cc4ff; --peri:#8b9dff; --ice:#a8c6ff; --hud-line:rgba(124,196,255,.16); --hud-tick:#a8c6ff;";
+
+/** Where the two tones are used on the site's pages: amber on what is built, not live; green on a money gain. */
+export const TONES_CSS = String.raw`/* BUILT-NOT-LIVE-START */
+:root :is(.in-tag, .pn-tag, .pill.note, .pill.run, .chip.sim, .bl-tag, .is-built) { color: var(--built-ink); border: 1px solid color-mix(in srgb, var(--built) 42%, transparent); background: var(--built-soft); }
+/* BUILT-NOT-LIVE-END */
+/* MONEY-TONES-START */
+:root .is-gain { color: var(--gain); }
+/* MONEY-TONES-END */
+`;
+
 export const PREMIUM_TOKENS = String.raw`:root {
   --bg:#f7f6fb; --surface:#ffffff; --sunken:#f0f3f8; --border:#e1e6ef;
   --text:#0e0b1a; --muted:#57536b; --faint:#646078;
@@ -96,6 +123,10 @@ body { font-weight:400; letter-spacing:-.006em; -webkit-font-smoothing:antialias
 :root :is(ul.hstats b, .kpi b, .num, .wf-amt, .arch-cm b) { font-weight:400 !important; letter-spacing:-.03em; }
 :root :is(b, strong, th, label, summary) { font-weight:560; }
 .eyebrow { letter-spacing:.2em; }
+/* 13 Dec 2026 (Max: "a finance security layer"): every figure in tabular numerals; the micro-labels mono, small caps. */
+/* (On figures only: Inter's tabular forms widen the hyphen too, so running text keeps its own.) */
+:root :is(.kpi b, table td, dd, .num, .hstats b, .bign b, .kv, .pn-amt, .rb-t) { font-variant-numeric: tabular-nums; }
+:root :is(.eyebrow:not(.cloud), .pn-k, .st-n, .mp-n, .wf-k) { font-family: var(--mono); font-size: 11.5px; letter-spacing: .18em; text-transform: uppercase; }
 :root[data-theme="dark"] body { background:
   radial-gradient(60% 45% at 85% 10%, rgba(124,196,255,.07), transparent 70%),
   radial-gradient(40% 35% at 0% 100%, rgba(124,196,255,.05), transparent 70%), var(--bg); }
@@ -103,7 +134,21 @@ body { font-weight:400; letter-spacing:-.006em; -webkit-font-smoothing:antialias
 :root[data-theme="dark"] .btn.primary { box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 10px 30px -12px var(--glow); }
 `;
 
-export const PREMIUM_CSS = String.raw`
+/**
+ * The instrument's tokens (13 Dec 2026, Max: "a finance security layer"): Purser's named blues, the HUD's hairline and
+ * corner ticks. In the page's last style, not in PREMIUM_TOKENS, so the site's shared base style (and the header that
+ * Purser Cloud shares byte for byte, test/site-header-shared.test.ts) stays as it was.
+ */
+const INSTRUMENT_TOKENS = String.raw`:root {
+  --elec:#2f6fe0; --sky:#1d6fbf; --peri:#4b5bd0; --ice:#2f5fae; --hud-line:rgba(36,105,219,.18); --hud-tick:#2469db;
+  /* A HUD frame's four corner ticks (src/redesign/instrument.ts), as one background for a frame's ::before. */
+  --hud-corners:linear-gradient(var(--hud-tick),var(--hud-tick)) 0 0/12px 1px no-repeat,linear-gradient(var(--hud-tick),var(--hud-tick)) 0 0/1px 12px no-repeat,linear-gradient(var(--hud-tick),var(--hud-tick)) 100% 0/12px 1px no-repeat,linear-gradient(var(--hud-tick),var(--hud-tick)) 100% 0/1px 12px no-repeat,linear-gradient(var(--hud-tick),var(--hud-tick)) 0 100%/12px 1px no-repeat,linear-gradient(var(--hud-tick),var(--hud-tick)) 0 100%/1px 12px no-repeat,linear-gradient(var(--hud-tick),var(--hud-tick)) 100% 100%/12px 1px no-repeat,linear-gradient(var(--hud-tick),var(--hud-tick)) 100% 100%/1px 12px no-repeat;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${INST_DARK} } }
+:root[data-theme="dark"] { ${INST_DARK} }
+${TONE_TOKENS}`;
+
+export const PREMIUM_CSS = String.raw`${INSTRUMENT_TOKENS}${TONES_CSS}
 nav.tabs > a, nav.tabs summary { transition:background .2s ease,color .2s ease; }
 nav.tabs > a:hover, nav.tabs summary:hover { color:var(--text); }
 .btn { transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,background .2s ease; }
