@@ -34,7 +34,8 @@ describe("/try's first screen", () => {
     expect(START.heading).toBe("Try an AI payment end-to-end.");
     // 13 Dec 2026, later (the owner: "so much; enterprise grade"): no pill over the headline; the line under it says there are two.
     expect("eyebrow" in START).toBe(false);
-    expect(START.text).toMatch(/^Two short demos/);
+    // 13 Dec 2026, later still (the owner: one demo, agent to agent its last step): the line says one, on test money.
+    expect(START.text).toMatch(/^One live demo on test money/);
     expect([...START.steps]).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]); // 2 Dec: one set of step names (test/try-one-flow.test.ts)
     expect(START.card.rows[1]!.r).toBe("With Face ID: your passkey signs the exact terms");
   });
