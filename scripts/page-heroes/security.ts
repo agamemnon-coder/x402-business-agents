@@ -51,7 +51,7 @@ export const ALT = "Purser Security: Purser's mark turns into a shield around th
  * GitHub's 880. The same mark, layers, lines and honest line as before; no wires, no lockup (the eyebrow names it).
  */
 function compactSvg(theme: Theme, f: PqFacts): string {
-  const c = { ...C[theme], ok: C[theme].accent, okSoft: C[theme].chip }, layers = securityLayers(f), copper = COPPER[theme];
+  const c = { ...C[theme], ok: C[theme].accent, okSoft: C[theme].chip } as unknown as Parameters<typeof frame>[0], layers = securityLayers(f), copper = COPPER[theme];
   const W = 1000, K = 0.62, TOP = 100, CH = 58, GAP = 10, X0 = 30 + 200 * K + 36, CW = (W - 30 - X0 - GAP) / 2;
   const gridH = 2 * CH + GAP, AX = 30 + 100 * K, AY = TOP + gridH / 2;
   const cards = layers.map((l, i) => {

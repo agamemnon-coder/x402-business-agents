@@ -80,7 +80,7 @@ describe("/.well-known/mcp.json", () => {
   });
 
   it("refuses to build when server.json's remote is not Purser Cloud's MCP address", () => {
-    const server = JSON.parse(readFileSync("server.json", "utf8")) as Parameters<typeof mcpCard>[1];
+    const server = JSON.parse(readFileSync("server.json", "utf8")) as NonNullable<Parameters<typeof mcpCard>[1]>;
     expect(() => mcpCard(SITE_URL, server)).not.toThrow();
     expect(() => mcpCard(SITE_URL, { ...server, remotes: [{ ...server.remotes[0]!, url: "https://elsewhere.example/mcp" }] })).toThrow(/not Purser Cloud's MCP address/);
     expect(() => mcpCard(SITE_URL, { ...server, remotes: [] })).toThrow();
