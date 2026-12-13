@@ -14,14 +14,12 @@ import { sqlBlobs } from "../../cloud/src/blobsSql.js";
 import { sqliteSql } from "../../cloud/src/node.js";
 
 /** The words the offline /try shows above the steps (the page itself says "no Claude call" and "simulated bank"). */
-export const OFFLINE_TRY_NOTE = "Offline copy (npm run judge): code, not Claude, reads the invoice; transfers run on the simulated bank, test money only; no network.";
+/**
+ * What this copy is, in one line: the start's fine line under the two choices (13 Dec 2026, the owner: no banner at the
+ * top of /try, the honesty in the line under the cards).
+ */
+export const OFFLINE_TRY_NOTE = "Offline copy · code, not Claude, reads the invoice · simulated bank · test money · nothing leaves this computer";
 
-// The note sits above the steps; from 1280 px, where the Live engine rail is fixed beside the steps, in the steps' own
-// column (cloud/src/try/presentMode.ts), so the rail never covers it.
-const NOTE_CSS = ".judge-offline{box-sizing:border-box;margin:12px auto 0;max-width:1180px;padding:8px 14px;border:1px solid #d9a400;border-radius:10px;background:#fff8db;color:#3d2f00;font:600 14px/1.45 Inter,system-ui,sans-serif}"
-  + "@media (prefers-color-scheme:dark){.judge-offline{background:#2e2600;border-color:#806300;color:#ffe9a3}}"
-  + "@media (max-width:1212px){.judge-offline{margin:12px 16px 0}}"
-  + "@media (min-width:1280px){body.pv-shell.pv-staged .judge-offline{max-width:608px;margin-left:calc(max(16px,50% - 525px) + 16px);margin-right:auto}}";
 
 /**
  * The hosted page's fixed words that say Claude reads the invoice or the Airwallex sandbox pays, and what this copy says
@@ -32,7 +30,7 @@ const NOTE_CSS = ".judge-offline{box-sizing:border-box;margin:12px auto 0;max-wi
 export const OFFLINE_WORDS: readonly (readonly [hosted: string, offline: string])[] = [
   // 21 Nov, redesign: the start card's reader row already says "Claude, or Purser's code: said as it runs", so it needs no
   // offline word; its fine line is the one sandbox disclosure (cloud/src/try/presentMode.ts V2_COPY start.fine).
-  ['"fine":"Sandbox · test money · no account needed · deleted after 24 hours"', '"fine":"Offline copy · test money · simulated bank · nothing leaves this computer"'],
+  ['"fine":"Sandbox · test money · no account needed · deleted after 24 hours"', `"fine":${JSON.stringify(OFFLINE_TRY_NOTE)}`],
   ["Test money only · Airwallex sandbox", "Test money only · simulated bank (offline)"],
   ["Claude reads the PDF; code checks what it read.", "In this offline copy code reads the PDF (no Claude call) and checks what it read."],
   ["'Claude reads the PDF'", "'code reads the PDF (offline: no Claude)'"],
@@ -46,16 +44,13 @@ export const OFFLINE_WORDS: readonly (readonly [hosted: string, offline: string]
 const SITE = /https:\/\/kit11\.max-31b\.workers\.dev\/(home|proof|books|airwallex|alta|visa|security|docs|claude|runs|verify|assets\/logo-airwallex\.png)(?=\\?"|#)/g; // 21 Nov: /try's key numbers link a /proof step (#pf-…)
 
 /**
- * The hosted page, offline: one line above the steps that says this is the offline copy (OFFLINE_TRY_NOTE), its style
- * under the page's own nonce, and its links to the site's pages (and the Airwallex logo) to this server's copies, so
- * nothing is fetched from the internet; and OFFLINE_WORDS. Apart from these, it is the hosted page byte for byte.
+ * The hosted page, offline: the start's fine line says this is the offline copy (OFFLINE_TRY_NOTE, in OFFLINE_WORDS),
+ * and its links to the site's pages (and the Airwallex logo) go to this server's copies, so nothing is fetched from the internet; and OFFLINE_WORDS. Apart from these, it is the hosted page byte for byte.
  */
 export function offlinePage(html: string, csp: string): string {
-  const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
-  if (!nonce || !html.includes('<main id="main">')) return html;
+  if (!/'nonce-[^']+'/.test(csp) || !html.includes('<main id="main">')) return html;
   for (const [hosted, offline] of OFFLINE_WORDS) html = html.split(hosted).join(offline);
-  return html.replace(SITE, (_m, path: string) => `/${path}`).replace("</head>", () => `<style nonce="${nonce}">${NOTE_CSS}</style></head>`)
-    .replace('<main id="main">', () => `<p class="judge-offline" role="note">${OFFLINE_TRY_NOTE}</p>\n<main id="main">`);
+  return html.replace(SITE, (_m, path: string) => `/${path}`);
 }
 
 export interface OfflineTry {

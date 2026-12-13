@@ -23,13 +23,14 @@ describe("npm run judge: the hands-on /try, offline", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     for (const marker of ["pv-rail", "Live engine", "pv-shell", '<main id="main">']) expect({ marker, has: html.includes(marker) }).toEqual({ marker, has: true });
-    expect(html).toContain(`<p class="judge-offline" role="note">${OFFLINE_TRY_NOTE}</p>`);
+    // 13 Dec 2026 (the owner: no banner at the top of /try): the offline copy says what it is in the start's fine line.
+    expect(html).not.toContain("judge-offline");
+    expect(html).toContain(`"fine":${JSON.stringify(OFFLINE_TRY_NOTE)}`);
     // The passkey belongs to this server: the page's config names http://localhost:<port> and rpId localhost.
     const cfg = JSON.parse(/<meta name="purser-try" content="([^"]+)">/.exec(html)![1]!.replace(/&quot;/g, '"').replace(/&amp;/g, "&")) as { origin: string; rpId: string };
     expect(cfg).toMatchObject({ origin: base, rpId: "localhost" });
-    // The label's style is under the page's own nonce, as the policy allows.
-    const nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")![1]!;
-    expect(html).toContain(`<style nonce="${nonce}">.judge-offline{`);
+    expect(OFFLINE_TRY_NOTE).toMatch(/code, not Claude, reads the invoice/);
+    expect(OFFLINE_TRY_NOTE).toMatch(/simulated bank/);
   });
 
   it("says code reads the invoice and the simulated bank pays, in place of each of the hosted page's fixed words", async () => {

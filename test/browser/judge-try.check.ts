@@ -50,8 +50,9 @@ try {
 
   await gotoLoaded(page, `${base}/try`);
   if (!live) {
-    ok(await page.locator(".judge-offline").isVisible(), "the offline label is on screen");
-    ok((await page.locator(".judge-offline").innerText()).trim() === OFFLINE_TRY_NOTE, "the offline label says code reads, the simulated bank pays");
+    // 13 Dec 2026: no banner at the top; the start's fine line under the two choices says what this copy is.
+    ok(await page.locator(".judge-offline").count() === 0, "no offline banner at the top of the page");
+    ok(await page.locator(".screen.start .fine", { hasText: OFFLINE_TRY_NOTE }).isVisible(), "the start's fine line says code reads, the simulated bank pays");
   }
   await click(/Start the live demo|Launch the live transfer demo/);
   // 21 Nov 2026 (owner): a new visitor starts on Bergtex Textil GmbH, BTX-2026-21, EUR 1,850.00, picked; the EUR 120.00
