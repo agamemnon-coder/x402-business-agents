@@ -23,8 +23,6 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/airwallex", "/airwallex/calls", "/alta", "/visa", "/claude",
   // 30 Nov audit: the pages under "More" added after 20 Nov (For companies, its printable sheet, Privacy), public too.
   "/business", "/one-pager", "/privacy",
-  // 13 Dec 2026, site v2: the menu's Developers, Trust Center and Company.
-  "/developers", "/trust", "/company",
   // 12 Dec 2026: the guide for AI assistants and buying agents (src/redesign/forAgents.ts).
   "/for-agents",
   // 13 Dec 2026 (the owner: easy for agents to find every public page): the partner page for Airwallex and the pilot's scope.

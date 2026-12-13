@@ -74,7 +74,7 @@ export function securityFile(site = SITE_URL, summary = JSON.parse(read("securit
     ],
     assurance: blob("docs/assurance.md"),
     posture: summary,
-    trust_center: `${site}/trust`,
+    security_page: `${site}/security`,
   };
 }
 
