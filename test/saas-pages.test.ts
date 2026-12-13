@@ -12,7 +12,7 @@ import { repoHref } from "../src/redesign/productPage.js";
 import { HARNESS_LINE, NOT_YET_LINE, NOT_YET_SOURCES, docLine, securityLead, securityPage } from "../src/redesign/security.js";
 import { evidenceItems } from "../src/redesign/securityEvidence.js";
 import { buildPages } from "../src/relay/assets.js";
-import { AIRWALLEX_PAGE, BOOKS_PAGE, CLAUDE_PAGE, METAL_PAGE, PROOF_PAGE, RUNS_PAGE, SECURITY_CSP, SECURITY_PAGE, VISA_PAGE } from "../src/servers/dashboard.js";
+import { AIRWALLEX_PAGE, BOOKS_PAGE, METAL_PAGE, PROOF_PAGE, RUNS_PAGE, SECURITY_CSP, SECURITY_PAGE, VISA_PAGE } from "../src/servers/dashboard.js";
 import { menuItemOf } from "../src/ui/more.js";
 import { navHtml } from "../src/ui/nav.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
