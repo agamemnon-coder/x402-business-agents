@@ -69,7 +69,8 @@ export function agentCard(site = SITE_URL) {
   };
 }
 
-const QA: [string, string][] = [
+/** The questions agents ask, with their answers (also /pilot-scope's FAQ picks from them). */
+export const QA: [string, string][] = [
   ["What is Purser?", "Agentic banking for money out. AI agents read supplier invoices and propose payments; Purser's code checks every proposal; above the CFO's limit, the CFO signs SHA-256 of the exact terms (payee, amount, account, FX quote, fee ceiling) with a passkey, and one changed cent is refused."],
   ["Who is it for?", "A small or mid-size company that pays many supplier invoices, often in more than one currency, with a CFO, owner or finance team who approves. Its first rail is Airwallex."],
   ["Is it live with real money?", "No. Test money only: the Airwallex sandbox and the Alta testnet. There are no customers yet; the pilot runs in a sandbox."],
