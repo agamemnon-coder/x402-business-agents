@@ -30,6 +30,8 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 13 Dec 2026 (the owner: "no green anywhere"): cssSha256 and pageSha256 renewed: the tokens --ok and --metal (and their
+    // soft tints) are Purser's blues in both themes (src/ui/premium.ts); the header, More and nav are byte for byte as before.
     // 12 Dec 2026 (GEO, "AI-proof everywhere"): pageSha256 renewed: the page's JSON-LD names what it is about (Purser,
     // the software) and who publishes it; the header, More, nav and their CSS are byte for byte as before.
     // 11 Dec 2026, later (X-PLAN-042, and its security review: an allow-list of icon attributes): pageSha256 renewed: the page's script starts with the Trusted Types policy

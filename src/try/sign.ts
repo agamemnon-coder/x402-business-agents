@@ -1878,7 +1878,7 @@ ol.flow[data-state="blocked"] .f-purser .fd { border-color: var(--bad); color: v
 export const STAGE = `
 .story .scr, .story .diagram { --bg: #0b0d18; --surface: #12151f; --sunken: #191d2a; --border: #2a2f45; --text: #eef0ff; --muted: #a7adc8; --faint: #8d93b3;
   --accent: #85b4ff; --accent-soft: #22324d; --ok: #3ccf82; --ok-soft: #12291e; --bad: #ff6b70; --bad-soft: #341a1c; --on-bad: #1a0607;
-  --metal: #2dd4bf; --metal-soft: #0f2a28; --awx: #ff8a4c; --awx-soft: #33200f; --claude: #ef9a76; --claude-soft: #33221b; color-scheme: dark;
+  --metal: #a8c6ff; --metal-soft: #0f2647; --awx: #ff8a4c; --awx-soft: #33200f; --claude: #ef9a76; --claude-soft: #33221b; color-scheme: dark;
   isolation: isolate; color: var(--text); border-color: rgba(255,255,255,.07);
   background: radial-gradient(120% 70% at 90% 0%, rgba(133,180,255,.24), transparent 55%), radial-gradient(90% 60% at 0% 100%, rgba(255,138,76,.12), transparent 60%), var(--bg);
   box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 30px 60px -30px rgba(15,40,81,.55); }

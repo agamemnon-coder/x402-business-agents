@@ -17,8 +17,8 @@ const DARK = String.raw`
   --bg:#020814; --surface:#071226; --sunken:#0b1a33; --border:#172a4a;
   --text:#edf3ff; --muted:#a8b7d4; --faint:#8494b8;
   --accent:#7cc4ff; --accent-soft:#0f2647; --accent-ink:#4fa6ff;
-  --ok:#5ee3a0; --ok-soft:#0c2a22; --bad:#ff6b70; --bad-soft:#331a22; --on-bad:#1a0607;
-  --metal:#2dd4bf; --metal-soft:#0c2a2e; --awx:#ff8a4c; --awx-soft:#33200f; --claude:#ef9a76; --claude-soft:#33221b;
+  --ok:#6ea0ff; --ok-soft:#0f2647; --bad:#ff6b70; --bad-soft:#331a22; --on-bad:#1a0607;
+  --metal:#a8c6ff; --metal-soft:#0f2647; --awx:#ff8a4c; --awx-soft:#33200f; --claude:#ef9a76; --claude-soft:#33221b;
   --a-sourcing:#60a5fa; --a-support:#b3d0ff; --a-treasury:#22d3ee;
   --net:#7cc4ff; --net-dim:rgba(124,196,255,.14);
   --shadow:0 10px 38px -18px rgba(0,0,0,.85),0 0 0 1px rgba(124,196,255,.05);
@@ -34,8 +34,8 @@ export const PREMIUM_TOKENS = String.raw`:root {
   --text:#0e0b1a; --muted:#57536b; --faint:#646078;
   /* 30 Nov audit: #246bdd on --accent-soft was 4.45:1 (axe: run pills, small links); one step darker reads 4.56:1. */
   --accent:#2469db; --accent-soft:#ebf3ff; --accent-ink:#246bdd;
-  --ok:#0b7d43; --ok-soft:#e6f6ee; --bad:#c5363c; --bad-soft:#fdecec; --on-bad:#ffffff;
-  --metal:#0b7a70; --metal-soft:#e3f5f2; --awx:#ad4a0c; --awx-soft:#fdf0e7; --claude:#a84d2b; --claude-soft:#fbefe9;
+  --ok:#1f5fcf; --ok-soft:#ebf3ff; --bad:#c5363c; --bad-soft:#fdecec; --on-bad:#ffffff;
+  --metal:#2a5fb0; --metal-soft:#e8f0fc; --awx:#ad4a0c; --awx-soft:#fdf0e7; --claude:#a84d2b; --claude-soft:#fbefe9;
   --a-sourcing:#2563eb; --a-support:#2f78ee; --a-treasury:#0e7490;
   --shadow:0 1px 2px rgba(16,25,40,.05),0 14px 36px -16px rgba(23,49,91,.16);
   --hi:inset 0 1px 0 rgba(255,255,255,.9); --glow:rgba(36,107,221,.28);

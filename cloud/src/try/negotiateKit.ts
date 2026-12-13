@@ -80,13 +80,13 @@ export const NEG_COPY = {
   },
 } as const;
 
-const DARK = "--n-ok:#34d399;--n-wait:#fbbf24;--n-bad:#fb7185;--n-p:#a5b4fc;--n-s:#5eead4";
+const DARK = "--n-ok:#6ea0ff;--n-wait:#fbbf24;--n-bad:#fb7185;--n-p:#a5b4fc;--n-s:#a8c6ff";
 // Each hue's tint (12% on the surface) and its ink (82% into the text colour: at least 5.2:1 in both themes, as the console's).
 const MIX = ["ok", "wait", "bad"].map((h) => `--t-${h}:color-mix(in srgb,var(--n-${h}) 12%,var(--surface));--i-${h}:color-mix(in srgb,var(--n-${h}) 82%,var(--text))`).join(";");
 
 /** The view's style: every selector under .neg, .negagreed or .negcard, or a class only the view uses; after the page's own. */
 export const NEG_CSS = `
-:root{--n-ok:#047857;--n-wait:#b45309;--n-bad:#be123c;--n-p:#356fcd;--n-s:#0f766e}
+:root{--n-ok:#1f5fcf;--n-wait:#b45309;--n-bad:#be123c;--n-p:#356fcd;--n-s:#2a5fb0}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}:root[data-theme="dark"]{${DARK}}
 .neg,.negagreed,.neg-err{${MIX}}
 .neg{container-type:inline-size;display:grid;gap:12px}.ngrid,.nside{display:grid;gap:12px;align-content:start;min-width:0}.nchat{min-width:0}

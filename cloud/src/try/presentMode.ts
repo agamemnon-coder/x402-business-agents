@@ -588,7 +588,7 @@ body.present .card.refusal .hashes .hash + .hash::before { content: "≠  "; fon
   body.pv-shell .screen.start .flow li:nth-child(2) { animation-delay: .45s; }
   body.pv-shell .screen.start .flow li:nth-child(3) { animation-delay: .65s; }
   body.pv-shell .screen.start .flow li.fend { animation: mvUp .6s cubic-bezier(.2,.8,.2,1) .95s both, mvShake .5s cubic-bezier(.36,.07,.19,.97) 1.55s; }
-  body.pv-shell:has(.screen.start) .pv-aurora { display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(40vw 30vw at 70% 20%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), radial-gradient(35vw 28vw at 30% 80%, color-mix(in srgb, var(--ok) 14%, transparent), transparent 70%); animation: mvAurora 18s ease-in-out infinite alternate; }
+  body.pv-shell:has(.screen.start) .pv-aurora { display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(40vw 30vw at 70% 20%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), radial-gradient(35vw 28vw at 30% 80%, color-mix(in srgb, #1e3a6e 40%, transparent), transparent 70%); animation: mvAurora 18s ease-in-out infinite alternate; }
 }
 .pv-grad { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--ok))); -webkit-background-clip: text; background-clip: text; color: transparent; }
 @keyframes mvUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
