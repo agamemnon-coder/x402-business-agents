@@ -8,6 +8,7 @@ import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit } from "../../src/ui/buildStamp.js";
 import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/lib/siteIndex.js";
 import { fitFromQuery } from "../../src/lib/agentFit.js";
+import { simulateFromQuery } from "../../src/lib/policySimulator.js";
 import { SITE_URL } from "../../src/ui/siteUrl.js";
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
@@ -67,7 +68,7 @@ export interface Pages {
   /** /proof.json: the runs, guarantees and agents' limits as data (src/redesign/agentData.ts); absent in older bundles. */
   proofJson?: string;
   /** For AI assistants and buying agents (12 Dec 2026; src/redesign/forAgents.ts). */
-  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string; /** /.well-known/mcp.json (13 Dec 2026, src/redesign/agentDiscovery.ts mcpCard). */ mcp?: string };
+  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string; /** /.well-known/mcp.json (13 Dec 2026, src/redesign/agentDiscovery.ts mcpCard). */ mcp?: string; /** /agents/<name>.json (13 Dec 2026, site v2: src/redesign/agentFiles.ts), each built from a record. */ files?: Record<string, string> };
   /** /receipt-sample.json: one signed receipt, byte for byte, to verify offline; absent in older bundles. */
   receiptSample?: string;
   /** /t0-readback.json: T:0's read-back of Purser's journal entries, byte for byte (docs/runs/2026-11-14-t0-readback.json); absent in older bundles. */
@@ -345,6 +346,10 @@ function routePage(req: Request, pages: Pages, sha: string | null): Response | n
     if (path === "/facts.json") return json(ag.facts);
     if (path === "/llms-full.txt" && ag.llmsFull) return new Response(ag.llmsFull, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
     if (path === "/for-agents/fit") { const r = fitFromQuery(url.searchParams, SITE_URL); return json(JSON.stringify(r.body, null, 2), r.status); }
+    // The dry run (site v2): would this payment pass under Purser Cloud's default rules, who acts first and why. Nothing is paid.
+    if (path === "/for-agents/simulate") { const r = simulateFromQuery(url.searchParams); return json(JSON.stringify(r.body, null, 2), r.status); }
+    const file = /^\/agents\/([a-z]+)\.json$/.exec(path)?.[1];
+    if (file && ag.files && Object.hasOwn(ag.files, file)) return json(ag.files[file]!);
   }
   if (path === "/proof.json" && pages.proofJson) return new Response(pages.proofJson, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   if (path === "/receipt-sample.json" && pages.receiptSample) return new Response(pages.receiptSample, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
