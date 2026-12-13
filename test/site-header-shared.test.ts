@@ -30,6 +30,8 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 13 Dec 2026, later (the design pass: green only for money gained, amber only for built-not-live, mono micro-labels):
+    // pageSha256 renewed; the header, More, nav and their CSS are byte for byte as before.
     // 13 Dec 2026 (the owner: "no green anywhere"): cssSha256 and pageSha256 renewed: the tokens --ok and --metal (and their
     // soft tints) are Purser's blues in both themes (src/ui/premium.ts); the header, More and nav are byte for byte as before.
     // 12 Dec 2026 (GEO, "AI-proof everywhere"): pageSha256 renewed: the page's JSON-LD names what it is about (Purser,
