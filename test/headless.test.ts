@@ -115,6 +115,23 @@ describe("talk: a dry run asks nothing and pays nothing (13 Dec 2026)", () => {
   });
 });
 
+describe("talk: the brief and Dutch, read only or an ask, never an approval (13 Dec 2026)", () => {
+  it("\"brief\" and \"hoe staan we ervoor\" read the day; Dutch asks are asks; a Dutch dry run asks nothing", async () => {
+    const asks = async () => ((await c.req("GET", "/v1/headless/asks", { key: t.key })).json.asks as unknown[]).length;
+    const before = await asks();
+    for (const message of ["brief", "hoe staan we ervoor?"]) {
+      const r = await c.req("POST", "/v1/talk", { key: t.key, body: { message } });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json).toMatchObject({ intent: "brief", executed: false, brief: { sandbox: true } });
+    }
+    expect((await c.req("POST", "/v1/talk", { key: t.key, body: { message: "zou €1.250 naar een nieuwe leverancier doorgaan?" } })).json).toMatchObject({ intent: "simulate", simulation: { verdict: "cfo_face_id", nothing_paid: true } });
+    expect(await asks()).toBe(before);
+    const stop = await c.req("POST", "/v1/talk", { key: t.key, body: { message: "stop alle agents" } });
+    expect(stop.json).toMatchObject({ intent: "stop_all_agents", executed: false });
+    expect(await asks()).toBe(before + 1);
+  });
+});
+
 describe("auditor links: read only, expiring, revocable, one company's", () => {
   it("the CFO makes one; it reads; revoked it does not; a made-up token does not", async () => {
     const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Year-end audit" } });

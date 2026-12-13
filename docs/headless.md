@@ -15,7 +15,7 @@ Nothing executes until a person files the ask in Purser and the CFO signs the en
 |---|---|---|
 | MCP tools | `POST /mcp/headless`, and the agent API with `{ headless: true }` (`src/platform/headlessTools.ts`) | `propose_payment`, `add_supplier`, `propose_limit_change`, `propose_rule`, `pause_agent_request`: each records an ask |
 | API | `POST /v1/headless/asks` | the same asks, with a company key |
-| Chat | `POST /v1/talk`, `POST /v1/headless/slack` (signing secret, 5-minute window), `POST /v1/headless/teams/{company}` (HMAC) | "what is waiting", "pay invoice X" (an ask), "stop all agents" (an ask), "would €1,250 to a new supplier pass?" (a dry run on the default rules: nothing asked or paid); a linked account only |
+| Chat | `POST /v1/talk`, `POST /v1/headless/slack` (signing secret, 5-minute window), `POST /v1/headless/teams/{company}` (HMAC) | "what is waiting", "pay invoice X" (an ask), "stop all agents" (an ask), "would €1,250 to a new supplier pass?" (a dry run on the default rules: nothing asked or paid), "brief" (the day, read only); the same in Dutch ("wat staat er klaar", "betaal factuur AP-0004", "stop alle agents", "hoe staan we ervoor"); a linked account only |
 | E-mail | the company's ask address (`cloud/src/headless/channels.ts` `receiveAskMail`) | a forwarded PDF invoice becomes an ask; senders on the allow-list only, with SPF/DKIM/DMARC passed; anyone else is a quarantined note |
 | ACP checkout | `POST /v1/headless/acp/checkout-sessions` | a checkout session becomes a payment ask |
 
@@ -58,7 +58,7 @@ existing approval routes and the phone sheet (`?ask=`).
   (the CFO's Face ID, two people above EUR 10,000.00, a call-back on a changed bank account, the emergency stop), and why.
   It reads no company's data; nothing is stored, proposed or paid (`src/lib/policySimulator.ts`; its thresholds are held
   equal to the code's by `test/policy-simulator.test.ts`).
-- **Agent files**, each built from a committed record: `/agents/index.json` lists capabilities, integrations, security,
+- **Agent files**, each built from a committed record: `/agents/index.json` lists the quickstart (read, dry run, propose, follow, talk; the CFO decides), capabilities, integrations, security,
   limitations, status and changelog (`src/redesign/agentFiles.ts`). No pricing file: the pilot is free and the pilot
   prices are not on sale.
 - **Not yet in the read-only MCP server:** a new tool there changes the tools' snapshot, which needs a new major version

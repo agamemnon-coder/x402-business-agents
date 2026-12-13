@@ -119,6 +119,8 @@ export const Intent = z.discriminatedUnion("intent", [
   z.strictObject({ intent: z.literal("help") }),
   // 13 Dec 2026: "would EUR 1,250 to a new supplier pass?": the dry run (src/lib/policySimulator.ts), nothing asked or paid.
   z.strictObject({ intent: z.literal("simulate"), amount_eur: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/), payee: z.enum(["known", "new", "changed_account"]) }),
+  // 13 Dec 2026: the day in a few sentences, from the company's records (cloud/src/headless/stats.ts briefOf). Read only.
+  z.strictObject({ intent: z.literal("brief") }),
 ]);
 export type Intent = z.infer<typeof Intent>;
 
@@ -127,12 +129,32 @@ export type Intent = z.infer<typeof Intent>;
  * agents may pay alone up to €200". Anything else is help. An optional model may be asked when the grammar finds
  * nothing, but its answer is parsed with Intent (zod) like any untrusted text, and no intent approves anything.
  */
+/** A Dutch amount, "1.250,50" or "1250": thousands with dots, cents after a comma; as "1250.50". */
+const dutchAmount = (w: string, f: string | undefined) => { const whole = w.replace(/\./g, ""); return whole.length <= 12 ? (f ? `${whole}.${f}` : whole) : null; };
+/** 13 Dec 2026 (the owner is Dutch): the same few sentences in Dutch, by the same fixed grammar. */
+function dutchIntentOf(m: string): Intent | null {
+  const pay = /^(?:graag\s+)?betaal\s+(?:factuur\s+)?([A-Za-z]{1,6}-\d{1,8})\b/i.exec(m);
+  if (pay) return { intent: "pay_invoice", invoice_id: pay[1]!.toUpperCase() };
+  if (/^(?:wat\s+(?:staat er|wacht er|ligt er)\s*(?:klaar|open|op mij)?|wat moet ik (?:nog )?(?:tekenen|goedkeuren))\??$/i.test(m)) return { intent: "what_is_waiting" };
+  if (/^(?:stop|pauzeer)\s+(?:alle\s+)?(?:de\s+)?agents?(?:\s+nu)?!?$/i.test(m)) return { intent: "stop_all_agents" };
+  if (/^(?:hoe staan we ervoor|hoe gaat het|dagoverzicht|samenvatting|overzicht)(?:\s+van vandaag)?\??$/i.test(m)) return { intent: "brief" };
+  if (/^(?:zou|gaat|kan|moet|wordt)\b/i.test(m) && /\b(?:door|goedgekeurd|nodig|tekenen|langs)/i.test(m)) {
+    const x = /(?:€|eur\s*)\s*(\d{1,3}(?:\.\d{3})+|\d{1,12})(?:,(\d{1,2}))?|(\d{1,3}(?:\.\d{3})+|\d{1,12})(?:,(\d{1,2}))?\s*(?:eur|euro)\b/i.exec(m);
+    const amount = x ? dutchAmount((x[1] ?? x[3])!, x[2] ?? x[4]) : null;
+    if (amount) return { intent: "simulate", amount_eur: amount, payee: /\b(?:gewijzigde?|nieuwe?)\s+(?:bankrekening|rekening|iban)/i.test(m) ? "changed_account" : /\bnieuwe?\s+(?:leverancier|begunstigde)/i.test(m) ? "new" : "known" };
+  }
+  return null;
+}
+
 export function intentOf(message: string): Intent {
   const m = message.trim().slice(0, 500);
   const pay = /^(?:please\s+)?pay\s+(?:invoice\s+)?([A-Za-z]{1,6}-\d{1,8})\b/i.exec(m);
   if (pay) return { intent: "pay_invoice", invoice_id: pay[1]!.toUpperCase() };
   if (/^(?:what(?:'s| is)\s+(?:waiting|pending)|waiting|pending|what needs (?:me|my face id))\??$/i.test(m)) return { intent: "what_is_waiting" };
   if (/^(?:stop|pause|halt|freeze)\s+(?:all\s+)?(?:the\s+)?agents?(?:\s+now)?!?$/i.test(m)) return { intent: "stop_all_agents" };
+  if (/^(?:(?:the\s+)?(?:daily\s+)?brief(?:ing)?|how are we doing|how(?:'s| is) (?:it|today|business) (?:going|looking)|status|today|summary|what (?:was|got) paid today)\??$/i.test(m)) return { intent: "brief" };
+  const nl = dutchIntentOf(m);
+  if (nl) return nl;
   // "would / will / does / can ... EUR 1,250.00 / €1250 / 1250 euro ... pass / need the CFO / need Face ID": a dry run.
   if (/^(?:would|will|does|do|can|is)\b/i.test(m) && /\b(?:pass|go through|need|needs|approv)/i.test(m)) {
     const x = /(?:€|eur\s*)\s*(\d{1,3}(?:,\d{3})+|\d{1,12})(?:\.(\d{1,2}))?|(\d{1,3}(?:,\d{3})+|\d{1,12})(?:\.(\d{1,2}))?\s*(?:eur|euro)s?\b/i.exec(m);
@@ -146,4 +168,4 @@ export function intentOf(message: string): Intent {
   return { intent: "help" };
 }
 
-export const TALK_HELP = "Say: \"pay invoice AP-0004\" (a proposal for the CFO's Face ID), \"what is waiting\", \"stop all agents\" (a proposal the CFO signs), \"rule: agents may pay alone up to €200\" (a rule draft to sign), or \"would €1,250 to a new supplier pass?\" (a dry run). Nothing is approved or paid from a chat: only the CFO's passkey over the exact terms.";
+export const TALK_HELP = "Say: \"pay invoice AP-0004\" (a proposal for the CFO's Face ID), \"what is waiting\", \"stop all agents\" (a proposal the CFO signs), \"rule: agents may pay alone up to €200\" (a rule draft to sign), \"would €1,250 to a new supplier pass?\" (a dry run), or \"brief\" (the day in a few sentences). In Dutch too: \"betaal factuur AP-0004\", \"wat staat er klaar\", \"stop alle agents\", \"zou €1.250 naar een nieuwe leverancier doorgaan?\", \"hoe staan we ervoor\". Nothing is approved or paid from a chat: only the CFO's passkey over the exact terms.";

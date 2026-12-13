@@ -7,7 +7,7 @@ import { pageResponse } from "../worker/src/core.js";
 import { SIM_DEFAULTS, simulateFromQuery, simulatePayment, SimulateQuery } from "../src/lib/policySimulator.js";
 import { FIRST_PAYMENT_EUR, NEW_PAYEE_EUR } from "../src/policy/rules.js";
 import { FOUR_EYES_DEFAULT_EUR } from "../src/policy/companyDefaults.js";
-import { AGENT_FILES, integrationsFile, limitationsFile } from "../src/redesign/agentFiles.js";
+import { AGENT_FILES, integrationsFile, limitationsFile, quickstartFile } from "../src/redesign/agentFiles.js";
 
 const pages = buildPages();
 const get = (path: string) => pageResponse(new Request(`https://relay.example.test${path}`), pages)!;
@@ -66,6 +66,13 @@ describe("the agent files", () => {
       expect((await res.json() as { test_money_only: boolean }).test_money_only, f).toBe(true);
     }
     expect(get("/agents/pricing.json")?.status ?? 404).not.toBe(200);
+  });
+
+  it("the quickstart's last step is the CFO's, and no step approves or pays", () => {
+    const q = quickstartFile();
+    expect(q.steps.at(-1)!.what).toBe("The CFO decides");
+    expect(q.never).toEqual(expect.arrayContaining(["approve", "pay"]));
+    for (const st of q.steps) expect(JSON.stringify(st), String(st.step)).not.toMatch(/\/approve\b|"approve"\s*:/);
   });
 
   it("reads the integrations from the hub's tables, each with its badge", () => {
