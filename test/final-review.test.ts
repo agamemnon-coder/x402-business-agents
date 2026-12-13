@@ -52,7 +52,8 @@ describe("the final review (13 Nov)", () => {
     for (const a of ["Sourcing", "Support", "Treasury", "Reader", "Checker", "Coder", "Payer"]) expect({ a, named: readme.includes(a) }).toEqual({ a, named: true });
     // 13 Dec: Home's payables tile, which named each agent of the chain, left Home (the owner: "remove all the old
     // stuff"); Home's run panel names the agents that read and check, and the README above names all seven.
-    expect(read("src/redesign/homeStory.ts")).toContain("Reader and Checker agents (Claude)");
+    // 13 Dec 2026, later (the owner: "remove Claude from the menu and homepage"): Home names the agents, not the model.
+    expect(read("src/redesign/homeStory.ts")).toContain("Reader and Checker agents; code holds the limit");
   });
 
   it("quotes Airwallex's AgentOS word for word, with its URL, and says Purser's part without naming anyone else", () => {
