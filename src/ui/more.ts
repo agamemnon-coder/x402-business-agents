@@ -33,8 +33,6 @@ export const MORE_LABEL = "More";
 export const PURSER_CLOUD_URL = "https://purser-try.max-31b.workers.dev/";
 export const PURSER_CLOUD_MCP = `${PURSER_CLOUD_URL}mcp`;
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
-/** /try/negotiate (cloud/src/try/negotiatePage.ts) on purser-try, the deployment that serves it (the site's host passes it on too). */
-export const NEGOTIATE_URL = `${PURSER_CLOUD_URL}try/negotiate`;
 
 /** The whole menu, in its order: the product pages first, then the partner pages (names as text, never a logo). */
 export const MORE_LINKS: readonly MoreLink[] = [

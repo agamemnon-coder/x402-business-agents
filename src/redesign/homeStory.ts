@@ -73,7 +73,6 @@ const money = (cents: number, cur: string = PASSPORT.currency) => `${cur} ${Math
 
 /** The recorder that walked the run: it changes the signed amount by one cent (its own words, 1850.01) and records the refusal. */
 export const CENT_SCRIPT = "scripts/try-live-record.ts";
-export const STORY_ID = "story";
 export const STORY_TRY = "Try it yourself";
 export const STORY_CHAPTERS = [
   { id: "run", label: "The run", head: "Agents read. Code checks. You sign.", text: ["Claude agents read the invoice, then propose.", "Code holds the limit. Above it, you sign with Face ID."] },
