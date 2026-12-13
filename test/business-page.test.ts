@@ -19,8 +19,8 @@ import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOM
 import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
 import { PILOT_FORM_FIELDS, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
-import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_TONES, ROUTES } from "../src/redesign/businessVisuals.js";
-import { PAGE_CSS } from "../src/redesign/business.js";
+import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, CHAIN, CHAIN_CSS } from "../src/redesign/businessVisuals.js";
+import { GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { START_STEPS } from "../src/redesign/home.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
@@ -71,8 +71,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(BUSINESS_HEAD).toBe("See which supplier invoices your team can safely automate.");
     expect(BUSINESS_PAGE).toContain(`<h1 id="bzh-h">See which supplier invoices your team can <span>safely automate.</span></h1>`);
     // 11 Dec 2026 (the owner: "far too much text: one simple button, then the form opens"): under the headline one button
-    // that opens the form as a popover; the line, the label and the three points are gone; the card says sandbox and test money.
-    expect(t).not.toContain(BUSINESS_LINE);
+    // that opens the form as a popover; the card says sandbox and test money. 13 Dec 2026 (the owner: "upgrade the
+    // business page"): the line under the headline is back, with Try it beside the button.
+    expect(t).toContain(BUSINESS_LINE);
     expect(m).toContain('<button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">');
     expect(m).toContain('<div class="bzr" id="pilot" popover>');
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
@@ -163,25 +164,43 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect([f.sent.length, f.st.textContent]).toEqual([2, PILOT_FAILED]);
   });
 
-  it("is one screen: the sky, the headline, one line, the form and three points; nothing that repeats Home", () => {
-    // 26 Nov, evening (Max: "something with the AI and fintech" as atmosphere; the globe is Purser Cloud's sign-in's): a
-    // deep ground, a far violet glow, stars, a horizon and a few routes with a light running along them, drawn in CSS and
-    // one inline drawing hidden from screen readers; no picture, no canvas and no script but the form's; a footer of one line.
+  // 13 Dec 2026 (the owner: "on For companies remove that bottom with the earth and the dots", then "also upgrade the
+  // business page"): the sky (a planet's horizon, stars, routes) is gone; the page is a story for a finance team over the
+  // site's silk light: the hero beside the payables chain, the problem, the answer, agent passports, the books, the proof,
+  // the money path's guarantees, what it connects to, and the pilot. Every figure on it is read from a record.
+  it("is a story over the silk: no sky, planet or stars; the chain, the chapters, the proof, the guarantees, the rails, the pilot", () => {
+    expect(m).not.toMatch(/bz-sky|class="hz"|class="ha"|class="st s[12]"|<path class="r"/);
+    expect(PAGE_CSS).not.toMatch(/bz-sky|planet|--g[0-2]:|--sky:/);
+    expect(BUSINESS_PAGE).toContain('<canvas class="silk" aria-hidden="true">');
     expect(m).not.toMatch(/<canvas\b|<figure\b|<img\b|<video\b|<iframe\b/);
     expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(SITE_FLOW_JS, "").trim()).toBe(PILOT_JS); // and the site's flow (src/ui/siteFlow.ts)
-    expect(m).toMatch(/^<main id="main" class="bzp">\n<div class="bz-sky" aria-hidden="true">/); // id: the header's skip link (30 Nov)
-    expect(m.match(/<path class="p p\d" /g)).toHaveLength(ROUTES.length);
+    expect(m).toMatch(/^<main id="main" class="bzp">\n<section class="bz-hero" aria-labelledby="bzh-h">/); // id: the header's skip link (30 Nov)
+    // The chain: the four agents of src/ap/ in their order, then Purser's code at the limit and the CFO's Face ID.
+    expect(CHAIN.map((c) => c.name)).toEqual(["Reader", "Checker", "Coder", "Payer"]);
+    for (const c of CHAIN) expect(t).toContain(`${c.name} agent`);
+    expect(t).toContain("Above it: the CFO's Face ID");
+    expect(PAGE_CSS).toContain(CHAIN_CSS);
+    // The chapters, then the proof, the guarantees and the rails, in that order.
+    const ids = [...m.matchAll(/<section class="([^"]+)"(?: id="([a-z]+)")?/g)].map((x) => x[2] ?? x[1]);
+    expect(ids).toEqual(["bz-hero", "problem", "answer", "passports", "books", "st bz-proof", "st bz-guard", "bz-rails", "bz-end", "bzf"]);
+    // Seven guarantees, the money path's (CLAUDE.md), and four connections, each said for what it is here.
+    expect(GUARANTEES).toHaveLength(7);
+    expect(RAILS_ROW.map((r) => `${r.name}: ${r.what}`)).toEqual(["Airwallex: Payouts and cards · sandbox", "Alta: Mandates on chain · testnet", "Claude: The agents that read and propose", "MCP: Your AI reads the books · read only"]);
+    // Every figure has its record beside it: the answer's two amounts, the books' run, the proof tiles.
+    expect(m).toContain('data-rec="docs/proof/try-paid.json docs/proof/try-refused.json"');
+    expect(m).toContain('data-rec="docs/runs/2026-11-20-partner-rails.md"');
+    expect(t).toContain("EUR 1,850.00");
+    expect(t).toContain("EUR 1,850.01");
+    // The honesty stays: the business case is not validated, test money, no customers, no endorsement.
+    expect(t).toContain("Not validated with customers yet");
+    expect(t).toContain(BUSINESS_HONEST);
     // Everything that moves is switched on only for a reader who has not asked for less motion (the keyframes sit outside).
     expect(BUSINESS_PAGE).toContain(PAGE_CSS);
-    expect(PAGE_CSS).toContain(BUSINESS_SKY_CSS);
-    // The meaning-colours of Purser Cloud's console (cloud/src/consoleColor.ts): violet approval, emerald paid, amber test
-    // money, sky money moving, the agents' own hues; each route's light takes one.
-    expect(PAGE_CSS).toContain(BUSINESS_TONES);
-    for (const v of ["--sky: #38bdf8", "--g0: #818cf8", "--g1: #2dd4bf", "--g2: #60a5fa", "--sky: #0369a1", "--g0: #4382e8"]) expect(BUSINESS_TONES).toContain(v);
-    expect(ROUTES.map((r) => r.tone)).toEqual(["accent", "ok", "sky", "g0", "g1", "g2"]);
-    const still = PAGE_CSS.replace(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, " ").replace(/@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, " ");
-    expect(still).not.toMatch(/(?<![\w-])animation(-name)?\s*:/);
+    const still = PAGE_CSS.replace(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, " ").replace(/@supports[^{]*\{\s*@media \(prefers-reduced-motion: no-preference\)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}\s*\}/g, " ").replace(/@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, " ");
+    expect(still).not.toMatch(/(?<![\w-])animation(-name)?\s*:(?!\s*none)/);
     expect(PAGE_CSS).not.toMatch(/(?<![\w-])filter:\s*blur/);
+    // Purser's colours: no emerald, amber, teal or indigo of its own.
+    expect(PAGE_CSS).not.toMatch(/#38bdf8|#818cf8|#2dd4bf|#ffb547|var\(--amb\)|var\(--sky\)|var\(--g[0-2]\)/);
     expect(BUSINESS_PAGE).toContain(`<footer class="bzfoot"><div class="wrap"><p><span>${BUSINESS_HONEST}</span>`);
     // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
     expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><!--purser:commit--></p></div></footer>`);
@@ -189,21 +208,13 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(BUSINESS_PAGE).not.toContain(PRIVACY_CONTACT); // 30 Nov, the owner: the personal address only on /privacy
     expect(BUSINESS_PAGE).not.toMatch(/What's real\?|class="flink"/);
     expect(BUSINESS_PAGE).not.toMatch(/\sstyle="|\son[a-z]+="/);
-    // Gone (Max, 22 Nov: "the demo duplicates Home"; 26 Nov: "really ugly", then "the homepage is still the same as the
-    // /business"): the figures, the approval card and its mock, the diagram, the architecture, the controls, the plans, the
-    // calculator, the questions, and the buttons to /try and /proof; no logo. (What you need and what we need from you came
-    // back on 30 Nov, after a buyer review, as two lists of three short lines: test below.)
-    // 2 Dec (site audit): the plans came back, the one-pager's prices (src/config/pricing.ts), with who runs Purser.
-    // 10 Dec (the owner: "remove the prices and make the page tighter"): the plans, the three steps and the two
-    // checklists are gone again; who runs it and the review links are one line under the form.
-    expect(m).not.toMatch(/class="bz(stats|card|d|a|-calc|-faq|-fold|v|p3|2|-nx|-need|-plans|-price|-rev)\b|<details\b(?! class="more")|data-stat=|href="\/try"|href="proof"/);
-    // Every word in main, the hidden status line included (in sight: test/site-v4.test.ts).
-    // 30 Nov (buyer review): 190, for what you need, what we need from you and the review links (166 as built).
-    // 2 Dec (site audit): 320, for the plans after the pilot and who runs this.
-    // 10 Dec (the owner: tighter): 140, the headline, one line, the form of two fields, three points and one line under it.
-    expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(140);
+    // Gone and still gone: the plans, the prices, the calculator, the questions, the two checklists.
+    expect(m).not.toMatch(/class="bz(stats|card|d|a|-calc|-faq|-fold|v|p3|2|-nx|-need|-plans|-price|-rev)\b|<details\b(?! class="more")|data-stat=/);
+    // A story, not a wall: every word in main (the hidden status line included) within 900.
+    expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(900);
     expect(BUSINESS_PAGE).not.toMatch(/class="awx-strip|10 Airwallex features/);
   });
+
 });
 
 describe("who runs it and the review links, in one line under the form (10 Dec; 30 Nov's buyer review)", () => {
@@ -231,7 +242,8 @@ describe("what the pages claim", () => {
     const { starter, business, platformFee } = PRICING;
     for (const [name, html] of [["business", BUSINESS_PAGE], ["onePager", ONE_PAGER_PAGE]] as const) {
       const t = text(html);
-      const found = [/€|\bEUR\s?\d+(?:[.,]\d+)?\s*(?:a|per)\s*month/i, /\ba month\b|\/mo\b|per month|monthly/i, /\bprices?\b|\bpricing\b(?! after the pilot is agreed)/i, /\bplans?\b(?! to)/i, /\bcapped at \d+%|fee per payout|FEE_BPS_CAP/i]
+      // 13 Dec 2026: "a month-end review" (the business case's problem, src/config/brand.ts WHY_COMPANY) is no price.
+      const found = [/€|\bEUR\s?\d+(?:[.,]\d+)?\s*(?:a|per)\s*month/i, /\ba month\b(?!-)|\/mo\b|per month|monthly/i, /\bprices?\b|\bpricing\b(?! after the pilot is agreed)/i, /\bplans?\b(?! to)/i, /\bcapped at \d+%|fee per payout|FEE_BPS_CAP/i]
         .map((re) => re.exec(t)?.[0] ?? null).filter((x) => x !== null);
       expect({ name, found }).toEqual({ name, found: [] });
       for (const s of [euro(starter.monthlyCents), euro(starter.extraInvoiceCents), euro(business.fromMonthlyCents), `${starter.name} `, `${business.name} from`, platformFee.name, PRICING_LINE, PRICING_LEAD]) expect({ name, s, in: html.includes(s) }).toEqual({ name, s, in: false });

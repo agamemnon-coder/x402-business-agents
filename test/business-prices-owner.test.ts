@@ -19,7 +19,7 @@ describe("/business: no prices, the sandbox key, who runs it", () => {
     expect([euro(PRICING.starter.monthlyCents), euro(PRICING.business.fromMonthlyCents)]).toEqual(["€49", "€249"]);
     for (const [name, page] of [["/business", html], ["/one-pager", onePagerPage()]] as const) {
       const words = text(page);
-      expect({ name, euro: words.includes("€"), month: /a month|per month/i.test(words), fee: /fee per payout|capped at \d+%/i.test(words), plans: /Plans after the pilot/.test(words) }).toEqual({ name, euro: false, month: false, fee: false, plans: false });
+      expect({ name, euro: words.includes("€"), month: /a month\b(?!-)|per month/i.test(words) /* 13 Dec 2026: "a month-end review" (src/config/brand.ts WHY_COMPANY) is no price */, fee: /fee per payout|capped at \d+%/i.test(words), plans: /Plans after the pilot/.test(words) }).toEqual({ name, euro: false, month: false, fee: false, plans: false });
       expect(page).not.toContain('data-rec="src/config/pricing.ts"');
       expect(page).not.toMatch(/class="bz-(plans|price)\b/);
     }

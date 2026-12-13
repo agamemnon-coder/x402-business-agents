@@ -96,13 +96,14 @@ function runPanel(f: StoryFacts): string {
 </div>`;
 }
 
-function passportPanel(): string {
+/** labels: the three limits' names (/business: "Payment limit" and so on, so no limit reads as a price there). */
+export function passportPanel(labels: readonly [string, string, string] = ["A payment", "A day", "A month"]): string {
   const p = PASSPORT;
   const fill = (cents: number) => `pp-w${Math.min(24, Math.max(1, Math.round((cents / p.per) * 10)))}`;
   return `<div class="pn pn-pass" data-rec="${esc(PASSPORT_SOURCE)}">
   <div class="pn-top"><span class="pn-k">${icon("agent", 14)}Agent passport</span><span class="pn-tag">The /try demo's limits · test money</span></div>
   <div class="pp-id"><span class="pp-mark">${icon("agent", 26)}</span><span><b>Demo agent</b><small>Signed once by the CFO · Ed25519 + ML-DSA-65</small></span></div>
-  <dl class="pp-lim"><div><dt>A payment</dt><dd>${esc(money(p.per))}</dd></div><div><dt>A day</dt><dd>${esc(money(p.day))}</dd></div><div><dt>A month</dt><dd>${esc(money(p.month))}</dd></div></dl>
+  <dl class="pp-lim"><div><dt>${esc(labels[0])}</dt><dd>${esc(money(p.per))}</dd></div><div><dt>${esc(labels[1])}</dt><dd>${esc(money(p.day))}</dd></div><div><dt>${esc(labels[2])}</dt><dd>${esc(money(p.month))}</dd></div></dl>
   <ul class="pp-spend">
     <li class="pp-ok"><span class="pp-h"><b>${esc(money(p.within))}</b><span class="pp-v">${icon("circle-check", 14)}Within · it pays</span></span><span class="pp-track"><span class="pp-fill ${fill(p.within)}"></span><i class="pp-cap"></i></span></li>
     <li class="pp-ask"><span class="pp-h"><b>${esc(money(p.over))}</b><span class="pp-v">${icon("scan-face", 14)}Over · asks the CFO</span></span><span class="pp-track"><span class="pp-fill ${fill(p.over)}"></span><i class="pp-cap"></i></span></li>

@@ -1,18 +1,14 @@
-// /business's words and its one visual. 26 Nov, evening (Max: "/business still looks ugly and the homepage is still
-// the same as the /business; it needs to be something that speaks for itself with a pilot registration, like: Ready for
-// the next step? and something with the AI and fintech"): the page is the registration, and "AI and fintech" is the
-// atmosphere behind it, not content. Earlier: 21 and 22 Nov the question and its line; 26 Nov the globe (now Purser
-// Cloud's sign-in's own), then one screen with the form, then a long landing page that repeated Home.
-//
-// The visual (BUSINESS_SKY_HTML, BUSINESS_SKY_CSS): a deep ground, a far violet glow, a slow field of stars, a planet's
-// horizon glowing at the foot of the screen, and a few thin routes over it along which a light travels now and then, as
-// payments do. It explains nothing and names nothing: no figure, no place, no logo. CSS and one inline drawing only, no
-// script, no picture; under prefers-reduced-motion it stands still (the routes keep their lights where they stopped).
-//
-// The colours mean what they mean in Purser Cloud's console (cloud/src/consoleColor.ts, Max: "use the colour system on
-// the sign-up page too"): blue Purser and the CFO's approval (--accent), emerald paid (--ok), amber test money
-// (--amb, the console's --warn), sky cash and money moving (--sky), and the agents' own hues (Sourcing indigo, Support
-// teal, Treasury blue: --g0 to --g2). BUSINESS_TONES sets them on the page, light and dark, at the console's values.
+// /business's words and its visuals. 26 Nov, evening (Max: "/business still looks ugly ... it needs to be something that
+// speaks for itself with a pilot registration"): the page was one screen, the registration, over a sky with a planet's
+// horizon and fields of stars. 13 Dec 2026 (the owner: "on For companies remove that bottom with the earth and the dots",
+// then "also upgrade the business page"): the sky is gone (the site's silk light is behind every page now, src/ui/silk.ts)
+// and the page is a short story for a finance team, in Purser's own blues only:
+//   the hero (the pilot's outcome, its button and Try it, beside the payables chain as a live panel), the problem and the
+//   answer, agent passports and agent to agent, the books, the proof from the records, the money path's guarantees as
+//   icon cards, the rails and tools Purser connects to, and the pilot.
+// The panels move with CSS only (opacity and transform), each under prefers-reduced-motion: no-preference; still, they
+// show their last frame. They hold no figure of their own: every amount, id and count on the page is read from a record
+// (./business.ts says which).
 
 /**
  * The headline and the one line under it: what the pilot is. 30 Nov (the owner): the pilot's own outcome, "See which
@@ -24,90 +20,54 @@ export const BUSINESS_LINE = "A 30-day pilot in the sandbox, on test money: your
 /** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
 export const BUSINESS_QUESTION = "Would you trust an AI agent with your company's money?";
 
-/**
- * The routes over the horizon, in the drawing's own units (1440 by 360, its foot on the horizon): each rises from one
- * point of the horizon to another. Each carries a light (a short dash) that runs along it once per loop, the loops of
- * different lengths so they never fall into step.
- */
-export const ROUTES: readonly { a: number; b: number; h: number; s: number; delay: number; tone: string }[] = [
-  { a: 330, b: 545, h: 22, s: 9, delay: 0, tone: "accent" },
-  { a: 450, b: 670, h: 24, s: 11, delay: 3.5, tone: "ok" },
-  { a: 530, b: 620, h: 12, s: 7.5, delay: 1.8, tone: "sky" },
-  { a: 270, b: 390, h: 14, s: 10, delay: 5.2, tone: "g0" },
-  { a: 620, b: 735, h: 14, s: 12, delay: 7, tone: "g1" },
-  { a: 395, b: 470, h: 9, s: 13, delay: 9, tone: "g2" },
+/** The four agents of a payables run (src/ap/), each what it does, in the order a supplier invoice meets them. */
+export const CHAIN: readonly { key: string; name: string; does: string; icon: string }[] = [
+  { key: "reader", name: "Reader", does: "Reads the invoice into fields", icon: "file-text" },
+  { key: "checker", name: "Checker", does: "Checks the supplier, the bank account, whether it was paid before", icon: "shield-check" },
+  { key: "coder", name: "Coder", does: "Codes the ledger account and the VAT", icon: "receipt" },
+  { key: "payer", name: "Payer", does: "Proposes the payment and its route", icon: "wallet" },
 ];
 
-/** 26 Nov (Max: "the lines don't land on the planet"): the routes are drawn in the planet's own units (a circle of
- * radius 500 in a 1000-unit square, the same box as .hz), from one point of its rim to another, so both ends sit on the
- * horizon at every width. a and b are x on the rim; h is how high the route arcs above the higher end. */
-export const RIM = (x: number): number => 500 - Math.sqrt(500 * 500 - (x - 500) ** 2);
-export function routePath(r: { a: number; b: number; h: number }): string {
-  const ya = RIM(r.a), yb = RIM(r.b), f = (n: number) => Math.round(n * 10) / 10;
-  return `M${f(r.a)} ${f(ya)} Q${f((r.a + r.b) / 2)} ${f(Math.min(ya, yb) - 2 * r.h)} ${f(r.b)} ${f(yb)}`;
+/** The chain as a live panel (the hero's): the four agents in turn, Purser's code at the limit, the CFO's Face ID above it. */
+export function chainPanelHtml(icon: (name: string, size?: number) => string, esc: (s: string) => string): string {
+  const step = (c: (typeof CHAIN)[number], i: number) => `<li class="ch-s ch-${c.key}" data-i="${i}"><span class="ch-i">${icon(c.icon, 18)}</span><span class="ch-w"><b>${esc(`${c.name} agent`)}</b><small>${esc(c.does)}</small></span><span class="ch-ok">${icon("circle-check", 16)}</span></li>`;
+  return `<div class="pn bz-chain">
+  <div class="pn-top"><span class="pn-k">${icon("agent", 14)}${esc("A payables run")}</span><span class="pn-tag">${esc("How it runs · sandbox")}</span></div>
+  <ol class="ch">${CHAIN.map(step).join("")}</ol>
+  <div class="ch-gate"><span class="ch-gl"></span><span class="ch-gt">${icon("lock", 14)}${esc("Purser's code holds the limit")}</span><span class="ch-gl"></span></div>
+  <div class="ch-cfo"><span class="ch-ring">${icon("scan-face", 26)}</span><span><b>${esc("Above it: the CFO's Face ID")}</b><small>${esc("signs SHA-256 of the exact terms; a cent changed after it is refused")}</small></span></div>
+</div>`;
 }
 
-/** The meaning-colours, at Purser Cloud's console values (cloud/src/consoleColor.ts), scoped to the page. */
-const TONES_DARK = "--amb: #ffb547; --sky: #38bdf8; --g0: #818cf8; --g1: #2dd4bf; --g2: #60a5fa;";
-export const BUSINESS_TONES = `.bzp { --amb: #a15c00; --sky: #0369a1; --g0: #4382e8; --g1: #0f766e; --g2: #1d4ed8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bzp { ${TONES_DARK} } }
-:root[data-theme="dark"] .bzp { ${TONES_DARK} }`;
-
-export const BUSINESS_SKY_HTML = `<div class="bz-sky" aria-hidden="true"><span class="st s1"></span><span class="st s2"></span><span class="ha"></span><span class="hz"></span>
-<svg class="rt" viewBox="0 0 1000 1000" width="1000" height="1000" focusable="false">
-${ROUTES.map((r, i) => { const d = routePath(r); return `<path class="r" d="${d}"/><circle class="e" cx="${r.a}" cy="${Math.round(RIM(r.a) * 10) / 10}" r="1.1"/><circle class="e" cx="${r.b}" cy="${Math.round(RIM(r.b) * 10) / 10}" r="1.1"/><path class="g p${i + 1}" d="${d}" pathLength="100"/><path class="p p${i + 1}" d="${d}" pathLength="100"/>`; }).join("\n")}
-</svg></div>`;
-
-const LIGHT_SKY = `.bz-sky .st { --c: color-mix(in srgb, var(--accent) 45%, transparent); opacity: .5; } .bz-sky::before { opacity: .45; }
-  .bz-sky .hz { background: radial-gradient(50% 50% at 50% 50%, #ffffff 96%, color-mix(in srgb, var(--accent) 8%, #ffffff) 99.4%, transparent 100%); }`;
-
-export const BUSINESS_SKY_CSS = `
-/* The sky: behind everything in main, never in the way of a click. */
-.bz-sky { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-/* A far violet glow, high and to the right, and a second, fainter one low on the left. */
-.bz-sky::before { content: ""; position: absolute; left: 50%; top: -18%; width: min(1500px, 170vw); height: min(1000px, 130vw); translate: -30% 0; border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent-ink) 10%, transparent) 50%, transparent); opacity: .85; }
-.bz-sky::after { content: ""; position: absolute; left: -20%; bottom: 4%; width: min(900px, 120vw); height: min(600px, 90vw); border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-ink) 18%, transparent), transparent); opacity: .7; }
-/* The stars: two fields of fine dots in tiles of different sizes (so no pattern shows), faded out toward the horizon. */
-.bz-sky .st { position: absolute; inset: 0 0 0; height: calc(100% + 340px); -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 78%); mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 78%); }
-.bz-sky .s1 { --c: color-mix(in srgb, #ffffff 75%, var(--accent)); background-size: 233px 211px; opacity: .55;
-  background-image: radial-gradient(1.2px 1.2px at 23px 41px, var(--c), transparent), radial-gradient(1px 1px at 151px 19px, var(--c), transparent), radial-gradient(1.4px 1.4px at 97px 133px, var(--c), transparent),
-    radial-gradient(1px 1px at 201px 171px, var(--c), transparent), radial-gradient(1px 1px at 61px 189px, var(--c), transparent), radial-gradient(1.2px 1.2px at 177px 97px, var(--c), transparent); }
-.bz-sky .s2 { --c: color-mix(in srgb, #ffffff 55%, var(--accent)); background-size: 371px 329px; opacity: .45;
-  background-image: radial-gradient(1.6px 1.6px at 59px 71px, var(--c), transparent), radial-gradient(1px 1px at 283px 41px, var(--c), transparent), radial-gradient(1.2px 1.2px at 331px 251px, var(--c), transparent),
-    radial-gradient(1px 1px at 139px 289px, var(--c), transparent), radial-gradient(1.8px 1.8px at 211px 167px, var(--c), transparent); }
-/* The horizon: the top of a very large sphere at the foot of the screen, its rim lit violet, its air glowing above it. */
-.bz-sky .hz { position: absolute; left: 50%; top: calc(100% - 150px); width: max(2600px, 260vw); aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
-  background: radial-gradient(50% 50% at 50% 50%, var(--bg) 96%, color-mix(in srgb, var(--accent) 10%, var(--bg)) 99.4%, transparent 100%);
-  box-shadow: inset 0 1.5px 0 0 color-mix(in srgb, var(--accent) 55%, #ffffff), inset 0 26px 70px -30px color-mix(in srgb, var(--accent) 55%, transparent),
-    0 -2px 22px 0 color-mix(in srgb, var(--accent) 45%, transparent); }
-/* The horizon's air: a wide, low glow rising from the rim (a gradient, no blur filter, so it draws the same everywhere). */
-.bz-sky .ha { position: absolute; left: 50%; bottom: 150px; width: max(1800px, 180vw); height: 520px; translate: -50% 50%; border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 8%, transparent) 55%, transparent); }
-/* The routes: hairlines rising from the horizon, each with a light that runs along it. */
-.bz-sky svg.rt { position: absolute; left: 50%; top: calc(100% - 150px); width: max(2600px, 260vw); height: auto; aspect-ratio: 1; translate: -50% 0; overflow: visible; }
-.bz-sky .e { fill: color-mix(in srgb, var(--accent) 55%, #ffffff); opacity: .7; }
-.bz-sky .r { fill: none; stroke: color-mix(in srgb, var(--accent) 28%, transparent); stroke-width: 1; stroke-dasharray: 2 6; vector-effect: non-scaling-stroke; }
-/* Each light: a bright head (a round dot) over a soft halo, both one dash long on a path 100 long. */
-.bz-sky .p, .bz-sky .g { fill: none; stroke-linecap: round; stroke-dasharray: .01 100; stroke-dashoffset: 40; vector-effect: non-scaling-stroke; }
-.bz-sky .p { stroke: color-mix(in srgb, var(--t, var(--accent)) 45%, #ffffff); stroke-width: 4.5; }
-.bz-sky .g { stroke: var(--t, var(--accent)); stroke-width: 16; opacity: .3; }
-${ROUTES.map((r, i) => `.bz-sky .p${i + 1} { --t: var(--${r.tone}); stroke-dashoffset: ${[40, 70, 25, 55, 85, 12][i] ?? 40}; }`).join(" ")}
-/* Light: dawn rather than night: blue stars, a pale sphere with the same lit rim. */
-@media (prefers-color-scheme: light) { ${LIGHT_SKY.replace(/\.bz-sky/g, ':root:not([data-theme="dark"]) .bz-sky')} }
-${LIGHT_SKY.replace(/\.bz-sky/g, ':root[data-theme="light"] .bz-sky')}
-@keyframes bz-drift { from { translate: -34% 0; scale: 1; } to { translate: -24% 4%; scale: 1.08; } }
-@keyframes bz-stars { from { transform: translateY(0); } to { transform: translateY(-211px); } }
-@keyframes bz-stars2 { from { transform: translateY(0); } to { transform: translateY(-329px); } }
-@keyframes bz-twinkle { 0%, 100% { opacity: .45; } 50% { opacity: .18; } }
-@keyframes bz-run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+const MS = "cubic-bezier(.2, .7, .2, 1)";
+export const CHAIN_CSS = `
+/* The payables chain (./businessVisuals.ts): four agents lit in turn, a pulse down the line, the gate, the CFO's Face ID. */
+.bz-chain ol.ch { position: relative; list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bz-chain ol.ch::before { content: ""; position: absolute; left: 21px; top: 20px; bottom: 20px; width: 1px; background: linear-gradient(180deg, transparent, color-mix(in srgb, #6ea0ff 50%, transparent), transparent); }
+.bz-chain ol.ch::after { content: ""; position: absolute; left: 18px; top: 20px; width: 7px; height: 7px; border-radius: 50%; background: #a8c6ff; box-shadow: 0 0 14px 3px rgba(110, 160, 255, .6); opacity: 0; }
+.ch-s { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 12px 8px 0; border-radius: 14px; }
+.ch-s::before { content: ""; position: absolute; inset: 0 0 0 -8px; border-radius: 14px; border: 1px solid color-mix(in srgb, #6ea0ff 30%, transparent); background: color-mix(in srgb, #6ea0ff 7%, transparent); opacity: 0; }
+.ch-i { position: relative; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #a8c6ff; background: radial-gradient(circle at 30% 25%, #1e3a6e, var(--bg)); border: 1px solid var(--glass-line); }
+.ch-w { position: relative; display: grid; gap: 2px; min-width: 0; } .ch-w b { font-weight: 500; font-size: 14.5px; } .ch-w small { font-size: 12.5px; color: var(--muted); }
+.ch-ok { position: relative; color: #6ea0ff; }
+.ch-gate { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin: 14px 0 0; }
+.ch-gl { height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, #a8c6ff 60%, transparent), transparent); }
+.ch-gt { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, #a8c6ff 40%, transparent); font: 500 11.5px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #a8c6ff; }
+.ch-cfo { margin-top: 14px; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, #6ea0ff 35%, transparent); background: linear-gradient(120deg, color-mix(in srgb, #1e3a6e 55%, transparent), transparent); }
+.ch-cfo > span:last-child { display: grid; gap: 3px; } .ch-cfo b { font-weight: 500; } .ch-cfo small { font-size: 12.5px; color: var(--muted); }
+.ch-ring { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: radial-gradient(circle, #1e3a6e, var(--bg) 70%); }
+.ch-ring::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid transparent; border-top-color: #a8c6ff; border-right-color: color-mix(in srgb, #6ea0ff 60%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
-  .bz-sky::before { animation: bz-drift 22s ease-in-out infinite alternate; }
-  .bz-sky .s1 { animation: bz-stars 160s linear infinite; }
-  .bz-sky .s2 { animation: bz-stars2 260s linear infinite, bz-twinkle 7s ease-in-out infinite; }
-  ${ROUTES.map((r, i) => `.bz-sky .p${i + 1} { animation: bz-run ${r.s}s cubic-bezier(.45, 0, .25, 1) ${r.delay}s infinite; }`).join("\n  ")}
+  .bz-chain ol.ch::after { animation: ch-pulse 8s ${MS} infinite; }
+  .ch-s::before { animation: ch-lit 8s ease-in-out infinite both; }
+  .ch-s .ch-ok { animation: ch-tick 8s ease-in-out infinite both; }
+  .ch-s[data-i="1"]::before, .ch-s[data-i="1"] .ch-ok { animation-delay: 1.2s; } .ch-s[data-i="2"]::before, .ch-s[data-i="2"] .ch-ok { animation-delay: 2.4s; } .ch-s[data-i="3"]::before, .ch-s[data-i="3"] .ch-ok { animation-delay: 3.6s; }
+  .ch-ring::before { animation: ch-spin 2.6s linear infinite; }
+  .ch-cfo { animation: ch-cfo 8s ease-in-out infinite both; }
 }
-/* A phone: the horizon alone (the routes would cross the words). */
-@media (max-width: 760px) { .bz-sky .hz { top: calc(100% - 80px); } .bz-sky .ha { bottom: 80px; height: 360px; } .bz-sky svg.rt { top: calc(100% - 80px); } }
+@keyframes ch-pulse { 0% { opacity: 0; transform: translateY(0); } 6% { opacity: 1; } 56% { opacity: 1; transform: translateY(230px); } 62%, 100% { opacity: 0; transform: translateY(230px); } }
+@keyframes ch-lit { 0%, 100% { opacity: 0; } 6%, 18% { opacity: 1; } 30% { opacity: 0; } }
+@keyframes ch-tick { 0% { opacity: .25; transform: scale(.8); } 10%, 92% { opacity: 1; transform: none; } 100% { opacity: .25; transform: scale(.8); } }
+@keyframes ch-spin { to { transform: rotate(360deg); } }
+@keyframes ch-cfo { 0%, 52% { opacity: .55; transform: translateY(6px); } 62%, 94% { opacity: 1; transform: none; } 100% { opacity: .55; transform: translateY(6px); } }
 `;

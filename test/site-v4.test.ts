@@ -139,7 +139,9 @@ describe("the site after v4", () => {
     // 10 Dec (the owner: "remove the prices and make the page tighter"; name and e-mail only): /business 135, the plans,
     // the steps and the two checklists gone, who runs it one line under the form (126 as built); /one-pager 600, its
     // plans gone (552 as built).
-    Object.assign(budget, { business: 135, onePager: 600 });
+    // 13 Dec 2026 (the owner: "a full cinematic enterprise upgrade" of For companies): /business 850, a story for a finance
+    // team (the chain, the problem, the answer, passports, the books, the proof, seven guarantees, the rails; 790 as built).
+    Object.assign(budget, { business: 850, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 
