@@ -27,7 +27,6 @@
 // - Icons are SVG elements made one by one with createElementNS from shape data (src/ui/icons.ts), never from markup.
 import { ICON_LINKS } from "./brand.js";
 import { previewTags } from "../../src/ui/meta.js";
-import { tryGeoLd } from "./geo.js";
 import { consoleCsp } from "./console.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
@@ -2191,7 +2190,7 @@ function journey(J,quiet){
 // into agent to agent in this same test company (no new company is made).
 function agentsNext(){
   const N=C.choose.agents.next;if(!N)return el('div','');
-  const go=el('button','btn primary big an-go',[el('span','',N.go),icon('arrow-right',18)]);go.type='button';go.addEventListener('click',()=>show('agents'));
+  const go=el('button','btn big an-go',[el('span','',N.go),icon('arrow-right',18)]);go.type='button';go.addEventListener('click',()=>show('agents'));
   const sec=el('section','an-next',[el('span','an-mk',icon('agent',26)),el('div','an-w',[el('p','an-eb',N.eb),el('h2','',N.h),el('p','an-p',N.p)]),go]);
   sec.setAttribute('aria-label',N.h);return sec;
 }
@@ -2389,7 +2388,7 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
 <meta name="color-scheme" content="dark">
-<meta name="description" content="${escAttr(TRY_DESCRIPTION)}">${tryGeoLd(START.card.rows, TRY_DESCRIPTION)}
+<meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
 <title>Purser · hands-on</title>
 <style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}</style></head><body>

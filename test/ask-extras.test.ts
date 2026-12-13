@@ -5,8 +5,7 @@ import { describe, expect, it } from "vitest";
 import { askPageResponse } from "../cloud/src/ask/page.js";
 import { EXTRAS_CSS, EXTRAS_JS, EXTRAS_WORDS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LIQUID_CSS } from "../cloud/src/ask/extras.js";
 import { ASK_BUTTON_JS } from "../cloud/src/ask/page.js";
-import { ASK_FAQ, tryGeoLd } from "../cloud/src/geo.js";
-import { START } from "../cloud/src/tryCopy.js";
+import { ASK_FAQ, ldScript } from "../cloud/src/geo.js";
 
 const page = async (q = "") => { const r = askPageResponse(new URL(`https://cloud.test/ask${q}`)); return { r, html: await r.text() }; };
 
@@ -82,12 +81,12 @@ describe("Ask Purser's extras", () => {
   });
 });
 
-describe("GEO: what answer engines read on /ask and /try", () => {
+describe("GEO: what answer engines read on /ask", () => {
   it("/ask: canonical, preview, llms.txt, a WebApplication and its FAQ; the panel is noindex", async () => {
     const { html } = await page();
     expect(html).toContain('<link rel="canonical" href="https://cloud.test/ask">');
     expect(html).toContain('<meta property="og:title" content="Ask Purser">');
-    const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as { "@type": string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[];
+    const ld = JSON.parse(/<script type="application\/ld\+json" nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)![1]!) as { "@type": string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[];
     expect(ld.map((x) => x["@type"])).toEqual(["WebApplication", "FAQPage"]);
     const faq = ld[1]!.mainEntity!;
     expect(faq.map((q) => q.name)).toEqual(ASK_FAQ.map(([q]) => q));
@@ -99,11 +98,7 @@ describe("GEO: what answer engines read on /ask and /try", () => {
     expect(panel).not.toContain("application/ld+json");
   });
 
-  it("/try: a WebApplication and a HowTo of the run's own four stages", () => {
-    const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(tryGeoLd(START.card.rows, "d"))![1]!) as { "@type": string; step?: { name: string }[] }[];
-    expect(ld.map((x) => x["@type"])).toEqual(["WebApplication", "HowTo"]);
-    expect(ld[1]!.step!.map((s) => s.name)).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]);
-    // A "</script>" in any text can never close the block early.
-    expect(tryGeoLd([{ h: "</script><script>x", r: "" }], "")).not.toContain("</script><script>");
+  it("a JSON-LD block carries the page's nonce, and no text can close it early", () => {
+    expect(ldScript({ a: "</script><script>x" }, "abc")).toBe('<script type="application/ld+json" nonce="abc">{"a":"\\u003c/script>\\u003cscript>x"}</script>');
   });
 });

@@ -889,6 +889,8 @@ section.an-next { display: grid; grid-template-columns: auto minmax(0, 1fr) auto
 .an-eb { margin: 0; font: 500 11.5px/1 var(--mono, ui-monospace, monospace); letter-spacing: .18em; text-transform: uppercase; color: #6ea0ff; }
 section.an-next h2 { margin: 6px 0 2px; font-size: clamp(22px, 2.2vw, 30px); font-weight: 300; letter-spacing: -.03em; }
 .an-p { margin: 0; color: var(--muted); font-weight: 300; }
+.btn.an-go { min-height: 52px; padding: 0 24px; border-radius: 999px; border: 1px solid color-mix(in srgb, #6ea0ff 60%, transparent); background: color-mix(in srgb, #6ea0ff 14%, transparent); color: var(--text); font-weight: 600; gap: 8px; }
+.btn.an-go:hover { background: color-mix(in srgb, #6ea0ff 24%, transparent); }
 @media (max-width: 759px) { section.an-next { grid-template-columns: minmax(0, 1fr); padding: 18px; } .an-go { width: 100%; justify-content: center; } }
 .fin-eb { margin: 0 0 4px; font: 700 12px/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .fin-total { min-height: 32px; margin: 0; font: 760 26px/1.22 Inter, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }

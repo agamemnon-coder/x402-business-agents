@@ -478,8 +478,8 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   ok(new URL(page.url()).hash === "", `${tag}: the token is gone from the address bar`);
   ok(await page.evaluate(() => document.activeElement?.tagName) === "H1", `${tag}: focus is on the heading`);
   ok(await page.locator(".band").count() === 0, `${tag}: no band before the start`);
-  // 13 Dec 2026 (the owner): the start is the choice between two demos, each card its own Start: two main buttons.
-  await screenChecks(page, `${tag} screen 0`, width, 2);
+  // 13 Dec 2026, later (the owner: one demo, agent to agent its last step): one card, one main button.
+  await screenChecks(page, `${tag} screen 0`, width, 1);
   await shot("0-start");
   await design("0-start");
 
