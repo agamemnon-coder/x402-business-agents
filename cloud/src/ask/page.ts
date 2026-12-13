@@ -295,6 +295,12 @@ const MODERN_CSS = `
  * a status dot, what it is in its title), the skills as small tiles, each step as a row with its tool's icon in a fold,
  * citations as small raised numbers that name their source, and an action in Purser Cloud as a button, never a URL.
  */
+/**
+ * The floating panel, cleaner (13 Dec 2026, the owner: "Ask Purser: so much text in the small right corner"): in the
+ * panel only, no logo strip, no paragraph under the heading, the first four skills by name alone; the full page at
+ * /ask keeps everything. The honesty stays: the status (docs only or live AI), the footer and the AI notice.
+ */
+export const PANEL_CLEAN_CSS = `body.embed .cx,body.embed #hl,body.embed .skills small{display:none}body.embed .skills li:nth-child(n+5){display:none}body.embed .hello{padding-top:14px}body.embed .skills{gap:6px}`;
 const AGENT_CSS = `
 .bar{flex-wrap:wrap;row-gap:0}.cx{flex-basis:100%;display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;list-style:none;margin:0;padding:1px 0 7px;min-width:0}.cx .ck{font-size:11.5px;font-weight:500;color:var(--faint)}.cx li{display:inline-flex;align-items:center;gap:5px;height:20px;font-size:12px;font-weight:550;color:var(--muted);white-space:nowrap}.cx .m{display:block;flex:none;width:12px;height:12px;background:currentColor;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}.cx .m-airwallex{width:60px;height:10px}.cx .m-visa{width:30px;height:12px;-webkit-mask-size:30px 30px;mask-size:30px 30px}.cx .m-alta{width:26px;height:14px}@media (max-width:400px){.cx .ck{display:none}.cx{gap:4px 12px}}.cx .t0{font:700 11px/1 var(--mono,ui-monospace,monospace);letter-spacing:.02em}.cx .d{flex:none;width:5px;height:5px;border-radius:50%;background:color-mix(in srgb,var(--accent) 70%,var(--muted))}.cx .d.on{background:var(--ok)}.cx .d.off{background:var(--warn)}
 __MASKS__
@@ -870,7 +876,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="${esc(C.lede)}">
 <title>${esc(C.title)} · Purser</title>
-<style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
+<style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
 ${o.embed ? "" : `${WAVE_CANVAS_HTML}<a class="skip" href="#q">Skip to the question box</a>${header("cloud", TRY_HEADER_LINKS)}`}
 <main id="main" class="app">
 <div class="shell">${app ? side : ""}
