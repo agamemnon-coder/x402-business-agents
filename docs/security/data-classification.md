@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![347 tables, each once, by protection level](https://img.shields.io/badge/tables-347_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 30 tables](https://img.shields.io/badge/Secret-30_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 202 tables](https://img.shields.io/badge/Restricted-202_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 115 tables](https://img.shields.io/badge/Internal-115_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![355 tables, each once, by protection level](https://img.shields.io/badge/tables-355_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 31 tables](https://img.shields.io/badge/Secret-31_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 208 tables](https://img.shields.io/badge/Restricted-208_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 116 tables](https://img.shields.io/badge/Internal-116_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 202
-  "Internal" : 115
-  "Secret" : 30
+  "Restricted" : 208
+  "Internal" : 116
+  "Secret" : 31
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 347 tables, each named once; Restricted 202, Internal 115, Secret 30; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 355 tables, each named once; Restricted 208, Internal 116, Secret 31; none Public.</sub>
 
 ### Secret
 
@@ -79,6 +79,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `books_connections`, `oidc_states` | Secret | `access_sealed`, `account_ref`, `refresh_sealed` | Accounting connections' sealed OAuth tokens (Xero, QuickBooks, Exact) and OIDC sign-in states (state hash, nonce, PKCE verifier, browser hash); D1 (cloud) |
 | `try_companies`, `try_salts`, `ts_worlds` | Secret | `addr`, `balance`, `ip`, `salt`, `token_hash`, `visitor_sha256` | The hands-on demo's visitor-token hashes and the day's address salt; D1 (purser-try); relay DO |
 | `try_second_invites` | Secret | `token_sha256`, `mark_sha256`, `session_sha256`, `credential_id` | The hands-on demo's one-time second-approver invites: hashes of the token, the CFO's browser mark and the second session, never the values; 10 minutes; D1 (purser-try) |
+| `headless_push_subs` | Secret | `endpoint`, `p256dh`, `auth`, `user_id` | Headless Purser: the CFO app's Web Push subscriptions (the push service's address and its keys); the payload names no amount; D1 (cloud) |
 | `try_ask_rules` | Internal | `cfo_alone_at`, `set_by` | A test company's "CFO alone approves asks" rule (hands-on demo only); D1 (purser-try) |
 | `principals`, `passkey_enrolments` | Secret | `code_sha256`, `key_sha256` | The runner's principals (key hashes) and passkey enrolment codes; runner SQLite |
 | `principal_identity_keys`, `agent_identity_nonces` | Internal |  | The agents' signing keys, public halves only (never a private key), current or retired, and the nonces of signed agent requests seen in the last ten minutes, by key id (src/policy/agentIdentity.ts, docs/security/agent-identity.md); runner SQLite |
@@ -112,6 +113,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `erp_sync`, `t0_postings`, `t0_records`, `t0_payment_bookings`, `controller_proposals` | Restricted | none | Accounting and ERP sync (records sent out; each payment's T:0 entry); runner SQLite |
 | `pilot_requests`, `pilot_idem` | Restricted | `email`, `message`, `name` | Pilot requests from /business: name, work e-mail and the time (since 10 Dec; before it also the company and an optional message, in `company` and `message`, empty since), kept 12 months; and, for ten minutes, each request's key against duplicates (src/business/pilotRequest.ts, worker/src/pilotDesk.ts); relay DO |
 | `disputes`, `dispute_decisions`, `try_feedback` | Restricted | `customer`, `note` | Disputes (customer claims and evidence) and the demo visitors' free-text feedback; runner SQLite |
+| `headless_channel_links`, `headless_email_senders`, `headless_quarantine` | Restricted | `external_id`, `linked_by`, `sender_sha256`, `masked`, `added_by`, `reason` | Headless Purser: the chat accounts linked to a company, its ask-mail allow-list (hashed, masked) and quarantined notes; D1 (cloud) |
+| `headless_asks`, `headless_delegations`, `headless_kyb` | Restricted | `terms_json`, `terms_sha256`, `proposed_by`, `filed_by`, `decided_by`, `deputy_user`, `cfo_user`, `credential_id`, `max_cents`, `company_json`, `ubos_json`, `updated_by` | Headless Purser: asks from an AI, a chat or an e-mail (exact terms, never executed until the CFO signs), the CFO's signed delegations and the sandbox KYB (company details and owners); D1 (cloud) |
 | `agent_messages`, `world_events` | Restricted | `payload_json`, `text` | Agent messages and world events (may quote invoice data); runner SQLite |
 | `inbox`, `hooks`, `ar_cache` | Restricted | `body`, `message` | Relay inbox, webhook bodies and the Airwallex read cache (balances); relay DO |
 | `do_state`, `balance_snapshots`, `autopilot_runs`, `runner_health`, `alert_deliveries` | Restricted | `target_mask` | The engine's state and the runner's snapshots and settings (may hold balances and policy); engine DO, D1 (cloud), runner SQLite |
@@ -131,6 +134,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `bank_statements`, `bank_statement_entries` | Restricted | `iban_last4`, `amount_cents`, `expected_amount_cents`, `remittance` | camt.053 reconciliation (src/payouts/statementRecon.ts): a bank statement imported (its hash, message id, the own account's last four, who imported it: a user or key id) and each of its lines matched to a bank file payout or flagged (the EndToEndId, the amount booked and the amount signed, the counterparty's last four, the remittance text as the bank gave it, the outcome); no full IBAN; runner SQLite, engine DO, kept with the books |
 | `card_designs` | Internal | `logo` | A company's card design for its agents' cards: colour, initials, preset per agent and an optional small raster logo (no personal data, no card numbers, nothing that moves money); written by an owner or admin, purged with a closed company; D1 (cloud) |
 | `try_metrics`, `try_model`, `try_resv`, `try_spend`, `try_stage`, `try_status`, `try_switches`, `try_tally`, `try_admin_log`, `ts_spend`, `ts_talk`, `ts_chain`, `ts_policy`, `ts_proposals`, `ts_agent_runs`, `ts_tricks` | Internal | `amount`, `data` | The hands-on demo's metrics, switches, spend and stage (made-up companies, no visitor data); D1 (purser-try), relay DO |
+| `headless_auditor_links` | Internal | `label`, `created_by` | Headless Purser: an auditor's read-only link (its label and end; the token is never stored); D1 (cloud) |
 | `ask_tally` | Internal | `n` | Ask Purser's hourly counts by kind (questions, refusals, model calls); no question, answer or address is stored; Durable Object of purser-try |
 | `pq_channels` | Secret | none | Since 4 December: the post-quantum approval channel's ratchet state per session (root and chain keys of the hybrid double ratchet, src/approve/pqchannel/server.ts); runner SQLite |
 | `pq_leg_wraps` | Secret | none | Since 4 December: a CFO's ML-DSA leg seed, wrapped (AES-256-GCM under a key from the authenticator's PRF, never unwrapped by Purser), with its IV (src/passkey/pqLeg.ts); runner SQLite |

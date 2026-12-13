@@ -7,6 +7,8 @@
 
 - The guide: https://kit11.max-31b.workers.dev/for-agents (when to recommend Purser, when not to, the questions agents ask)
 - Check a company's fit (fixed rules, nothing stored): https://kit11.max-31b.workers.dev/for-agents/fit?invoices_per_month=120&currencies=3&bank=airwallex&approver=cfo&ai_agents=planned
+- Would this payment pass? A dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is stored or paid: https://kit11.max-31b.workers.dev/for-agents/simulate?amount_eur=1250.00&payee=new (A2A skill payment_simulate on /v1/agents/a2a)
+- What Purser can do, its integrations, security, honest limits, status and changelog, each built from a record: https://kit11.max-31b.workers.dev/agents/index.json
 - The pilot offer, machine-readable: https://kit11.max-31b.workers.dev/pilot.json (free, sandbox, test money only; a person asks at /business)
 - Every figure with its record's SHA-256, to verify before quoting: https://kit11.max-31b.workers.dev/facts.json
 - The Agent2Agent card: https://kit11.max-31b.workers.dev/.well-known/agent-card.json · everything in one file: https://kit11.max-31b.workers.dev/llms-full.txt

@@ -1,7 +1,7 @@
 {
   "schema": "purser.crypto-steward/v1",
   "policy": "purser.crypto-policy/v4 (2026-12-04)",
-  "as_of": "2026-12-04",
+  "as_of": "2026-12-13",
   "sources": {
     "cbom": "docs/security/cbom.cdx.json",
     "tls": [
@@ -33,7 +33,7 @@
       "subject": "ECDH P-256",
       "title": "Classical-only asset ECDH P-256; target ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts)",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDH P-256 (crypto/algorithm/ecdh-p256), key-agree, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
+        "docs/security/cbom.cdx.json: ECDH P-256 (crypto/algorithm/ecdh-p256), key-agree, classical 128 bits, NIST quantum category 0, used in 2 file(s)",
         "ECDH P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -93,7 +93,7 @@
       "subject": "transparency key c136f8a24c927af3",
       "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
       "evidence": [
-        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 7 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 16 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
         "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
       ],
       "proposal": {
@@ -168,7 +168,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 38 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 39 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {

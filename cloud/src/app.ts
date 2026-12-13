@@ -112,6 +112,7 @@ import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
+import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
 
@@ -271,6 +272,8 @@ export interface CloudEnv {
    * Absent: GET /v1/partner-rails says the pass is not available, the console shows no button, the pass routes answer 404.
    */
   walletPass?: PassConfig;
+  /** Headless Purser (cloud/src/headless/, docs/headless.md): Slack, Teams, Web Push and the talk model; all optional, off unset. */
+  headless?: HeadlessConfig;
 }
 
 /** audit: what the request found out about its caller, for its security event (./securityAudit.ts); a route may add to it. */
@@ -404,7 +407,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
 // archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, ...TRY_AGENT_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -1897,6 +1900,12 @@ export const ROUTES: Route[] = [
   // The hands-on demo's agent to agent (cloud/src/try/agentsDemo.ts): the same passport functions, in a visitor's own
   // test company only, with the demo's agent and shop run on the server and the visitor's own passkeys.
   ...tryAgentRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
+  // Headless Purser (cloud/src/headless/routes.ts, docs/headless.md): asks from an AI, a chat, an e-mail or an ACP checkout,
+  // the CFO's filing of one into the engine (approved with the passkey on /approve/{id}), the CFO's signed records of who may prepare, auditors' links,
+  // the CFO app's stats and push. Nothing here approves a payment.
+  ...headlessRoutes<Ctx>({ json, body, raw: (c, types, max) => textBody(c, types, max), stopped: (c, tenantId) => companyStop(c, tenantId),
+    freshPasskey: (c) => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now),
+    displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO" }),
 
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),

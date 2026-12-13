@@ -8246,7 +8246,7 @@ paths:
       operationId: agentToAgentMessage
       tags:
         - Agent passports (A2A)
-      summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment."
+      summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment."
       requestBody:
         required: true
         content:
@@ -8997,6 +8997,1102 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/headless/asks":
+    post:
+      operationId: proposeHeadlessAsk
+      tags:
+        - Company
+      summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - payment
+                    - supplier
+                    - limit_change
+                    - rule
+                    - pause_agent
+                terms: {}
+              required:
+                - kind
+                - terms
+              additionalProperties: false
+      security:
+        - bearer:
+            - propose
+      x-purser-needs: propose
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: listHeadlessAsks
+      tags:
+        - Company
+      summary: "The company's asks, newest first (at most 200; ?status=waiting|filed|rejected|expired): each one's terms, SHA-256, source, status and links. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/asks/{id}":
+    get:
+      operationId: getHeadlessAsk
+      tags:
+        - Company
+      summary: "One ask: its exact terms, their SHA-256, where it came from, where it stands, the engine proposal it was filed as (with the approval screen's link). Another company's ask is 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/asks/{id}/ap2":
+    get:
+      operationId: getHeadlessAskAp2View
+      tags:
+        - Company
+      summary: "A payment ask as AP2-shaped intent and cart mandates, labelled \"AP2-shaped, not AP2's wire format\" (no Verifiable Credential, no SD-JWT). 404 for another kind or another company's ask."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/asks/{id}/file":
+    post:
+      operationId: fileHeadlessAsk
+      tags:
+        - Company
+      summary: "The CFO, signed in (the approve scope; a key is refused), files a waiting ask into the company's engine as its own proposal: an invoice's payment, the emergency stop (stop all agents), a limit as a policy change (a loosening needs a fresh passkey check). Answers { ask, proposal (id, status, terms_sha256), approve_link }: the CFO then approves those exact terms with the passkey on /approve/{id}. Nothing is approved here. 409 with a code for what the engine does not take from an ask (needs_invoice, person_only, one_agent, unmapped_rule, acp_not_payable) or under the emergency stop."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/asks/{id}/reject":
+    post:
+      operationId: rejectHeadlessAsk
+      tags:
+        - Company
+      summary: "The CFO, signed in (the approve scope), rejects a waiting ask: nothing comes of it."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/talk":
+    post:
+      operationId: talk
+      tags:
+        - Company
+      summary: "Any AI talks to Purser (the propose scope): { message }. A fixed grammar reads it (pay invoice X, what is waiting, stop all agents, rule: ...); an optional model is asked only when the grammar finds nothing, and its answer is parsed with zod. Reads answer from the records (counts, no amounts); everything else becomes an ask with a signing link. Never approves; executed is always false."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              required:
+                - message
+              additionalProperties: false
+      security:
+        - bearer:
+            - propose
+      x-purser-needs: propose
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/slack":
+    post:
+      operationId: slackCommand
+      tags:
+        - Company
+      summary: "Slack's slash command (/purser): the request's signature is verified first (v0 HMAC with the signing secret, timestamp within five minutes; 401 otherwise), then the form is parsed. A workspace the company linked gets read answers and asks; an unlinked one, a sentence. Never approves. 30 a minute per workspace."
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/teams/{company}":
+    post:
+      operationId: teamsMessage
+      tags:
+        - Company
+      summary: "A Microsoft Teams outgoing webhook for one company: Authorization: HMAC over the raw body with that company's token is verified first (401 otherwise), then the message is parsed with zod. Read answers and asks only; never approves. 30 a minute per company."
+      parameters:
+        - name: company
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/channels":
+    get:
+      operationId: listChatLinks
+      tags:
+        - Company
+      summary: "The company's linked Slack workspaces and Teams teams (their ids, who linked them, when)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: linkChat
+      tags:
+        - Company
+      summary: "A signed-in owner links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                channel:
+                  type: string
+                  enum:
+                    - slack
+                    - teams
+                external_id:
+                  type: string
+                  pattern: "^[A-Za-z0-9:_.-]{2,80}$"
+              required:
+                - channel
+                - external_id
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/channels/{id}/remove":
+    post:
+      operationId: unlinkChat
+      tags:
+        - Company
+      summary: "A signed-in owner unlinks a chat workspace: its messages get nothing from then on."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/email-senders":
+    get:
+      operationId: listAskMailSenders
+      tags:
+        - Company
+      summary: "The company's ask-mail allow-list (senders kept as SHA-256 of the lower-cased address, with a masked form) and the address: <slug>+asks@<MAIL_DOMAIN>."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: addAskMailSender
+      tags:
+        - Company
+      summary: "A signed-in owner adds a sender to the ask-mail allow-list: { email }. Mail from it that passed SPF/DKIM/DMARC becomes a payment ask once the engine reads its PDF; mail from anyone else is a quarantined note."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  maxLength: 254
+                  pattern: "^[^\\s@<>\"]+@[^\\s@<>\"]+\\.[a-z]{2,}$"
+              required:
+                - email
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/email-senders/{id}/remove":
+    post:
+      operationId: removeAskMailSender
+      tags:
+        - Company
+      summary: A signed-in owner removes a sender from the ask-mail allow-list.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/quarantine":
+    get:
+      operationId: listQuarantinedAsks
+      tags:
+        - Company
+      summary: "Quarantined notes: mail to the ask address from a sender not on the list, unauthenticated, without a PDF or over the day's limit (the sender as SHA-256, the reason, when). Nothing of it was kept or filed."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/acp/checkout-sessions":
+    post:
+      operationId: proposeAcpCheckout
+      tags:
+        - Company
+      summary: "An Agentic Commerce Protocol checkout as a proposal source (the propose scope): { checkout_session (as the merchant returned it), merchant? }. Read strictly (status ready_for_payment, a total, line items); answers 201 { ask } of kind payment. Purser does not complete an ACP checkout: it holds no delegated payment token and calls no merchant."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                checkout_session: {}
+                merchant:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+              required:
+                - checkout_session
+              additionalProperties: false
+      security:
+        - bearer:
+            - propose
+      x-purser-needs: propose
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/delegations":
+    get:
+      operationId: listDelegations
+      tags:
+        - Company
+      summary: "The CFO's delegations: deputy, most per ask, currency, window, terms SHA-256, status (active, expired, revoked)."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: signDelegation
+      tags:
+        - Company
+      summary: "The CFO signs a delegation: { terms (a draft of the last 15 minutes), credential_id (the CFO's own passkey), assertion }. A record of who may prepare; it never makes the deputy an approver (only the CFO approves). "
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                terms:
+                  type: object
+                  properties:
+                    schema:
+                      type: string
+                      const: purser.delegation/v1
+                    tenant:
+                      type: string
+                      pattern: "^t_[A-Za-z0-9_-]{6,64}$"
+                    cfo:
+                      type: string
+                      minLength: 1
+                      maxLength: 80
+                    deputy:
+                      type: string
+                      minLength: 1
+                      maxLength: 80
+                    max_cents:
+                      type: integer
+                      exclusiveMinimum: 0
+                      maximum: 100000000
+                    currency:
+                      type: string
+                      enum:
+                        - EUR
+                        - GBP
+                        - USD
+                    starts_at:
+                      type: string
+                      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+                    ends_at:
+                      type: string
+                      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+                    nonce:
+                      type: string
+                      pattern: "^[0-9a-f]{32}$"
+                  required:
+                    - schema
+                    - tenant
+                    - cfo
+                    - deputy
+                    - max_cents
+                    - currency
+                    - starts_at
+                    - ends_at
+                    - nonce
+                  additionalProperties: false
+                credential_id:
+                  type: string
+                  maxLength: 4000
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    clientDataJSON:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    signature:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - terms
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/delegations/draft":
+    post:
+      operationId: draftDelegation
+      tags:
+        - Company
+      summary: "The CFO, signed in, asks for a delegation's terms: { deputy (a person of the company, not a viewer), max_cents, currency, days (1 to 30) }. Answers the terms, their SHA-256 and the challenge the passkey signs, SHA-256(\"purser/delegate/v1\" || terms_sha256): never a payment approval. Stores nothing."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                deputy:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                max_cents:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 100000000
+                currency:
+                  type: string
+                  enum:
+                    - EUR
+                    - GBP
+                    - USD
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+              required:
+                - deputy
+                - max_cents
+                - currency
+                - days
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/delegations/{id}/revoke":
+    post:
+      operationId: revokeDelegation
+      tags:
+        - Company
+      summary: "An owner or the CFO, signed in, revokes a delegation for good; the deputy is refused from then on."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/auditor-links":
+    post:
+      operationId: createAuditorLink
+      tags:
+        - Company
+      summary: "An owner or the CFO, signed in, makes an auditor's read-only link: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+                label:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  pattern: "^[\\p{L}\\p{N} .,'&()-]+$"
+              required:
+                - days
+                - label
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/auditor-links/{id}/revoke":
+    post:
+      operationId: revokeAuditorLink
+      tags:
+        - Company
+      summary: "An owner or the CFO, signed in, ends an auditor's link at once."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/audit/{token}":
+    get:
+      operationId: readAuditorView
+      tags:
+        - Company
+      summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, public passkey to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address."
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/stats":
+    get:
+      operationId: getCfoStats
+      tags:
+        - Company
+      summary: "The CFO app's Stats from the company's records: cash on the stand-in bank, paid today (count and integer cents per currency), waiting for the CFO (asks and payment proposals), refused, the emergency stop. Test money only; with no engine in the cloud, no figures."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/brief":
+    get:
+      operationId: getDailyBrief
+      tags:
+        - Company
+      summary: "The CFO app's Daily brief: the day in a few sentences from the same records as /v1/headless/stats."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/push":
+    get:
+      operationId: getPushSettings
+      tags:
+        - Company
+      summary: Whether Web Push is on for the CFO app (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY set) and the public key a device subscribes with.
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/push/subscriptions":
+    post:
+      operationId: subscribePush
+      tags:
+        - Company
+      summary: "A signed-in person's device subscribes to Web Push: { endpoint (a push service's https URL: Apple, Google, Mozilla or Microsoft), keys: { p256dh, auth } }. Only an approver's devices are told, and only \"N waiting for your Face ID\"."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                endpoint:
+                  type: string
+                  maxLength: 800
+                  format: uri
+                keys:
+                  type: object
+                  properties:
+                    p256dh:
+                      type: string
+                      maxLength: 120
+                      pattern: "^[A-Za-z0-9_-]+=*$"
+                    auth:
+                      type: string
+                      maxLength: 40
+                      pattern: "^[A-Za-z0-9_-]+=*$"
+                  required:
+                    - p256dh
+                    - auth
+                  additionalProperties: false
+              required:
+                - endpoint
+                - keys
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/push/subscriptions/{id}/remove":
+    post:
+      operationId: unsubscribePush
+      tags:
+        - Company
+      summary: A signed-in person removes one of their devices from Web Push.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/accounting":
+    get:
+      operationId: listAccountingAdapters
+      tags:
+        - Company
+      summary: "The accounting sync adapters (Exact Online, Xero, NetSuite): each one's status, \"not connected\" until a company adds its own credentials. No credentials are held for any company."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/headless/kyb":
+    get:
+      operationId: getKyb
+      tags:
+        - Company
+      summary: "The company's KYB in the sandbox (labelled: no register checked, no document uploaded, nothing sent): company details, beneficial owners, document placeholders, status."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: saveKyb
+      tags:
+        - Company
+      summary: "A signed-in owner saves the sandbox KYB: { company: { legal_name, registration_no, country, address }, ubos: [{ name, ownership_pct, country }] }. Status sandbox_complete once an owner is named; a practice form, never a verification."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                company:
+                  type: object
+                  properties:
+                    legal_name:
+                      type: string
+                      minLength: 1
+                      maxLength: 120
+                      pattern: "^[\\p{L}\\p{N} .,'&()/-]+$"
+                    registration_no:
+                      type: string
+                      pattern: "^[A-Za-z0-9 .-]{2,30}$"
+                    country:
+                      type: string
+                      pattern: "^[A-Z]{2}$"
+                    address:
+                      type: string
+                      minLength: 3
+                      maxLength: 200
+                      pattern: "^[\\p{L}\\p{N} .,'/#-]+$"
+                  required:
+                    - legal_name
+                    - registration_no
+                    - country
+                    - address
+                  additionalProperties: false
+                ubos:
+                  maxItems: 10
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 120
+                        pattern: "^[\\p{L}\\p{N} .,'&()/-]+$"
+                      ownership_pct:
+                        type: number
+                        minimum: 0
+                        maximum: 100
+                      country:
+                        type: string
+                        pattern: "^[A-Z]{2}$"
+                    required:
+                      - name
+                      - ownership_pct
+                      - country
+                    additionalProperties: false
+              required:
+                - company
+                - ubos
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/pq":
     get:
       operationId: getPostQuantumStatus
@@ -9169,6 +10265,29 @@ paths:
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "Purser as a remote MCP server (Streamable HTTP; JSON answers, no session) for Claude: read the books, and with a token made to propose, file an invoice's payment for the CFO's approval. Never approves or pays. A Claude connector token (or an access token from /oauth/token) as Authorization: Bearer; the demo company's public token reads the demo company."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/mcp/headless":
+    post:
+      operationId: mcpHeadless
+      tags:
+        - "AI agents (MCP, OAuth)"
+      summary: "Headless Purser as an MCP server (docs/headless.md): propose_payment, add_supplier, propose_limit_change, propose_rule and pause_agent_request, each of which only makes an ask (exact terms, their SHA-256, the CFO app's signing link) and executes nothing; the CFO files it and approves with the passkey. A Claude connector token made to propose (a reading token lists no tool and is refused each one); never the demo company's or a submit-only token. 30 asks a minute per token."
       security:
         - bearer:
             - read

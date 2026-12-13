@@ -72,11 +72,11 @@ xychart-beta
   title "Tools and actions per agent (indigo), of which pay or action (amber)"
   x-axis ["sourcing", "support", "treasury", "outside"]
   y-axis "Rows" 0 --> 28
-  bar [17, 12, 27, 5]
-  bar [6, 4, 5, 5]
+  bar [17, 12, 27, 10]
+  bar [6, 4, 5, 10]
 ```
 
-<sub>Record: [the tables below](agent-permissions.md#sourcing), counted by `test/docs-charts.test.ts` from their Kind column: sourcing 17 (6 pay or action), support 12 (4), treasury 27 (5), outside 5 (5).</sub>
+<sub>Record: [the tables below](agent-permissions.md#sourcing), counted by `test/docs-charts.test.ts` from their Kind column: sourcing 17 (6 pay or action), support 12 (4), treasury 27 (5), outside 10 (10).</sub>
 
 ## sourcing
 
@@ -166,3 +166,8 @@ An outside agent connected through the agent API (`src/platform/mcpServer.ts`), 
 | `pay_with_card` | action | charges its own card within the card's limits |
 | `request_limit_raise` | action | asks for a higher card limit (the CFO decides) |
 | `ask_for_task_card` | action | asks for a single-use card for one task (the CFO decides) |
+| `add_supplier` | action | asks to add a supplier (a headless ask; the CFO files it and signs, nothing is added here) |
+| `propose_payment` | action | asks to pay an invoice (a headless ask; the CFO signs the exact terms with the passkey) |
+| `propose_limit_change` | action | asks for a different limit (a headless ask; a loosening needs the CFO's fresh passkey) |
+| `propose_rule` | action | asks for a policy rule in plain words (the draft is derived by Purser, never taken from the agent) |
+| `pause_agent_request` | action | asks to pause an agent (a headless ask; the CFO decides) |

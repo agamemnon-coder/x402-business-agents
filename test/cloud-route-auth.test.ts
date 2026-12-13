@@ -28,6 +28,10 @@ const PUBLIC: Record<string, string> = {
   "GET /v1/wallet-pass/{link}": "Safari's Add to Apple Wallet sends no header: the 5-minute link a signed-in reader made carries a MAC over company, agent and expiry; 404 without passes configured",
   "POST /v1/connect/airwallex/webhook": "Airwallex's: its own signature is checked, failures are counted per address",
   "GET /v1/openapi.json": "the API's description",
+  // 13 Dec 2026, Headless Purser (cloud/src/headless/): three doors that carry their own proof; none approves.
+  "GET /v1/headless/audit/{token}": "an auditor's read-only view by a signed link: an HMAC over company and link row, ended, revoked or altered is 404; limited per address",
+  "POST /v1/headless/slack": "Slack's slash command: its v0 HMAC with the signing secret and a five-minute timestamp are checked first (401); only a linked workspace gets answers and asks; never approves",
+  "POST /v1/headless/teams/{company}": "a Teams outgoing webhook: the company's HMAC over the raw body first (401, also for an unknown company), five-minute window, each message once; asks only, never approves",
   "GET /v1/openapi.read.json": "the read API's description",
   "GET /v1/ai/openapi.json": "the description of the one OpenAPI action a sandbox company's own AI calls (POST /v1/ai/invoices needs its submit-only token); nothing of any company",
   "GET /v1/connections": "the catalogue of connections: no company's data",

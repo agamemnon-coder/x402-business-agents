@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 202,
+  "network": 203,
   "process": 147,
   "file-write": 474,
   "dynamic-code": 15,
@@ -10,6 +10,9 @@
   "credential": 8
  },
  "files": {
+  "src/accounting/syncAdapters.ts": {
+   "network": 1
+  },
   "src/accounting/t0.ts": {
    "network": 1
   },

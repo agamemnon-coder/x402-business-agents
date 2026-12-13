@@ -97,6 +97,40 @@ export const SDK_OPERATIONS: Record<string, OperationExtra> = {
  * public route to a name here.
  */
 export const OPERATION_IDS: Record<string, string> = {
+  // Headless Purser (13 Dec 2026, docs/headless.md).
+  "POST /v1/headless/asks": "proposeHeadlessAsk",
+  "GET /v1/headless/asks": "listHeadlessAsks",
+  "GET /v1/headless/asks/{id}": "getHeadlessAsk",
+  "GET /v1/headless/asks/{id}/ap2": "getHeadlessAskAp2View",
+  "POST /v1/headless/asks/{id}/file": "fileHeadlessAsk",
+  "POST /v1/headless/asks/{id}/reject": "rejectHeadlessAsk",
+  "POST /v1/talk": "talk",
+  "POST /v1/headless/slack": "slackCommand",
+  "POST /v1/headless/teams/{company}": "teamsMessage",
+  "GET /v1/headless/channels": "listChatLinks",
+  "POST /v1/headless/channels": "linkChat",
+  "POST /v1/headless/channels/{id}/remove": "unlinkChat",
+  "GET /v1/headless/email-senders": "listAskMailSenders",
+  "POST /v1/headless/email-senders": "addAskMailSender",
+  "POST /v1/headless/email-senders/{id}/remove": "removeAskMailSender",
+  "GET /v1/headless/quarantine": "listQuarantinedAsks",
+  "POST /v1/headless/acp/checkout-sessions": "proposeAcpCheckout",
+  "GET /v1/headless/delegations": "listDelegations",
+  "POST /v1/headless/delegations/draft": "draftDelegation",
+  "POST /v1/headless/delegations": "signDelegation",
+  "POST /v1/headless/delegations/{id}/revoke": "revokeDelegation",
+  "POST /v1/headless/auditor-links": "createAuditorLink",
+  "POST /v1/headless/auditor-links/{id}/revoke": "revokeAuditorLink",
+  "GET /v1/headless/audit/{token}": "readAuditorView",
+  "GET /v1/headless/stats": "getCfoStats",
+  "GET /v1/headless/brief": "getDailyBrief",
+  "GET /v1/headless/push": "getPushSettings",
+  "POST /v1/headless/push/subscriptions": "subscribePush",
+  "POST /v1/headless/push/subscriptions/{id}/remove": "unsubscribePush",
+  "GET /v1/headless/accounting": "listAccountingAdapters",
+  "GET /v1/headless/kyb": "getKyb",
+  "POST /v1/headless/kyb": "saveKyb",
+  "POST /mcp/headless": "mcpHeadless",
   "GET /v1/health": "getHealth",
   "POST /v1/agents/passports/draft": "draftAgentPassport",
   "POST /v1/agents/passports": "issueAgentPassport",
@@ -400,7 +434,7 @@ export function tagOf(path: string, need: string): string {
   if (path.startsWith("/v1/try")) return "Hands-on demo";
   if (path.startsWith("/v1/engine")) return "Engine (payments)";
   if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
-  if (path === "/mcp" || path === "/mcp/airwallex" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
+  if (path === "/mcp" || path === "/mcp/airwallex" || path === "/mcp/headless" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
   if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/")) return "Agent passports (A2A)";
   if (path.startsWith("/.well-known/agent") || path === "/openapi.json" || path === "/api" || path.startsWith("/v1/openapi")) return "Discovery";
   if (!path.startsWith("/v1/")) return "Site";

@@ -16,6 +16,7 @@
 // the server cannot take is a JSON-RPC error whose data carries the same code. docs/mcp.md lists them.
 
 import { z } from "zod";
+import { ruleDraftOf, type AskKind } from "../../../src/headless/terms.js";
 import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
 import { dashboard, decisionLog } from "../dashboard.js";
@@ -52,7 +53,16 @@ export interface McpCtx {
    * invoice, sandbox companies only, rate-limited and counted against the quota. Absent: submit_invoice refuses.
    */
   submit?: (args: Json) => Promise<SubmitOutcome>;
+  /**
+   * Headless Purser's MCP endpoint (/mcp/headless, ../headless/): its own tool list (propose_payment, add_supplier,
+   * propose_limit_change, propose_rule, pause_agent_request), each of which only makes an ask through `ask`. Absent: /mcp.
+   */
+  toolset?: "headless";
+  ask?: (kind: AskKind, terms: Json) => Promise<AskOutcome>;
 }
+
+/** What an ask tool's call made: the ask (terms, SHA-256, signing link), or why nothing was proposed. */
+export type AskOutcome = { ok: true; ask: { id: string; kind: string; status: string; terms_sha256: string; signing_link: string; executed: false } } | { ok: false; code: "invalid_arguments" | "rate_limited" | "refused"; message: string };
 
 type Json = Record<string, unknown>;
 /** A resource a result points to (MCP resource_link, 2025-06-18 and later): the client may read it with resources/read. */
@@ -561,6 +571,36 @@ const PROPOSE_TOOLS: Tool[] = [
   },
 ];
 
+// ---- Headless Purser: tools that only ASK (13 Dec 2026; ../headless/asks.ts, docs/headless.md) -----------------------
+
+const ASK_SAID = "Nothing is executed: the CFO files this ask in the Purser app and approves the exact terms with Face ID (a passkey), or it lapses in seven days. You cannot approve. Test money only.";
+const ASK_OUT = shape({ ask: shape({ id: S, kind: S, status: S, terms_sha256: S, signing_link: S }), executed: { const: false } });
+const askTool = (name: string, title: string, description: string, kind: AskKind, args: z.ZodType<Json>, terms: (a: Json) => Json): Tool => ({
+  name, title, description: `${description} ${ASK_SAID}`,
+  inputSchema: (() => { const j = z.toJSONSchema(args, { unrepresentable: "any" }) as Json; delete j.$schema; return j; })(),
+  outputSchema: ASK_OUT, args, readOnly: false,
+  run: async (c, a) => {
+    if (c.demo) return refuse("demo_read_only", "The demo company is read only: nothing can be proposed in it.");
+    if (!c.ask) return refuse("refused", "Asks are made at Purser's /mcp/headless endpoint with a token made to propose; nothing was proposed.");
+    const out = await c.ask(kind, terms(a));
+    if (!out.ok) return refuse(out.code, out.message);
+    return answer(`Asked (${out.ask.id}). ${ASK_SAID} Tell your user the CFO signs it at ${out.ask.signing_link}.`, { ask: out.ask, executed: false }, [`- terms SHA-256: ${out.ask.terms_sha256}`]);
+  },
+});
+const TEXT = (max: number) => z.string().min(1).max(max);
+export const HEADLESS_TOOLS: Tool[] = [
+  askTool("propose_payment", "Propose a payment (ask only)", "Ask for a supplier payment: an invoice Purser has read (invoice_id, like AP-0004), or terms you extracted from an invoice (supplier_name, iban, amount_cents, currency, invoice_no, due_date?, memo?), which Purser treats as data and never pays until the invoice itself is in its inbox.", "payment",
+    z.union([z.object({ invoice_id: ID }).strict(), z.object({ extracted: z.object({ supplier_name: TEXT(120), iban: TEXT(40), amount_cents: z.number().int().positive(), currency: z.enum(["EUR", "GBP", "USD"]), invoice_no: TEXT(40), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), memo: z.string().max(500).optional() }).strict() }).strict()]) as unknown as z.ZodType<Json>, (a) => a),
+  askTool("add_supplier", "Propose a new supplier (ask only)", "Ask for a new supplier to be added: name, IBAN, country, VAT id and why. A person adds it after confirming the bank details on a call to a number already on file.", "supplier",
+    z.object({ name: TEXT(120), iban: TEXT(40), country: z.string().regex(/^[A-Z]{2}$/), vat_id: z.string().max(20).optional(), reason: TEXT(300) }).strict() as unknown as z.ZodType<Json>, (a) => a),
+  askTool("propose_limit_change", "Propose a limit change (ask only)", "Ask for one of the CFO's limits to change: key (ap.alone_eur, approval.four_eyes_eur, approval.anomaly_first_eur, approval.anomaly_new_payee_eur), to (EUR with two decimals) and why. It becomes a policy change the CFO signs with Face ID.", "limit_change",
+    z.object({ key: z.enum(["ap.alone_eur", "approval.four_eyes_eur", "approval.anomaly_first_eur", "approval.anomaly_new_payee_eur"]), to: z.string().regex(/^\d{1,9}\.\d{2}$/), reason: TEXT(300) }).strict() as unknown as z.ZodType<Json>, (a) => a),
+  askTool("propose_rule", "Propose a rule in plain words (ask only)", "Ask for a rule in plain words, like 'agents may pay alone up to EUR 200'. Purser's fixed grammar turns it into a structured draft (or marks it unmapped); the CFO reads and signs the draft.", "rule",
+    z.object({ text: z.string().min(3).max(500) }).strict() as unknown as z.ZodType<Json>, (a) => ({ text: a.text as string, draft: ruleDraftOf(a.text as string) })),
+  askTool("pause_agent_request", "Ask to pause agents (ask only)", "Ask for all agents to stop (agent: all; the CFO signs the emergency stop with Face ID) or one agent (reader, checker, coder, payer) to pause, and why.", "pause_agent",
+    z.object({ agent: z.enum(["all", "reader", "checker", "coder", "payer"]), reason: TEXT(300) }).strict() as unknown as z.ZodType<Json>, (a) => a),
+];
+
 // ---- The pilot sandbox: the company's own AI submits test invoices (10 Dec 2026; ../sandboxSubmit.ts) ----------------
 
 /** What each top-level argument of submit_invoice is, with an example the schema and the server both take. */
@@ -617,6 +657,11 @@ const SUBMIT_READS = ["get_invoice"];
  * The tools this caller's token gives: reading always; proposing only with a token made to propose, never in the demo;
  * a submit-only token (a sandbox company's own AI) submits test invoices and reads how one stands, nothing else.
  */
+/** The tools of this request's endpoint: /mcp/headless's ask tools (a token made to propose only), or /mcp's. */
+export function toolsOf(c: Pick<McpCtx, "caller" | "toolset">): Tool[] {
+  if (c.toolset === "headless") return c.caller.purpose === "claude-propose" || c.caller.purpose === PUBLIC_PURPOSE ? HEADLESS_TOOLS : [];
+  return toolsFor(c.caller);
+}
 export function toolsFor(caller: Caller): Tool[] {
   if (caller.purpose === SUBMIT_PURPOSE) return [...SUBMIT_TOOLS, ...READ_TOOLS.filter((t) => SUBMIT_READS.includes(t.name))];
   return caller.purpose === "claude-propose" || caller.purpose === PUBLIC_PURPOSE ? [...READ_TOOLS, ...PROPOSE_TOOLS] : READ_TOOLS;
@@ -750,7 +795,7 @@ async function call(c: McpCtx, m: Rpc & { id: string | number; method: string },
       return ok({ supportedVersions: [...PROTOCOL_VERSIONS], capabilities, instructions: instructions(c), ...(isModern ? {} : { serverInfo: identity(c) }) }, 60_000);
     case "ping": return ok({});
     case "tools/list": {
-      const pg = page(toolsFor(c.caller), p.cursor, PAGE_SIZE.tools);
+      const pg = page(toolsOf(c), p.cursor, PAGE_SIZE.tools);
       if (!pg) return bad(-32602, "invalid cursor: pass the nextCursor of the previous page, or none for the first", "invalid_cursor");
       return ok({ tools: pg.items.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, outputSchema: t.outputSchema,
         ...(c.origin ? { icons: iconsAt(c.origin) } : {}),
@@ -758,11 +803,11 @@ async function call(c: McpCtx, m: Rpc & { id: string | number; method: string },
     }
     case "tools/call": {
       if (typeof p.name !== "string") return bad(-32602, "tools/call needs params.name, a tool's name from tools/list", "missing_argument");
-      const tool = toolsFor(c.caller).find((t) => t.name === p.name);
+      const tool = toolsOf(c).find((t) => t.name === p.name);
       if (!tool) {
         const name = p.name.slice(0, 80);
         if (SUBMIT_TOOLS.some((t) => t.name === name)) return bad(-32602, `no tool ${name}: only a submit-only token of a sandbox company submits test invoices (it never approves or pays)`, "needs_submit_token", { tool: name });
-        if (PROPOSE_TOOLS.some((t) => t.name === name)) return bad(-32602, `no tool ${name}: this token reads only; a token made to propose files payments (never approves them)`, "needs_propose_token", { tool: name });
+        if (PROPOSE_TOOLS.some((t) => t.name === name) || (c.toolset === "headless" && HEADLESS_TOOLS.some((t) => t.name === name))) return bad(-32602, `no tool ${name}: this token reads only; a token made to propose files payments (never approves them)`, "needs_propose_token", { tool: name });
         const money = MONEY_MOVE.test(name);
         const route = money ? { next_tool: "route_money_out" } : {}, routeWords = money ? " To move money or currency, route_money_out says whether and how Purser can file it." : "";
         if (NEVER_OVER_MCP.test(name)) return bad(-32602, `no tool ${name}; tools/list shows the tools this token has. ${NEVER_SENTENCE}${routeWords}`, "not_available_over_mcp", { tool: name, ...route });

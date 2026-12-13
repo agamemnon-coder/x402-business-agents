@@ -91,6 +91,14 @@ export const AGENT_SKILLS: AgentSkill[] = [
     inputModes: ["application/json"], outputModes: ["application/json"],
     "x-purser": { mcp_tools: [], operations: ["getAgentTrust"], effect: "reads", a2a: "agent_trust" },
   },
+  // 13 Dec 2026: the dry run (src/lib/policySimulator.ts), for any agent before it asks a company to pay.
+  {
+    id: "payment-simulate", name: "Would this payment pass?",
+    description: "A dry run of Purser Cloud's default rules: who must act before a payment of this size is paid (the CFO's Face ID, two people, a call-back on a changed bank account), and why. Reads no company's data; nothing is stored, proposed or paid. A2A data { skill: payment_simulate, amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? }.",
+    tags: ["agent-to-agent", "dry run", "read-only"], examples: ["Would a EUR 1,250.00 payment to a new supplier need the CFO?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    "x-purser": { mcp_tools: [], operations: ["agentToAgentMessage"], effect: "reads", a2a: "payment_simulate" },
+  },
 ];
 
 /** The A2A Agent Card (protocol 0.3 fields). Built from the origin only: it names no company and holds no secret. */
@@ -99,7 +107,7 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
   const card: Record<string, unknown> = {
     protocolVersion: "0.3.0",
     name: "Purser",
-    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers four skills for other agents: an agent passport's spend check, Know Your Agent, a company's agent trust and an agent-to-agent receipt.",
+    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers five skills for other agents: an agent passport's spend check, Know Your Agent, a company's agent trust, an agent-to-agent receipt and a dry run of a payment.",
     url: `${origin}/mcp`,
     additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }],
     version,

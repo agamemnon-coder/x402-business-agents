@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5ab87469-5d1c-5ed2-a5c1-8556a1b0e173",
+  "serialNumber": "urn:uuid:68182444-b1b9-561a-adeb-2a6e5c012916",
   "version": 1,
   "metadata": {
     "component": {
@@ -325,6 +325,9 @@
           },
           {
             "location": "src/gameday/quantumBreak.ts"
+          },
+          {
+            "location": "src/headless/terms.ts"
           },
           {
             "location": "src/icc/auth.ts"
@@ -676,6 +679,18 @@
           },
           {
             "location": "cloud/src/evidenceSink.ts"
+          },
+          {
+            "location": "cloud/src/headless/channels.ts"
+          },
+          {
+            "location": "cloud/src/headless/delegation.ts"
+          },
+          {
+            "location": "cloud/src/headless/push.ts"
+          },
+          {
+            "location": "cloud/src/headless/routes.ts"
           },
           {
             "location": "cloud/src/keyLogView.ts"
@@ -1264,6 +1279,12 @@
             "location": "cloud/src/evidenceSink.ts"
           },
           {
+            "location": "cloud/src/headless/auditor.ts"
+          },
+          {
+            "location": "cloud/src/headless/channels.ts"
+          },
+          {
             "location": "cloud/src/monitor.ts"
           },
           {
@@ -1363,6 +1384,9 @@
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/headless/push.ts"
           },
           {
             "location": "cloud/src/pqSigning.ts"
@@ -1542,6 +1566,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "cloud/src/headless/push.ts"
+          },
           {
             "location": "worker/src/webPush.ts"
           }
@@ -3110,6 +3137,9 @@
             "location": "src/try/verify.ts"
           },
           {
+            "location": "cloud/src/headless/push.ts"
+          },
+          {
             "location": "cloud/src/oidc.ts"
           },
           {
@@ -3170,6 +3200,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "cloud/src/headless/push.ts"
+          },
           {
             "location": "worker/src/webPush.ts"
           }
@@ -4073,6 +4106,24 @@
           },
           {
             "location": "cloud/src/exports.ts"
+          },
+          {
+            "location": "cloud/src/headless/asks.ts"
+          },
+          {
+            "location": "cloud/src/headless/auditor.ts"
+          },
+          {
+            "location": "cloud/src/headless/channels.ts"
+          },
+          {
+            "location": "cloud/src/headless/delegation.ts"
+          },
+          {
+            "location": "cloud/src/headless/push.ts"
+          },
+          {
+            "location": "cloud/src/headless/routes.ts"
           },
           {
             "location": "cloud/src/oidc.ts"

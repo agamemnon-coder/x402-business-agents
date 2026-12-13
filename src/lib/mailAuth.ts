@@ -30,7 +30,7 @@ export interface SenderAuth {
 }
 
 /** The message's header fields in order, top first, each unfolded (RFC 5322 2.2.3); the body is never read. */
-function headersOf(raw: Uint8Array): { name: string; value: string }[] {
+export function headersOf(raw: Uint8Array): { name: string; value: string }[] {
   const text = new TextDecoder("latin1").decode(raw.subarray(0, 256 * 1024));
   const end = text.search(/\r?\n\r?\n/);
   const head = end < 0 ? text : text.slice(0, end);
