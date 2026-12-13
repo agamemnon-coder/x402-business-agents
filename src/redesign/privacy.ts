@@ -85,7 +85,7 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel"], store: "localStorage", what: "your settings: language, last company, sidebar, card design" },
   { keys: ["purser.cloud.wg.*"], store: "localStorage", what: "your Overview's layout, on this device only" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
-  { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
+  { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },
 ];
 /** The approval relay's sign-in cookie (worker/src/core.ts SESSION_COOKIE), set only when an operator signs in with a passkey. */
