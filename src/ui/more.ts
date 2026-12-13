@@ -61,7 +61,7 @@ export const MORE_LINKS: readonly MoreLink[] = [
   { key: "airwallex", label: "Airwallex", href: "airwallex", group: "partner" },
   { key: "metal", label: "Alta", href: "alta", group: "partner" },
   { key: "visa", label: "Visa", href: "visa", group: "partner" },
-  { key: "claude", label: "Claude", href: "claude", group: "partner" },
+  // 13 Dec 2026 (the owner: "remove Claude from the menu"): /claude still answers, linked from Proof and the footer's "Built on".
   // 21 Nov (the owner: "merge them"): T:0 lives on /books (Books above); /t0 answers 301 there.
 ];
 

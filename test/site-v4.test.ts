@@ -168,13 +168,13 @@ describe("the site after v4", () => {
     // 2 Dec (site audit): one name per page, the same in the tabs, the menu and the footer ("For companies", "Purser
     // Cloud"), and Security promoted to the top row.
     expect(tabLinks().map((l) => [l.key, tabLabel(l)])).toEqual([["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]]);
-    expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Purser Cloud", "https://purser-try.max-31b.workers.dev/"], ["Security", "security"], ["Docs", "docs"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"], ["Claude", "claude"]]);
+    expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Purser Cloud", "https://purser-try.max-31b.workers.dev/"], ["Security", "security"], ["Docs", "docs"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"]]); // 13 Dec 2026: Claude out of the menu (the owner); /claude still answers
     // The menu lists a page exactly when the site serves it, so "More" never opens onto a 404 (a page not built yet is
     // left out until it is registered; then the menu must list it).
     // 12 Nov: Purser Cloud is its own deployment (an absolute link), served there, not by this Worker.
     // 21 Nov (Max: "simple and tight"): Purser Cloud is the "Cloud" tab, so the dropdown holds the rest (moreLinks).
     const served = moreLinks().filter((l) => /^https:\/\//.test(l.href) || pageResponse(new Request(`https://x.test/${l.href}`), pages as Pages)?.status === 200).map((l) => l.label);
-    expect(served).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa", "Claude"])); // 2 Dec: Security a tab of its own
+    expect(served).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa"])); // 13 Dec 2026: Claude out of the menu // 2 Dec: Security a tab of its own
     expect(served).toEqual(expect.arrayContaining(["Docs"]));
     expect(served).not.toContain("Status"); // 12 Nov (owner): Status left the menu
     for (const [name, html] of Object.entries(PUBLIC)) {

@@ -56,7 +56,7 @@ export function storyFacts(rec: { runs?: WalkRec[] } | null = readRec()): StoryF
     invoice: { supplier: wf.invoice.supplier, number: wf.invoice.number, amount: wf.invoice.amount },
     walk: { run: run.run, day: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(run.started_at)), browser: run.browser === "webkit" ? "WebKit" : String(run.browser ?? "") },
     bars: [
-      { key: "read", label: "Read and check", ms: read, detail: "Reader and Checker agents (Claude); code holds the limit" },
+      { key: "read", label: "Read and check", ms: read, detail: "Reader and Checker agents; code holds the limit" },
       { key: "sign", label: run.passkey === "software-passkey" ? "Signed · test passkey" : "Signed · passkey", ms: sign, detail: `Exact terms · sha256 ${signed.approval_sha256.slice(0, 8)}…` },
       { key: "paid", label: "Paid · Airwallex sandbox", ms: paid, detail: path },
     ],
@@ -75,7 +75,7 @@ const money = (cents: number, cur: string = PASSPORT.currency) => `${cur} ${Math
 export const CENT_SCRIPT = "scripts/try-live-record.ts";
 export const STORY_TRY = "Try it yourself";
 export const STORY_CHAPTERS = [
-  { id: "run", label: "The run", head: "Agents read. Code checks. You sign.", text: ["Claude agents read the invoice, then propose.", "Code holds the limit. Above it, you sign with Face ID."] },
+  { id: "run", label: "The run", head: "Agents read. Code checks. You sign.", text: ["AI agents read the invoice, then propose.", "Code holds the limit. Above it, you sign with Face ID."] },
   { id: "passport", label: "The passport", head: "Every agent carries its limits.", text: ["The CFO signs its limits once, with Face ID.", "Within them it pays. Over them, it asks."] },
   { id: "cent", label: "One cent", head: "One cent changed. Refused.", text: ["The signature covers the exact terms.", "Change one cent after it: nothing is paid."] },
 ] as const;

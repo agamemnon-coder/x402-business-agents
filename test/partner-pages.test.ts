@@ -150,8 +150,8 @@ describe("the partner pages", () => {
     // /books (owner, 12 Nov) sits with the product pages.
     // 13 Nov, evening (owner): the product tour and Pricing are out.
     // 19 Nov (the owner: "we use T:0 too"): T:0 joined the partner pages; 21 Nov ("merge them"): it lives on /books.
-    expect(MORE_LINKS.map((l) => l.key)).toEqual(["business", "cloud", "security", "docs", "books", "privacy", "airwallex", "metal", "visa", "claude"]);
-    expect(MORE_LINKS.filter((l) => l.group === "partner").map((l) => l.label)).toEqual(["Airwallex", "Alta", "Visa", "Claude"]);
+    expect(MORE_LINKS.map((l) => l.key)).toEqual(["business", "cloud", "security", "docs", "books", "privacy", "airwallex", "metal", "visa"]);
+    expect(MORE_LINKS.filter((l) => l.group === "partner").map((l) => l.label)).toEqual(["Airwallex", "Alta", "Visa"]); // 13 Dec 2026: Claude out of the menu (the owner)
     // The template pages' navigation (src/ui/nav.ts): the four tabs as links with their keys, then More, a <details>
     // with the same links as the redesign's header (src/redesign/ui.ts), in the same order.
     // 2 Dec (site audit): Try a button of its own after the menu (a.pnav-try); the tabs say For companies, Purser Cloud, Security.
@@ -166,7 +166,7 @@ describe("the partner pages", () => {
     expect(more?.[1]).toBe("More");
     expect([...(more?.[2] ?? "").matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual(moreLinks().map((l) => [l.href, l.label]));
     // Security is a tab since 2 Dec (site audit), out of More.
-    expect(moreLinks().map((l) => l.label)).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa", "Claude", "Books"]));
+    expect(moreLinks().map((l) => l.label)).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa", "Books"]));
     expect(moreLinks().map((l) => l.label)).not.toContain("Security");
     // The Try button opens the hands-on demo (TRY_URL, the owner, 12 Nov).
     expect(full).toContain(`<a class="pnav-try" href="${TRY_URL}" aria-current="page">Try it</a>`);
