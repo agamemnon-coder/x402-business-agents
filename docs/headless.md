@@ -51,6 +51,19 @@ existing approval routes and the phone sheet (`?ask=`).
 - Exact Online, Xero, NetSuite (`src/accounting/syncAdapters.ts`): interfaces and fake-backed exports; **not connected**
   until a company adds its own credentials.
 
+## Voice
+
+- **In Purser Cloud:** the microphone button beside Ask Purser. Say "what is waiting", "brief", "would €1,250 to a new
+  supplier pass?" or "wat staat er klaar"; the answer shows and is spoken (the browser's speechSynthesis; a switch
+  turns it off). The browser turns speech into text (on the device where it can, otherwise its own speech service, as
+  the panel says); Purser receives the text only, never audio, through `POST /v1/talk` with the person's session
+  (`cloud/src/consoleVoice.ts`). The console page allows the microphone for its own origin only; the browser asks first.
+- **Who may say what:** `POST /v1/talk` needs the read scope; a sentence that makes an ask (pay, stop all agents, a rule)
+  needs the propose scope (403 `propose_scope` otherwise). The CFO's own session therefore hears what waits and the
+  brief, and approves on the approval screen with Face ID. Voice never approves.
+- **In Claude or ChatGPT:** their voice modes call the tools of a connector: add Purser's MCP server (`/mcp`, read) or
+  `/mcp/headless` (asks). Built, not tested live by voice.
+
 ## Dry run and agent files
 
 - **Would this payment pass?** `GET /for-agents/simulate` on the site, the A2A skill `payment_simulate` on

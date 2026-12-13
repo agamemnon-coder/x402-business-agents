@@ -11,6 +11,7 @@
 - What Purser can do, its integrations, security, honest limits, status and changelog, each built from a record: https://kit11.max-31b.workers.dev/agents/index.json
 - For an AI agent, step by step (read, dry run, propose, follow, talk; the CFO decides): https://kit11.max-31b.workers.dev/agents/quickstart.json
 - Talk to Purser in English or Dutch (POST /v1/talk on Purser Cloud): "what is waiting", "brief", "pay invoice AP-0004", "would €1,250 to a new supplier pass?", "wat staat er klaar", "hoe staan we ervoor". Nothing is approved or paid from a chat.
+- By voice: the microphone in Purser Cloud's console (the browser's transcript to /v1/talk; voice never approves), or Claude's and ChatGPT's voice modes with Purser's MCP connector.
 - The pilot offer, machine-readable: https://kit11.max-31b.workers.dev/pilot.json (free, sandbox, test money only; a person asks at /business)
 - Every figure with its record's SHA-256, to verify before quoting: https://kit11.max-31b.workers.dev/facts.json
 - The Agent2Agent card: https://kit11.max-31b.workers.dev/.well-known/agent-card.json · everything in one file: https://kit11.max-31b.workers.dev/llms-full.txt

@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { ASK_KINDS } from "../../../src/headless/terms.js";
 import { acpAskTerms, AcpRefused, ap2Views } from "../../../src/headless/standards.js";
-import { withinRate, type Caller } from "../auth.js";
+import { hasScope, withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import type { Outbound } from "../monitor.js";
 import type { Sql } from "../store.js";
@@ -22,6 +22,9 @@ import { KybBody, kybView, saveKyb } from "./kyb.js";
 import { pushWaiting, subscribe, SubscriptionBody, unsubscribe } from "./push.js";
 import { briefOf, statsOf } from "./stats.js";
 import { createHash, randomBytes } from "node:crypto";
+
+/** The talk intents that make an ask (cloud/src/headless/channels.ts answerIntent): they need the propose scope. */
+const ASKING_INTENTS: ReadonlySet<string> = new Set(["pay_invoice", "stop_all_agents", "rule"]);
 
 /** What a deployment sets for Headless Purser: Worker secrets and vars by name only (docs/headless.md). All optional. */
 export interface HeadlessConfig {
@@ -103,9 +106,12 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       } })) },
     { method: "POST", path: "/v1/headless/asks/{id}/reject", summary: "The CFO, signed in (the approve scope), rejects a waiting ask: nothing comes of it.", need: "approve", run: go(async (c) => rejectAsk(c.env.sql, c.caller, c.params[0] ?? "", c.now, c.env.origin)) },
     // ---- Talk ---------------------------------------------------------------------------------------------------------
-    { method: "POST", path: "/v1/talk", summary: "Any AI talks to Purser (the propose scope): { message }. A fixed grammar reads it (pay invoice X, what is waiting, stop all agents, rule: ...); an optional model is asked only when the grammar finds nothing, and its answer is parsed with zod. Reads answer from the records (counts, no amounts); everything else becomes an ask with a signing link. Never approves; executed is always false.", need: "propose", run: go(async (c) => {
+    { method: "POST", path: "/v1/talk", summary: "Any AI, or a person by voice, talks to Purser (the read scope; an ask needs the propose scope): { message }, typed or spoken (the console's microphone sends the browser's transcript, never audio). A fixed grammar reads it in English or Dutch (pay invoice X, what is waiting, brief, would €1,250 to a new supplier pass?, stop all agents, rule: ...); an optional model is asked only when the grammar finds nothing, and its answer is parsed with zod. Reads and dry runs answer from the records and the default rules; a sentence that would make an ask needs the propose scope (403 propose_scope otherwise) and becomes an ask with a signing link. Never approves; executed is always false.", need: "read", run: go(async (c) => {
       const b = await kit.body(c, TalkBody, 4_000);
       const { intent, by } = await intentFor(b.message, c.env.headless?.talkModel);
+      // 13 Dec 2026 (voice): a person who may only read (the CFO's own session holds read and approve, not propose) can ask
+      // what waits, the brief and a dry run; a sentence that makes an ask still needs the propose scope.
+      if (ASKING_INTENTS.has(intent.intent) && !hasScope(c.caller!.scopes, "propose")) throw new HeadlessRefused(403, "propose_scope", "this sentence makes an ask, which needs the propose scope; the CFO approves on the approval screen with Face ID");
       const out = await answerIntent({ sql: c.env.sql, origin: c.env.origin, ...(c.env.engine ? { engine: c.env.engine } : {}) }, { tenantId: c.caller!.tenantId, intent, source: "talk", by: proposerOf(c.caller), now: c.now });
       if ("ask" in out) told(c, c.caller!.tenantId);
       return { ...out, read_by: by };

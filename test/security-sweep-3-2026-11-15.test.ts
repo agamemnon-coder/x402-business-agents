@@ -47,7 +47,8 @@ describe("S4: the baseline headers on the cloud's JSON answers, redirects and pl
     expectBase(page.res.headers, ["permissions-policy"]);
     // The console approves through Secure Payment Confirmation (4 Dec, spc-approvals): the Payment Request API for this
     // site only, nothing else changed.
-    expect(page.res.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)"));
+    // 13 Dec 2026: and the microphone for its own origin, to talk to Purser by voice (cloud/src/consoleVoice.ts).
+    expect(page.res.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)").replace("microphone=()", "microphone=(self)"));
     const pdf = await c.req("GET", "/pdfview", { key: null });
     expect(pdf.res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     expect(pdf.res.headers.get("content-security-policy")).toMatch(/^sandbox allow-scripts;/);

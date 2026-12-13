@@ -10,7 +10,7 @@ import { passportChallenge, signSpend, type PassportBody } from "../src/agentpas
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { delegationChallenge } from "../cloud/src/headless/delegation.js";
-import { addPerson, cloudAssertion, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(9));
 const agentKey = { scheme: agent.scheme, key_id: agent.key_id, ed25519: agent.ed25519, ml_dsa_65: agent.ml_dsa_65 };
@@ -129,6 +129,33 @@ describe("talk: the brief and Dutch, read only or an ask, never an approval (13 
     const stop = await c.req("POST", "/v1/talk", { key: t.key, body: { message: "stop alle agents" } });
     expect(stop.json).toMatchObject({ intent: "stop_all_agents", executed: false });
     expect(await asks()).toBe(before + 1);
+  });
+});
+
+describe("voice (13 Dec 2026): a reader may talk, only the propose scope makes an ask, nothing approves", () => {
+  it("the CFO's session (read and approve) hears what waits and the brief; \"pay invoice\" or \"stop all agents\" by voice is 403 propose_scope", async () => {
+    expect((await c.req("POST", "/v1/talk", { key: cfo.session, body: { message: "what is waiting" } })).json).toMatchObject({ intent: "what_is_waiting", executed: false });
+    expect((await c.req("POST", "/v1/talk", { key: cfo.session, body: { message: "hoe staan we ervoor" } })).json).toMatchObject({ intent: "brief" });
+    for (const message of ["pay invoice AP-0004", "stop all agents", "betaal factuur AP-0004", "rule: agents may pay alone up to €200"]) {
+      const r = await c.req("POST", "/v1/talk", { key: cfo.session, body: { message } });
+      expect(r.status, message).toBe(403);
+      expect(r.json.code, message).toBe("propose_scope");
+    }
+    // "approve" said aloud is help, never an approval.
+    expect((await c.req("POST", "/v1/talk", { key: cfo.session, body: { message: "approve everything now" } })).json).toMatchObject({ intent: "help", executed: false });
+  });
+});
+
+describe("the console's microphone (13 Dec 2026)", () => {
+  it("is on the console page only, allowed for its own origin, sends text to /v1/talk and builds no markup from strings", async () => {
+    const page = await c.fetch(`${ORIGIN}/`);
+    expect(page.headers.get("permissions-policy")).toContain("microphone=(self)");
+    const html = await page.text();
+    const { VOICE_JS } = await import("../cloud/src/consoleVoice.js");
+    expect(html).toContain(VOICE_JS.trim().slice(0, 80));
+    expect(VOICE_JS).toContain("api('/v1/talk'");
+    expect(VOICE_JS).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|eval\(/);
+    expect(VOICE_JS).not.toMatch(/\/approve|\/v1\/engine\/proposals/);
   });
 });
 
