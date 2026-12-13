@@ -23,7 +23,8 @@ export const ENTRY_JS = String.raw`
 screen('start',{heading:C.start.heading,band:false,draw(box){
   const T=C.start,CH=C.choose;box.classList.add('start','v3','v4');
   const cards=[demoCard('cfo',T.button,cfoPreview(T)),demoCard('agents',CH.agents.button,agentPreview())];
-  const pick=el('div','pick',cards.map((d)=>d.card));pick.setAttribute('role','group');pick.setAttribute('aria-label',CH.label);
+  const orSep=el('div','pick-or',[el('span','',[CH.or||'or'])]);orSep.setAttribute('aria-hidden','true');
+  const pick=el('div','pick',cards.length===2?[cards[0].card,orSep,cards[1].card]:cards.map((d)=>d.card));pick.setAttribute('role','group');pick.setAttribute('aria-label',CH.label);
   const keys=el('ul','keys');
   for(const k of KEYNUMS){const a=el('a','',[el('span','kv',k.fig),el('span','kl',k.label)]);a.href=k.href;a.target='_blank';a.rel='noopener';keys.append(el('li','',a))}
   keys.setAttribute('aria-label',T.keys);
@@ -167,7 +168,12 @@ body:has(.screen.start.v4) main { max-width: 1320px !important; padding-top: cla
 body:has(.screen.start.v4) main > h1 { max-width: none; margin: 10px auto 6px; font-weight: 300 !important; font-size: clamp(34px, 4.2vw, 60px); }
 .start.v4 .lede { margin: 0 auto 18px; }
 .pick { display: grid; gap: 16px; text-align: left; }
-@media (min-width: 760px) { .pick { grid-template-columns: 1fr 1fr; gap: 20px; } }
+@media (min-width: 760px) { .pick { grid-template-columns: 1fr auto 1fr; gap: 20px; } }
+/* 13 Dec 2026 (the owner: "a clear barrier between the two demos"): an "or" between them: a vertical rule on a wide screen, a horizontal one on a phone. */
+.pick-or { display: grid; place-items: center; position: relative; color: var(--faint); font: 500 12px/1 var(--mono, ui-monospace, monospace); letter-spacing: .22em; text-transform: uppercase; }
+.pick-or::before { content: ""; position: absolute; left: 50%; top: 6%; bottom: 6%; width: 1px; background: linear-gradient(180deg, transparent, color-mix(in srgb, #6ea0ff 55%, transparent), transparent); }
+.pick-or span { position: relative; padding: 10px 6px; background: var(--bg); border-radius: 999px; }
+@media (max-width: 759px) { .pick { gap: 0; } .pick-or { padding: 26px 0; } .pick-or::before { left: 6%; right: 6%; top: 50%; bottom: auto; width: auto; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, #6ea0ff 55%, transparent), transparent); } .pick-or span { padding: 6px 14px; } }
 .dm { position: relative; display: grid; grid-template-rows: auto 1fr; border-radius: 30px; overflow: hidden; cursor: pointer; isolation: isolate;
   border: 1px solid var(--glass-line, var(--border)); background: linear-gradient(170deg, color-mix(in srgb, #0b1a33 86%, transparent), color-mix(in srgb, var(--bg) 82%, transparent));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 60px 120px -60px rgba(80,140,255,.45), 0 30px 70px -40px rgba(0,0,0,.7);
@@ -377,4 +383,15 @@ nav.crumb .cb-now b { font-weight: 500; color: var(--text); }
   .pa-phone { right: calc(50% - 55px); bottom: 12%; width: 110px; height: 136px; border-radius: 22px; } .pa-ring { width: 44px; height: 44px; }
   .start.v4 ul.keys { margin-top: 16px; } .start.v4 .kv { font-size: 34px; } .start.v4 .kl { font-size: 10px; letter-spacing: .02em; } .start.v4 ul.keys a { padding: 8px 6px 2px; }
 }
+/* 13 Dec 2026 (Max: "a finance security layer"): the key numbers as an instrument's readout row: hairlines above and
+   below, a tick scale on the top edge, mono labels in small caps, tabular figures; the cards' corners a little sharper;
+   the offline line in amber, the colour of what is built, not live (src/ui/premium.ts TONES). */
+.start.v4 ul.keys { position: relative; padding: 16px 0 12px; border-top: 1px solid rgba(124,196,255,.16); border-bottom: 1px solid rgba(124,196,255,.16); }
+.start.v4 ul.keys::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 6px; pointer-events: none; opacity: .7;
+  background: repeating-linear-gradient(90deg, rgba(124,196,255,.45) 0 1px, transparent 1px 12px), repeating-linear-gradient(90deg, rgba(168,198,255,.9) 0 1px, transparent 1px 120px); background-size: 100% 4px, 100% 6px; background-repeat: no-repeat; }
+.start.v4 .kv { font-variant-numeric: tabular-nums; }
+.start.v4 .kl { letter-spacing: .14em; }
+.dm { border-radius: 20px; } .pv { border-radius: 14px; }
+.screen.start p.fine { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; padding: 4px 12px; border-radius: 4px; font: 500 11px/1.5 var(--mono, ui-monospace, monospace); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--built-ink, #fbbf5a); border: 1px solid color-mix(in srgb, var(--built, #f5a524) 40%, transparent); background: var(--built-soft, transparent); }
 `;
