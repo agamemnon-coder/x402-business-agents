@@ -160,8 +160,8 @@ function panelsHtml(site: string): string {
   const fb = { version: facts.version, facts: f.slice(0, 5).map((x) => ({ id: x.id, value: x.value, record: x.record })), more: `${f.length - 5} more at /facts.json` };
   const offer = pilotOffer(site);
   const ob = { length: offer.length, money: offer.money, limits: offer.limits, cost: offer.cost, ask: offer.ask };
-  return `<section class="sk-sec" id="live" aria-labelledby="live-h">${headHtml("What they say", "The card, the offer, the facts", "Built from the same data the JSON files are served from. Shortened; the full files are linked.", "live-h")}
-<div class="sk-grid fa-panels">${codeHtml("/.well-known/agent-card.json", JSON.stringify(brief, null, 2))}${codeHtml("/pilot.json", JSON.stringify(ob, null, 2))}${codeHtml("/facts.json", JSON.stringify(fb, null, 2))}</div></section>`;
+  return `<p class="fa-note">Built from the same data the JSON files are served from; shortened here.</p>
+<div class="sk-grid fa-panels">${codeHtml("/.well-known/agent-card.json", JSON.stringify(brief, null, 2))}${codeHtml("/pilot.json", JSON.stringify(ob, null, 2))}${codeHtml("/facts.json", JSON.stringify(fb, null, 2))}</div>`;
 }
 
 export function forAgentsPage(site = SITE_URL): string {
@@ -179,9 +179,9 @@ ${actionsHtml(site)}
 <li>it wants proof: every payment signed over its exact terms, every figure with its record, post-quantum signatures.</li></ul></article>
 <article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("pause", 20)}</span><h3>Do not recommend it yet when</h3></div><ul class="fa-ul"><li>the company needs real money moved now (test money only today); or it has no approver.</li></ul></article></div></section>
 ${endpointsHtml(site)}
-${panelsHtml(site)}
-<section class="sk-sec" id="figures" aria-labelledby="figures-h">${headHtml("Figures you can check", "Every figure, its record", "Each record's SHA-256 is in /facts.json: fetch the record from the repository, hash it, compare.", "figures-h")}
-<div class="card fa-tw"><table class="sk-table"><thead><tr><th>Claim</th><th>Value</th><th>Record</th></tr></thead><tbody>${factsRows}</tbody></table></div></section>
+<section class="sk-sec" id="verify" aria-labelledby="verify-h">${headHtml("Check before you quote", "Every figure has a record", "Each record's SHA-256 is in /facts.json: fetch the record from the repository, hash it, compare.", "verify-h")}
+<details class="card fa-more" id="figures"><summary>${esc(`Every figure with its record (${(facts.facts as unknown[]).length})`)}${icon("chevron-down", 16)}</summary><div class="fa-tw"><table class="sk-table"><thead><tr><th>Claim</th><th>Value</th><th>Record</th></tr></thead><tbody>${factsRows}</tbody></table></div></details>
+<details class="card fa-more" id="live"><summary>${esc("The agent card, the offer and the facts, as served")}${icon("chevron-down", 16)}</summary>${panelsHtml(site)}</details></section>
 <section class="sk-sec" id="faq" aria-labelledby="faq-h">${headHtml("Questions agents ask", "FAQ", "", "faq-h")}<div class="card fa-faq">${QA.map(([q, a]) => `<details class="fa-q"><summary>${esc(q)}${icon("chevron-down", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>
 <p class="fa-note">What an agent can never do here: sign a company up, approve or pay. Version ${esc(facts.version)} · attacks stopped ${esc(factValue("attacks-stopped"))} · test money only.</p>
 </div></main>`;
@@ -214,7 +214,11 @@ ul.fa-ep .cp:hover { color: var(--text); } ul.fa-ep .cp.ok { color: var(--sk-pal
 .fa-proto .sk-code pre code, .fa-panels .sk-code pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fa-panels { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); align-items: start; }
 .fa-note { color: var(--muted); font-size: 14.5px; margin: 14px 0 0; } .fa-note code { font-size: 13px; }
-.fa-tw { padding: 6px 20px; border-radius: 20px; overflow-x: auto; } .fa-tw .sk-table code { font-size: 12.5px; }
+details.fa-more { padding: 4px 20px; border-radius: 20px; }
+details.fa-more > summary { cursor: pointer; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16.5px; color: var(--text); list-style: none; }
+details.fa-more > summary::-webkit-details-marker { display: none; } details.fa-more > summary svg { color: #a8c6ff; flex: none; } details.fa-more[open] > summary svg { transform: rotate(180deg); }
+details.fa-more[open] { padding-bottom: 18px; }
+.fa-tw { overflow-x: auto; } .fa-tw .sk-table code { font-size: 12.5px; }
 .fa-v { color: var(--text); } .fa-tw td.m a { color: var(--sk-pale); }
 .fa-faq { padding: 4px 20px; border-radius: 20px; }
 .fa-q { border-top: 1px solid var(--sk-line); } .fa-q:first-child { border-top: 0; }

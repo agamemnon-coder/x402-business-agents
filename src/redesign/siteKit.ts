@@ -109,6 +109,23 @@ main.sk .card, main.sk .sk-card { background: var(--sk-glass); border: 1px solid
 @keyframes sk-run { 0% { stroke-dashoffset: 9; } 55% { stroke-dashoffset: -109; } 100% { stroke-dashoffset: -191; } }
 @keyframes sk-breathe { 0%, 100% { stroke-opacity: .7; } 50% { stroke-opacity: 1; } }
 @media print { main.sk .card, main.sk .sk-card { backdrop-filter: none; } .sk-d .lt { display: none; } }
+/* 13 Dec 2026 (the owner: "very colourless; it needs to be enterprise grade"): colour and light inside Purser's palette,
+   saturated electric blues on deep navy; a glow on each section's focal element; never green, no loud banners. */
+.sk-kick { color: #6ea0ff; } .sk-kick::before { background: linear-gradient(90deg, #5996f9, #a8c6ff); box-shadow: 0 0 10px rgba(89, 150, 249, .8); }
+.sk-sec { gap: 22px; padding-top: clamp(40px, 6vw, 80px); }
+.sk-ic { color: #fff; background: linear-gradient(135deg, #5996f9 0%, #6ea0ff 55%, #a8c6ff 120%); border: 0; box-shadow: 0 10px 28px -10px rgba(89, 150, 249, .9), inset 0 1px 0 rgba(255, 255, 255, .35); }
+main.sk .sk-card { overflow: hidden; }
+main.sk .sk-card::before { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(110, 160, 255, .85), transparent); pointer-events: none; }
+main.sk .sk-card::after { content: ""; position: absolute; left: -20%; right: -20%; top: -120px; height: 240px; background: radial-gradient(50% 50% at 50% 50%, rgba(89, 150, 249, .2), transparent 100%); pointer-events: none; z-index: -1; }
+main.sk .sk-card { isolation: isolate; }
+.sk-num { background: linear-gradient(180deg, #ffffff 20%, #a8c6ff 110%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+main.sk .sk-dg { background: radial-gradient(70% 90% at 50% 0%, rgba(89, 150, 249, .2), transparent 62%), var(--sk-glass); border-color: rgba(110, 160, 255, .32); }
+.sk-d .t-key .nb, .sk-d .t-guard .nb { filter: drop-shadow(0 0 14px rgba(89, 150, 249, .55)); }
+.sk-d .t-key .ni { fill: rgba(89, 150, 249, .55); }
+.sk-acts .btn.primary, main.sk a.btn.primary { box-shadow: 0 12px 40px -12px rgba(89, 150, 249, .95), inset 0 1px 0 rgba(255, 255, 255, .4); }
+.sk-hero::before { content: ""; position: absolute; z-index: -1; left: -10%; top: -20%; width: min(720px, 90vw); height: 480px; background: radial-gradient(closest-side, rgba(89, 150, 249, .22), transparent); pointer-events: none; }
+@media (max-width: 560px) { .sk-hero::before { left: -30%; } }
+
 `;
 
 /** A hero: an eyebrow line, the page's one <h1> (plain text, so the flow sets its last word in the accent), a lead and actions. */
