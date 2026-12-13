@@ -12,6 +12,7 @@
 // `npx tsx scripts/page-heroes/security.ts` writes the files and puts the picture where PLACES says.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { README_IN_FULL, readmeInFull } from "../readme-in-full.js";
 import { C, esc, eyebrow, FONT, frame, icon, mono, pageFile, pagePicture, type Theme, type Tone } from "../page-kit.js";
 import { cardsData } from "../../src/redesign/securityVisuals.js";
 import { COPPER, MARK_ART_CSS, MARK_ART_VARS, intentHybrid, lockupSvg, markArt, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
@@ -97,10 +98,10 @@ export function securitySvgs(): Record<string, string> {
   return out;
 }
 
-/** The picture as a page shows it; on the README, a link to /security around it. */
+/** The picture as a page shows it; in the README's block (docs/readme-in-full.md since 13 Dec 2026), a link to /security around it. */
 export const picture = (page: string) => {
   const pic = pagePicture(SLUG, dirname(page), ALT);
-  return page === "README.md" ? `<a href="${SITE}">${pic}</a>` : pic;
+  return page === README_IN_FULL ? `<a href="${SITE}">${pic}</a>` : pic;
 };
 /** Where the picture goes: two lines under the line `after` (after a blank line). On the README, since 4 Dec 2026
  * (owner: Purser Security and post-quantum on the first screen), the Purser Security block under the badges; the
@@ -108,18 +109,19 @@ export const picture = (page: string) => {
  * (owner, screenshots of GitHub on a phone: the table's left column a narrow strip with a tiny shield, the text column
  * long and cramped), no table: the shield card full width, then the title line and the five points as Markdown, left
  * aligned in the centred top. Since 4 Dec 2026, later still (owner: too high under the pitch), the block under the
- * Contents list, after the demo and the 3 steps. The block starts at this comment, which GitHub does not show. */
+ * Contents list, after the demo and the 3 steps. Since 13 Dec 2026 (the README a two-minute front page) the block is in
+ * docs/readme-in-full.md, with the rest of what the README said. The block starts at this comment, which GitHub does not show. */
 export const README_SECURITY_START = "<!-- Purser Security: the shield card full width, then what is new (scripts/page-heroes/security.ts) -->";
 /** The Purser Security block's last line on the README: the end of the left-aligned text under the shield. */
 export const README_SECURITY_END = "</div>";
 /** The Purser Security block's lines on the README, its first (README_SECURITY_START) to its last line. */
 export function readmeSecurityBlock(md: string): string[] {
   const lines = md.split("\n"), start = lines.indexOf(README_SECURITY_START), end = lines.indexOf(README_SECURITY_END, start);
-  if (start < 0 || end < 0) throw new Error("README.md has no Purser Security block");
+  if (start < 0 || end < 0) throw new Error(`${README_IN_FULL} has no Purser Security block`);
   return lines.slice(start, end + 1);
 }
 export const PLACES: readonly { page: string; after: string }[] = [
-  { page: "README.md", after: README_SECURITY_START },
+  { page: README_IN_FULL, after: README_SECURITY_START },
   { page: "docs/security/README.md", after: "</div>" },
 ];
 
@@ -156,7 +158,7 @@ const CARD_FILE = (n: number, id: string) => `docs/assets/security/cards/purser-
 /** The README's <img> or <picture> for a file, by its path: its alt text, so both pages say the same. */
 function readmeAlt(readme: string, file: string): string {
   const m = new RegExp(`src="${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" alt="([^"]+)"`).exec(readme);
-  if (!m) throw new Error(`README.md shows no ${file}`);
+  if (!m) throw new Error(`${README_IN_FULL} shows no ${file}`);
   return m[1]!;
 }
 
@@ -169,7 +171,7 @@ export function globeLegend(text: string = readFileSync("docs/assets/security/st
 }
 
 /** The section's lines, from the start marker to the end marker. */
-export function securityMdBlock(readme: string = readFileSync("README.md", "utf8"), d = cardsData()): string[] {
+export function securityMdBlock(readme: string = readmeInFull(), d = cardsData()): string[] {
   const figures = readmeSecurityBlock(readme)[6]!;
   const globe = "docs/assets/security/trust-globe-3200x1800.png", arch = "docs/assets/security/trust-architecture-light.svg";
   const cardAlt = (k: (typeof d.cards)[number]) => `${String(k.n).padStart(2, "0")} ${k.eyebrow.toLowerCase().replace(/^./, (x) => x.toUpperCase()).replace(/\bai\b/i, "AI")}: ${k.title} ${k.pills.map((p) => `${p.text}: ${d.status[p.status]!.label.toLowerCase()}`).join("; ")}`;

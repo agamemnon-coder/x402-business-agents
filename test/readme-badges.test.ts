@@ -5,6 +5,7 @@ import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { partnerTiles } from "../src/redesign/proofRuns.js";
 import { longRun } from "../src/redesign/run.js";
 import { HERO, README_WHAT } from "../src/config/brand.js";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkResolves, nextNonBlank, shieldsText } from "./support/docFacts.js";
 
 // The README's badges. History: 14 Nov, two rows (the project, the partners); 17 Nov (owner: "one calm, branded set"),
@@ -24,8 +25,12 @@ import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkRe
 // block says them with their docs: post-quantum families, post-quantum TLS, the TLA+ model and Dafny (its "Formal
 // proofs" point); the MCP server badge (the contents and "Try it" link it). Sigstore, SLSA 3 and the reproducible build
 // are one "releases" badge linking release-verification.md, where all three are checked.
+// 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies: "the README is a mess"): the README is a
+// two-minute front page with one row of six badges (the first test); the rows it had, the proof strip and "More" are
+// docs/readme-in-full.md, read here with its links from the root (scripts/readme-in-full.ts), every figure still its record's.
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-const readme = read("README.md");
+const front = read("README.md");
+const readme = readmeInFull();
 const lines = readme.split("\n");
 // Review, 21 Nov: the first screen keeps CI, OpenSSF, the partners' sandbox and testnet badges and test money first;
 // the rest (the tests, coverage, Claude with its scope, CodeQL, the licence and the quality badges) under the one-line
@@ -93,14 +98,30 @@ const STANDARDS_ROW: Record<string, string> = {
 };
 
 describe("README badges", () => {
-  it("is one compact row under the title: CI, OpenSSF, the partners as they ran, test money only", () => {
-    // The title right under the logo, then this row right under the title (by what each line is, not its line number).
-    const title = lineOf(lines, `# Purser · ${HERO}`);
-    const above = lines.slice(0, title).filter((l) => l.trim());
+  it("is one row on the README's front page, under the title and the pitch: CI, the partners as they ran, test money, the licence (13 Dec 2026)", () => {
+    const fl = front.split("\n");
+    const title = lineOf(fl, `# Purser · ${HERO}`);
+    const above = fl.slice(0, title).filter((l) => l.trim());
     expect(above).toHaveLength(2);
     expect(above[0]).toBe('<div align="center">');
     expect(above[1]).toContain('<img src="docs/assets/brand/purser-mark.svg" alt="Purser"');
-    expect(nextNonBlank(lines, title)).toBe(lines.indexOf(topLine));
+    const pitch = nextNonBlank(fl, title);
+    expect(fl[pitch]).toBe(`**${README_WHAT}**`);
+    const row = fl[nextNonBlank(fl, pitch)]!;
+    expect(fl.filter((l) => /\[!\[[^\]]*\]\(https:\/\//.test(l))).toEqual([row]);
+    expect(names(row)).toEqual(["CI", "Airwallex: sandbox", "Alta (formerly Metal): testnet", "Visa via Airi: sandbox", "Test money only", "License: MIT"]);
+    const colour = Object.fromEntries([...row.matchAll(/\[!\[([^\]]+)\]\(https:\/\/img\.shields\.io\/badge\/[^)]*-([0-9a-f]{6})\?style=flat-square&labelColor=0b1730\)/g)].map((m) => [m[1], m[2]]));
+    expect(colour).toEqual({ "Airwallex: sandbox": "475569", "Alta (formerly Metal): testnet": "475569", "Visa via Airi: sandbox": "475569", "Test money only": "d97706", "License: MIT": "2563eb" });
+    expect(linked(row)["Test money only"]).toBe("#what-is-not-finished");
+    for (const b of badgesOn(row)) if (!/^https?:/.test(b.href)) expect({ href: b.href, resolves: linkResolves("README.md", b.href, read) }).toEqual({ href: b.href, resolves: true });
+    // Sandbox or testnet for a partner: at least one live run of that partner in the run records.
+    const live = Object.fromEntries(partnerTiles().map((t) => [t.name, t.runs]));
+    for (const n of ["Airwallex", "Alta", "Visa via Airi"]) expect({ n, runs: (live[n] ?? 0) > 0 }).toEqual({ n, runs: true });
+  });
+
+  it("is one compact row under the title: CI, OpenSSF, the partners as they ran, test money only", () => {
+    // In docs/readme-in-full.md since 13 Dec 2026: the row first in its centred top, the quality row under it.
+    expect(lines.indexOf(topLine)).toBe(nextNonBlank(lines, lines.indexOf('<div align="center">', lines.findIndex((l) => l.startsWith("Moved from the [README]")))));
     const claude = CLAUDE;
     expect(claude.byClaude).toBe(stripFigures().decisions);
     expect(names(topLine)).toEqual(["CI", "OpenSSF Best Practices", "Airwallex: sandbox", "Alta (formerly Metal): testnet", "Visa via Airi: sandbox", "T:0: sandbox ledger", "Test money only"]);
@@ -240,7 +261,7 @@ describe("README badges", () => {
     const stripAt = lines.findIndex((l) => l.startsWith('<a href="https://kit11.max-31b.workers.dev/proof"><picture>'));
     expect(stripAt).toBe(lines.indexOf("## The proof") + 2);
     expect(lines[stripAt]!.startsWith('<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="')).toBe(true);
-    expect(readme).toMatch(/\*\*\d+ tests passing\*\*/);
+    expect(front).toMatch(/\*\*\d+ tests passing\*\*/); // the count's line is on the front page's Proof (npm run test-count)
   });
 
   // 20 Nov (owner): the demo, /try and /proof on the first screen. 21 Nov 2026 (Max, above): a small demo, then the three
@@ -249,11 +270,15 @@ describe("README badges", () => {
     // 2 Dec 2026: by what each block is, not its line number (the contents moved twice on 1 Dec, each move shifting
     // every line below it). The demo under the pitch and the badges, the three steps right under the demo, the sponsor
     // tracks after them, all in the centred top (the first screen, above every section).
-    const top = centredTop(lines);
-    const demo = lineOf(lines, readmeDemoLine());
+    // 13 Dec 2026: the small demo is the README's front page's one picture, right under its centred top; the three steps
+    // stay under the pitch in docs/readme-in-full.md.
+    const fl = front.split("\n");
+    expect(nextNonBlank(fl, centredTop(fl).end)).toBe(lineOf(fl, readmeDemoLine()));
+    const from = lines.findIndex((l) => l.startsWith("Moved from the [README]")), t = centredTop(lines.slice(from)); // its own header first
+    const top = { start: t.start + from, end: t.end + from };
     const [pictures, links] = readmeStepLines();
-    expect(inOrder([lines.indexOf(qualityLine), lineOf(lines, `**${README_WHAT}**`), demo, top.end])).toBe(true);
-    expect(nextNonBlank(lines, demo)).toBe(lineOf(lines, pictures));
+    expect(inOrder([lines.indexOf(qualityLine), lineOf(lines, `**${README_WHAT}**`), lineOf(lines, pictures), top.end])).toBe(true);
+    expect(nextNonBlank(lines, lineOf(lines, `**${README_WHAT}**`))).toBe(lineOf(lines, pictures));
     expect(nextNonBlank(lines, lineOf(lines, pictures))).toBe(lineOf(lines, links));
     expect([...links.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
     expect([...pictures.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
@@ -262,7 +287,7 @@ describe("README badges", () => {
     expect(inOrder([lineOf(lines, links), tracks, top.end])).toBe(true);
     expect(lines[tracks]).toContain("(test money)"); // the honesty label on the table of what ran live
     expect(readme).not.toContain("4. [Verify a payment (3 commands)]");
-    expect(readme).toContain("\n## Verify it yourself in 3 commands\n");
+    expect(front).toContain("\n## Verify it yourself in 3 commands\n");
     expect(readme.split("youtu.be/RXZt1NoXEG4").length - 1).toBe(1); // 29 Nov (owner): the 1.5 film, in the one quiet line under the demo
     expect(readme).not.toContain("youtu.be/n3HLVGROJc4");
     expect(readme).toContain("(https://kit11.max-31b.workers.dev/proof)");

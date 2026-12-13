@@ -2,11 +2,14 @@
 // it is read here from that record, so the README cannot drift from what ran.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { latestVerificationReport, partnerTiles } from "../src/redesign/proofRuns.js";
 import { agentRun, longRun, split } from "../src/redesign/run.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-const README = read("README.md");
+// 13 Dec 2026 (the README a two-minute front page): "The proof" with these six lines and the proof strip is in
+// docs/readme-in-full.md, which the README links; read with its links from the root, as the README had them.
+const README = readmeInFull();
 // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": the six lines head "The proof", under the proof strip, the wall's line and the judges' table; "At a glance"
 // and "Kit 11, step by step" lost their headings (the Kit 11 line is a bold lead after the six lines).
 const GLANCE = README.slice(README.indexOf("\n## The proof\n"), README.indexOf("\n**Kit 11, step by step.** "));

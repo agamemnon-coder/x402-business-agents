@@ -14,7 +14,10 @@ import { metalStory } from "../src/redesign/metalStory.js";
 import { loadRecord } from "../src/redesign/run.js";
 import { readmeFull } from "./readmeFull.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
-import { navTextMarkdown } from "../scripts/readme-nav.js";
+import { readmeInFull } from "../scripts/readme-in-full.js";
+import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
+import { TRY_URL } from "../src/redesign/ui.js";
+import { SITE_URL } from "../src/ui/siteUrl.js";
 import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 import { centredTop, inOrder, lineOf, lineStarting, nextNonBlank, sectionOf, tableFrom } from "./support/docFacts.js";
 
@@ -53,62 +56,57 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(WHAT_IT_IS).not.toMatch(/cannot break|can't break|every limit|holds? no keys?/i);
   });
 
-  it("opens the README with the logo, the title, one row of badges, the pitch, the small demo, the three steps and one row per sponsor track (Max, 21 Nov)", () => {
+  // 13 Dec 2026 (Max, before sending Purser to judges, Visa, pilot companies, LinkedIn and email: "the README is a mess",
+  // 430 lines): a front page read in two minutes. In the centred top, in this order and nothing else: the Purser mark,
+  // the title, what Purser is (README_WHAT) in bold, one row of badges, and one line of three links (Try it live, Watch
+  // the demo, Start a pilot); right under it the small demo (scripts/readme-demo-svg.ts, one recorded /try walk), then
+  // "Why". What the first screen held until then (the second badge row, the three steps, the contents, the Purser
+  // Security block, the sponsor tracks) is docs/readme-in-full.md, checked against its records in the test below.
+  it("opens the README with the logo, the title, the pitch, one row of badges, Try it live, the demo and a pilot, then the small demo (13 Dec 2026)", () => {
     const lines = README.split("\n");
-    // 20 Nov 2026 (owner: "judges process many repos and videos; without scrolling, the top must show what Purser does,
-    // the 3:15 demo, live links to /try and /proof, and which proof belongs to which sponsor track").
-    // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far
-    // fewer headings". In the centred top, in this order: the Purser mark (the logo), the title, one compact row of
-    // badges (test/readme-badges.test.ts), the pitch, the small demo (scripts/readme-demo-svg.ts, one recorded /try walk),
-    // the three steps (the video's thumbnail and two step cards, then the same three as numbered links), and a
-    // four-row table of the sponsor tracks (Airwallex, Visa via Airi, Alta (formerly Metal), T:0), each with what ran live
-    // and one link to its record. The evidence map, the wall's line, the three badge rows, the judges' table, the
-    // submission line, the banner with the animated flow and the proof strip left the top: the map and the flow
-    // altogether (the flow and the banner to the gallery), the rest to "The proof" below.
-    const [pictures, links] = readmeStepLines();
-    // 21 Nov, later (Max): the second row of badges right under the first.
-    // Review, 21 Nov: the one-line value right under the first row (CI, OpenSSF, the partners, test money), the rest of
-    // the badges under it.
-    // 1 Dec 2026 (owner): the contents (scripts/readme-nav.ts, test/readme-nav.test.ts) right under the demo and the three
-    // steps; text only since 4 Dec 2026 (owner: the picture banners removed).
-    // 2 Dec 2026 (the owner: doc tests check facts, not line numbers; test/README-docs-tests.md): each block found by
-    // what it is. The story reads in this order inside the centred top; the contents (nav) and the sponsor tracks sit in
-    // the centred top after the pitch; and nothing else is in the centred top (no line that is not one of these blocks).
-    const nav = navTextMarkdown().split("\n");
     expect(README.startsWith('<div align="center">\n')).toBe(true);
     const top = centredTop(lines);
     const mark = lineStarting(lines, '<a href="https://kit11.max-31b.workers.dev/"><picture>');
     expect(lines[mark]).toContain('srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser"');
     const ciRow = lineStarting(lines, "[![CI](");
-    const qualityRow = lineStarting(lines, "[![Tests: from docs/assets/test-summary.json]");
     const pitch = lineOf(lines, `**${README_WHAT}**`);
-    // 4 Dec 2026 (owner, on GitHub: "one strong Purser Security section right under the badges and the one-line pitch";
-    // fewer badge rows): the two badge rows together under the title, then the pitch, then the Purser Security block.
-    const story = [mark, lineOf(lines, `# Purser · ${HERO}`), ciRow, qualityRow, pitch, lineOf(lines, readmeDemoLine()), lineOf(lines, pictures), lineOf(lines, links)];
+    const links = lineOf(lines, `**[Try it live](${SITE_URL}${TRY_URL})** (2 min, test money) &nbsp;·&nbsp; **[Watch the demo (3:15)](${FILM_URL})** &nbsp;·&nbsp; **[Start a pilot](${DESIGN_PARTNER_URL})**`);
+    const story = [mark, lineOf(lines, `# Purser · ${HERO}`), pitch, ciRow, links];
     expect(inOrder([top.start, ...story, top.end])).toBe(true);
-    // 4 Dec 2026, later (owner, screenshots of GitHub on a phone): the Purser Security block's text is left aligned in a
-    // <div align="left"> of its own too. Since 4 Dec 2026, later still (owner: the block too high under the pitch), the
-    // block under the contents, so the contents are the first such line after the three steps' links.
-    const navAt = lines.indexOf(nav[0]!, lineOf(lines, links));
-    expect(lines.slice(navAt, navAt + nav.length)).toEqual(nav);
-    const tracksAt = lineStarting(lines, "| Sponsor track |");
-    const tracks = tableFrom(lines, tracksAt);
-    expect(inOrder([pitch, navAt, top.end])).toBe(true);
-    expect(inOrder([lineOf(lines, links), tracksAt, top.end])).toBe(true);
-    // 4 Dec 2026 (owner: "the README still looks the same": a first screen that shows Purser and Purser Security with
-    // post-quantum): the Purser Security block (scripts/page-heroes/security.ts; its words and figures,
-    // test/page-heroes-security.test.ts) right under the badges, before the small demo.
-    // 4 Dec 2026, later still (owner: the block sat too high, right under the pitch): title, badges, pitch, the small
-    // demo and the three steps as they are, then the contents, then the Purser Security block, then the sponsor tracks.
-    const security = readmeSecurityBlock(README), securityAt = lineOf(lines, security[0]!);
-    expect(lines.slice(securityAt, securityAt + security.length)).toEqual(security);
-    expect(nextNonBlank(lines, ciRow)).toBe(qualityRow);
-    expect(nextNonBlank(lines, qualityRow)).toBe(pitch);
-    expect(nextNonBlank(lines, pitch)).toBe(lineOf(lines, readmeDemoLine()));
-    expect(nextNonBlank(lines, navAt + nav.length - 1)).toBe(securityAt);
-    expect(nextNonBlank(lines, securityAt + security.length - 1)).toBe(tracksAt);
-    const known = new Set([...story.map((i) => lines[i]!), ...nav, ...tracks, ...security]);
+    const known = new Set(story.map((i) => lines[i]!));
     expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
+    expect(nextNonBlank(lines, top.end)).toBe(lineOf(lines, readmeDemoLine()));
+    expect(lines[nextNonBlank(lines, lineOf(lines, readmeDemoLine()))]).toBe("## Why");
+    // "Alta (formerly Metal)" at the first mention of Alta (here, the badge row's).
+    expect(README.indexOf("Alta (formerly Metal)")).toBe(README.indexOf("Alta"));
+    // The sentence every juror repeated opens "How it works".
+    const howItWorks = lines.indexOf("## How it works");
+    expect(lines.slice(howItWorks + 1, howItWorks + 4)).toEqual(["", DIFFERENTIATORS[0], ""]);
+    // The sections, in this order; the three commands shown once, in their own section.
+    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## How it works", "## Proof", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
+    expect(README.split("npm run judge -- --check").length - 1).toBe(1);
+    expect(README).toContain("\n\nNo endorsement implied.\n\n"); // under the partners table
+    expect(README).not.toContain("Text names only");
+    expect(README_WHAT).toBe(HOME_SUB);
+    expect(TRY_IT).toBe("Try it in 2 minutes.");
+    expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
+    // The README links the file that holds the rest.
+    expect(README).toContain("[docs/readme-in-full.md](docs/readme-in-full.md)");
+  });
+
+  // What the README's first screen and sections said until 13 Dec 2026, in docs/readme-in-full.md (read with its links
+  // from the root): the sponsor tracks with their records, the test-money note and the fold of what it is, the judges'
+  // table, the submission line, Built on Airwallex, the films. The figures are still their records'.
+  it("keeps what the README said in docs/readme-in-full.md: the sponsor tracks, what it is, the judges' table, each figure its record's", () => {
+    const FULL = readmeInFull(), lines = FULL.split("\n");
+    const [pictures, links] = readmeStepLines();
+    expect(inOrder([lineOf(lines, `**${README_WHAT}**`), lineOf(lines, pictures), lineOf(lines, links)])).toBe(true);
+    expect(lines.some((l) => l.startsWith("[![Tests: from docs/assets/test-summary.json]"))).toBe(true);
+    const security = readmeSecurityBlock(FULL), securityAt = lineOf(lines, security[0]!);
+    expect(lines.slice(securityAt, securityAt + security.length)).toEqual(security);
+    const tracksAt = lineStarting(lines, "| Sponsor track |");
+    expect(nextNonBlank(lines, securityAt + security.length - 1)).toBe(tracksAt);
+    const tracks = tableFrom(lines, tracksAt);
     // The table of what ran live: three columns, the live one labelled test money, one row per track.
     expect(tracks[0]!.split("|").filter((c) => c.trim())).toHaveLength(3);
     expect(tracks[0]).toContain("(test money)");
@@ -134,11 +132,10 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(t0.close_check.matched).toBe(t0.close_check.expected);
     expect(tracks[5]).toContain(`${Number(t0.read_at.slice(8, 10))} Nov: all ${t0.close_check.matched} of the main run's journal entries read back from T:0, every account matching Purser's books to the cent`);
     expect(tracks.join("\n").replaceAll("Alta (formerly Metal)", "")).not.toMatch(/\bMetal\b/); // "Alta (formerly Metal)", never Metal alone
-    // "Alta (formerly Metal)" at the first mention of Alta (here, the badge row's).
-    expect(README.indexOf("Alta (formerly Metal)")).toBe(README.indexOf("Alta"));
     // Under the centred top, each right under the one before: the test-money alert, what Purser is, the glossary folded,
     // then "The proof".
-    const alert = nextNonBlank(lines, top.end);
+    const alert = lines.indexOf("> [!IMPORTANT]");
+    expect(alert).toBeGreaterThan(tracksAt);
     expect(lines[alert]).toBe("> [!IMPORTANT]");
     const money = nextNonBlank(lines, alert);
     expect(lines[money]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
@@ -153,8 +150,8 @@ describe("the first screen (section D, 6 Nov)", () => {
     const foldEnd = lines.indexOf("</details>", fold);
     const glossary = lines.slice(fold + 1, foldEnd);
     expect(glossary.filter((l) => l).map((l) => /^- \*\*([^*]+):\*\* /.exec(l)?.[1])).toEqual(["VIC, Airi", "T:0", "/try/sign", "Purser Cloud"]);
-    expect(README).not.toContain("> [!TIP]");
-    expect(README).not.toContain("The strongest proof, one click each");
+    expect(FULL).not.toContain("> [!TIP]");
+    expect(FULL).not.toContain("The strongest proof, one click each");
     // "The proof": the proof strip, the wall's line, the judges' table, the six lines of At a glance
     // (test/readme-glance.test.ts), the Kit 11 line, one engine two jobs, what stood at the submission.
     const proof = lines.indexOf("## The proof");
@@ -172,11 +169,9 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines[submission]).toContain("(entered for the Founder's Choice Award, the Judges' Choice Award, the Metal Award and the Visa Award)");
     const kit = lines.findIndex((l) => l.startsWith(`**Kit 11, step by step.** ${KIT11_RUN_LINE}`));
     expect(kit).toBeGreaterThan(proof);
-    expect(kit).toBeLessThanOrEqual(98 + navTextMarkdown().split("\n").length); // 98 since 4 Dec 2026, later still (owner, screenshots of GitHub on a phone: the Purser Security block without its table, the shield full width and the text under it, +5 lines). 93 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, a line and five points with their records, 10 lines). 83 since 4 Dec 2026, later (the owner: the trust globe in the README's Security section, above the architecture, its picture and caption, 4 lines); 79 since 4 Dec 2026 (owner: the security page "also on our repo and README": the Security section, its picture and two lines, 6 lines, above "The proof"); + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
     expect(lines.slice(proof + 1, kit).filter((l) => l.startsWith("- **"))).toHaveLength(6);
-    expect(README_WHAT).toBe(HOME_SUB);
     // The banner (13 Nov, evening, owner) and the animated flow (15 Nov, Max), one line, now in the gallery.
-    expect(README).not.toContain("banner-light.png");
+    for (const md of [README, FULL]) expect(md).not.toContain("banner-light.png");
     expect(readmeFull()).toContain(`${BANNER}<br><picture>`);
     for (const f of ["docs/assets/readme/banner-dark.png", "docs/assets/readme/banner-light.png", "docs/assets/readme/hero-dark.webp", "docs/assets/readme/hero-light.webp"]) expect(existsSync(new URL(`../${f}`, import.meta.url))).toBe(true);
     // "Built on Airwallex" (14 Nov, factual, no partnership implied) follows the partners' table in "Built with", word for word.
@@ -189,31 +184,27 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines.slice(howItWorks + 1, howItWorks + 4)).toEqual(["", DIFFERENTIATORS[0], ""]);
     // Seven sections, in this order.
     const order = ["## The proof", "## How it works", "**Above your limit: not signed, never paid.**", "## Built with", "## Verify it yourself in 3 commands", "## Try it in 2 minutes", "## The business hypothesis", "## More"].map((h) => lines.indexOf(h));
-    expect(order.every((x, i) => x > 22 && (i === 0 || x > order[i - 1]!))).toBe(true);
+    expect(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]!))).toBe(true);
     // The rails that ran live, said once under the three proofs; the three commands shown once, in their own section.
     expect(lines.some((l) => l.startsWith("**Run live on test money** (Alta testnet, Airwallex sandbox, Visa via Airwallex Airi (sandbox), Claude): the main run of 3 November"))).toBe(true);
-    expect(README.split("npm run judge -- --check").length - 1).toBe(1);
+    expect(FULL.split("npm run judge -- --check").length - 1).toBe(1);
     // 20 Nov (owner): the demo is the video; the film and the trailer only as one quiet line, in "More".
     // 29 Nov (owner): the Purser Cloud 1.5 film replaces the trailer.
     // 2 Dec 2026: what that line guarantees, not its words: in "More", one line links exactly the two films (the 1.5 film,
     // then under the hood; the trailer no more), each with its length, and says test money only.
-    const videos = sectionOf(README, "## More").split("\n").filter((l) => l.includes(PROMO_URL));
+    const videos = sectionOf(FULL, "## More").split("\n").filter((l) => l.includes(PROMO_URL));
     expect(videos).toHaveLength(1);
     expect([...videos[0]!.matchAll(/\]\((https:\/\/youtu\.be\/[^)]+)\)/g)].map((m) => m[1])).toEqual([PROMO_URL, UNDER_THE_HOOD_URL]);
     expect(videos[0]).toContain(`${/\(\d+:\d\d\)/.exec(PROMO_LINK)![0]}](${PROMO_URL})`); // its length as src/config/brand.ts gives it
     expect(videos[0]).toContain(`(3:29)](${UNDER_THE_HOOD_URL})`);
     expect(videos[0]).toMatch(/\btest money only\b/);
-    expect(README.split("youtu.be/PNLuqhRzVfE").length - 1).toBe(1);
-    expect(README).toContain("**[The demo (3:15)](https://youtu.be/gEUm8RlhZac)**");
-    expect(README).not.toMatch(/5-minute walkthrough/);
+    expect(FULL.split("youtu.be/PNLuqhRzVfE").length - 1).toBe(1);
+    expect(FULL).toContain("**[The demo (3:15)](https://youtu.be/gEUm8RlhZac)**");
+    for (const md of [README, FULL]) expect(md).not.toMatch(/5-minute walkthrough/);
     // 14 Nov (owner): the partners' logo row, the official files each on its own white tile, unaltered; in "Who does
     // what", moved to docs/who-does-what.md on 15 Nov (test/readmeFull.ts).
     expect(readmeFull()).toContain('<img src="docs/assets/logos/built-with.png" alt="Built with Airwallex, Alta and Claude" height="40"> official files, unmodified, each on its own white tile; Visa and Cloudflare named in text. No endorsement implied');
-    expect(README).toContain("\n\nNo endorsement implied.\n\n"); // under the partners table; "Text names only" gone since the logos came back (14 Nov)
-    expect(README).not.toContain("Text names only");
-    expect(TRY_IT).toBe("Try it in 2 minutes.");
-    expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
-    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(349 + navTextMarkdown().split("\n").length); // 349 since 11 Dec 2026 (owner: "the README is far too busy": two folds cost their summary lines). 346 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, 10 lines). 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
+    expect(FULL).not.toContain("Text names only"); // gone since the logos came back (14 Nov)
   });
 
   it("opens Home under its heading with the idea, three figures, Try as the one primary button, Watch and Pilot, one sandbox line", () => {
@@ -255,7 +246,9 @@ describe("the first screen (section D, 6 Nov)", () => {
 });
 
 describe("why this is a company (section D, 6 Nov)", () => {
-  const section = README.slice(README.indexOf("## The business hypothesis"), README.indexOf("\n## ", README.indexOf("## The business hypothesis") + 5));
+  // 13 Dec 2026: the section is in docs/readme-in-full.md (read with its links from the root), which the README links.
+  const FULL = readmeInFull();
+  const section = FULL.slice(FULL.indexOf("## The business hypothesis"), FULL.indexOf("\n## ", FULL.indexOf("## The business hypothesis") + 5));
   // On /proof since Max's round of 7 Nov (Home shows the way through), behind its own closed line.
   const band = /<section class="band" aria-labelledby="h-company">[\s\S]*?<\/section>/.exec(PROOF)?.[0] ?? "";
 

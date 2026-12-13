@@ -88,7 +88,7 @@ describe("the proof, one sentence per partner (section D, 6 Nov)", () => {
 
   it("is word for word in docs/in-depth.md (the README's sections, moved there on 12 Nov) and the form's Description; Home no longer carries it (Max, 7 Nov)", () => {
     const readme = read("docs/in-depth.md");
-    expect(read("README.md")).toContain("](docs/in-depth.md)");
+    expect(read("README.md")).toContain("](docs/in-depth.md"); // 13 Dec 2026: to its section of what ran live, run by run
     const home = decode(buildPages().home!);
     const form = read("docs/submission/README.md");
     const desc = form.slice(form.indexOf("<!-- description -->"), form.indexOf("<!-- /description -->"));

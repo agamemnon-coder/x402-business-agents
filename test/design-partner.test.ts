@@ -2,6 +2,7 @@
 // while it is empty nothing shows, once it is set the link shows on Home, on /try/sign's closing card and in the README.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, designPartnerHtml } from "../src/config/brand.js";
 import { homePage } from "../src/redesign/home.js";
 import { trySignPage } from "../src/try/sign.js";
@@ -28,8 +29,15 @@ describe("the design-partner link", () => {
     expect(end(trySignPage(""))).not.toContain(DESIGN_PARTNER_LABEL);
   });
 
+  // 13 Dec 2026 (the README a two-minute front page): the README's top links say "Start a pilot", to the same address;
+  // the Founding Partner line is in docs/readme-in-full.md with the rest of what the README said.
   it("is in the README exactly when the constant is set", () => {
-    if (DESIGN_PARTNER_URL) expect(README).toContain(`**[${DESIGN_PARTNER_LABEL} →](${DESIGN_PARTNER_URL})**`);
-    else expect(README).not.toContain(DESIGN_PARTNER_LABEL);
+    if (DESIGN_PARTNER_URL) {
+      expect(README).toContain(`**[Start a pilot](${DESIGN_PARTNER_URL})**`);
+      expect(readmeInFull()).toContain(`**[${DESIGN_PARTNER_LABEL} →](${DESIGN_PARTNER_URL})**`);
+    } else {
+      expect(README).not.toContain("Start a pilot");
+      expect(readmeInFull()).not.toContain(DESIGN_PARTNER_LABEL);
+    }
   });
 });

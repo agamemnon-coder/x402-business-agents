@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { ANIM_DIR, LIVE_CODE, RING_ATTACKS, animations, defenceFigures, layersAlt, liveAlt } from "../scripts/docs-anim.js";
 import { demoFigures } from "../scripts/readme-demo-svg.js";
 
@@ -126,8 +127,9 @@ describe("the docs' animations", () => {
     // In docs/architecture.md the live map is the first picture after the header.
     const arch = read("docs/architecture.md");
     expect(arch.indexOf("architecture-live-dark.svg")).toBeLessThan(arch.indexOf("## At a glance"));
-    const readme = read("README.md");
-    for (const n of ["architecture-live", "defence-layers"]) expect(readme).toContain(pic("docs/assets/anim/", n));
+    // 13 Dec 2026: the README's front page shows the live map; the defence layers are in docs/readme-in-full.md.
+    expect(read("README.md")).toContain(pic("docs/assets/anim/", "architecture-live"));
+    expect(readmeInFull()).toContain(pic("docs/assets/anim/", "defence-layers"));
   });
 });
 

@@ -8,8 +8,7 @@ import { ASVS_DOC, ASVS_SAYS, NOT_FINISHED, NOT_FINISHED_ID, judgeQuestions, not
 import { securityPage } from "../src/redesign/security.js";
 import { MOVED } from "../src/servers/dashboard.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
-import { navTextMarkdown } from "../scripts/readme-nav.js";
-import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md"), JUDGES = read("JUDGES.md");
@@ -20,20 +19,21 @@ describe("what is not finished", () => {
     expect(NOT_FINISHED.map((x) => x.id)).toEqual(["review", "money", "approver", "customers", "go-live"]);
     expect(read(ASVS_DOC)).toContain(ASVS_SAYS);
   });
-  it("is the same in the README, near the top, and in JUDGES.md, which the README's top links", () => {
-    const at = README.indexOf(notFinishedMarkdown());
-    expect(at).toBeGreaterThan(0);
-    // + the contents under the badges since 1 Dec 2026 (owner) (scripts/readme-nav.ts); its eight picture lines gone
-    // 4 Dec 2026 (owner: "remove the visual Contents navigation"), the text contents counted here.
-    // + the Purser Security block under the badges since 4 Dec 2026 (owner: a first screen that shows Purser Security and
-    // post-quantum), its lines and the blank line above it, counted as the contents' are; the cap of 50 is unchanged.
-    // 4 Dec 2026, later (owner, screenshots of GitHub on a phone): the block lost its two-column table, the shield full
-    // width and the text under it (14 lines, was 9); counted the same way, so the cap follows it.
-    // 4 Dec 2026, later still (owner: the block too high under the pitch): it moved under the contents, still above this
-    // list, so it is still counted here.
-    expect(README.slice(0, at).split("\n").length).toBeLessThan(50 + navTextMarkdown().split("\n").length + 1 + readmeSecurityBlock(README).length + 1);
+  // 13 Dec 2026 (the README a two-minute front page, about 125 lines): the five lines are the README's own last section,
+  // "## What is not finished", under the test-money note; the badge "Test money only" in the README's top links to it,
+  // and the README's "Learn more" links JUDGES.md, which says the same five lines.
+  it("is the same in the README, linked from its top, and in JUDGES.md, which the README links", () => {
+    const list = notFinishedMarkdown().split("\n\n").slice(1).join("\n\n");
+    expect(notFinishedMarkdown().split("\n\n")[0]).toBe("**What is not finished:**");
+    const section = README.indexOf("\n## What is not finished\n");
+    expect(section).toBeGreaterThan(0);
+    const at = README.indexOf(list);
+    expect(at).toBeGreaterThan(section);
+    expect(README.slice(section, at)).toMatch(/> \*\*Test money only\.\*\* Live: [^\n]+ Simulated: /);
+    expect(README.split("\n").length).toBeLessThan(160);
+    expect(README.slice(0, README.indexOf("\n## Why\n"))).toContain("](#what-is-not-finished)");
     expect(JUDGES).toContain(notFinishedMarkdown());
-    const link = README.indexOf("**For judges:** [JUDGES.md](JUDGES.md)");
+    const link = README.indexOf("| Judges | [JUDGES.md](JUDGES.md)");
     expect(link).toBeGreaterThan(0);
     expect(link).toBeLessThan(at);
     for (const h of ["## The 2-minute path", "## What is real, and what is sandbox", "## How to verify it yourself", "## The honest limits"]) expect(JUDGES).toContain(`\n${h}\n`);
@@ -58,7 +58,9 @@ describe("the judges' questions", () => {
     expect(q.a).not.toMatch(/\bAll \d/);
     expect(judgeQuestions().find((q) => q.id === "asvs")!.a).toMatch(/^No: the document is a self-assessment, not a certification and not an audit\./);
   });
+  // 13 Dec 2026: "Questions judges ask" is in docs/readme-in-full.md, which the README links.
   it("are in the README word for word, as /security and faqs() (src/redesign/business.ts) have them", () => {
+    const README = readmeInFull();
     const b = Object.fromEntries(faqs().map((f) => [f.id, f]));
     const j = Object.fromEntries(judgeQuestions().map((f) => [f.id, f]));
     for (const q of [j.bypass!, b.moat!, b.tools!, b.airwallex!, j.asvs!, j.attacks!, j.cent!]) expect(README).toContain(`- **${q.q}** ${q.a}`);

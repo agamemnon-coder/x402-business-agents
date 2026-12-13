@@ -122,6 +122,10 @@ describe("Verify it yourself in 3 commands", () => {
   // Its own section since the README upgrade of 13 Nov, evening (it was a subsection of "How it works in 5 files").
   const at = README.indexOf("## Verify it yourself in 3 commands");
   const VERIFY = at < 0 ? "" : README.slice(at, README.indexOf("\n## ", at + 5));
+  // 13 Dec 2026: the README's front page keeps the three commands and what needs the network; the full suite, its
+  // expected noise and verify-receipt for any receipt are the same section in docs/readme-in-full.md (README holds both).
+  const at2 = README.indexOf("## Verify it yourself in 3 commands", at + 5);
+  const VERIFY_FULL = at2 < 0 ? "" : README.slice(at2, README.indexOf("\n## ", at2 + 5));
   const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
 
   // Since 13 Nov (the README upgrade) the three commands are the quick start, under 2 minutes: npm ci, the offline
@@ -129,9 +133,10 @@ describe("Verify it yourself in 3 commands", () => {
   it("lists npm ci, npm run judge -- --check and npm run verify-approval in that order, then npm test and verify-receipt", () => {
     const block = VERIFY.slice(VERIFY.indexOf("```sh"), VERIFY.indexOf("```", VERIFY.indexOf("```sh") + 5));
     expect(block.split("\n").slice(1).filter(Boolean).map((l) => l.replace(/\s+#.*$/, ""))).toEqual(["npm ci", "npm run judge -- --check", "npm run verify-approval"]);
-    expect(VERIFY).toContain("The full suite, `npm test` (about 8 to 9 min on a laptop)");
-    expect(VERIFY).toContain("ExperimentalWarning: SQLite is an experimental feature");
-    expect(VERIFY).toContain("`npm run verify-receipt -- receipt.json`");
+    expect(VERIFY_FULL).toContain("The full suite, `npm test` (about 8 to 9 min on a laptop)");
+    expect(VERIFY_FULL).toContain("ExperimentalWarning: SQLite is an experimental feature");
+    expect(VERIFY_FULL).toContain("`npm run verify-receipt -- receipt.json`");
+    expect(VERIFY).toContain("](docs/readme-in-full.md#verify-it-yourself-in-3-commands)");
   });
 
   it("runs scripts that exist, and judge knows --check", () => {
@@ -143,7 +148,8 @@ describe("Verify it yourself in 3 commands", () => {
 
   it("says honestly what needs the network", () => {
     expect(VERIFY).toContain("`npm ci` downloads packages from npm; after that, no network and no keys.");
-    expect(VERIFY).toContain("`npm run verify-receipt -- receipt.json`\nchecks any receipt of the same format."); // /try/sign's receipt went with it (13 Nov)
+    expect(VERIFY_FULL).toContain("`npm ci` downloads packages from npm; after that, no network and no keys.");
+    expect(VERIFY_FULL).toContain("`npm run verify-receipt -- receipt.json`\nchecks any receipt of the same format."); // /try/sign's receipt went with it (13 Nov)
   });
 
   it("the tests badge links to this section", () => {

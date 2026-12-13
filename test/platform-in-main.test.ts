@@ -44,7 +44,7 @@ const DECISION = (() => {
 const STATUS_TEXTS: [string, string][] = [
   ["README.md, Built after the kit", README_SECTION],
   // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": the links are the foot of "More", which has no heading of its own any more.
-  ["README.md, More (its links)", section(read("README.md"), /^## More/)],
+  ["README.md, More (its links; docs/readme-in-full.md since 13 Dec 2026)", section(readmeFull(), /^## More/)],
   ["llms.txt, After the kit", LLMS_LINE],
   ["docs/after-the-kit.md", AFTER_KIT],
   ["docs/README.md", read("docs/README.md")],
