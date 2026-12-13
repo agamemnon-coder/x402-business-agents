@@ -3,10 +3,13 @@
 // company" within the first 60 lines; no run codes (a juror reads runs by their plain names; the codes stay in
 // docs/in-depth.md and the run logs); a five-row table of what ran live, one id per rail, each id read here from its
 // run record; the offline check of the real approval of 7 November is one npm script on the receipt Home's hero reads.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HERO_RECEIPT_FILE } from "../src/redesign/heroReceipt.js";
 import { readmeInFull } from "../scripts/readme-in-full.js";
+import { readmeLine, type Summary } from "../scripts/test-count.js";
+import { liveRunCount } from "../src/redesign/runs.js";
+import { stripFigures } from "../scripts/readme-proof-strip.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md");
@@ -25,6 +28,23 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
     // "The business hypothesis" is in the README in full, which "Learn more" links with the business case.
     expect(readmeInFull()).toContain("\n## The business hypothesis\n");
     expect(README).toContain("](docs/business/README.md)");
+  });
+
+  // 13 Dec 2026: the front page's Proof says "every figure here is read from a committed record, and a test checks it
+  // against that record". This is that test: four rows, each figure its record's, each record linked and there.
+  it("says in Proof four figures, each its record's, each linking that record", () => {
+    const at = lines.indexOf("## Proof");
+    const rows = lines.slice(at).filter((l) => l.startsWith("| **"));
+    expect(rows.slice(0, 4).map((r) => r.split(" | ").at(-1)!.replace(/ \|$/, ""))).toEqual(["[docs/assets/test-summary.json](docs/assets/test-summary.json)", "[docs/runs/README.md](docs/runs/README.md)", "[docs/zero-trust.md](docs/zero-trust.md)", "[docs/evidence/tamper-matrix.md](docs/evidence/tamper-matrix.md)"]);
+    for (const r of rows.slice(0, 4)) for (const h of [...r.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!)) expect({ h, there: existsSync(new URL(`../${h}`, import.meta.url)) }).toEqual({ h, there: true });
+    expect(rows[0]).toContain(readmeLine(json<Summary>("docs/assets/test-summary.json")));
+    expect(rows[1]).toContain(`**${liveRunCount()} live runs**`);
+    expect(read("docs/runs/README.md")).toContain(`**${liveRunCount()} live runs**`);
+    const z = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number }>("docs/zero-trust/report.json");
+    expect(rows[2]).toContain(`**${z.attacks_stopped} of ${z.attacks_run}** attacks on the payment path stopped, money moved in ${z.attacks_where_money_moved} (our own zero-trust harness, ${stripFigures().attacks.day}, a test world; not an independent penetration test)`);
+    const t = json<{ totals: { tried: number; refused: number; accepted: number } }>("docs/evidence/tamper-matrix.json").totals;
+    expect(t.accepted).toBe(0);
+    expect(rows[3]).toContain(`**${t.refused} of ${t.tried}** forged copies of signed approvals refused`);
   });
 
   it("names no run by its code", () => {

@@ -44,7 +44,7 @@ Every figure here is read from a committed record, and a test checks it against 
 | **15726 tests passing**, 46 skipped, in 1398 files (the last full run, on commit `1e5e7c80`, 4 Dec 2026: [summary](docs/assets/test-summary.json)) | [docs/assets/test-summary.json](docs/assets/test-summary.json) |
 | **40 live runs** on the Airwallex sandbox, Alta testnet, Visa via Airi (sandbox) and the T:0 sandbox ledger, each with its ids | [docs/runs/README.md](docs/runs/README.md) |
 | **55 of 55** attacks on the payment path stopped, money moved in 0 (our own zero-trust harness, 10 Dec, a test world; not an independent penetration test) | [docs/zero-trust.md](docs/zero-trust.md) |
-| **894 of 894** changed copies of signed records refused | [docs/evidence/tamper-matrix.md](docs/evidence/tamper-matrix.md) |
+| **894 of 894** forged copies of signed approvals refused (each value of the signed terms changed by the smallest step, offline) | [docs/evidence/tamper-matrix.md](docs/evidence/tamper-matrix.md) |
 
 Every other figure, with its record: [/proof](https://kit11.max-31b.workers.dev/proof) and [docs/claims.md](docs/claims.md).
 What ran live and what was simulated, run by run: [docs/in-depth.md](docs/in-depth.md#whats-live-whats-simulated-run-by-run).

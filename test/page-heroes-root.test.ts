@@ -80,8 +80,8 @@ describe("the root group's page pictures", () => {
 
 // 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies): the README's pictures in Purser's colours,
 // navy with #6ea0ff, #a8c6ff and #5996f9; never green; red only for a refusal. These five, and the README's architecture
-// picture (scripts/docs-anim.ts, architecture-live), carry none of the greens the kits used before.
-const GREENS = /#(?:34d399|3ccf82|0b7d43|5ee0a0|14935a|0a7a46|10b981|047857|15803d|22c55e|16a34a|059669|6ee7b7|4ade80|86efac|a7f3d0|14b8a6)\b|rgba\((?:60,207,130|11,125,67|52,211,153)/i;
+// picture (scripts/docs-anim.ts, architecture-live) and its small demo, carry none of the greens the kits used before.
+const GREENS = /#(?:34d399|3ccf82|0b7d43|5ee0a0|14935a|0a7a46|10b981|047857|15803d|22c55e|16a34a|059669|6ee7b7|4ade80|86efac|a7f3d0|14b8a6|1a7f37|3fb950|dafbe1|12261b)\b|rgba\((?:60,207,130|11,125,67|52,211,153)/i;
 describe("Purser's colours, never green", () => {
   it("the root group's pictures and the README's architecture picture use Purser's blues; red only where a refusal is drawn", () => {
     for (const [f, svg] of Object.entries(rootSvgs())) {
@@ -89,6 +89,8 @@ describe("Purser's colours, never green", () => {
       expect({ f, blue: /#(?:5996f9|6ea0ff|a8c6ff)/i.test(svg) }).toEqual({ f, blue: true });
     }
     for (const t of ["dark", "light"]) expect({ t, green: GREENS.exec(read(`docs/assets/anim/architecture-live-${t}.svg`))?.[0] ?? null }).toEqual({ t, green: null });
+    // The README's small demo and its step cards (scripts/readme-demo-svg.ts): paid in Purser's blues, refused in red.
+    for (const f of ["demo-light", "demo-dark", "demo-narrow-light", "demo-narrow-dark", "step-try", "step-proof"]) expect({ f, green: GREENS.exec(read(`docs/assets/readme/${f}.svg`))?.[0] ?? null }).toEqual({ f, green: null });
     // Red (the kit's "bad") only for a refusal: JUDGES.md's "Change one cent: refused" and ROADMAP.md's "real customer
     // money only after the go-live list"; none in the pictures that draw no refusal.
     for (const t of ["dark", "light"] as const) for (const slug of ["governance", "airwallex"]) expect(rootSvgs()[`docs/assets/pages/${slug}-${t}.svg`]).not.toMatch(/fill="url\(#icr\)"/);
