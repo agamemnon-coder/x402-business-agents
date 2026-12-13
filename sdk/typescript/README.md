@@ -132,6 +132,18 @@ called. `purser-client/guard` has the framework-free `createPaymentGuard` the th
 against a stand-in API and against Purser Cloud in-process (`test/sdk-adapters.test.ts`), not against the frameworks'
 own packages.
 
+## Ask and talk (Headless Purser)
+
+An AI asks; the CFO decides with Face ID. A propose key can ask; nothing here approves.
+
+```ts
+const ask = await purser.ask("payment", { invoice_id: "AP-0004" }); // waiting, executed: false, signing_link for the CFO
+await purser.getAsk(ask.id);                                        // waiting, filed, rejected or expired
+await purser.talk("would €1,250 to a new supplier pass?");          // a dry run: who must act, and why
+await purser.talk("wat staat er klaar");                            // Dutch too
+await purser.brief();                                               // the day in a few sentences
+```
+
 ## It cannot approve
 
 Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses every key there, and

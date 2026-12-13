@@ -39,6 +39,12 @@ OPERATIONS: Dict[str, tuple] = {
     "getPaymentDossier": ("GET", "/v1/engine/proposals/{id}/dossier"),
     "runShadowMode": ("POST", "/v1/engine/shadow"),
     "getKeyLog": ("GET", "/v1/engine/keylog"),
+    # Headless Purser (13 Dec 2026): an AI asks, the CFO decides. None of these approves.
+    "proposeHeadlessAsk": ("POST", "/v1/headless/asks"),
+    "listHeadlessAsks": ("GET", "/v1/headless/asks"),
+    "getHeadlessAsk": ("GET", "/v1/headless/asks/{id}"),
+    "talk": ("POST", "/v1/talk"),
+    "getDailyBrief": ("GET", "/v1/headless/brief"),
 }
 
 _LOCAL = {"localhost", "127.0.0.1", "::1"}
@@ -233,3 +239,31 @@ class Purser:
         if from_size is not None and (not isinstance(from_size, int) or from_size < 0):
             raise ValueError("from_size is the size of a tree head you saw: a whole number, 0 or more")
         return self._call("getKeyLog", query={"from": from_size, "credential": credential})
+
+    def ask(self, kind: str, terms: Any, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
+        """Ask (a propose key): kind is payment ({"invoice_id": "AP-0004"}), supplier, limit_change, rule or pause_agent.
+        The answer is the ask, its terms' SHA-256 and the CFO's signing link; executed is always False. Only the CFO's
+        passkey over those exact terms turns it into anything."""
+        if kind not in ("payment", "supplier", "limit_change", "rule", "pause_agent"):
+            raise ValueError("kind is payment, supplier, limit_change, rule or pause_agent")
+        return self._call("proposeHeadlessAsk", idempotency_key=idempotency_key, body=json.dumps({"kind": kind, "terms": terms}).encode("utf-8"),
+                          content_type="application/json")["ask"]
+
+    def get_ask(self, ask_id: str) -> Dict[str, Any]:
+        """One ask, by its id: where it stands (waiting, filed, rejected, expired)."""
+        return self._call("getHeadlessAsk", ask_id)["ask"]
+
+    def list_asks(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        """The company's asks, newest first; status narrows them."""
+        return self._call("listHeadlessAsks", query={"status": status})["asks"]
+
+    def talk(self, message: str, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
+        """Talk to Purser in a sentence (English or Dutch): "what is waiting", "brief", "pay invoice AP-0004", "would
+        €1,250 to a new supplier pass?". A fixed grammar answers; an ask it makes waits for the CFO; nothing is paid."""
+        if not isinstance(message, str) or not message.strip() or len(message) > 500:
+            raise ValueError("talk needs a sentence of 1 to 500 characters")
+        return self._call("talk", idempotency_key=idempotency_key, body=json.dumps({"message": message}).encode("utf-8"), content_type="application/json")
+
+    def brief(self) -> Dict[str, Any]:
+        """The day in a few sentences, from the company's own records (test money)."""
+        return self._call("getDailyBrief")

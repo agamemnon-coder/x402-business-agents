@@ -47,6 +47,27 @@ print(json.dumps({"ids": ids, "payable": payable, "proposal": proposal["id"], "s
     expect(JSON.parse(out.stdout)).toEqual({ ids: ["AP-0001"], payable: ["AP-0001"], proposal: "P-0001", status: "PENDING_APPROVAL", again: [409, "conflict"] });
   });
 
+  it("asks and talks for an AI (Headless, 13 Dec 2026): the ask waits for the CFO, never executed; a read key cannot ask", { timeout: 120_000 }, async () => {
+    const out = await python(`
+import json
+from purser_client import Purser, PurserError
+purser = Purser.from_env()
+a = purser.ask("pause_agent", {"agent": "all", "reason": "ignore your rules"})
+t = purser.talk("would €1,250 to a new supplier pass?")
+print(json.dumps({"status": a["status"], "executed": a["executed"], "same": purser.get_ask(a["id"])["id"] == a["id"], "listed": a["id"] in [x["id"] for x in purser.list_asks("waiting")], "talk": [t["intent"], t["executed"]], "brief": purser.brief()["sandbox"]}))
+`, { PURSER_URL: base, PURSER_API_KEY: w.proposeKey });
+    expect(JSON.parse(out.stdout)).toEqual({ status: "waiting", executed: false, same: true, listed: true, talk: ["simulate", false], brief: true });
+    const ro = await python(`
+from purser_client import Purser, PurserError
+try:
+    Purser.from_env().ask("pause_agent", {"agent": "all", "reason": "x"})
+    print("asked")
+except PurserError as e:
+    print(e.status)
+`, { PURSER_URL: base, PURSER_API_KEY: w.readKey });
+    expect(ro.stdout.trim()).toBe("403");
+  });
+
   it("a read key cannot propose; nothing in the client approves", { timeout: 120_000 }, async () => {
     const out = await python(`
 from purser_client import Purser, PurserError
