@@ -40,15 +40,17 @@ describe("go-live status", () => {
     for (const n of ["payee-cooling", "second-channel", "secure-time"]) expect(l[n]!.state, n).toBe("off");
   });
 
-  it("this checkout's own state, offline (what the owner sees before step 1)", async () => {
+  it("this checkout's own state, offline (after step 1: the release and code transparency keys committed)", async () => {
     const ls = await goLiveStatus({ root: ROOT, offline: true, env: {}, fetch: noNetwork });
     const l = byId(ls);
-    expect(l["code-transparency"]!.state).toBe("staged");
+    // 13 Dec 2026 (go-live step 1, before v2.0.0): both public keys are committed.
+    expect(l["release-signing"]!.state).toBe("on");
+    expect(l["code-transparency"]!.state).toBe("on");
     // Every component of appliance/CONTRACT.md is in this checkout: what is left is the owner's key and the first lock.
     expect(l["appliance-image"]!.detail).not.toMatch(/node-linux\/install\.sh|CONTRACT\.md/);
     expect(l["appliance-image"]!.detail).toMatch(/packages\.lock/);
     expect(applianceComponents(ROOT)).toContain("node-linux/install.sh");
-    expect(render(ls)).toMatch(/^STAGED +Code transparency/m);
+    expect(render(ls)).toMatch(/^ON +Code transparency/m);
   });
 
   it("committed public keys, pinned notaries and the genesis pin: on, or staged where only the network can tell", async () => {

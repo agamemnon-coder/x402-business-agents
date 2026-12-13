@@ -93,11 +93,12 @@ describe("v3 readiness rules", () => {
     expect(findings.find((f) => f.id === "hndl-exposure:web-push-notices")).toMatchObject({ severity: "low" });
   });
 
-  it("the repository's own facts: the release key is absent today, the notaries' terms travel post-quantum, and the report carries the table", () => {
+  it("the repository's own facts: the release key is committed, the notaries' terms travel post-quantum, and the report carries the table", () => {
     const f = gatherFacts();
-    expect(f.transition?.releaseKey.present).toBe(false);
+    // 13 Dec 2026 (go-live step 1, before v2.0.0): docs/security/pq-release-key.pub is committed.
+    expect(f.transition?.releaseKey.present).toBe(true);
     const r = buildReport(f, NOW);
-    expect(r.findings.map((x) => x.id)).toContain("release-key-absent:slh-dsa");
+    expect(r.findings.map((x) => x.id)).not.toContain("release-key-absent:slh-dsa");
     expect(r.hndl!.find((h) => h.id === "payment-terms-to-notaries")!.exposure).toBe("none");
     expect(r.findings.filter((x) => x.kind === "hndl-exposure").map((x) => x.id).sort()).toEqual(["hndl-exposure:partner-api-workers", "hndl-exposure:web-push-notices"]);
     // Policy v4: the ICC exchange's RSA-OAEP JWE travels only inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts).

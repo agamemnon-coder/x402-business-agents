@@ -2,9 +2,9 @@
   "schema": "purser.sentinel/v1",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
   "policy": "purser.crypto-policy/v4 (2026-12-04)",
-  "as_of": "2026-12-11",
+  "as_of": "2026-12-13",
   "overall": {
-    "score": 32,
+    "score": 40,
     "status": "attention",
     "weakest": "post-quantum"
   },
@@ -25,7 +25,7 @@
         "low": 8,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -45,7 +45,7 @@
         "low": 5,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/security/approval-resilience.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -65,7 +65,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -85,7 +85,7 @@
         "low": 1,
         "info": 1
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/security/anomaly-model-eval.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -105,7 +105,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -125,7 +125,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/privacy/data-inventory.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -133,7 +133,7 @@
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
-      "score": 32,
+      "score": 40,
       "coverage": {
         "measured": 5,
         "of": 5
@@ -141,11 +141,11 @@
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 6,
+        "medium": 5,
         "low": 10,
         "info": 12
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/evidence/crypto-steward.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -165,7 +165,7 @@
         "low": 1,
         "info": 1
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/evals/manifest.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -185,7 +185,7 @@
         "low": 1,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/redteam/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -205,7 +205,7 @@
         "low": 1,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/zero-trust/report.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -225,7 +225,7 @@
         "low": 1,
         "info": 2
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/security/sbom.cdx.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -245,7 +245,7 @@
         "low": 0,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/security/config-integrity.json",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -265,7 +265,7 @@
         "low": 0,
         "info": 1
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/security/os/cis-mapping.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -285,7 +285,7 @@
         "low": 5,
         "info": 0
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "docs/transparency/README.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     },
@@ -305,7 +305,7 @@
         "low": 0,
         "info": 1
       },
-      "checked": "2026-12-11",
+      "checked": "2026-12-13",
       "evidence": "security/runbooks/README.md",
       "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
     }
@@ -545,7 +545,7 @@
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
-      "findings": 26
+      "findings": 25
     },
     {
       "sensor": "advisories",
@@ -588,7 +588,7 @@
         "group": "X25519MLKEM768",
         "own_hosts_hybrid": 2,
         "own_hosts": 2,
-        "oldest_own_measurement_days": 6,
+        "oldest_own_measurement_days": 8,
         "stale_after_days": 14
       },
       "note": null,
@@ -674,7 +674,7 @@
         "newest_held_out": "adversarial-v17 (2026-11-21)",
         "newest_held_out_wrong_payments": 14,
         "newest_held_out_cases": 146,
-        "days_since_held_out": 19
+        "days_since_held_out": 21
       },
       "note": null,
       "findings": 0
@@ -713,10 +713,10 @@
       "facts": {
         "entries": 1,
         "newest_entry": "2026-11-26",
-        "days_since_entry": 14,
+        "days_since_entry": 16,
         "anchors": 2,
         "newest_anchor": "2026-11-19",
-        "days_since_anchor": 21,
+        "days_since_anchor": 23,
         "notary_or_witness": "notary, src/notary, src/witness"
       },
       "note": null,
@@ -861,7 +861,7 @@
         "newest_attempts": 39,
         "newest_blocked": 39,
         "newest_not_blocked": 0,
-        "newest_age_days": 41
+        "newest_age_days": 43
       },
       "note": null,
       "findings": 1
@@ -935,7 +935,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 7,
+    "medium": 6,
     "low": 33,
     "info": 18
   },
@@ -1018,7 +1018,7 @@
       "subject": "transparency key c136f8a24c927af3",
       "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
       "evidence": [
-        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 14 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 16 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
         "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
       ],
       "proposal": {
@@ -1051,27 +1051,6 @@
           "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
         ],
         "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
-      }
-    },
-    {
-      "id": "release-key-absent:slh-dsa",
-      "sensor": "crypto-steward",
-      "layer": "post-quantum",
-      "kind": "release-key-absent",
-      "severity": "medium",
-      "subject": "the release's post-quantum signing key",
-      "title": "No release signing key (docs/security/pq-release-key.pub): releases carry no post-quantum signature, only classical ones",
-      "evidence": [
-        "docs/security/pq-release-key.pub: absent; the release workflow signs SHA256SUMS with SLH-DSA-SHA2-192s only for a tag that holds it (docs/security/post-quantum.md, Release signature)"
-      ],
-      "proposal": {
-        "action": "set-release-key",
-        "summary": "The maintainer makes the release key and commits its public half",
-        "steps": [
-          "npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub (on the maintainer's own computer)",
-          "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"
-        ],
-        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
       }
     },
     {

@@ -21,7 +21,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 6,
+    "medium": 5,
     "low": 11,
     "info": 16
   },
@@ -121,24 +121,6 @@
         "steps": [
           "Measure the path (a person; docs/security/post-quantum.md says how)",
           "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
-        ]
-      }
-    },
-    {
-      "id": "release-key-absent:slh-dsa",
-      "kind": "release-key-absent",
-      "severity": "medium",
-      "subject": "the release's post-quantum signing key",
-      "title": "No release signing key (docs/security/pq-release-key.pub): releases carry no post-quantum signature, only classical ones",
-      "evidence": [
-        "docs/security/pq-release-key.pub: absent; the release workflow signs SHA256SUMS with SLH-DSA-SHA2-192s only for a tag that holds it (docs/security/post-quantum.md, Release signature)"
-      ],
-      "proposal": {
-        "action": "set-release-key",
-        "summary": "The maintainer makes the release key and commits its public half",
-        "steps": [
-          "npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub (on the maintainer's own computer)",
-          "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"
         ]
       }
     },
