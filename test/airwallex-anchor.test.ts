@@ -3,6 +3,7 @@
 // the page's one script (OPEN_TARGET_JS) opens the fold around whatever the #hash points at, under a hashed CSP.
 // test/browser/pages.check.ts opens /airwallex#controls at 390 and 1440 px and sees the cards open.
 
+import { SITE_FLOW_JS } from "../src/ui/siteFlow.js";
 import { COUNT_JS } from "../src/redesign/stats.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -44,11 +45,12 @@ describe("/proof → /airwallex#controls: the link and the ids match", () => {
     const scripts = scriptBlocks(awx);
     // Since 12 Nov the page's figures count up (src/redesign/stats.ts COUNT_JS), in the same one script.
     // Since 15 Nov it reads the agents' cards live from its own origin (src/redesign/cardCent.ts LIVE_CARDS_JS), in that one script.
-    expect(scripts).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}</script>`]);
+    // 13 Dec 2026: the site's silk light (src/ui/siteFlow.ts) follows in that one script; it asks no server.
+    expect(scripts).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}\n${SITE_FLOW_JS}</script>`]);
     expect(OPEN_TARGET_JS).toContain('t.closest("details")');
     expect(OPEN_TARGET_JS).toContain('window.addEventListener("hashchange", openTarget)');
     expect(OPEN_TARGET_JS).toContain('t.scrollIntoView({ block: "start" })');
-    const hash = createHash("sha256").update(`${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}`, "utf8").digest("base64");
+    const hash = createHash("sha256").update(`${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}\n${SITE_FLOW_JS}`, "utf8").digest("base64");
     expect(pages.csp.airwallex).toContain(`script-src 'sha256-${hash}'`);
     expect(pages.csp.airwallex).not.toMatch(/unsafe-inline/);
     expect(pages.csp.airwallex).toContain("connect-src 'self'");
