@@ -1465,7 +1465,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     if (judgeBase) {
       await page.goto(`${judgeBase}/`, { waitUntil: "load" });
       // 21 Nov: the hero's primary button starts the judge tour; its second opens the hands-on demo.
-      if ((await page.locator("main .e-tour a.btn[data-tour-start]").getAttribute("href")) !== TOUR_START_HREF) fail(`/ (Home, with /try/sign) ${tag}: the judge tour's button does not start the judge tour`);
+      if ((await page.locator("main a[data-tour-start]").getAttribute("href")) !== TOUR_START_HREF) fail(`/ (Home, with /try/sign) ${tag}: the judge tour's button does not start the judge tour`);
       if ((await page.locator("main .e-hero a.btn.start").getAttribute("href")) !== TRY_URL) fail(`/ (Home, with /try/sign) ${tag}: the Try button does not lead to the hands-on demo`);
       if (await page.locator('a[href="tour"], a[href="pricing"], a[href*="judge"]').count()) fail(`/ (Home, with /try/sign) ${tag}: a link to /tour, /pricing or /judge is back`);
       if (await page.locator("main p.reassure").count()) fail(`/ (Home, with /try/sign) ${tag}: the line under the buttons is back (Max, 21 Nov: the Workflow card says sandbox)`);

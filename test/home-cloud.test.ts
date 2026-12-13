@@ -43,10 +43,10 @@ describe("The explainer of the money flow", () => {
     // The records say it: a refusal, signature not verified, the amount the one field changed, no transfer.
     const d = (REFUSED as unknown as { decision: { outcome: string; signature: { verified: boolean }; changed: string[]; transfers_before: number; transfers_after: number } }).decision;
     expect([d.outcome, d.signature.verified, d.changed, d.transfers_after - d.transfers_before]).toEqual(["refused", false, ["amount"], 0]);
-    // Its caption links the "What's real?" fold; Home's fold names both files (its proof row's first tile reads them).
+    // Its caption links the "What's real?" fold of the page that shows it. (13 Dec 2026: Home's changed cent is the story's
+    // third chapter, read from the walk of 21 Nov, test/home-story.test.ts; the explainer is no longer on Home.)
     expect(figure).toContain('<a href="#real" data-real>What\'s real?</a>');
-    const fold = text(/<details class="real"[\s\S]*?<\/details>/.exec(ON)![0]);
-    for (const f of MONEY_FLOW_RECORDS) expect(fold).toContain(f);
+    expect(mainOf(ON)).not.toContain("mx-cent");
   });
 
   it("drops what the records do not hold: no refusal panel without a one-cent refusal, nothing without a paid, verified signature", () => {
@@ -84,7 +84,8 @@ describe("How to start, on Home", () => {
     // The console still answers both routes (cloud/src/console.ts).
     expect(CONSOLE_PATHS["/start"]).toBe("#/start");
     for (const html of [ON, OFF]) expect(mainOf(html)).not.toContain('class="e-start"');
-    const biz = /<div class="e-more e-biz">[\s\S]*?<\/div>/.exec(mainOf(ON))![0];
+    // 13 Dec 2026: the design-partner link and Ask Purser on one quiet line after the story (src/redesign/home.ts).
+    const biz = /<div class="st-more">[\s\S]*?<\/div>/.exec(mainOf(ON))![0];
     expect(biz).toContain(`<a href="${HOME_PARTNER_HREF}">${DESIGN_PARTNER_LABEL} →</a>`); // 30 Nov: /business#pilot, not a mailto
     expect(HOME_PARTNER_HREF).toBe("business#pilot");
     expect(DESIGN_PARTNER_URL).toBe("https://kit11.max-31b.workers.dev/business#pilot"); // 30 Nov, the owner: the personal address only on /privacy

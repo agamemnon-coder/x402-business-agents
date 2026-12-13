@@ -113,7 +113,8 @@ describe("6.6: images and caching", () => {
     }
     expect(AIRWALLEX_LOGO_SRC).toBe(`${AIRWALLEX_LOGO_PATH}?v=${ASSET_VERSIONS["logo-airwallex.png"]}`);
     expect(TOKENS).toContain(`url(assets/inter.woff2?v=${ASSET_VERSIONS["inter.woff2"]})`);
-    expect(pages.home).toContain(`src="assets/logo-claude-slate.svg?v=${ASSET_VERSIONS["logo-claude-slate.svg"]}"`);
+    // (13 Dec 2026: the integrations band, which showed Claude's mark, left Home; /docs keeps it.)
+    expect(pages.docs).toContain(`src="assets/logo-claude-slate.svg?v=${ASSET_VERSIONS["logo-claude-slate.svg"]}"`);
     // 11 Dec 2026: no header shows the Airwallex badge any more; the file is still served at its versioned address.
     expect(pages.images["logo-airwallex.png"]).toBeTruthy();
   });

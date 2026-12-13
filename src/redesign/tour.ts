@@ -16,7 +16,6 @@ import { ICONS, type Icon } from "../ui/icons.js";
 
 /** The hands-on demo at the site's own /try (src/redesign/ui.ts TRY_URL; test/judge-tour.test.ts holds the two equal). */
 const TRY_URL = "/try";
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** Lucide icons (src/ui/icons.ts), and three more in the same style, drawn as ui.ts icon() draws them. */
 const MORE_ICONS: Record<string, Icon> = {
   route: [["circle", { cx: "6", cy: "19", r: "3" }], ["path", { d: "M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" }], ["circle", { cx: "18", cy: "5", r: "3" }]],
@@ -28,7 +27,6 @@ export function tourIcon(name: string, size = 20): string {
   if (!shapes) throw new Error(`no icon ${name}`);
   return `<svg class="i" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes.map(([t, a]) => `<${t} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(" ")}/>`).join("")}</svg>`;
 }
-const icon = tourIcon;
 
 export interface TourStop {
   /** The stop's name on the map and in the bar. */ title: string;
@@ -57,46 +55,10 @@ export const TOUR_LABEL = "Judge tour";
 export const TOUR_ID = "tour";
 /** The pages that carry the bar: Home (the map) and each stop on the site. */
 export const TOUR_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(["home", ...TOUR_STOPS.flatMap((s) => (s.key ? [s.key] : []))]);
-/** Where the tour starts: Home, stop 1, at the map. */
+/** Where the tour starts: Home, stop 1 (/judge lands here too). */
 export const TOUR_START_HREF = `home?${TOUR_ID}=1#${TOUR_ID}`;
 
-/** Home's tour map: the seven stops in order, each a link (a new tab for a stop elsewhere), with ?tour=<n> on the site's own. */
-export function tourMapHtml(): string {
-  const stop = (s: TourStop, i: number) => {
-    const href = s.external ? s.href : `${s.href}?${TOUR_ID}=${i + 1}${s.at ? `#${s.at}` : ""}`;
-    return `<li data-stop="${i + 1}"><a href="${esc(href)}"${s.external ? ' target="_blank" rel="noopener"' : ""}><span class="tm-n"><span class="tm-i">${icon(s.icon, 18)}</span><em>${i + 1}</em></span><span class="tm-t"><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></span>${icon(s.external ? "external-link" : "arrow-right", 16)}</a></li>`;
-  };
-  return `<ol class="tmap">${TOUR_STOPS.map(stop).join("")}</ol>`;
-}
-
-export const TOUR_MAP_CSS = `
-/* The tour map: seven stops on one rail; the one the tour is at is marked, the ones behind it ticked. */
-ol.tmap { list-style: none; margin: 40px 0 0; padding: 0; display: grid; gap: 10px; counter-reset: tm; }
-@media (min-width: 720px) { ol.tmap { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
-@media (min-width: 1100px) { ol.tmap { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; position: relative; } ol.tmap::before { content: ""; position: absolute; left: 7%; right: 7%; top: 39px; height: 2px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 20%, var(--border))); border-radius: 2px; } }
-ol.tmap a { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 72px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); text-decoration: none; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
-ol.tmap a > .i { color: var(--faint); }
-ol.tmap a:hover, ol.tmap a:focus-visible { border-color: var(--accent); box-shadow: 0 10px 28px -18px var(--glow); }
-ol.tmap .tm-n { position: relative; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
-ol.tmap .tm-n em { position: absolute; right: -6px; top: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; background: var(--text); color: var(--bg); font: 700 11.5px/1 Inter, system-ui, sans-serif; font-style: normal; }
-ol.tmap b { display: block; font-size: 16px; font-weight: 720; letter-spacing: -.01em; }
-ol.tmap small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
-@media (min-width: 1100px) {
-  ol.tmap a { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 12px; padding: 16px 8px 18px; margin: 0 5px; border-color: transparent; background: transparent; min-height: 0; }
-  ol.tmap a > .i { display: none; }
-  ol.tmap .tm-n { width: 52px; height: 52px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 18px -12px rgba(16, 24, 40, .35); }
-  ol.tmap a:hover, ol.tmap a:focus-visible { background: var(--surface); }
-  ol.tmap b { font-size: 15px; }
-}
-ol.tmap li.on a { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 14px 32px -18px var(--glow); background: var(--surface); }
-ol.tmap li.on .tm-n { background: var(--accent); color: var(--surface); border-color: var(--accent); }
-ol.tmap li.done .tm-n { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
-@media (prefers-reduced-motion: no-preference) {
-  ol.tmap a:hover { transform: translateY(-2px); }
-  ol.tmap li.on .tm-n { animation: tm-pulse 2.4s ease-in-out infinite; }
-}
-@keyframes tm-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 50% { box-shadow: 0 0 0 8px transparent; } }
-`;
+// 13 Dec 2026 (the owner: "remove the old stuff"): Home's tour map is gone; Home starts the tour with one quiet link.
 
 /** The bar's style: on every page of the tour, shown only while a tour runs (html.touring). */
 export const TOUR_CSS = `

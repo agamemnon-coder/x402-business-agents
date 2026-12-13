@@ -109,7 +109,8 @@ describe("/visa, TAP openly and what is not proven yet", () => {
 
 describe("the Visa outcome on Home and /proof", () => {
   it("links each to the new sections", () => {
-    expect(homePage()).toContain('href="visa#visa-reuse"');
+    // 13 Dec 2026: Home's proof row left with the old parts; /proof leads to /visa's sections.
+    expect(homePage()).not.toContain('href="visa#visa-reuse"');
     expect(proofPage()).toContain(`visa#${VISA_MEETS_ID}`);
   });
 });

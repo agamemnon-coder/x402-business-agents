@@ -9,20 +9,20 @@
 import { describe, expect, it } from "vitest";
 import { distinctive, figures, gap, recExists, valueGap, type Figure } from "../src/proof/figureTrace.js";
 import { evidenceWallHtml } from "../src/redesign/evidenceWall.js";
-import { proofRowHtml } from "../src/redesign/home.js";
+import { storyHtml } from "../src/redesign/homeStory.js";
 import { proofPage } from "../src/redesign/proof.js";
 
 const PAGES: Record<string, string> = {
   "/proof": proofPage(),
-  // 21 Nov: Home's proof row (src/redesign/home.ts), in place of the hero's proof line.
-  "Home's proof row": proofRowHtml(),
+  // 13 Dec 2026: Home's story after the globe (src/redesign/homeStory.ts), in place of its proof row.
+  "Home's story": storyHtml(),
   "the evidence wall": evidenceWallHtml(),
 };
 /** Every data-rec on a page, whether or not a figure sits under it. */
 const dataRecs = (html: string) => [...html.matchAll(/ data-rec="([^"]*)"/g)].flatMap((m) => m[1]!.split(/\s+/).filter(Boolean));
 const say = (f: Figure, why: string) => `${f.where || "top"} · "${f.token}" in "${f.text.slice(0, 90)}": ${why}`;
 
-describe("every figure on /proof, Home's proof row and the evidence wall leads to a committed record", () => {
+describe("every figure on /proof, Home's story and the evidence wall leads to a committed record", () => {
   for (const [name, html] of Object.entries(PAGES)) {
     const figs = figures(html);
 

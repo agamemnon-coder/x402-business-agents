@@ -73,6 +73,10 @@ const visibleText = (html: string) => html
   // The partner pages' "Built on" strip (owner, 12 Nov): one proof number per partner, each from its own record (the
   // Airwallex tiles, the Airi run, the T:0 posting); test/t0-page.test.ts holds each to its record.
   .replace(/<p class="builton">[\s\S]*?<\/p>/g, " ")
+  // Home's story (13 Dec 2026, src/redesign/homeStory.ts): each panel's figures are read from the walk of 21 Nov
+  // (docs/runs/2026-11-21-phone-try/summary.json) or the /try demo's own limits (cloud/src/try/agentsDemo.ts DEMO), and
+  // held to them in test/home-story.test.ts. A panel is the last thing in its chapter.
+  .replace(/<div class="pn pn-[\s\S]*?<\/section>/g, " ")
   // 21 Nov (the owner's concept): Home's Workflow card, its figures read from /try's sample-invoice record and run 1 of
   // docs/runs/2026-11-21-phone-try (src/redesign/heroWave.ts workflowFacts), its line in "What's real?" the same; both
   // held to their records in test/home-story.test.ts.
@@ -309,7 +313,7 @@ describe("the redesigned public pages", () => {
     expect(watchPage()).toContain(`<h1>${start}, ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(ts[0]!))}</h1><span class="pill run">`);
     expect(watchPage()).toMatch(new RegExp(`<span class="pill run"><svg[^>]*>.*?</svg>${rest.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</span>`));
     expect(homePage()).not.toContain(run.label);
-    expect(homePage()).toMatch(/The Alta figure: the main run of 3 November\./);
+    expect(homePage()).toMatch(/The Alta (?:\(formerly Metal\) )?test: the main run of 3 November\./); // 13 Dec 2026: Home shows no Alta figure now; its fold still names the run
     for (const html of [homePage(), watchPage(), proofPage()]) expect(html).not.toMatch(/Stand-in|standing in|Replay of Autonomous dry run/);
   });
 
