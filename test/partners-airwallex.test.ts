@@ -55,7 +55,8 @@ describe("/partners/airwallex", () => {
     expect(PARTNERS_AWX_CSP).toContain("default-src 'none'");
     expect(PARTNERS_AWX_CSP).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
     expect(PARTNERS_AWX_CSP).not.toMatch(/unsafe|connect-src/);
-    expect((html.match(/<script>/g) ?? []).length).toBe(1);
+    // Code only: a JSON-LD data block is never run.
+    expect((html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>/gi) ?? []).length).toBe(1);
     const pages = buildPages();
     const res = pageResponse(new Request(`https://kit11.example${PARTNERS_AWX_PATH}`), pages)!;
     expect(res.status).toBe(200);

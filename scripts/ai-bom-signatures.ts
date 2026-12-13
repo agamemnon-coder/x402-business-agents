@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   const packages = [];
   let failed = 0;
   for (const p of [...seen.values()].sort((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`))) {
-    const doc = await (await fetch(`${REGISTRY}/${p.name.replace("/", "%2f")}`)).json() as { time?: Record<string, string>; versions?: Record<string, unknown> };
+    const doc = await (await fetch(`${REGISTRY}/${p.name.replace(/\//g, "%2f")}`)).json() as { time?: Record<string, string>; versions?: Record<string, unknown> };
     const v = Version.parse(doc.versions?.[p.version]);
     const publishedAt = doc.time?.[p.version] ?? null;
     const why = v.dist.integrity !== p.integrity ? `${p.name}@${p.version}: the registry's integrity is not the lockfile's` : npmSignatureRefusal({ ...p, signatures: v.dist.signatures, publishedAt }, keys);

@@ -87,7 +87,7 @@ async function main(): Promise<void> {
   const deps = directDependencies(readFileSync("package.json", "utf8"), readFileSync("package-lock.json", "utf8"));
   const rows: DependencyRow[] = [];
   for (const d of deps) {
-    const r = await fetch(`https://registry.npmjs.org/${d.name.replace("/", "%2F")}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+    const r = await fetch(`https://registry.npmjs.org/${d.name.replace(/\//g, "%2F")}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
     if (!r.ok) throw new Error(`the registry answered ${r.status} for ${d.name}`);
     rows.push(dependencyRow(Packument.parse(await r.json()), d.name, d.version, d.kind, now));
   }

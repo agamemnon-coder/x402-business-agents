@@ -185,7 +185,7 @@ export function pqReadiness(root: string): PqReadiness {
 }
 
 const AREAS: [Area, string][] = [["tls", "TLS"], ["ssh", "SSH"], ["vpn", "VPN"], ["signatures", "Signatures"], ["passkeys", "Passkeys"], ["archives", "Archives and sealed exports"], ["encryption", "Other encryption"], ["boot", "Boot and disk (Purser OS)"], ["symmetric", "Hashes, MACs, ciphers, randomness"], ["other", "Other"]];
-const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 /** The markdown summary beside the JSON. */
 export function pqReadinessMarkdown(r: PqReadiness): string {
