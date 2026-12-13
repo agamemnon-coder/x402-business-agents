@@ -49,8 +49,9 @@ describe("the scene", () => {
     const page = consolePage("n0nce", { origin: "https://cloud.example", rpId: "cloud.example", mailDomain: "" });
     expect(page).not.toContain(svg);
     expect(page).not.toContain(SCENE_CSS);
-    // 11 Dec 2026 (the owner: "just Purser Cloud, that's it"): the name alone.
-    expect(page).toMatch(/<section class="hero" aria-labelledby="si-side-h"><div class="side"><h2 id="si-side-h" data-t="cs.side.title">Purser Cloud<\/h2><\/div>/);
+    // 13 Dec 2026 (Max: "make the cloud landing page cinematic"): the name, a headline, the choices, the trust row and
+    // the preview, over the site's silk light (cloud/src/signInLook.ts).
+    expect(page).toMatch(/<canvas class="silk" aria-hidden="true"><\/canvas><section class="hero" aria-labelledby="si-side-h"><div class="side">\n<h2 id="si-side-h" data-t="cs.side.title">Purser Cloud<\/h2>/);
     // 15 Nov (live measurement): the console follows a dark colour scheme, as /try does. 11 Dec 2026 (the owner: "it is
     // light, it must be dark"): dark always.
     expect(page).toContain('<html lang="en" data-theme="dark">');
