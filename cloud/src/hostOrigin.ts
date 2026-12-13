@@ -5,7 +5,9 @@
 // any other host gets the deployment's own. The POSTs' same-origin check (cloud/src/app.ts) reads the same origin.
 
 /** The hosts whose pages may make and use a passkey here, besides the deployment's own (its ORIGIN's host). */
-export const RP_HOSTS: readonly string[] = ["purser-try.max-31b.workers.dev", "kit11.max-31b.workers.dev"];
+// 13 Dec 2026 (the owner's domain, purseragent.com, on kit11): the site's own domain and its www, so /try's passkeys
+// and same-origin check work there as on the workers.dev address.
+export const RP_HOSTS: readonly string[] = ["purser-try.max-31b.workers.dev", "kit11.max-31b.workers.dev", "purseragent.com", "www.purseragent.com"];
 
 export interface RelyingParty { rpId: string; origin: string }
 

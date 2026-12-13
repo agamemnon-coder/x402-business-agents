@@ -15,8 +15,8 @@ const TRY = "purser-try.max-31b.workers.dev";
 const own = { rpId: RP, origin: ORIGIN };
 
 describe("relyingPartyFor", () => {
-  it("allows the two hosts, as a constant", () => {
-    expect(RP_HOSTS).toEqual([TRY, KIT11]);
+  it("allows the workers.dev hosts and the owner's domain, as a constant", () => {
+    expect(RP_HOSTS).toEqual([TRY, KIT11, "purseragent.com", "www.purseragent.com"]);
   });
 
   it("gives an allowed host its own RP id and origin", () => {
@@ -28,6 +28,8 @@ describe("relyingPartyFor", () => {
     expect(relyingPartyFor(`${ORIGIN}/try`, own)).toEqual(own);
     expect(relyingPartyFor("https://elsewhere.example/try", own)).toEqual(own);
     expect(relyingPartyFor(`https://evil.${KIT11}/try`, own)).toEqual(own);
+    expect(relyingPartyFor("https://evil.purseragent.com/try", own)).toEqual(own);
+    expect(relyingPartyFor("https://purseragent.com.evil.example/try", own)).toEqual(own);
     expect(relyingPartyFor(`http://localhost:8787/try`, { rpId: "localhost", origin: "http://localhost:8787" })).toEqual({ rpId: "localhost", origin: "http://localhost:8787" });
   });
 
