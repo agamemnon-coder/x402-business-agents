@@ -193,6 +193,7 @@ h2.dm-t em { font-style: italic; font-weight: 300; color: var(--accent); padding
 .pv-act { position: absolute; left: 16px; right: 16px; top: 88px; bottom: 14px; }
 .pc-read, .pc-scan, .pc-seal, .pc-no { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px; opacity: 0; transform: translateY(10px) scale(.98); transition: opacity ${MS}, transform ${MS}; }
 .pv-cfo[data-ph="0"] .pc-read, .pv-cfo[data-ph="1"] .pc-scan, .pv-cfo[data-ph="2"] .pc-seal, .pv-cfo[data-ph="3"] .pc-no { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: no-preference) { .pc-read, .pc-scan, .pc-seal, .pc-no { transition-duration: .28s; } .pv-cfo[data-ph="0"] .pc-read, .pv-cfo[data-ph="1"] .pc-scan, .pv-cfo[data-ph="2"] .pc-seal, .pv-cfo[data-ph="3"] .pc-no { transition-duration: .7s; transition-delay: .3s; } }
 .pc-read { gap: 10px; flex-wrap: wrap; }
 .pc-chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; font-size: 12.5px; border: 1px solid var(--glass-line, var(--border)); background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--text); }
 .pc-chip .i { color: #a8c6ff; } .pc-hold { border-color: color-mix(in srgb, #a8c6ff 45%, transparent); }
