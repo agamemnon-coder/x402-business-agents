@@ -187,7 +187,7 @@ export function reportHtml(t = reportTimeline()): string {
   const steps: [string, string][] = [[`${t.ack} working days`, "acknowledged, and who is looking at it"], [`${t.assess} working days`, "in scope or not, and how severe"], [`${t.disclose} days`, "the advisory published, at the latest"]];
   return `<section class="card sr" id="report" aria-labelledby="report-h">
 <div class="sd-ch"><span class="sd-ic" aria-hidden="true">${picon("shield-alert", 22)}</span><h2 id="report-h">${esc("Report a vulnerability")}</h2></div>
-<p class="sr-a">${esc("Privately, through GitHub's private vulnerability reporting: only you and the maintainer see it, and the fix is prepared in private.")} ${quoted(never)}</p>
+<p class="sr-a">${esc("Privately, through GitHub's private vulnerability reporting.")} ${quoted(never)}</p>
 <ol class="sr-steps">${steps.map(([when, what]) => `<li><b>${esc(`Within ${when}`)}</b><span>${esc(what)}</span></li>`).join("")}</ol>
 <p class="sr-go"><a class="sr-btn" href="${esc(ADVISORY_NEW)}" target="_blank" rel="noopener">${esc("Report privately on GitHub")} ↗</a>${outLink(repoHref(SECURITY_DOC), "SECURITY.md: scope and handling")}${outLink(`${SITE_URL}/.well-known/security.txt`, "security.txt")}</p>
 </section>`;

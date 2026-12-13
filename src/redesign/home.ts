@@ -519,7 +519,7 @@ export function proofRowHtml(tiles: ProofTile[] = proofTiles()): string {
 /** The judge tour's part (src/redesign/tour.ts): the map of its seven stops. */
 export const TOUR_EYEBROW = "For judges";
 export const TOUR_HEAD = "The judge tour";
-export const TOUR_SUB = "Seven stops. A bar at the foot of each page takes you to the next.";
+export const TOUR_SUB = "Seven stops; a bar on each page leads to the next.";
 
 /**
  * How to start (Max, 21 Nov: "'Try a pilot': what a long, boring page… The steps need to be prettier; it's the small
@@ -641,7 +641,7 @@ ${a2aHomeHtml()}
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
     // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
     // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + A2A_HOME_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + LOGO_BAND_JS, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + A2A_HOME_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + LOGO_BAND_JS, stage: false, flow: { invite: HOME_PARTNER_HREF },
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real,

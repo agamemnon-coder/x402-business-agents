@@ -25,7 +25,7 @@ export const A2A_HEAD = "Agents pay agents. The CFO's limits go with them.";
 export interface A2aPoint { key: string; icon: string; title: string; text: string }
 export const A2A_POINTS: readonly A2aPoint[] = [
   { key: "passport", icon: "scan-face", title: "Agent passport", text: "The CFO signs an agent's spending limits once with Face ID: per payment, per day and per month. The agent carries it." },
-  { key: "check", icon: "arrow-left-right", title: "Checked by whoever it pays", text: "A shop, a supplier's system or another company's agent checks each spend against the passport. Within the limits it goes, counted once across every receiver. Over a limit, the CFO is asked and signs the exact terms with Face ID." },
+  { key: "check", icon: "arrow-left-right", title: "Checked by whoever it pays", text: "Whoever it pays checks each spend. Within the limits it goes, counted once across every receiver. Over a limit, the CFO signs the exact terms with Face ID." },
   { key: "kya", icon: "file-check", title: "Know Your Agent", text: "A card the company signs: who owns the agent, its limits and its status." },
   { key: "protocols", icon: "link-2", title: "Works with open protocols", text: "OpenAI and Stripe's Agentic Commerce Protocol (one allowance per checked spend) and the A2A agent card." },
 ];

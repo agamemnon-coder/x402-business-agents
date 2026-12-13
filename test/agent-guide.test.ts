@@ -22,7 +22,7 @@ describe("Purser for agents", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("x-robots-tag")).toBeNull();
     const html = await res.text();
-    expect(html).toContain("Purser, for agents");
+    expect(html.replace(/<\/?em[^>]*>/g, "")).toContain("Purser, for agents"); // 12 Dec 2026: its last word is the accent (src/ui/siteFlow.ts)
     expect(html).toContain('"@type":"FAQPage"');
     expect(html).toContain('"@type":"SoftwareApplication"');
     expect(html).toMatch(/never do here: sign a company up, approve or pay/);
