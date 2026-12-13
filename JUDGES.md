@@ -43,7 +43,7 @@ flowchart LR
 
 ## What is real, and what is sandbox
 
-| 🟢 Live calls (test money) | 🟡 Simulated |
+| Live calls (test money) | Simulated |
 |---|---|
 | The Airwallex sandbox (transfers, FX quotes, cards; a sandbox PAID is the sandbox's own simulation) | The customer and the supplier |
 | Alta (formerly Metal) testnet: mandates and payments on chain | The merchants' charges and the settlement |
@@ -81,13 +81,8 @@ figure below is from the records at that tag or on `main`; nothing after the tag
 | Files in `docs/runs/` (run records) | 143 | 225 |
 | Rails | Airwallex sandbox, Alta testnet, Visa via Airi sandbox, T:0 sandbox ledger | The same rails; test money throughout |
 
-**After the tag**, by release (each with its notes): v1.2 and v1.3, live soaks and 50 visitor walks on `/try`
-([v1.2.0](docs/releases/v1.2.0.md), [v1.3.0](docs/releases/v1.3.0.md)); v1.4, the redesign
-([v1.4.0](docs/releases/v1.4.0.md)); v1.5, the governance round: the CFO's emergency stop, several legal entities, card
-hours ([v1.5.0](docs/releases/v1.5.0.md)); v1.6, security layers: hybrid post-quantum checkpoints, two people for an
-unusually large amount, a learning red-team loop, and the clients on npm ([v1.6.0](docs/releases/v1.6.0.md)); v1.7,
-for finance teams, approver continuity and AI governance: a SEPA bank file, terms v2 with Verification of Payee, shadow
-mode, more than one approval key per person, the system card ([v1.7.0](docs/releases/v1.7.0.md)).
+**After the tag**, release by release, each with its notes: [docs/releases/](docs/releases/) and [CHANGELOG.md](CHANGELOG.md);
+the newest is the one the table names. What each release added, in brief: [ROADMAP.md](ROADMAP.md#shipped-so-far).
 
 To look at exactly what was submitted:
 
@@ -113,5 +108,5 @@ The hosted site runs the latest release, not the tag.
 
 Also: only routes connected to Purser are protected (a wallet or card an agent reaches outside Purser is not); the red
 team's figures are our own scripted attacks, not an independent penetration test. The questions judges ask, answered
-briefly: [/security](https://kit11.max-31b.workers.dev/security#judge-questions) and the README's "Questions judges
-ask".
+briefly: [/security](https://kit11.max-31b.workers.dev/security#judge-questions) and "Questions judges ask" in
+[the README in full](docs/readme-in-full.md#the-business-hypothesis).

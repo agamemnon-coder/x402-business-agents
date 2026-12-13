@@ -48,10 +48,13 @@ function workflowOf(url: string): string | null {
 
 describe("the badges and charts on the README and docs/badges.md", () => {
   it("finds them: the README's rows and the whole page, charts included", () => {
-    expect(PAGES).toEqual(["README.md", "docs/badges.md"]);
+    expect(PAGES).toEqual(["README.md", "docs/readme-in-full.md", "docs/badges.md"]);
     const on = (p: string) => badges.filter((b) => b.page === p);
     // 20 since 4 Dec 2026 (owner: fewer badges on the README: 28 as built, the full set stays on docs/badges.md); 30 before.
-    expect(on("README.md").length).toBeGreaterThanOrEqual(20);
+    // 13 Dec 2026 (the README a two-minute front page): one row of six on the README; the rows it had are in
+    // docs/readme-in-full.md, checked here and every night as before.
+    expect(on("README.md").length).toBeGreaterThanOrEqual(5);
+    expect(on("docs/readme-in-full.md").length).toBeGreaterThanOrEqual(20);
     expect(on("docs/badges.md").length).toBeGreaterThanOrEqual(60);
     expect(on("docs/badges.md").filter((b) => b.url.includes("shieldcn.dev/chart/")).length).toBe(10); // five charts, light and dark
   });

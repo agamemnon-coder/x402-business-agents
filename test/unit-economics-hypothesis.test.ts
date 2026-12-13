@@ -222,7 +222,8 @@ describe("the price, word for word everywhere (Max, 6 Nov; one model since the p
       }
       expect({ name, earlier: earlier.exec(t)?.[0] ?? null }).toEqual({ name, earlier: null });
     }
-    for (const name of ["README.md", "docs/submission/README.md", "docs/business/model.md", "docs/after-the-kit.md", "docs/submission/qa.md", "docs/claims.md", "proof", "deck"]) expect({ name, said: seen.has(name) }).toEqual({ name, said: true });
+    // 13 Dec 2026: the README's business section is docs/readme-in-full.md (under docs/, so read above), which it links.
+    for (const name of ["docs/readme-in-full.md", "docs/submission/README.md", "docs/business/model.md", "docs/after-the-kit.md", "docs/submission/qa.md", "docs/claims.md", "proof", "deck"]) expect({ name, said: seen.has(name) }).toEqual({ name, said: true });
   });
 });
 
@@ -292,7 +293,7 @@ describe("docs/business/model.md", () => {
   it("is not linked from the site, the README or the form yet (the coordinator's go comes after #71's deploy)", () => {
     const pages = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv) as unknown as Record<string, unknown>;
     for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, linked: /unit-economics-hypothesis/.test(body) }).toEqual({ name, linked: false });
-    for (const p of ["README.md", "docs/submission/README.md", "docs/business/README.md"]) expect({ p, linked: /unit-economics-hypothesis/.test(read(p)) }).toEqual({ p, linked: false });
+    for (const p of ["README.md", "docs/readme-in-full.md", "docs/submission/README.md", "docs/business/README.md"]) expect({ p, linked: /unit-economics-hypothesis/.test(read(p)) }).toEqual({ p, linked: false });
   });
 });
 

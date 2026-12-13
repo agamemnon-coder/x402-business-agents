@@ -2,7 +2,9 @@
 // enterprise level, without making it a mess"; on his iPhone the nine pages were a 3×4 grid of words). 12 Dec 2026 (the
 // owner: "cluster the tabs together"): fewer, clearer groups, as a finance team works:
 //   Overview
-//   Money     Invoices, Shadow mode, Suppliers, Receivables, Cash & FX, Transactions, Books
+//   Money     Invoices, Suppliers, Receivables, Cash & FX, Transactions, Books
+//             (13 Dec 2026, Max: "Shadow mode nobody will use": out of the menu; #/shadow stays, linked from Settings
+//             and the pilot programme, and counts as a Security page for the frame)
 //   Agents    Agents (every agent Purser has, cloud/src/agentRoster.ts), Passports & asks, Tokenisation
 //   Rails     Airwallex, Claude (once connected: cloud/src/consoleCompany.ts), Connections
 //   Pilot     a pilot company's own pages only (console.ts menuTabs, sandboxBar)
@@ -63,7 +65,7 @@ export const SHELL_WORDS = {
 /** The pages in their groups, in the order of the menu: [group, its pages, the group's icon]. */
 export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])[] = [
   ["overview", ["overview"], "layout-dashboard"],
-  ["money", ["invoices", "shadow", "suppliers", "receivables", "cash", "transactions", "books"], "wallet"],
+  ["money", ["invoices", "suppliers", "receivables", "cash", "transactions", "books"], "wallet"],
   ["agents", ["agents", "passports", "tokenisation"], "bot"],
   ["rails", ["airwallex", "claude", "connections"], "link-2"],
   // A pilot company's own pages (12 Dec 2026): shown only for it (console.ts menuTabs; the exit report by sandboxBar).
@@ -75,7 +77,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const TAB_ICONS: Readonly<Record<string, string>> = {
   overview: "layout-dashboard", invoices: "receipt", receivables: "arrow-down-left", cash: "coins", transactions: "arrow-left-right", books: "file-check", agents: "bot", tokenisation: "credit-card",
   passports: "key-round", airwallex: "landmark", claude: "sparkles", connections: "link-2", settings: "settings-2", security: "shield-check",
-  shadow: "scan-face", register: "file-text", suppliers: "users", exit: "file-text",
+  register: "file-text", suppliers: "users", exit: "file-text",
   pilot: "sparkles", sandbox: "flask", onboarding: "circle-check", pq: "lock",
 };
 
@@ -85,7 +87,7 @@ export const TAB_ICONS: Readonly<Record<string, string>> = {
  * read the name from here (the chips once asked for keys that do not exist and showed "cs.nav.invoices").
  */
 export const TAB_KEYS: Readonly<Record<string, string | null>> = {
-  overview: "cs.nav.overview", invoices: "nav.invoices", shadow: "cs.nav.shadow", suppliers: "cs.nav.suppliers", receivables: "cs.nav.ar", cash: "cs.nav.cash",
+  overview: "cs.nav.overview", invoices: "nav.invoices", suppliers: "cs.nav.suppliers", receivables: "cs.nav.ar", cash: "cs.nav.cash",
   transactions: "nav.transactions", books: "cs.nav.ledger", agents: "cs.nav.agents", passports: "cs.nav.passports", tokenisation: "cs.nav.tokens",
   airwallex: "cs.nav.awx", claude: null, connections: "cs.nav.connections", pilot: "cs.nav.pilot", sandbox: "cs.nav.sandbox", onboarding: "cs.nav.onboarding",
   exit: "cs.nav.exit", security: "cs.nav.security", register: "cs.nav.register", pq: "cs.nav.pq", settings: "cs.nav.settings",
@@ -107,7 +109,7 @@ for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.prepend(ic(TAB_I
 for(const g of document.querySelectorAll('#tabs [data-sg]'))g.textContent=sw('g_'+g.dataset.sg);
 for(const a of document.querySelectorAll('#btabs a[data-group]')){const l=a.querySelector('.bl');if(l)l.textContent=sw('b_'+a.dataset.group)}
 {const b=$('#btabs');if(b)b.setAttribute('aria-label',sw('sections'));for(const [id,k] of [['#tabs','pages'],['#crumbs','crumbs']]){const n=$(id);if(n)n.setAttribute('aria-label',sw(k))}const s=$('#demo .dr-short');if(s)s.textContent=sw('demo_short');const o=$('#demo-out .lv');if(o)o.textContent=sw('demo_leave')}
-const groupOf=(tab)=>NAV_GROUPS.find((g)=>g[1].includes(tab))||(tab==='archive'||tab==='callbacks'?NAV_GROUPS[1]:tab==='security-settings'?NAV_GROUPS.find((g)=>g[0]==='security'):null);
+const groupOf=(tab)=>NAV_GROUPS.find((g)=>g[1].includes(tab))||(tab==='archive'||tab==='callbacks'?NAV_GROUPS[1]:tab==='security-settings'||tab==='shadow'?NAV_GROUPS.find((g)=>g[0]==='security'):null);
 // The page a group opened last, so its tab goes back there.
 const LAST_IN={};
 function navSync(){
@@ -202,7 +204,7 @@ export const SHELL_CSS = `
 /* A pilot company's menu (12 Dec): the eight pages a pilot needs, in the pilot's order; the others stay in the search. */
 .pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng { display: none !important; }
 .pilot-nav #tabs a[data-tab=overview] { order: 1; } .pilot-nav #tabs a[data-tab=pilot] { order: 2; } .pilot-nav #tabs a[data-tab=invoices] { order: 3; }
-.pilot-nav #tabs a[data-tab=suppliers] { order: 4; } .pilot-nav #tabs a[data-tab=shadow] { order: 5; } .pilot-nav #tabs a[data-tab=register] { order: 6; }
+.pilot-nav #tabs a[data-tab=suppliers] { order: 4; } .pilot-nav #tabs a[data-tab=register] { order: 6; }
 .pilot-nav #tabs a[data-tab=exit] { order: 7; } .pilot-nav #tabs a[data-tab=settings] { order: 9; } .pilot-nav #tabs a[data-tab=exit] { margin-bottom: 12px; }
 .pilot-nav .btabs a[data-group=agents], .pilot-nav .btabs a[data-group=rails] { display: none !important; }
 .pilot-nav .btabs { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }

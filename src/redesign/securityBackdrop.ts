@@ -6,7 +6,7 @@
 //   fine lattice with a skewed basis, every fourth point of it a brighter node joined by faint lines (the sublattice);
 // - a hash chain hopping across the lattice's nodes to the shield, small blocks linked one to the next, a pulse running
 //   along it now and then;
-// - a glow around the shield, blue to green as the shield is, and one faint ring.
+// - a glow around the shield, in the shield's blues, and one faint ring.
 //
 // It is drawn around the shield: a zero-size SVG at the centre of the mark (siteFigureHtml in ./securityHero.ts), its
 // overflow visible, under everything else in the hero (the hero isolates its stacking, z-index -1), clipped by the hero.
@@ -20,7 +20,7 @@ export const BASIS = { b1: [44, -10], b2: [16, 38] } as const;
 const SUB = 4;
 /**
  * The hash chain: lattice coordinates (i, j) of its blocks, each on a point of the lattice, rising along b1 to the right,
- * the last one (green, the head) by the shield. Drawn from 1280 px, where it runs in the open band between the hero's
+ * the last one (the head, brighter) by the shield. Drawn from 1280 px, where it runs in the open band between the hero's
  * links and its figures; narrower, the hero's text wraps where the chain would run.
  */
 export const CHAIN: readonly (readonly [number, number])[] = [[-20, 6], [-16, 6], [-12, 6], [-8, 6]];
@@ -59,9 +59,9 @@ const DARK = (rule: string) => `@media (prefers-color-scheme: dark) { :root:not(
 /** Its style: where it sits, its colours for each theme, its few motions. */
 export const BACKDROP_CSS = `.sxm-sv { position: relative; display: block; flex: none; }
 .sxm-sv > svg.sxb { position: absolute; left: 50%; top: 50%; z-index: -1; width: 1px; height: 1px; overflow: visible; pointer-events: none;
-  --sxb-pt: rgba(36,105,219,.36); --sxb-nd: rgba(14,159,110,.55); --sxb-ln: rgba(36,105,219,.1); --sxb-glow: .75; --sxb-ring: rgba(36,105,219,.16); --sxb-blk: #ffffff; --sxb-chain: .55;
+  --sxb-pt: rgba(36,105,219,.36); --sxb-nd: rgba(36,105,219,.55); --sxb-ln: rgba(36,105,219,.1); --sxb-glow: .75; --sxb-ring: rgba(36,105,219,.16); --sxb-blk: #ffffff; --sxb-chain: .55;
   animation: sxb-in 1.2s .3s ease-out both; }
-${DARK(`.sxm-sv > svg.sxb { --sxb-pt: rgba(168,198,255,.42); --sxb-nd: rgba(52,211,153,.6); --sxb-ln: rgba(168,198,255,.075); --sxb-glow: 1; --sxb-ring: rgba(168,198,255,.13); --sxb-blk: #0d1526; --sxb-chain: .7; }`)}
+${DARK(`.sxm-sv > svg.sxb { --sxb-pt: rgba(168,198,255,.42); --sxb-nd: rgba(168,198,255,.6); --sxb-ln: rgba(168,198,255,.075); --sxb-glow: 1; --sxb-ring: rgba(168,198,255,.13); --sxb-blk: #0d1526; --sxb-chain: .7; }`)}
 .sxb-pt { fill: var(--sxb-pt); }
 .sxb-nd { fill: var(--sxb-nd); }
 .sxb-ln { fill: none; stroke: var(--sxb-ln); }

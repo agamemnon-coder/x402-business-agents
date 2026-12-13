@@ -64,6 +64,11 @@ const COLUMNS = {
   agent_spend_days: ["passport_sha256", "day", "cents", "limit_cents"],
   agent_spend_months: ["passport_sha256", "month", "cents", "limit_cents"],
   agent_spend_asks: ["id", "passport_sha256", "request_sha256", "request_json", "payee", "amount_cents", "currency", "reason", "status", "asked_at", "first_by", "first_at", "decided_at", "decided_by"],
+  // The hands-on demo's invite for a second approver in another browser session (13 Dec 2026; cloud/src/try/agentsDemo.ts):
+  // hashes only (the token, the CFO browser's mark, the second session's secret); never restored into another company.
+  try_second_invites: ["id", "ask_id", "token_sha256", "mark_sha256", "created_by", "created_at", "expires_at", "opened_at", "session_sha256", "used_at", "credential_id"],
+  // A hands-on test company's ask rule, switched by its visitor to the CFO alone (cloud/src/try/agentsDemo.ts).
+  try_ask_rules: ["id", "cfo_alone_at", "set_by"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;

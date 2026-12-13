@@ -3,6 +3,7 @@
 // (test/browser/console.check.ts, the guest pass) turns a pass over, opens an agent's record and reads the charts.
 import { describe, expect, it } from "vitest";
 import { WALLET_CSS, WALLET_JS } from "../cloud/src/agentWallet.js";
+import { REGISTRY_JS } from "../cloud/src/consoleRegistry.js";
 import { CARD_ART_CSS, CARD_PRESETS, DEFAULT_STYLE } from "../cloud/src/agentCardArt.js";
 import { ROSTER } from "../cloud/src/agentRoster.js";
 import { CHARTS_CSS, CHARTS_JS } from "../cloud/src/consoleCharts.js";
@@ -54,15 +55,17 @@ describe("the agents' cards (23 Nov)", () => {
     expect(WALLET_JS).toContain("d_guest:'Kept in this browser only");
     expect(WALLET_JS).toContain("Design only: no limit, card or payment changes.");
   });
-  it("move only when motion is allowed: tilt, meters, ticker, dialogs", () => {
+  it("move only when motion is allowed: tilt, meters, dialogs (the ticker left with the busy page, 13 Dec 2026)", () => {
     expect(WALLET_JS).toContain("if(RM()||e.pointerType!=='mouse')return;");
-    expect(WALLET_JS).toContain("let k=0,paused=RM();");
-    expect(WALLET_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\.dk-item, \.dk-tl\.in/);
+    expect(WALLET_JS).not.toContain("TICK_TIMER");
+    expect(WALLET_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\.dk-nego\.play \.dk-ns, dialog\.dk-dlg\[open\]/);
     expect(CARD_ART_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.acard, \.acard \.ac-bar > span \{ transition: none; \} \.acard \{ transform: none; \} \}/);
   });
   it("let a link to one agent open its drawer (#/agents?a=id clicks its button.wmore)", () => {
-    expect(WALLET_JS).toContain("it.id='roster-'+x.r.id");
-    expect(WALLET_JS).toContain("el('button','dk-line wmore'");
+    // 13 Dec 2026: each agent is a row of the registry (cloud/src/consoleRegistry.ts), its id roster-<agent>.
+    expect(REGISTRY_JS).toContain("return {id:'roster-'+x.r.id");
+    expect(REGISTRY_JS).toContain("el('button','wmore rg-open'");
+    expect(html).toContain(REGISTRY_JS.trim());
   });
 });
 

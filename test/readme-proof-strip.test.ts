@@ -4,6 +4,7 @@
 // and reduced motion stops it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { latestVerification, proofStripSvg, STRIP_FILES, stripAlt, stripFigures, ZERO_TRUST_RECORD } from "../scripts/readme-proof-strip.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -37,11 +38,13 @@ describe("the README's proof strip", () => {
     for (const theme of ["light", "dark"] as const) expect(proofStripSvg(theme)).toContain(`${f.attacks.day} · payment path · money moved in ${f.attacks.moved} · test world`);
   });
 
+  // 13 Dec 2026: the strip is in docs/readme-in-full.md's "The proof" (read with its links from the root); the count's
+  // line is on the README's front page.
   it("is shown under the title with the alt text the generator writes, linked to /proof", () => {
-    const readme = read("README.md");
+    const readme = readmeInFull();
     expect(readme).toContain(`<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="${stripAlt()}" width="100%"></picture></a>`);
     // The README's own test line says the same count.
-    expect(readme).toContain(`**${stripFigures().tests.passed} tests passing**`);
+    expect(read("README.md")).toContain(`**${stripFigures().tests.passed} tests passing**`);
   });
 
   it("has a title and description, no script or external link, one short animation that reduced motion stops", () => {

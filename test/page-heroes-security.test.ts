@@ -10,6 +10,8 @@ import { describe, expect, it } from "vitest";
 import { svgRules } from "../scripts/page-kit.js";
 import { ALT, BRAND, CARD_DOCS, PLACES, README_SECURITY_END, README_SECURITY_START, SECURITY_MD_END, SECURITY_MD_START, SITE, SLUG, WIDE_SLUG, alt, classicalLine, globeLegend, picture, place, placeSecurityMd, readmeSecurityBlock, securityMdBlock, securitySvgs } from "../scripts/page-heroes/security.js";
 import { cardsData } from "../src/redesign/securityVisuals.js";
+import { README_IN_FULL, readmeInFull, rootLinks } from "../scripts/readme-in-full.js";
+import { readmeFull } from "./readmeFull.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
@@ -145,11 +147,13 @@ describe("where the picture is shown", () => {
       expect(place(md, p.page, p.after)).toBe(md);
       for (const src of [...picture(p.page).matchAll(/(?:src|srcset)="([^"]+)"/g)].map((m) => m[1]!)) expect({ src, there: there(posix.join(posix.dirname(p.page), src)) }).toEqual({ src, there: true });
     }
-    expect(picture("README.md")).toBe(`<a href="${SITE}"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/${SLUG}-dark.svg"><img src="docs/assets/pages/${SLUG}-light.svg" alt="${ALT}" width="100%"></picture></a>`);
+    // 13 Dec 2026: the README's block is in docs/readme-in-full.md (the README a two-minute front page).
+    expect(picture(README_IN_FULL)).toBe(`<a href="${SITE}"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/${SLUG}-dark.svg"><img src="assets/pages/${SLUG}-light.svg" alt="${ALT}" width="100%"></picture></a>`);
   });
 
   it("the README's Security section says what the records say, and links what exists", () => {
-    const readme = read("README.md"), f = pqFacts();
+    // 13 Dec 2026: the section is in docs/readme-in-full.md, read with its links from the root (test/readmeFull.ts).
+    const readme = readmeFull(), f = pqFacts();
     // 4 Dec 2026 (owner: "the README still looks the same"): "## Security" and "## Post-quantum" are one section,
     // "## Security and post-quantum"; the shield moved to the Purser Security block under the badges (test below); that
     // block under the contents since 4 Dec 2026, later still (owner: too high under the pitch).
@@ -171,15 +175,16 @@ describe("where the picture is shown", () => {
   // 4 Dec 2026, later still (owner: too high under the pitch): the block under the contents, after the demo and the
   // three steps; its place is checked in test/first-screen.test.ts.
   it("the README's Purser Security block: v1.8.0's five points, each linking its doc, and figures from their records", () => {
-    const readme = read("README.md"), block = readmeSecurityBlock(readme), text = block.join("\n");
+    // 13 Dec 2026: the block is in docs/readme-in-full.md, read here with its links from the root, as the README had them.
+    const readme = readmeInFull(), block = readmeSecurityBlock(readme), text = block.join("\n");
     expect(block[0]).toBe(README_SECURITY_START);
-    expect(block.slice(1, 7)).toEqual(["", picture("README.md"), "", '<div align="left">', "", block[6]]);
+    expect(block.slice(1, 7)).toEqual(["", rootLinks(picture(README_IN_FULL)), "", '<div align="left">', "", block[6]]);
     expect(block[6]).toMatch(/^\*\*Purser Security · new in \[v1\.8\.0\]\(docs\/releases\/v1\.8\.0\.md\)\*\* · /);
     expect(block.slice(7, 12).every((l) => l.startsWith("- **"))).toBe(true);
     expect(block.slice(12)).toEqual(["", README_SECURITY_END]);
     // No table and no cell widths: on a phone a column would shrink the shield to a strip.
     expect(text).not.toMatch(/<\/?(?:table|tr|td)\b/);
-    expect(picture("README.md")).toContain('width="100%"');
+    expect(picture(README_IN_FULL)).toContain('width="100%"');
     const points = block.filter((l) => l.startsWith("- **")).map((l) => /^- \*\*([^:*]+):?\*\*/.exec(l)?.[1]);
     expect(points).toEqual(["Hybrid post-quantum passkeys (experimental)", "Post-quantum on every channel Purser owns", "AI defence", "Formal proofs", "Purser OS"]);
     for (const doc of ["docs/security/pq-passkey.md", "docs/security/post-quantum.md", "docs/security/sentinel-guard.md", "docs/security/agent-separation.md", "docs/evidence/formal-proofs.md", "docs/security/verified-core.md", "docs/security/purser-os.md", "docs/releases/v1.8.0.md"]) expect(text).toContain(`](${doc}`);
@@ -211,7 +216,7 @@ describe("where the picture is shown", () => {
     for (const s of order) expect({ s, there: at(s) >= 0 }).toEqual({ s, there: true });
     expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
     // The figures line is the README's own, which the test above holds to its records.
-    expect(block).toContain(readmeSecurityBlock(read("README.md"))[6]);
+    expect(block).toContain(readmeSecurityBlock(readmeInFull())[6]);
     // The globe's legend is status.json's network, each node under its status.
     expect(text).toContain(globeLegend());
     const net = (JSON.parse(read("docs/assets/security/status.json")) as { network: { label: string; status: string }[] }).network;

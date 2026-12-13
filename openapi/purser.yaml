@@ -8064,6 +8064,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/agents/passports/{id}/activity":
+    get:
+      operationId: getAgentPassportActivity
+      tags:
+        - Agent passports (A2A)
+      summary: "One passport's agent-to-agent activity in this company: its reserved spends (newest first, at most 200; each the agent's signed request a receiving agent checked, with who allowed it, passport or cfo_passkey, and the address of its signed receipt), its asks to the CFO and how each was decided, today's and this month's counter, and the addresses of its KYA card, the company's trust and the A2A endpoint. Refused spend checks are answered to the receiver and not kept. Reads only; another company's passport is 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/agents/passports/{id}/revoke":
     post:
       operationId: revokeAgentPassport
@@ -8440,7 +8469,7 @@ paths:
       operationId: getV1TryAgents
       tags:
         - Hands-on demo
-      summary: "The agent-to-agent demo of your test company (the hands-on demo only): { demo: { agent, shop, currency, per_payment_cents, per_day_cents, per_month_cents }, passport (its id, SHA-256, limits and validity, or null), asks (its asks: id, amount in integer cents, status), kya (the company's signed Know Your Agent card for it, or null) }. Reads only."
+      summary: "The agent-to-agent demo of your test company (the hands-on demo only): { demo: { agent, shop, currency, per_payment_cents, per_day_cents, per_month_cents }, passport (its id, SHA-256, limits and validity, or null), asks (its asks: id, amount in integer cents, status), kya (the company's signed Know Your Agent card for it, or null), rule (the test company's ask rule: two_people, or cfo_alone with its line) }. Reads only."
       security:
         - bearer:
             - read
@@ -8705,7 +8734,7 @@ paths:
       operationId: postV1TryAgentsAsksByIdApprove
       tags:
         - Hands-on demo
-      summary: "Approves the demo's ask with a passkey (the hands-on demo only), through the passport route's own approval (approveAsk(): SHA-256(\"purser/approve/v1\" || the request's SHA-256), exactly that request): { as: cfo (Test CFO (you), first) | second (Second approver (you, a labelled test passkey): a different person's account, as four eyes asks), credential_id, x?, y? (a new second passkey's P-256 key), assertion }. In this test company you hold both passkeys; in a real company the second is another person."
+      summary: "Approves the demo's ask with the test CFO's passkey (the hands-on demo only), through the passport route's own approval (approveAsk(): SHA-256(\"purser/approve/v1\" || the request's SHA-256), exactly that request): { as: cfo, credential_id, assertion }. The second approval is never made here (403 second_elsewhere): it comes from another browser session, through POST /v1/try/agents/asks/{id}/invite and /v1/try/second/*."
       parameters:
         - name: id
           in: path
@@ -8724,6 +8753,194 @@ paths:
                   enum:
                     - cfo
                     - second
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 1400
+                  pattern: "^[A-Za-z0-9_-]+$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    clientDataJSON:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    signature:
+                      type: string
+                      maxLength: 6000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - as
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents/rule":
+    post:
+      operationId: postV1TryAgentsRule
+      tags:
+        - Hands-on demo
+      summary: "Switches this test company's ask rule to the CFO alone (the hands-on demo only, for a visitor with no second device): { asks: cfo_alone }. Recorded with its time and the visitor; from then on the test CFO's one passkey approval completes an ask (approveAsk under the CFO-alone rule, recorded as the CFO alone, never as two people). Every other company's asks always need two people. Answers { rule: cfo_alone, since, line }."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                asks:
+                  type: string
+                  const: cfo_alone
+              required:
+                - asks
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents/asks/{id}/invite":
+    post:
+      operationId: postV1TryAgentsAsksByIdInvite
+      tags:
+        - Hands-on demo
+      summary: "An invite for the second approver of the demo's ask, in another browser session (the hands-on demo only): {} once the test CFO approved it (409 cfo_first before). Answers { url, qr: { size, d }, expires_at, approver }: /try with the company, the ask and a one-time token (kept as its SHA-256 only, 10 minutes) in its fragment, and its QR code; an earlier unused invite for the ask ends. Sets a mark on this browser (the cookie __Host-purser_try_cfo, HttpOnly, its SHA-256 kept with the invite): this browser cannot open the invite."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/second/open":
+    post:
+      operationId: postV1TrySecondOpen
+      tags:
+        - Hands-on demo
+      summary: "Another browser session opens the hands-on demo's second-approver invite (public; the link's fragment): { tenant, ask_id, invite }. Once only, within its 10 minutes, never from the test CFO's session (403 same_session) or the browser that made the invite (403 same_browser). Answers { session (this second session's secret, 10 minutes, kept as its SHA-256 only), session_expires_at, approver, ask: { id, amount_cents, currency, payee, request_sha256, challenge } }; 404 invite_unknown, 410 invite_used or invite_expired."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                tenant:
+                  type: string
+                  pattern: "^t_try_[0-9a-f]{16}$"
+                ask_id:
+                  type: string
+                  pattern: "^ask_[0-9a-f]{32}$"
+                invite:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{43}$"
+              required:
+                - tenant
+                - ask_id
+                - invite
+              additionalProperties: false
+      security: []
+      x-purser-needs: public
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/second/approve":
+    post:
+      operationId: postV1TrySecondApprove
+      tags:
+        - Hands-on demo
+      summary: "The second approver signs the hands-on demo's ask in their own browser session (public; the session POST /v1/try/second/open made): { tenant, ask_id, session, credential_id, x, y, assertion } with a passkey made in that session, new to the company (403 cfo_passkey for the test CFO's, 409 passkey_used for one that signed before), through approveAsk() (four eyes: a different person signs second). Never from the test CFO's session or browser (403 same_session, same_browser). Once per invite (410 invite_used); 401 second_session for a missing or wrong session, 410 invite_expired past its end."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                tenant:
+                  type: string
+                  pattern: "^t_try_[0-9a-f]{16}$"
+                ask_id:
+                  type: string
+                  pattern: "^ask_[0-9a-f]{32}$"
+                session:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{43}$"
                 credential_id:
                   type: string
                   minLength: 16
@@ -8756,14 +8973,16 @@ paths:
                     - signature
                   additionalProperties: false
               required:
-                - as
+                - tenant
+                - ask_id
+                - session
                 - credential_id
+                - x
+                - y
                 - assertion
               additionalProperties: false
-      security:
-        - bearer:
-            - read
-      x-purser-needs: read
+      security: []
+      x-purser-needs: public
       x-internal: true
       responses:
         "200":

@@ -37,37 +37,50 @@ Read these five first, in this order:
 
 Or read only the path for who you are. Test money throughout: the Airwallex sandbox, the Alta (formerly Metal) testnet, Airi's test card.
 
-**A judge, in 3 minutes**
+**Judges, in 3 minutes**
 
 - [JUDGES.md](../JUDGES.md): one page: the 2-minute path, what is real and what is sandbox, how to verify, the honest limits.
 - [kit11.md](kit11.md): the Starter Kit 11 brief's flow as Purser ran it live once, on 3 November, an id for every step.
 - [in-depth.md](in-depth.md): every run with its ids, where each judging criterion is proven, what is real and what is mock.
 - [Verify it yourself in 3 commands](../README.md#verify-it-yourself-in-3-commands): the README's quick start, offline after `npm ci`, no keys.
+- [readme-in-full.md](readme-in-full.md): everything the README said before its two-minute front page (13 December): the sponsor tracks, the proof in detail, the questions judges ask.
 
-**A developer**
+**Pilot companies and CFOs**
+
+- [pilot/guide.md](pilot/guide.md): the pilot, step by step; [pilot/sandbox.md](pilot/sandbox.md): the sandbox, test money and real checks; [pilot/onboarding-checklist.md](pilot/onboarding-checklist.md) and [pilot/acceptance-and-rollback.md](pilot/acceptance-and-rollback.md).
+- [finance-value.md](finance-value.md): the invoice job step by step, measured cost and time per invoice, the controls, the books, what is not proven yet.
+- [enterprise.md](enterprise.md): what a finance team gets beyond the demo, each with where to check it.
+- [cfo-policy.md](cfo-policy.md): the limits the agents work within, set by the CFO and changed only with the CFO's Face ID.
+- [go-live.md](go-live.md): every item to settle before real customers and real money, where it stands and who does it.
+- [business/README.md](business/README.md): who would buy Purser and why now; a hypothesis, not validated with customers yet.
+
+**Developers**
 
 - [install.md](install.md): install, the five-minute quick start (no keys, offline), the development environment, uninstall.
 - [how-it-works.md](how-it-works.md): the code in 5 files, and one payment end to end.
 - [architecture.md](architecture.md): the layers a payment crosses, where each part runs, where the data lives.
-- [agent-api.md](agent-api.md): how an outside AI agent works under the CFO's policy, with an x402 endpoint to try on test money.
-- [mcp.md](mcp.md): connect any MCP client to Purser Cloud: every tool, resource and error code; read and propose only.
+- [integrations/README.md](integrations/README.md): every way in or out, each labelled, with a quickstart; the clients are [sdk/typescript](../sdk/typescript/README.md) and [sdk/python](../sdk/python/README.md).
+- [../CONTRIBUTING.md](../CONTRIBUTING.md): your first five minutes, the rules, tests with every change.
 
-**A security reviewer**
+**Security reviewers**
 
 - [security.md](security.md): what Purser protects, who might attack it and how, what stops each attack, what is out of scope.
+- [assurance.md](assurance.md): each money-path invariant, the function that enforces it, its tests and its record.
 - [zero-trust.md](zero-trust.md): the attacks run layer by layer, and how many layers must fail before money moves.
 - [controls-matrix.md](controls-matrix.md): each risk, its control, who enforces it, its test and its evidence.
 - [security/asvs-l2.md](security/asvs-l2.md): every ASVS Level 2 requirement against the code; a self-assessment, no third party has tested it yet.
 - [security/asvs-l3.md](security/asvs-l3.md): the requirements ASVS adds at Level 3, against the code, and what ASVS 5.0 changes.
 - [security/README.md](security/README.md): every security measure with its committed record, and how to check each yourself.
 - [security/post-quantum.md](security/post-quantum.md): what is post-quantum today, on which channel, measured, and what is still classical; nothing here is quantum-proof.
+- [../SECURITY.md](../SECURITY.md): how to report a vulnerability privately.
 
-**A CFO**
+**AI agents and the people who connect them**
 
-- [finance-value.md](finance-value.md): the invoice job step by step, measured cost and time per invoice, the controls, the books, what is not proven yet.
-- [cfo-policy.md](cfo-policy.md): the limits the agents work within, set by the CFO and changed only with the CFO's Face ID.
-- [go-live.md](go-live.md): every item to settle before real customers and real money, where it stands and who does it.
-- [business/README.md](business/README.md): who would buy Purser and why now; a hypothesis, not validated with customers yet.
+- [../llms.txt](../llms.txt): Purser in one file for assistants and buying agents; the site serves it at [/llms.txt](https://kit11.max-31b.workers.dev/llms.txt), with the guide at [/for-agents](https://kit11.max-31b.workers.dev/for-agents) and the Agent2Agent card at [/.well-known/agent-card.json](https://kit11.max-31b.workers.dev/.well-known/agent-card.json).
+- [mcp.md](mcp.md): connect any MCP client to Purser Cloud: every tool, resource and error code; read and propose only. The short version: [connect-any-ai.md](connect-any-ai.md).
+- [agent-api.md](agent-api.md): how an outside AI agent works under the CFO's policy, with an x402 endpoint to try on test money.
+- [integrations/agent-passports.md](integrations/agent-passports.md): agent passports, Know Your Agent and agent-to-agent spend checks (A2A).
+- [../skills/purser-spend/SKILL.md](../skills/purser-spend/SKILL.md): the skill an outside agent loads to spend under Purser.
 
 **Where the numbers come from.** The figures above are read from their records by a test, so they cannot drift: the
 test count from [assets/test-summary.json](assets/test-summary.json) (written by `npm run test-count`), the live runs
@@ -149,7 +162,7 @@ flowchart LR
 ### What it is and how it works
 
 - [how-it-works.md](how-it-works.md): the code in five files, one payment end to end, and the worst case the policy allows.
-- [in-depth.md](in-depth.md): the README's sections in full: what ran live with one id per rail, where each judging criterion is proven, Try step by step, what is real and what is mock; what is live and what is simulated, run by run: [in-depth.md](in-depth.md#whats-live-whats-simulated-run-by-run).
+- [in-depth.md](in-depth.md): the README's sections moved out on 12 November (the README until 13 December is [readme-in-full.md](readme-in-full.md)): what ran live with one id per rail, where each judging criterion is proven, Try step by step, what is real and what is mock; what is live and what is simulated, run by run: [in-depth.md](in-depth.md#whats-live-whats-simulated-run-by-run).
 - [architecture.md](architecture.md): the architecture at a glance (agents, policy and terms, the passkey, the execution guard, the rails), one payment's life animated, [where it runs](architecture.md#where-it-runs), where the data lives, the road to production and the code map.
 - [diagrams.md](diagrams.md): Purser in five diagrams (who holds which limit, one payment end to end, the mandate on Alta, where it runs), drawn by GitHub from Mermaid.
 - [finance-value.md](finance-value.md): for a CFO or finance reader: the invoice job step by step, measured cost and time per invoice, the controls mapped, the books, and what is not proven yet.
@@ -296,6 +309,23 @@ the longer list.
 | [SUPPORT.md](../SUPPORT.md) | Where to ask, and what to expect back. |
 | [ROADMAP.md](../ROADMAP.md) and [CHANGELOG.md](../CHANGELOG.md) | What shipped and what is intended; every merged pull request. |
 | [decisions.md](decisions.md) and [adr/README.md](adr/README.md) | Decisions taken during the build, each with its reason and its cost if wrong, and the same as architecture decision records. |
+
+## Similar names, different documents
+
+Some subjects have more than one document; each says something the other does not. Read the first for the short
+answer.
+
+| Subject | Read first | Then |
+|---|---|---|
+| The README | [../README.md](../README.md): the two-minute front page | [readme-in-full.md](readme-in-full.md): everything it said until 13 December; [in-depth.md](in-depth.md): the sections moved out on 12 November (each judging criterion, every run's ids) |
+| Security | [../SECURITY.md](../SECURITY.md): how to report a vulnerability | [security.md](security.md): the threat model; [security/README.md](security/README.md): every measure with its record; [../security/README.md](../security/README.md): Purser Security, the defence layers in code |
+| Governance | [../GOVERNANCE.md](../GOVERNANCE.md): who decides in this project | [governance.md](governance.md): Airwallex's "Agentic banking starts with governance", principle by principle, against Purser's code |
+| Controls | [assurance.md](assurance.md): the money-path invariants, each with its function and tests | [controls-matrix.md](controls-matrix.md): risk by risk; [controls.md](controls.md): every control in prose |
+| Claude | [ai-engineering.md](ai-engineering.md): Claude in the product and around the code | [claude.md](claude.md): how the agents use Claude; [system-card.md](system-card.md): each agent's model and limits, generated |
+| Connecting an AI | [connect-any-ai.md](connect-any-ai.md): the short version | [connect-claude.md](connect-claude.md): every client's steps; [mcp.md](mcp.md): the full reference |
+| After the kit | [after-the-kit.md](after-the-kit.md): the overview and where the code is | [built-after-the-kit.md](built-after-the-kit.md): the longer list |
+| The roadmap | [../ROADMAP.md](../ROADMAP.md): what shipped and what is intended | [roadmap-v2.md](roadmap-v2.md): the infrastructure plan for real customer money, none of it built yet |
+| The submission | [submission/README.md](submission/README.md): the text as submitted, with the short Description | [submission/long-description.md](submission/long-description.md): the long form it replaced |
 
 ## History
 

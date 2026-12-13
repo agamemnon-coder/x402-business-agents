@@ -5,6 +5,7 @@
 // once (nothing infinite), stopped by prefers-reduced-motion (the still frame is the last frame).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { DEMO_FILES, DEMO_RECORD, STEP_FILES, WALL_RECORD, demoAlt, demoFigures, demoSvgs, readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -63,9 +64,9 @@ describe("the README's small demo", () => {
     expect(alt).toContain("test money");
     expect(alt).toContain("(settlement simulated)");
     expect(alt).not.toContain('"');
-    const readme = read("README.md");
-    expect(readme).toContain(`\n${readmeDemoLine()}\n`);
-    for (const l of readmeStepLines()) expect(readme).toContain(`\n${l}\n`);
+    // 13 Dec 2026: the demo is the README's front page's picture; its two step cards are in docs/readme-in-full.md.
+    expect(read("README.md")).toContain(`\n${readmeDemoLine()}\n`);
+    for (const l of readmeStepLines()) expect(readmeInFull()).toContain(`\n${l}\n`);
     // The phone's layout under 600 px, each theme by prefers-color-scheme, the wide light one as the <img>.
     expect(readmeDemoLine()).toMatch(/^<a href="https:\/\/kit11\.max-31b\.workers\.dev\/try"><picture><source media="\(max-width: 600px\) and \(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-narrow-dark\.svg"><source media="\(max-width: 600px\)" srcset="docs\/assets\/readme\/demo-narrow-light\.svg"><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-dark\.svg"><img src="docs\/assets\/readme\/demo-light\.svg" alt="[^"]+" width="100%"><\/picture><\/a>$/);
   });

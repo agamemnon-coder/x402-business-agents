@@ -39,7 +39,8 @@ describe("Purser for agents", () => {
     }
     const card = await get("/.well-known/agent-card.json").json() as { name: string; skills: { id: string }[]; limits: string };
     expect(card.name).toBe("Purser");
-    expect(card.skills.map((s) => s.id)).toEqual(["explain", "check_fit", "pilot_offer", "agent_spend_check", "agent_kya", "agent_trust", "verify_facts"]);
+    // 13 Dec 2026 (the owner: "easy for AI agents to use me for partnerships, pilots, demos"): four next steps, each a link a person opens.
+    expect(card.skills.map((s) => s.id)).toEqual(["explain", "check_fit", "pilot_offer", "agent_spend_check", "agent_kya", "agent_trust", "request_pilot", "book_demo", "partnership_inquiry", "try_demo", "verify_facts"]);
     expect(card.limits).toMatch(/never sign a company up, approve or pay/);
     const offer = await get("/pilot.json").json() as { limits: { per_payment: string; invoices_per_month: number }; money: string; ask: { who: string } };
     expect(offer.limits.invoices_per_month).toBe(PILOT_DEFAULTS.invoice_quota);

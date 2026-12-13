@@ -64,11 +64,12 @@ export const SITE_FLOW_JS = `${silkScript({ selector: "canvas.silk", fade: "hero
   if (typeof document.querySelectorAll !== "function" || typeof addEventListener !== "function" || !("IntersectionObserver" in window)) return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   var parts = [].slice.call(document.querySelectorAll("main > section, main > .wrap > section, main section.pq")).slice(1);
-  var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("sf-in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px 12% 0px" });
-  // Armed by the first scroll, and only for what is then still below the screen: nothing in sight ever fades out.
+  var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.remove("sf-wait"); e.target.classList.add("sf-in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px 12% 0px" });
+  // Armed by the first scroll, and only for what is then still below the screen: nothing in sight ever fades out. A
+  // section held back is marked sf-wait (a page may keep its parts still until they play); it plays as it comes in.
   function arm() {
     removeEventListener("scroll", arm);
-    parts.forEach(function (s) { if (s.getBoundingClientRect().top > innerHeight * 1.12) io.observe(s); });
+    parts.forEach(function (s) { if (s.getBoundingClientRect().top > innerHeight * 1.12) { s.classList.add("sf-wait"); io.observe(s); } });
   }
   addEventListener("scroll", arm, { passive: true });
 })();`;

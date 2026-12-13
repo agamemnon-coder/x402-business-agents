@@ -33,6 +33,8 @@ const PAGE_CALLS: [string, string][] = [
   // 12 Dec 2026: agent to agent (cloud/src/try/agentsDemo.ts), in the visitor's own test company.
   ["GET", "/v1/try/agents"], ["POST", "/v1/try/agents/passport/draft"], ["POST", "/v1/try/agents/passport"], ["POST", "/v1/try/agents/pay"], ["POST", "/v1/try/agents/pay/again"],
   ["POST", `/v1/try/agents/asks/ask_${"0".repeat(32)}/approve`],
+  // 13 Dec 2026: the second approver in another browser session (its invite, its own screen's calls) and the CFO-alone rule.
+  ["POST", `/v1/try/agents/asks/ask_${"0".repeat(32)}/invite`], ["POST", "/v1/try/agents/rule"], ["POST", "/v1/try/second/open"], ["POST", "/v1/try/second/approve"],
   // 15 Nov: /try/negotiate, linked from /try's finish, its route, and the start's bot check it may need.
   ["GET", "/try/negotiate"], ["HEAD", "/try/negotiate"], ["POST", "/v1/try/negotiate"], ["POST", "/v1/try/challenge"], ["GET", "/v1/try/negotiate/recorded?why=limit"], ["POST", "/v1/try/negotiate/agreed"],
 ];
@@ -61,7 +63,7 @@ describe("the paths the site passes to purser-try", () => {
     expect(named).toEqual([
       "/assets/inter.woff2", "/assets/logo-alta.svg", "/assets/logo-claude-slate.svg", "/try", "/try/negotiate", "/v1/engine", "/v1/engine/compose", "/v1/engine/events", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/invoices", "/v1/engine/invoices/",
       "/v1/engine/passkey/finish", "/v1/engine/passkey/start", "/v1/engine/proposals/", "/v1/engine/samples", "/v1/engine/samples/", "/v1/engine/suppliers",
-      "/v1/engine/vault", "/v1/engine/vault/file", "/v1/ledger/entries", "/v1/payments", "/v1/transactions", "/v1/try/agents", "/v1/try/agents/asks/", "/v1/try/agents/passport", "/v1/try/agents/passport/draft", "/v1/try/agents/pay", "/v1/try/agents/pay/again", "/v1/try/negotiate", "/v1/try/negotiate/agreed", "/v1/try/negotiate/recorded", "/v1/try/session", "/v1/try/start",
+      "/v1/engine/vault", "/v1/engine/vault/file", "/v1/ledger/entries", "/v1/payments", "/v1/transactions", "/v1/try/agents", "/v1/try/agents/asks/", "/v1/try/agents/passport", "/v1/try/agents/passport/draft", "/v1/try/agents/pay", "/v1/try/agents/pay/again", "/v1/try/agents/rule", "/v1/try/negotiate", "/v1/try/negotiate/agreed", "/v1/try/negotiate/recorded", "/v1/try/second/approve", "/v1/try/second/open", "/v1/try/session", "/v1/try/start",
     ]);
     // The start's partner logos (14 Nov) are the site's own files too, the same bytes purser-try serves (logos.gen.ts).
     // The header's Airwallex badge (17 Nov) is the site's own file as well, the same bytes purser-try serves (awxLogo.gen.ts).

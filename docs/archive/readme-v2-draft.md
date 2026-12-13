@@ -7,10 +7,10 @@
 **AI agents spend company money only within limits the CFO signs with Face ID.**
 
 <picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/payment-life-tall-dark.svg">
-  <source media="(max-width: 600px)" srcset="assets/payment-life-tall-light.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/payment-life-wide-dark.svg">
-  <img src="assets/payment-life-wide-light.svg" alt="One payment's life: invoice, read by Claude, checked by Purser's code, the exact terms hashed, signed by the CFO's Face ID, checked again by the rail's own control, paid, booked." width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="../assets/payment-life-tall-dark.svg">
+  <source media="(max-width: 600px)" srcset="../assets/payment-life-tall-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/payment-life-wide-dark.svg">
+  <img src="../assets/payment-life-wide-light.svg" alt="One payment's life: invoice, read by Claude, checked by Purser's code, the exact terms hashed, signed by the CFO's Face ID, checked again by the rail's own control, paid, booked." width="100%">
 </picture>
 
 Three runs where the rail itself held a payment, each a live sandbox or testnet run:
@@ -27,10 +27,10 @@ in your own test world (stand-in executors: no payment reaches Airwallex or Alta
 ## How it works
 
 <picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/architecture-tall-dark.svg">
-  <source media="(max-width: 600px)" srcset="assets/architecture-tall-light.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-wide-dark.svg">
-  <img src="assets/architecture-wide-light.svg" alt="AI agents propose; three layers that do not trust each other can each stop a payment: Purser's checks in code, the CFO's Face ID over the exact terms above a limit, the rail's own controls; then the ledger." width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="../assets/architecture-tall-dark.svg">
+  <source media="(max-width: 600px)" srcset="../assets/architecture-tall-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/architecture-wide-dark.svg">
+  <img src="../assets/architecture-wide-light.svg" alt="AI agents propose; three layers that do not trust each other can each stop a payment: Purser's checks in code, the CFO's Face ID over the exact terms above a limit, the rail's own controls; then the ledger." width="100%">
 </picture>
 
 1. **Agents propose.** Claude agents read invoices and propose payments. An agent cannot change its own limits.
@@ -64,7 +64,7 @@ Threat model: [security.md](../security.md). Controls: [controls.md](../controls
 
 Built with:
 
-<img src="assets/logos/built-with.png" alt="Built with Airwallex, Alta, Claude" height="44">
+<img src="../assets/logos/built-with.png" alt="Built with Airwallex, Alta, Claude" height="44">
 
 The logos are the partners' official files, unmodified ([sources](../assets/logos/SOURCES.md)); no endorsement is
 implied. Named in text only: Moneybird, T:0, Visa, Cloudflare (why: [sources](../assets/logos/SOURCES.md#left-out-named-in-text-only)).

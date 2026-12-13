@@ -4,7 +4,8 @@
 // inline script or style (the page's CSP).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EVIDENCE_WALL_CSS, LLMS_WALL_HEADING, PARTNER_STRIPS, evidenceLeadHtml, README_WALL_KEYS, evidenceStripHtml, readmeWallLine, withReadmeWallLine, WALL_FILE, committedWall, evidenceWallHtml, evidenceWallLlms, withWallSection, type EvidenceWall, type WallTile } from "../src/redesign/evidenceWall.js";
+import { README_IN_FULL, readmeInFull, withInFullLine } from "../scripts/readme-in-full.js";
+import { EVIDENCE_WALL_CSS, LLMS_WALL_HEADING, README_WALL_PREFIX, PARTNER_STRIPS, evidenceLeadHtml, README_WALL_KEYS, evidenceStripHtml, readmeWallLine, withReadmeWallLine, WALL_FILE, committedWall, evidenceWallHtml, evidenceWallLlms, withWallSection, type EvidenceWall, type WallTile } from "../src/redesign/evidenceWall.js";
 import { evidenceWall, evidenceWallFile, wallWalks } from "../src/redesign/evidenceWallData.js";
 import { liveTryRecords, liveTryTotals, nearestRank, type LiveTryRecord } from "../src/redesign/liveTry.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
@@ -237,9 +238,14 @@ describe("llms.txt's evidence section", () => {
 
 describe("the README's wall line and the partner pages' strips", () => {
   it("the README carries the wall's line under the proof strip: its figures the wall's own (npm run evidence:wall)", () => {
-    const readme = read("README.md"), line = readmeWallLine(committedWall());
+    // 13 Dec 2026 (the README a two-minute front page): the proof strip and its wall line are in docs/readme-in-full.md,
+    // read here with its links from the root; npm run evidence:wall writes the line there, and the front page has none.
+    const readme = readmeInFull(), line = readmeWallLine(committedWall());
+    expect(read("README.md")).not.toContain(README_WALL_PREFIX);
     expect(readme).toContain(`\n\n${line}\n`);
     expect(withReadmeWallLine(readme, line)).toBe(readme);
+    const doc = read(README_IN_FULL);
+    expect(withInFullLine(doc, README_WALL_PREFIX, line)).toBe(doc);
     // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": the evidence map left the README (and its two SVG files went); the wall's line moved from under the demo's
     // thumbnail to under the proof strip, at the head of "The proof". The map itself stays on /proof.
     expect(readme).not.toContain("evidence-map-");

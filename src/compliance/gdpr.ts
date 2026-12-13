@@ -118,8 +118,8 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R8", controller: "purser", name: "The hands-on demo", purpose: "Run the public demo with made-up companies and limit its abuse",
     basis: "Art. 6(1)(f) running and protecting a public demo", interests: "Letting anyone try Purser without an account, while keeping one visitor from exhausting the demo or abusing it", subjects: "Visitors of the demo",
-    data: "A salted hash of the visitor's address for the day, a visitor token's hash, optional feedback (up to 200 characters)",
-    rows: ["try_companies"], recipients: ["cloudflare"], retention: "the demo companies 24 hours; the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
+    data: "A salted hash of the visitor's address for the day, a visitor token's hash, optional feedback (up to 200 characters), a one-time second-approver invite's hashes (10 minutes)",
+    rows: ["try_companies", "try_second_invites"], recipients: ["cloudflare"], retention: "the demo companies 24 hours; the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R9", controller: "customer", name: "Accounts receivable", purpose: "Send the company's invoices, match the payments that come in, and remind customers who have not paid",

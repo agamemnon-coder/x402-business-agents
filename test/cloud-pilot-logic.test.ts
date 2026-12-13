@@ -506,15 +506,16 @@ describe("the migrations", () => {
 
 describe("a pilot company's menu", () => {
   const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "" });
-  it("shows eight pages to a pilot, in the pilot's order, and keeps the others one search away", () => {
-    expect(html).toContain("const PILOT_TABS=['overview','pilot','invoices','suppliers','shadow','register','exit','settings'];");
+  it("shows seven pages to a pilot, in the pilot's order, and keeps the others one search away", () => {
+    // 13 Dec 2026 (Max: "Shadow mode nobody will use"): out of the menu; the pilot programme's step and Settings link to it.
+    expect(html).toContain("const PILOT_TABS=['overview','pilot','invoices','suppliers','register','exit','settings'];");
     // Tucked away, not hidden: the menu's search lists every tab that is not hidden, so the others stay searchable.
     expect(html).toContain("a.setAttribute('data-more','')");
     expect(html).toContain("#tabs a[data-tab]:not([hidden])");
     // 12 Dec 2026 (fewer groups): every group's name is tucked away too; the menu has no separator line any more.
     expect(SHELL_CSS).toContain(".pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng { display: none !important; }");
     const order = [...SHELL_CSS.matchAll(/\.pilot-nav #tabs a\[data-tab=([a-z]+)\] \{ order: (\d+); \}/g)].sort((a, b) => Number(a[2]) - Number(b[2])).map((m) => m[1]);
-    expect(order).toEqual(["overview", "pilot", "invoices", "suppliers", "shadow", "register", "exit", "settings"]);
+    expect(order).toEqual(["overview", "pilot", "invoices", "suppliers", "register", "exit", "settings"]);
     // The pilot tab shows for a pilot only; a company that is not one keeps its full menu.
     expect(html).toMatch(/<a href="#\/pilot" data-tab="pilot" data-t="cs\.nav\.pilot" hidden>/);
     expect(html).toContain("if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')");

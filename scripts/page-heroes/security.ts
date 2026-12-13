@@ -12,6 +12,7 @@
 // `npx tsx scripts/page-heroes/security.ts` writes the files and puts the picture where PLACES says.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { README_IN_FULL, readmeInFull } from "../readme-in-full.js";
 import { C, esc, eyebrow, FONT, frame, icon, mono, pageFile, pagePicture, type Theme, type Tone } from "../page-kit.js";
 import { cardsData } from "../../src/redesign/securityVisuals.js";
 import { COPPER, MARK_ART_CSS, MARK_ART_VARS, intentHybrid, lockupSvg, markArt, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
@@ -28,7 +29,8 @@ export const BRAND = {
 /** When each layer comes in (s): the lockup under the mark as the shield closes, then the four layers one by one. */
 const DELAYS = [2.5, 2.8, 3.1, 3.4, 1.9];
 const ICON: Record<string, string> = { passkey: "face", hybrid: "shield", tls: "lock", cbom: "log" };
-const TONE: Record<Layer["tone"], Tone> = { classical: "red", pq: "green", record: "blue" };
+// 13 Dec 2026 (the owner: no green, no orange): every layer in Purser's blue; what is classical says so in its words.
+const TONE: Record<Layer["tone"], Tone> = { classical: "blue", pq: "blue", record: "blue" };
 
 /** The title and the honest line under the picture, from the facts. */
 export const TITLE = "Passkey on the terms, hybrid on the record";
@@ -50,7 +52,7 @@ export const ALT = "Purser Security: Purser's mark turns into a shield around th
  * GitHub's 880. The same mark, layers, lines and honest line as before; no wires, no lockup (the eyebrow names it).
  */
 function compactSvg(theme: Theme, f: PqFacts): string {
-  const c = C[theme], layers = securityLayers(f), copper = COPPER[theme];
+  const c = { ...C[theme], ok: C[theme].accent, okSoft: C[theme].chip } as unknown as Parameters<typeof frame>[0], layers = securityLayers(f), copper = COPPER[theme];
   const W = 1000, K = 0.62, TOP = 100, CH = 58, GAP = 10, X0 = 30 + 200 * K + 36, CW = (W - 30 - X0 - GAP) / 2;
   const gridH = 2 * CH + GAP, AX = 30 + 100 * K, AY = TOP + gridH / 2;
   const cards = layers.map((l, i) => {
@@ -58,8 +60,8 @@ function compactSvg(theme: Theme, f: PqFacts): string {
     return `<g class="sxl sxl${i + 1}">` +
       `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="14" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.2"/>` +
       icon(ICON[l.key]!, x + 12, y + 13, 32, TONE[l.tone]) +
-      `<text x="${x + 56}" y="${y + 25}" font-family="${FONT}" font-size="15.5" font-weight="800" fill="${c.title}">${esc(l.title)}</text>` +
-      mono(c, x + 56, y + 44, l.line, l.tone === "classical" ? copper : l.tone === "pq" ? c.ok : c.accent, 11.5, 600) + `</g>`;
+      `<text x="${x + 56}" y="${y + 25}" font-family="${FONT}" font-size="15.5" font-weight="500" fill="${c.title}">${esc(l.title)}</text>` +
+      mono(c, x + 56, y + 44, l.line, l.tone === "classical" ? copper : c.accent, 11.5, 400) + `</g>`;
   }).join("\n");
   const FY = TOP + gridH + 34;
   const body = `<style>
@@ -73,7 +75,7 @@ ${DELAYS.map((d, i) => `.sxl${i + 1} { animation-delay: ${d}s; }`).join("\n")}
 ${eyebrow(c, "PURSER · SECURITY", TITLE)}
 <g transform="translate(${AX - 100 * K} ${AY - 100 * K}) scale(${K})">${markArt("sxa")}</g>
 ${cards}
-<text x="30" y="${FY}" font-family="${FONT}" font-size="13" font-weight="700" fill="${copper}">${esc(classicalLine(f))}</text>
+<text x="30" y="${FY}" font-family="${FONT}" font-size="13" font-weight="400" fill="${copper}">${esc(classicalLine(f))}</text>
 <text x="${W - 30}" y="${FY}" text-anchor="end" font-family="${FONT}" font-size="12.5" fill="${c.sub}">${esc(FOOT)}</text>`;
   return frame(c, W, FY + 24, alt(f), body);
 }
@@ -97,10 +99,10 @@ export function securitySvgs(): Record<string, string> {
   return out;
 }
 
-/** The picture as a page shows it; on the README, a link to /security around it. */
+/** The picture as a page shows it; in the README's block (docs/readme-in-full.md since 13 Dec 2026), a link to /security around it. */
 export const picture = (page: string) => {
   const pic = pagePicture(SLUG, dirname(page), ALT);
-  return page === "README.md" ? `<a href="${SITE}">${pic}</a>` : pic;
+  return page === README_IN_FULL ? `<a href="${SITE}">${pic}</a>` : pic;
 };
 /** Where the picture goes: two lines under the line `after` (after a blank line). On the README, since 4 Dec 2026
  * (owner: Purser Security and post-quantum on the first screen), the Purser Security block under the badges; the
@@ -108,18 +110,19 @@ export const picture = (page: string) => {
  * (owner, screenshots of GitHub on a phone: the table's left column a narrow strip with a tiny shield, the text column
  * long and cramped), no table: the shield card full width, then the title line and the five points as Markdown, left
  * aligned in the centred top. Since 4 Dec 2026, later still (owner: too high under the pitch), the block under the
- * Contents list, after the demo and the 3 steps. The block starts at this comment, which GitHub does not show. */
+ * Contents list, after the demo and the 3 steps. Since 13 Dec 2026 (the README a two-minute front page) the block is in
+ * docs/readme-in-full.md, with the rest of what the README said. The block starts at this comment, which GitHub does not show. */
 export const README_SECURITY_START = "<!-- Purser Security: the shield card full width, then what is new (scripts/page-heroes/security.ts) -->";
 /** The Purser Security block's last line on the README: the end of the left-aligned text under the shield. */
 export const README_SECURITY_END = "</div>";
 /** The Purser Security block's lines on the README, its first (README_SECURITY_START) to its last line. */
 export function readmeSecurityBlock(md: string): string[] {
   const lines = md.split("\n"), start = lines.indexOf(README_SECURITY_START), end = lines.indexOf(README_SECURITY_END, start);
-  if (start < 0 || end < 0) throw new Error("README.md has no Purser Security block");
+  if (start < 0 || end < 0) throw new Error(`${README_IN_FULL} has no Purser Security block`);
   return lines.slice(start, end + 1);
 }
 export const PLACES: readonly { page: string; after: string }[] = [
-  { page: "README.md", after: README_SECURITY_START },
+  { page: README_IN_FULL, after: README_SECURITY_START },
   { page: "docs/security/README.md", after: "</div>" },
 ];
 
@@ -156,7 +159,7 @@ const CARD_FILE = (n: number, id: string) => `docs/assets/security/cards/purser-
 /** The README's <img> or <picture> for a file, by its path: its alt text, so both pages say the same. */
 function readmeAlt(readme: string, file: string): string {
   const m = new RegExp(`src="${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" alt="([^"]+)"`).exec(readme);
-  if (!m) throw new Error(`README.md shows no ${file}`);
+  if (!m) throw new Error(`${README_IN_FULL} shows no ${file}`);
   return m[1]!;
 }
 
@@ -169,7 +172,7 @@ export function globeLegend(text: string = readFileSync("docs/assets/security/st
 }
 
 /** The section's lines, from the start marker to the end marker. */
-export function securityMdBlock(readme: string = readFileSync("README.md", "utf8"), d = cardsData()): string[] {
+export function securityMdBlock(readme: string = readmeInFull(), d = cardsData()): string[] {
   const figures = readmeSecurityBlock(readme)[6]!;
   const globe = "docs/assets/security/trust-globe-3200x1800.png", arch = "docs/assets/security/trust-architecture-light.svg";
   const cardAlt = (k: (typeof d.cards)[number]) => `${String(k.n).padStart(2, "0")} ${k.eyebrow.toLowerCase().replace(/^./, (x) => x.toUpperCase()).replace(/\bai\b/i, "AI")}: ${k.title} ${k.pills.map((p) => `${p.text}: ${d.status[p.status]!.label.toLowerCase()}`).join("; ")}`;

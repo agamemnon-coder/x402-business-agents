@@ -350,7 +350,8 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   await page.waitForTimeout(900);
   const box = (sel: string) => page.locator(sel).first().boundingBox();
   const [h1, card, main, card2, main2] = [await box("main > h1"), await box(".start .dm-cfo"), await box("#main .btn.primary"), await box(".start .dm-agents"), await box(".start .dm-agents .btn.primary")];
-  ok(!!h1 && !!card && !!main && (await page.textContent(".start .eyebrow"))!.includes(START.eyebrow), `${tag}: the pill, the headline, the CFO's card and its button are shown`);
+  // 13 Dec 2026, later (the owner: "enterprise grade"): no pill over the headline.
+  ok(!!h1 && !!card && !!main && await page.locator(".start .eyebrow").count() === 0, `${tag}: the headline, the CFO's card and its button are shown, no pill`);
   // Two choices, said as two: the group's name, each card's number and title, each its own Start.
   ok(await page.locator('.start [role="group"] > .dm').count() === 2 && JSON.stringify(await page.locator(".start .dm h2.dm-t").allTextContents()) === JSON.stringify([CHOOSE.cfo.title, CHOOSE.agents.title]) && (await page.textContent(".dm-agents .btn.primary"))!.includes(CHOOSE.agents.button), `${tag}: two cards, the CFO signs and agent to agent, each with its Start`);
   if (card && card2) ok(width >= 760 ? Math.abs(card.y - card2.y) < 2 && card2.x > card.x : card2.y > card.y + card.height - 2, `${tag}: the cards ${width >= 760 ? "side by side" : "stacked"}`);
@@ -359,7 +360,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   if (main2 && width >= 760) ok(main2.y + main2.height <= height, `${tag}: agent to agent's Start in view without scrolling too`);
   const ctext = (await page.textContent(".start .dm-cfo"))!;
   ok(ctext.includes("Bergtex Textil GmbH") && ctext.includes("EUR 1,850.00") && ctext.includes("BTX-2026-21"), `${tag}: the CFO's card shows the engine's sample invoice`);
-  ok(JSON.stringify(await page.locator(".start .dm-cfo .pst .sl").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
+  ok(JSON.stringify(await page.locator(".start .dm-cfo .pst .sw").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
   // 2 Dec (site audit): the card's steps are the run's four stages, one set of names on every screen (cloud/src/tryCopy.ts).
   ok(ctext.includes("Above EUR 500.00: to you") && !/Within limits/.test(ctext) && ctext.includes("Change one cent"), `${tag}: the CFO's preview says EUR 1,850.00 is above the limit, and the one-cent test is in the card`);
   ok(!/Claude \(live\)/.test(ctext), `${tag}: no "Claude (live)" before a run has shown it`);

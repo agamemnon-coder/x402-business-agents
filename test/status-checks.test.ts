@@ -6,7 +6,7 @@ import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  CHECKS_END, CHECKS_START, CHECK_TARGETS, MCP_INITIALIZE, STATUS_CLOUD, STATUS_SINCE, STATUS_SITE, checksHtml, percentile, runChecks, summarize, withChecks,
+  CHECKS_END, CHECKS_START, CHECK_GROUPS, CHECK_TARGETS, groupState, MCP_INITIALIZE, STATUS_CLOUD, STATUS_SINCE, STATUS_SITE, checksHtml, percentile, runChecks, summarize, withChecks,
   type CheckRow, type FetchLike,
 } from "../src/ops/syntheticChecks.js";
 import { statusPage } from "../src/redesign/status.js";
@@ -229,5 +229,26 @@ describe("/status and /status.json on the site", () => {
     expect(index).not.toMatch(/path === "\/status\/run"|statusRun\(\)\s*\)\s*;?\s*\/\/ http/i);
     expect(index).toContain('if (path !== "/status" && path !== "/status.json") return null;');
     expect(index).toContain('if (req.method !== "GET" && req.method !== "HEAD") return null;');
+  });
+});
+
+// 13 Dec 2026 (the owner: an enterprise status page): the components the checks cover, each from its addresses' latest
+// checks only: passing when every one passed, failing when one failed, not known when one has no check.
+describe("the checks by component", () => {
+  const at = "2026-12-01T10:00:00.000Z", now = Date.parse("2026-12-01T10:30:00.000Z");
+  const row = (target: string, ok: boolean): CheckRow => ({ at, target, status: ok ? 200 : 500, ms: 120, ok, error: ok ? null : "x" });
+  const everyOk = CHECK_TARGETS.map((t) => row(t.key, true));
+  it("passes only when every address of the component passed", () => {
+    const s = summarize(everyOk, now);
+    for (const g of CHECK_GROUPS) expect(groupState(s, g.targets), g.key).toEqual({ state: "up", uptime7d: 100, checks7d: g.targets.length });
+    expect(checksHtml(s)).toContain('<li class="ck-g up" data-group="cloud">');
+  });
+  it("fails when one address failed, and is not known without a check", () => {
+    const s = summarize(everyOk.map((r) => (r.target === "cloud_health" ? { ...r, ok: false, status: 500, error: "x" } : r)), now);
+    expect(groupState(s, ["try_api", "cloud_signin", "cloud_health"]).state).toBe("down");
+    expect(groupState(s, ["home"]).state).toBe("up");
+    const none = summarize(everyOk.filter((r) => r.target !== "mcp"), now);
+    expect(groupState(none, ["mcp"])).toEqual({ state: "unknown", uptime7d: null, checks7d: 0 });
+    expect(checksHtml(none)).toContain('<li class="ck-g unknown" data-group="mcp">');
   });
 });

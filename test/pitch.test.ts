@@ -125,9 +125,8 @@ describe("the core line", () => {
     for (const name of ["pitch", "demo-day", "deck"]) expect({ name, has: TEXT[name]!.includes(CORE_LINE) }).toEqual({ name, has: true });
     // The owner's centred top (13 Nov): the logo, the title, the pitch, the first sentence, the links, the badges, all in
     // the first 16 lines.
-    const top = words(SOURCES.README!.split("\n").slice(0, 16).join("\n").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"));
-    // 15 Nov (clarity): the README opens with the idea in one sentence (IDEA; review 21 Nov: "one changed cent and the approval no longer matches the terms");
-    // the first of the three sentences follows the Kit 11 table.
+    // 13 Dec 2026: the README opens with its hero banner, the idea its pitch (in the alt text and the picture).
+    const top = SOURCES.README!.split("\n").slice(0, 16).join("\n");
     expect(top).toContain(IDEA);
     expect(SOURCES.README!).toContain(DIFFERENTIATORS[0]);
     // Since 13 Nov, evening (owner), the product tour is gone; the README's top links Try and Proof.

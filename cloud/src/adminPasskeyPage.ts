@@ -21,7 +21,7 @@ main{width:100%;max-width:460px;padding:28px 24px;border-radius:20px;background:
 .brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}.brand svg{flex:none;filter:drop-shadow(0 10px 24px rgba(110,160,255,.35))}.brand span{display:flex;align-items:baseline;gap:10px}.brand b{font-size:20px;font-weight:600;letter-spacing:-.01em}.brand em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:.32em;color:#7cc4ff}
 h1{font-size:24px;font-weight:400;letter-spacing:-.02em;margin:0 0 6px}.muted{color:#a8b7d4;font-size:14.5px;margin:0}
 ul{list-style:none;margin:18px 0 4px;padding:0;display:grid;gap:8px}li{display:flex;gap:10px;align-items:center;font-size:13.5px;color:#c6d6f0}
-li i{flex:none;width:8px;height:8px;border-radius:50%;background:#5ee3a0;box-shadow:0 0 8px #5ee3a0}
+li i{flex:none;width:8px;height:8px;border-radius:50%;background:#6ea0ff;box-shadow:0 0 8px #6ea0ff}
 label{display:block;margin:20px 0 6px;font-size:13px;font-weight:500;color:#a8b7d4}
 input{width:100%;padding:13px 14px;font:inherit;color:#edf3ff;background:#030b1c;border:1px solid rgba(124,196,255,.22);border-radius:12px;outline:none}
 input:focus{border-color:#7cc4ff;box-shadow:0 0 0 4px rgba(124,196,255,.16)}

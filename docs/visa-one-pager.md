@@ -12,7 +12,7 @@ the terms still match that signature. Test money only today: Airwallex sandbox, 
 - **Post-quantum ready.** Each approval can carry an ML-DSA-65 leg beside the passkey (NIST FIPS 204), required by
   default for new companies; audit checkpoints are hybrid Ed25519 + ML-DSA-65.
 - **Proof, not claims.** Every payment leaves a proof bundle anyone can verify offline; every claim here links to a
-  dated record ([the proof](../README.md#the-proof)).
+  dated record ([the proof](../README.md#proof)).
 
 **What ran.** The 14 November run: an agent asked to buy, Purser waited for the CFO's Face ID on the exact terms,
 Airi's mandate carried that hash, the purchase went through once and a replay was refused ([record](visa-award.md#what-ran)).

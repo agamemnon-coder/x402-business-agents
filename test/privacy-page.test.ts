@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
-import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
+import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { PRIVACY_PAGE } from "../src/servers/dashboard.js";
@@ -34,7 +34,10 @@ describe("/privacy", () => {
     const pages = buildPages() as unknown as Pages;
     const res = pageResponse(new Request("https://x.test/privacy"), pages);
     expect(res?.status).toBe(200);
-    expect(res?.headers.get("content-security-policy")).not.toContain("script-src 'sha");
+    // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): one hash, never 'unsafe-inline', and
+    // it may ask nothing of the network (no connect-src: default-src 'none' holds).
+    expect(res?.headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; /);
+    expect(res?.headers.get("content-security-policy")).not.toMatch(/unsafe|connect-src/);
     expect(moreLinks().find((l) => l.key === "privacy")).toEqual({ key: "privacy", label: "Privacy", href: "privacy", group: "product" });
     expect(html).toMatch(/<footer class="foot">[\s\S]*<a class="flink" href="\/?privacy">Privacy<\/a>/);
   }, 120_000); // building every page of the site takes a few seconds
@@ -97,8 +100,10 @@ describe("/privacy", () => {
   // Ask Purser line in where the data lives (386 as built).
   // 30 Nov, compliance review item 1: +60 for "When Purser decides" (its heading, one line, the no-tracking line and
   // three fold summaries), the rest folded; the leaving line and lane (item 4); the accessibility statement (448 as built).
-  it("stays within 450 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(450);
+  // 13 Dec 2026 (the owner: "upgrade the ... privacy ... page"): +90 for the hero's three buttons, six principles as cards
+  // and the table of what is kept, where and how long (in place of the three lanes); the data flow is a drawing (532 as built).
+  it("stays within 540 words in sight, the folds closed", () => {
+    expect(visibleWords(html)).toBeLessThanOrEqual(540);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
     expect((html.match(/<details class="fold"/g) ?? []).length).toBe(7);
@@ -139,9 +144,12 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
       const res = pageResponse(new Request(`https://x.test${p}`), pages);
       if (res) expect(res.headers.get("set-cookie"), p).toBeNull();
     }
-    // The one cookie anywhere is the relay's passkey sign-in, and the page names it.
+    // The cookies anywhere: the relay's passkey sign-in, and the hands-on demo's mark on the browser that invited a second
+    // approver (cloud/src/try/agentsDemo.ts); the page names both.
     expect(read("worker/src/core.ts")).toContain(`SESSION_COOKIE = "${RELAY_COOKIE}"`);
     expect(said).toContain(RELAY_COOKIE);
+    expect(read("cloud/src/try/agentsDemo.ts")).toContain(`CFO_MARK_COOKIE = "${TRY_MARK_COOKIE}"`);
+    expect(said).toContain(TRY_MARK_COOKIE);
     for (const f of ["src", "cloud/src", "worker/src"]) expect(grepFiles(f, /document\.cookie|googletagmanager|google-analytics|plausible\.io|cloudflareinsights/)).toEqual([]);
   }, 120_000);
 

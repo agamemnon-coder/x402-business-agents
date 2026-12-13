@@ -53,9 +53,10 @@ describe("docs/claims.md opens with the main run", () => {
 
   it("each row's 'Where it is said' names README and docs/in-depth.md sections that exist, and the claim is there", () => {
     const heads = (file: string) => read(file).split("\n").filter((l) => /^#{2,3} /.test(l)).map((l) => l.replace(/^#+ /, ""));
-    const files: Record<string, string[]> = { README: heads("README.md"), "docs/in-depth.md": heads("docs/in-depth.md") };
+    // 13 Dec 2026: what the README said beyond its front page is docs/readme-in-full.md, cited by that name.
+    const files: Record<string, string[]> = { README: heads("README.md"), "docs/in-depth.md": heads("docs/in-depth.md"), "docs/readme-in-full.md": heads("docs/readme-in-full.md") };
     for (const r of rows) {
-      for (const m of r[3]!.matchAll(/(README|docs\/in-depth\.md), "([^"]+)"( and "([^"]+)")?/g)) {
+      for (const m of r[3]!.matchAll(/(README|docs\/in-depth\.md|docs\/readme-in-full\.md), "([^"]+)"( and "([^"]+)")?/g)) {
         for (const h of [m[2], m[4]].filter(Boolean) as string[]) expect({ claim: r[0], file: m[1], heading: h, found: files[m[1]!]!.includes(h) }).toEqual({ claim: r[0], file: m[1], heading: h, found: true });
       }
       // A bare "README" is not a place: every README citation names its section.

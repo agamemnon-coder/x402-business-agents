@@ -65,6 +65,10 @@ main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hi
 /* A fact, not an endorsement (30 Nov, the owner): plain text, no logo. */
 .e-hero p.finalist { margin: 18px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); letter-spacing: .01em; }
 .e-tourgo { margin-top: 28px; }
+/* 13 Dec 2026 (the owner: the silk behind the globe): the strands run through the hero; a soft shade of the ground under
+   the words keeps them easy to read where a strand crosses. */
+.e-hero .copy { position: relative; }
+.e-hero .copy::before { content: ""; position: absolute; inset: -90px -140px -70px -160px; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 40%, transparent) 60%, transparent); }
 /* The hierarchy (Max, 21 Nov): Try the one primary, the film the clear secondary, Pilot a quiet text link. */
 .ctas .btn.pilot { background: none; border-color: transparent; box-shadow: none; padding: 0 10px; color: var(--muted); }
 .ctas .btn.pilot:hover { color: var(--text); border-color: transparent; transform: none; }

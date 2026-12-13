@@ -1,5 +1,5 @@
 // /partners/airwallex (30 Nov): one page for Airwallex's partnerships team (src/redesign/partnersAirwallex.ts), in the
-// site's house style, no script. What Purser adds on top of Airwallex; what is built and was run live in the sandbox,
+// site's house style, one script (the silk light). What Purser adds on top of Airwallex; what is built and was run live in the sandbox,
 // every figure from the run records (src/airwallex/apiTrail.ts, the same list /airwallex/calls shows); and the concrete
 // asks, each from docs/real-customers.md or docs/airwallex-platform.md, which the page checks still say them. No logo
 // beyond the site's own header, and no claim of a partnership. Served by the site Worker, the local dashboard and the
@@ -46,13 +46,16 @@ describe("/partners/airwallex", () => {
     expect(text).not.toMatch(/in partnership with|official partner|endorsed by|certified by|approved by Airwallex|Airwallex partner\b/i);
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main).not.toMatch(/<img|logo/i);
-    expect(html).not.toContain("<script>");
   });
 
-  it("is served by the site Worker and the local dashboard, under a CSP without script", async () => {
+  // 13 Dec 2026 (the owner: "upgrade the ... partners page"): one script, the silk light behind the page (src/ui/siteFlow.ts),
+  // under its hash only: no 'unsafe-inline', and nothing it may ask of the network (no connect-src).
+  it("is served by the site Worker and the local dashboard, its one script under a hash-based CSP", async () => {
     expect(PARTNERS_AWX_PAGE).toBe(html);
     expect(PARTNERS_AWX_CSP).toContain("default-src 'none'");
-    expect(PARTNERS_AWX_CSP).not.toContain("script-src");
+    expect(PARTNERS_AWX_CSP).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
+    expect(PARTNERS_AWX_CSP).not.toMatch(/unsafe|connect-src/);
+    expect((html.match(/<script>/g) ?? []).length).toBe(1);
     const pages = buildPages();
     const res = pageResponse(new Request(`https://kit11.example${PARTNERS_AWX_PATH}`), pages)!;
     expect(res.status).toBe(200);

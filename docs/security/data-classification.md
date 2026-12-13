@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![345 tables, each once, by protection level](https://img.shields.io/badge/tables-345_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 29 tables](https://img.shields.io/badge/Secret-29_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 202 tables](https://img.shields.io/badge/Restricted-202_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 114 tables](https://img.shields.io/badge/Internal-114_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![347 tables, each once, by protection level](https://img.shields.io/badge/tables-347_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 30 tables](https://img.shields.io/badge/Secret-30_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 202 tables](https://img.shields.io/badge/Restricted-202_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 115 tables](https://img.shields.io/badge/Internal-115_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 202
-  "Internal" : 114
-  "Secret" : 29
+  "Internal" : 115
+  "Secret" : 30
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 345 tables, each named once; Restricted 202, Internal 114, Secret 29; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 347 tables, each named once; Restricted 202, Internal 115, Secret 30; none Public.</sub>
 
 ### Secret
 
@@ -78,6 +78,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `chat_hooks` | Secret | `url` | Slack and Teams incoming-webhook URLs, one per company and product (a webhook URL is a credential; only its host is ever shown; sealed at rest); D1 (cloud) |
 | `books_connections`, `oidc_states` | Secret | `access_sealed`, `account_ref`, `refresh_sealed` | Accounting connections' sealed OAuth tokens (Xero, QuickBooks, Exact) and OIDC sign-in states (state hash, nonce, PKCE verifier, browser hash); D1 (cloud) |
 | `try_companies`, `try_salts`, `ts_worlds` | Secret | `addr`, `balance`, `ip`, `salt`, `token_hash`, `visitor_sha256` | The hands-on demo's visitor-token hashes and the day's address salt; D1 (purser-try); relay DO |
+| `try_second_invites` | Secret | `token_sha256`, `mark_sha256`, `session_sha256`, `credential_id` | The hands-on demo's one-time second-approver invites: hashes of the token, the CFO's browser mark and the second session, never the values; 10 minutes; D1 (purser-try) |
+| `try_ask_rules` | Internal | `cfo_alone_at`, `set_by` | A test company's "CFO alone approves asks" rule (hands-on demo only); D1 (purser-try) |
 | `principals`, `passkey_enrolments` | Secret | `code_sha256`, `key_sha256` | The runner's principals (key hashes) and passkey enrolment codes; runner SQLite |
 | `principal_identity_keys`, `agent_identity_nonces` | Internal |  | The agents' signing keys, public halves only (never a private key), current or retired, and the nonces of signed agent requests seen in the last ten minutes, by key id (src/policy/agentIdentity.ts, docs/security/agent-identity.md); runner SQLite |
 | `audit_blob_keys`, `audit_blobs` | Secret | `key`, `sealed` | Since 2 December: an agent's own words and a person's own message from new audit rows, sealed (AES-256-GCM) beside the hash chain, and the keys that open them, a key per record or per subject; erasing destroys the key and the blob (docs/privacy/crypto-shredding.md). Since 10 December also each agent run's intent salt (`intent_salt` of its `agent.run` row, beside the prompt as sent): the 32 bytes that open the run's intent commitment on the chain, revealed only by the company's owner (src/evidence/intent.ts, docs/evidence-for-disputes.md); runner SQLite, engine DO |

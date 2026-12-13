@@ -1,10 +1,11 @@
 // The hands-on demo's agent to agent (cloud/src/try/agentsDemo.ts), in a visitor's own test company, through the real
 // passport functions: the visitor's passkey signs the demo agent's passport; the demo's shop asks over A2A; within, the
 // spend is reserved once; the same request again is replayed; over the limit, needs_cfo; the visitor's passkey approves
-// as the test CFO, a second, labelled test passkey as the second person; the same request then goes once (cfo_approved).
+// as the test CFO, then a second approver in another browser session (an invite opened elsewhere, its own passkey:
+// test/try-second-approver.test.ts holds every refusal of that); the same request then goes once (cfo_approved).
 // Refusals: no session, an API key, another company, a company that is not a test company, another person's passkey,
-// a signature over anything else (the stored key is removed again), the second approver first, the same passkey for
-// both, a changed request, a second passport while one is valid, the limits per company. And the visitor keeps the
+// a signature over anything else (the stored key is removed again), the second approval through the CFO's session,
+// the CFO's passkey twice, a changed request, a second passport while one is valid, the limits per company. And the visitor keeps the
 // approval of the CFO demo (cloud/src/auth.ts companyHasCfo leaves a test company's test CFO out).
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { passportChallenge, approvalChallengeOf, verifyKya } from "../src/agentpass/passport.js";
@@ -57,7 +58,7 @@ async function passport(s: Started, cfo: Key): Promise<{ sha256: string }> {
 }
 
 describe("agent to agent in a visitor's test company", () => {
-  it("passport, within over A2A, replayed, needs_cfo, the CFO then a second labelled test passkey, then cfo_approved once", async () => {
+  it("passport, within over A2A, replayed, needs_cfo, the CFO then a second approver in another session, then cfo_approved once", async () => {
     const s = await started(), cfo = newKey(), second = newKey();
     const p = await passport(s, cfo);
 
@@ -72,18 +73,27 @@ describe("agent to agent in a visitor's test company", () => {
     const ans = over.json.answer as { ask_id: string; request_sha256: string };
     const challenge = approvalChallengeOf(ans.request_sha256);
 
-    // The second person first, or the CFO's own key as the second: refused, and a refused new key is not kept.
-    const early = await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/approve`, { as: "second", ...pub(second), assertion: cloudAssertion(second, challenge) });
-    expect(early.json).toMatchObject({ code: "cfo_only" });
+    // The second approval through the CFO's own session: refused (it comes from another browser session), nothing kept.
+    const early = await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/approve`, { as: "second", credential_id: second.credential_id, assertion: cloudAssertion(second, challenge) });
+    expect(early.json).toMatchObject({ code: "second_elsewhere" });
     expect(await c.env.sql.first("SELECT 1 AS x FROM credentials WHERE tenant_id = ? AND credential_id = ?", [s.tenant, second.credential_id])).toBeFalsy();
+    // No invite before the CFO approved.
+    expect((await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/invite`, {})).json).toMatchObject({ code: "cfo_first" });
 
     const first = await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/approve`, { as: "cfo", credential_id: cfo.credential_id, assertion: cloudAssertion(cfo, challenge) });
     expect(first.json, JSON.stringify(first.json)).toMatchObject({ status: "first_approved", needs: expect.stringMatching(/second person/) });
     expect((await req(s, "POST", "/v1/try/agents/pay/again", { request: over.json.request, signature: over.json.signature })).json).toMatchObject({ answer: { ok: false, code: "needs_cfo", ask_status: "first_approved" } });
-    const same = await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/approve`, { as: "second", credential_id: cfo.credential_id, assertion: cloudAssertion(cfo, challenge) });
-    expect(same.json).toMatchObject({ code: "not_your_passkey" });
+    const same = await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/approve`, { as: "cfo", credential_id: cfo.credential_id, assertion: cloudAssertion(cfo, challenge) });
+    expect(same.json).toMatchObject({ code: "same_person" });
 
-    const both = await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/approve`, { as: "second", ...pub(second), assertion: cloudAssertion(second, challenge) });
+    // The second approver: an invite, opened in another browser session (no session of the company), its own passkey.
+    const inv = await req(s, "POST", `/v1/try/agents/asks/${ans.ask_id}/invite`, {});
+    expect(inv.status, JSON.stringify(inv.json)).toBe(201);
+    const [, tenant, askId, token] = /#second=([^.]+)\.([^.]+)\.(.+)$/.exec(inv.json.url as string)!;
+    expect([tenant, askId]).toEqual([s.tenant, ans.ask_id]);
+    const opened = await c.req("POST", "/v1/try/second/open", { key: null, body: { tenant, ask_id: askId, invite: token } });
+    expect(opened.status, JSON.stringify(opened.json)).toBe(200);
+    const both = await c.req("POST", "/v1/try/second/approve", { key: null, body: { tenant, ask_id: askId, session: opened.json.session, ...pub(second), assertion: cloudAssertion(second, challenge) } });
     expect(both.json, JSON.stringify(both.json)).toMatchObject({ status: "approved" });
 
     const go = await req(s, "POST", "/v1/try/agents/pay/again", { request: over.json.request, signature: over.json.signature });
@@ -97,7 +107,7 @@ describe("agent to agent in a visitor's test company", () => {
     expect(verifyKya(st.json.kya, (trust.json as { company: { agent_keys: { ed25519: string; ml_dsa_65: string }[] } }).company.agent_keys)).toMatchObject({ ok: true, body: { passport: { status: "active" } } });
     // The people: the visitor, the test CFO and the second approver, each named for what they are.
     const people = await c.env.sql.all<{ display_name: string; role: string }>("SELECT display_name, role FROM users WHERE tenant_id = ? ORDER BY created_at, id", [s.tenant]);
-    expect(people.map((u) => `${u.display_name}:${u.role}`).sort()).toEqual(["Second approver (you, a labelled test passkey):owner", "Test CFO (you):cfo", "You (visitor):owner"]);
+    expect(people.map((u) => `${u.display_name}:${u.role}`).sort()).toEqual(["Second approver (another browser session, a test passkey):owner", "Test CFO (you):cfo", "You (visitor):owner"]);
    }, 30_000);
 
   it("the visitor keeps the CFO demo's approval: a test company's test CFO does not count", async () => {

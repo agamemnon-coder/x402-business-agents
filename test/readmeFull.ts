@@ -4,7 +4,11 @@
 // a section) still reads the same words. Tests of the README's own length and first screen read README.md itself.
 // 19 Nov 2026 (README tightened for the judges): the one-line sections that only pointed to their file are rows of one
 // "More" table; readmeFull() puts such a row back as its heading (the file's own title) and the body it moved.
+// 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies: "the README is a mess"): the README is a
+// two-minute front page; everything else it said is docs/readme-in-full.md, which it links. readmeFull() is the front
+// page with that file's body after it (links from the root again), then each moved section's body as before.
 import { readFileSync } from "node:fs";
+import { README_IN_FULL, rootLinks } from "../scripts/readme-in-full.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -13,11 +17,11 @@ export const README_DOCS = ["docs/kit11.md", "docs/airwallex-centre.md", "docs/g
 
 const MOVED = "Moved from the [README](../README.md) on 15 November, to keep it short.\n\n";
 
+export { README_IN_FULL };
+const IN_FULL_MOVED = "Moved from the [README](../README.md) on 13 December 2026";
+
 /** A moved file's links, from docs/ back to the repository's root (the inverse of how they were moved). */
-export function rootLinks(text: string): string {
-  const fix = (u: string) => (u.startsWith("../README.md#") ? u.slice("../README.md".length) : /^(?:https?:|mailto:|#|\/)/.test(u) ? u : u.startsWith("../") ? u.slice(3) : `docs/${u}`);
-  return text.replace(/\]\(([^)\s]+)\)/g, (_, u: string) => `](${fix(u)})`).replace(/(src|srcset|href)="([^"]+)"/g, (_, a: string, u: string) => `${a}="${fix(u)}"`);
-}
+export { rootLinks };
 
 /** The body a moved file holds: everything under its title and the "Moved from the README" line, links from the root. */
 export function movedBody(file: string): string {
@@ -32,13 +36,16 @@ export function movedBody(file: string): string {
 const title = (file: string) => `#${read(file).split("\n").find((l) => l.startsWith("# "))!}`;
 
 /** The README with every moved section's body in place of its one-line link (or of its row in the "More" table, with its heading). */
-export function readmeFull(readme = read("README.md")): string {
+export function readmeFull(front = read("README.md")): string {
+  const full = read(README_IN_FULL), at = full.indexOf(IN_FULL_MOVED);
+  if (at < 0) throw new Error(`${README_IN_FULL} does not say it was moved from the README`);
+  const readme = `${front.replace(/\n+$/, "")}\n\n${rootLinks(full.slice(full.indexOf("\n\n", at) + 2).replace(/\n+$/, ""))}\n`;
   let out = readme;
   for (const f of README_DOCS) {
     const esc = f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const line = new RegExp(`\\n[^\\n]*\\]\\(${esc}\\)\\.\\n`);
     const row = new RegExp(`\\n\\| [^\\n]*\\]\\(${esc}\\) \\|\\n`);
-    // Found in the README itself, not in a body put back before it (a moved file may link another moved file).
+    // Found in the README and the file in full, not in a body put back before it (a moved file may link another moved file).
     const l = line.exec(readme)?.[0], r = row.exec(readme)?.[0];
     if (l) out = out.replace(l, () => `\n${movedBody(f)}\n`);
     else if (r) out = out.replace(r, () => `\n\n${title(f)}\n\n${movedBody(f)}\n\n`);

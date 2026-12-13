@@ -54,7 +54,7 @@ body.signed-in { background:
 .signed-in #view .head .lede, .signed-in #view .dh p { color: var(--faint); font-weight: 400; }
 .signed-in #view .head .lede { font-size: 14.5px; max-width: 72ch; }
 .signed-in #view .dh p { font-size: 12.5px; }
-.signed-in #view :is(.ovk-v, .vx-v, .isc > b, .kpi b, .arch-cm b, .ilist-tot b.num) { font-weight: 300 !important; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.signed-in #view :is(.ovk-v, .vx-v, .isc > b, .kpi b, .ilist-tot b.num) { font-weight: 300 !important; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
 .signed-in #view .ovk-v { font-size: clamp(24px, 2.1vw, 32px); }
 .signed-in #view :is(.ovk-l, .isl, .vx-l) { font-weight: 450; letter-spacing: .01em; }
 .signed-in #view :is(b, strong) { font-weight: 550; }
@@ -92,18 +92,13 @@ body.signed-in { background:
 .signed-in #view .btn:not(.primary):not(.linkbtn) { background: var(--cl-glass-2); border-color: var(--cl-line); box-shadow: none; }
 .signed-in #view .btn { font-weight: 500 !important; }
 
-/* The Overview's map and the agents' marks: the accent's blue where a view had its own green. */
-.signed-in #view .arch-dot i { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-.signed-in #view .arch-sbi { color: #9cc9f5; } .signed-in #view .arch-sbi i { background: var(--accent); box-shadow: none; }
-.signed-in #view .z-out > .arch-zl i { background: var(--accent); }
-.signed-in #view .aw-flow.back { stroke: var(--accent); filter: none; }
+/* The agents' marks: the accent's blue where a view had its own green. */
 .signed-in #view .as-av, .signed-in #view .as-av[class*=" h"] { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--cl-line-hi); }
 @media (max-width: 760px) { .signed-in #view .ovk-v { font-size: 19px; } }
 
-/* Far less text on the Overview: no line cut off with an ellipsis. The map's cards keep their name, figure and tags
-   (their one-line summary repeats the tags and is in each card's title and label); an agent's row keeps its outcome,
-   its newest decision's words are on its record, one tap away. */
-.signed-in #view .dash.ov2 .arch-cs, .signed-in #view .dash.ov2 .as-d .as-dt { display: none; }
+/* Far less text on the Overview: no line cut off with an ellipsis. An agent's row keeps its outcome, its newest
+   decision's words are on its record, one tap away. */
+.signed-in #view .dash.ov2 .as-d .as-dt { display: none; }
 
 /* The live Airwallex card, unavailable: its one line says so; the explanation of live figures it has none of goes. */
 .signed-in #view .awov.down .awov-s { display: none; }
@@ -127,10 +122,6 @@ body.signed-in { background:
 .signed-in .apptabs .ng:not(.sep)::before { display: none !important; }
 .signed-in #tabs a[data-n]::after { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; color: var(--accent) !important; font-weight: 500; }
 
-/* --- The Overview's passports and post-quantum figures (consoleOverviewPlus.ts ovTrust) -------------------------------- */
-.ov-row.ov-trust > * { grid-column: span 6; }
-.ov-row.ov-trust a.ovk { min-height: 0; }
-@media (max-width: 760px) { .ov-row.ov-trust > * { grid-column: span 6 !important; } }
 
 /* --- Agent passports (#/passports) ----------------------------------------------------------------------------------- */
 .agp .vx-card { padding: var(--cl-pad); display: grid; gap: 12px; }
@@ -143,6 +134,23 @@ body.signed-in { background:
 .agp-item p { margin: 0; }
 .agp-empty { margin: 0; color: var(--faint); font-size: 13.5px; }
 .agp .pfin { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+/* 13 Dec 2026: the register as one table, each passport's A2A activity beneath it. */
+.agp .vx-card > h3 { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-weight: 500 !important; letter-spacing: .02em; }
+.agp-reg tr.agp-on td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.agp-reg td .sub, .agp-req td .sub { display: block; }
+.agp-acts { justify-content: flex-end; flex-wrap: nowrap; gap: 6px; }
+.agp-a2h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 20px; }
+.agp-a2h h2, .agp-a2h p { margin: 0; } .agp-a2h p { margin-top: 4px; max-width: 72ch; }
+.agp-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; border: 1px solid var(--cl-line); border-radius: 12px; overflow: hidden; }
+.agp-f { display: grid; gap: 6px; padding: 12px 14px; border-left: 1px solid var(--cl-line); min-width: 0; align-content: start; }
+.agp-f:first-child { border-left: 0; } .agp-f .rg-bar { width: 100%; }
+.agp-ep { font-size: 12.5px; color: var(--faint); align-self: center; }
+.agp-rcpt { display: grid; gap: 8px; padding: 12px 14px; margin-top: 6px; border: 1px solid var(--cl-line-hi); border-radius: 12px; background: var(--cl-glass-2); min-width: 240px; }
+.agp-rcpt p { margin: 0; } .agp-rcpt .fine.bad { color: var(--bad); } .agp-rcpt .fine .ic { color: var(--accent); }
+.agp-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 12.5px; }
+.agp-dl dt { color: var(--faint); } .agp-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.agp-sig { display: block; }
+@media (max-width: 760px) { .agp-f { border-left: 0; border-top: 1px solid var(--cl-line); } .agp-f:first-child { border-top: 0; } }
 
 /* --- Invoices: the search and filters on one line where there is room ------------------------------------------------- */
 @media (min-width: 900px) {
@@ -150,6 +158,78 @@ body.signed-in { background:
   .ilist-tools > select.field { flex: 0 1 190px; width: auto; min-width: 0; }
   .ilist-tools > .ilist-d { flex: 0 0 auto; } .ilist-tools > .btn { flex: none; }
 }
+
+/* --- 13 Dec 2026, the enterprise pass (Max: "the colours feel monotone"; Purser's family, never a rainbow) ----------
+   A wider blue spectrum on the navy: electric #5996f9, sky #7cc4ff, periwinkle #8b9dff, ice #a8c6ff, and white. Each
+   menu group has its own tint for its icons and its page's focal figure (Money electric, Agents periwinkle, Rails sky,
+   Security ice); a status says itself in a tone: done or active electric, waiting periwinkle with a dashed ring (not
+   yet), off slate, refused rose. Charts use two or three of the tones. The partners' own marks keep theirs. */
+.signed-in { --tint: #5996f9; --tint-2: #7cc4ff;
+  --ok: #6ea0ff; --ok-soft: color-mix(in srgb, #5996f9 16%, transparent);
+  --warn: #8b9dff; --warn-soft: color-mix(in srgb, #8b9dff 12%, transparent);
+  --sky: #7cc4ff; --c0: #5996f9; --c1: #7cc4ff; --c2: #8b9dff; --c3: #a8c6ff; --c4: #64748b;
+  --g0: #5996f9; --g1: #7cc4ff; --g2: #8b9dff; --g3: #a8c6ff; --g4: #6ea0ff; --g5: #64748b; }
+:root[data-theme="light"] .signed-in { --warn: #4a5fc0; --warn-soft: #eceffd; --ok: #1f5fb8; }
+body.signed-in:has(#tabs a[aria-current]:is([data-tab=agents], [data-tab=passports], [data-tab=tokenisation])) { --tint: #8b9dff; --tint-2: #a8c6ff; }
+body.signed-in:has(#tabs a[aria-current]:is([data-tab=airwallex], [data-tab=claude], [data-tab=connections])) { --tint: #7cc4ff; --tint-2: #a8c6ff; }
+body.signed-in:has(#tabs a[aria-current]:is([data-tab=security], [data-tab=register], [data-tab=pq], [data-tab=settings], [data-tab=shadow])) { --tint: #a8c6ff; --tint-2: #8b9dff; }
+.signed-in #tabs a:is([data-tab=invoices], [data-tab=suppliers], [data-tab=receivables], [data-tab=cash], [data-tab=transactions], [data-tab=books]) .ic { color: #5996f9 !important; }
+.signed-in #tabs a:is([data-tab=agents], [data-tab=passports], [data-tab=tokenisation]) .ic, .signed-in #btabs a[data-group=agents] svg { color: #8b9dff !important; }
+.signed-in #tabs a:is([data-tab=airwallex], [data-tab=claude], [data-tab=connections]) .ic, .signed-in #btabs a[data-group=rails] svg { color: #7cc4ff !important; }
+.signed-in #tabs a:is([data-tab=security], [data-tab=register], [data-tab=pq], [data-tab=settings]) .ic, .signed-in #btabs a[data-group=security] svg { color: #a8c6ff !important; }
+.signed-in #btabs a[data-group=money] svg { color: #5996f9 !important; }
+.signed-in #view .pill.warn, .signed-in #view .obadge.wait { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); border: 1px dashed color-mix(in srgb, var(--warn) 60%, transparent); }
+.signed-in #view .rg-chip.ok i { background: #5996f9; box-shadow: 0 0 0 3px color-mix(in srgb, #5996f9 25%, transparent), 0 0 8px #5996f9; }
+.signed-in #view .rg-chip.off i, .signed-in #view .rg-chip.none i { background: #64748b; box-shadow: none; }
+.signed-in #view .tile { --kc: var(--tint); } .signed-in #view .tile.alert { --kc: var(--bad); }
+.signed-in .r2 { stroke: #8b9dff; } .signed-in .rlegend li i.r2, .signed-in .chtip .sw.r2, .signed-in .feed .f-wait .fd { background: #8b9dff; }
+/* Transactions: the rail as one calm line (its mark, its name, the proof id under it), not a wrapped coloured chip. */
+.signed-in .trow .rail .rc { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; box-shadow: none; color: var(--text); font-weight: 450; white-space: nowrap; line-height: 1.4; }
+.signed-in .trow .rail .rc::before { margin: 0; }
+/* Ids and hashes in one mono line; dates and amounts never break. */
+.signed-in #view :is(code.vx-hash, code.idc, .mono) { white-space: nowrap; }
+.signed-in #view .table td.num, .signed-in #view .vx table td.num { white-space: nowrap; }
+.signed-in .trow .rail .rc { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.signed-in .trow .rail .rc::before { display: inline-block; margin-right: 6px; }
+/* --- Money's own two colours (13 Dec 2026, Max: "green when positive, in the black; red when negative, in debt"): only
+   for gain and loss in money figures and charts (inflow, a rise, a surplus; overdue, a shortfall, a loss). Everything
+   else stays in the blue family. test/console-clean.test.ts holds green to these selectors. MONEY-TONES-START */
+.signed-in { --gain: #34d399; --gain-soft: color-mix(in srgb, var(--gain) 14%, transparent); }
+.signed-in #view .trow .amt.in { color: color-mix(in srgb, var(--gain) 82%, var(--text)); }
+.signed-in #view .ovk-s.pos, .signed-in #view .kpi.pos b { color: color-mix(in srgb, var(--gain) 85%, var(--text)) !important; }
+.signed-in #view .ovk-s.neg, .signed-in #view .kpi.neg b { color: color-mix(in srgb, var(--bad) 85%, var(--text)) !important; }
+.signed-in svg.chart.mlfc .b.low, .signed-in .klegend i.low, .signed-in .chtip .sw.low { fill: color-mix(in srgb, var(--bad) 70%, transparent); background: color-mix(in srgb, var(--bad) 70%, transparent); }
+.signed-in .ml-aged .seg span.s1, .signed-in .ml-aged .legend i.s1, .signed-in .ml-agec .chtip .sw.s1 { background: color-mix(in srgb, var(--bad) 55%, transparent); }
+.signed-in .ml-aged .seg span.s2, .signed-in .ml-aged .legend i.s2, .signed-in .ml-agec .chtip .sw.s2 { background: var(--bad); }
+/* MONEY-TONES-END */
+/* --- Built, not live (13 Dec 2026, Max: orange for "built, not live": simulated, sandbox only, not run here, staged,
+   off by default). Calm, one tone, only on those states; test/console-clean.test.ts holds it to these selectors.
+   BUILT-NOT-LIVE-START */
+.signed-in { --built: #f5a524; --built-soft: color-mix(in srgb, var(--built) 12%, transparent); }
+.signed-in #view .rg-chip.off { color: color-mix(in srgb, var(--built) 80%, var(--text)); }
+.signed-in #view .rg-chip.off i { background: var(--built); box-shadow: 0 0 0 3px var(--built-soft); }
+.signed-in .dk-st .dk-hon, .signed-in #view .dk-hon { color: color-mix(in srgb, var(--built) 80%, var(--text)); }
+.signed-in .co .aw.demo i, .signed-in .co .aw.created i, .signed-in .co .aw.pending i, .signed-in .demo-ribbon .dr > .ic, .signed-in .sandboxbar .ic { color: var(--built); background: var(--built); }
+.signed-in .demo-ribbon .dr > .ic { background: none; }
+body.signed-in:has(#tabs a[aria-current][data-tab=shadow]), body.signed-in:has(#tabs a[aria-current][data-tab=sandbox]) { --tint: var(--built); --tint-2: color-mix(in srgb, var(--built) 60%, #ffffff); }
+/* BUILT-NOT-LIVE-END */
+
+/* Colour and life inside Purser's palette (13 Dec 2026, Max: "very colourless … it needs to be enterprise grade"): the
+   page's focal figure, its first, is lit: an electric-blue edge, a soft glow under it and its figure in the blues'
+   gradient. Everything else stays calm glass, so the eye lands once. */
+.signed-in #view :is(.tiles > .tile:first-child, .vx-figs > .vx-fig:first-child, .rg-figs > .rg-fig:first-child) { position: relative; }
+.signed-in #view :is(.tiles > .tile:first-child, .ov-k > a.ovk:first-child) {
+  border-color: color-mix(in srgb, var(--tint) 60%, transparent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 20%, transparent), 0 24px 60px -26px color-mix(in srgb, var(--tint) 80%, transparent), inset 0 1px 0 color-mix(in srgb, var(--tint-2) 40%, transparent) !important;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tint) 26%, transparent), transparent 60%), radial-gradient(80% 80% at 100% 100%, color-mix(in srgb, var(--tint-2) 10%, transparent), transparent 70%), var(--cl-glass) !important; }
+.signed-in #view :is(.tiles > .tile:first-child .v, .ov-k > a.ovk:first-child .ovk-v, .vx-figs > .vx-fig:first-child .vx-v, .rg-figs > .rg-fig:first-child .rg-fv) {
+  background: linear-gradient(90deg, var(--tint-2), var(--tint)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.signed-in #view :is(.vx-figs > .vx-fig:first-child, .rg-figs > .rg-fig:first-child)::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: linear-gradient(90deg, var(--tint), var(--tint-2), transparent); border-radius: 2px; box-shadow: 0 0 12px var(--tint); }
+/* The tiles' icons as small electric squares; meters and bars in the blues' gradient. */
+.signed-in #view .tile .l .ic { color: var(--tint-2); background: color-mix(in srgb, var(--tint) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 40%, transparent); }
+.signed-in #view .btn.primary { box-shadow: 0 12px 30px -14px #5996f9, inset 0 1px 0 rgba(255, 255, 255, .25); }
+/* Empty states: one calm box, an icon, a line; never an error colour for "nothing here yet". */
+.signed-in #view .empty.state.info { border: 1px dashed var(--cl-line-hi); background: transparent; border-radius: 12px; }
 
 /* --- Motion: a page fades in, cards rise in turn; nothing moves under reduced motion -------------------------------- */
 @media (prefers-reduced-motion: no-preference) {

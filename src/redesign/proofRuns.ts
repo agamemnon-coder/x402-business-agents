@@ -22,20 +22,6 @@ const siteHref = (href: string) => (href.startsWith("../../") ? `${REPO_BLOB}${h
 const dayOf = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso));
 
 // ── 1. The proof chain ──────────────────────────────────────────────────────────────────────────────────────────────
-export interface ChainStep { icon: string; title: string; text: string }
-export const PROOF_CHAIN: readonly ChainStep[] = [
-  { icon: "file-check", title: "Signed terms", text: "Amount, payee and account, hashed with SHA-256." },
-  { icon: "scan-face", title: "Face ID or passkey", text: "Above a limit the CFO signs that hash; one changed cent fails." },
-  { icon: "landmark", title: "The rail", text: "Airwallex, Alta and Visa via Airi apply their own controls." },
-  { icon: "database", title: "The books", text: "Booked to the ledger; every step in a hash-chained log." },
-];
-
-/** The chain: four steps with an arrow between each, across on a wide screen and down on a phone (CSS only). */
-export function proofChainHtml(steps: readonly ChainStep[] = PROOF_CHAIN): string {
-  const arrow = `<svg class="pc-arr" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
-  return `<ol class="pchain" aria-label="${esc("The proof chain")}">${steps.map((s, i) => `<li><span class="pc-ic">${icon(s.icon, 20)}</span><b>${esc(s.title)}</b><small>${esc(s.text)}</small>${i < steps.length - 1 ? arrow : ""}</li>`).join("")}</ol>`;
-}
-
 // ── 2. The live runs, by partner ────────────────────────────────────────────────────────────────────────────────────
 export type ProofGroup = "The main run" | "Airwallex" | "Visa via Airwallex's Airi" | "Alta" | "The books";
 export const PROOF_GROUPS: readonly ProofGroup[] = ["The main run", "Airwallex", "Visa via Airwallex's Airi", "Alta", "The books"];
