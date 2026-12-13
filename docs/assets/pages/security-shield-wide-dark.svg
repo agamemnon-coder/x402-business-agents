@@ -51,9 +51,9 @@
 </style>
 <circle cx="34" cy="38" r="4" fill="#3ccf82"/><text x="46" y="43" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" font-weight="700" letter-spacing="2.5" fill="#7cc4ff">PURSER · SECURITY</text><text x="30" y="74" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif" font-size="23" font-weight="800" letter-spacing="-.3" fill="#edf3ff">Passkey on the terms, hybrid on the record</text>
 <g transform="translate(30 101) scale(0.62)"><defs>
-<linearGradient id="sxa-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#34d399"/></linearGradient>
-<radialGradient id="sxa-h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".55"/><stop offset=".55" stop-color="#34d399" stop-opacity=".12"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient>
-<linearGradient id="sxa-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8c6ff" stop-opacity="0"/><stop offset=".7" stop-color="#a8c6ff" stop-opacity=".55"/><stop offset="1" stop-color="#34d399" stop-opacity=".9"/></linearGradient>
+<linearGradient id="sxa-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
+<radialGradient id="sxa-h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".55"/><stop offset=".55" stop-color="#5996f9" stop-opacity=".12"/><stop offset="1" stop-color="#5996f9" stop-opacity="0"/></radialGradient>
+<linearGradient id="sxa-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8c6ff" stop-opacity="0"/><stop offset=".7" stop-color="#a8c6ff" stop-opacity=".55"/><stop offset="1" stop-color="#5996f9" stop-opacity=".9"/></linearGradient>
 <linearGradient id="sxa-t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
 <clipPath id="sxa-c"><rect width="30" height="30" rx="9"/></clipPath>
 <filter id="sxa-b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter>

@@ -49,8 +49,8 @@ export function markArt(id = "sxa"): string {
   }).join("");
   return `<defs>
 <linearGradient id="${id}-g" x1="0" y1="0" x2="1" y2="1">${GRADIENT.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>
-<radialGradient id="${id}-h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".55"/><stop offset=".55" stop-color="#34d399" stop-opacity=".12"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient>
-<linearGradient id="${id}-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8c6ff" stop-opacity="0"/><stop offset=".7" stop-color="#a8c6ff" stop-opacity=".55"/><stop offset="1" stop-color="#34d399" stop-opacity=".9"/></linearGradient>
+<radialGradient id="${id}-h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".55"/><stop offset=".55" stop-color="#5996f9" stop-opacity=".12"/><stop offset="1" stop-color="#5996f9" stop-opacity="0"/></radialGradient>
+<linearGradient id="${id}-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8c6ff" stop-opacity="0"/><stop offset=".7" stop-color="#a8c6ff" stop-opacity=".55"/><stop offset="1" stop-color="#5996f9" stop-opacity=".9"/></linearGradient>
 <linearGradient id="${id}-t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
 <clipPath id="${id}-c"><rect width="30" height="30" rx="9"/></clipPath>
 <filter id="${id}-b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter>

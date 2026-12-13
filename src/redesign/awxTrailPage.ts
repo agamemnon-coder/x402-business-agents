@@ -44,7 +44,7 @@ export const AWX_CALLS_CSS = `
 .awc .big { font-size: 20px; font-weight: 700; margin: 4px 0; }
 .awc ul.awc-hl { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
 .awc-h { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; overflow-wrap: anywhere; }
-.awc-h.ok svg { color: #16a34a; flex: none; margin-top: 2px; } .awc-h.bad svg { color: #dc2626; flex: none; margin-top: 2px; }
+.awc-h.ok svg { color: #5996f9; flex: none; margin-top: 2px; } .awc-h.bad svg { color: #dc2626; flex: none; margin-top: 2px; }
 .awc .cmd { font-size: 14px; } .awc .cmd code { background: var(--sunken); padding: 2px 6px; border-radius: 6px; }
 .awc-run summary { font-weight: 650; }
 .awc-src { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }

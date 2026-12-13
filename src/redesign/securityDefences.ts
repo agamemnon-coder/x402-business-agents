@@ -201,7 +201,7 @@ export const DEFENCES_CSS = `section.sd { display: grid; gap: 14px; scroll-margi
 @media (min-width: 900px) { .sd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 article.sd-c { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 22px; min-width: 0; overflow: hidden; scroll-margin-top: 120px;
   background: radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%), var(--surface); }
-article.sd-c::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: linear-gradient(180deg, #a8c6ff, #6ea0ff 55%, #34d399); }
+article.sd-c::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: linear-gradient(180deg, #a8c6ff, #6ea0ff 55%, #5996f9); }
 .sd-ch { display: flex; align-items: center; gap: 12px; }
 .sd-ch h3 { margin: 0; font-size: clamp(19px, 1.8vw, 22px); font-weight: 750; letter-spacing: -.015em; }
 .sd-ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
