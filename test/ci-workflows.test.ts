@@ -449,13 +449,13 @@ describe("the Copilot coding agent's setup", () => {
 
 // 30 Nov: the Python client on every Python its package says it supports.
 describe("the Python client's versions", () => {
-  it("requires Python 3.10 or later, says 1.x is stable, and CI runs its tests on 3.10 to 3.14 with a pinned setup-python", () => {
+  it("requires Python 3.10 or later, says it is stable (1.x, 2.x since v2.0.0), and CI runs its tests on 3.10 to 3.14 with a pinned setup-python", () => {
     const py = read("sdk/python/pyproject.toml");
     expect(py).toContain('requires-python = ">=3.10"');
     expect(py).toContain('"Development Status :: 5 - Production/Stable"');
     const versions = ["3.10", "3.11", "3.12", "3.13", "3.14"];
     for (const v of versions) expect(py).toContain(`"Programming Language :: Python :: ${v}"`);
-    expect(read("sdk/python/purser_client/__init__.py")).toMatch(/^__version__ = "1\.\d+\.\d+"$/m);
+    expect(read("sdk/python/purser_client/__init__.py")).toMatch(/^__version__ = "[12]\.\d+\.\d+"$/m); // 13 Dec 2026: 2.0.0 with Purser v2.0.0
     const job = parsed("python-sdk.yml").jobs.python!;
     expect(job.strategy!.matrix).toEqual({ python: versions });
     const setup = job.steps!.find((s) => s.uses?.startsWith("actions/setup-python@"))!;
