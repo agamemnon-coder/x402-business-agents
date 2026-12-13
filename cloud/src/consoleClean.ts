@@ -122,10 +122,6 @@ body.signed-in { background:
 .signed-in .apptabs .ng:not(.sep)::before { display: none !important; }
 .signed-in #tabs a[data-n]::after { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; color: var(--accent) !important; font-weight: 500; }
 
-/* --- The Overview's passports and post-quantum figures (consoleOverviewPlus.ts ovTrust) -------------------------------- */
-.ov-row.ov-trust > * { grid-column: span 6; }
-.ov-row.ov-trust a.ovk { min-height: 0; }
-@media (max-width: 760px) { .ov-row.ov-trust > * { grid-column: span 6 !important; } }
 
 /* --- Agent passports (#/passports) ----------------------------------------------------------------------------------- */
 .agp .vx-card { padding: var(--cl-pad); display: grid; gap: 12px; }
@@ -138,6 +134,23 @@ body.signed-in { background:
 .agp-item p { margin: 0; }
 .agp-empty { margin: 0; color: var(--faint); font-size: 13.5px; }
 .agp .pfin { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+/* 13 Dec 2026: the register as one table, each passport's A2A activity beneath it. */
+.agp .vx-card > h3 { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-weight: 500 !important; letter-spacing: .02em; }
+.agp-reg tr.agp-on td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.agp-reg td .sub, .agp-req td .sub { display: block; }
+.agp-acts { justify-content: flex-end; flex-wrap: nowrap; gap: 6px; }
+.agp-a2h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 20px; }
+.agp-a2h h2, .agp-a2h p { margin: 0; } .agp-a2h p { margin-top: 4px; max-width: 72ch; }
+.agp-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; border: 1px solid var(--cl-line); border-radius: 12px; overflow: hidden; }
+.agp-f { display: grid; gap: 6px; padding: 12px 14px; border-left: 1px solid var(--cl-line); min-width: 0; align-content: start; }
+.agp-f:first-child { border-left: 0; } .agp-f .rg-bar { width: 100%; }
+.agp-ep { font-size: 12.5px; color: var(--faint); align-self: center; }
+.agp-rcpt { display: grid; gap: 8px; padding: 12px 14px; margin-top: 6px; border: 1px solid var(--cl-line-hi); border-radius: 12px; background: var(--cl-glass-2); min-width: 240px; }
+.agp-rcpt p { margin: 0; } .agp-rcpt .fine.bad { color: var(--bad); } .agp-rcpt .fine .ic { color: var(--accent); }
+.agp-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 12.5px; }
+.agp-dl dt { color: var(--faint); } .agp-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.agp-sig { display: block; }
+@media (max-width: 760px) { .agp-f { border-left: 0; border-top: 1px solid var(--cl-line); } .agp-f:first-child { border-top: 0; } }
 
 /* --- Invoices: the search and filters on one line where there is room ------------------------------------------------- */
 @media (min-width: 900px) {
