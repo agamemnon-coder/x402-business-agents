@@ -61,7 +61,7 @@ export function trailVisualHtml(t: Trail): string {
 
 export const AWX_KIT_CSS = `
 .aw-files { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; }
-.aw-files a { color: #a8c6ff; min-height: 40px; display: inline-flex; align-items: center; gap: 4px; } .aw-files code { font-size: 13px; }
+.aw-files a { color: #a8c6ff; min-height: 44px; display: inline-flex; align-items: center; gap: 4px; } .aw-files code { font-size: 13px; }
 h3.aw-tlh { margin: 18px 0 0; font-size: 17px; color: var(--text); }
 main.sk .awc-get { color: #6ea0ff !important; } main.sk .awc-post { color: #a8c6ff !important; }
 main.sk .awc .big { font-weight: 300 !important; font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; }
