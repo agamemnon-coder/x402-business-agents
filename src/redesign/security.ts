@@ -258,6 +258,11 @@ ul.sxstats a { background: color-mix(in srgb, var(--surface) 62%, transparent); 
 .sxs-f { font-weight: 300 !important; letter-spacing: -.04em; }
 .sxs-ic { background: radial-gradient(120% 120% at 30% 20%, rgba(110, 160, 255, .3), rgba(30, 58, 110, .45)); color: #a8c6ff; }
 .sxs-k { color: #a8c6ff; }
+/* 13 Dec 2026 (the owner: "cut content hard"): the scored layers and this week's changes behind one disclosure. */
+details.sx-more { margin: 28px 0 0; padding: 4px 22px; border-radius: 20px; }
+details.sx-more > summary { cursor: pointer; min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 17px; color: var(--text); list-style: none; }
+details.sx-more > summary::-webkit-details-marker { display: none; } details.sx-more > summary svg { color: #a8c6ff; flex: none; } details.sx-more[open] > summary svg { transform: rotate(180deg); }
+details.sx-more[open] { padding-bottom: 20px; }
 `;
 
 export function securityPage(): string {
@@ -273,8 +278,10 @@ export function securityPage(): string {
 ${heroHtml(securityLead(groups), cats)}
 <div class="wrap">
   ${invariantsHtml()}
+  <details class="sx-more card" id="layers-more"><summary>${esc("Every defence layer, scored, and what changed this week")}${icon("chevron-down", 16)}</summary>
   ${sentinelHtml()}
   ${newHtml()}
+  </details>
   ${defencesHtml()}
   ${hybridHtml()}
   ${classicalHtml()}
