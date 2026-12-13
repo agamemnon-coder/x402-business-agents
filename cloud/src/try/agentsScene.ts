@@ -184,8 +184,12 @@ canvas.rb { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; p
 .ch-t b { font-weight: 400; font-size: 16px; letter-spacing: -.01em; }
 .ch-t small { font-size: 13px; line-height: 1.4; font-weight: 300; color: var(--muted); }
 @media (max-width: 420px) { .choose .ch { flex-direction: column; gap: 8px; padding: 12px; } .ch-t small { font-size: 12.5px; } }
-/* On a phone's start the button stays on the first screen: the chooser is two slim tabs there (each card's line is on agent to agent). */
-@media (max-width: 520px) { .screen.start .choose { margin-bottom: 12px; } .screen.start .choose .ch { flex-direction: row; align-items: center; min-height: 48px; padding: 8px 10px; gap: 8px; } .screen.start .ch-t small { display: none; } .screen.start .ch-i { width: 30px; height: 30px; border-radius: 9px; } }
+/* On the start the button stays on the first screen (a phone, and a 1440x900 laptop): the chooser is two slim tabs there;
+   each card's line is on agent to agent. */
+.screen.start .choose { margin-bottom: 12px; } .screen.start .choose .ch { flex-direction: row; align-items: center; min-height: 48px; padding: 8px 10px; gap: 8px; } .screen.start .ch-t small { display: none; } .screen.start .ch-i { width: 30px; height: 30px; border-radius: 9px; }
+@media (min-width: 521px) { .screen.start .choose { max-width: 560px; margin-left: auto; margin-right: auto; } }
+/* A 1440x900 laptop: the stages strip and the line sit closer, so the card's button stays above the fold (test/browser/try.check.ts). */
+@media (min-width: 521px) and (max-height: 960px) { .screen.start .choose { margin-bottom: 8px; } .screen.start .lede { margin-bottom: 10px; } .screen.start .flowstrip { margin-top: 6px; margin-bottom: 10px; } }
 
 /* Agent to agent: the lane, the steps, the answers. */
 .ag .lane { list-style: none; margin: 18px 0 22px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; position: relative; }
