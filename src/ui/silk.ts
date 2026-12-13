@@ -4,9 +4,11 @@
 // page that shows it: Home and the site's pages (src/ui/siteFlow.ts) and the hands-on /try (cloud/src/tryPage.ts).
 //
 // What it draws, on one <canvas> pinned behind the content (pointer-events: none, so it never takes a click):
-// - Depth: far strands only as soft light (blurred), near strands crisp. The soft light is drawn small, on a canvas of its
-//   own a quarter of the screen's size that the browser scales up to the screen (the scaling is the blur, done by the
-//   compositor). No ctx.filter, no shadowBlur, ever.
+// - Depth: far strands only as soft light, near strands crisp. The soft light is drawn on a canvas of its own at the
+//   size of half the screen's CSS pixels, in many wide, faint layers so the haze has neither edge nor band; the browser
+//   scales it up smoothly. (13 Dec 2026, the owner: "I can count the pixels of the strands": a quarter-size canvas
+//   scaled eight times at DPR 2 showed its blocks; four times, over nine finer layers, is smooth.) No ctx.filter, no
+//   shadowBlur, ever.
 // - Each near strand: a bundle of fine fibres, and beside them many hair-thin filaments (half a CSS pixel), all of one
 //   brightness band drawn as one path with one stroke; two strands carry a crisp, bright core line.
 // - Fine dust drifting along the strands, and a still film grain: a third canvas, drawn once (again on resize) from a
@@ -31,6 +33,9 @@ export interface SilkOptions {
   /** The strands move only while this selector matches something (/try: its start); otherwise they hold their frame, so
    * a page's working screens, under glass, cost no redraw. Default: always. */
   moveWhile?: string;
+  /** Two selectors: while the first matches something the light leans left, the second right (/try's start: its two
+   * cards under :hover or :focus-within). Read each frame; no listener. */
+  lean?: readonly [string, string];
 }
 
 export const SILK_CLASS = "silk";
@@ -48,16 +53,16 @@ export const SILK_MAX_PIXELS = 3840 * 2160 * 1.25;
 
 /** The renderer for one canvas, as a self-contained script (ES5 syntax, so any page's script can hold it). */
 export function silkScript(o: SilkOptions): string {
-  const cfg = JSON.stringify({ sel: o.selector, fade: o.fade ?? "none", k: o.intensity ?? 1, move: o.moveWhile ?? "", dpr: SILK_MAX_DPR, px: SILK_MAX_PIXELS }).replace(/</g, "\\u003c");
+  const cfg = JSON.stringify({ sel: o.selector, fade: o.fade ?? "none", k: o.intensity ?? 1, move: o.moveWhile ?? "", lean: o.lean ?? null, dpr: SILK_MAX_DPR, px: SILK_MAX_PIXELS }).replace(/</g, "\\u003c");
   return `(function () {
   var O = ${cfg};
   var cv = document.querySelector(O.sel);
   if (!cv || !cv.getContext) return;
   var cx = cv.getContext("2d", { alpha: true }); if (!cx) return;
   var calm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  var w = 0, h = 0, d = 1, raf = 0, t0 = 0, seen = true, G = null, GC = null, GS = null;
+  var w = 0, h = 0, d = 1, raf = 0, t0 = 0, seen = true, G = null, GC = null, lean = 0;
   // The soft light's own small canvas and the grain's, made here with the DOM, just before the page's canvas.
-  var soft = document.createElement("canvas"), sx = soft.getContext("2d"), SK = 4;
+  var soft = document.createElement("canvas"), sx = soft.getContext("2d"), SK = 2;
   var gr = document.createElement("canvas"), gx = gr.getContext("2d");
   soft.className = "${SILK_CLASS}-soft"; gr.className = "${SILK_CLASS}-grain";
   soft.setAttribute("aria-hidden", "true"); gr.setAttribute("aria-hidden", "true");
@@ -98,7 +103,7 @@ export function silkScript(o: SilkOptions): string {
     cv.width = Math.round(w * d); cv.height = Math.round(h * d); cx.setTransform(d, 0, 0, d, 0, 0);
     soft.width = Math.max(1, Math.round(w / SK)); soft.height = Math.max(1, Math.round(h / SK));
     sx.setTransform(1 / SK, 0, 0, 1 / SK, 0, 0);
-    G = null; GC = null; GS = null;
+    G = null; GC = null;
     grainOnce();
   }
   // The grain: a tile of fine specks, laid over its own canvas once (on resize), at the screen's own pixels.
@@ -116,8 +121,8 @@ export function silkScript(o: SilkOptions): string {
     var q = sy / Math.max(h, 1), lift = h * 0.16 * Math.sin(q * 0.9 * s.depth + s.phase), tt = t + q * 0.35 * s.depth;
     var sway = Math.sin(tt + s.phase), sway2 = Math.cos(tt * 0.8 + s.phase * 1.3);
     return { x0: -0.15 * w, y0: h * s.y0 + lift, x3: 1.15 * w, y3: h * s.y1 + lift * 0.6,
-      c1x: w * (0.30 + 0.06 * sway2), c1y: h * (s.y0 - s.a) + h * 0.10 * sway + lift,
-      c2x: w * (0.64 - 0.06 * sway), c2y: h * (s.y1 - s.b) + h * 0.10 * sway2 + lift * 0.8 };
+      c1x: w * (0.30 + 0.06 * sway2 + 0.07 * lean), c1y: h * (s.y0 - s.a) + h * 0.10 * sway + lift - h * 0.03 * Math.abs(lean),
+      c2x: w * (0.64 - 0.06 * sway + 0.07 * lean), c2y: h * (s.y1 - s.b) + h * 0.10 * sway2 + lift * 0.8 };
   }
   // One fibre of the bundle, offset from the strand's line, as a subpath of the current path.
   function sub(g, C, off) {
@@ -127,7 +132,7 @@ export function silkScript(o: SilkOptions): string {
     var v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, e = u * u * u;
     return [a * C.x0 + b * C.c1x + c * C.c2x + e * C.x3, a * (C.y0 + off) + b * (C.c1y + off * 1.8) + c * (C.c2y - off * 1.3) + e * (C.y3 - off * 0.4)];
   }
-  // The gradients, made again only on resize: the strands' (navy to pale), the core's (to white), the soft light's.
+  // The gradients, made again only on resize: the strands' (navy to pale) and the core's (to white).
   function grads() {
     if (G) return;
     G = cx.createLinearGradient(0, h, w, 0);
@@ -135,13 +140,15 @@ export function silkScript(o: SilkOptions): string {
     G.addColorStop(0.7, "rgba(" + MID + ",1)"); G.addColorStop(1, "rgba(" + PALE + ",0.9)");
     GC = cx.createLinearGradient(0, h, w, 0);
     GC.addColorStop(0, "rgba(" + MID + ",0)"); GC.addColorStop(0.35, "rgba(" + PALE + ",0.7)"); GC.addColorStop(0.62, "rgba(255,255,255,1)"); GC.addColorStop(1, "rgba(" + PALE + ",0.4)");
-    GS = sx.createLinearGradient(0, h, w, 0);
-    GS.addColorStop(0, "rgba(" + NAVY + ",0.2)"); GS.addColorStop(0.45, "rgba(" + DEEP + ",1)"); GS.addColorStop(1, "rgba(" + PALE + ",0.9)");
   }
   function draw(now) {
     var t = calm ? 0.9 : (now - t0) * 0.00011, sy = calm ? 0 : window.scrollY || 0;
     var lit = light(), narrow = w < 640, n = narrow ? 4 : STRANDS.length;
-    var dim = O.k * (lit ? 0.5 : 1);
+    // A page may lean the light toward what the pointer is on (O.lean, /try's start: a card hovered or in focus): the
+    // strands bend a little that way and brighten, eased over about half a second.
+    var want = calm || !O.lean ? 0 : document.querySelector(O.lean[0]) ? -1 : document.querySelector(O.lean[1]) ? 1 : 0;
+    lean += (want - lean) * 0.06; if (Math.abs(want - lean) < 0.001) lean = want;
+    var dim = O.k * (lit ? 0.5 : 1) * (1 + 0.22 * Math.abs(lean));
     // "hero": a little quieter over the top screen (Home's globe is drawn over the strands there), full once scrolled.
     if (O.fade === "hero" && !calm) dim *= 0.78 + 0.22 * Math.min(1, sy / (h * 0.85));
     else if (O.fade === "hero") dim *= 0.8;
@@ -150,14 +157,16 @@ export function silkScript(o: SilkOptions): string {
     for (var i = 0; i < n; i++) C.push(curve(STRANDS[i], t, sy));
     // 1. The soft light, small: wide passes under every strand (a far strand is only this); the browser scales it up.
     sx.setTransform(1, 0, 0, 1, 0, 0); sx.clearRect(0, 0, soft.width, soft.height); sx.setTransform(1 / SK, 0, 0, 1 / SK, 0, 0);
-    sx.globalCompositeOperation = "lighter"; sx.lineCap = "round"; sx.strokeStyle = GS;
+    sx.globalCompositeOperation = "lighter"; sx.lineCap = "round";
+    // Solid colours here, never a gradient: a gradient is dithered pixel by pixel, and the scaled-up dither shows as a grid.
     for (i = 0; i < n; i++) {
       var s = STRANDS[i], far = !!s.far;
-      // A soft falloff: four passes, wide and faint to narrow and brighter, so the haze has no edge.
+      // A soft falloff: nine passes, wide and faint to narrow, each adding a little, so the haze has no edge and no band.
+      sx.strokeStyle = far ? "rgb(" + DEEP + ")" : "rgb(" + MID + ")";
       sx.beginPath(); sub(sx, C[i], 0);
-      for (var g = 0; g < 4; g++) { sx.globalAlpha = [0.022, 0.032, 0.045, 0.06][g] * (far ? 1.35 : 1) * dim; sx.lineWidth = s.spread * [3.4, 2.2, 1.3, 0.65][g]; sx.stroke(); }
+      for (var g = 0; g < 9; g++) { sx.globalAlpha = 0.012 * (far ? 1.35 : 1) * dim; sx.lineWidth = s.spread * (3.6 - g * 0.37); sx.stroke(); }
       if (far) { sx.beginPath(); for (var f = 0; f < s.fibres; f++) sub(sx, C[i], (f / (s.fibres - 1) - 0.5) * s.spread * (1 + 0.3 * Math.sin(t * 1.3 + s.phase + f))); sx.globalAlpha = 0.12 * dim; sx.lineWidth = 6; sx.stroke(); }
-      if (s.core) { sx.beginPath(); sub(sx, C[i], 0); sx.globalAlpha = 0.22 * dim; sx.lineWidth = 12; sx.stroke(); sx.globalAlpha = 0.3 * dim; sx.lineWidth = 5; sx.stroke(); }
+      if (s.core) { sx.strokeStyle = "rgb(" + PALE + ")"; sx.beginPath(); sub(sx, C[i], 0); sx.globalAlpha = 0.22 * dim; sx.lineWidth = 12; sx.stroke(); sx.globalAlpha = 0.3 * dim; sx.lineWidth = 5; sx.stroke(); }
     }
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
     cx.globalCompositeOperation = lit ? "source-over" : "lighter";
@@ -190,7 +199,7 @@ export function silkScript(o: SilkOptions): string {
         var p = DUST[k], ss = STRANDS[p.s];
         if (p.s >= n || ss.far || (p.a > 0.6 ? 1 : 0) !== grp) continue;
         var uu = (p.u + (calm ? 0 : t * p.v * 9)) % 1, xy = at(C[p.s], uu, p.off * ss.spread * 1.6);
-        cx.rect(xy[0], xy[1], p.r, p.r);
+        cx.moveTo(xy[0] + p.r * 0.6, xy[1]); cx.arc(xy[0], xy[1], p.r * 0.6, 0, 6.2832);
       }
       cx.fillStyle = grp ? "rgba(255,255,255,1)" : "rgba(" + PALE + ",1)"; cx.globalAlpha = (grp ? 0.55 : 0.3) * dim; cx.fill();
     }
