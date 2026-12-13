@@ -85,12 +85,13 @@ await page.fill("#slug", "northwind");
 await page.click("text=Sign in with your passkey");
 await page.waitForSelector("#tabs", { state: "visible", timeout: 20_000 });
 await page.goto(`${ORIGIN}/#/agents`);
-// 23 Nov: each agent is a card; its record, the live card panel with it, opens in its drawer (cloud/src/agentWallet.ts).
-await page.waitForSelector("article.dk-item", { timeout: 20_000 });
-ok(await page.locator("article.dk-item.on").count() === 3, "the three agents with a live card come first, at work");
+// 23 Nov: each agent's record, the live card panel with it, opens in its drawer (cloud/src/agentWallet.ts). 13 Dec 2026
+// (Agents as one registry, cloud/src/consoleRegistry.ts): each agent is a row of the table; its open button, the drawer.
+await page.waitForSelector('tr[id^="roster-"]', { timeout: 20_000 });
+ok((await Promise.all(["sourcing", "support", "treasury"].map((id) => page.locator(`tr#roster-${id}`).count()))).every((n) => n === 1), "the three agents with a live card are rows of the registry");
 /** The agent's drawer, opened again when a card action redrew the page. */
 const drawer = async (id: string) => {
-  if (!(await page.locator(`dialog.dk-drawer[open]`).count())) await page.locator(`#roster-${id} button.dk-face`).click();
+  if (!(await page.locator(`dialog.dk-drawer[open]`).count())) await page.locator(`#roster-${id} button.rg-open`).click();
   await page.waitForSelector("dialog.dk-drawer[open] .lcard", { timeout: 20_000 });
   return page.locator("dialog.dk-drawer[open]");
 };
@@ -140,7 +141,7 @@ ok(!all.includes(PAN) && !CVV_SEEN.test(await text()) && !all.includes("ch_secre
 
 await page.setViewportSize({ width: 390, height: 844 });
 await page.reload();
-await page.waitForSelector("article.dk-item", { timeout: 20_000 });
+await page.waitForSelector('tr[id^="roster-"]', { timeout: 20_000 });
 sourcing = await drawer("sourcing");
 await page.waitForSelector("dialog.dk-drawer[open] .lcard .bcard", { timeout: 20_000 });
 await settle();
