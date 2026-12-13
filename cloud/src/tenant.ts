@@ -69,6 +69,16 @@ const COLUMNS = {
   try_second_invites: ["id", "ask_id", "token_sha256", "mark_sha256", "created_by", "created_at", "expires_at", "opened_at", "session_sha256", "used_at", "credential_id"],
   // A hands-on test company's ask rule, switched by its visitor to the CFO alone (cloud/src/try/agentsDemo.ts).
   try_ask_rules: ["id", "cfo_alone_at", "set_by"],
+  // Headless Purser (13 Dec 2026; cloud/src/headless/, docs/headless.md): asks, chat links, the ask-mail allow-list and
+  // its quarantined notes, delegations, auditors' links, push devices, the sandbox KYB; never restored into another company.
+  headless_asks: ["id", "kind", "source", "terms_json", "terms_sha256", "status", "proposed_by", "proposed_at", "expires_at", "filed_by", "filed_at", "engine_proposal_id", "decided_by", "decided_at"],
+  headless_channel_links: ["id", "channel", "external_id", "linked_by", "linked_at", "removed_at"],
+  headless_email_senders: ["id", "sender_sha256", "masked", "added_by", "added_at", "removed_at"],
+  headless_quarantine: ["id", "channel", "sender_sha256", "reason", "at"],
+  headless_delegations: ["id", "deputy_user", "max_cents", "currency", "starts_at", "ends_at", "terms_json", "terms_sha256", "cfo_user", "credential_id", "signed_at", "revoked_at", "revoked_by"],
+  headless_auditor_links: ["id", "label", "created_by", "created_at", "expires_at", "revoked_at"],
+  headless_push_subs: ["id", "user_id", "endpoint", "p256dh", "auth", "created_at", "removed_at"],
+  headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;
