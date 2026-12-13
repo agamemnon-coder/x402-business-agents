@@ -377,4 +377,15 @@ nav.crumb .cb-now b { font-weight: 500; color: var(--text); }
   .pa-phone { right: calc(50% - 55px); bottom: 12%; width: 110px; height: 136px; border-radius: 22px; } .pa-ring { width: 44px; height: 44px; }
   .start.v4 ul.keys { margin-top: 16px; } .start.v4 .kv { font-size: 34px; } .start.v4 .kl { font-size: 10px; letter-spacing: .02em; } .start.v4 ul.keys a { padding: 8px 6px 2px; }
 }
+/* 13 Dec 2026 (Max: "a finance security layer"): the key numbers as an instrument's readout row: hairlines above and
+   below, a tick scale on the top edge, mono labels in small caps, tabular figures; the cards' corners a little sharper;
+   the offline line in amber, the colour of what is built, not live (src/ui/premium.ts TONES). */
+.start.v4 ul.keys { position: relative; padding: 16px 0 12px; border-top: 1px solid rgba(124,196,255,.16); border-bottom: 1px solid rgba(124,196,255,.16); }
+.start.v4 ul.keys::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 6px; pointer-events: none; opacity: .7;
+  background: repeating-linear-gradient(90deg, rgba(124,196,255,.45) 0 1px, transparent 1px 12px), repeating-linear-gradient(90deg, rgba(168,198,255,.9) 0 1px, transparent 1px 120px); background-size: 100% 4px, 100% 6px; background-repeat: no-repeat; }
+.start.v4 .kv { font-variant-numeric: tabular-nums; }
+.start.v4 .kl { letter-spacing: .14em; }
+.dm { border-radius: 20px; } .pv { border-radius: 14px; }
+.screen.start p.fine { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; padding: 4px 12px; border-radius: 4px; font: 500 11px/1.5 var(--mono, ui-monospace, monospace); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--built-ink, #fbbf5a); border: 1px solid color-mix(in srgb, var(--built, #f5a524) 40%, transparent); background: var(--built-soft, transparent); }
 `;
