@@ -99,7 +99,9 @@ export function teamsSigned(tokenB64: string | undefined, headers: Headers, body
   const a = Buffer.from(want), b = Buffer.from(m[1]!);
   return a.length === b.length && timingSafeEqual(a, b) ? { ok: true } : { ok: false, why: "the Teams signature does not match" };
 }
-const TeamsMessage = z.object({ type: z.literal("message"), text: z.string().max(2000), from: z.object({ id: z.string().max(200) }).passthrough() }).passthrough();
+const TeamsMessage = z.object({ type: z.literal("message"), id: z.string().min(1).max(200), timestamp: z.string().max(40), text: z.string().max(2000), from: z.object({ id: z.string().max(200) }).passthrough() }).passthrough();
+/** How old a Teams message may be (its own timestamp), as Slack's signing window: a captured request is not replayed later. */
+export const TEAMS_WINDOW_SEC = 300;
 /** A Teams message without the bot's own mention (<at>Purser</at>) and markup: data, the grammar reads what is left. */
 export const teamsText = (html: string): string => html.replace(/<at>[^<]*<\/at>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
@@ -126,13 +128,19 @@ export async function slackCommand(env: TalkEnv & { slackSecret?: string }, head
 }
 
 export async function teamsMessage(env: TalkEnv & { teamsTokens?: Record<string, string> }, slug: string, headers: Headers, body: string, now: Date) {
+  // The signature first, by the slug's own token: an unknown company and a bad signature answer alike (no slug probing).
+  const v = teamsSigned(env.teamsTokens?.[slug], headers, body);
+  if (!v.ok) throw new HeadlessRefused(401, "bad_signature", "the Teams signature does not match");
   const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ?", [slug]);
-  const v = teamsSigned(t ? env.teamsTokens?.[slug] : undefined, headers, body);
-  if (!t || !v.ok) throw new HeadlessRefused(401, "bad_signature", t ? (v as { why: string }).why : "no such company");
+  if (!t) throw new HeadlessRefused(401, "bad_signature", "the Teams signature does not match");
   let parsed: unknown;
   try { parsed = JSON.parse(body); } catch { throw new HeadlessRefused(400, "bad_request", "not JSON"); }
   const p = TeamsMessage.safeParse(parsed);
   if (!p.success) throw new HeadlessRefused(400, "bad_request", "not a Teams message");
+  // Replay (the money-path review, invariant 5): the message's own time within the window, and each message id once.
+  const at = Date.parse(p.data.timestamp);
+  if (!Number.isFinite(at) || Math.abs(now.getTime() - at) > TEAMS_WINDOW_SEC * 1000) throw new HeadlessRefused(401, "stale", "this Teams message is too old (or from the future); it is not taken");
+  if (!(await withinRate(env.sql, `teams:msg:${t.id}:${createHash("sha256").update(p.data.id).digest("hex").slice(0, 32)}`, now, { windowSec: TEAMS_WINDOW_SEC * 2, max: 1 }))) throw new HeadlessRefused(409, "replayed", "this Teams message was taken already");
   if (!(await withinRate(env.sql, `chat:teams:${t.id}`, now, { windowSec: 60, max: CHAT_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", "too many messages from this team; wait a minute");
   const { intent } = await intentFor(teamsText(p.data.text), env.talkModel);
   const out = await answerIntent(env, { tenantId: t.id, intent, source: "teams", by: `teams:${createHash("sha256").update(p.data.from.id).digest("hex").slice(0, 16)}`, now });
@@ -171,11 +179,16 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
     return { outcome: "quarantined" as const, reason };
   };
   if (!(await withinRate(env.sql, `askmail:${t.id}`, now, { windowSec: 86_400, max: ASK_MAILS_PER_DAY }))) return quarantine("over the day's ask e-mails");
-  const allowed = await db.one<{ id: string }>("headless_email_senders", { sender_sha256: senderKey(mail.from), removed_at: null });
+  // The header From is what DMARC aligns with (src/lib/mailAuth.ts): it must be the envelope sender too, and on the
+  // allow-list (the money-path review: an allow-listed envelope with another domain's passing From is not taken).
+  const eml = parseEml(Buffer.from(mail.raw));
+  const headerFrom = (/<([^<>\s]+@[^<>\s]+)>/.exec(eml.from)?.[1] ?? eml.from).trim().toLowerCase();
+  if (!headerFrom || headerFrom !== mail.from.trim().toLowerCase()) return quarantine("the From line is not the sender: not taken");
+  const allowed = await db.one<{ id: string }>("headless_email_senders", { sender_sha256: senderKey(headerFrom), removed_at: null });
   if (!allowed) return quarantine("sender not on the company's allow-list");
   const auth = senderAuthOf(mail.raw);
   if (auth.verdict !== "pass") return quarantine(`sender authentication ${auth.verdict}: a From line alone proves nothing`);
-  if (!parseEml(Buffer.from(mail.raw)).attachments.some((x) => x.mime === "application/pdf")) return quarantine("no PDF attached");
+  if (!eml.attachments.some((x) => x.mime === "application/pdf")) return quarantine("no PDF attached");
   const engine = env.engine?.(t.id);
   if (!engine) return quarantine("this company's engine runs on its own computer; the mail waits there");
   let invoiceId: string | null;

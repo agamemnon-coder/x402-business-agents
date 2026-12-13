@@ -53,6 +53,9 @@ existing approval routes and the phone sheet (`?ask=`).
 
 ## Not done
 
+- A Slack workspace or Teams team is linked by an owner typing its id; Purser does not yet prove the company owns it
+  (an OAuth install would). A linked chat can only make asks and read counts; it never approves.
+
 - The CFO app's own screens (approve, stats, kill switch, rules, brief) on top of these routes: next.
 - Native iOS/Android shells and store submission: see [go-live](go-live.md).
 - Real money: needs an EMI or bank partner, KYB/KYC and licences: see [go-live](go-live.md). The KYB flow here is

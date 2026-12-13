@@ -131,3 +131,76 @@ describe("ask e-mail: only an allow-listed, authenticated sender with a PDF make
     expect(q.status, JSON.stringify(q.json)).toBe(200);
   });
 });
+
+describe("chat signatures: Slack and Teams only with a fresh, valid signature, each message once", () => {
+  it("Slack: no secret, a bad signature, a stale timestamp: refused; an unlinked workspace gets no company", async () => {
+    const { createHmac } = await import("node:crypto");
+    const { slackCommand } = await import("../cloud/src/headless/channels.js");
+    const secret = "slack-signing-secret-for-tests-only";
+    const body = "team_id=T123&user_id=U99&text=what%20is%20waiting&command=%2Fpurser";
+    const ts = String(Math.floor(c.clock.now.getTime() / 1000));
+    const sign = (t: string) => `v0=${createHmac("sha256", secret).update(`v0:${t}:${body}`).digest("hex")}`;
+    const h = (t: string, s: string) => new Headers({ "x-slack-request-timestamp": t, "x-slack-signature": s });
+    const env = { sql: c.env.sql, origin: "https://cloud.test", slackSecret: secret };
+    await expect(slackCommand({ ...env, slackSecret: undefined }, h(ts, sign(ts)), body, c.clock.now)).rejects.toMatchObject({ code: "bad_signature" });
+    await expect(slackCommand(env, h(ts, `v0=${"0".repeat(64)}`), body, c.clock.now)).rejects.toMatchObject({ code: "bad_signature" });
+    const old = String(Number(ts) - 600);
+    await expect(slackCommand(env, h(old, sign(old)), body, c.clock.now)).rejects.toMatchObject({ code: "bad_signature" });
+    expect(await slackCommand(env, h(ts, sign(ts)), body, c.clock.now)).toMatchObject({ text: expect.stringMatching(/not linked/) });
+  });
+
+  it("Teams: a bad HMAC or an unknown company answers alike; a stale message and a replay are refused", async () => {
+    const { createHmac } = await import("node:crypto");
+    const { teamsMessage } = await import("../cloud/src/headless/channels.js");
+    const token = Buffer.from("teams-outgoing-token-for-tests-0123456789").toString("base64");
+    const env = { sql: c.env.sql, origin: "https://cloud.test", teamsTokens: { northwind: token } };
+    const msg = (o: Record<string, unknown> = {}) => JSON.stringify({ type: "message", id: "m-1", timestamp: c.clock.now.toISOString(), text: "what is waiting", from: { id: "29:abc" }, ...o });
+    const auth = (b: string) => new Headers({ authorization: `HMAC ${createHmac("sha256", Buffer.from(token, "base64")).update(b, "utf8").digest("base64")}` });
+    const b = msg();
+    await expect(teamsMessage(env, "northwind", new Headers({ authorization: `HMAC ${"A".repeat(44)}` }), b, c.clock.now)).rejects.toMatchObject({ code: "bad_signature" });
+    await expect(teamsMessage(env, "no-such-co", auth(b), b, c.clock.now)).rejects.toMatchObject({ code: "bad_signature" });
+    const stale = msg({ id: "m-2", timestamp: new Date(c.clock.now.getTime() - 3_600_000).toISOString() });
+    await expect(teamsMessage(env, "northwind", auth(stale), stale, c.clock.now)).rejects.toMatchObject({ code: "stale" });
+    expect(await teamsMessage(env, "northwind", auth(b), b, c.clock.now)).toMatchObject({ type: "message" });
+    await expect(teamsMessage(env, "northwind", auth(b), b, c.clock.now)).rejects.toMatchObject({ code: "replayed" });
+  });
+});
+
+describe("more refusals from the money-path review", () => {
+  it("filing an ask: an API key or a viewer is refused", async () => {
+    const a = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "pause_agent", terms: { agent: "all", reason: "stop" } } });
+    const id = (a.json.ask as { id: string }).id;
+    expect((await c.req("POST", `/v1/headless/asks/${id}/file`, { key: t.key })).status).toBe(403);
+    const viewer = await addPerson(c, "northwind", t.session, "viewer", "Vic Viewer");
+    expect((await c.req("POST", `/v1/headless/asks/${id}/file`, { key: viewer.session })).status).toBe(403);
+  });
+
+  it("a rule's draft is worked out from its text, never taken from the caller", async () => {
+    const a = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "rule", terms: { text: "agents may pay alone up to €100", draft: { kind: "limit", key: "ap.alone_eur", to: "999999.00" } } } });
+    expect(a.status, JSON.stringify(a.json)).toBe(201);
+    const terms = (a.json.ask as { terms: { draft: { to?: string } } }).terms;
+    expect(terms.draft.to).not.toBe("999999.00");
+  });
+
+  it("delegations: read only by an owner or the CFO; a delegation names this company only", async () => {
+    expect((await c.req("GET", "/v1/headless/delegations", { key: t.key })).status).toBe(403);
+    expect((await c.req("GET", "/v1/headless/delegations", { key: cfo.session })).status).toBe(200);
+    const other = await c.tenant("other-co");
+    const otherCfo = await addPerson(c, "other-co", other.session, "cfo", "Olga CFO");
+    expect((await c.req("POST", "/v1/headless/delegations/draft", { key: otherCfo.session, body: { deputy: deputy.id, max_cents: 1000, currency: "EUR", days: 1 } })).status).toBe(404);
+  });
+
+  it("an auditor token with another company's id is not valid", async () => {
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Audit" } });
+    const token = String(l.json.url).split("/").pop()!;
+    const other = await c.tenant("other-co");
+    const parts = token.split(".");
+    const swapped = [other.tenantId ?? "t_otherco00", parts[1], parts[2]].join(".");
+    expect((await c.req("GET", `/v1/headless/audit/${swapped}`)).status).toBe(404);
+  });
+
+  it("a push subscription to a host that is not a push service is refused", async () => {
+    const r = await c.req("POST", "/v1/headless/push/subscriptions", { key: cfo.session, body: { endpoint: "https://evil.example/push/abc", keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } } });
+    expect(r.status).toBe(400);
+  });
+});
