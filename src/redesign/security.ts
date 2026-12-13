@@ -8,18 +8,20 @@
 // category's fold (#unavailable). Nothing here is typed in: a doc that no longer says a quoted line is an error, never a
 // guess. One script since 11 Dec 2026: the network behind the hero (src/ui/netGlobe.ts).
 
-import { netScript } from "../ui/netGlobe.js";
-import { globeHtml, VISUALS_CSS, visualsHtml } from "./securityVisuals.js";
+import { VISUALS_CSS } from "./securityVisuals.js";
+import { INVARIANTS_CSS, hybridHtml, invariantsHtml } from "./securityInvariants.js";
+import { KIT_CSS } from "./siteKit.js";
 import { PRODUCT_CSS, existingDoc, foldHtml, outLink, repoHref, repoText } from "./productPage.js";
 import { esc, icon, page } from "./ui.js";
 import { ARCH_CSS, archHtml } from "./securityArch.js";
 import { EV_TAG_WORDS, evidenceItems, itemHref, securityEvidence, type EvGroup } from "./securityEvidence.js";
 import { CATEGORIES_CSS, categoriesHtml, categoryNavHtml, securityCategories, type SecCategory } from "./securityCategories.js";
 import { NOT_FINISHED_CSS, notFinishedHtml } from "./notFinished.js";
-import { SITE_HERO_CSS, siteFigureHtml } from "./securityHero.js";
+import { SITE_HERO_CSS, markArt, securityLayers } from "./securityHero.js";
 import { DEFENCES_CSS, classicalHtml, defencesHtml, reportHtml } from "./securityDefences.js";
 import { picon } from "./proofIcons.js";
 import { BACKDROP_CSS } from "./securityBackdrop.js";
+import { LAYER_ICON } from "./securityHero.js";
 import { sentinelCss, sentinelHtml } from "./securitySentinel.js";
 
 export { existingDoc };
@@ -105,24 +107,31 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
   });
   const cut = lead.indexOf(". ") + 1;
   const li = ({ icon: ic, label, i }: (typeof stats)[number]) => `<li data-stat="${esc(i.id)}" data-rec="${esc(i.rec)}"><a href="${esc(itemHref(i))}" target="_blank" rel="noopener"><span class="sxs-ic" aria-hidden="true">${picon(ic, 22)}</span><span class="sxs-t"><b class="sxs-f">${esc(i.fig)}</b><span class="sxs-l">${esc(label ?? i.label)}</span><span class="sxs-k">${esc(EV_TAG_WORDS[i.tag])}</span></span></a></li>`;
-  return `<section class="sxh" aria-labelledby="sxh-h"><canvas class="sx-net" aria-hidden="true"></canvas>
+  // 13 Dec 2026 (the owner on the live page: "make it much cleaner and better"): one headline, one line, two buttons and
+  // the shield alone; the four layers and the four figures on one clean grid under it, with the rest of the lead.
+  const layers = securityLayers();
+  return `<section class="sxh" aria-labelledby="sxh-h">
 <div class="wrap">
 <div class="sxh-t">
 <p class="sxh-pill"><span class="pill note">${icon("info", 14)}${esc("Sandbox and testnet only")}</span>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p>
 <h1 id="sxh-h">${esc(SECURITY_H1)}</h1>
-<p class="lead"><b class="sx-strong">${esc(lead.slice(0, cut))}</b> <span>${esc(lead.slice(cut + 1))}</span></p>
-<p class="sxh-go"><a href="#defences">${esc("Four layers of defence")}</a><a href="#classical">${esc("What is still classical")}</a><a href="#report">${esc("Report a vulnerability")}</a></p>
+<p class="lead"><b class="sx-strong">${esc(lead.slice(0, cut))}</b></p>
+<p class="sxh-go"><a class="btn primary" href="#invariants">${esc("The seven layers")}</a><a class="btn" href="#report">${esc("Report a vulnerability")}</a></p>
 </div>
-${siteFigureHtml(icon, esc)}
+<figure class="sxm sxm-solo" aria-label="${esc("Purser Security")}"><div class="sxm-art"><svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg></div></figure>
+</div>
+</section>
+<section class="sxh-grid" aria-label="${esc("Four figures from the records, and the four layers around the record")}"><div class="wrap">
+<p class="sxh-att">${esc(lead.slice(cut + 1))}</p>
 <ul class="sxstats" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul>
-</div>
-</section>`;
+<ul class="sxm-ls">${layers.map((l, i) => `<li class="sxm-l l${i + 1} t-${l.tone}"><span class="sxm-ic" aria-hidden="true">${icon(LAYER_ICON[l.key]!, 18)}</span><span class="sxm-tx"><b>${esc(l.title)}</b><code>${esc(l.line)}</code></span></li>`).join("")}</ul>
+<p class="sxh-more"><a href="#defences">${esc("Four layers of defence")}</a><a href="#classical">${esc("What is still classical")}</a><a href="#hybrid">${esc("The post-quantum hybrid")}</a></p>
+</div></section>`;
 }
 
 /** 11 Dec 2026 (the owner: "keep the shield, a different flow at the top, really about security"): the network over the
  * dotted Earth behind the hero, its packets stopped in red by Purser Security (src/ui/netGlobe.ts); the trust globe's
  * picture follows the hero. */
-const SECURITY_NET_JS = netScript({ selector: "canvas.sx-net", placement: "hero", intensity: .9 });
 export const SECURITY_CSS = `main.secp { padding: 0 0 24px; }
 .sxh .sx-strong { font-weight: 500 !important; }
 canvas.sx-net { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
@@ -223,6 +232,34 @@ function newHtml(): string {
 <ul class="sec-newgrid">${NEW_SECURITY.map((x) => `<li><a href="${esc(repoHref(x.doc, x.anchor ?? ""))}" target="_blank" rel="noopener"><span class="sec-newic">${icon(x.icon, 20)}</span><b>${esc(x.h)}</b><span>${esc(x.p)}</span></a></li>`).join("")}</ul></section>`;
 }
 
+/** The calm hero and the grid under it (13 Dec 2026), in the site kit's thin type and Purser's blues; no orange, no green. */
+export const CALM_CSS = `
+main.secp { --ok: #6ea0ff; --ok-soft: rgba(110, 160, 255, .14); --warn: #8494b8; --awx: #5996f9; --metal: #a8c6ff; }
+main.secp .sxh .sxm, main.secp .sxh-grid .sxm-ls { --sxm-copper: #8494b8; --sxa-copper: #8494b8; }
+.secp > section.sxh { padding: clamp(36px, 7vw, 96px) 0 clamp(20px, 4vw, 40px); overflow: visible; }
+.sxh::before { display: none; }
+.secp > section.sxh > .wrap { grid-template-areas: "t" "m"; }
+@media (min-width: 1000px) { .secp > section.sxh > .wrap { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "t m"; } }
+.sxh h1 { font-size: clamp(44px, 6.6vw, 86px); line-height: 1.02; letter-spacing: -.045em; margin: 14px 0 14px; }
+.sxh .lead .sx-strong { font-size: clamp(20px, 2vw, 26px); font-weight: 300 !important; color: var(--muted); }
+.sxh-go { gap: 12px; } .sxh-go .btn { height: 48px; }
+figure.sxm-solo { justify-self: center; margin: 0; }
+figure.sxm-solo .sxm-art svg { width: min(300px, 64vw); height: auto; overflow: visible; filter: drop-shadow(0 30px 60px rgba(30, 58, 110, .6)); }
+.secp > section.sxh-grid { padding: 8px 0 24px; }
+.sxh-grid .wrap { display: grid; gap: 16px; }
+.sxh-att { margin: 0; color: var(--muted); font-size: 16.5px; line-height: 1.5; max-width: 52em; }
+.sxh-grid ul.sxm-ls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.sxh-grid li.sxm-l { animation: none; }
+.sxh-grid li.t-classical { border-color: rgba(132, 148, 184, .45); }
+.sxh-more { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; }
+.sxh-more a { display: inline-flex; align-items: center; min-height: 44px; color: #a8c6ff; text-decoration: none; font-size: 15px; }
+.sxh-more a:hover { text-decoration: underline; }
+ul.sxstats a { background: color-mix(in srgb, var(--surface) 62%, transparent); border-color: rgba(110, 160, 255, .2); }
+.sxs-f { font-weight: 300 !important; letter-spacing: -.04em; }
+.sxs-ic { background: radial-gradient(120% 120% at 30% 20%, rgba(110, 160, 255, .3), rgba(30, 58, 110, .45)); color: #a8c6ff; }
+.sxs-k { color: #a8c6ff; }
+`;
+
 export function securityPage(): string {
   const groups = securityEvidence();
   const away = unavailableLines().map((quote) => docLine({ doc: UNAVAILABLE.doc, anchor: UNAVAILABLE.anchor, quote }).quote);
@@ -232,14 +269,14 @@ export function securityPage(): string {
   // its depth folded; the limits of this build last.
   // 4 Dec (owner: Purser Security its own place on the site): the trust globe as the first picture, then the hero with
   // the mark, then the seven layers, the six cards and their PDF (src/redesign/securityVisuals.ts).
-  const body = `<main class="secp">
+  const body = `<main class="secp sk">
 ${heroHtml(securityLead(groups), cats)}
-${globeHtml()}
 <div class="wrap">
-  ${visualsHtml()}
+  ${invariantsHtml()}
   ${sentinelHtml()}
   ${newHtml()}
   ${defencesHtml()}
+  ${hybridHtml()}
   ${classicalHtml()}
   ${archHtml()}
   ${categoryNavHtml(cats)}
@@ -251,8 +288,8 @@ ${globeHtml()}
   return page({
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
-    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}\n${sentinelCss()}`,
-    body, stage: false, js: SECURITY_NET_JS, flow: { invite: "business#pilot" },
+    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}\n${sentinelCss()}\n${KIT_CSS}\n${INVARIANTS_CSS}\n${CALM_CSS}`,
+    body, stage: false, flow: { invite: "business#pilot" },
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",

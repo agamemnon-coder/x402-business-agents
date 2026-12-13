@@ -6,7 +6,7 @@
 // three.js page is not embedded). Each card's words and statuses are read from the generated cards-data.js
 // (scripts/security-visuals/cards.ts, from status.ts), never written here.
 import { readFileSync } from "node:fs";
-import { esc } from "./ui.js";
+
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, ROOT), "utf8");
@@ -55,30 +55,10 @@ export const GLOBE = {
   wide: [["security-trust-globe-1600x900.webp", 1600], ["security-trust-globe-3200x1800.webp", 3200]],
   phone: [["security-trust-globe-1080x1080.webp", 1080], ["security-trust-globe-2160x2160.webp", 2160]],
 } as const;
-const set = (files: readonly (readonly [string, number])[]) => files.map(([f, w]) => `/assets/${f} ${w}w`).join(", ");
 
-/** The globe: the page's first picture. */
-export function globeHtml(): string {
-  return `<section class="sxv sxv-globe" aria-label="${esc("The trust network")}">
-<picture class="sxv-g"><source media="(max-width: 640px)" srcset="${set(GLOBE.phone)}" sizes="100vw" width="1080" height="1080"><img src="/assets/${GLOBE.wide[0][0]}" srcset="${set(GLOBE.wide)}" sizes="(min-width: 1600px) 1600px, 100vw" alt="${esc(globeAlt())}" width="1600" height="900" loading="eager" fetchpriority="high" decoding="async"></picture>
-</section>`;
-}
-
-/** The architecture, the cards and the PDF, under the hero. */
-export function visualsHtml(d = cardsData()): string {
-  const archAlt = `The trust architecture of an agentic payment as of ${d.asOf}, in seven layers from the AI proposal to the bank: AI agents, the policy and execution guard, the CFO's approval, the notary quorum, key transparency and witnesses, code transparency and the bank rails; each part live, integrated (not live), in progress or planned, with its cryptographic families.`;
-  // The architecture in light and dark: the page's own theme decides (prefers-color-scheme), as the site's pictures do.
-  const arch = `<picture class="sxv-a"><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/assets/security-trust-architecture-tall-dark.svg"><source media="(max-width: 640px)" srcset="/assets/security-trust-architecture-tall-light.svg"><source media="(prefers-color-scheme: dark)" srcset="/assets/security-trust-architecture-dark.svg"><img src="/assets/security-trust-architecture-light.svg" alt="${esc(archAlt)}" width="1600" height="1234" loading="lazy" decoding="async"></picture>`;
-  const card = (c: CardData) => `<li><figure><img src="/assets/security-card-${String(c.n).padStart(2, "0")}-${esc(c.id)}.webp" alt="${esc(`${c.eyebrow}: ${c.title} ${c.copy} ${c.pills.map((p) => `${p.text}: ${d.status[p.status]?.label ?? p.status}`).join("; ")}.`)}" width="600" height="600" loading="lazy" decoding="async"><figcaption>${esc(c.title)}</figcaption></figure></li>`;
-  return `<section class="card sxv sxv-layers" id="trust-layers" aria-labelledby="sxv-h">
-<h2 id="sxv-h">${esc("Seven layers, each with its status")}</h2>
-<p class="sxv-lede">${esc(`Each layer, as of ${d.asOf}: live, integrated, in progress or planned. Only what a committed record shows is live.`)}</p>
-${arch}
-<h3>${esc("The six layers of defence")}</h3>
-<ul class="sxv-cards">${d.cards.map(card).join("")}</ul>
-<p class="sxv-dl"><a class="sr-btn" href="/assets/security-purser-security-cards.pdf" download>${esc("Download the six layers (PDF)")}</a></p>
-</section>`;
-}
+// 13 Dec 2026 (the owner on the live page: "make it much cleaner and better"): the globe, the architecture and the six
+// cards no longer show on /security (their renders carry green, orange and a clipped wordmark); the site still serves
+// every file above, and the README and the docs link them.
 
 export const VISUALS_CSS = `.sxv-globe { margin: 0; background: #000; }
 .sxv-globe picture, .sxv-globe img { display: block; width: 100%; height: auto; max-width: 1600px; margin: 0 auto; }

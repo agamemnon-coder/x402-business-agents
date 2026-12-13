@@ -51,7 +51,10 @@ describe("/security: security and trust, current only (21 Nov)", () => {
     const zt = items.find((x) => x.id === "e-zerotrust")!, rt = items.find((x) => x.id === "e-redteam")!;
     expect(securityLead()).toContain(`${zt.fig.toLowerCase()} attacks on the payment path stopped`);
     expect(securityLead()).toContain(`${rt.fig.toLowerCase()} attacks on the public API held`);
-    expect(text).toContain(securityLead());
+    // 13 Dec 2026 (the owner: "make it much cleaner"): the strong line under the heading, the figures' sentence over the grid of figures.
+    const lead = securityLead(), cut = lead.indexOf(". ") + 1;
+    expect(text).toContain(lead.slice(0, cut));
+    expect(text).toContain(lead.slice(cut + 1));
     const report = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number };
     expect(zt.fig).toBe(report.attacks_stopped === report.attacks_run ? String(report.attacks_run) : `${report.attacks_stopped} of ${report.attacks_run}`); // 2 Dec: no "All N"
     expect(zt.note.startsWith(report.attacks_where_money_moved === 0 ? "None moved money" : `${report.attacks_where_money_moved} moved money`)).toBe(true);
@@ -96,10 +99,10 @@ describe("the page on the site, and the one that went", () => {
   // (owner: the hero's own background in place of the main page's): no script at all, the background CSS and inline
   // SVG, so a policy with the style's hash and nothing else (no script-src, no connect-src).
   // 11 Dec 2026 (the owner: "the shield and a different flow at the top"): one script again, the network behind the hero.
-  it("carries one script, the network behind its hero, and is served under a policy of its own that hashes it and its style", () => {
+  it("carries one script, the silk light behind the page, and is served under a policy of its own that hashes it and its style", () => {
     for (const [name, html, csp] of [["security", SECURITY_PAGE, SECURITY_CSP]] as const) {
       expect({ name, scripts: scriptBlocks(html).length }).toEqual({ name, scripts: 1 });
-      expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="silk" aria-hidden="true">', '<canvas class="sx-net" aria-hidden="true">']); // 13 Dec 2026: the site's silk light first (src/ui/silk.ts; it replaced the ribbons) (src/ui/siteFlow.ts)
+      expect(html.match(/<canvas\b[^>]*>/g)).toEqual(['<canvas class="silk" aria-hidden="true">']); // 13 Dec 2026: the site's silk light (src/ui/silk.ts, src/ui/siteFlow.ts); the network behind the hero went ("make it much cleaner")
       expect({ name, styles: (html.match(/<style>/g) ?? []).length }).toEqual({ name, styles: 1 });
       expect({ name, csp }).toEqual({ name, csp: expect.stringMatching(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/) });
       expect(pages.csp[name]).toBe(csp);

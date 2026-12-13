@@ -28,7 +28,8 @@ export const BRAND = {
 /** When each layer comes in (s): the lockup under the mark as the shield closes, then the four layers one by one. */
 const DELAYS = [2.5, 2.8, 3.1, 3.4, 1.9];
 const ICON: Record<string, string> = { passkey: "face", hybrid: "shield", tls: "lock", cbom: "log" };
-const TONE: Record<Layer["tone"], Tone> = { classical: "red", pq: "green", record: "blue" };
+// 13 Dec 2026 (the owner: no green, no orange): every layer in Purser's blue; what is classical says so in its words.
+const TONE: Record<Layer["tone"], Tone> = { classical: "blue", pq: "blue", record: "blue" };
 
 /** The title and the honest line under the picture, from the facts. */
 export const TITLE = "Passkey on the terms, hybrid on the record";
@@ -50,7 +51,7 @@ export const ALT = "Purser Security: Purser's mark turns into a shield around th
  * GitHub's 880. The same mark, layers, lines and honest line as before; no wires, no lockup (the eyebrow names it).
  */
 function compactSvg(theme: Theme, f: PqFacts): string {
-  const c = C[theme], layers = securityLayers(f), copper = COPPER[theme];
+  const c = { ...C[theme], ok: C[theme].accent, okSoft: C[theme].chip }, layers = securityLayers(f), copper = COPPER[theme];
   const W = 1000, K = 0.62, TOP = 100, CH = 58, GAP = 10, X0 = 30 + 200 * K + 36, CW = (W - 30 - X0 - GAP) / 2;
   const gridH = 2 * CH + GAP, AX = 30 + 100 * K, AY = TOP + gridH / 2;
   const cards = layers.map((l, i) => {
@@ -58,8 +59,8 @@ function compactSvg(theme: Theme, f: PqFacts): string {
     return `<g class="sxl sxl${i + 1}">` +
       `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="14" fill="${c.card}" stroke="${l.tone === "classical" ? copper : c.line}" stroke-opacity="${l.tone === "classical" ? 0.55 : 1}" stroke-width="1.2"/>` +
       icon(ICON[l.key]!, x + 12, y + 13, 32, TONE[l.tone]) +
-      `<text x="${x + 56}" y="${y + 25}" font-family="${FONT}" font-size="15.5" font-weight="800" fill="${c.title}">${esc(l.title)}</text>` +
-      mono(c, x + 56, y + 44, l.line, l.tone === "classical" ? copper : l.tone === "pq" ? c.ok : c.accent, 11.5, 600) + `</g>`;
+      `<text x="${x + 56}" y="${y + 25}" font-family="${FONT}" font-size="15.5" font-weight="500" fill="${c.title}">${esc(l.title)}</text>` +
+      mono(c, x + 56, y + 44, l.line, l.tone === "classical" ? copper : c.accent, 11.5, 400) + `</g>`;
   }).join("\n");
   const FY = TOP + gridH + 34;
   const body = `<style>
@@ -73,7 +74,7 @@ ${DELAYS.map((d, i) => `.sxl${i + 1} { animation-delay: ${d}s; }`).join("\n")}
 ${eyebrow(c, "PURSER · SECURITY", TITLE)}
 <g transform="translate(${AX - 100 * K} ${AY - 100 * K}) scale(${K})">${markArt("sxa")}</g>
 ${cards}
-<text x="30" y="${FY}" font-family="${FONT}" font-size="13" font-weight="700" fill="${copper}">${esc(classicalLine(f))}</text>
+<text x="30" y="${FY}" font-family="${FONT}" font-size="13" font-weight="400" fill="${copper}">${esc(classicalLine(f))}</text>
 <text x="${W - 30}" y="${FY}" text-anchor="end" font-family="${FONT}" font-size="12.5" fill="${c.sub}">${esc(FOOT)}</text>`;
   return frame(c, W, FY + 24, alt(f), body);
 }
