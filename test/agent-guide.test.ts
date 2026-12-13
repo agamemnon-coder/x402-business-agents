@@ -22,7 +22,7 @@ describe("Purser for agents", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("x-robots-tag")).toBeNull();
     const html = await res.text();
-    expect(html).toContain("Purser, for agents");
+    expect(html.replace(/<\/?em[^>]*>/g, "")).toContain("Purser, for agents"); // 12 Dec 2026: its last word is the accent (src/ui/siteFlow.ts)
     expect(html).toContain('"@type":"FAQPage"');
     expect(html).toContain('"@type":"SoftwareApplication"');
     expect(html).toMatch(/never do here: sign a company up, approve or pay/);
@@ -39,7 +39,7 @@ describe("Purser for agents", () => {
     }
     const card = await get("/.well-known/agent-card.json").json() as { name: string; skills: { id: string }[]; limits: string };
     expect(card.name).toBe("Purser");
-    expect(card.skills.map((s) => s.id)).toEqual(["explain", "check_fit", "pilot_offer", "verify_facts"]);
+    expect(card.skills.map((s) => s.id)).toEqual(["explain", "check_fit", "pilot_offer", "agent_spend_check", "agent_kya", "agent_trust", "verify_facts"]);
     expect(card.limits).toMatch(/never sign a company up, approve or pay/);
     const offer = await get("/pilot.json").json() as { limits: { per_payment: string; invoices_per_month: number }; money: string; ask: { who: string } };
     expect(offer.limits.invoices_per_month).toBe(PILOT_DEFAULTS.invoice_quota);

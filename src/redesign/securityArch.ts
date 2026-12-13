@@ -231,7 +231,7 @@ export function archHtml(): string {
   const items = ARCH_LAYERS.flatMap((l, i) => [layerHtml(l), ...(i < ARCH_BOUNDARIES.length ? [boundaryHtml(ARCH_BOUNDARIES[i]!)] : [])]);
   return `<section class="card ar" id="arch" aria-labelledby="arch-h">
   <h2 class="ar-h" id="arch-h">How a payment is guarded<span class="pill">Schematic</span></h2>
-  <p class="ar-sub">Five layers and four trust boundaries between the agent's ask and the money; each layer checks on its own, and each control links to the code that enforces it.</p>
+  <p class="ar-sub">Five layers, four trust boundaries; each control links to its code.</p>
   <ul class="ar-key"><li><i class="g"></i>Paid as signed</li><li><i class="r"></i>One cent changed after signing</li><li><i class="tb"></i>Trust boundary</li></ul>
   <ol class="ar-flow">
     ${items.join("\n    ")}

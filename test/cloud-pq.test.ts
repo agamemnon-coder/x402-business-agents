@@ -464,15 +464,15 @@ describe("GET /v1/pq and the console's Post-quantum page", { timeout: 30_000 }, 
     expect((await c.req("GET", "/v1/pq")).status).toBe(401);
   });
 
-  it("is one entry under Settings in the console's menu, its script on board and no inline style", async () => {
+  it("is one entry under Security in the console's menu, its script on board and no inline style", async () => {
     const { consolePage } = await import("../cloud/src/console.js");
     const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });
-    expect(page).toContain('<a href="#/pq" data-tab="pq">Post-quantum</a>');
+    expect(page).toContain('<a href="#/pq" data-tab="pq" data-t="cs.nav.pq">Post-quantum</a>');
     expect(page).toContain("async function pqView()");
     expect(page).toContain("'/pq':pqView");
     const { PQ_JS } = await import("../cloud/src/consolePq.js");
     expect(PQ_JS).not.toMatch(/\.style\b|style=|setAttribute\('style'/);
     const { NAV_GROUPS } = await import("../cloud/src/consoleShell.js");
-    expect(NAV_GROUPS.find((g) => g[0] === "settings")![1]).toEqual(["settings", "pq"]);
+    expect(NAV_GROUPS.find((g) => g[0] === "security")![1]).toEqual(["security", "register", "pq", "settings"]);
   });
 });

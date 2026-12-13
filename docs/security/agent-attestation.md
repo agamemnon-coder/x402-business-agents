@@ -123,8 +123,8 @@ CLI writes). Otherwise nothing is filed. A payment without a chain is refused on
 | `payment_instrument` {id, type, description} | {the terms' kind, `purser.rail_payout`, "<method> payout"} |
 | `iat`, `exp` | the filing time, the terms' `expires_at` |
 | `cnf` (the agent's key, open mandates) | `agent_key` in the capability statement |
-| Open mandates and their constraints (Human Not Present) | not built ([limits](#limits)) |
-| Mandate Receipt | not built: the audit rows `ap2.mandate_chain_filed` and `ap2.mandate_chain_refused` record what happened |
+| Open mandates and their constraints (Human Not Present) | the agent passport ([agent-passport.md](agent-passport.md)): the CFO's limits as constraints, the agent's key as `cnf`, the CFO's passkey as the user's authorization; `ap2OpenMandateView` (`src/agentpass/ap2View.ts`; A2A skill `agent_ap2_mandate`) gives Purser's view in AP2's terms (not the wire format) |
+| Mandate Receipt | for a passport spend: the paying company's agent receipt (`purser.agent-receipt/v1`, `GET /v1/agents/receipts`); for the Human Present chain: the audit rows `ap2.mandate_chain_filed` and `ap2.mandate_chain_refused` |
 | SD-JWT VC with ES256 | Purser's hybrid signature (Ed25519 + ML-DSA, both must verify), the agent identity scheme's bytes under the context `purser.ap2-mandate/v1` |
 
 ## The checks
@@ -197,8 +197,9 @@ The CBOM ([cbom.cdx.json](cbom.cdx.json)) names the new uses under SHA-256, Ed25
   `checkout_terms` is Purser's own canonical terms. AP2 asks for a non-deterministic signature, or a salt, so that a
   `checkout_hash` cannot be guessed. Purser's terms carry a proposal id, an expiry and the bank details. They are not
   secret: the proof bundle already holds them.
-- **Human Present only.** Open mandates, constraints, `cnf` key binding and receipts (AP2's Human Not Present mode) are
-  not built. A payment Purser pays alone within the CFO's limit has no chain that verifies.
+- **Human Present here; Human Not Present through the agent passport.** This chain is for payments the CFO signs. AP2's
+  Human Not Present mode (open mandates, constraints, `cnf`, receipts) maps to the agent passport and its receipts
+  ([agent-passport.md](agent-passport.md)), in Purser's signature scheme, not as SD-JWTs. A payment Purser pays alone within the CFO's limit has no chain that verifies.
 - **Amounts in cents for every currency.** Purser's terms write two decimals everywhere, so `payment_amount` is in
   cents. For a zero- or three-decimal currency (JPY, KWD), that differs from ISO 4217's minor unit.
 - **Only the supplier payment path files chains** (`src/payouts/plan.ts`). The Reader, Checker and Coder are attested,

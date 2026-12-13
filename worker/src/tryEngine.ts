@@ -22,6 +22,11 @@ export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], p
   [["POST"], /^\/v1\/try\/(negotiate|challenge)$/],
   [["GET"], /^\/v1\/try\/negotiate\/recorded$/],
   [["POST"], /^\/v1\/try\/negotiate\/agreed$/],
+  // Agent to agent (12 Dec 2026, cloud/src/try/agentsDemo.ts): the demo's state, its passport, the agent's payments and
+  // the asks' approvals, each in the visitor's own test company.
+  [["GET"], /^\/v1\/try\/agents$/],
+  [["POST"], /^\/v1\/try\/agents\/(passport|passport\/draft|pay|pay\/again)$/],
+  [["POST"], new RegExp(`^/v1/try/agents/asks/${ID}/approve$`)],
   // Stage mode for the finals (cloud/src/try/stagePage.ts): the presenter's page, its counts and its QR code.
   [["GET", "HEAD"], /^\/try\/stage$/],
   [["GET"], /^\/v1\/try\/stage\/stats$/],

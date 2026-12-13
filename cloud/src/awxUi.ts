@@ -121,7 +121,8 @@ const awlReading=()=>{const p=el('p','awreading',[el('i','awspin'),t('cs.awl.rea
 function awlOverview(){
   const body=el('div','awov-b',awlReading()),stamp=el('span','awstamp');
   const go=el('a','awov-go',[t('cs.awl.ov_open'),' ',ic('arrow-right')]);go.href='#/airwallex';
-  const pill=awlPill();const down=()=>{pill.classList.add('down');pill.replaceChildren(el('i',''),t('cs.awl.pill_down'))};
+  // Unavailable, the card says so in one line: its explanation of the live figures goes (12 Dec 2026: far less text).
+  const pill=awlPill();const down=()=>{pill.classList.add('down');pill.replaceChildren(el('i',''),t('cs.awl.pill_down'));card.classList.add('down')};
   // 2 Dec: titled as what it is, live sandbox money, so it is never read as the demo company's cash beside it.
   const card=el('section','card awov rise',[el('div','awov-h',[awlLogo('sm'),pill,stamp]),el('h2','awov-t',t('cs.awl.ov_title')),el('p','sub awov-s',t(ME&&ME.demo?'cs.awl.ov_sub':'cs.awl.ov_sub_co')),body,go]);
   const draw=(b,r,cached)=>{

@@ -8151,7 +8151,7 @@ paths:
       operationId: checkAgentSpend
       tags:
         - Agent passports (A2A)
-      summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed."
+      summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed; at most 60 checks a minute per passport (rate_limited)."
       requestBody:
         required: true
         content:
@@ -8161,7 +8161,7 @@ paths:
               properties:
                 company:
                   type: string
-                  pattern: "^[a-z0-9][a-z0-9-]{1,62}$"
+                  pattern: "^(?:[a-z0-9][a-z0-9-]{1,62}|t_try_[0-9a-f]{16})$"
                 passport_sha256:
                   type: string
                   pattern: "^[0-9a-f]{64}$"
@@ -8298,6 +8298,27 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/agents/receipts":
+    get:
+      operationId: getAgentReceipt
+      tags:
+        - Agent passports (A2A)
+      summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask). Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid."
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/agents/asks":
     get:
       operationId: listAgentAsks
@@ -8401,6 +8422,349 @@ paths:
         - bearer:
             - read
       x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents":
+    get:
+      operationId: getV1TryAgents
+      tags:
+        - Hands-on demo
+      summary: "The agent-to-agent demo of your test company (the hands-on demo only): { demo: { agent, shop, currency, per_payment_cents, per_day_cents, per_month_cents }, passport (its id, SHA-256, limits and validity, or null), asks (its asks: id, amount in integer cents, status), kya (the company's signed Know Your Agent card for it, or null) }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents/passport/draft":
+    post:
+      operationId: postV1TryAgentsPassportDraft
+      tags:
+        - Hands-on demo
+      summary: "The demo's passport, drafted (the hands-on demo only): { credential_id, x, y } with the P-256 passkey this browser just made, stored as your test company's test CFO's (Test CFO (you)). Answers the body Purser would issue for the demo's agent (EUR 50.00 a payment, 150.00 a day, 500.00 a month, one day), its SHA-256 and the passport challenge your passkey signs: SHA-256(\"purser/agent-passport/v1\" || sha256), never a payment approval. 409 already_issued while the demo's passport is valid."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 1400
+                  pattern: "^[A-Za-z0-9_-]+$"
+                x:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{43}$"
+                y:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{43}$"
+              required:
+                - credential_id
+                - x
+                - y
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents/passport":
+    post:
+      operationId: postV1TryAgentsPassport
+      tags:
+        - Hands-on demo
+      summary: "Issues the demo's passport (the hands-on demo only): { body (the draft), assertion (your test CFO passkey over the passport challenge) }, through the passport route's own checks (issue()): the passkey stored for Test CFO (you) signed exactly this body, the draft is at most fifteen minutes old; then the company signs it (Ed25519 + ML-DSA-65). A refused signature removes the passkey stored with the draft."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                body:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    clientDataJSON:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    signature:
+                      type: string
+                      maxLength: 6000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - body
+                - assertion
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents/pay":
+    post:
+      operationId: postV1TryAgentsPay
+      tags:
+        - Hands-on demo
+      summary: "The demo's agent pays the demo's shop (the hands-on demo only): { kind: within (EUR 24.00) | over (EUR 120.00, over the passport's EUR 50.00 a payment) }. The agent signs a new request (Ed25519 + ML-DSA-65, a fresh nonce); the shop asks Purser over A2A (message/send, agent_spend_check), the real spend check: within, reserved once on Purser's counter; over, needs_cfo with the ask. Answers { request, signature, a2a, answer }."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - within
+                    - over
+              required:
+                - kind
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents/pay/again":
+    post:
+      operationId: postV1TryAgentsPayAgain
+      tags:
+        - Hands-on demo
+      summary: "The same signed request again (the hands-on demo only): { request, signature } exactly as the pay route answered them, asked over A2A as before. A request reserved before is refused (replayed); one the CFO and a second person approved goes once (cfo_approved). Nothing in it can be changed: the agent's signature covers every field."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                request:
+                  type: object
+                  properties:
+                    schema:
+                      type: string
+                      const: purser.agent-spend/v1
+                    passport_sha256:
+                      type: string
+                      pattern: "^[0-9a-f]{64}$"
+                    nonce:
+                      type: string
+                      pattern: "^[A-Za-z0-9_-]{16,64}$"
+                    payee:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    amount_cents:
+                      type: integer
+                      minimum: 1
+                      maximum: 100000000000
+                    currency:
+                      type: string
+                      pattern: "^[A-Z]{3}$"
+                    category:
+                      type: string
+                      pattern: "^[a-z0-9][a-z0-9_-]{0,40}$"
+                    memo:
+                      type: string
+                      maxLength: 200
+                    checkout_session_id:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    at:
+                      type: string
+                      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+                  required:
+                    - schema
+                    - passport_sha256
+                    - nonce
+                    - payee
+                    - amount_cents
+                    - currency
+                    - at
+                  additionalProperties: false
+                signature:
+                  type: object
+                  properties:
+                    ed25519:
+                      type: string
+                      maxLength: 200
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    ml_dsa_65:
+                      type: string
+                      maxLength: 6000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - ed25519
+                    - ml_dsa_65
+                  additionalProperties: false
+              required:
+                - request
+                - signature
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/try/agents/asks/{id}/approve":
+    post:
+      operationId: postV1TryAgentsAsksByIdApprove
+      tags:
+        - Hands-on demo
+      summary: "Approves the demo's ask with a passkey (the hands-on demo only), through the passport route's own approval (approveAsk(): SHA-256(\"purser/approve/v1\" || the request's SHA-256), exactly that request): { as: cfo (Test CFO (you), first) | second (Second approver (you, a labelled test passkey): a different person's account, as four eyes asks), credential_id, x?, y? (a new second passkey's P-256 key), assertion }. In this test company you hold both passkeys; in a real company the second is another person."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                as:
+                  type: string
+                  enum:
+                    - cfo
+                    - second
+                credential_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 1400
+                  pattern: "^[A-Za-z0-9_-]+$"
+                x:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{43}$"
+                y:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{43}$"
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    clientDataJSON:
+                      type: string
+                      maxLength: 4000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    signature:
+                      type: string
+                      maxLength: 6000
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - as
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      x-internal: true
       responses:
         "200":
           description: OK

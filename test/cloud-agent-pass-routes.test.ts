@@ -262,3 +262,59 @@ describe("A2A task messaging (POST /v1/agents/a2a)", () => {
     expect((await send({ skill: "agent_trust", company: "northwind" }, "tasks/get")).json).toMatchObject({ error: { code: -32601 } });
   });
 });
+
+describe("the spend check's limit per passport", () => {
+  it("at most SPEND_CHECKS_PER_MINUTE a minute for one passport; the next minute it answers again", async () => {
+    const { SPEND_CHECKS_PER_MINUTE } = await import("../cloud/src/agentPassRoutes.js");
+    const p = await issued();
+    for (let i = 0; i < SPEND_CHECKS_PER_MINUTE; i++) expect((await check(p, spend(p, { amount_cents: 1 }))).json).toMatchObject({ ok: true });
+    expect((await check(p, spend(p, { amount_cents: 1 }))).json).toMatchObject({ ok: false, code: "rate_limited" });
+    // Another caller is not blocked by this one's junk.
+    const s2 = spend(p, { amount_cents: 1 });
+    const other = await c.req("POST", "/v1/agents/spend-check", { headers: { "cf-connecting-ip": "203.0.113.9" }, body: { company: "northwind", passport_sha256: p.sha256, request: s2.request, signature: s2.signature, charge: { payee: s2.request.payee, amount_cents: 1, currency: "EUR" } } });
+    expect(other.json).toMatchObject({ ok: true });
+    c.clock.now = new Date(c.clock.now.getTime() + 61_000);
+    expect((await check(p, spend(p, { amount_cents: 1, at: c.clock.now.toISOString() }))).json).toMatchObject({ ok: true });
+  }, 30_000); // 60-odd composite (Ed25519 + ML-DSA-65) signatures: slower than 5 s on a shared CI runner.
+});
+
+describe("agent-to-agent receipts (GET /v1/agents/receipts, A2A agent_receipt)", () => {
+  it("the paying company signs a receipt for a reserved spend; it verifies against the published trust; nothing else has one", async () => {
+    const { verifyReceipt } = await import("../src/agentpass/passport.js");
+    const p = await issued();
+    const s = spend(p);
+    const ok = await check(p, s);
+    const reqSha = ok.json.charge && (ok.json.charge as { request_sha256: string }).request_sha256;
+    const r = await c.req("GET", `/v1/agents/receipts?company=northwind&passport_sha256=${p.sha256}&request_sha256=${reqSha}`);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const trust = (await c.req("GET", "/v1/agents/trust?company=northwind")).json as { company: { agent_keys: { ed25519: string; ml_dsa_65: string }[] } };
+    expect(verifyReceipt(r.json, trust.company.agent_keys)).toMatchObject({ ok: true, body: { payee: "acct_supplier_7", amount_cents: 12_000, currency: "EUR", approved_by: "passport", terms_sha256: reqSha, payer_agent: "sourcing" } });
+    expect(verifyReceipt({ ...(r.json as object), body: { ...(r.json.body as object), amount_cents: 12_001 } }, trust.company.agent_keys)).toMatchObject({ ok: false });
+    expect((await c.req("GET", `/v1/agents/receipts?company=northwind&passport_sha256=${p.sha256}&request_sha256=${"0".repeat(64)}`)).status).toBe(404);
+    expect((await c.req("GET", `/v1/agents/receipts?company=otherco&passport_sha256=${p.sha256}&request_sha256=${reqSha}`)).status).toBe(404);
+    const a2a = await c.req("POST", "/v1/agents/a2a", { body: { jsonrpc: "2.0", id: 3, method: "message/send", params: { message: { role: "user", messageId: "m", parts: [{ kind: "data", data: { skill: "agent_receipt", company: "northwind", passport_sha256: p.sha256, request_sha256: reqSha } }] } } } });
+    expect(a2a.json).toMatchObject({ result: { parts: [{ data: { body: { approved_by: "passport" } } }] } });
+  });
+
+  it("a spend the CFO and a second person approved says so on its receipt", async () => {
+    const p = await issued();
+    const big = spend(p, { amount_cents: 70_000 });
+    const first = await check(p, big);
+    const askId = first.json.ask_id as string, reqSha = first.json.request_sha256 as string;
+    await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: cfo.session, body: { credential_id: cfo.passkey.credential_id, assertion: cloudAssertion(cfo.passkey, challengeFor(reqSha)) } });
+    await c.req("POST", `/v1/agents/asks/${askId}/approve`, { key: t.session, body: { credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, challengeFor(reqSha)) } });
+    expect((await check(p, big)).json).toMatchObject({ ok: true, decision: "cfo_approved" });
+    const r = await c.req("GET", `/v1/agents/receipts?company=northwind&passport_sha256=${p.sha256}&request_sha256=${reqSha}`);
+    expect(r.json).toMatchObject({ body: { approved_by: "cfo_passkey", amount_cents: 70_000 } });
+  });
+});
+
+describe("A2A agent_ap2_mandate", () => {
+  it("answers a passport as AP2's open mandate in Purser's view; another company's or a missing one is not found", async () => {
+    const p = await issued();
+    const ask = (data: unknown) => c.req("POST", "/v1/agents/a2a", { body: { jsonrpc: "2.0", id: 9, method: "message/send", params: { message: { role: "user", messageId: "m", parts: [{ kind: "data", data }] } } } });
+    expect((await ask({ skill: "agent_ap2_mandate", company: "northwind", passport_sha256: p.sha256 })).json).toMatchObject({ result: { parts: [{ data: { mandate: "open", cnf: { key_id: agentKey.key_id }, constraints: { per_payment_minor: 50_000 }, passport_sha256: p.sha256, status: "active" } }] } });
+    expect((await ask({ skill: "agent_ap2_mandate", company: "northwind", passport_sha256: "f".repeat(64) })).json).toMatchObject({ result: { parts: [{ data: { ok: false, code: "not_found" } }] } });
+  });
+});
+

@@ -19,6 +19,7 @@ const PUBLIC: Record<string, string> = {
   "GET /v1/health": "an uptime monitor's: no company's data",
   "GET /v1/agents/trust": "a verifier's: a company's agent public keys and CFO passkeys (public keys only), by its address",
   "GET /v1/kya/{company}/{sha256}": "Know Your Agent: the company's signed card for one passport, found only by the passport's SHA-256 the agent showed",
+  "GET /v1/agents/receipts": "a receiving agent's: the paying company's signed receipt for one reserved spend, found only by the passport's and the request's SHA-256",
   "POST /v1/agents/a2a": "A2A task messaging for other agents: the same three public skills (spend check, KYA, trust), each with its own checks; nothing approves",
   "POST /v1/agents/spend-check": "a receiving agent's: checks the agent's own signature over exactly its charge; reserves only what the agent signed, once, within the CFO's passport (cloud/src/agentPassRoutes.ts)",
   "POST /v1/ask": "Ask Purser, the public chat: answers from the repository's public docs only, holds nothing of a company, read-only, limited per address and capped (cloud/src/ask/)",

@@ -13,6 +13,6 @@ export function d1Reserver(db: TenantDb, clock: () => Date = () => new Date()): 
     const now = clock();
     if (!Number.isFinite(now.getTime())) throw new Error("Purser's clock is not a time");
     const iso = now.toISOString();
-    return db.reserveAgentSpend({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, day: iso.slice(0, 10), month: iso.slice(0, 7), per_day_cents: r.per_day_cents, per_month_cents: r.per_month_cents, at: iso });
+    return db.reserveAgentSpend({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, day: iso.slice(0, 10), month: iso.slice(0, 7), per_day_cents: r.per_day_cents, per_month_cents: r.per_month_cents, at: iso, ...(r.request_sha256 ? { request_sha256: r.request_sha256 } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.currency ? { currency: r.currency } : {}) });
   };
 }

@@ -10,6 +10,7 @@
 // 10 Dec (the owner: "The companies page already gives the prices: remove that and make the page tighter. E-mail is a big
 // step, so rather people just fill in their e-mail and name and then boom, sent to me"): no price on /business or
 // /one-pager; /business is the headline, one line and a form of two fields, name and work e-mail.
+import { SITE_FLOW_JS } from "../src/ui/siteFlow.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
@@ -167,7 +168,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // deep ground, a far violet glow, stars, a horizon and a few routes with a light running along them, drawn in CSS and
     // one inline drawing hidden from screen readers; no picture, no canvas and no script but the form's; a footer of one line.
     expect(m).not.toMatch(/<canvas\b|<figure\b|<img\b|<video\b|<iframe\b/);
-    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").trim()).toBe(PILOT_JS);
+    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(SITE_FLOW_JS, "").trim()).toBe(PILOT_JS); // and the site's flow (src/ui/siteFlow.ts)
     expect(m).toMatch(/^<main id="main" class="bzp">\n<div class="bz-sky" aria-hidden="true">/); // id: the header's skip link (30 Nov)
     expect(m.match(/<path class="p p\d" /g)).toHaveLength(ROUTES.length);
     // Everything that moves is switched on only for a reader who has not asked for less motion (the keyframes sit outside).

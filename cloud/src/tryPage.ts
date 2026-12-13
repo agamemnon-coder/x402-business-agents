@@ -32,7 +32,7 @@ import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
 import { CASH } from "./tryCopy.js";
 import { APPROVE, BAND, INBOX, RECEIPT, FX_HOLD, WORK_CHECKS, BOOKS, COMPANY, ENDED, FX_CARD, GONE, GUIDE, PAYOUT_CARD, INVOICE, INVOICE_FIELDS, LIVE, METHOD, OPEN, FINISH_LINKS, PAY, PROOF_BAND, PROPOSAL_FIELDS, RECORDED, RUN, SAME_STEP, START, STEPS, TAMPER, WHY, WORK } from "./tryCopy.js";
-import { TWO_LOCKS, VERIFY_YOURSELF } from "./tryCopy.js";
+import { TWO_LOCKS, VERIFY_YOURSELF, AGENTS, CHOOSE, PILOT_INVITE } from "./tryCopy.js";
 import { TRY_ALONE_LIMIT } from "../../src/config/policy.js";
 import { EVENT_LINE_JS } from "./tryEvents.js";
 import { AGENT_TRACE_JS } from "./try/agentTrace.js";
@@ -54,7 +54,8 @@ import { NEG_CSS, NEG_TRY_JS, negKitJs } from "./try/negotiateKit.js";
 import { SAMPLES } from "./engine/samples.gen.js";
 import WALL from "../../docs/evidence/evidence-wall.json" with { type: "json" };
 import { WAVE_CANVAS_CSS, WAVE_CANVAS_HTML, waveScript } from "../../src/ui/wave.js";
-import { A2A_LIVE_TRY_CSS, a2aLiveTryHtml } from "../../src/redesign/agentToAgent.js";
+import { AGENTS_CSS, AGENTS_JS, RIBBONS_HTML, RIBBONS_JS } from "./try/agentsScene.js";
+import { DEMO } from "./try/agentsDemo.js";
 
 /**
  * Recorded real runs on the site (kit11, package.json's homepage): its /runs, for when the demo is busy or paused, and
@@ -845,7 +846,7 @@ const TOKEN=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.has
 
 // The state: one object, kept in this tab (sessionStorage), or in memory only where storage throws.
 const KEY='purser.try';
-const KEEP=['tenant','session','visitor_token','expires_at','pool','mode','screen','after','proposal','cred','settled','t0','t1','passed','awx','cost','proof','refusedProof'];
+const KEEP=['tenant','session','visitor_token','expires_at','pool','mode','screen','after','proposal','cred','settled','t0','t1','passed','awx','cost','ag','proof','refusedProof'];
 const S={tenant:null,session:null,visitor_token:null,expires_at:null,pool:null,mode:null,screen:null,after:0,proposal:null,cred:null,settled:null,t0:null,t1:null,passed:null};
 const save=()=>{const o={};for(const k of KEEP)o[k]=S[k];try{sessionStorage.setItem(KEY,JSON.stringify(o))}catch(e){}};
 const restore=()=>{try{const o=JSON.parse(sessionStorage.getItem(KEY)||'null');if(o&&typeof o==='object')for(const k of KEEP)if(o[k]!==undefined)S[k]=o[k]}catch(e){}};
@@ -980,11 +981,13 @@ function show(name,arg,how){
   const d=SCREENS[name];if(!d)return false;
   pollStop();askCloseAll();revokeAll();
   S.screen=name;runMark(name,arg);save();remember(name,arg,how);
-  const h=el('h1','',typeof d.heading==='function'?d.heading(arg):d.heading);h.tabIndex=-1;
+  const h=el('h1','',accent(typeof d.heading==='function'?d.heading(arg):d.heading));h.tabIndex=-1;
   const box=el('div','screen '+name);
   const top=d.band===false||!S.session?[]:[steps(name),band()].filter(Boolean);
   $('#main').replaceChildren(...top,h,box);
   d.draw(box,arg);
+  // The end of the CFO demo: the pilot's invitation (the agents' end draws its own).
+  if(name==='company')box.append(pilotInvite(false));
   window.scrollTo(0,0);h.focus();
   return true;
 }
@@ -2253,6 +2256,7 @@ async function boot(){
   const items=r.status===200&&Array.isArray(r.json.items)?r.json.items:[];
   const last=items[items.length-1];
   // Signing and paying return where they were: the proposal and the kept signature are in this tab's state.
+  if(S.screen==='agents'){show('agents');return}
   if(S.screen==='company'){show('company');return}
   if(S.screen==='did'){show('did');return}
   if(S.screen==='books'&&S.settled){show('books',{settled:S.settled});return}
@@ -2355,37 +2359,33 @@ body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.
 :root[data-theme="light"] canvas.pw-wave { opacity: .45; }`;
 export const TRY_WAVE_JS = waveScript({ selector: "canvas.pw-wave", placement: "hero", intensity: 1.15 });
 
-/**
- * Agent to agent (12 Dec 2026, the owner: an extra block under the core message, never in its place): under the demo's
- * <main>, server-drawn once in Home's words (src/redesign/agentToAgent.ts); no script, no style attribute, no value from
- * the API. Its words are held by test/try-page.test.ts beside the noscript block.
- */
-export const A2A_LIVE_TRY_HTML = a2aLiveTryHtml(SITE_ORIGIN);
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
-  const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH };
+  const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH,
+    choose: CHOOSE, pilot: PILOT_INVITE, agents: { ...AGENTS, cur: DEMO.currency, fig: { per_payment_cents: DEMO.perPaymentCents, per_day_cents: DEMO.perDayCents, per_month_cents: DEMO.perMonthCents, within_cents: DEMO.withinCents, over_cents: DEMO.overCents } } };
   if (over) for (const [k, v] of Object.entries(over)) { const c = copy as unknown as Record<string, Record<string, unknown>>; c[k] = { ...(c[k] ?? {}), ...v }; }
   const icons = { bot: ICONS.bot, lock: ICONS.lock, users: ICONS.users, "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,
     feather: ICONS.feather, "arrow-right": ICONS["arrow-right"], sparkles: ICONS.sparkles, "scan-face": ICONS["scan-face"], zap: ICONS.zap, "file-check": ICONS["file-check"],
-    "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"] };
+    "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"], wallet: ICONS.wallet };
   const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}`).replace("__BOOKS__", () => BOOKS_JS)
     .replace("__DID__", () => `${didGlobals(json)}\n${DID_KIT_JS}\n${DID_SCREEN_JS}`)
     .replace("__ICONS__", () => json(icons)).replace("__RUNS__", () => json(RUNS_URL)).replace("__PROOF__", () => json(PROOF_URL))
-    .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst LOGOS=${json(START_LOGOS)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\nconst KEYNUMS=${json(keyNumbers())};\n${RUN_UI_JS}`).replace("__START__", () => START_JS).replace("__TOUR__", () => TOUR_JS);
+    .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst LOGOS=${json(START_LOGOS)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\nconst KEYNUMS=${json(keyNumbers())};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}`).replace("__TOUR__", () => TOUR_JS);
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
 <meta name="color-scheme" content="dark">
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
 <title>Purser · hands-on</title>
-<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${A2A_LIVE_TRY_CSS}</style></head><body>
+<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}</style></head><body>
 ${WAVE_CANVAS_HTML}
+${RIBBONS_HTML}
 ${siteHeader("try")}
 <main id="main">${noscriptHtml()}</main>
-${A2A_LIVE_TRY_HTML}
 <p class="sr" id="say" role="status" aria-live="polite"></p>
 ${extra ? `<script type="module" nonce="${n}">${extra.script}</script>\n` : ""}<script type="module" nonce="${n}">${script}
 ${TRY_WAVE_JS}
+${RIBBONS_JS}
 ${visScript(json)}</script>
 </body></html>`;
 }

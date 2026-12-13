@@ -44,8 +44,8 @@ export function backdropSvg(id = "sxb"): string {
 <pattern id="${id}-q" ${cell(SUB)}><path class="sxb-ln" d="M0 .5H1M.5 0V1" stroke-width=".0055"/><circle class="sxb-nd" cx=".5" cy=".5" r=".0125"/></pattern>
 <radialGradient id="${id}-f" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1150"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".1" stop-color="#fff" stop-opacity=".35"/><stop offset=".22" stop-color="#fff" stop-opacity="1"/><stop offset=".6" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <mask id="${id}-m" maskUnits="userSpaceOnUse" x="-3000" y="-1600" width="6000" height="3200"><rect x="-3000" y="-1600" width="6000" height="3200" fill="url(#${id}-f)"/></mask>
-<radialGradient id="${id}-g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="300"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".42"/><stop offset=".5" stop-color="#34d399" stop-opacity=".12"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient>
-<linearGradient id="${id}-c" gradientUnits="userSpaceOnUse" x1="${pts[0]![0] - 40}" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#6ea0ff" stop-opacity="0"/><stop offset=".45" stop-color="#6ea0ff"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+<radialGradient id="${id}-g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="300"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".42"/><stop offset=".5" stop-color="#5996f9" stop-opacity=".12"/><stop offset="1" stop-color="#5996f9" stop-opacity="0"/></radialGradient>
+<linearGradient id="${id}-c" gradientUnits="userSpaceOnUse" x1="${pts[0]![0] - 40}" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#6ea0ff" stop-opacity="0"/><stop offset=".45" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
 </defs>
 <g class="sxb-lat" mask="url(#${id}-m)"><rect x="-3000" y="-1600" width="6000" height="3200" fill="url(#${id}-p)"/><rect class="sxb-sub" x="-3000" y="-1600" width="6000" height="3200" fill="url(#${id}-q)"/></g>
 <circle class="sxb-glow" r="300" fill="url(#${id}-g)"/>
@@ -69,9 +69,9 @@ ${DARK(`.sxm-sv > svg.sxb { --sxb-pt: rgba(168,198,255,.42); --sxb-nd: rgba(52,2
 .sxb-ring { fill: none; stroke: var(--sxb-ring); stroke-width: 1; stroke-dasharray: 1 5; }
 .sxb-chain { opacity: var(--sxb-chain); }
 .sxb-link { fill: none; stroke-width: 1.2; }
-.sxb-run { fill: none; stroke: #34d399; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 6 94; stroke-dashoffset: 6; opacity: 0; animation: sxb-run 8s 3s cubic-bezier(.5,0,.3,1) infinite; }
+.sxb-run { fill: none; stroke: #5996f9; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 6 94; stroke-dashoffset: 6; opacity: 0; animation: sxb-run 8s 3s cubic-bezier(.5,0,.3,1) infinite; }
 .sxb-blk { fill: var(--sxb-blk); stroke: #6ea0ff; stroke-width: 1.2; }
-.sxb-blk.sxb-head { stroke: #34d399; }
+.sxb-blk.sxb-head { stroke: #5996f9; }
 @keyframes sxb-in { from { opacity: 0; } }
 @keyframes sxb-breathe { 0%, 100% { opacity: var(--sxb-glow); } 50% { opacity: calc(var(--sxb-glow) * .7); } }
 @keyframes sxb-run { 0% { stroke-dashoffset: 6; opacity: 0; } 4% { opacity: 1; } 40% { opacity: 1; } 44%, 100% { stroke-dashoffset: -94; opacity: 0; } }

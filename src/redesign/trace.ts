@@ -247,6 +247,8 @@ ${all.map(section).join("\n")}
 </main>`;
   return page({
     title: "Trace any payment", description: `${headerLine(c)} Each step of the main run's payments, from the record.`, tab: null, css: CSS, body,
+    // A plain WebPage: /trace names no host but this site (test/trace-any-payment.test.ts), so not the code's address.
+    jsonLd: { "@context": "https://schema.org", "@type": "WebPage", name: "Purser · Trace any payment", description: `${headerLine(c)} Each step of the main run's payments, from the record.` },
     source: `Source: ${TRACE_FILE} (${t.label}) and docs/demo/main-run.json.`,
   });
 }

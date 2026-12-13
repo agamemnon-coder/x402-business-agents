@@ -252,7 +252,7 @@ ${globeHtml()}
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
     css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}\n${sentinelCss()}`,
-    body, stage: false, js: SECURITY_NET_JS,
+    body, stage: false, js: SECURITY_NET_JS, flow: { invite: "business#pilot" },
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",

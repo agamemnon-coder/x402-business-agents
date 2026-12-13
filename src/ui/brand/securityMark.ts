@@ -23,7 +23,7 @@ export const GEOMETRY = {
   security: { shieldAt: [3, 3], shieldStroke: 1.6, at: [6.25, 6.6], scale: 0.48, stroke: 3.1 },
 } as const;
 /** The shield's gradient, top left to bottom right. */
-export const GRADIENT = [["0", "#a8c6ff"], [".55", "#6ea0ff"], ["1", "#34d399"]] as const;
+export const GRADIENT = [["0", "#a8c6ff"], [".55", "#6ea0ff"], ["1", "#5996f9"]] as const;
 /** The tile: Purser's dark tile on a light page; a navy one a step lighter on a dark page, so it stands off the background. */
 export const TILE = { light: "#0b1220", dark: "#121a2e" } as const;
 const S = GEOMETRY.security;

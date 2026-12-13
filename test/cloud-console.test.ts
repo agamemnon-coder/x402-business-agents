@@ -208,10 +208,12 @@ describe("the console of a cloud with an engine", () => {
     // shows only for a pilot company: cloud/src/consoleShadow.ts and its neighbours); and the Pilot group's three pages
     // (Pilot programme, Sandbox, Onboarding progress), hidden until a pilot.
     // 12 Dec: Post-quantum joined the Settings group (cloud/src/consolePq.ts).
-    expect(html.match(/data-tab="/g)).toHaveLength(20);
+    // 12 Dec, later (fewer groups, cloud/src/consoleShell.ts NAV_GROUPS): Passports & asks and the Security centre joined
+    // the menu, and the pilot report moved into the pilot's own group.
+    expect(html.match(/data-tab="/g)).toHaveLength(22);
     // A pilot company's menu is cut to eight pages in the pilot's order (cloud/src/console.ts PILOT_TABS); the others stay
     // in the menu's search (test/cloud-pilot-logic.test.ts).
-    expect(html).toContain('<a href="#/exit" data-tab="exit" hidden>Pilot report</a>');
+    expect(html).toContain('<a href="#/exit" data-tab="exit" data-t="cs.nav.exit" hidden>Pilot report</a>');
     expect(html).toContain('<a href="#/claude" data-tab="claude" hidden>Claude</a>');
     expect(html).not.toMatch(/<nav[^>]*>[^]*#\/archive[^]*<\/nav>/);
     expect(js).toContain("a.href='#/archive'");

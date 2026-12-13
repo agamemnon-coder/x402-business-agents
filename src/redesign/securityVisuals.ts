@@ -72,7 +72,7 @@ export function visualsHtml(d = cardsData()): string {
   const card = (c: CardData) => `<li><figure><img src="/assets/security-card-${String(c.n).padStart(2, "0")}-${esc(c.id)}.webp" alt="${esc(`${c.eyebrow}: ${c.title} ${c.copy} ${c.pills.map((p) => `${p.text}: ${d.status[p.status]?.label ?? p.status}`).join("; ")}.`)}" width="600" height="600" loading="lazy" decoding="async"><figcaption>${esc(c.title)}</figcaption></figure></li>`;
   return `<section class="card sxv sxv-layers" id="trust-layers" aria-labelledby="sxv-h">
 <h2 id="sxv-h">${esc("Seven layers, each with its status")}</h2>
-<p class="sxv-lede">${esc(`From the AI proposal to the bank, what holds in each layer, as of ${d.asOf}: live, integrated but not live, in progress or planned. Nothing is drawn as live that no committed record shows.`)}</p>
+<p class="sxv-lede">${esc(`Each layer, as of ${d.asOf}: live, integrated, in progress or planned. Only what a committed record shows is live.`)}</p>
 ${arch}
 <h3>${esc("The six layers of defence")}</h3>
 <ul class="sxv-cards">${d.cards.map(card).join("")}</ul>

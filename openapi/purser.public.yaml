@@ -7387,7 +7387,7 @@ paths:
       operationId: checkAgentSpend
       tags:
         - Agent passports (A2A)
-      summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed."
+      summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed; at most 60 checks a minute per passport (rate_limited)."
       requestBody:
         required: true
         content:
@@ -7397,7 +7397,7 @@ paths:
               properties:
                 company:
                   type: string
-                  pattern: "^[a-z0-9][a-z0-9-]{1,62}$"
+                  pattern: "^(?:[a-z0-9][a-z0-9-]{1,62}|t_try_[0-9a-f]{16})$"
                 passport_sha256:
                   type: string
                   pattern: "^[0-9a-f]{64}$"
@@ -7519,6 +7519,27 @@ paths:
                 - id
                 - method
               additionalProperties: false
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/agents/receipts":
+    get:
+      operationId: getAgentReceipt
+      tags:
+        - Agent passports (A2A)
+      summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask). Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid."
       security: []
       x-purser-needs: public
       responses:

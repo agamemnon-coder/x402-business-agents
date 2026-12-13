@@ -250,3 +250,13 @@ describe("the Agentic Commerce Protocol allowance (src/agentpass/interop.ts)", (
     expect(await acpSpend(p, big.request, big.signature, acp(big.request), session)).toMatchObject({ ok: false, code: "needs_cfo", ask: "https://app.purser.example/approve" });
   });
 });
+
+describe("AP2's open mandate, in Purser's view (src/agentpass/interop.ts)", () => {
+  it("names the passport's limits as constraints, the agent's key as cnf, the CFO's passkey as the user's authorization", async () => {
+    const { ap2OpenMandateView } = await import("../src/agentpass/ap2View.js");
+    const p = issue();
+    const v = ap2OpenMandateView(p);
+    expect(v).toMatchObject({ mandate: "open", mode: "human_not_present", cnf: { key_id: agent.key_id }, constraints: { currency: "EUR", per_payment_minor: 50_000, per_day_minor: 100_000, per_month_minor: 500_000 }, user_authorization: { kind: "passkey", credential_id: cfo.credentialId }, iat: p.body.mandate.valid_from, exp: p.body.mandate.valid_until });
+  });
+});
+

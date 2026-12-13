@@ -61,7 +61,7 @@ describe("the mark: the header's feather inside the reference shield", () => {
       expect(paths(svg).slice(1)).toEqual([...FEATHER]);
       for (const [o, c] of GRADIENT) expect(svg).toContain(`<stop offset="${o}" stop-color="${c}"/>`);
     }
-    expect(GRADIENT.map(([, c]) => c)).toEqual(["#a8c6ff", "#6ea0ff", "#34d399"]);
+    expect(GRADIENT.map(([, c]) => c)).toEqual(["#a8c6ff", "#6ea0ff", "#5996f9"]);
     expect([TILE.light, TILE.dark]).toEqual(["#0b1220", "#121a2e"]);
   });
 

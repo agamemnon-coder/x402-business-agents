@@ -113,6 +113,21 @@ After a payment, the paying company signs a receipt (`purser.agent-receipt/v1`):
 
 It is checked against the paying company's published keys only.
 
+## Receipts in Purser Cloud
+
+After a spend is reserved, the receiver can fetch the paying company's signed receipt:
+`GET /v1/agents/receipts?company=&passport_sha256=&request_sha256=`, or the A2A skill `agent_receipt`. It holds:
+
+- the payer's passport and agent;
+- the payee;
+- the amount;
+- the request's SHA-256, as the terms;
+- the spend's id;
+- who allowed it: `passport`, or `cfo_passkey` over an ask.
+
+Check it with `verifyReceipt` against `GET /v1/agents/trust`. It says the spend was reserved within the company's
+controls, not that a merchant was paid.
+
 ## Know Your Agent (KYA)
 
 A KYA card, signed by the company (`purser.agent-kya/v1`), says:

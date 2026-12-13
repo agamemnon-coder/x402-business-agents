@@ -23,7 +23,9 @@ describe("/try: after Start, the landing card's sample is picked", () => {
   // guards); the screen opens with the landing card's sample (the first) picked, one tap from its reading.
   it("the start shows the invoice screen; the first sample is the one picked", () => {
     const run = read("cloud/src/try/run.ts");
-    expect(run).toContain("WARM.samples=api('GET','/v1/engine/samples');show('invoice');return;");
+    // 12 Dec 2026: the start is startCompany() (shared with the chooser's Agent to agent), then the invoice screen.
+    expect(run).toContain("WARM.samples=api('GET','/v1/engine/samples');");
+    expect(run).toContain("const r=await startCompany();\n    if(r.ok){show('invoice');return}");
     const page = read("cloud/src/tryPage.ts");
     expect(page).toContain("let samplesIn=false,queued=false;");
     expect(page).toContain("list.append(b);if(!picked||");

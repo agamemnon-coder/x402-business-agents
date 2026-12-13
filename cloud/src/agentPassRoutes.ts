@@ -23,6 +23,7 @@ import { z } from "zod";
 import { verifyAssertion } from "../../worker/src/webauthn.js";
 import * as passportCore from "../../src/agentpass/passportCore.js";
 import { approvalChallengeOf } from "../../src/agentpass/passportCore.js";
+import { ap2OpenMandateView } from "../../src/agentpass/ap2View.js";
 import { personName, samePerson } from "../../src/lib/personName.js";
 import type { CfoVerify, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
 /** The passport core: it loads no passkey checker, so the Worker starts without one (test/cloud-engine-bundle.test.ts). */
@@ -46,7 +47,7 @@ export const issuedHere: CfoVerify = (assertion, _sha, key, challenge) => {
 };
 import { canonicalJson } from "../../src/lib/canonicalJson.js";
 import { compositeKeyId, COMPOSITE_SCHEME, type CompositeKey } from "../../src/crypto/compositeSig.js";
-import type { Caller } from "./auth.js";
+import { withinRate, type Caller } from "./auth.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
@@ -59,7 +60,7 @@ export class AgentPassRefused extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 
-export interface AgentPassCtx { url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string; outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number } }
+export interface AgentPassCtx { req?: Request; url: URL; params: string[]; db: TenantDb | null; now: Date; caller: Caller | null; env: { sql: Sql; origin: string; rpId: string; outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number } }
 export interface AgentPassKit<C extends AgentPassCtx> {
   json(status: number, body: unknown): Response;
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
@@ -71,7 +72,11 @@ export interface AgentPassRoute<C extends AgentPassCtx> { method: "GET" | "POST"
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/);
 const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U.max(100), ml_dsa_65: B64U.max(4000) }).strict();
 const CENTS = z.number().int().min(1).max(100_000_000_000);
-const SLUG = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
+/**
+ * A company's address: its slug, or a visitor's test company of the hands-on demo, whose address is its id (t_try_ and
+ * 16 hex, cloud/src/try/start.ts), so another agent can ask about the demo's agent as about any other (12 Dec 2026).
+ */
+const SLUG = z.string().regex(/^(?:[a-z0-9][a-z0-9-]{1,62}|t_try_[0-9a-f]{16})$/);
 const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const DraftBody = z.object({
@@ -112,6 +117,8 @@ const A2aSkill = z.discriminatedUnion("skill", [
   z.object({ skill: z.literal("agent_spend_check"), company: SLUG, passport_sha256: HEX64, request: z.unknown(), signature: z.unknown(), charge: SpendCheckBody.shape.charge }).strict(),
   z.object({ skill: z.literal("agent_kya"), company: SLUG, passport_sha256: HEX64 }).strict(),
   z.object({ skill: z.literal("agent_trust"), company: SLUG }).strict(),
+  z.object({ skill: z.literal("agent_receipt"), company: SLUG, passport_sha256: HEX64, request_sha256: HEX64 }).strict(),
+  z.object({ skill: z.literal("agent_ap2_mandate"), company: SLUG, passport_sha256: HEX64 }).strict(),
 ]);
 
 export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertion: CloudAssertion }).strict();
@@ -160,7 +167,7 @@ async function companyBySlug(sql: Sql, slug: string): Promise<{ id: string; name
 const passportOf = (r: PassportRow): Passport => ({ body: JSON.parse(r.body_json), company_signature: JSON.parse(r.company_sig_json), cfo_signature: JSON.parse(r.cfo_sig_json) }) as Passport;
 
 /** The draft: the body Purser would issue for this CFO, its hash and the passkey challenge (the page recomputes it). */
-async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
+export async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
   const who = signedInCfo(c), db = c.db!;
   const signer = agentSigner(who.tenantId);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet (PURSER_CLOUD_CHECKPOINT_KEY): no passport can be issued");
@@ -194,7 +201,7 @@ async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
 /** SHA-256 hex of a payee id, as src/agentpass/passport.ts hashes it to match payees_sha256. */
 const sha256HexSync = (s: string): string => createHash("sha256").update(s).digest("hex");
 
-async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopped: (tenantId: string) => Promise<string | null>) {
+export async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const who = signedInCfo(c), db = c.db!;
   const stop = await stopped(who.tenantId);
   if (stop) throw new AgentPassRefused(409, "emergency_stop", stop);
@@ -245,7 +252,7 @@ async function trust(sql: Sql, slug: string, origin: string, rpId: string) {
   return { company: { slug, name: t.name, agent_keys: companyVerifyKeys(t.id, "agentPassport").map(pub) }, cfo_passkeys: await cfoTrust(sql, t.id, origin, rpId) };
 }
 
-async function kya(c: AgentPassCtx, slug: string, sha: string) {
+export async function kya(c: AgentPassCtx, slug: string, sha: string) {
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new AgentPassRefused(404, "not_found", "no such passport");
   const t = await companyBySlug(c.env.sql, slug);
   const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
@@ -266,6 +273,15 @@ async function kya(c: AgentPassCtx, slug: string, sha: string) {
 
 /** The company's asks the CFO decides on: a spend over its passport, one per request. */
 interface AskRow { id: string; passport_sha256: string; request_sha256: string; request_json: string; payee: string; amount_cents: number; currency: string; reason: string; status: "waiting" | "first_approved" | "approved" | "rejected"; asked_at: string; first_by: string | null; first_at: string | null; decided_at: string | null; decided_by: string | null }
+/** Who calls a public route, for its limits: the IPv4 address, or an IPv6 address's /64 (as cloud/src/app.ts edgeKey). */
+const callerOf = (c: AgentPassCtx): string => {
+  const ip = c.req?.headers.get("cf-connecting-ip") ?? "unknown";
+  return ip.includes(":") ? `${ip.split(":").slice(0, 4).join(":").toLowerCase()}::/64` : ip;
+};
+/** At most this many receipts a minute from one caller (each is a fresh ML-DSA signature). */
+export const RECEIPTS_PER_MINUTE = 60;
+/** At most this many spend checks per passport per minute (public route): each runs post-quantum signature checks. */
+export const SPEND_CHECKS_PER_MINUTE = 60;
 /** At most this many asks wait per passport: a misbehaving agent cannot bury the CFO in asks. */
 const OPEN_ASKS_MAX = 20;
 const euros = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
@@ -275,6 +291,11 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
   const db = new TenantDb(c.env.sql, t.id);
   const row = await db.one<PassportRow>("agent_passports", { sha256: b.passport_sha256 });
   if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
+  // A limit per passport on this public route (round 5 review, minor): its checks are post-quantum signature checks.
+  let fits: boolean;
+  // Keyed by the passport AND the caller (round-6 review): junk from one caller never blocks the agent's real receivers.
+  try { fits = await withinRate(c.env.sql, `agentspend:${t.id}:${b.passport_sha256}:${callerOf(c)}`, c.now, { windowSec: 60, max: SPEND_CHECKS_PER_MINUTE }); } catch { fits = false; }
+  if (!fits) return { ok: false, code: "rate_limited", reason: `at most ${SPEND_CHECKS_PER_MINUTE} spend checks a minute for one passport; try again in a minute` };
   // The CFO's emergency stop, or an alarm pause, holds every agent's spend as it holds every payment and card.
   const stop = await stopped(t.id);
   if (stop) return { ok: false, code: "emergency_stop", reason: stop };
@@ -284,7 +305,7 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
     now: c.now, trust, cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, expect: b.charge, reserve: d1Reserver(db, () => c.now),
     cfoApproved: {
       approved: async (reqSha, passSha) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256,
-      reserveNonce: (r) => db.reserveAgentNonce({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, at: c.now.toISOString() }),
+      reserveNonce: (r) => db.reserveAgentNonce({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, at: c.now.toISOString(), ...(r.request_sha256 ? { request_sha256: r.request_sha256 } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.currency ? { currency: r.currency } : {}) }),
     },
   });
   // Over the passport: the ask is kept for the CFO (once per request) and the company's alert targets hear of it.
@@ -314,7 +335,7 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
  * amount is ever weaker for an agent's ask than for an invoice. Two accounts under one person's name are one person, as
  * the engine's four eyes counts them (src/policy/samePeople.ts).
  */
-async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>) {
+export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Promise<z.infer<typeof ApproveAskBody>>, stopped: (tenantId: string) => Promise<string | null>) {
   const who = c.caller, db = c.db!;
   if (!who || who.kind !== "session" || !who.user) throw new AgentPassRefused(403, "session_only", "an ask is approved by a person signed in with a passkey; an API key cannot");
   if (who.role !== "cfo" && who.role !== "owner") throw new AgentPassRefused(403, "cfo_only", "the CFO approves an agent's ask (an owner may be the second person)");
@@ -363,21 +384,57 @@ async function rejectAsk(c: AgentPassCtx, id: string) {
 }
 
 /**
+ * The paying company's receipt for one reserved spend (agent-to-agent receipts): who paid (the passport and its agent),
+ * whom, how much, the request's SHA-256 as the terms, the spend's id, and who allowed it (the passport, or the CFO's
+ * passkey over an ask), signed by the company (Ed25519 + ML-DSA-65, context purser.agent-receipt/v1). Found by the
+ * passport's and the request's SHA-256, which only the agent and the receiver know. Check it with verifyReceipt against
+ * GET /v1/agents/trust. It says the spend was reserved within Purser's controls, not that a merchant was paid.
+ */
+async function receipt(c: AgentPassCtx, slug: string, passSha: string, reqSha: string) {
+  if (!/^[0-9a-f]{64}$/.test(passSha) || !/^[0-9a-f]{64}$/.test(reqSha)) throw new AgentPassRefused(404, "not_found", "no such spend");
+  let fits: boolean;
+  try { fits = await withinRate(c.env.sql, `agentreceipt:${callerOf(c)}`, c.now, { windowSec: 60, max: RECEIPTS_PER_MINUTE }); } catch { fits = false; }
+  if (!fits) throw new AgentPassRefused(429, "rate_limited", `at most ${RECEIPTS_PER_MINUTE} receipts a minute; try again in a minute`);
+  const t = await companyBySlug(c.env.sql, slug);
+  const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
+  if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
+  const spend = await db.one<{ nonce: string; amount_cents: number; at: string; payee: string | null; currency: string | null; approved_by: "passport" | "cfo_passkey" | null }>("agent_spend_nonces", { passport_sha256: passSha, request_sha256: reqSha });
+  const row = await db.one<PassportRow>("agent_passports", { sha256: passSha });
+  if (!spend || !row || !spend.payee || !spend.currency || !spend.approved_by) throw new AgentPassRefused(404, "not_found", "no such spend");
+  const body = JSON.parse(row.body_json) as PassportBodyT;
+  const { issueReceipt } = await lib();
+  return issueReceipt({ schema: "purser.agent-receipt/v1", payer_passport_sha256: passSha, payer_agent: body.agent.id, payee: spend.payee, amount_cents: spend.amount_cents, currency: spend.currency,
+    terms_sha256: reqSha, payout_id: `spend:${spend.nonce}`, approved_by: spend.approved_by, at: spend.at }, signer);
+}
+
+/** A passport as Google AP2's open mandate, in Purser's view (src/agentpass/ap2View.ts ap2OpenMandateView): not AP2's wire format. */
+async function ap2Mandate(c: AgentPassCtx, slug: string, passSha: string) {
+  if (!/^[0-9a-f]{64}$/.test(passSha)) throw new AgentPassRefused(404, "not_found", "no such passport");
+  const t = await companyBySlug(c.env.sql, slug);
+  const row = await new TenantDb(c.env.sql, t.id).one<PassportRow>("agent_passports", { sha256: passSha });
+  if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
+  const until = Date.parse((JSON.parse(row.body_json) as PassportBodyT).mandate.valid_until);
+  return { ...ap2OpenMandateView(passportOf(row)), passport_sha256: passSha, status: row.revoked_at ? "revoked" : until <= c.now.getTime() ? "expired" : "active" };
+}
+
+/**
  * A2A task messaging (JSON-RPC 2.0, message/send): another agent asks one of three skills in a data part, and gets the
  * answer as a data part of Purser's message. The same functions as the routes, nothing more: a spend check reserves on
  * the same counter and needs the agent's own signature; nothing here approves a payment.
  */
-async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: (tenantId: string) => Promise<string | null>) {
+export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const rpc = (result: unknown) => ({ jsonrpc: "2.0", id: b.id, result });
   const fail = (code: number, message: string) => ({ jsonrpc: "2.0", id: b.id, error: { code, message } });
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");
   const part = b.params?.message.parts.find((p) => p.kind === "data");
   const ask = A2aSkill.safeParse(part?.data);
-  if (!ask.success) return fail(-32602, "one data part naming a skill: agent_spend_check, agent_kya or agent_trust, with its arguments");
+  if (!ask.success) return fail(-32602, "one data part naming a skill: agent_spend_check, agent_kya, agent_trust, agent_receipt or agent_ap2_mandate, with its arguments");
   let data: unknown;
   try {
     const q = ask.data;
     if (q.skill === "agent_trust") data = await trust(c.env.sql, q.company, c.env.origin, c.env.rpId);
+    else if (q.skill === "agent_receipt") data = await receipt(c, q.company, q.passport_sha256, q.request_sha256);
+    else if (q.skill === "agent_ap2_mandate") data = await ap2Mandate(c, q.company, q.passport_sha256);
     else if (q.skill === "agent_kya") data = await kya(c, q.company, q.passport_sha256);
     else data = await spendCheck(c, { company: q.company, passport_sha256: q.passport_sha256, request: q.request, signature: q.signature, charge: q.charge }, stopped);
   } catch (e) {
@@ -401,8 +458,9 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "POST", path: "/v1/agents/passports/{id}/revoke", summary: "Revokes a passport for good: an owner or the CFO, signed in (a key is refused, 403). From then on every spend check under it is refused (revoked) and its KYA card says so. A revoked passport is never restored: a new one is issued instead.", need: "read", run: go(async (c) => revoke(c, c.params[0] ?? "")) },
     { method: "GET", path: "/v1/agents/trust", summary: "Public: what a verifier pins for one company's agents (?company=<its address>): the company's agent keys (composite Ed25519 + ML-DSA-65, the current one and during a rotation the previous one) and its CFO passkeys (COSE, with the site they are bound to). Public keys only.", need: "public", run: go(async (c) => trust(c.env.sql, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.env.origin, c.env.rpId)) },
     { method: "GET", path: "/v1/kya/{company}/{sha256}", summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => kya(c, c.params[0] ?? "", c.params[1] ?? "")) },
-    { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed.", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed; at most 60 checks a minute per passport (rate_limited).", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment.", need: "public", run: go(async (c) => a2a(c, await kit.body(c, A2aBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "GET", path: "/v1/agents/receipts", summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask). Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid.", need: "public", run: go(async (c) => receipt(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "", c.url.searchParams.get("request_sha256") ?? "")) },
     { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json, ...a }) => ({ ...a, request: JSON.parse(request_json) as unknown })) })) },
     { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/asks/{id}/reject", summary: "An owner or the CFO, signed in, rejects a waiting agent ask: the agent's request is never accepted.", need: "read", run: go(async (c) => rejectAsk(c, c.params[0] ?? "")) },

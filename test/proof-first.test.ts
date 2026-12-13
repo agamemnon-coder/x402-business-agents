@@ -5,6 +5,7 @@
 // Since the jury of 12 Nov the page opens with "What Purser guarantees", then the partners (one claim each in sight),
 // then the main run's numbers (four tiles, one of them Airwallex's, the stops with their breakdown), then the folds,
 // and the utility links last: the last describe blocks hold that order, the tiles, the folds, the anchors and the words.
+import { withoutAccent } from "../src/ui/siteFlow.js";
 import { countOf } from "../src/redesign/ui.js";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -33,7 +34,8 @@ const { record } = loadRecord();
 const leads = proofLeads(record);
 const sentence = (partner: string) => PROOF_SENTENCES.find((p) => p.partner === partner)!.text;
 const decode = (s: string) => s.split("&#39;").join("'").split("&quot;").join('"').split("&gt;").join(">").split("&lt;").join("<").split("&amp;").join("&");
-const html = proofPage();
+// 12 Dec 2026: the page with its headings' accent words taken out (src/ui/siteFlow.ts), so each block reads as built.
+const html = withoutAccent(proofPage());
 
 /** One partner card of /proof, found by position: from its <article …id="…"> (its records after the id) to its </article>. */
 function cardOf(page: string, id: string): string {
@@ -395,7 +397,8 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
     expect(hist).toContain('<div class="nums">');
     expect(words(hist)).toContain(`The main run, ${day(agentRun().recordedAt)}`);
     expect(main.lastIndexOf("</details>")).toBeLessThan(at[7]!);
-    expect(main.slice(at[7]).replace(/\s+/g, "").endsWith("</nav></div>")).toBe(true);
+    // 12 Dec 2026: then only the site's pilot invitation, which ends every page (src/ui/siteFlow.ts).
+    expect(main.slice(at[7]).replace(/<section class="sf-invite"[\s\S]*?<\/section>/, "").replace(/\s+/g, "").endsWith("</nav></div>")).toBe(true);
   });
 
   it("is titled \"Purser · Proof\", the name not doubled in the link preview, and describes what it opens with, no number typed", () => {

@@ -19,6 +19,7 @@ import { ICON_VERSION } from "../ui/brand/mark.js";
 import { versioned } from "../ui/assetVersions.js";
 import { BUILT_ON_ALT, BUILT_ON_CSS, BUILT_ON_LABEL } from "../ui/builtOn.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
+import { SITE_FLOW_CSS, SITE_FLOW_HTML, SITE_FLOW_JS, accentHeadings, pilotInviteHtml } from "../ui/siteFlow.js";
 
 const EXTRA: Record<string, Icon> = {
   // /privacy (21 Nov): where data lives, erasure, leaving, the company.
@@ -579,19 +580,36 @@ export const pageTitle = (t: string) => (/^Purser\b/.test(t) ? t : `Purser · ${
 /** A page's structured data (schema.org JSON-LD): what the page is, never a rating, a price or a customer. */
 export type JsonLd = Record<string, unknown> | Record<string, unknown>[];
 export function webPageLd(o: { title: string; description: string; url?: string }): JsonLd {
-  return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}), isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL } };
+  // 12 Dec (GEO: "AI-proof everywhere"): each page says what it is about, Purser the software, and who publishes it, with
+  // the code and the plain-text guides an answer engine can quote. No rating, price, customer or award.
+  return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}),
+    isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL },
+    about: { "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web",
+      description: "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Post-quantum signatures. Test money only.",
+      url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"], subjectOf: [`${SITE_URL}/llms.txt`, `${SITE_URL}/for-agents`] },
+    publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
+}
+/** A page in the site's flow: its headings' accent words, and the pilot's invitation as the last part of its <main>. */
+function flowBody(body: string, invite: string | false): string {
+  const accented = accentHeadings(body);
+  if (invite === false) return accented;
+  const end = accented.lastIndexOf("</main>");
+  return end < 0 ? accented : `${accented.slice(0, end)}${pilotInviteHtml(invite)}\n${accented.slice(end)}`;
 }
 /** The JSON-LD block: a data block (not a script: no CSP hash), "<" escaped so nothing in it closes the tag. */
 export const jsonLdBlock = (ld: JsonLd) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
 export function page(o: { title: string; description: string; /** The page's one canonical address (Home, served at / and /home). */ canonical?: string;
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
-  /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string }): string {
+  /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
+  /** The site's flow (src/ui/siteFlow.ts): accent words, ribbons, section wipes and the pilot's invitation (its link; false: none). */ flow?: { invite: string | false } }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
   // is a page of the site, inside the page's one <style> and one <script>, so the page's CSP hashes cover them. The bar
   // shows only while a tour runs; a page that had no script gets one with the bar's alone (no stage).
   const tour = !!o.tab && TOUR_PAGES.has(o.tab);
-  const js = tour ? `${o.js ?? ""}\n${tourJs()}` : o.js;
+  const flowJs = o.flow ? `${o.js ?? ""}\n${SITE_FLOW_JS}` : o.js;
+  const js = tour ? `${flowJs ?? ""}\n${tourJs()}` : flowJs;
+  const body = o.flow ? flowBody(o.body, o.flow.invite) : o.body;
   const stage = o.js === undefined ? false : o.stage;
   const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs()}${stage === false ? "" : STAGE_JS}
@@ -611,11 +629,11 @@ ${jsonLdBlock(o.jsonLd ?? webPageLd({ title: o.title, description: o.description
 <style>${CSS}
 ${MOTION_CSS}${SITE_MOTION_CSS}
 ${o.css}${tour ? TOUR_CSS : ""}
-${PREMIUM_CSS}</style>
+${PREMIUM_CSS}${o.flow ? SITE_FLOW_CSS : ""}</style>
 </head>
 <body>
-${header(o.tab)}
-${withMainId(o.body)}
+${o.flow ? SITE_FLOW_HTML : ""}${header(o.tab)}
+${withMainId(body)}
 ${o.footer ?? footer(o.source, o.real, o.links, o.builtOn)}
 ${script}
 </body>

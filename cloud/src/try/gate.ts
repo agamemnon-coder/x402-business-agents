@@ -59,6 +59,13 @@ export const TRY_ROUTES: readonly string[] = [
   "POST /v1/engine/proposals/{id}/payout/simulate",
   "GET /v1/engine/export",
   "GET /v1/engine/export.pdf",
+  // 12 Dec 2026: agent to agent (./agentsDemo.ts), the passport demo in the visitor's own test company.
+  "GET /v1/try/agents",
+  "POST /v1/try/agents/passport/draft",
+  "POST /v1/try/agents/passport",
+  "POST /v1/try/agents/pay",
+  "POST /v1/try/agents/pay/again",
+  "POST /v1/try/agents/asks/{id}/approve",
 ];
 /** In the list only while the switch own_upload is on. */
 export const UPLOAD_ROUTE = "POST /v1/engine/documents";
