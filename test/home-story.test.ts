@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 import { CAVEAT_LINE, CHAIN_TEST, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, HOME_PARTNER_HREF, FILM_URL, HERO, SECOND_APPROVER } from "../src/config/brand.js";
 import { BOOKED, FLOW, TRY_SAMPLE_RECORD } from "../src/redesign/heroFlow.js";
 import { WORKFLOW_NOTE, WORKFLOW_RECORD, heroStats, workflowFacts, workflowHtml } from "../src/redesign/heroWave.js";
-import { MONEY_PATH_HEAD } from "../src/redesign/instrument.js";
 import { NUMBERS_HEAD, PASSPORT, STORY_CHAPTERS, STORY_TRY, storyFacts, storyHtml } from "../src/redesign/homeStory.js";
 import { DEMO } from "../cloud/src/try/agentsDemo.js";
 import { AP_ACCOUNTS, dutchVat } from "../src/ap/books.js";
@@ -60,9 +59,9 @@ describe("Home, 13 Dec 2026: the hero, then the story", () => {
   it("is the hero, three chapters, the numbers, agent to agent and the pilot, in this order, each with one heading", () => {
     for (const html of [ON, OFF]) {
       const main = mainOf(html);
-      expect(main.match(/<section\b[^>]*>/g)).toEqual(['<section class="e-hero">', '<section class="mp" id="money-path" aria-labelledby="h-mp">', '<section class="st st-run" id="run" aria-labelledby="h-run">', '<section class="st st-passport" id="passport" aria-labelledby="h-passport">', '<section class="st st-cent" id="cent" aria-labelledby="h-cent">', '<section class="st st-nums" aria-labelledby="h-nums">', '<section class="e-a2a" id="agent-to-agent" aria-labelledby="h-a2a">', '<section class="sf-invite" aria-label="Start a pilot">']);
-      expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2", "<h2", "<h2"]);
-      expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([MONEY_PATH_HEAD, ...STORY_CHAPTERS.map((c) => c.head), NUMBERS_HEAD, A2A_HEAD]);
+      expect(main.match(/<section\b[^>]*>/g)).toEqual(['<section class="e-hero">', '<section class="st st-run" id="run" aria-labelledby="h-run">', '<section class="st st-passport" id="passport" aria-labelledby="h-passport">', '<section class="st st-cent" id="cent" aria-labelledby="h-cent">', '<section class="st st-nums" aria-labelledby="h-nums">', '<section class="e-a2a" id="agent-to-agent" aria-labelledby="h-a2a">', '<section class="sf-invite" aria-label="Start a pilot">']);
+      expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2", "<h2"]);
+      expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([...STORY_CHAPTERS.map((c) => c.head), NUMBERS_HEAD, A2A_HEAD]);
       expect(text(/<h1[\s\S]*?<\/h1>/.exec(main)![0])).toBe(HERO);
       // Each chapter: its mono label, its heading, two lines.
       // (Its number, 01 to 04, is drawn by CSS counters: a label, not a figure.)
@@ -249,12 +248,10 @@ describe("Home, 13 Dec 2026: the hero, then the story", () => {
   });
 
   // 13 Dec 2026 (the owner: "clean"): 650 → 560. The hero, three chapters of two lines and a panel each, the numbers,
-  // agent to agent small (529 as built). Later the same day (Max: "a finance security layer ... less text, more precise
-  // visuals"): the hero's instrument and the money path add readouts, not prose: hashes, step names, times and the
-  // attacks each layer stopped, each from its record (671 as built); the prose stays as it was.
-  it("A11: stays within 680 visible words", () => {
-    expect(visibleWords(ON)).toBeLessThanOrEqual(680);
-    expect(visibleWords(OFF)).toBeLessThanOrEqual(680);
+  // agent to agent small (529 as built).
+  it("A11: stays within 560 visible words", () => {
+    expect(visibleWords(ON)).toBeLessThanOrEqual(560);
+    expect(visibleWords(OFF)).toBeLessThanOrEqual(560);
   });
 });
 

@@ -25,11 +25,9 @@ import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
 import { PURSER_CLOUD_URL } from "../ui/more.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { TOUR_ID, TOUR_START_HREF } from "./tour.js";
-import { HERO_WAVE_CSS, heroStatsHtml, WORKFLOW_RECORD } from "./heroWave.js";
+import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, heroStatsHtml, WORKFLOW_RECORD } from "./heroWave.js";
 import { A2A_HOME_CSS, a2aHomeHtml } from "./agentToAgent.js";
 import { STORY_CSS, storyFacts, storyHtml } from "./homeStory.js";
-import { heroInstrumentHtml, INSTRUMENT_CSS, moneyPathGates, moneyPathHtml, walkFacts } from "./instrument.js";
-import { torusScript } from "../ui/torus.js";
 
 /** The hub of every connection Purser has, each labelled, with a quickstart (docs/integrations/README.md); in Home's footer. */
 export const CONNECT_HUB_DOC = "docs/integrations/README.md", CONNECT_HUB_LABEL = "Connect to anything";
@@ -54,7 +52,7 @@ main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hi
 /* The product card in a frame of its own: a pane of glass, lit from below. */
 .e-hero .wrap { position: relative; display: grid; gap: 40px; align-items: center; }
 .e-hero .wf { width: 100%; max-width: 500px; justify-self: center; }
-@media (min-width: 1040px) { .e-hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 48px; } main.ent section.e-hero { padding: 72px 0 96px; min-height: min(88vh, 860px); display: flex; align-items: center; } main.ent section.e-hero > .wrap { width: 100%; } }
+@media (min-width: 1040px) { .e-hero .wrap { grid-template-columns: minmax(0, 660px); } main.ent section.e-hero { padding: 72px 0 96px; min-height: min(88vh, 860px); display: flex; align-items: center; } main.ent section.e-hero > .wrap { width: 100%; } }
 .e-biz { align-items: center; } .e-partner a { color: var(--accent); font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 .e-hero p.cloud { margin: 0 0 22px; display: inline-flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; box-shadow: none; font: 500 13px/1.3 Inter, system-ui, sans-serif; letter-spacing: .02em; text-transform: none; color: var(--muted); }
 .e-hero p.cloud::before { content: ""; width: 28px; height: 1px; border-radius: 0; background: linear-gradient(90deg, transparent, var(--accent)); box-shadow: none; }
@@ -307,10 +305,8 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
   const awx = awxRun(), facts = heroDemoFacts(awx);
   const story = storyFacts();
   const partner = opts.partnerUrl ?? HOME_PARTNER_HREF;
-  const walk = walkFacts();
-  const alta = proofRows(run).find((r) => r.partner === "Alta");
   const body = `<main class="ent">
-<section class="e-hero"><div class="wrap">
+<section class="e-hero">${HERO_WAVE_HTML}<div class="wrap">
   <div class="copy">
     <p class="eyebrow cloud">${esc(CLOUD_EYEBROW)}</p>
     ${homeHeadingHtml()}
@@ -320,9 +316,7 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     <p class="finalist">${esc(FINALIST_LINE)} · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a> · <a href="#real" data-real>${esc(WHATS_REAL)}</a></p>
     <p class="pqline">${icon("shield-check", 16)}<span>${esc(PQ_LINE)}</span></p>
   </div>
-  ${heroInstrumentHtml(walk)}
 </div></section>
-${moneyPathHtml(moneyPathGates(walk, { alta: alta ? { what: "Over its cap, refused on chain", code: "mandate_cap_exceeded", rec: alta.rec, href: alta.href, external: true } : null }))}
 ${storyHtml(story)}
 ${a2aHomeHtml()}
 <div class="wrap st-end" id="${TOUR_ID}"><div class="st-more"><p>${esc("Questions first?")} <a href="${esc(ASK_URL)}" target="_blank" rel="noopener">${esc(ASK_LABEL)}${icon("external-link", 14)}</a></p>${partner ? designPartnerHtml(partner) : ""}<p><a href="${esc(TOUR_START_HREF)}" data-tour-start>${icon("route", 16)}${esc(TOUR_BUTTON)}</a></p></div></div>
@@ -340,7 +334,7 @@ ${a2aHomeHtml()}
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
     // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
     // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + INSTRUMENT_CSS + STORY_CSS + A2A_HOME_CSS + HOME_PREMIUM_CSS, body, js: `${JS}\n${walk ? torusScript({ selector: "canvas.h-torus" }) : ""}`, stage: false, flow: { invite: HOME_PARTNER_HREF },
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + STORY_CSS + A2A_HOME_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS, stage: false, flow: { invite: HOME_PARTNER_HREF },
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real,
