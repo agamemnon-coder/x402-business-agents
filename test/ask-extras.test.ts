@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { askPageResponse } from "../cloud/src/ask/page.js";
 import { EXTRAS_CSS, EXTRAS_JS, EXTRAS_WORDS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LIQUID_CSS } from "../cloud/src/ask/extras.js";
 import { ASK_BUTTON_JS } from "../cloud/src/ask/page.js";
+import { ASK_FAQ, tryGeoLd } from "../cloud/src/geo.js";
+import { START } from "../cloud/src/tryCopy.js";
 
 const page = async (q = "") => { const r = askPageResponse(new URL(`https://cloud.test/ask${q}`)); return { r, html: await r.text() }; };
 
@@ -76,6 +78,32 @@ describe("Ask Purser's extras", () => {
     expect(PAGE_CLEAN_CSS).toContain("body.page:not(.empty) .chat{width:100%;max-width:760px;margin:0 auto}");
     expect(html).toContain("document.dispatchEvent(new CustomEvent('purser-ask:answered', { detail: { m, text, cards } }));");
     expect(html).toContain("// ---- Extras: voice, chart, PDF, connect, the fine print (./extras.ts) ----");
-    expect(html.match(/<script/g)).toHaveLength(1);
+    expect(html.match(/<script type="module"/g)).toHaveLength(1);
+  });
+});
+
+describe("GEO: what answer engines read on /ask and /try", () => {
+  it("/ask: canonical, preview, llms.txt, a WebApplication and its FAQ; the panel is noindex", async () => {
+    const { html } = await page();
+    expect(html).toContain('<link rel="canonical" href="https://cloud.test/ask">');
+    expect(html).toContain('<meta property="og:title" content="Ask Purser">');
+    const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as { "@type": string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[];
+    expect(ld.map((x) => x["@type"])).toEqual(["WebApplication", "FAQPage"]);
+    const faq = ld[1]!.mainEntity!;
+    expect(faq.map((q) => q.name)).toEqual(ASK_FAQ.map(([q]) => q));
+    // The answers say what the code does: it never approves or pays; where a question goes when live AI is on.
+    expect(faq[1]!.acceptedAnswer.text).toMatch(/^No\. It cannot approve, pay/);
+    expect(faq[3]!.acceptedAnswer.text).toContain("Anthropic (Claude) in the United States");
+    const { html: panel } = await page("?embed=1");
+    expect(panel).toContain('<meta name="robots" content="noindex">');
+    expect(panel).not.toContain("application/ld+json");
+  });
+
+  it("/try: a WebApplication and a HowTo of the run's own four stages", () => {
+    const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(tryGeoLd(START.card.rows, "d"))![1]!) as { "@type": string; step?: { name: string }[] }[];
+    expect(ld.map((x) => x["@type"])).toEqual(["WebApplication", "HowTo"]);
+    expect(ld[1]!.step!.map((s) => s.name)).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]);
+    // A "</script>" in any text can never close the block early.
+    expect(tryGeoLd([{ h: "</script><script>x", r: "" }], "")).not.toContain("</script><script>");
   });
 });

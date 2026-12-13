@@ -18,6 +18,7 @@ import { ASK_COPY, QUESTION_MAX } from "./core.js";
 import { BRAND_LOGOS } from "../brandLogos.gen.js";
 import { AIRWALLEX_LOGO_SRC } from "../../../src/ui/builtOn.js";
 import { ASK_CONTEXT_KINDS, ASK_NAV, CONTEXT_ID, OPEN_APPROVAL, OPEN_APPROVAL_LABEL, approvalHash, contextJs, contextLabel, parseContext, quickActions, type AskContext } from "./context.js";
+import { askGeoHead } from "../geo.js";
 import { EXTRAS_CSS, EXTRAS_JS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LIQUID_CSS } from "./extras.js";
 import { ASK_CONNECTIONS_NL, ASK_CONTEXT_NL, ASK_PAGE_COPY_NL, ASK_READS_NL, ASK_SKILLS_NL } from "./pageNl.js";
 
@@ -824,7 +825,7 @@ function conns(live: boolean, lang: Lang = "en"): string {
 }
 
 /** The page: the chat, standalone (the site's header) or embedded (?embed=1, a bar with a close button). `live`: Claude answers here now. */
-export function askPage(n: string, o: { embed: boolean; live?: boolean; context?: AskContext | null; waiting?: number | null; lang?: Lang }): string {
+export function askPage(n: string, o: { embed: boolean; live?: boolean; context?: AskContext | null; waiting?: number | null; lang?: Lang; origin?: string }): string {
   const lang: Lang = o.lang === "nl" ? "nl" : "en", nl = lang === "nl";
   const C = COPY[lang];
   const live = o.live ?? false;
@@ -877,7 +878,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${ICON_LINKS}
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="${esc(C.lede)}">
+<meta name="description" content="${esc(C.lede)}">${askGeoHead(o.origin ?? SITE_ORIGIN, o.embed)}
 <title>${esc(C.title)} · Purser</title>
 <style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}${EXTRAS_CSS}${o.embed ? PANEL_LIQUID_CSS : PAGE_CLEAN_CSS}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
 ${o.embed ? "" : `${WAVE_CANVAS_HTML}<a class="skip" href="#q">Skip to the question box</a>${header("cloud", TRY_HEADER_LINKS)}`}
@@ -1009,7 +1010,7 @@ export function askPageResponse(url: URL, live = false, waiting: number | null =
   // The console's page, from the button's address (?ctx=invoice&id=…&demo=1): checked, or none.
   const context = parseContext({ kind: p.get("ctx"), id: p.get("id") ?? undefined, demo: p.get("demo") === "1" });
   // The person's language, as the console's button passes it (?lang=nl); English otherwise.
-  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en" }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
+  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin: url.origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
 }
 
 /** GET /ask/button.js: the module, cached an hour, loadable by this origin's pages. */
