@@ -75,8 +75,8 @@ describe("the agent files", () => {
     expect(rows.length).toBeGreaterThan(10);
   });
 
-  it("says plainly what is not true yet: no real money, no customer, no certification, no price", () => {
+  it("says plainly what is not true yet: no real money, no customer, no certification, nothing on sale", () => {
     const what = limitationsFile().limitations.map((l) => l.what);
-    expect(what).toEqual(expect.arrayContaining(["No real money", "No customer yet", "No compliance certification", "No price"]));
+    expect(what).toEqual(expect.arrayContaining(["No real money", "No customer yet", "No compliance certification", "Nothing on sale yet"]));
   });
 });

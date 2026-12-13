@@ -77,12 +77,14 @@ export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
  */
 export const TRY_URL = "/try";
 
-export type Tab = "home" | "watch" | "try" | "proof" | "business" | "cloud" | "security";
+export type Tab = "home" | "watch" | "try" | "business" | "developers" | "trust" | "company";
 /** The tabs; the menu's last item, "More", and the pages under it are in src/ui/more.ts (shared with src/ui/nav.ts). */
 // 13 Nov (owner): "Judge" is out of the top menu again (its page, then the product tour that replaced it, are gone).
 // 21 Nov (Max: "simple and tight"): Home, Try, Proof, Cloud (Purser Cloud, the product; src/ui/more.ts tabLinks), More.
 // 2 Dec (site audit): Try is not a tab (it looked like the current page): a button of its own after the menu (header).
-const TABS: [Tab, string, string][] = ([["home", "Home", "home"], ["watch", "Watch", "watch"], ["proof", "Proof", "proof"], ...tabLinks().map((l) => [l.key, tabLabel(l), l.href])] as [Tab, string, string][]).filter(([t]) => t !== "watch" || WATCH_IN_MENU);
+// 13 Dec 2026, site v2 (the owner: "Product · Developers · Trust · Company · Try it"): the four tabs only; the brand is
+// Home, Proof is reached from Trust, and Try it is the header's own button.
+const TABS: [Tab, string, string][] = ([["watch", "Watch", "watch"], ...tabLinks().map((l) => [l.key, tabLabel(l), l.href])] as [Tab, string, string][]).filter(([t]) => t !== "watch" || WATCH_IN_MENU);
 
 /** The design tokens, light and dark: the same on every page. */
 export const TOKENS = `@font-face { font-family: Inter; src: url(assets/${versioned("inter.woff2")}) format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -301,11 +303,9 @@ export const AWX_ROW_LABEL = `${BUILT_ON_LABEL} ${BUILT_ON_ALT}`;
  */
 function sheetTop(item: string | null, to: (key: string, href: string) => string): string {
   const a = (k: string, label: string, href: string) => `<a href="${to(k, href)}" class="pm-t"${k === item ? ' aria-current="page"' : ""}>${label}</a>`;
-  const tab = (k: string) => TABS.find(([t]) => t === k);
-  // 2 Dec (site audit): Try is the header's own button, not a tab; the sheet still lists it, and Security, now a tab.
-  const product = [a("home", "Home", tab("home")![2]), a("try", "Try it", TRY_URL), ...(["proof", "cloud", "security"] as const).map(tab).filter((t): t is [Tab, string, string] => !!t).map(([k, label, href]) => a(k, label, href))];
-  const business = tab("business");
-  return `<div class="pm-m"><p class="pm-h">Product</p>${product.join("")}${business ? `<p class="pm-h">Business</p>${a(business[0], "For companies", business[2])}` : ""}<p class="pm-h">More</p></div>`;
+  // 13 Dec 2026, site v2: the sheet lists Home, the four tabs and Try it, then More's own pages.
+  const menu = [a("home", "Home", "home"), ...TABS.filter(([k]) => k !== "watch").map(([k, label, href]) => a(k, label, href)), a("try", "Try it", TRY_URL)];
+  return `<div class="pm-m"><p class="pm-h">Menu</p>${menu.join("")}<p class="pm-h">More</p></div>`;
 }
 
 /** The header: the four tabs, then "More". `current` is the page's own key; menuItemOf (src/ui/more.ts) says which item it marks. */

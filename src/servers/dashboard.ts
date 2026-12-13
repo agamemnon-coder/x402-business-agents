@@ -54,6 +54,9 @@ import { runsPage } from "../redesign/runs.js";
 import { securityPage } from "../redesign/security.js";
 import { docsPage } from "../redesign/docs.js";
 import { privacyPage } from "../redesign/privacy.js";
+import { developersPage } from "../redesign/developers.js";
+import { trustPage } from "../redesign/trust.js";
+import { companyPage } from "../redesign/company.js";
 import { businessPage, onePagerPage } from "../redesign/business.js";
 import { statusPage } from "../redesign/status.js";
 import { agentPages } from "../redesign/agents.js";
@@ -353,6 +356,13 @@ export const DOCS_CSP = DOCS_PAGE.includes("<script>") ? styleAndScriptCsp(DOCS_
 export const PRIVACY_PAGE = privacyPage();
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts), so its hash and the style's.
 export const PRIVACY_CSP = PRIVACY_PAGE.includes("<script>") ? styleAndScriptCsp(PRIVACY_PAGE) : styleOnlyCsp(PRIVACY_PAGE);
+/** Site v2 (13 Dec 2026): the menu's Developers, Trust and Company (src/redesign/developers.ts, trust.ts, company.ts). One script each, the silk light. */
+export const DEVELOPERS_PAGE = developersPage();
+export const DEVELOPERS_CSP = DEVELOPERS_PAGE.includes("<script>") ? styleAndScriptCsp(DEVELOPERS_PAGE) : styleOnlyCsp(DEVELOPERS_PAGE);
+export const TRUST_PAGE = trustPage();
+export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRUST_PAGE) : styleOnlyCsp(TRUST_PAGE);
+export const COMPANY_PAGE = companyPage();
+export const COMPANY_CSP = COMPANY_PAGE.includes("<script>") ? styleAndScriptCsp(COMPANY_PAGE) : styleOnlyCsp(COMPANY_PAGE);
 /** /business, "For companies" (21 Nov), under "More" (src/redesign/business.ts): one script, the calculator, so its hash and the style's. */
 export const BUSINESS_PAGE = businessPage();
 // 30 Nov (the owner: a pilot request that arrives): the form posts to this site's own Worker (POST /api/pilot-request,
@@ -587,6 +597,9 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", PRIVACY_CSP);
     res.type("html").send(PRIVACY_PAGE);
   });
+  for (const [path, html, csp] of [["/developers", DEVELOPERS_PAGE, DEVELOPERS_CSP], ["/trust", TRUST_PAGE, TRUST_CSP], ["/company", COMPANY_PAGE, COMPANY_CSP]] as const) {
+    app.get(path, (_req, res) => { res.setHeader("Content-Security-Policy", csp); res.type("html").send(html); });
+  }
   app.get("/business", (_req, res) => {
     res.setHeader("Content-Security-Policy", BUSINESS_CSP);
     res.type("html").send(BUSINESS_PAGE);

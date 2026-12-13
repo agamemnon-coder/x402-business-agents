@@ -9,7 +9,8 @@
 //   /agents/changelog.json     the releases (docs/releases/) and the latest merges (CHANGELOG.md)
 //   /agents/index.json         the list of them
 //
-// pricing.json is left out on purpose: no price is set yet (the pilot is free); the owner decides one first.
+// pricing.json is left out on purpose: the pilot is free, and the pilot prices (src/config/pricing.ts, on /one-pager)
+// are not on sale; the owner decides what to publish to agents first.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { SITE_URL } from "../ui/siteUrl.js";
@@ -85,7 +86,7 @@ export function limitationsFile(site = SITE_URL) {
       { what: "No real money", detail: "Test money only: the Airwallex sandbox and the Alta testnet. No live key, production endpoint or real account number." },
       { what: "No customer yet", detail: "No company uses Purser with real money. The pilot is free and runs on the sandbox." },
       { what: "No compliance certification", detail: "No SOC 2, ISO 27001 or PCI DSS report exists. The controls and their evidence are in the repository; no auditor has attested them." },
-      { what: "No price", detail: "No price is set; the pilot is free. There is no pricing.json until the owner decides one." },
+      { what: "Nothing on sale yet", detail: "The pilot is free. The pilot prices on /one-pager (src/config/pricing.ts) are not on sale and no customer has paid one; there is no pricing.json until the owner decides." },
       { what: "Not every integration is live", detail: "Rows marked 'built, not tested live' in integrations.json have no recorded live run yet." },
       { what: "An agent never approves", detail: "By design: above the CFO's limit only the CFO's passkey approves. An agent can prepare, propose and check." },
     ],
@@ -127,6 +128,6 @@ export function changelogFile(site = SITE_URL, dir = "docs/releases/") {
 export function agentFiles(site = SITE_URL): Record<AgentFile | "index", string> {
   const j = (o: unknown) => JSON.stringify(o, null, 2);
   const files = { capabilities: capabilitiesFile(site), integrations: integrationsFile(site), security: securityFile(site), limitations: limitationsFile(site), status: statusFile(site), changelog: changelogFile(site) };
-  const index = { ...base("index", site, ["src/redesign/agentFiles.ts"]), files: AGENT_FILES.map((f) => ({ name: f, url: `${site}/agents/${f}.json` })), not_published: { pricing: "no price is set yet; the pilot is free" } };
+  const index = { ...base("index", site, ["src/redesign/agentFiles.ts"]), files: AGENT_FILES.map((f) => ({ name: f, url: `${site}/agents/${f}.json` })), not_published: { pricing: "the pilot is free; the pilot prices on /one-pager are not on sale yet" } };
   return { index: j(index), ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, j(v)])) } as Record<AgentFile | "index", string>;
 }
