@@ -31,6 +31,7 @@ import { SyncBatch } from "../../cloud/src/sync.js";
 import { FINISH_LINKS, VERIFY_YOURSELF } from "../../cloud/src/tryCopy.js";
 import { SCRIPT, TRACE } from "../../cloud/src/tryCopy.js";
 import { WORST_CASE_LINE } from "../../src/evals/worstCase.js";
+import { CHOOSE } from "../../cloud/src/tryCopy.js";
 import { APPROVE, BAND, BOOKS, INBOX, FX_HOLD, WORK_CHECKS, COMPANY, ENDED, FX_CARD, GONE, GUIDE, PAYOUT_CARD, INVOICE, LIVE, PAY, RUN, START, STEPS, TAMPER, WORK } from "../../cloud/src/tryCopy.js";
 import { PROOF_URL, RUNS_URL, VERIFY_URL } from "../../cloud/src/tryPage.js";
 import { SAMPLES as GEN_SAMPLES } from "../../cloud/src/engine/samples.gen.js";
@@ -330,11 +331,12 @@ async function passkeyContext(width: number, scheme: "light" | "dark"): Promise<
 }
 
 // Part 0: the start screen (21 Nov, Max: "the only purpose of this page is the demo and some key numbers, so make it
-// central"; mockup 175), on the public /try and the release's ?v=1, at a phone, a laptop and 4K, light and dark: the
-// pill, the headline and one line; one card that is the demo (the four stages, the engine's sample invoice, the rows of
-// the run with the one-cent refusal, the button that starts the real run) in view without scrolling; the honest check
-// row (EUR 1,850.00 is above the EUR 500.00 limit); three key numbers from the evidence wall, each a link to its proof;
-// the tiny line; no partners' cards; nothing wider than the screen, the feather mark, no console or CSP error.
+// central"; 13 Dec 2026, the owner: "it is still very unclear whether to click one or two"), on the public /try and the
+// release's ?v=1, at a phone, a laptop and 4K, light and dark: the pill, the headline and one line; the choice, two
+// cards side by side (stacked on a phone): the CFO's (the four stages, the engine's sample invoice, above the EUR 500.00
+// limit, the one-cent step, its Start in view without scrolling) and agent to agent's (its own Start); three key
+// numbers from the evidence wall, each a link to its proof; the tiny line; no partners' cards; nothing wider than the
+// screen, the feather mark, the silk light behind, no console or CSP error.
 // Screenshots (the viewport) when a directory is given: try-start-<width>-<scheme>.png.
 for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [390, 844, "dark", "/try"], [1440, 900, "light", "/try"], [1440, 900, "dark", "/try?v=1"], [2560, 1440, "dark", "/try"], [3840, 2160, "light", "/try"]] as const) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: shots && width < 2000 ? 2 : 1 });
@@ -347,35 +349,53 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   await page.waitForTimeout(900);
   const box = (sel: string) => page.locator(sel).first().boundingBox();
-  const [h1, card, main] = [await box("main > h1"), await box(".start .dcard"), await box("#main .btn.primary")];
-  ok(!!h1 && !!card && !!main && (await page.textContent(".start .eyebrow"))!.includes(START.eyebrow), `${tag}: the pill, the headline, the card and its button are shown`);
-  const ctext = (await page.textContent(".start .dcard"))!;
-  ok(ctext.includes("Bergtex Textil GmbH") && ctext.includes("EUR 1,850.00") && ctext.includes("BTX-2026-21"), `${tag}: the card shows the engine's sample invoice`);
-  ok(JSON.stringify(await page.locator(".start .stp .sl").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
-  // 2 Dec (site audit): the card's rows are the run's four stages, one set of names on every screen (cloud/src/tryCopy.ts).
-  ok(ctext.includes("above EUR 500.00 it needs you") && !/Within limits/.test(ctext) && ctext.includes("Change one cent"), `${tag}: the check row says EUR 1,850.00 is above the limit, and the one-cent test is in the card`);
+  const [h1, card, main, card2, main2] = [await box("main > h1"), await box(".start .dm-cfo"), await box("#main .btn.primary"), await box(".start .dm-agents"), await box(".start .dm-agents .btn.primary")];
+  ok(!!h1 && !!card && !!main && (await page.textContent(".start .eyebrow"))!.includes(START.eyebrow), `${tag}: the pill, the headline, the CFO's card and its button are shown`);
+  // Two choices, said as two: the group's name, each card's number and title, each its own Start.
+  ok(await page.locator('.start [role="group"] > .dm').count() === 2 && JSON.stringify(await page.locator(".start .dm h2.dm-t").allTextContents()) === JSON.stringify([CHOOSE.cfo.title, CHOOSE.agents.title]) && (await page.textContent(".dm-agents .btn.primary"))!.includes(CHOOSE.agents.button), `${tag}: two cards, the CFO signs and agent to agent, each with its Start`);
+  if (card && card2) ok(width >= 760 ? Math.abs(card.y - card2.y) < 2 && card2.x > card.x : card2.y > card.y + card.height - 2, `${tag}: the cards ${width >= 760 ? "side by side" : "stacked"}`);
+  // On a phone the second card starts on the first screen too: there are visibly two.
+  if (card2) ok(card2.y < height, `${tag}: the second card shows on the first screen (top ${Math.round(card2.y)})`);
+  if (main2 && width >= 760) ok(main2.y + main2.height <= height, `${tag}: agent to agent's Start in view without scrolling too`);
+  const ctext = (await page.textContent(".start .dm-cfo"))!;
+  ok(ctext.includes("Bergtex Textil GmbH") && ctext.includes("EUR 1,850.00") && ctext.includes("BTX-2026-21"), `${tag}: the CFO's card shows the engine's sample invoice`);
+  ok(JSON.stringify(await page.locator(".start .dm-cfo .pst .sl").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
+  // 2 Dec (site audit): the card's steps are the run's four stages, one set of names on every screen (cloud/src/tryCopy.ts).
+  ok(ctext.includes("Above EUR 500.00: to you") && !/Within limits/.test(ctext) && ctext.includes("Change one cent"), `${tag}: the CFO's preview says EUR 1,850.00 is above the limit, and the one-cent test is in the card`);
   ok(!/Claude \(live\)/.test(ctext), `${tag}: no "Claude (live)" before a run has shown it`);
   const keys = await page.locator(".start ul.keys a").evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, a.textContent ?? ""]));
   ok(keys.length === 3 && keys.every(([h]) => /\/(proof|airwallex)(#|$)/.test(h!)), `${tag}: three key numbers, each a link to its proof (${JSON.stringify(keys)})`);
   ok((await page.textContent(".start .fine"))!.includes(START.fine) && (await page.locator(".start .partners, .start .pp, .start .proofband").count()) === 0, `${tag}: the tiny line, and no partners' cards or proof band on the start`);
   if (width >= 2560) ok((card?.width ?? 0) >= 680, `${tag}: the card is no narrow column at ${width} px (${card?.width} px)`);
-  if (h1 && card && main) ok(main.y + main.height <= height && card.x > 0 && Math.abs((card.x + card.width / 2) - width / 2) < 4, `${tag}: the card centred and its button in view without scrolling`);
+  if (h1 && card && main) ok(main.y + main.height <= height && card.x > 0, `${tag}: the CFO's Start in view without scrolling`);
   ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${tag}: nothing wider than ${width} px`);
   ok(await page.locator(".brand .mk svg").count() === 1 && (await page.textContent(".brand"))!.trim() === "Purser", `${tag}: the brand is the feather mark and the name`);
-  ok(await page.locator("canvas.pw-wave").count() === 1, `${tag}: the site's wave behind the page`);
+  ok(await page.locator("canvas.silk").count() === 1 && await page.locator("canvas.pw-wave, canvas.rb").count() === 0, `${tag}: the silk light behind the page (no globe, no ribbons)`);
   if (shots) { await page.waitForTimeout(1600); await page.screenshot({ path: join(shots, `try-start-${width}-${scheme}.png`) }); }
+  // The previews play: a frame later each stage shows another of its four.
+  if (width === 1440) {
+    const ph = () => page.locator(".start .pv").evaluateAll((vs) => vs.map((v) => (v as HTMLElement).dataset.ph));
+    const before = await ph();
+    await page.hover(".start .dm-agents .pv");
+    await page.waitForTimeout(1800);
+    const after = await ph();
+    ok(before.length === 2 && after[1] !== before[1], `${tag}: a hovered card's preview plays forward (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
+  }
   ok(errors.length === 0, `${tag}: no console or CSP errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await ctx.close();
 }
 {
-  // With reduced motion the start stands still, the refusal in sight.
+  // With reduced motion the start stands still, each preview on its last frame: the refusal and the ask in sight.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const page = await ctx.newPage();
   await page.goto(`${ORIGIN}/try`);
-  await page.waitForSelector(".start .dcard");
+  await page.waitForSelector(".start .dm-cfo");
   await page.waitForTimeout(700);
+  const ph0 = await page.locator(".start .pv").evaluateAll((vs) => vs.map((v) => (v as HTMLElement).dataset.ph));
+  await page.waitForTimeout(3600);
   const still = await page.evaluate(() => [...document.querySelectorAll(".start *")].every((e) => getComputedStyle(e).animationName === "none")
-    && getComputedStyle(document.querySelector(".start .rw.bad")!).opacity === "1");
+    && getComputedStyle(document.querySelector(".start .pc-no")!).opacity === "1" && getComputedStyle(document.querySelector(".start .pa-phone")!).opacity === "1")
+    && JSON.stringify(ph0) === JSON.stringify(["3", "3"]) && JSON.stringify(await page.locator(".start .pv").evaluateAll((vs) => vs.map((v) => (v as HTMLElement).dataset.ph))) === JSON.stringify(["3", "3"]);
   ok(still, "reduced motion: the start does not move, and shows the refusal");
   await ctx.close();
 }
@@ -461,7 +481,8 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   ok(new URL(page.url()).hash === "", `${tag}: the token is gone from the address bar`);
   ok(await page.evaluate(() => document.activeElement?.tagName) === "H1", `${tag}: focus is on the heading`);
   ok(await page.locator(".band").count() === 0, `${tag}: no band before the start`);
-  await screenChecks(page, `${tag} screen 0`, width);
+  // 13 Dec 2026 (the owner): the start is the choice between two demos, each card its own Start: two main buttons.
+  await screenChecks(page, `${tag} screen 0`, width, 2);
   await shot("0-start");
   await design("0-start");
 

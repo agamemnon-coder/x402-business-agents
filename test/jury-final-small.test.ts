@@ -32,7 +32,7 @@ describe("/try's first screen", () => {
     // 21 Nov (Max, mockup 175: "the only purpose of this page is the demo"): one short headline; the card's rows say any
     // passkey works ("Your passkey signs the exact terms").
     expect(START.heading).toBe("Try an AI payment end-to-end.");
-    expect(START.eyebrow).toBe("Live demo · Sandbox");
+    expect(START.eyebrow).toBe("Two live demos · Sandbox"); // 13 Dec 2026 (the owner: "unclear whether to click one or two")
     expect([...START.steps]).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]); // 2 Dec: one set of step names (test/try-one-flow.test.ts)
     expect(START.card.rows[1]!.r).toBe("With Face ID: your passkey signs the exact terms");
   });

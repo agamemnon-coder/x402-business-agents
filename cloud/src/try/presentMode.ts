@@ -121,7 +121,7 @@ export const V2_COPY = {
         cloudH: "Explore Purser Cloud", cloudP: "A full company, read only, no sign-up: the console your finance team would use.", cloudGo: "Open the demo company",
         newH: "New in Purser",
         news: [
-          { icon: "bot", h: "Ask Purser", p: "Questions about your own books, answered from your records with sources." },
+          { icon: "agent", h: "Ask Purser", p: "Questions about your own books, answered from your records with sources." },
           { icon: "shield-check", h: "Security centre", p: "Every layer's status, and what each switched-off setting leaves open." },
           { icon: "key-round", h: "Post-quantum approvals", p: "An ML-DSA leg beside the passkey, hybrid signatures on the audit chain." },
           { icon: "file-check", h: "Dispute evidence pack", p: "A signed, offline-verifiable file of exactly what was approved and paid." },
@@ -1254,17 +1254,19 @@ function railDraw(){const g=cap.dataset.k||'';const calls=[...CALLS.entries()].s
   const awxTxt=awx&&awx.source==='airwallex-sandbox'?'transfer '+String(awx.status||'').replace(/_/g,' ')+' · approval_sha256 attached':fx?'FX quote checked for this payment':'sandbox · standing by';
   rRails.replaceChildren(mk('h3','','Partner rails'),mk('ul','',[row('r-awx',logoChip('airwallex'),'Airwallex',awxTxt,!!awx||fx),row('r-alta',logoChip('alta'),'Alta (formerly Metal)',g==='refused'?'the same rule on chain: purchase #24 refused (recorded run)':'on-chain mandate limits · recorded run',g==='refused'),row('r-visa',mk('span','hw-logo pv-word','Visa Intelligent Commerce'),'via Airwallex Airi','one credential per purchase · recorded runs',false)]))}
 let LASTP=null;
+// 13 Dec 2026: first in main, or right after the way back to the choice (nav.crumb, cloud/src/try/entry.ts) when it is there.
+function atTop(m,x){const c=m.querySelector(':scope > nav.crumb');if(c){if(c.nextElementSibling!==x)c.after(x)}else if(m.firstElementChild!==x)m.prepend(x)}
 function v2(){
   const stagesWereIn=stages.isConnected;
   {const mm=document.getElementById('main');const small=innerWidth<1200||!document.body.classList.contains('present');
-   if(mm&&small&&stages.parentElement!==mm){stages.classList.add('inmain');mm.prepend(stages)}else if(!small&&stages.parentElement!==document.body){stages.classList.remove('inmain');document.body.append(stages)}
-   if(mm&&small&&stages.parentElement===mm&&mm.firstElementChild!==stages)mm.prepend(stages);
+   if(mm&&small&&stages.parentElement!==mm){stages.classList.add('inmain');atTop(mm,stages)}else if(!small&&stages.parentElement!==document.body){stages.classList.remove('inmain');document.body.append(stages)}
+   if(mm&&small&&stages.parentElement===mm)atTop(mm,stages);
    // 16 Nov (Max): the Live Engine rail beside the step on a wide screen, a drawer under the step card on a smaller one.
    {const wide=innerWidth>=1280;rail.classList.toggle('side',wide);if(wide){if(rail.parentElement!==document.body)document.body.append(rail)}else if(mm&&cap.parentElement===mm&&cap.nextElementSibling!==rail)cap.after(rail)}
    const res=mm&&mm.querySelector('.screen.work .result');if(res&&INJ.flag&&!res.querySelector('.pv-warn')){const w=mk('div','pv-warn',[mk('b','',PC.inj.h),mk('p','',PC.inj.p)]);const big=res.querySelector('p.big');if(big)res.insertBefore(w,big);else res.prepend(w)}}
   // 19 Nov 2026: the step's line in the code's words when Purser's code reads this invoice (PRESENT_GUIDE_CODE).
   {const g=guideKey();const m0=document.getElementById('main');const gc=readerIs()==='code'&&PC.guideCode[g]?PC.guideCode[g]:null;const gv=g+(gc?'|code':'');if(cap.dataset.k!==g||cap.dataset.v!==gv){cap.dataset.k=g;cap.dataset.v=gv;if(g&&PC.guide[g]){const G=gc||PC.guide[g];cap.children[0].textContent=G.k;cap.children[1].textContent=G.t;cap.children[2].textContent=G.d;cap.className='pv-cap on '+g.replace('workInj','work refused');void cap.offsetWidth;cap.classList.add('in')}else cap.className='pv-cap'}
-   if(m0&&g){const anchor=stages.parentElement===m0?stages:null;if(anchor){if(anchor.nextElementSibling!==cap)anchor.after(cap)}else if(m0.firstElementChild!==cap)m0.prepend(cap)}
+   if(m0&&g){const anchor=stages.parentElement===m0?stages:null;if(anchor){if(anchor.nextElementSibling!==cap)anchor.after(cap)}else atTop(m0,cap)}
    // 21 Nov: the rail's drawer goes back under the step card in the same frame as the card (it waited a frame, and the
    // step below it jumped down by the drawer's height on a phone).
    if(m0&&innerWidth<1280&&cap.parentElement===m0&&cap.nextElementSibling!==rail)cap.after(rail)}
