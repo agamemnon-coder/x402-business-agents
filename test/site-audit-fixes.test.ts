@@ -45,13 +45,14 @@ describe("6.3: a short sandbox disclosure beside the primary demo button", () =>
     }
   });
 
-  it("/try's first screen: the fine line under its card says it first", () => {
-    // 21 Nov (Max, mockup 175): one start for every /try; its tiny line under the card.
-    expect(START.fine.startsWith("Sandbox · test money")).toBe(true);
+  it("/try's first screen: its line says test money", () => {
+    // 21 Nov (Max, mockup 175): one start for every /try. 13 Dec 2026 (the owner: "remove the sandbox tag below the
+    // demo"): the tiny line under the card is gone; the line under the headline says test money.
+    expect(START.text).toMatch(/test money/);
   });
 
   it("names no partner as endorsing, and says no banned word", () => {
-    for (const s of [SANDBOX_NOTE, START.fine]) expect(s).not.toMatch(/endorse|certified|approved by|partner of|stand-in/i);
+    for (const s of [SANDBOX_NOTE, START.text]) expect(s).not.toMatch(/endorse|certified|approved by|partner of|stand-in/i);
   });
 });
 

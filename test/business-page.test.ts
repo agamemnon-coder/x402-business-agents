@@ -73,7 +73,12 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // 11 Dec 2026 (the owner: "far too much text: one simple button, then the form opens"): under the headline one button
     // that opens the form as a popover; the card says sandbox and test money. 13 Dec 2026 (the owner: "upgrade the
     // business page"): the line under the headline is back, with Try it beside the button.
-    expect(t).toContain(BUSINESS_LINE);
+    // 13 Dec 2026, later (the owner: "remove the text and the small how it runs; super clean, only Request a pilot"):
+    // no line under the headline (it stays the page's link preview), no tag on the panel; the pill says test money.
+    expect(t).not.toContain(BUSINESS_LINE);
+    expect(BUSINESS_PAGE).toMatch(/property="og:description" content="[^"]*safely automate/);
+    expect(m).not.toContain("How it runs · sandbox");
+    expect(t).toContain("test money");
     expect(m).toContain('<button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">');
     expect(m).toContain('<div class="bzr" id="pilot" popover>');
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.

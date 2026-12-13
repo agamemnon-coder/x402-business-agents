@@ -404,7 +404,6 @@ export function businessPage(): string {
 <div class="bzl">
 <p class="bz-pill"><i></i>${esc(BUSINESS_PILL)}</p>
 <h1 id="bzh-h">${esc(h1a)} <span>${esc(h1b)}</span></h1>
-<p class="bz-a">${esc(BUSINESS_LINE)}</p>
 <p class="bz-go">${pilotBtn("primary big", "pilot-open")} <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a> <a class="bz-scope" href="/pilot-scope">${esc("Draft the scope")}</a></p>
 </div>
 ${chainPanelHtml(icon, esc)}
