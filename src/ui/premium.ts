@@ -126,7 +126,7 @@ body { font-weight:400; letter-spacing:-.006em; -webkit-font-smoothing:antialias
 /* 13 Dec 2026 (Max: "a finance security layer"): every figure in tabular numerals; the micro-labels mono, small caps. */
 /* (On figures only: Inter's tabular forms widen the hyphen too, so running text keeps its own.) */
 :root :is(.kpi b, table td, dd, .num, .hstats b, .bign b, .kv, .pn-amt, .rb-t) { font-variant-numeric: tabular-nums; }
-:root :is(.eyebrow:not(.cloud), .pn-k, .st-n, .mp-n, .wf-k) { font-family: var(--mono); font-size: 11.5px; letter-spacing: .18em; text-transform: uppercase; }
+:root :is(.eyebrow:not(.cloud), .pn-k, .st-n, .mp-n, .wf-k) { font-family: var(--mono); letter-spacing: .18em; text-transform: uppercase; }
 :root[data-theme="dark"] body { background:
   radial-gradient(60% 45% at 85% 10%, rgba(124,196,255,.07), transparent 70%),
   radial-gradient(40% 35% at 0% 100%, rgba(124,196,255,.05), transparent 70%), var(--bg); }
