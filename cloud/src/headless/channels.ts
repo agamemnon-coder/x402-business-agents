@@ -16,6 +16,7 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { SimulateQuery, simulatePayment } from "../../../src/lib/policySimulator.js";
 import { Intent, intentOf, ruleDraftOf, TALK_HELP, type AskSource } from "../../../src/headless/terms.js";
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
@@ -64,6 +65,11 @@ export async function answerIntent(env: TalkEnv, a: { tenantId: string; intent: 
       const draft = ruleDraftOf(a.intent.text);
       const ask = await createAsk(env.sql, { tenantId: a.tenantId, kind: "rule", terms: { text: a.intent.text, draft }, source: a.source, by: a.by, now: a.now, origin: env.origin });
       return { ...base, text: draft.kind === "limit" ? `Rule draft: ${draft.key} to ${draft.to} EUR. The CFO signs it with Face ID: ${ask.signing_link}` : `Kept as a draft the CFO reads (${draft.why}): ${ask.signing_link}`, ask };
+    }
+    case "simulate": {
+      // The dry run on Purser Cloud's default rules: nothing is asked, stored or paid.
+      const r = simulatePayment(SimulateQuery.parse({ amount_eur: a.intent.amount_eur, payee: a.intent.payee }));
+      return { ...base, text: `${r.says} A dry run on the default rules: nothing is asked or paid.`, simulation: r };
     }
     default:
       return { ...base, text: TALK_HELP };

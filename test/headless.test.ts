@@ -103,6 +103,18 @@ describe("asks only record", () => {
   });
 });
 
+describe("talk: a dry run asks nothing and pays nothing (13 Dec 2026)", () => {
+  it("\"would €1,250 to a new supplier pass?\" answers who must act, from the default rules, and files no ask", async () => {
+    const before = ((await c.req("GET", "/v1/headless/asks", { key: t.key })).json.asks as unknown[]).length;
+    const r = await c.req("POST", "/v1/talk", { key: t.key, body: { message: "would €1,250 to a new supplier pass?" } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({ intent: "simulate", executed: false, simulation: { verdict: "cfo_face_id", nothing_paid: true } });
+    expect(((await c.req("GET", "/v1/headless/asks", { key: t.key })).json.asks as unknown[]).length).toBe(before);
+    // No amount it can read: help, never a guess.
+    expect((await c.req("POST", "/v1/talk", { key: t.key, body: { message: "would it pass?" } })).json).toMatchObject({ intent: "help" });
+  });
+});
+
 describe("auditor links: read only, expiring, revocable, one company's", () => {
   it("the CFO makes one; it reads; revoked it does not; a made-up token does not", async () => {
     const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Year-end audit" } });

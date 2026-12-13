@@ -117,6 +117,8 @@ export const Intent = z.discriminatedUnion("intent", [
   z.strictObject({ intent: z.literal("stop_all_agents") }),
   z.strictObject({ intent: z.literal("rule"), text: UntrustedText(500) }),
   z.strictObject({ intent: z.literal("help") }),
+  // 13 Dec 2026: "would EUR 1,250 to a new supplier pass?": the dry run (src/lib/policySimulator.ts), nothing asked or paid.
+  z.strictObject({ intent: z.literal("simulate"), amount_eur: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/), payee: z.enum(["known", "new", "changed_account"]) }),
 ]);
 export type Intent = z.infer<typeof Intent>;
 
@@ -131,9 +133,17 @@ export function intentOf(message: string): Intent {
   if (pay) return { intent: "pay_invoice", invoice_id: pay[1]!.toUpperCase() };
   if (/^(?:what(?:'s| is)\s+(?:waiting|pending)|waiting|pending|what needs (?:me|my face id))\??$/i.test(m)) return { intent: "what_is_waiting" };
   if (/^(?:stop|pause|halt|freeze)\s+(?:all\s+)?(?:the\s+)?agents?(?:\s+now)?!?$/i.test(m)) return { intent: "stop_all_agents" };
+  // "would / will / does / can ... EUR 1,250.00 / €1250 / 1250 euro ... pass / need the CFO / need Face ID": a dry run.
+  if (/^(?:would|will|does|do|can|is)\b/i.test(m) && /\b(?:pass|go through|need|needs|approv)/i.test(m)) {
+    const x = /(?:€|eur\s*)\s*(\d{1,3}(?:,\d{3})+|\d{1,12})(?:\.(\d{1,2}))?|(\d{1,3}(?:,\d{3})+|\d{1,12})(?:\.(\d{1,2}))?\s*(?:eur|euro)s?\b/i.exec(m);
+    if (x) {
+      const whole = (x[1] ?? x[3])!.replace(/,/g, ""), frac = x[2] ?? x[4];
+      if (whole.length <= 12) return { intent: "simulate", amount_eur: frac ? `${whole}.${frac}` : whole, payee: /\b(?:changed|new)\s+(?:bank|account|iban)/i.test(m) ? "changed_account" : /\bnew\s+(?:supplier|payee|vendor)/i.test(m) ? "new" : "known" };
+    }
+  }
   const rule = /^rule:\s*(.{3,})$/i.exec(m);
   if (rule) return { intent: "rule", text: rule[1]! };
   return { intent: "help" };
 }
 
-export const TALK_HELP = "Say: \"pay invoice AP-0004\" (a proposal for the CFO's Face ID), \"what is waiting\", \"stop all agents\" (a proposal the CFO signs), or \"rule: agents may pay alone up to €200\" (a rule draft to sign). Nothing is approved or paid from a chat: only the CFO's passkey over the exact terms.";
+export const TALK_HELP = "Say: \"pay invoice AP-0004\" (a proposal for the CFO's Face ID), \"what is waiting\", \"stop all agents\" (a proposal the CFO signs), \"rule: agents may pay alone up to €200\" (a rule draft to sign), or \"would €1,250 to a new supplier pass?\" (a dry run). Nothing is approved or paid from a chat: only the CFO's passkey over the exact terms.";
