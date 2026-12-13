@@ -17,6 +17,7 @@ import { Tools } from "../claude/tools.js";
 import { audit } from "../audit/log.js";
 import { authorize, keyMatches, TOOL_REFUSED } from "../policy/principals.js";
 import { IDENTITY_META, verifyAgentIdentity, type IdentityMode } from "../policy/agentIdentity.js";
+import { registerHeadlessTools } from "./headlessTools.js";
 import { cardStatus, payWithCard, requestCardRaise, requestCompanyCard, type ExternalAgentId } from "./externalAgents.js";
 
 const EUR = z.string().regex(/^\d{1,6}\.\d{2}$/, "an amount in EUR with two decimals, like 25.00");
@@ -50,7 +51,7 @@ const NEXT_STEP: Record<string, string> = {
 /** What a tool call brings besides its arguments: the request's _meta, which may carry the agent's signed identity. */
 type Extra = { _meta?: Record<string, unknown> };
 
-export function agentApiServer(db: DB, id: ExternalAgentId, sim: IssuingSim | null, reader: ClaudeReader = new ClaudeReader(db), key: string | undefined = process.env.KIT11_AGENT_KEY, opts: { identity?: IdentityMode } = {}): McpServer {
+export function agentApiServer(db: DB, id: ExternalAgentId, sim: IssuingSim | null, reader: ClaudeReader = new ClaudeReader(db), key: string | undefined = process.env.KIT11_AGENT_KEY, opts: { identity?: IdentityMode; headless?: boolean } = {}): McpServer {
   // Each call is made as this agent's principal (backend review B5): it must hold the agent's current key (once one
   // was issued), be neither revoked nor expired, and have the tool among its capabilities.
   // A refusal is audited (principal.tool_refused, as an internal agent's is in src/agents/loop.ts): least privilege, visible.
@@ -166,6 +167,9 @@ export function agentApiServer(db: DB, id: ExternalAgentId, sim: IssuingSim | nu
       return fail(e);
     }
   });
+
+  // Headless Purser's ask tools (./headlessTools.ts), only when the person who set the server up opts in: each only records an ask.
+  if (opts.headless) registerHeadlessTools(server, db, id, gate);
 
   return server;
 }

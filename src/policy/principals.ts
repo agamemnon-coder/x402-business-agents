@@ -22,7 +22,8 @@ export type Payee = "supplier" | "customer" | "sweep" | "beneficiaries" | "merch
 export interface Capabilities { tools: string[]; rails: Rail[]; currencies: string[]; payees: Payee[] }
 export interface Need { tool?: string; rail?: Rail; currency?: string; payee?: Payee }
 
-const OUTSIDE_TOOLS = ["request_company_card", "company_card", "pay_with_card", "request_limit_raise", "ask_for_task_card"];
+// The last five: Headless Purser's ask tools (src/platform/headlessTools.ts), registered only when the server opts in; each only records an ask.
+const OUTSIDE_TOOLS = ["request_company_card", "company_card", "pay_with_card", "request_limit_raise", "ask_for_task_card", "propose_payment", "add_supplier", "propose_limit_change", "propose_rule", "pause_agent_request"];
 
 /**
  * The currencies the treasury agent may pay in: USDZ on Metal, and every currency Purser pays suppliers in over
