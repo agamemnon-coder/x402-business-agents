@@ -14,7 +14,6 @@
 
 import { readFileSync } from "node:fs";
 import { committedWall, type EvidenceWall } from "./evidenceWall.js";
-import { waveScript } from "../ui/wave.js";
 import { FLOW, READER_CHIP, TRY_SAMPLE_RECORD } from "./heroFlow.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { opensSaid } from "./linkNames.js";
@@ -139,9 +138,6 @@ export function workflowHtml(f: WorkflowFacts | null = workflowFacts()): string 
 </div>`;
 }
 
-/** On a phone the Workflow's steps start closed, one line each (state chip in sight); a tap opens one. */
-
-export const HERO_WAVE_HTML = `<canvas class="h-wave" aria-hidden="true"></canvas>`;
 
 const LOOP = 10;
 export const HERO_WAVE_CSS = `
@@ -237,5 +233,3 @@ ul.hstats span { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; color: 
 @keyframes wf-no { 0%, 76% { clip-path: inset(0 100% 0 0); } 82%, 94% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }
 `;
 
-/** Home's hero mounts the site's wave (src/ui/wave.ts) on its canvas, calm behind the headline. */
-export const HERO_WAVE_JS = waveScript({ selector: "canvas.h-wave", placement: "hero" });
