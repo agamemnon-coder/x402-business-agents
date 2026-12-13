@@ -72,11 +72,11 @@ xychart-beta
   title "Tools and actions per agent (indigo), of which pay or action (amber)"
   x-axis ["sourcing", "support", "treasury", "outside"]
   y-axis "Rows" 0 --> 28
-  bar [17, 12, 27, 5]
-  bar [6, 4, 5, 5]
+  bar [17, 12, 27, 10]
+  bar [6, 4, 5, 10]
 ```
 
-<sub>Record: [the tables below](agent-permissions.md#sourcing), counted by `test/docs-charts.test.ts` from their Kind column: sourcing 17 (6 pay or action), support 12 (4), treasury 27 (5), outside 5 (5).</sub>
+<sub>Record: [the tables below](agent-permissions.md#sourcing), counted by `test/docs-charts.test.ts` from their Kind column: sourcing 17 (6 pay or action), support 12 (4), treasury 27 (5), outside 10 (10).</sub>
 
 ## sourcing
 

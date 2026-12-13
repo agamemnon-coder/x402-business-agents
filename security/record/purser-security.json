@@ -949,7 +949,7 @@
       "subject": "ECDH P-256",
       "title": "Classical-only asset ECDH P-256; target ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts)",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDH P-256 (crypto/algorithm/ecdh-p256), key-agree, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
+        "docs/security/cbom.cdx.json: ECDH P-256 (crypto/algorithm/ecdh-p256), key-agree, classical 128 bits, NIST quantum category 0, used in 2 file(s)",
         "ECDH P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1296,7 +1296,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 38 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 39 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {

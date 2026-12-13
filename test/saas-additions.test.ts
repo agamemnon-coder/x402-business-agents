@@ -189,8 +189,9 @@ describe("if the approver is unavailable (the panel's review, 12 Nov)", () => {
     // 12 Nov (review): the route needs only the admin scope, so an admin key may start a person's enrolment too;
     // an owner's passkey, once any owner has one, only a signed-in owner (cloud/src/auth.ts startEnrolment).
     expect(text).toContain("Who may enrol, in Purser Cloud (built, not live): a signed-in owner or an API key with the admin scope starts a person's enrolment; an owner's passkey, once any owner has one, only a signed-in owner.");
-    // Not built, said so: no deputy, no delegation. And the runs had one person.
-    expect(text).toContain("No deputy, no delegation: neither is built.");
+    // Not built, said so: no deputy approves. 13 Dec 2026 (Headless Purser): a CFO's delegation exists as a signed record
+    // of who may prepare; it approves nothing, and the approval code below still names no deputy.
+    expect(text).toContain("No deputy approves: none is built. A CFO's delegation (docs/headless.md) is a signed record of who may prepare asks; it approves nothing.");
     expect(text).toContain("Our runs had one person: the second signature came from a test passkey.");
     // No gendered pronoun for the approver, and nothing absolute.
     expect(text).not.toMatch(/\b(he|she|his|her|him)\b/i);

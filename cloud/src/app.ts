@@ -1901,7 +1901,7 @@ export const ROUTES: Route[] = [
   // test company only, with the demo's agent and shop run on the server and the visitor's own passkeys.
   ...tryAgentRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
   // Headless Purser (cloud/src/headless/routes.ts, docs/headless.md): asks from an AI, a chat, an e-mail or an ACP checkout,
-  // the CFO's filing of one into the engine (approved with the passkey on /approve/{id}), delegations, auditors' links,
+  // the CFO's filing of one into the engine (approved with the passkey on /approve/{id}), the CFO's signed records of who may prepare, auditors' links,
   // the CFO app's stats and push. Nothing here approves a payment.
   ...headlessRoutes<Ctx>({ json, body, raw: (c, types, max) => textBody(c, types, max), stopped: (c, tenantId) => companyStop(c, tenantId),
     freshPasskey: (c) => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now),
