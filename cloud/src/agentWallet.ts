@@ -2,13 +2,13 @@
 // instead of pictograms and more visuals and animations; also cards that you can connect with your phone, and the designs
 // like the one I was going to have in Apple Wallet, and give different ones to each, and also customizable for companies").
 //
-// The page: a line of figures, a ticker of the newest decisions, then one payment card per agent (every agent Purser has,
-// cloud/src/agentRoster.ts; those at work in this company first), each in its own design (cloud/src/agentCardArt.ts):
-// the company's mark, the agent, its status, the card's last four only, spent against its monthly limit, and real marks
-// for Claude (its model), Alta (an on-chain mandate), Visa and Airwallex. One line under each card. Everything else is
-// one tap away in a drawer: what it does, its model, its limits and live sandbox card, what it may and may not do, its
-// decisions, what it learns, its payment token and where it lives in code. The Sourcing agent's negotiation has its own
-// band, from the recorded negotiation when the deployment serves it.
+// 13 Dec 2026 (Max: "Agents is very busy"): the page itself is the agent registry (cloud/src/consoleRegistry.ts), one
+// table of every agent; this module keeps the model of each agent (deckAgents: every agent Purser has,
+// cloud/src/agentRoster.ts, with the company's records), its card in its own design (cloud/src/agentCardArt.ts: the
+// company's mark, the agent, its status, the card's last four only, real marks for Claude, Alta, Visa and Airwallex),
+// and its drawer: what it does, its model, its passport and A2A receipts, its limits and live sandbox card, its
+// authority, what it may and may not do, its decisions, what it learns, the Sourcing agent's negotiation replay, its
+// payment token and where it lives in code.
 //
 // "Add to phone": Apple Wallet when the owner configured the pass certificate (cloud/src/walletPass.ts), otherwise said
 // plainly as waiting for it; and always a QR code to a read-only view of the card on the phone (cloud/src/agentPhoneCard.ts).
@@ -16,8 +16,7 @@
 // by an owner or admin, else kept in this browser and labelled so. Design only: nothing here changes a limit, a card or a
 // payment; the live card's actions stay in its own panel (cloud/src/consoleUi.ts liveCardPanel), each signed with Face ID.
 //
-// Motion: a card tilts and shines under the pointer, meters fill once drawn, the ticker turns every few seconds (with a
-// pause button); none of it with prefers-reduced-motion. Every value is set as text; images only from data URLs.
+// Motion: a card tilts and shines under the pointer, meters fill once drawn; none of it with prefers-reduced-motion. Every value is set as text; images only from data URLs.
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts), after cloud/src/consoleShell.ts (ROSTER, REPO_BLOB,
 // sw) and cloud/src/consoleUi.ts, and uses their el, ic, btn, t, tk, cur, cents, toCents, day, dday, MONTHS, OUTCOME, RM,
@@ -38,12 +37,9 @@ const LOGO_MAX=` + json(LOGO_MAX) + String.raw`;
 const RELIEF=` + json(RELIEF) + String.raw`;
 const CARD_FONT='Inter,Helvetica Neue,Arial,sans-serif';
 const DK_W={en:{
-  lede:'Every agent has its own card, limits and Claude model. Tap a card for its record.',
-  n_agents:'agents',n_here:'at work here',n_dec:'decisions on record',
-  tick:'Newest decisions',pause:'Pause',play:'Play',
-  details:'Details',phone:'Add to phone',nego:'Watch a negotiation',
-  no_card:'No card of its own',code_only:'Code only',spent:'{spent}',of:'of {cap} this month',simulated:'Simulated',sim_card:'Simulated card · test money',sbx_card:'Sandbox card · test money',issuer_h:'Issuer',issuer:'Airwallex (sandbox)',alta_h:'On chain',alta:'An Alta (formerly Metal) mandate',
-  close:'Close',job_h:'What it does',model_h:'Model',ran:'This company\'s records show it run with {m}',limit_h:'Limit',code_h:'Where it lives in code',sw:'Turned on in the runner with {sw}=on',
+  phone:'Add to phone',nego:'Watch a negotiation',
+  no_card:'No card of its own',code_only:'Code only',of:'of {cap} this month',sim_card:'Simulated card · test money',sbx_card:'Sandbox card · test money',issuer_h:'Issuer',issuer:'Airwallex (sandbox)',alta_h:'On chain',alta:'An Alta (formerly Metal) mandate',
+  close:'Close',model_h:'Model',ran:'This company\'s records show it run with {m}',limit_h:'Limit',code_h:'Where it lives in code',sw:'Turned on in the runner with {sw}=on',
   phone_h:'{name} on your phone',wal_btn:'Add to Apple Wallet',wal_busy:'Making the pass…',wal_fail:'The pass could not be made: {why}',
   wal_wait:'Apple Wallet: waiting for the pass certificate',wal_nocard:'Apple Wallet: only for an agent with a card',
   qr_h:'Scan to open this card on your phone',qr_sub:'A read-only view in the same design: what it spent, its limits, its status. It cannot pay or change anything. Works until {d}.',
@@ -55,16 +51,12 @@ const DK_W={en:{
   d_guest:'Kept in this browser only: the demo company is shared, so a guest\'s design is not saved.',d_reader:'A preview in this browser: an owner or admin saves the design for the company.',
   d_reset:'Back to Purser\'s designs',d_done:'Done',
   nego_h:'Negotiation agent',nego_eb:'Part of the Sourcing agent',nego_sub:'The Sourcing agent\'s negotiator: with a supplier\'s agent, turn by turn, inside the CFO\'s rails in code. The CFO signs the deal.',
-  rest_h:'More agents',rest_sub:'{n} more, without a card of their own: each one\'s record is one tap away.',
-  nego_rec:'Recorded negotiation: written in advance, not a live model call; the rails\' answers are computed.',n_inv:'Invoice',n_agreed:'Agreed',n_refused:'refused by the rails',n_you:'Sourcing',n_sup:'Supplier (simulated)',
-  sandbox:'Agents\' cards in the Airwallex sandbox (live run)'},
+  n_inv:'Invoice',n_agreed:'Agreed',n_refused:'refused by the rails',n_you:'Sourcing',n_sup:'Supplier (simulated)',
+  },
 nl:{
-  lede:'Elke agent heeft een eigen kaart, limieten en Claude-model. Tik op een kaart voor zijn dossier.',
-  n_agents:'agents',n_here:'aan het werk hier',n_dec:'beslissingen vastgelegd',
-  tick:'Nieuwste beslissingen',pause:'Pauze',play:'Afspelen',
-  details:'Details',phone:'Op je telefoon',nego:'Bekijk een onderhandeling',
-  no_card:'Geen eigen kaart',code_only:'Alleen code',spent:'{spent}',of:'van {cap} deze maand',simulated:'Gesimuleerd',sim_card:'Gesimuleerde kaart · testgeld',sbx_card:'Sandboxkaart · testgeld',issuer_h:'Uitgever',issuer:'Airwallex (sandbox)',alta_h:'Op de chain',alta:'Een Alta-mandaat (voorheen Metal)',
-  close:'Sluiten',job_h:'Wat hij doet',model_h:'Model',ran:'De gegevens van dit bedrijf tonen hem met {m}',limit_h:'Limiet',code_h:'Waar hij in de code staat',sw:'Aan in de runner met {sw}=on',
+  phone:'Op je telefoon',nego:'Bekijk een onderhandeling',
+  no_card:'Geen eigen kaart',code_only:'Alleen code',of:'van {cap} deze maand',sim_card:'Gesimuleerde kaart · testgeld',sbx_card:'Sandboxkaart · testgeld',issuer_h:'Uitgever',issuer:'Airwallex (sandbox)',alta_h:'Op de chain',alta:'Een Alta-mandaat (voorheen Metal)',
+  close:'Sluiten',model_h:'Model',ran:'De gegevens van dit bedrijf tonen hem met {m}',limit_h:'Limiet',code_h:'Waar hij in de code staat',sw:'Aan in de runner met {sw}=on',
   phone_h:'{name} op je telefoon',wal_btn:'Toevoegen aan Apple Wallet',wal_busy:'Pas wordt gemaakt…',wal_fail:'De pas kon niet worden gemaakt: {why}',
   wal_wait:'Apple Wallet: wacht op het pascertificaat',wal_nocard:'Apple Wallet: alleen voor een agent met een kaart',
   qr_h:'Scan om deze kaart op je telefoon te openen',qr_sub:'Een alleen-lezen weergave in hetzelfde ontwerp: wat hij uitgaf, zijn limieten, zijn status. Hij kan niets betalen of wijzigen. Werkt tot {d}.',
@@ -76,9 +68,8 @@ nl:{
   d_guest:'Alleen in deze browser bewaard: het demobedrijf is gedeeld, dus het ontwerp van een gast wordt niet opgeslagen.',d_reader:'Een voorbeeld in deze browser: een eigenaar of beheerder slaat het ontwerp op voor het bedrijf.',
   d_reset:'Terug naar de ontwerpen van Purser',d_done:'Klaar',
   nego_h:'Onderhandelingsagent',nego_eb:'Onderdeel van de inkoopagent',nego_sub:'De onderhandelaar van de inkoopagent: met de agent van een leverancier, beurt voor beurt, binnen de rails van de CFO in code. De CFO tekent de deal.',
-  rest_h:'Meer agents',rest_sub:'Nog {n}, zonder eigen kaart: van elk is het dossier één tik verder.',
-  nego_rec:'Opgenomen onderhandeling: vooraf geschreven, geen live modelaanroep; de antwoorden van de rails worden berekend.',n_inv:'Factuur',n_agreed:'Akkoord',n_refused:'geweigerd door de rails',n_you:'Inkoop',n_sup:'Leverancier (gesimuleerd)',
-  sandbox:'Kaarten van de agents in de Airwallex-sandbox (live run)'}};
+  n_inv:'Factuur',n_agreed:'Akkoord',n_refused:'geweigerd door de rails',n_you:'Inkoop',n_sup:'Leverancier (gesimuleerd)',
+  }};
 function dw(k,v){const W=DK_W[NL?'nl':'en'];let s=W[k]!==undefined?W[k]:DK_W.en[k];s=String(s===undefined?k:s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 // The Overview's agent strip keeps a colour per agent (cloud/src/consoleShell.ts agentStrip).
 const PASS_HUE={sourcing:0,support:1,treasury:2};
@@ -88,7 +79,7 @@ const dkLogo=(k)=>BRAND_LOGOS[k]?BRAND_LOGOS[k].uri:null;
 const modelShort=(m)=>String(m).replace(/^claude-([a-z]+)-(\d+)-(\d+).*$/,(_,n,a,b)=>n.charAt(0).toUpperCase()+n.slice(1)+' '+a+'.'+b);
 // A few line icons the console's set lacks, drawn as DOM (never markup from data).
 const DK_IC={phone:['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z','M12 18h.01'],palette:['M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-1.5a1.5 1.5 0 0 0-1 2.6A1.5 1.5 0 0 1 14.4 21 9.7 9.7 0 0 1 12 22z','M7.5 10.5h.01','M10.5 7h.01','M15 7.5h.01'],
-  nfc:['M8.5 7.5a6 6 0 0 1 0 9','M12 5a9.5 9.5 0 0 1 0 14','M15.5 2.5a13 13 0 0 1 0 19'],pause:['M8 5v14','M16 5v14'],upload:['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4','M17 8l-5-5-5 5','M12 3v12'],feather:` + json(FEATHER_D) + String.raw`};
+  nfc:['M8.5 7.5a6 6 0 0 1 0 9','M12 5a9.5 9.5 0 0 1 0 14','M15.5 2.5a13 13 0 0 1 0 19'],upload:['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4','M17 8l-5-5-5 5','M12 3v12'],feather:` + json(FEATHER_D) + String.raw`};
 function dkIc(name,cls){const NS='http://www.w3.org/2000/svg';const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','2');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);
   for(const d of DK_IC[name]||[]){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);s.append(p)}const w=el('span','ic');w.append(s);return w}
 
@@ -175,27 +166,6 @@ function deckAgents(recs,CV,demo){
   return [...all.filter((x)=>x.at),...all.filter((x)=>!x.at)]}
 
 // --- The page's parts --------------------------------------------------------------------------------------------------
-let TICK_TIMER=null;
-function deckStats(items,feedTotal){
-  const models=[...new Set(items.map((x)=>x.face.model).filter(Boolean))].sort();
-  const stat=(n,label)=>el('div','dk-stat',[el('b','num',String(n)),el('span','',label)]);
-  return el('div','dk-stats',[stat(items.length,dw('n_agents')),stat(items.filter((x)=>x.at).length,dw('n_here')),feedTotal!==null&&feedTotal!==undefined?stat(feedTotal,dw('n_dec')):null,
-    el('div','dk-models',[dkLogo('claude')?dkImg(dkLogo('claude'),'Claude'):null,el('span','',models.map((m)=>modelShort(m).split(' ')[0]).filter((v,i,a)=>a.indexOf(v)===i).join(' · '))])])}
-function ticker(items){
-  if(TICK_TIMER){clearInterval(TICK_TIMER);TICK_TIMER=null}
-  const all=[];for(const x of items)if(x.rec)for(const d of (x.rec.decisions||[]).slice(0,3))all.push({x,d});
-  all.sort((a,b)=>String(b.d.at).localeCompare(String(a.d.at)));const list=all.slice(0,8);
-  if(!list.length)return null;
-  const line=(it)=>{const o=OUTCOME[it.d.outcome]||OUTCOME.note;return el('div','dk-tl',[el('span','dk-sw p-'+styleOf(it.x.r.id)),el('b','',it.x.face.name),el('span','obadge '+o[1],[ic(o[0]),t('cs.agents.out.'+(OUTCOME[it.d.outcome]?it.d.outcome:'note'))]),el('span','dk-tt',it.d.text.replace(/\s*\(code's fallback, no model\)$/,'')),el('time','num',dday(it.d.at))])};
-  const view0=el('div','dk-tv',line(list[0]));
-  let k=0,paused=RM();
-  const pb=el('button','dk-tp');pb.type='button';
-  const setPb=()=>{pb.replaceChildren(paused?ic('play'):dkIc('pause'));pb.setAttribute('aria-label',paused?dw('play'):dw('pause'));pb.setAttribute('aria-pressed',String(paused))};setPb();
-  pb.onclick=()=>{paused=!paused;setPb()};
-  const box=el('section','card dk-tick'+(ME&&ME.demo?' demo':''),[el('span','dk-th',[el('i',''),dw('tick')]),view0,list.length>1?pb:null]);box.setAttribute('aria-label',dw('tick'));
-  if(list.length>1)TICK_TIMER=setInterval(()=>{if(!box.isConnected){clearInterval(TICK_TIMER);TICK_TIMER=null;return}if(paused||document.hidden||box.matches(':hover,:focus-within'))return;
-    k=(k+1)%list.length;const n=line(list[k]);n.classList.add('in');view0.replaceChildren(n)},4200);
-  return box}
 // The Sourcing agent's negotiation: the recorded one's turns when the deployment serves them; its page either way.
 function negoBand(){
   const go=el('a','btn primary',[ic('play'),dw('nego')]);go.href='/try/negotiate';
@@ -226,7 +196,7 @@ function codeBlock(r){
 function openDrawer(x,ctx){
   const r=x.r,rec=x.rec;
   const face=cardFace(x.face);
-  const acts=el('div','dk-acts',[rec?phoneBtn(x,ctx):null,r.see?(()=>{const a=el('a','btn ghost2',[ic('play'),r.see.label==='Watch a negotiation'?dw('nego'):r.see.label]);a.href=r.see.href;return a})():null]);
+  const acts=el('div','dk-acts',[rec?phoneBtn(x,ctx):null,r.see&&r.id!=='sourcing'?(()=>{const a=el('a','btn ghost2',[ic('play'),r.see.label==='Watch a negotiation'?dw('nego'):r.see.label]);a.href=r.see.href;return a})():null]);
   const facts=el('dl','dk-facts',[el('dt','',dw('model_h')),el('dd','',[r.model||x.face.model?el('span','dk-mod',[dkLogo('claude')?dkImg(dkLogo('claude'),'Claude'):null,el('span','mono',x.face.model)]):el('span','sub',dw('code_only')),r.model_note?el('span','sub',r.model_note):null,
       x.face.ran.some((m)=>m!==x.face.model)?el('span','sub',dw('ran',{m:x.face.ran.join(', ')})):null]),
     x.face.last4?el('dt','',dw('issuer_h')):null,x.face.last4?el('dd','',el('span','dk-mod',[dkLogo('airwallex')?dkImg(dkLogo('airwallex'),'Airwallex'):null,el('span','',dw('issuer'))])):null,
@@ -234,7 +204,11 @@ function openDrawer(x,ctx){
     r.limit&&!(rec&&rec.card)?el('dt','',dw('limit_h')):null,r.limit&&!(rec&&rec.card)?el('dd','',r.limit):null]);
   const blocks=rec?agentRecord(rec,ctx.demo,x.live,ctx.CV):x.live&&ctx.CV?[liveCardPanel(x.live,ctx.CV)]:[];
   const tok=rec&&ctx.P?partnerTokenBlock(ctx.P,rec.id):null;
-  const d=dialog('dk-drawer',x.face.name,[el('div','dk-top',[el('div','dk-cw',[face,cardMeta(x.face)]),el('div','dk-tx',[el('p','dk-role',r.role),el('p','',r.job),acts])]),facts,...blocks,tok,codeBlock(r)]);
+  // 13 Dec 2026 (the registry, cloud/src/consoleRegistry.ts): what sat under each card on the page is here: its authority,
+  // its passport with its KYA card and A2A receipts, and for the Sourcing agent the negotiation replay.
+  const pass=ctx.passBlock&&ctx.pass?ctx.passBlock(ctx.pass(r.id)):null;
+  const nego=r.id==='sourcing'?negoBand():null;
+  const d=dialog('dk-drawer',x.face.name,[el('div','dk-top',[el('div','dk-cw',[face,cardMeta(x.face)]),el('div','dk-tx',[el('p','dk-role',r.role),el('p','',r.job),acts])]),facts,pass,...blocks,authorityOf(r.id),nego,tok,codeBlock(r)]);
   tilt(d.querySelector('.dk-cw'),face);fillMeters(d);
   return d}
 
@@ -308,54 +282,15 @@ async function agentDeck(recs,ctx){
   closeDialogs();
   await loadDesign();
   const items=deckAgents(recs,ctx.CV,ctx.demo);
-  const grid=el('div','dk-grid');
-  // 11 Dec (Max: "messy, amateurish"): the agents at work as cards; the others, which hold no card of their own, as a
-  // compact list under them, each a row with its status and its record one tap away.
-  const rest=el('section','card dk-rest');
-  const drawRest=()=>{const off=items.filter((x)=>!x.at);rest.hidden=!off.length;
-    rest.replaceChildren(el('div','dk-rh',[el('h2','',dw('rest_h')),el('p','sub',dw('rest_sub',{n:off.length}))]),el('ul','dk-rl',off.map((x)=>{
-      const more=el('button','dk-line wmore',[el('span','',dw('details')),ic('chevron-right')]);more.type='button';more.setAttribute('aria-label',x.face.name+': '+dw('details'));more.setAttribute('aria-haspopup','dialog');more.setAttribute('aria-expanded','false');more.onclick=()=>openDrawer(x,ctx);
-      const li=el('li','dk-row',[el('span','dk-sw p-'+styleOf(x.r.id)),el('span','dk-rn',[el('b','',x.face.name),x.r.role?el('span','',x.r.role):null]),el('span','dk-rs st-'+x.face.status,[el('i',''),x.face.statusText]),x.face.model?el('span','dk-rm',modelShort(x.face.model)):el('span',''),more]);li.id='roster-'+x.r.id;return li})))};
-  const draw=()=>{drawRest();grid.replaceChildren(...items.filter((x)=>x.at).map((x)=>{
-    const face=cardFace(x.face);const open=el('button','dk-face',face);open.type='button';open.setAttribute('aria-label',x.face.name+': '+dw('details'));open.setAttribute('aria-haspopup','dialog');
-    open.onclick=()=>openDrawer(x,ctx);tilt(open,face);
-    // Details, at the end of the status line under the card, opens the drawer too (a link to #/agents?a=id clicks it: openAgentFromQuery).
-    const more=el('button','dk-line wmore',[el('span','',dw('details')),ic('chevron-right')]);more.type='button';more.setAttribute('aria-label',x.face.name+': '+dw('details'));more.setAttribute('aria-haspopup','dialog');more.setAttribute('aria-expanded','false');more.onclick=()=>openDrawer(x,ctx);
-    // The negotiation has its own band below the cards, and a button in the Sourcing agent's drawer.
-    const acts=[x.rec?(()=>{const b=phoneBtn(x,ctx);b.classList.add('mini');return b})():null].filter(Boolean);
-    const it=el('article','dk-item'+(x.at?' on':''),[open,cardMeta(x.face,more),acts.length?el('div','dk-acts',acts):null,authorityOf(x.r.id)]);it.id='roster-'+x.r.id;return it}));fillMeters(grid)};
-  draw();DECK_REDRAW=draw;
   const designBtn=btn(dw('design'),'','');designBtn.prepend(dkIc('palette'));designBtn.onclick=()=>openDesign(items);
-  return {items,grid,designBtn,rest}}
+  return {items,designBtn}}
 `;
 
 export const WALLET_CSS = CARD_ART_CSS + `
 /* Agents as cards (cloud/src/agentWallet.ts). */
-.dk-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: baseline; margin: 6px 0 14px; }
-.dk-stat { display: inline-flex; align-items: baseline; gap: 6px; } .dk-stat b { font-size: 22px; letter-spacing: -.02em; } .dk-stat span { color: var(--muted); font-size: 13.5px; }
-.dk-models { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px; background: var(--sunken); font-size: 13px; font-weight: 600; align-self: center; }
-.dk-models img { width: 18px; height: 18px; display: block; }
-.dk-tick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; margin-bottom: 16px; overflow: hidden; }
-.dk-th { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
-.dk-th i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok, #067647); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok, #067647) 50%, transparent); animation: dk-ping 2s infinite; }
-.dk-tick.demo .dk-th i { animation: none; box-shadow: none; background: var(--muted); }
-@keyframes dk-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok, #067647) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
-.dk-tv { min-width: 0; overflow: hidden; }
-.dk-tl { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; white-space: nowrap; }
-.dk-tl.in { animation: dk-in .45s cubic-bezier(.2,.75,.2,1); }
-@keyframes dk-in { from { transform: translateY(70%); opacity: 0; } to { transform: none; opacity: 1; } }
-.dk-tl > b { flex: none; } .dk-tl .obadge { flex: none; } .dk-tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); } .dk-tl time { flex: none; margin-left: auto; color: var(--faint, var(--muted)); font-size: 12.5px; }
 .dk-sw { display: inline-block; flex: none; width: 22px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
 .dk-sw.sup { background: linear-gradient(135deg, #e5e7eb, #9ca3af); }
-.dk-tp { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); display: grid; place-items: center; cursor: pointer; }
-.dk-tp .ic svg { width: 14px; height: 14px; }
-.dk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 292px), 1fr)); gap: 22px 18px; margin-top: 4px; }
-.dk-item { display: grid; gap: 8px; align-content: start; min-width: 0; animation: dk-rise .5s cubic-bezier(.2,.75,.2,1) both; }
-.dk-item:nth-child(2) { animation-delay: .05s; } .dk-item:nth-child(3) { animation-delay: .1s; } .dk-item:nth-child(4) { animation-delay: .15s; } .dk-item:nth-child(n+5) { animation-delay: .2s; }
 @keyframes dk-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-button.dk-face { appearance: none; -webkit-appearance: none; display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; border-radius: 16px; -webkit-tap-highlight-color: transparent; }
-button.dk-face:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-button.dk-face:hover .acard { box-shadow: 0 1px 2px rgba(2,6,23,.3), 0 22px 36px -16px rgba(2,8,30,.65); }
 /* Under the card (26 Nov, the owner): small muted words, its status and honesty label, then its month on a thin meter. */
 .dk-meta { display: grid; gap: 6px; margin: 2px 2px 0; min-width: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 .dk-meta p { margin: 0; min-width: 0; }
@@ -364,17 +299,13 @@ button.dk-face:hover .acard { box-shadow: 0 1px 2px rgba(2,6,23,.3), 0 22px 36px
 .dk-st .dk-dot.active { background: var(--ok, #16a34a); } .dk-st .dk-dot.paused, .dk-st .dk-dot.revoked { background: var(--bad, #dc2626); }
 .dk-st > span:not(.dk-hon) { color: var(--text); font-weight: 550; }
 .dk-st .dk-hon { color: var(--faint, var(--muted)); } .dk-st .dk-hon::before { content: "·"; margin-right: 8px; color: var(--faint, var(--muted)); }
-.dk-st .dk-line { margin-left: auto; min-height: 24px; padding: 0 2px; font-size: 12.5px; }
 .dk-mt { display: grid; gap: 5px; font-variant-numeric: tabular-nums; } .dk-mt b { font-weight: 600; color: var(--text); }
 .dk-meta .ac-bar { display: block; height: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
 .dk-meta .ac-bar > span { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #a97b25, #d9b768); transition: width 1.1s cubic-bezier(.2,.75,.2,1); }
 .dk-meta .ac-bar.full > span { background: var(--bad, #dc2626); }
 @media (prefers-reduced-motion: reduce) { .dk-meta .ac-bar > span { transition: none; } }
-.dk-line { appearance: none; border: 0; background: none; font: inherit; cursor: pointer; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 4px; margin: 0; font-size: 13.5px; color: var(--muted); text-align: left; border-radius: 6px; min-height: 28px; }
-.dk-line > span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dk-line .ic svg { width: 14px; height: 14px; } .dk-line:hover { color: var(--text); }
 .dk-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px; }
 .dk-acts .btn { gap: 5px; } .dk-acts .btn .ic svg { width: 14px; height: 14px; }
-.dk-item:not(.on) .dk-line { color: var(--faint, var(--muted)); }
 .dk-nego { margin-top: 18px; display: grid; gap: 12px; padding: 16px 18px; }
 .dk-nh { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; }
 .dk-nh h2 { margin: 0; font-size: 17px; } .dk-nh p { margin: 2px 0 0; }
@@ -417,8 +348,6 @@ dialog.dk-drawer[open] { animation: dk-slide .32s cubic-bezier(.2,.75,.2,1); }
 img.dk-qri { width: 200px; height: 200px; border-radius: 12px; background: #fff; padding: 6px; box-sizing: border-box; border: 1px solid var(--border); }
 .dk-qt { display: grid; gap: 8px; } .dk-qt p { margin: 0; } .dk-qa { display: flex; gap: 8px; flex-wrap: wrap; }
 .dk-design .dk-pv { max-width: 300px; }
-.dk-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
-.dk-row > .dk-mrow { grid-column: 2 / -1; }
 .dk-lab { font-size: 13px; font-weight: 600; color: var(--muted); display: inline-flex; gap: 8px; align-items: center; }
 input.dk-col { width: 52px; height: 36px; padding: 2px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
 .dk-mrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -451,30 +380,18 @@ button.dk-sw:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
   .dk-row { grid-template-columns: minmax(0, 1fr) auto; } .dk-row > .dk-lab { grid-column: 1 / -1; } .dk-row > .dk-mrow { grid-column: 1 / -1; }
   .dk-srow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .dk-nh { grid-template-columns: minmax(0, 1fr); } .dk-nav { display: none; } .dk-nh .btn { justify-self: start; }
-  .dk-tick { grid-template-columns: minmax(0, 1fr) auto; } .dk-th { grid-column: 1 / -1; } .dk-tl .obadge { display: none; } .dk-tl time { display: none; }
   .dk-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .dk-facts dd { margin-bottom: 8px; }
 }
 @keyframes dk-up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .dk-item, .dk-tl.in, .dk-nego.play .dk-ns, dialog.dk-dlg[open], dialog.dk-drawer[open] { animation: none; }
-  .dk-th i { animation: none; }
+  .dk-nego.play .dk-ns, dialog.dk-dlg[open], dialog.dk-drawer[open] { animation: none; }
 }
-@media print { .dk-acts, .dk-tick, .dk-tp { display: none; } }
+@media print { .dk-acts { display: none; } }
 
-/* 11 Dec: the agents without a card as a compact list; the negotiation agent with its own eyebrow. */
-.dk-rest { margin-top: 22px; padding: 18px 20px; }
-.dk-rh h2 { margin: 0; font-size: 17px; } .dk-rh p { margin: 4px 0 12px; }
-.dk-rl { list-style: none; margin: 0; padding: 0; display: grid; }
-.dk-row { display: grid; grid-template-columns: 22px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .8fr) auto; align-items: center; gap: 12px; padding: 12px 6px; border-top: 1px solid var(--border); border-radius: 10px; transition: background-color .15s ease; }
-.dk-row:first-child { border-top: 0; }
-.dk-row:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.dk-rn { display: grid; min-width: 0; } .dk-rn b { font-weight: 650; } .dk-rn span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-rs { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
-.dk-rs i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-.dk-rs.st-active i { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
-.dk-rm { font-size: 12.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-row .wmore { justify-self: end; }
-@media (max-width: 720px) { .dk-row { grid-template-columns: 22px minmax(0, 1fr) auto; } .dk-rs, .dk-rm { display: none; } }
+/* 11 Dec: the negotiation agent with its own eyebrow. 13 Dec 2026: in the Sourcing agent's drawer, the card smaller. */
+.dk-drawer .dk-cw { max-width: 260px; } .dk-drawer .dk-nego { margin-top: 0; }
+.dk-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.dk-row > .dk-mrow { grid-column: 2 / -1; }
 .dk-neb { margin: 0 0 4px; } .dk-nchip { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--accent); background: var(--accent-soft); }
 .dk-nego { margin-top: 22px; border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface) 60%); }
 `;

@@ -148,7 +148,8 @@ describe("the Authority section on the Agents page", () => {
 
   it("is in the Agents page's script, which never writes markup", () => {
     expect(WALLET_JS).toContain(AUTHORITY_JS.trim());
-    expect(WALLET_JS).toContain("authorityOf(x.r.id)");
+    // 13 Dec 2026: in the agent's drawer (cloud/src/agentWallet.ts openDrawer), no longer under each card on the page.
+    expect(WALLET_JS).toContain("authorityOf(r.id)");
     expect(AUTHORITY_JS).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
     expect([...AUTHORITY_JS.matchAll(/api\('([^']+)'/g)].map((m) => m[1])).toEqual(["/v1/authority-map"]);
   });

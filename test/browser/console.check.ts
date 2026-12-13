@@ -1152,26 +1152,32 @@ async function guestPass() {
     const logos = await p.locator(".cx-logos img").count();
     ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
     await p.goto(`${ORIGIN}/#/agents`);
-    // 23 Nov: every agent Purser has (cloud/src/agentRoster.ts) as its own payment card, the three at work here first.
-    await p.waitForSelector("button.dk-face .acard");
-    const face = p.locator("button.dk-face").first();
-    // 26 Nov (the owner: "far too busy"): what it spent is under the card, with its status and honesty label as words.
-    // 11 Dec (Max: "messy"): the three at work as cards, the other six as rows of one list under the negotiation agent.
-    ok(await p.locator("article.dk-item").count() + await p.locator("li.dk-row").count() === 9 && await p.locator("article.dk-item.on").count() === 3 && await p.locator("article.dk-item").count() === 3 && await p.locator("section.dk-nego h2").innerText() !== "" && /EUR/.test((await p.locator("article.dk-item .dk-meta").first().innerText()) ?? ""), `${tag}: Agents shows every agent in Purser: the three at work as cards with what each spent under it, the others as rows`);
+    // 13 Dec 2026 (Max: "Agents is very busy … make it enterprise"): one registry of every agent Purser has
+    // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
+    await p.waitForSelector("table.rg-table tbody tr");
+    const regRows = p.locator("table.rg-table tbody tr");
+    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(await regRows.first().innerText()) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
+      `${tag}: Agents is one registry of every agent (9 rows), its key figures above, what each spent in its row; no wall of cards or ticker`);
+    await p.locator(".rg-seg button[data-g=at_work]").click();
+    ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
     if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });
-    ok(await p.locator("article.dk-item .dk-hon").count() === 3 && /test money/.test(await p.locator("article.dk-item .dk-hon").first().innerText()), `${tag}: each card is labelled under it (a sandbox or simulated card, test money), not with a badge on it`);
-    ok(await p.locator(".acard img").count() === 0 && await p.locator(".acard .ac-tag, .acard .ac-chip, .acard .ac-model, .acard .ac-meter").count() === 0 && await p.locator(".acard .ac-net.txt").count() === 3, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
-    await face.click();
+    await p.locator(".rg-seg button[data-g=all]").click();
+    await p.locator("table.rg-table th button.gt-s").nth(3).click();
+    ok(await p.locator("table.rg-table th[aria-sort=ascending]").count() === 1, `${tag}: a column header sorts the registry and says so`);
+    await regRows.filter({ hasText: "EUR" }).first().click();
     await p.waitForSelector("dialog.dk-drawer[open] .adec");
+    ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
+    ok(await p.locator("dialog.dk-drawer[open] .acard img").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-tag, dialog.dk-drawer[open] .acard .ac-chip").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-net.txt").count() === 1, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
     ok(await p.locator("dialog.dk-drawer[open] .dk-facts img[alt=Claude]").count() >= 1 && await p.locator('dialog.dk-drawer[open] img:not([src^="data:"])').count() === 0, `${tag}: the card's details carry the real marks (Claude), none fetched from elsewhere`);
-    ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible(), `${tag}: a card opens the agent's record in a drawer`);
+    ok(await p.locator("dialog.dk-drawer[open] .adec").isVisible() && await p.locator("dialog.dk-drawer[open] section.rg-pass").count() === 1, `${tag}: a row opens the agent's record in a drawer, with its passport`);
     ok(await p.evaluate(() => { const d = document.querySelector("dialog.dk-drawer[open] .dk-db"); return !!d && d.scrollWidth <= d.clientWidth + 1; }), `${tag}: the drawer: nothing wider than it`);
-    await p.keyboard.press("Escape");
-    // Add to phone: Apple Wallet said to wait for its certificate (none here), and the QR to the card's read-only view.
-    await p.locator("article.dk-item.on .dk-acts button").first().click();
+    if (shots) await p.screenshot({ path: join(shots, `agent-detail-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`) });
+    // Add to phone, in the drawer: Apple Wallet said to wait for its certificate (none here), and the QR to the card's read-only view.
+    await p.locator("dialog.dk-drawer[open] .dk-acts button").first().click();
     await p.waitForSelector("dialog.dk-phone[open] img.dk-qri", { timeout: 20_000 });
     ok(/waiting for the pass certificate/.test(await p.locator("dialog.dk-phone[open]").innerText()) && await p.locator("dialog.dk-phone[open] button.dk-wal").isDisabled(), `${tag}: Add to phone: Apple Wallet waits for its certificate, the QR is there`);
     const cardUrl = await p.locator("dialog.dk-phone[open] .dk-qa a").getAttribute("href");
+    await p.keyboard.press("Escape");
     await p.keyboard.press("Escape");
     const phone = await c.newPage();
     await phone.goto(cardUrl!);
@@ -1277,15 +1283,9 @@ async function dutchPass() {
   await settleOn(p);
   for (const h of await p.locator("main a[href^='#/invoices/']").evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href") ?? ""))])) await open(h);
   await p.goto(`${ORIGIN}/#/agents`);
-  await p.waitForSelector("button.dk-face");
-  for (let i = 0; i < await p.locator("button.dk-face").count(); i++) {
-    await p.locator("button.dk-face").nth(i).click();
-    await p.waitForSelector("dialog.dk-drawer[open]");
-    await look(`#/agents, card ${i + 1}`);
-    await p.keyboard.press("Escape");
-  }
-  for (let i = 0; i < await p.locator("li.dk-row .wmore").count(); i++) {
-    await p.locator("li.dk-row .wmore").nth(i).click();
+  await p.waitForSelector("table.rg-table tbody tr .rg-open");
+  for (let i = 0; i < await p.locator("table.rg-table tbody tr .rg-open").count(); i++) {
+    await p.locator("table.rg-table tbody tr .rg-open").nth(i).click();
     await p.waitForSelector("dialog.dk-drawer[open]");
     await look(`#/agents, row ${i + 1}`);
     await p.keyboard.press("Escape");
