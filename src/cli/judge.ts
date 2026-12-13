@@ -11,6 +11,8 @@
 //   /tasks  the earlier offline task demo (give an agent a task; code reads it)
 // and opens the browser. `--no-open` only serves; `--check` serves, fetches each page once and exits.
 
+import { agentCard } from "../redesign/forAgents.js";
+import { mcpCard } from "../redesign/agentDiscovery.js";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { Server } from "node:http";
@@ -97,6 +99,11 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.get("/business", page(BUSINESS_CSP, () => BUSINESS_PAGE));
   // 12 Dec 2026: Home's and /try's "Agent to agent" link to the guide for agents (src/redesign/agentToAgent.ts).
   app.get("/for-agents", page(FOR_AGENTS_CSP, () => FOR_AGENTS_PAGE));
+  // 13 Dec 2026: every page's head links llms.txt and the agent card (src/redesign/agentDiscovery.ts); answered here as
+  // the relay answers them (src/relay/assets.ts, worker/src/core.ts): read-only files, nothing stored.
+  app.get("/llms.txt", (_req, res) => { res.type("text/plain").send(readFileSync(new URL("../../llms.txt", import.meta.url), "utf8")); });
+  app.get(["/.well-known/agent-card.json", "/.well-known/agent.json"], (_req, res) => { res.type("json").send(JSON.stringify(agentCard(), null, 2)); });
+  app.get("/.well-known/mcp.json", (_req, res) => { res.type("json").send(JSON.stringify(mcpCard(), null, 2)); });
   app.get("/one-pager", page(ONE_PAGER_CSP, () => ONE_PAGER_PAGE));
   app.get("/pilot-scope", page(PILOT_SCOPE_CSP, () => PILOT_SCOPE_PAGE));
   // /status, the offline copy: this server has no /health and no runner, so the page says so (no script, no request).

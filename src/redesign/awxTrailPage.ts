@@ -6,6 +6,9 @@
 import { apiTrail, FAMILIES, FAMILY_LABEL, type HashCheck, type Trail, type TrailCall, type TrailRun } from "../airwallex/apiTrail.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { esc, icon, page } from "./ui.js";
+import { AWX_KIT_CSS, trailVisualHtml } from "./awxKit.js";
+import { CALM_CSS } from "./partnerKit.js";
+import { KIT_CSS } from "./siteKit.js";
 
 export const AWX_CALLS_PATH = "airwallex/calls";
 
@@ -68,7 +71,7 @@ ol.awc-l { list-style: none; padding: 0; margin: 8px 0 0; }
 
 export function awxCallsBody(t: Trail = apiTrail()): string {
   const transfers = t.runs.flatMap((r) => r.checks).filter((c) => c.kind === "transfer"), batches = t.runs.flatMap((r) => r.checks).filter((c) => c.kind === "batch");
-  return `<main class="pp awc"><div class="wrap">
+  return `<main class="pp awc sk"><div class="wrap">
 <p class="pill">Airwallex sandbox · test money</p>
 <h1>Every Airwallex API call, from the records</h1>
 <p class="lead">${t.calls} calls to the Airwallex sandbox in ${t.runs.length} committed run records. Each row says what the call did, what came back where the record keeps it, and which record it is from.</p>
@@ -82,15 +85,18 @@ export function awxCallsBody(t: Trail = apiTrail()): string {
 <p class="cmd">Offline, no keys: <code>npm run airwallex-trail</code> prints this list and re-runs every check; it exits 1 on any mismatch.</p>
 <details class="fold"><summary>Every check (${transfers.length + batches.length})</summary><ul class="awc-hl">${[...transfers, ...batches].map(checkLi).join("")}</ul></details>
 </section>
+${trailVisualHtml(t)}
 <h2>The calls, run by run, newest first</h2>
-${t.runs.map((r, i) => runFold(r, i === 0)).join("\n")}
+${t.runs.map((r) => runFold(r, false)).join("\n")}
 <p class="awc-n">Not listed: /try's live FX quotes and transfers, because the committed /try records keep no Airwallex call log. Every call listed ran on the Airwallex sandbox with test money; SWIFT settlement and merchant charges there are simulated by the sandbox.</p>
 <p><a class="btn" href="airwallex">${icon("credit-card", 16)}Airwallex</a> <a class="btn" href="proof">${icon("shield-check", 16)}Proof</a></p>
 </div></main>`;
 }
 
 export function awxCallsPage(t: Trail = apiTrail()): string {
-  const html = page({ title: "Airwallex API calls", description: `Every Airwallex sandbox API call in Purser's recorded runs: ${t.calls} calls, ${transferLine(t)}.`, tab: "airwallex", css: AWX_CALLS_CSS, body: awxCallsBody(t),
+  // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): the site kit's thin type and blues, the silk
+  // light (its one script), the calls by family and the runs over time drawn (./awxKit.ts).
+  const html = page({ title: "Airwallex API calls", description: `Every Airwallex sandbox API call in Purser's recorded runs: ${t.calls} calls, ${transferLine(t)}.`, tab: "airwallex", css: `${AWX_CALLS_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: awxCallsBody(t), flow: { invite: "business#pilot", accent: false },
     source: `Source: the run records in docs/runs (*airwallex*, airwallex-*.json, 2026-11-07-awx-1/) and docs/demo/airwallex-run.json, read by src/airwallex/apiTrail.ts.` });
   // Served one level down (/airwallex/calls): the page's own relative links and assets made absolute.
   return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");

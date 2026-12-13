@@ -19,8 +19,11 @@ import { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, featherGroup, securityMarkSv
 
 export { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, securityMarkSvg };
 
-/** The copper of the brand's security post: the ring's nodes and the scan's edge. */
-export const COPPER = { light: "#a0581f", dark: "#e3a06a" } as const;
+/**
+ * The ring's nodes and what is still classical (13 Dec 2026, the owner: "make it much cleaner"; no orange): a muted
+ * grey-blue, Purser's own, where it was the security post's copper. The name stays for its callers.
+ */
+export const COPPER = { light: "#57627a", dark: "#8494b8" } as const;
 
 const S = GEOMETRY.security, P = GEOMETRY.purser;
 
@@ -168,7 +171,8 @@ export function securityLayers(f: PqFacts = pqFacts()): Layer[] {
 // comes in one by one (real text, so a screen reader and a phone read it as text). Colours that change with the theme
 // are the site's tokens, or MARK_ART_VARS under the site's own theme selectors.
 
-const SITE_ICON: Record<string, string> = { passkey: "scan-face", hybrid: "shield-check", tls: "lock", cbom: "file-check" };
+export const LAYER_ICON: Record<string, string> = { passkey: "scan-face", hybrid: "shield-check", tls: "lock", cbom: "file-check" };
+const SITE_ICON = LAYER_ICON;
 
 /**
  * The figure: the mark (an image with its own words), the lockup, the layers. `icon` draws a site icon by name. Behind
@@ -190,7 +194,7 @@ ${DARK_SEL(`.sxm { ${MARK_ART_VARS.dark} --sxm-copper: ${COPPER.dark}; }`)}
 .sxm-art { display: grid; justify-items: center; gap: 4px; }
 .sxm-art svg:not(.sxb) { display: block; width: min(220px, 62vw); height: auto; overflow: visible; }
 .sxm-lock { margin: 0; display: flex; align-items: center; gap: 12px; animation: sxm-in .7s 1.9s cubic-bezier(.2,.7,.2,1) both; }
-.sxm-lock b { font-size: 22px; font-weight: 780; letter-spacing: -.02em; }
+.sxm-lock b { font-size: 22px; font-weight: 400; letter-spacing: -.02em; }
 .sxm-lock span { padding-left: 12px; border-left: 1.5px solid var(--border); font-size: 14px; font-weight: 750; letter-spacing: .3em; text-transform: uppercase; color: var(--accent); }
 ul.sxm-ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 li.sxm-l { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 14px 10px 10px; border: 1px solid var(--glass-line, var(--border)); border-radius: 16px;
@@ -198,13 +202,13 @@ li.sxm-l { display: flex; align-items: center; gap: 12px; min-width: 0; padding:
   animation: sxm-in .7s cubic-bezier(.2,.7,.2,1) both; }
 li.sxm-l.l1 { animation-delay: 2.5s; } li.sxm-l.l2 { animation-delay: 2.8s; } li.sxm-l.l3 { animation-delay: 3.1s; } li.sxm-l.l4 { animation-delay: 3.4s; }
 .sxm-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
-li.t-pq .sxm-ic { background: var(--ok-soft); color: var(--ok); }
+li.t-pq .sxm-ic { background: rgba(110, 160, 255, .16); color: #a8c6ff; }
 li.t-classical { border-color: color-mix(in srgb, var(--sxm-copper) 55%, var(--border)); }
 li.t-classical .sxm-ic { background: color-mix(in srgb, var(--sxm-copper) 16%, var(--surface)); color: var(--sxm-copper); }
 .sxm-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sxm-tx b { font-size: 15.5px; font-weight: 720; line-height: 1.3; }
-.sxm-tx code { font: 600 14px/1.35 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); overflow-wrap: anywhere; }
+.sxm-tx b { font-size: 15.5px; font-weight: 400; line-height: 1.3; }
+.sxm-tx code { font: 400 14px/1.35 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); overflow-wrap: anywhere; }
 li.t-classical .sxm-tx code { color: var(--sxm-copper); }
-li.t-pq .sxm-tx code { color: var(--ok); }
+li.t-pq .sxm-tx code { color: #a8c6ff; }
 @keyframes sxm-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .sxm-lock, li.sxm-l { animation: none; } }`;

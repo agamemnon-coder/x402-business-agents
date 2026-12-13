@@ -3,6 +3,7 @@
 // <script> per page, so the pages keep the dashboard's hash-based CSP. Icons are Lucide (src/ui/icons.ts) plus a few
 // drawn here in the same style.
 
+import { ALTERNATE_LINKS, withContactPoints } from "./agentDiscovery.js";
 import { PREMIUM_BASE_CSS, PREMIUM_CSS, PREMIUM_TOKENS } from "../ui/premium.js";
 import { formerlyMetal } from "../ui/formerly.js";
 import { MOTION_CSS, SITE_MOTION_CSS } from "../ui/motion.js";
@@ -593,8 +594,8 @@ export function webPageLd(o: { title: string; description: string; url?: string 
     publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
 }
 /** A page in the site's flow: its headings' accent words, and the pilot's invitation as the last part of its <main>. */
-function flowBody(body: string, invite: string | false): string {
-  const accented = accentHeadings(body);
+function flowBody(body: string, invite: string | false, accent = true): string {
+  const accented = accent ? accentHeadings(body) : body;
   if (invite === false) return accented;
   const end = accented.lastIndexOf("</main>");
   return end < 0 ? accented : `${accented.slice(0, end)}${pilotInviteHtml(invite)}\n${accented.slice(end)}`;
@@ -605,14 +606,14 @@ export function page(o: { title: string; description: string; /** The page's one
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
-  /** The site's flow (src/ui/siteFlow.ts): accent words, ribbons, section wipes and the pilot's invitation (its link; false: none). */ flow?: { invite: string | false } }): string {
+  /** The site's flow (src/ui/siteFlow.ts): accent words, ribbons, section wipes and the pilot's invitation (its link; false: none). */ flow?: { invite: string | false; /** false: no accent word in the headings (13 Dec 2026: the partner pages, whose headings their tests hold word for word). */ accent?: boolean } }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
   // is a page of the site, inside the page's one <style> and one <script>, so the page's CSP hashes cover them. The bar
   // shows only while a tour runs; a page that had no script gets one with the bar's alone (no stage).
   const tour = !!o.tab && TOUR_PAGES.has(o.tab);
   const flowJs = o.flow ? `${o.js ?? ""}\n${SITE_FLOW_JS}` : o.js;
   const js = tour ? `${flowJs ?? ""}\n${tourJs()}` : flowJs;
-  const body = o.flow ? flowBody(o.body, o.flow.invite) : o.body;
+  const body = o.flow ? flowBody(o.body, o.flow.invite, o.flow.accent !== false) : o.body;
   const stage = o.js === undefined ? false : o.stage;
   const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs()}${stage === false ? "" : STAGE_JS}
@@ -625,7 +626,8 @@ ${js}</script>`;
 <meta name="description" content="${esc(o.description)}">
 ${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">\n` : ""}<meta name="theme-color" content="#07060c">
 ${previewTags({ title: o.og?.title ?? pageTitle(o.title), description: o.og?.description ?? o.description, ...(url ? { url } : {}) }).join("\n")}
-${jsonLdBlock(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) }))}
+${jsonLdBlock(withContactPoints(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) })))}
+${ALTERNATE_LINKS}
 <link rel="icon" href="assets/favicon.svg?v=${ICON_VERSION}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=${ICON_VERSION}">
 <title>${esc(pageTitle(o.title))}</title>

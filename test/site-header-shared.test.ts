@@ -40,6 +40,8 @@ describe("the site's header, byte for byte as before", () => {
     // phone line), the feather drawn with a second barb, navy and light blue tokens, light type.
     // 2 Dec (site audit): header, More, nav and every hash renewed: Try left the tabs for a button of its own after the
     // menu (a.hdr-try), Security joined the tabs, and the tabs say "For companies" and "Purser Cloud" as the menu does.
+    // 13 Dec 2026 (the owner: easy for AI agents to find Purser): pageSha256 renewed: the head links llms.txt and the agent
+    // card (<link rel="alternate">); the header is byte for byte as before.
     // 30 Nov, the owner: cssSha256 and pageSha256 renewed: the footer's last line is "Pilot or partnership? Contact" (to
     // /business#pilot, no personal address) with the slot for the running commit, and the head carries the page's own
     // preview title and words and its JSON-LD; the header is byte for byte as before.
