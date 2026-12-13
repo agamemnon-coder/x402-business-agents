@@ -11,6 +11,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Caller } from "../auth.js";
+import { openFieldOrNull, sealField } from "../sealedFields.js";
 import type { Outbound } from "../monitor.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
@@ -75,8 +76,14 @@ interface SubRow { id: string; user_id: string; endpoint: string; p256dh: string
 export async function subscribe(db: TenantDb, caller: Caller | null, b: z.infer<typeof SubscriptionBody>, now: Date) {
   if (!caller || caller.kind !== "session" || !caller.user) throw new HeadlessRefused(403, "session_only", "a person's own device subscribes, signed in; an API key cannot");
   const id = `ps_${createHash("sha256").update(b.endpoint).digest("hex").slice(0, 32)}`;
-  const n = await db.change(db.update("headless_push_subs", { id }, { user_id: caller.user, endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth, created_at: now.toISOString(), removed_at: null }));
-  if (n === 0) await db.apply([db.insert("headless_push_subs", { id, user_id: caller.user, endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth, created_at: now.toISOString(), removed_at: null })]);
+  // A device another person of this company subscribed stays theirs (the money-path review): no taking over its row.
+  const there = await db.one<SubRow>("headless_push_subs", { id });
+  if (there && there.user_id !== caller.user && !there.removed_at) throw new HeadlessRefused(409, "not_your_device", "that device is another person's; they remove it first");
+  // The endpoint and keys are sealed together (SEALED_FIELDS); in the clear only the push service's host, to show.
+  const sealed = await sealField("headless_push_subs", db.tenantId, id, JSON.stringify({ endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth }));
+  const row = { user_id: caller.user, endpoint: new URL(b.endpoint).host, p256dh: "", auth: sealed, created_at: now.toISOString(), removed_at: null };
+  const n = await db.change(db.update("headless_push_subs", { id }, row));
+  if (n === 0) await db.apply([db.insert("headless_push_subs", { id, ...row })]);
   return { id, subscribed: true, says: pushText(1).replace(/^1/, "N") };
 }
 
@@ -101,8 +108,11 @@ export async function pushWaiting(env: PushEnv, tenantId: string, waiting: numbe
   let sent = 0, removed = 0;
   for (const s of subs) {
     try {
-      const body = await encryptPush(pushPayload(waiting), s.p256dh, s.auth);
-      const r = await env.outbound(s.endpoint, { method: "POST", headers: { authorization: await vapidAuth(s.endpoint, env.vapid, now), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "3600", urgency: "high" }, body: body as BodyInit });
+      const opened = await openFieldOrNull("headless_push_subs", tenantId, s.id, s.auth, env.sql);
+      if (!opened) continue;
+      const d = JSON.parse(opened) as { endpoint: string; p256dh: string; auth: string };
+      const body = await encryptPush(pushPayload(waiting), d.p256dh, d.auth);
+      const r = await env.outbound(d.endpoint, { method: "POST", headers: { authorization: await vapidAuth(d.endpoint, env.vapid, now), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "3600", urgency: "high" }, body: body as BodyInit });
       if (r.status === 404 || r.status === 410) { await db.change(db.update("headless_push_subs", { id: s.id }, { removed_at: now.toISOString() })); removed++; } else if (r.ok) sent++;
     } catch { /* one device's failure never stops the rest */ }
   }

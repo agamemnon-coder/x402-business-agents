@@ -28,7 +28,8 @@ import { activeDekId, dekIdOf, destroyRetiredDeks, isDekSealed, openPlatform, op
 import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTenant, sealForTenant, tenantKeySql } from "./tenantKeys.js";
 
 /** The sealed column of each table. */
-export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential" } as const;
+// headless_push_subs.auth (13 Dec 2026, the money-path review): a device's push endpoint and keys, sealed together as one JSON.
+export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth" } as const;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 
 /** Storing a secret was refused: this cloud has no usable sealing key. */

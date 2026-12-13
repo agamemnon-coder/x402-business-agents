@@ -51,7 +51,10 @@ export const SupplierTerms = z.strictObject({ name: NAME, iban: IBAN, country: z
 export const LimitTerms = z.strictObject({ key: z.enum(LIMIT_KEYS), to: EUR_AMOUNT, reason: UntrustedText(300).pipe(z.string().min(1)) });
 export const RuleDraft = z.strictObject({ kind: z.literal("limit"), key: z.enum(LIMIT_KEYS), to: EUR_AMOUNT })
   .or(z.strictObject({ kind: z.literal("unmapped"), why: z.string().max(200) }));
-export const RuleTerms = z.strictObject({ text: UntrustedText(500).pipe(z.string().min(3)), draft: RuleDraft });
+// The draft is always worked out here from the text (the money-path review, 13 Dec 2026): a draft a caller sends is
+// ignored, so what the CFO reads (the text) and what is filed (the draft) can never differ.
+export const RuleTerms = z.strictObject({ text: UntrustedText(500).pipe(z.string().min(3)), draft: z.unknown().optional() })
+  .transform((t) => ({ text: t.text, draft: ruleDraftOf(t.text) }));
 export const PauseTerms = z.strictObject({ agent: z.union([z.literal("all"), z.enum(["reader", "checker", "coder", "payer"])]), reason: UntrustedText(300).pipe(z.string().min(1)) });
 
 export const TERMS_OF: Record<AskKind, z.ZodType> = { payment: PaymentTerms, supplier: SupplierTerms, limit_change: LimitTerms, rule: RuleTerms, pause_agent: PauseTerms };

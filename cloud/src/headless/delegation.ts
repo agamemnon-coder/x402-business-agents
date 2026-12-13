@@ -68,8 +68,9 @@ export async function issueDelegation(db: TenantDb, caller: Caller | null, b: z.
   const age = now.getTime() - Date.parse(t.starts_at);
   if (age < 0 || age > DRAFT_MINUTES * 60_000) throw new HeadlessRefused(409, "stale_draft", `a draft is signed within ${DRAFT_MINUTES} minutes; ask for a new one`);
   if (Date.parse(t.ends_at) - Date.parse(t.starts_at) > MAX_DELEGATION_DAYS * 86_400_000 || Date.parse(t.ends_at) <= Date.parse(t.starts_at)) throw new HeadlessRefused(400, "bad_window", `a delegation lasts 1 to ${MAX_DELEGATION_DAYS} days`);
-  const deputy = await db.one<{ id: string; erased_at: string | null }>("users", { id: t.deputy });
+  const deputy = await db.one<{ id: string; erased_at: string | null; role: string }>("users", { id: t.deputy });
   if (!deputy || deputy.erased_at || t.deputy === who.user) throw new HeadlessRefused(404, "no_deputy", "no such deputy in this company");
+  if (deputy.role === "viewer") throw new HeadlessRefused(400, "viewer", "a viewer reads only; a viewer cannot be a deputy");
   const cred = await db.one<{ credential_id: string; user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== who.user) throw new HeadlessRefused(403, "not_your_passkey", "that passkey is not one of yours");
   const sha = termsSha(t);
@@ -105,5 +106,13 @@ export async function revokeDelegation(db: TenantDb, caller: Caller | null, id: 
 export async function deputyCovers(db: TenantDb, user: string, amountCents: number, currency: string, now: Date): Promise<DelegationRow | null> {
   const rows = await db.select<DelegationRow>("headless_delegations", { deputy_user: user, revoked_at: null }, { limit: 50 });
   const at = now.getTime();
-  return rows.find((r) => Date.parse(r.starts_at) <= at && at < Date.parse(r.ends_at) && r.currency === currency && Number.isInteger(amountCents) && amountCents > 0 && amountCents <= r.max_cents) ?? null;
+  const hit = rows.find((r) => Date.parse(r.starts_at) <= at && at < Date.parse(r.ends_at) && r.currency === currency && Number.isInteger(amountCents) && amountCents > 0 && amountCents <= r.max_cents) ?? null;
+  if (!hit) return null;
+  // Read again at the moment of approval: the deputy is still in this company and not a viewer, and the CFO who signed
+  // is still this company's CFO (not erased, not demoted); otherwise the delegation stands for nothing.
+  const people = await db.select<{ id: string; role: string; erased_at: string | null }>("users", { id: { in: [user, hit.cfo_user] } }, { limit: 2 });
+  const dep = people.find((p) => p.id === user), cfo = people.find((p) => p.id === hit.cfo_user);
+  if (!dep || dep.erased_at || dep.role === "viewer") return null;
+  if (!cfo || cfo.erased_at || cfo.role !== "cfo") return null;
+  return hit;
 }

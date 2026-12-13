@@ -89,7 +89,9 @@ function approver(caller: Caller | null, what: string): Caller & { user: string 
   return caller as Caller & { user: string };
 }
 
-export interface FileEnv { engine?: (tenantId: string) => EngineApi; freshPasskey: () => Promise<boolean>; displayName: string; stopped: () => Promise<string | null> }
+/** beforePay: the same gates as the console's Pay (cloud/src/engine/routes.ts): Sentinel Guard (a paused payer, a hold)
+ * and a pilot company's test-money caps; throws with the reason, and nothing is filed. */
+export interface FileEnv { engine?: (tenantId: string) => EngineApi; freshPasskey: () => Promise<boolean>; displayName: string; stopped: () => Promise<string | null>; beforePay: (totals: string[]) => Promise<void> }
 
 /**
  * The CFO files a waiting ask into the company's engine, where it becomes the engine's own proposal: an invoice's
@@ -114,6 +116,9 @@ export async function fileAsk(sql: Sql, caller: Caller | null, id: string, now: 
     if (typeof terms.invoice_id !== "string") no("needs_invoice", "Purser pays a supplier only against an invoice it has read and checked: send the invoice to the company's Purser inbox (e-mail in) or upload it, then pay that invoice; these extracted terms stay as the AI sent them");
     const stop = await f.stopped();
     if (stop) no("emergency_stop", stop);
+    const inv = await e.invoice(terms.invoice_id as string);
+    if (!inv) no("no_invoice", "no such invoice in this company's engine");
+    await f.beforePay([inv!.total]);
     const out = await e.propose(terms.invoice_id as string);
     if (!out.ok) no("engine_refused", `the engine did not file it: ${out.reason}`);
     proposal = out.ok ? out.proposal : null;
