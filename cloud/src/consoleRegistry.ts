@@ -172,11 +172,13 @@ export const REGISTRY_CSS = `
   .rg-q { max-width: none; }
   .rg-table thead { display: none; }
   .rg-table, .rg-table tbody, .rg-table tr, .rg-table td { display: block; width: auto; }
-  .rg-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px 0; border-top: 1px solid var(--cl-line, var(--border)); }
+  .rg-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--cl-line, var(--border)); align-items: center; }
   .rg-table td { border: 0 !important; padding: 0 !important; text-align: left !important; min-width: 0; }
-  .rg-table td:nth-child(1) { grid-column: 1; } .rg-table td:nth-child(7) { grid-column: 2; grid-row: 1; }
-  .rg-table td:nth-child(2) { grid-column: 1 / -1; padding-left: 40px !important; }
-  .rg-table td:nth-child(n+3):nth-child(-n+6) { grid-column: 1 / -1; padding-left: 40px !important; }
+  .rg-table td:nth-child(1) { grid-column: 1 / 3; } .rg-table td:nth-child(7) { grid-column: 3; grid-row: 1; }
+  .rg-table td:nth-child(2), .rg-table td:nth-child(5) { grid-column: 1; padding-left: 40px !important; }
+  .rg-table td:nth-child(3), .rg-table td:nth-child(6) { grid-column: 2 / -1; }
+  .rg-table td:nth-child(4) { grid-column: 1 / -1; padding-left: 40px !important; }
+  .rg-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rg-fig { border-left: 0; border-top: 1px solid var(--cl-line, var(--border)); } .rg-fig:nth-child(-n+2) { border-top: 0; }
   .rg-spend { justify-items: start; }
 }
 `;

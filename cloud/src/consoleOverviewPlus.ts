@@ -196,7 +196,7 @@ async function overviewNext(){
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
   // Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise.
   const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
-  // 13 Dec 2026 (Max: "remove How a payment moves through Purser; make it enterprise"): the system map is gone; the
+  // 13 Dec 2026 (Max: "remove the system map; make it enterprise"): the system map is gone; the
   // key figures come first as one grid of six (the four of the books, then the passports and post-quantum), then the
   // work, the cash beside the agents, what happened beside the rails, the flow (hidden unless shown) and the two charts.
   const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);

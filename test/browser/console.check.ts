@@ -1031,7 +1031,8 @@ async function engineArchive(E: EnginePass) {
   // 21 Nov: Claude's tab is in the menu, hidden until the company has connected it (cloud/src/consoleCompany.ts).
 // v1.5.1: Receivables and Cash & FX joined Money: eleven.
 // 12 Dec 2026 (fewer groups): Passports & asks and the Security centre joined the menu: seventeen (Claude not connected).
-ok(await p.locator("#tabs a:not([hidden])").count() === 17 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its seventeen items (12 Dec: Shadow mode, the approvals register, the suppliers, Passports & asks, the Security centre and Post-quantum)");
+// 13 Dec 2026 (Max: "Shadow mode nobody will use"): Shadow mode left the menu (one way in from Settings): sixteen.
+ok(await p.locator("#tabs a:not([hidden])").count() === 16 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its sixteen items (the approvals register, the suppliers, Passports & asks, the Security centre and Post-quantum; Shadow mode from Settings)");
   const files = (await apiAs(E, "/v1/engine/vault")).files as VaultFile[];
   ok(files.length >= 2 && await p.locator(".archive ul.files li").count() === files.length, `archive: every file of GET /v1/engine/vault is in the tree (${files.length})`);
   const tree = await p.$$eval(".archive details", (ds) => ds.map((d) => { let depth = 0; for (let x = d.parentElement; x; x = x.parentElement) if (x.tagName === "DETAILS") depth++; return { name: d.querySelector("summary")?.textContent ?? "", depth, open: (d as HTMLDetailsElement).open }; }));
@@ -1103,15 +1104,15 @@ async function guestPass() {
     const rows = new Set(boxes.map((b) => b.top)).size, cols = new Set(boxes.map((b) => b.left)).size;
     // v1.5.1: Receivables and Cash & FX joined Money, so a laptop's sidebar has twelve.
     // 12 Dec 2026 (fewer groups): Passports & asks under Agents and the Security centre under Security join the menu.
-    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 18 && cols === 1 && rows === 18 && boxes.every((b) => b.whole),
-      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of eighteen (Claude connected; Shadow mode and Suppliers under Money, Passports & asks under Agents, the Security centre, the approvals register, Post-quantum and Settings under Security), one under the other"} (${JSON.stringify(boxes)})`);
+    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 17 && cols === 1 && rows === 17 && boxes.every((b) => b.whole),
+      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of seventeen (Claude connected; Suppliers under Money (Shadow mode left the menu, 13 Dec 2026), Passports & asks under Agents, the Security centre, the approvals register, Post-quantum and Settings under Security), one under the other"} (${JSON.stringify(boxes)})`);
     if (width < 1024) {
       // The Ask button sits in the top bar, so it covers nothing; the bottom bar covers nothing at the page's end either.
       ok(await p.evaluate(() => !!document.querySelector(".appbar #ask-slot #pask-fab")), `${tag}: Ask Purser is in the top bar, not over the page`);
       await p.goto(p.url().replace(/#.*$/, "#/books"));
       await p.waitForSelector("#subnav a[aria-current]", { timeout: 20_000 });
       const sub = await p.locator("#subnav a").evaluateAll((as) => as.map((a) => (a as HTMLElement).innerText.trim()));
-      ok(sub.join("|") === "Invoices|Shadow mode|Suppliers|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
+      ok(sub.join("|") === "Invoices|Suppliers|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
       await p.goto(p.url().replace(/#.*$/, "#/overview"));
       await p.waitForSelector(".dash", { timeout: 20_000 });
     }
@@ -1165,8 +1166,11 @@ async function guestPass() {
     ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
     if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });
     await p.locator(".rg-seg button[data-g=all]").click();
-    await p.locator("table.rg-table th button.gt-s").nth(3).click();
-    ok(await p.locator("table.rg-table th[aria-sort=ascending]").count() === 1, `${tag}: a column header sorts the registry and says so`);
+    // A phone shows the registry as a list without column headers; the headers sort from a tablet up.
+    if (await p.locator("table.rg-table thead").isVisible()) {
+      await p.locator("table.rg-table th button.gt-s").nth(3).click();
+      ok(await p.locator("table.rg-table th[aria-sort=ascending]").count() === 1, `${tag}: a column header sorts the registry and says so`);
+    }
     await regRows.filter({ hasText: "EUR" }).first().click();
     await p.waitForSelector("dialog.dk-drawer[open] .adec");
     ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
