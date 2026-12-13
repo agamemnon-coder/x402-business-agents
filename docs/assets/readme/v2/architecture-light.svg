@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="450" viewBox="0 0 1280 450" role="img" aria-label="One payment's path, animated: Invoice (PDF, card charge, x402), then Claude agents (read and propose), then Purser's checks (policy, payee, duplicates), then CFO's passkey (signs terms_sha256), then Execution guard (still the signed hash?), then The rail pays (Airwallex · Alta · Visa); then the books and a hash-chained audit log. One cent changed after the CFO signed: the execution guard refuses it, nothing is paid. Test money only." font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif">
+<style>
+.pkt{offset-path:path('M130 170 H1150');animation:pkt 6s cubic-bezier(.45,0,.3,1) infinite}
+.rail{stroke-dasharray:4 10;animation:dash 1.2s linear infinite}
+.lit{opacity:0;animation:lit 6s ease-out infinite}.l0{animation-delay:0.00s}.l1{animation-delay:0.95s}.l2{animation-delay:1.90s}.l3{animation-delay:2.85s}.l4{animation-delay:3.80s}.l5{animation-delay:4.75s}
+.cent{animation:cent 6s ease-in-out infinite}
+@keyframes pkt{0%{offset-distance:0%;opacity:0}5%{opacity:1}90%{offset-distance:100%;opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes dash{to{stroke-dashoffset:-28}}
+@keyframes lit{0%{opacity:0}6%{opacity:1}22%,100%{opacity:0}}
+@keyframes cent{0%,60%,100%{opacity:.6}72%,90%{opacity:1}}
+@media (prefers-reduced-motion: reduce){.pkt,.rail,.lit{animation:none}.pkt,.lit{opacity:0}.cent{animation:none;opacity:1}}
+</style>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7faff"/><stop offset="1" stop-color="#e9f1ff"/></linearGradient>
+<linearGradient id="cd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f4f8ff"/></linearGradient>
+<linearGradient id="rl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b5bd7"/><stop offset=".5" stop-color="#3f7fe8"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
+<radialGradient id="pk" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#5996f9" stop-opacity=".8"/><stop offset="1" stop-color="#3f7fe8" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1280" height="450" rx="22" fill="url(#bg)"/>
+<text x="34" y="52" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="700" letter-spacing="2.2" fill="#5996f9">ONE PAYMENT, END TO END · TEST MONEY</text>
+<text x="34" y="86" font-size="26" font-weight="800" letter-spacing="-.4" fill="#0b1020">Nothing is paid that the CFO did not sign</text>
+<path d="M130 170 H1150" stroke="url(#rl)" stroke-width="2.4" opacity=".35" fill="none"/>
+<path class="rail" d="M130 170 H1150" stroke="url(#rl)" stroke-width="2.4" fill="none"/>
+<g><rect x="34" y="118" width="192" height="104" rx="16" fill="url(#cd)" stroke="rgba(43,91,215,.16)" stroke-width="1.2"/>
+<rect class="lit l0" x="34" y="118" width="192" height="104" rx="16" fill="none" stroke="#5996f9" stroke-width="2.4"/>
+<circle cx="62" cy="148" r="13" fill="rgba(89,150,249,.10)" stroke="#3f7fe8"/><text x="62" y="152.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="800" fill="#5996f9">1</text>
+<text x="84" y="154" font-size="17" font-weight="800" fill="#0b1020">Invoice</text>
+<text x="52" y="192" font-size="14" fill="#40506e">PDF, card charge, x402</text></g>
+<g><rect x="238" y="118" width="192" height="104" rx="16" fill="url(#cd)" stroke="rgba(43,91,215,.16)" stroke-width="1.2"/>
+<rect class="lit l1" x="238" y="118" width="192" height="104" rx="16" fill="none" stroke="#5996f9" stroke-width="2.4"/>
+<circle cx="266" cy="148" r="13" fill="rgba(89,150,249,.10)" stroke="#3f7fe8"/><text x="266" y="152.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="800" fill="#5996f9">2</text>
+<text x="288" y="154" font-size="17" font-weight="800" fill="#0b1020">Claude agents</text>
+<text x="256" y="192" font-size="14" fill="#40506e">read and propose</text></g>
+<g><rect x="442" y="118" width="192" height="104" rx="16" fill="url(#cd)" stroke="rgba(43,91,215,.16)" stroke-width="1.2"/>
+<rect class="lit l2" x="442" y="118" width="192" height="104" rx="16" fill="none" stroke="#5996f9" stroke-width="2.4"/>
+<circle cx="470" cy="148" r="13" fill="rgba(89,150,249,.10)" stroke="#3f7fe8"/><text x="470" y="152.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="800" fill="#5996f9">3</text>
+<text x="492" y="154" font-size="17" font-weight="800" fill="#0b1020">Purser's checks</text>
+<text x="460" y="192" font-size="14" fill="#40506e">policy, payee, duplicates</text></g>
+<g><rect x="646" y="118" width="192" height="104" rx="16" fill="url(#cd)" stroke="#5996f9" stroke-width="1.6"/>
+<rect class="lit l3" x="646" y="118" width="192" height="104" rx="16" fill="none" stroke="#5996f9" stroke-width="2.4"/>
+<circle cx="674" cy="148" r="13" fill="rgba(89,150,249,.10)" stroke="#3f7fe8"/><text x="674" y="152.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="800" fill="#5996f9">4</text>
+<text x="696" y="154" font-size="17" font-weight="800" fill="#0b1020">CFO's passkey</text>
+<text x="664" y="192" font-size="14" fill="#40506e">signs terms_sha256</text></g>
+<g><rect x="850" y="118" width="192" height="104" rx="16" fill="url(#cd)" stroke="#5996f9" stroke-width="1.6"/>
+<rect class="lit l4" x="850" y="118" width="192" height="104" rx="16" fill="none" stroke="#5996f9" stroke-width="2.4"/>
+<circle cx="878" cy="148" r="13" fill="rgba(89,150,249,.10)" stroke="#3f7fe8"/><text x="878" y="152.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="800" fill="#5996f9">5</text>
+<text x="900" y="154" font-size="17" font-weight="800" fill="#0b1020">Execution guard</text>
+<text x="868" y="192" font-size="14" fill="#40506e">still the signed hash?</text></g>
+<g><rect x="1054" y="118" width="192" height="104" rx="16" fill="url(#cd)" stroke="rgba(43,91,215,.16)" stroke-width="1.2"/>
+<rect class="lit l5" x="1054" y="118" width="192" height="104" rx="16" fill="none" stroke="#5996f9" stroke-width="2.4"/>
+<circle cx="1082" cy="148" r="13" fill="rgba(89,150,249,.10)" stroke="#3f7fe8"/><text x="1082" y="152.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="800" fill="#5996f9">6</text>
+<text x="1104" y="154" font-size="17" font-weight="800" fill="#0b1020">The rail pays</text>
+<text x="1072" y="192" font-size="14" fill="#40506e">Airwallex · Alta · Visa</text></g>
+<path d="M538 222 V248" stroke="rgba(43,91,215,.16)" stroke-width="1.4"/>
+<text x="548" y="242" font-size="12" fill="#6a7a99">within the limit: the agent pays alone</text>
+<g class="cent"><path d="M946 222 V282" stroke="#c5363c" stroke-width="1.6" stroke-dasharray="4 5"/>
+<rect x="680" y="282" width="532" height="60" rx="14" fill="#c5363c" fill-opacity=".10" stroke="#c5363c" stroke-opacity=".7"/>
+<text x="946" y="308" text-anchor="middle" font-size="16" font-weight="800" fill="#c5363c">One cent changed after signing: refused</text>
+<text x="946" y="329" text-anchor="middle" font-size="13.5" fill="#40506e">the terms no longer hash to what the CFO signed · nothing paid</text></g>
+<g><rect x="34" y="366" width="1212" height="52" rx="14" fill="rgba(89,150,249,.10)" stroke="rgba(43,91,215,.16)"/>
+<text x="56" y="398" font-size="14.5" fill="#40506e"><tspan font-weight="800" fill="#0b1020">Then the record:</tspan> the books (double entry), a hash-chained audit log with hybrid Ed25519 + ML-DSA-65 checkpoints, a proof file anyone can verify offline</text></g>
+<circle class="pkt" r="14" fill="url(#pk)"/><circle class="pkt" r="4" fill="#ffffff"/>
+<rect x=".7" y=".7" width="1278.6" height="448.6" rx="21.3" fill="none" stroke="rgba(43,91,215,.16)"/>
+</svg>

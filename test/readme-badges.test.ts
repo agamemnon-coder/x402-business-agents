@@ -4,9 +4,10 @@ import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { partnerTiles } from "../src/redesign/proofRuns.js";
 import { longRun } from "../src/redesign/run.js";
-import { HERO, README_WHAT } from "../src/config/brand.js";
+import { README_WHAT } from "../src/config/brand.js";
 import { readmeInFull } from "../scripts/readme-in-full.js";
 import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkResolves, nextNonBlank, shieldsText } from "./support/docFacts.js";
+import { heroLine } from "../scripts/readme-visuals.js";
 
 // The README's badges. History: 14 Nov, two rows (the project, the partners); 17 Nov (owner: "one calm, branded set"),
 // only CI and CodeQL with a proof strip; 17 Nov, later (owner: "keep all the badges, tidy and grouped"), three labelled
@@ -98,20 +99,21 @@ const STANDARDS_ROW: Record<string, string> = {
 };
 
 describe("README badges", () => {
-  it("is one row on the README's front page, under the title and the pitch: CI, the partners as they ran, test money, the licence (13 Dec 2026)", () => {
+  // 13 Dec 2026, later (Max: "really upgrade it"): the row sits under the hero banner, every badge in one style
+  // (flat-square, the dark label, Purser's blue #5996f9; the CI badge is shields.io's reading of the workflow, recoloured
+  // so no green shows, and still says passing or failing in words and links the runs).
+  it("is one row on the README's front page, under the hero banner: CI, the partners as they ran, test money, the licence (13 Dec 2026)", () => {
     const fl = front.split("\n");
-    const title = lineOf(fl, `# Purser · ${HERO}`);
-    const above = fl.slice(0, title).filter((l) => l.trim());
-    expect(above).toHaveLength(2);
-    expect(above[0]).toBe('<div align="center">');
-    expect(above[1]).toContain('<img src="docs/assets/brand/purser-mark.svg" alt="Purser"');
-    const pitch = nextNonBlank(fl, title);
-    expect(fl[pitch]).toBe(`**${README_WHAT}**`);
-    const row = fl[nextNonBlank(fl, pitch)]!;
+    const hero = lineOf(fl, heroLine());
+    expect(fl.slice(0, hero).filter((l) => l.trim())).toEqual(['<div align="center">']);
+    const row = fl[nextNonBlank(fl, hero)]!;
     expect(fl.filter((l) => /\[!\[[^\]]*\]\(https:\/\//.test(l))).toEqual([row]);
     expect(names(row)).toEqual(["CI", "Airwallex: sandbox", "Alta (formerly Metal): testnet", "Visa via Airi: sandbox", "Test money only", "License: MIT"]);
     const colour = Object.fromEntries([...row.matchAll(/\[!\[([^\]]+)\]\(https:\/\/img\.shields\.io\/badge\/[^)]*-([0-9a-f]{6})\?style=flat-square&labelColor=0b1730\)/g)].map((m) => [m[1], m[2]]));
-    expect(colour).toEqual({ "Airwallex: sandbox": "475569", "Alta (formerly Metal): testnet": "475569", "Visa via Airi: sandbox": "475569", "Test money only": "d97706", "License: MIT": "2563eb" });
+    expect(colour).toEqual({ "Airwallex: sandbox": "5996f9", "Alta (formerly Metal): testnet": "5996f9", "Visa via Airi: sandbox": "5996f9", "Test money only": "5996f9", "License: MIT": "5996f9" });
+    const ci = badgeNamed(row, "CI");
+    expect(ci.img).toBe("https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1730&color=5996f9&label=CI");
+    expect(ci.href).toBe("https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain");
     expect(linked(row)["Test money only"]).toBe("#what-is-not-finished");
     for (const b of badgesOn(row)) if (!/^https?:/.test(b.href)) expect({ href: b.href, resolves: linkResolves("README.md", b.href, read) }).toEqual({ href: b.href, resolves: true });
     // Sandbox or testnet for a partner: at least one live run of that partner in the run records.
@@ -273,7 +275,7 @@ describe("README badges", () => {
     // 13 Dec 2026: the small demo is the README's front page's one picture, right under its centred top; the three steps
     // stay under the pitch in docs/readme-in-full.md.
     const fl = front.split("\n");
-    expect(nextNonBlank(fl, centredTop(fl).end)).toBe(lineOf(fl, readmeDemoLine()));
+    expect(lineOf(fl, readmeDemoLine())).toBeGreaterThan(fl.indexOf("## How it works")); // under the architecture, since the hero banner
     const from = lines.findIndex((l) => l.startsWith("Moved from the [README]")), t = centredTop(lines.slice(from)); // its own header first
     const top = { start: t.start + from, end: t.end + from };
     const [pictures, links] = readmeStepLines();

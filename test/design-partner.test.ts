@@ -33,7 +33,8 @@ describe("the design-partner link", () => {
   // the Founding Partner line is in docs/readme-in-full.md with the rest of what the README said.
   it("is in the README exactly when the constant is set", () => {
     if (DESIGN_PARTNER_URL) {
-      expect(README).toContain(`**[Start a pilot](${DESIGN_PARTNER_URL})**`);
+      expect(README).toContain(`<a href="${DESIGN_PARTNER_URL}"><picture>`); // the "Start a pilot" button (scripts/readme-visuals.ts)
+      expect(README).toMatch(/alt="Start a pilot: /);
       expect(readmeInFull()).toContain(`**[${DESIGN_PARTNER_LABEL} →](${DESIGN_PARTNER_URL})**`);
     } else {
       expect(README).not.toContain("Start a pilot");

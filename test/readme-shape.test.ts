@@ -23,7 +23,8 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
   it("is at most 150 lines, with one badge row, the front page's sections in order, and no subsection", () => {
     expect(README.endsWith("\n") ? lines.length - 1 : lines.length).toBeLessThanOrEqual(150);
     expect(lines.filter((l) => /\[!\[[^\]]*\]\(https:\/\/(img\.shields\.io|github\.com\/[^)]*badge)/.test(l))).toHaveLength(1);
-    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## How it works", "## Proof", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
+    // 13 Dec 2026, later (Max: "really upgrade it"): "What's inside" (the feature cards) and "In the product" (the screenshots).
+    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## What's inside", "## How it works", "## Proof", "## In the product", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
     expect(lines.filter((l) => /^#{3,} /.test(l))).toEqual([]);
     // "The business hypothesis" is in the README in full, which "Learn more" links with the business case.
     expect(readmeInFull()).toContain("\n## The business hypothesis\n");
@@ -32,19 +33,25 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
 
   // 13 Dec 2026: the front page's Proof says "every figure here is read from a committed record, and a test checks it
   // against that record". This is that test: four rows, each figure its record's, each record linked and there.
+  // Since 13 Dec 2026, later: four tiles (scripts/readme-visuals.ts, its figures read from the records there and held to
+  // the committed pictures by test/readme-visuals.test.ts), each linking its record, the figure in its alt text; and the
+  // test count's line, which npm run test-count writes.
   it("says in Proof four figures, each its record's, each linking that record", () => {
-    const at = lines.indexOf("## Proof");
-    const rows = lines.slice(at).filter((l) => l.startsWith("| **"));
-    expect(rows.slice(0, 4).map((r) => r.split(" | ").at(-1)!.replace(/ \|$/, ""))).toEqual(["[docs/assets/test-summary.json](docs/assets/test-summary.json)", "[docs/runs/README.md](docs/runs/README.md)", "[docs/zero-trust.md](docs/zero-trust.md)", "[docs/evidence/tamper-matrix.md](docs/evidence/tamper-matrix.md)"]);
-    for (const r of rows.slice(0, 4)) for (const h of [...r.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!)) expect({ h, there: existsSync(new URL(`../${h}`, import.meta.url)) }).toEqual({ h, there: true });
-    expect(rows[0]).toContain(readmeLine(json<Summary>("docs/assets/test-summary.json")));
-    expect(rows[1]).toContain(`**${liveRunCount()} live runs**`);
+    const at = lines.indexOf("## Proof"), body = lines.slice(at, lines.indexOf("## In the product")).join("\n");
+    const tiles = [...body.matchAll(/<a href="([^"]+)"><picture><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/v2\/proof-[a-z]+-dark\.svg"><img src="[^"]+" alt="([^"]+)"/g)].map((m) => ({ href: m[1]!, alt: m[2]! }));
+    expect(tiles.map((t) => t.href)).toEqual(["docs/assets/test-summary.json", "docs/runs/README.md", "docs/zero-trust.md", "docs/evidence/tamper-matrix.md"]);
+    for (const t of tiles) expect({ h: t.href, there: existsSync(new URL(`../${t.href}`, import.meta.url)) }).toEqual({ h: t.href, there: true });
+    const sum = json<Summary>("docs/assets/test-summary.json");
+    expect(body).toContain(readmeLine(sum));
+    expect(tiles[0]!.alt.startsWith(`${sum.passed.toLocaleString("en-US")} tests passing`)).toBe(true);
+    expect(tiles[1]!.alt.startsWith(`${liveRunCount()} live runs`)).toBe(true);
     expect(read("docs/runs/README.md")).toContain(`**${liveRunCount()} live runs**`);
     const z = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number }>("docs/zero-trust/report.json");
-    expect(rows[2]).toContain(`**${z.attacks_stopped} of ${z.attacks_run}** attacks on the payment path stopped, money moved in ${z.attacks_where_money_moved} (our own zero-trust harness, ${stripFigures().attacks.day}, a test world; not an independent penetration test)`);
+    expect(tiles[2]!.alt).toContain(`${z.attacks_stopped} of ${z.attacks_run} attacks on the payment path stopped, money moved in ${z.attacks_where_money_moved} (our own zero-trust harness, a test world; not an independent penetration test)`);
+    expect(stripFigures().attacks.moved).toBe(0);
     const t = json<{ totals: { tried: number; refused: number; accepted: number } }>("docs/evidence/tamper-matrix.json").totals;
     expect(t.accepted).toBe(0);
-    expect(rows[3]).toContain(`**${t.refused} of ${t.tried}** forged copies of signed approvals refused`);
+    expect(tiles[3]!.alt).toContain(`${t.refused} of ${t.tried} forged copies of signed approvals refused`);
   });
 
   it("names no run by its code", () => {

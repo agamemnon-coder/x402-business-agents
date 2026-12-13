@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="84" viewBox="0 0 400 84" role="img" aria-label="Try it live: 2 min · your own test company" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif">
+<style>.g{animation:g 3.2s ease-in-out infinite}@keyframes g{0%,100%{opacity:.0}50%{opacity:.35}}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+<defs><linearGradient id="bt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfe0ff"/><stop offset=".5" stop-color="#a8c6ff"/><stop offset="1" stop-color="#6ea0ff"/></linearGradient><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient></defs>
+<rect x="2" y="2" width="396" height="80" rx="20" fill="url(#bt)"/><rect class="g" x="2" y="2" width="396" height="80" rx="20" fill="#ffffff"/>
+<circle cx="46" cy="42" r="22" fill="#071433"/><g transform="translate(34 30) scale(1.000)"><path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="#a8c6ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="88" y="38" font-size="22" font-weight="800" letter-spacing="-.3" fill="#071433">Try it live</text>
+<text x="88" y="62" font-size="14.5" fill="#0b1a3a">2 min · your own test company</text>
+<g transform="translate(350 31) scale(0.917)"><path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="#071433" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

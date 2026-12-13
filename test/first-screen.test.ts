@@ -20,6 +20,7 @@ import { TRY_URL } from "../src/redesign/ui.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 import { centredTop, inOrder, lineOf, lineStarting, nextNonBlank, sectionOf, tableFrom } from "./support/docFacts.js";
+import { HERO_ALT, heroLine } from "../scripts/readme-visuals.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 /** Text as read: tags, Markdown emphasis and link targets gone, entities decoded, white space single. */
@@ -62,28 +63,30 @@ describe("the first screen (section D, 6 Nov)", () => {
   // the demo, Start a pilot); right under it the small demo (scripts/readme-demo-svg.ts, one recorded /try walk), then
   // "Why". What the first screen held until then (the second badge row, the three steps, the contents, the Purser
   // Security block, the sponsor tracks) is docs/readme-in-full.md, checked against its records in the test below.
-  it("opens the README with the logo, the title, the pitch, one row of badges, Try it live, the demo and a pilot, then the small demo (13 Dec 2026)", () => {
+  // 13 Dec 2026, later (Max on that front page: "it still feels so simple and ugly ... really upgrade it"): the centred
+  // top is the hero banner (the mark, the title and README_WHAT, scripts/readme-visuals.ts), one row of badges and the
+  // three buttons (Try it live, Watch the demo, Start a pilot); then "Why". The small demo is under "How it works".
+  it("opens the README with the hero banner, one row of badges and three buttons: Try it live, the demo and a pilot (13 Dec 2026)", () => {
     const lines = README.split("\n");
     expect(README.startsWith('<div align="center">\n')).toBe(true);
     const top = centredTop(lines);
-    const mark = lineStarting(lines, '<a href="https://kit11.max-31b.workers.dev/"><picture>');
-    expect(lines[mark]).toContain('srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser"');
+    const hero = lineOf(lines, heroLine());
+    expect(HERO_ALT).toBe(`Purser · ${HERO} ${README_WHAT}`);
     const ciRow = lineStarting(lines, "[![CI](");
-    const pitch = lineOf(lines, `**${README_WHAT}**`);
-    const links = lineOf(lines, `**[Try it live](${SITE_URL}${TRY_URL})** (2 min, test money) &nbsp;·&nbsp; **[Watch the demo (3:15)](${FILM_URL})** &nbsp;·&nbsp; **[Start a pilot](${DESIGN_PARTNER_URL})**`);
-    const story = [mark, lineOf(lines, `# Purser · ${HERO}`), pitch, ciRow, links];
-    expect(inOrder([top.start, ...story, top.end])).toBe(true);
-    const known = new Set(story.map((i) => lines[i]!));
+    const buttons = lineStarting(lines, '<a href="https://kit11.max-31b.workers.dev/try"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-try-dark.svg">');
+    expect([...lines[buttons]!.matchAll(/<a href="([^"]+)">/g)].map((m) => m[1])).toEqual([`${SITE_URL}${TRY_URL}`, FILM_URL, DESIGN_PARTNER_URL]);
+    expect(inOrder([top.start, hero, ciRow, buttons, top.end])).toBe(true);
+    const known = new Set([hero, ciRow, buttons].map((i) => lines[i]!));
     expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
-    expect(nextNonBlank(lines, top.end)).toBe(lineOf(lines, readmeDemoLine()));
-    expect(lines[nextNonBlank(lines, lineOf(lines, readmeDemoLine()))]).toBe("## Why");
+    expect(lines[nextNonBlank(lines, top.end)]).toBe("## Why");
+    expect(lineOf(lines, readmeDemoLine())).toBeGreaterThan(lines.indexOf("## How it works"));
     // "Alta (formerly Metal)" at the first mention of Alta (here, the badge row's).
     expect(README.indexOf("Alta (formerly Metal)")).toBe(README.indexOf("Alta"));
     // The sentence every juror repeated opens "How it works".
     const howItWorks = lines.indexOf("## How it works");
     expect(lines.slice(howItWorks + 1, howItWorks + 4)).toEqual(["", DIFFERENTIATORS[0], ""]);
     // The sections, in this order; the three commands shown once, in their own section.
-    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## How it works", "## Proof", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
+    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## What's inside", "## How it works", "## Proof", "## In the product", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
     expect(README.split("npm run judge -- --check").length - 1).toBe(1);
     expect(README).toContain("\n\nNo endorsement implied.\n\n"); // under the partners table
     expect(README).not.toContain("Text names only");

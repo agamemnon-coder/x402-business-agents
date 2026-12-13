@@ -1,18 +1,12 @@
 <div align="center">
 
-<a href="https://kit11.max-31b.workers.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+<a href="https://kit11.max-31b.workers.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/hero-dark.svg"><img src="docs/assets/readme/v2/hero-light.svg" alt="Purser · AI agents spend. You sign off. AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms." width="100%"></picture></a>
 
-# Purser · AI agents spend. You sign off.
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1730&color=5996f9&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-5996f9?style=flat-square&labelColor=0b1730)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-5996f9?style=flat-square&labelColor=0b1730)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](https://img.shields.io/badge/Visa_via_Airi-sandbox-5996f9?style=flat-square&labelColor=0b1730)](docs/visa-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-5996f9?style=flat-square&labelColor=0b1730)](#what-is-not-finished)&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-5996f9?style=flat-square&labelColor=0b1730)](LICENSE)
 
-**AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.**
-
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](https://img.shields.io/badge/Visa_via_Airi-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/visa-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#what-is-not-finished)&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square&labelColor=0b1730)](LICENSE)
-
-**[Try it live](https://kit11.max-31b.workers.dev/try)** (2 min, test money) &nbsp;·&nbsp; **[Watch the demo (3:15)](https://youtu.be/gEUm8RlhZac)** &nbsp;·&nbsp; **[Start a pilot](https://kit11.max-31b.workers.dev/business#pilot)**
+<a href="https://kit11.max-31b.workers.dev/try"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-try-dark.svg"><img src="docs/assets/readme/v2/btn-try-light.svg" alt="Try it live: 2 min · your own test company" width="32%"></picture></a>&nbsp;<a href="https://youtu.be/gEUm8RlhZac"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-demo-dark.svg"><img src="docs/assets/readme/v2/btn-demo-light.svg" alt="Watch the demo: 3:15 on YouTube" width="32%"></picture></a>&nbsp;<a href="https://kit11.max-31b.workers.dev/business#pilot"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-pilot-dark.svg"><img src="docs/assets/readme/v2/btn-pilot-light.svg" alt="Start a pilot: free · sandbox · test money" width="32%"></picture></a>
 
 </div>
-
-<a href="https://kit11.max-31b.workers.dev/try"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/demo-narrow-dark.svg"><source media="(max-width: 600px)" srcset="docs/assets/readme/demo-narrow-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/demo-dark.svg"><img src="docs/assets/readme/demo-light.svg" alt="Animated, one recorded walk through /try (21 Nov, test money): invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00, comes in; Claude (claude-haiku-5-5) reads “Total due EUR 1,850.00”; Purser's checks pass (not paid before, bank on file, known supplier) and flag the amount as over 2× the usual EUR 870.00; above the agent's EUR 500.00 limit the CFO signs the SHA-256 of the exact terms with a passkey; paid, the Airwallex sandbox transfer PAID (settlement simulated). Then the same approval with one cent changed (EUR 1,850.01): refused, nothing paid. Over all the /try walks of 19 to 21 Nov: 66 attempted one-cent changes refused." width="100%"></picture></a>
 
 ## Why
 
@@ -21,6 +15,15 @@ AI agents are starting to spend company money: they read invoices, buy data and 
 ([source](docs/business/problem.md#why-now-sourced)). Purser puts the limit in code. Within the CFO's limits an agent
 pays alone; above them the CFO signs the SHA-256 of the exact terms with a passkey (Face ID), and the payment runs only
 if what is paid still hashes to what was signed. **Nothing is paid that was not signed.**
+
+## What's inside
+
+<p align="center">
+<a href="docs/assurance.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-passkey-dark.svg"><img src="docs/assets/readme/v2/card-passkey-light.svg" alt="The CFO signs the exact terms: A passkey (Face ID) signs terms_sha256" width="32%"></picture></a>&nbsp;<a href="docs/how-it-works.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-cent-dark.svg"><img src="docs/assets/readme/v2/card-cent-light.svg" alt="One cent changed: refused: Re-checked by the guard before any transfer" width="32%"></picture></a>&nbsp;<a href="docs/assurance.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-once-dark.svg"><img src="docs/assets/readme/v2/card-once-light.svg" alt="Never pays twice: Recorded before the bank is called" width="32%"></picture></a><br>
+<a href="docs/security/post-quantum.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-pq-dark.svg"><img src="docs/assets/readme/v2/card-pq-light.svg" alt="Post-quantum hybrid: Ed25519 + ML-DSA-65 checkpoints, ML-KEM TLS" width="32%"></picture></a>&nbsp;<a href="docs/integrations/agent-passports.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-passports-dark.svg"><img src="docs/assets/readme/v2/card-passports-light.svg" alt="Agent passports, A2A, KYA: Signed limits per agent, checked agent to agent" width="32%"></picture></a>&nbsp;<a href="docs/mcp.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-mcp-dark.svg"><img src="docs/assets/readme/v2/card-mcp-light.svg" alt="An MCP server: Any AI reads and proposes; it never approves" width="32%"></picture></a><br>
+<a href="docs/cloud.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-cloud-dark.svg"><img src="docs/assets/readme/v2/card-cloud-light.svg" alt="Purser Cloud, multi-tenant: Every query carries the company's tenant id" width="32%"></picture></a>&nbsp;<a href="docs/in-depth.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-rails-dark.svg"><img src="docs/assets/readme/v2/card-rails-light.svg" alt="Three rails, test money: Airwallex sandbox · Alta testnet · Visa via Airi" width="32%"></picture></a>&nbsp;<a href="docs/evidence/formal-proofs.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-dafny-dark.svg"><img src="docs/assets/readme/v2/card-dafny-light.svg" alt="Formally verified core: Dafny: 186 verified, 0 errors" width="32%"></picture></a><br>
+<a href="docs/evidence/mutation-testing.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-mutation-dark.svg"><img src="docs/assets/readme/v2/card-mutation-light.svg" alt="Mutation tested: 4,502 of 4,502 behaviour changes caught" width="32%"></picture></a>&nbsp;<a href="docs/evals/adversarial-v17.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-evals-dark.svg"><img src="docs/assets/readme/v2/card-evals-light.svg" alt="Adversarial evals: 146 held-out attacks: 14 → 0 wrong payments" width="32%"></picture></a>&nbsp;<a href="docs/security/release-verification.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/card-releases-dark.svg"><img src="docs/assets/readme/v2/card-releases-light.svg" alt="Reproducible, signed releases: Sigstore · SLSA 3 · rebuilt byte for byte" width="32%"></picture></a>
+</p>
 
 ## How it works
 
@@ -32,22 +35,29 @@ An approval is usually a button. In Purser it's a signature over the exact terms
 4. **The guard re-checks.** Before any transfer, the execution guard checks that the terms still hash to the signed hash; one cent changed is refused.
 5. **The rail pays and the record holds.** Airwallex, Alta or Visa via Airi pays, each with its own limit; an Airwallex transfer carries the signed hash in its own record; the books are posted and every decision goes into a hash-chained audit log.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/anim/architecture-live-dark.svg"><img src="docs/assets/anim/architecture-live-light.svg" alt="Animated: an invoice comes in, Claude agents propose, the CFO's passkey signs the exact terms, the execution guard re-checks the hash, the Airwallex sandbox pays; one cent more is refused" width="100%"></picture>
-*The architecture, live (test money). In depth: [docs/architecture.md](docs/architecture.md) · the code in five files: [docs/how-it-works.md](docs/how-it-works.md).*
+<a href="docs/architecture.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/architecture-dark.svg"><img src="docs/assets/readme/v2/architecture-light.svg" alt="One payment's path, animated: the invoice, Claude agents propose, Purser's checks, the CFO's passkey signs terms_sha256, the execution guard re-checks the hash, the rail pays; one cent changed after signing is refused, nothing paid. Test money only." width="100%"></picture></a>
+
+*In depth: [docs/architecture.md](docs/architecture.md) · the code in five files: [docs/how-it-works.md](docs/how-it-works.md) · one recorded payment, below.*
+
+<a href="https://kit11.max-31b.workers.dev/try"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/demo-narrow-dark.svg"><source media="(max-width: 600px)" srcset="docs/assets/readme/demo-narrow-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/demo-dark.svg"><img src="docs/assets/readme/demo-light.svg" alt="Animated, one recorded walk through /try (21 Nov, test money): invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00, comes in; Claude (claude-haiku-5-5) reads “Total due EUR 1,850.00”; Purser's checks pass (not paid before, bank on file, known supplier) and flag the amount as over 2× the usual EUR 870.00; above the agent's EUR 500.00 limit the CFO signs the SHA-256 of the exact terms with a passkey; paid, the Airwallex sandbox transfer PAID (settlement simulated). Then the same approval with one cent changed (EUR 1,850.01): refused, nothing paid. Over all the /try walks of 19 to 21 Nov: 66 attempted one-cent changes refused." width="100%"></picture></a>
 
 ## Proof
 
-Every figure here is read from a committed record, and a test checks it against that record.
+<p align="center">
+<a href="docs/assets/test-summary.json"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/proof-tests-dark.svg"><img src="docs/assets/readme/v2/proof-tests-light.svg" alt="15,726 tests passing in the last full run, 4 Dec 2026" width="24%"></picture></a>&nbsp;<a href="docs/runs/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/proof-runs-dark.svg"><img src="docs/assets/readme/v2/proof-runs-light.svg" alt="40 live runs on the Airwallex sandbox, Alta testnet, Visa via Airi and the T:0 sandbox ledger, each with its ids" width="24%"></picture></a>&nbsp;<a href="docs/zero-trust.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/proof-attacks-dark.svg"><img src="docs/assets/readme/v2/proof-attacks-light.svg" alt="55 of 55 attacks on the payment path stopped, money moved in 0 (our own zero-trust harness, a test world; not an independent penetration test)" width="24%"></picture></a>&nbsp;<a href="docs/evidence/tamper-matrix.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/proof-tamper-dark.svg"><img src="docs/assets/readme/v2/proof-tamper-light.svg" alt="894 of 894 forged copies of signed approvals refused (each value of the signed terms changed by the smallest step, offline)" width="24%"></picture></a>
+</p>
 
-| Figure | Record |
-|---|---|
-| **15726 tests passing**, 46 skipped, in 1398 files (the last full run, on commit `1e5e7c80`, 4 Dec 2026: [summary](docs/assets/test-summary.json)) | [docs/assets/test-summary.json](docs/assets/test-summary.json) |
-| **40 live runs** on the Airwallex sandbox, Alta testnet, Visa via Airi (sandbox) and the T:0 sandbox ledger, each with its ids | [docs/runs/README.md](docs/runs/README.md) |
-| **55 of 55** attacks on the payment path stopped, money moved in 0 (our own zero-trust harness, 10 Dec, a test world; not an independent penetration test) | [docs/zero-trust.md](docs/zero-trust.md) |
-| **894 of 894** forged copies of signed approvals refused (each value of the signed terms changed by the smallest step, offline) | [docs/evidence/tamper-matrix.md](docs/evidence/tamper-matrix.md) |
-
+Each figure is read from its committed record by `npm run readme:visuals`, and a test holds the two together. The suite: **15726 tests passing**, 46 skipped, in 1398 files (the last full run, on commit `1e5e7c80`, 4 Dec 2026: [summary](docs/assets/test-summary.json)).
 Every other figure, with its record: [/proof](https://kit11.max-31b.workers.dev/proof) and [docs/claims.md](docs/claims.md).
 What ran live and what was simulated, run by run: [docs/in-depth.md](docs/in-depth.md#whats-live-whats-simulated-run-by-run).
+
+## In the product
+
+<p align="center">
+<a href="https://kit11.max-31b.workers.dev/try"><img src="docs/assets/readme/shot-try.webp" alt="The hands-on demo, /try: two live demos on test money, the CFO signs and agent to agent (a local build, 13 Dec 2026)" width="49%"></a>&nbsp;<a href="https://purser-try.max-31b.workers.dev/"><img src="docs/assets/readme/shot-cloud.webp" alt="Purser Cloud's overview as a guest: the demo company Northwind Outdoor, invoices to act on, approve on your phone, cash and agent spend (made-up data, test money)" width="49%"></a><br>
+<a href="https://kit11.max-31b.workers.dev/try"><img src="docs/assets/readme/try-phone.webp" alt="/try on a phone at the approval: EUR 1,850.00 to Bergtex Textil GmbH, the account's last four, the conversion, the fee ceiling and the deadline, signed with your passkey (a recorded walk, test money)" width="22%"></a>&nbsp;&nbsp;<a href="https://purser-try.max-31b.workers.dev/"><img src="docs/assets/readme/shot-phone.webp" alt="Purser Cloud on a phone: an invoice that waits for the CFO's Face ID, read and checked by Purser's code (the demo company, test money)" width="22%"></a>
+</p>
+<p align="center"><sub><b>/try</b>: your own test company · <b>Purser Cloud</b>: the demo company as a guest · <b>On a phone</b>: the exact terms you sign, and the invoice that waits for you · test money, made-up data</sub></p>
 
 ## Built with
 
@@ -96,7 +106,7 @@ npm run verify-approval      # under 1 s: the owner's real passkey approval of 7
 ```
 
 Change one cent in a copy of that receipt and `npm run verify-receipt -- tampered.json` says NOT VALID.
-Pay on /try, download the proof, and check it on [/verify](https://kit11.max-31b.workers.dev/verify) in your browser, or with `npm run verify-bundle -- purser-proof.json`.
+Pay on [/try](https://kit11.max-31b.workers.dev/try), download the proof, and check it on [/verify](https://kit11.max-31b.workers.dev/verify) in your browser, or with `npm run verify-bundle -- purser-proof.json`.
 `npm run judge` serves the demo locally at http://127.0.0.1:4311. The clone: `git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents purser`
 (the history holds old films: fetch only what you check out). Install and development: [docs/install.md](docs/install.md);
 live, with sandbox keys: [docs/run-it.md](docs/run-it.md); the full suite and what its output shows: [docs/readme-in-full.md](docs/readme-in-full.md#verify-it-yourself-in-3-commands).

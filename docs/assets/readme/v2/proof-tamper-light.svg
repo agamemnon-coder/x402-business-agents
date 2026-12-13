@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="168" viewBox="0 0 300 168" role="img" aria-label="894 of 894 forged copies of signed approvals refused (each value of the signed terms changed by the smallest step, offline). Record: docs/evidence/tamper-matrix.md" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif">
+<style>.bar{animation:bar 4s ease-in-out infinite alternate}@keyframes bar{from{width:28px}to{width:64px}}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>
+<defs><linearGradient id="cd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f4f8ff"/></linearGradient><linearGradient id="nb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b5bd7"/><stop offset="1" stop-color="#5996f9"/></linearGradient></defs>
+<rect x="1" y="1" width="298" height="166" rx="18" fill="url(#cd)" stroke="rgba(43,91,215,.16)" stroke-width="1.3"/>
+<rect class="bar" x="22" y="22" width="28" height="3" rx="1.5" fill="#3f7fe8"/>
+<text x="22" y="86" font-size="50" font-weight="800" letter-spacing="-1.5" fill="url(#nb)">894/894</text>
+<text x="22" y="116" font-size="16" font-weight="700" fill="#0b1020">forged copies refused</text>
+<text x="22" y="140" font-size="12.5" fill="#40506e">each signed value changed, offline</text>
+</svg>

@@ -12,6 +12,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
 import { readmeInFull } from "../scripts/readme-in-full.js";
+import { HERO_ALT, heroLine } from "../scripts/readme-visuals.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const { record } = loadRecord();
@@ -65,12 +66,14 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
   it("open the README after what Purser is, then Try it, the badges and the Kit 11 line", () => {
     const readme = read("README.md");
     const lines = readme.split("\n");
-    // The one tagline in the title (jury QA, 6 Nov, Q8), in the centred top, under the logo.
-    expect(lines.slice(0, 8)).toContain("# Purser · AI agents spend. You sign off.");
-    expect(readme).toContain(`\n**${README_WHAT}**\n`);
-    expect(readme.indexOf(`**${README_WHAT}**`)).toBeLessThan(readme.indexOf("[![CI]"));
-    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf("**[Try it live](https://kit11.max-31b.workers.dev/try)** (2 min, test money)"));
-    expect(readme).toContain(`(${TRY_IT.replace(/^Try it in /, "").replace(/ minutes\.$/, "")} min, test money)`);
+    // The one tagline in the title (jury QA, 6 Nov, Q8): since 13 Dec 2026 (Max: "really upgrade it") the hero banner
+    // (scripts/readme-visuals.ts), its alt text the title and what Purser is (README_WHAT); then the badges, then the
+    // three buttons, Try it live first.
+    expect(lines.slice(0, 8)).toContain(heroLine());
+    expect(HERO_ALT).toBe(`Purser · AI agents spend. You sign off. ${README_WHAT}`);
+    expect(readme.indexOf(heroLine())).toBeLessThan(readme.indexOf("[![CI]"));
+    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf('<a href="https://kit11.max-31b.workers.dev/try"><picture>'));
+    expect(readme).toMatch(new RegExp(`alt="Try it live: ${TRY_IT.replace(/^Try it in /, "").replace(/ minutes\.$/, "")} min · `));
     // The sentence every juror repeated opens How it works; the other two stay in the form and the deck.
     expect(readme.slice(readme.indexOf("\n## How it works\n")).split("\n").find((l) => l.trim() && !l.startsWith("## "))).toBe(DIFFERENTIATORS[0]);
     for (const d of DIFFERENTIATORS.slice(1)) expect(readme).not.toContain(d);

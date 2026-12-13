@@ -12,8 +12,9 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 describe("the README, short (15 Nov)", () => {
   // 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies: "the README is a mess", 430 lines and
   // about 6,600 words): a front page read in two minutes; what it said beyond that is docs/readme-in-full.md.
+  // Since the pictures (13 Dec 2026, later), the words a reader reads: the prose, not the pictures' tags and alt texts.
   it("is a two-minute read: at most 1,800 words, down from about 6,600", () => {
-    expect(words(README)).toBeLessThanOrEqual(1800);
+    expect(words(README.replace(/<[^>]+>/g, " ").replace(/\]\([^)]*\)/g, "]"))).toBeLessThanOrEqual(1800);
   });
 
   it("keeps the quick start, verify-it-yourself, Built with and what's live and what's simulated in the README itself", () => {

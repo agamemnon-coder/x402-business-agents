@@ -11,6 +11,7 @@ import { OG_DESCRIPTION, OG_IMAGE, OG_IMAGE_SIZE, OG_ALT, OG_TITLE, previewTags,
 import { tryPage } from "../cloud/src/tryPage.js";
 import { consolePage } from "../cloud/src/console.js";
 import { SOCIAL_BUILT_ON } from "../src/visuals/svg.js";
+import { DIR, HERO_ALT, HERO_TITLE } from "../scripts/readme-visuals.js";
 /** Escapes every regular-expression metacharacter, backslash included. */
 const reEscape = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
@@ -145,7 +146,11 @@ describe("one tagline (Q8)", () => {
     expect(HERO).toBe("AI agents spend. You sign off.");
     expect(head(pages.home!)).toContain(`<meta property="og:title" content="Purser · ${HERO} Built on Airwallex.">`);
     // The README's title, under the Purser mark in the owner's centred top (13 Nov): the first heading.
-    expect(read("README.md").split("\n").find((l) => l.startsWith("# "))).toBe(`# Purser · ${HERO}`);
+    // 13 Dec 2026: the README's title is its hero banner (scripts/readme-visuals.ts): the alt text and the picture say it.
+    expect(HERO_TITLE).toBe(HERO);
+    expect(read("README.md")).toContain(`alt="${HERO_ALT}"`);
+    expect(HERO_ALT.startsWith(`Purser · ${HERO} `)).toBe(true);
+    for (const t of ["dark", "light"]) expect(read(`${DIR}/hero-${t}.svg`)).toContain(`>${HERO}</text>`);
     expect(read("docs/submission/README.md")).toMatch(new RegExp(`## Title\\n\\nPurser · ${reEscape(HERO)}\\n`));
     expect(read("src/submission/deck.ts")).toContain("title: HERO,");
     expect(pages.film).toContain(`"${HERO}"`);

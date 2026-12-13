@@ -95,7 +95,8 @@ describe("the final review (13 Nov)", () => {
     }
     // The hand-made diagrams are shown in the README, not left lying in the folder.
     for (const f of handMade.filter((h) => h.endsWith(".svg"))) expect({ f, shown: shots.includes(f) }).toEqual({ f, shown: true });
-    expect(readdirSync(new URL("../docs/assets/readme/", import.meta.url)).sort()).toEqual([...new Set([...shots, ...handMade])].sort());
+    // v2/: the README's pictures since 13 Dec 2026, drawn by scripts/readme-visuals.ts (test/readme-visuals.test.ts).
+    expect(readdirSync(new URL("../docs/assets/readme/", import.meta.url)).sort()).toEqual([...new Set([...shots, ...handMade, "v2"])].sort());
     // T:0: the run record's own figures.
     expect(read("docs/runs/2026-11-10-t0-journal-sandbox.md")).toContain("95 journal entries posted to T:0's shared sandbox entity");
     // 14 Nov (jury scan): the check as it is shown now, from the 14 Nov read-back.

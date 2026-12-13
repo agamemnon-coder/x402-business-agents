@@ -127,8 +127,9 @@ describe("the docs' animations", () => {
     // In docs/architecture.md the live map is the first picture after the header.
     const arch = read("docs/architecture.md");
     expect(arch.indexOf("architecture-live-dark.svg")).toBeLessThan(arch.indexOf("## At a glance"));
-    // 13 Dec 2026: the README's front page shows the live map; the defence layers are in docs/readme-in-full.md.
-    expect(read("README.md")).toContain(pic("docs/assets/anim/", "architecture-live"));
+    // 13 Dec 2026: the README shows its own architecture picture (scripts/readme-visuals.ts); the live map is in
+    // docs/architecture.md and docs/how-it-works.md (above), the defence layers in docs/readme-in-full.md.
+    expect(read("README.md")).toContain("docs/assets/readme/v2/architecture-dark.svg");
     expect(readmeInFull()).toContain(pic("docs/assets/anim/", "defence-layers"));
   });
 });

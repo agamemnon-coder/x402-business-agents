@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readmeFull } from "./readmeFull.js";
 import { fileURLToPath } from "node:url";
+import { HERO_PITCH, HERO_TITLE } from "../scripts/readme-visuals.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -164,11 +165,9 @@ describe("the README's own words elsewhere: the package, the business pages, the
   const flat = (s: string) => s.replace(/\s+/g, " ");
 
   it("package.json's description is the README's first sentence", () => {
-    // The first sentence under the title, as written in the owner's centred top (13 Nov): bold, so the marks go.
-    // 14 Nov (Max): the "Built on Airwallex" line comes first, then this sentence (test/first-screen.test.ts).
-    const lines = README.split("\n");
-    const first = lines.slice(lines.findIndex((l) => l.startsWith("# Purser")) + 1).find((l) => l.trim() !== "" && !l.startsWith("**Built on Airwallex.**") && !/^(\*\*[^*]+\*\*(<br>| ))?\[!\[/.test(l)) /* 17 Nov, owner: the badges at the very top; 19 Nov 2026: each row after its bold label */!.trim().replace(/^\*\*|\*\*$/g, "");
-    expect(first.length).toBeGreaterThan(40);
+    // 13 Dec 2026: the README's first sentence is its hero banner's pitch (scripts/readme-visuals.ts), in its alt text.
+    const first = HERO_PITCH.join(" ");
+    expect(README).toContain(`alt="Purser · ${HERO_TITLE} ${first}"`);
     expect(first).toMatch(/^[A-Z][^\n]*\.$/);
     expect((JSON.parse(read("package.json")) as { description?: string }).description).toBe(first);
   });
