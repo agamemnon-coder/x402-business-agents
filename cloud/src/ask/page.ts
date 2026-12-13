@@ -18,6 +18,8 @@ import { ASK_COPY, QUESTION_MAX } from "./core.js";
 import { BRAND_LOGOS } from "../brandLogos.gen.js";
 import { AIRWALLEX_LOGO_SRC } from "../../../src/ui/builtOn.js";
 import { ASK_CONTEXT_KINDS, ASK_NAV, CONTEXT_ID, OPEN_APPROVAL, OPEN_APPROVAL_LABEL, approvalHash, contextJs, contextLabel, parseContext, quickActions, type AskContext } from "./context.js";
+import { askGeoHead } from "../geo.js";
+import { EXTRAS_CSS, EXTRAS_JS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LIQUID_CSS } from "./extras.js";
 import { ASK_CONNECTIONS_NL, ASK_CONTEXT_NL, ASK_PAGE_COPY_NL, ASK_READS_NL, ASK_SKILLS_NL } from "./pageNl.js";
 
 export const ASK_PATH = "/ask";
@@ -711,6 +713,8 @@ async function ask(question) {
     termSave(); termDraw();
     history.push({ role: 'user', text: question, file: file ? file.name : null }, { role: 'assistant', text: renumbered(text, sources).slice(0, 1200), ai: !!done.ai_generated, ...(cards.length ? { cards } : {}) });
     save(); keepConvo();
+    // The extras (./extras.ts): Chart, Listen and Save as PDF under the answer; read aloud when it was asked by voice.
+    document.dispatchEvent(new CustomEvent('purser-ask:answered', { detail: { m, text, cards } }));
     say.textContent = C.purser + ': ' + text.replace(/\[(\d{1,2})\]/g, '').replace(/\*\*/g, '');
     // A long answer: its question at the top of the view, so it reads from its start.
     if (m.offsetHeight > scroller.clientHeight * 0.8 && m.previousElementSibling) { m.previousElementSibling.scrollIntoView({ block: 'start' }); settled = true; }
@@ -821,7 +825,7 @@ function conns(live: boolean, lang: Lang = "en"): string {
 }
 
 /** The page: the chat, standalone (the site's header) or embedded (?embed=1, a bar with a close button). `live`: Claude answers here now. */
-export function askPage(n: string, o: { embed: boolean; live?: boolean; context?: AskContext | null; waiting?: number | null; lang?: Lang }): string {
+export function askPage(n: string, o: { embed: boolean; live?: boolean; context?: AskContext | null; waiting?: number | null; lang?: Lang; origin?: string }): string {
   const lang: Lang = o.lang === "nl" ? "nl" : "en", nl = lang === "nl";
   const C = COPY[lang];
   const live = o.live ?? false;
@@ -874,9 +878,9 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${ICON_LINKS}
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="${esc(C.lede)}">
+<meta name="description" content="${esc(C.lede)}">${askGeoHead(o.origin ?? SITE_ORIGIN, o.embed, n)}
 <title>${esc(C.title)} · Purser</title>
-<style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
+<style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}${EXTRAS_CSS}${o.embed ? PANEL_LIQUID_CSS : PAGE_CLEAN_CSS}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
 ${o.embed ? "" : `${WAVE_CANVAS_HTML}<a class="skip" href="#q">Skip to the question box</a>${header("cloud", TRY_HEADER_LINKS)}`}
 <main id="main" class="app">
 <div class="shell">${app ? side : ""}
@@ -887,7 +891,8 @@ ${composer}</section>${app ? detailPanel : ""}</div>
 </main>
 <template id="mark">${icon("feather", 14)}</template><template id="fileicon">${icon("file", 14)}</template>${icons}
 <p class="sr" id="say" role="status" aria-live="polite"></p>
-<script type="module" nonce="${n}">${script}${app ? `\n${ASK_WAVE_JS}` : ""}</script>
+<script type="module" nonce="${n}">${script}
+${EXTRAS_JS}${app ? `\n${ASK_WAVE_JS}` : ""}</script>
 </body></html>`;
 }
 const ASK_WAVE_JS = waveScript({ selector: "canvas.pw-wave", placement: "hero", intensity: 1.15 });
@@ -933,7 +938,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
 @media (prefers-reduced-motion: reduce){#pask-fab,#pask-fab::after{transition:none}#pask-fab:hover{transform:none}}
 #pask-space{display:block;height:calc(64px + env(safe-area-inset-bottom));pointer-events:none}
 @media (max-width:1023px){.signed-in>#pask-space{display:none}}
-@media print{#pask-fab,#pask-panel,#pask-space{display:none}}${ASK_MARK_CSS}\`;
+@media print{#pask-fab,#pask-panel,#pask-space{display:none}}${ASK_MARK_CSS}${PANEL_FRAME_CSS}\`;
   document.head.append(st);
   const fab = document.createElement('button');
   fab.id = 'pask-fab'; fab.type = 'button';
@@ -957,7 +962,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
       panel.id = 'pask-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', C.title);
       const f = document.createElement('iframe');
       const cx = ctxNow(), qs = cx ? '&ctx=' + encodeURIComponent(cx.kind) + (cx.id ? '&id=' + encodeURIComponent(cx.id) : '') + (cx.demo ? '&demo=1' : '') : '';
-      f.src = ORIGIN + '/ask?embed=1' + qs + (ASK_NL ? '&lang=nl' : ''); f.title = C.title; f.setAttribute('allow', 'clipboard-write');
+      f.src = ORIGIN + '/ask?embed=1' + qs + (ASK_NL ? '&lang=nl' : ''); f.title = C.title; f.setAttribute('allow', 'clipboard-write; microphone');
       panel.append(f);
       document.body.append(panel);
       f.addEventListener('load', () => { try { f.contentWindow.focus(); } catch (e) {} });
@@ -974,6 +979,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     if (e.data.type === 'purser-ask:close') close();
     // The page where the CFO approves (a hash of this console, checked): the person acts there, with their own passkey.
     const f = panel && panel.querySelector('iframe');
+    if (e.data.type === 'purser-ask:size' && f && e.source === f.contentWindow) panel.classList.toggle('small', e.data.small === true);
     if (e.data.type === 'purser-ask:navigate' && f && e.source === f.contentWindow && typeof e.data.hash === 'string' && NAV.test(e.data.hash)) { close(); location.hash = e.data.hash; }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
@@ -986,7 +992,7 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
 
 const PAGE_HEADERS = {
   "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
-  "cross-origin-opener-policy": "same-origin", "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "cross-origin-opener-policy": "same-origin", "permissions-policy": "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
   "strict-transport-security": "max-age=31536000; includeSubDomains", "x-frame-options": "SAMEORIGIN",
 };
 
@@ -1004,7 +1010,7 @@ export function askPageResponse(url: URL, live = false, waiting: number | null =
   // The console's page, from the button's address (?ctx=invoice&id=…&demo=1): checked, or none.
   const context = parseContext({ kind: p.get("ctx"), id: p.get("id") ?? undefined, demo: p.get("demo") === "1" });
   // The person's language, as the console's button passes it (?lang=nl); English otherwise.
-  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en" }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
+  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin: url.origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
 }
 
 /** GET /ask/button.js: the module, cached an hour, loadable by this origin's pages. */

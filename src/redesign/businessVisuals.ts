@@ -32,7 +32,7 @@ export const CHAIN: readonly { key: string; name: string; does: string; icon: st
 export function chainPanelHtml(icon: (name: string, size?: number) => string, esc: (s: string) => string): string {
   const step = (c: (typeof CHAIN)[number], i: number) => `<li class="ch-s ch-${c.key}" data-i="${i}"><span class="ch-i">${icon(c.icon, 18)}</span><span class="ch-w"><b>${esc(`${c.name} agent`)}</b><small>${esc(c.does)}</small></span><span class="ch-ok">${icon("circle-check", 16)}</span></li>`;
   return `<div class="pn bz-chain">
-  <div class="pn-top"><span class="pn-k">${icon("agent", 14)}${esc("A payables run")}</span><span class="pn-tag">${esc("How it runs · sandbox")}</span></div>
+  <div class="pn-top"><span class="pn-k">${icon("agent", 14)}${esc("A payables run")}</span></div>
   <ol class="ch">${CHAIN.map(step).join("")}</ol>
   <div class="ch-gate"><span class="ch-gl"></span><span class="ch-gt">${icon("lock", 14)}${esc("Purser's code holds the limit")}</span><span class="ch-gl"></span></div>
   <div class="ch-cfo"><span class="ch-ring">${icon("scan-face", 26)}</span><span><b>${esc("Above it: the CFO's Face ID")}</b><small>${esc("signs SHA-256 of the exact terms; a cent changed after it is refused")}</small></span></div>

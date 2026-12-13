@@ -230,16 +230,20 @@ describe("the frame and the start", () => {
   it("keeps the start's words: the headline, the line under it, the button, test money deleted after 24 h, and the partners", () => {
     // 21 Nov (Max: "the only purpose of this page is the demo and some key numbers"; "this is too much"): the partners'
     // row left the start (their proof is on /proof, /airwallex, /alta and /visa, linked from the key numbers).
-    expect(COPY.START.fine).toBe("Sandbox · test money · no account needed · deleted after 24 hours");
+    // 13 Dec 2026 (the owner): the sandbox line under the demo is gone; the lede says test money.
+    expect("fine" in COPY.START).toBe(false);
+    expect(COPY.START.text).toMatch(/test money/);
     // 12 Dec 2026 (the owner: "remove a lot of text"): one short line; 13 Dec 2026 ("unclear whether to click one or two"):
     // it says there are two demos, and to pick one.
-    expect(COPY.START.text).toBe("Two short demos on test money. Pick one; you can switch at any time.");
+    // 13 Dec 2026 (the owner: one demo, agent to agent its last step; no sandbox line under it): the line says test money.
+    expect(COPY.START.text).toBe("One live demo on test money. Agents paying agents comes last.");
     // 2 Dec (site audit): one set of step names on every screen (test/try-one-flow.test.ts).
     expect(COPY.START.card.rows.map((r) => r.h)).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]);
     // EUR 1,850.00 is above the agent's limit: the check row says so, never "within limits".
     expect(COPY.START.card.rows[0]!.r).toBe("Claude or Purser's code; above EUR 500.00 it needs you");
     expect(`Alta ${COPY.START.formerly}`).toBe("Alta (formerly Metal)");
-    expect(COPY.VISIBLE.start.every((state) => state.includes(COPY.START.fine) && state.includes(COPY.START.card.rows[3]!.h) && state.includes(COPY.CHOOSE.cfo.title) && state.includes(COPY.CHOOSE.agents.title))).toBe(true);
+    expect(COPY.VISIBLE.start.every((state) => state.includes(COPY.START.card.rows[3]!.h) && state.includes(COPY.CHOOSE.cfo.title) && !state.includes(COPY.CHOOSE.agents.title))).toBe(true);
+    expect(COPY.VISIBLE.company.every((state) => state.includes(COPY.CHOOSE.agents.next.h))).toBe(true);
   });
 });
 
@@ -693,7 +697,11 @@ describe("two demos: the chooser, agent to agent, the pilot's invitation", () =>
   it("draws the choice, the agents' screen and the way back in the page's one script, from the copy, with its CSS in the one nonce style", () => {
     expect(script).toContain(AGENTS_JS.trim().slice(0, 200));
     expect(script).toContain(ENTRY_JS.trim().slice(0, 200));
-    expect(script).toContain("const cards=[demoCard('cfo',T.button,cfoPreview(T)),demoCard('agents',CH.agents.button,agentPreview())];");
+    // 13 Dec 2026: one demo card (agent to agent's at /try#agents), and agent to agent as the finish's last step.
+    expect(script).toContain("const cards=[deep?demoCard('agents',CH.agents.button,agentPreview()):demoCard('cfo',T.button,cfoPreview(T))];");
+    expect(script).toContain("box.append(sum,agentsNext(),");
+    expect(script).toContain("go.addEventListener('click',()=>show('agents'))");
+    expect(ENTRY_JS).toContain("...(T.fine?[el('p','fine',T.fine)]:[])");
     expect(script).toContain("const back=name==='start'||!S.session?[]:[crumb(name==='agents'?'agents':'cfo')];");
     expect(script).toContain("screen('agents',");
     expect(html).toContain(AGENTS_CSS);

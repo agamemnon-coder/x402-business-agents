@@ -2151,7 +2151,7 @@ screen('company',{heading:C.company.heading,draw(box){
   // 21 Nov (owner, judges on Monday): the product frame's finish (V2_COPY's company.fin): what this run paid and refused,
   // each row from the engine's own records with its proof file, then the way into Purser Cloud; the rest folded.
   if(Y.fin){finishV2(box,{fin,rails,more,records:el('div','records',[line,el('div','acts',[dl,json])]),again,ask,runs});return}
-  box.append(done,...(costLine?[costLine]:[]),did,runScore(),journey(C.journey),el('div','acts next',[rails]),more,proofBand(),el('div','records',[line,el('div','acts',[dl,json])]),el('p','againl',again),ask,el('details','',[el('summary','',Y.runs),runs]));
+  box.append(done,agentsNext(),...(costLine?[costLine]:[]),did,runScore(),journey(C.journey),el('div','acts next',[rails]),more,proofBand(),el('div','records',[line,el('div','acts',[dl,json])]),el('p','againl',again),ask,el('details','',[el('summary','',Y.runs),runs]));
   // Early access (hook, 14 Nov): no such link until the owner names the contact channel; then one more quiet link in
   // "more", never a form, and nothing collected on this page.
   async function download(asJson){
@@ -2186,6 +2186,14 @@ function journey(J,quiet){
   if('IntersectionObserver' in window){const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){play();io.disconnect()}},{threshold:0.25});io.observe(sec)}else play();
   return sec;
 }
+// 13 Dec 2026 (the owner: one demo; "add that it is also possible agent to agent"): the CFO demo's last step, the way
+// into agent to agent in this same test company (no new company is made).
+function agentsNext(){
+  const N=C.choose.agents.next;if(!N)return el('div','');
+  const go=el('button','btn big an-go',[el('span','',N.go),icon('arrow-right',18)]);go.type='button';go.addEventListener('click',()=>show('agents'));
+  const sec=el('section','an-next',[el('span','an-mk',icon('agent',26)),el('div','an-w',[el('p','an-eb',N.eb),el('h2','',N.h),el('p','an-p',N.p)]),go]);
+  sec.setAttribute('aria-label',N.h);return sec;
+}
 function finishV2(box,P){
   const F=C.company.fin;const B=booksKit;
   const total=el('p','fin-total',el('span','sk-line'));total.setAttribute('aria-busy','true');
@@ -2199,7 +2207,7 @@ function finishV2(box,P){
     el('div','fc-acts',[go,own]),el('p','fc-note',F.cloudNote)]);
   const hood=el('details','fin-hood',[el('summary','',F.hood),el('div','fin-hood-b',[el('div','acts next',[P.rails]),P.more,proofBand(),P.records,el('details','',[el('summary','',C.company.runs),P.runs])])]);
   const sc=runScore();
-  box.append(sum,...(sc?[sc]:[]),journey(C.journey,true),cloud,hood,el('p','againl',P.again),P.ask);
+  box.append(sum,agentsNext(),...(sc?[sc]:[]),journey(C.journey,true),cloud,hood,el('p','againl',P.again),P.ask);
   const small=(bundle,cls)=>{const b=proofDl(bundle);if(!b)return null;b.replaceChildren(icon('download',14),el('span','',F.proof));b.classList.add('fin-proof');if(cls)b.classList.add(cls);return b};
   const row=(kind,ic,title,who,amount,note,proof)=>{const li=el('li','fin-row '+kind,[el('span','fin-ic',icon(ic,18)),el('div','fin-what',[el('b','',title),el('span','fin-who',who),note?el('span','fin-note',note):null]),el('div','fin-amt',[el('span','fin-money',amount),proof])]);li.style.setProperty('--i',String(rows.childElementCount));return li};
   // Every proposal.within_limit event of this company (a few pages at most); null when the events cannot be read.

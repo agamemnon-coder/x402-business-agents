@@ -46,7 +46,8 @@ export const BAND = {
  */
 export const CHOOSE = {
   label: "Choose a demo",
-  back: "Both demos",
+  // 13 Dec 2026: one demo now; the way back from agent to agent (never "Back", the pay screen's own button).
+  back: "The start",
   current: "You are in",
   cfo: {
     n: "Demo 1", title: "The CFO signs", line: "Above an agent's limit, you sign with Face ID.",
@@ -56,6 +57,8 @@ export const CHOOSE = {
   agents: {
     n: "Demo 2", title: "Agent to agent", line: "Your agent pays other agents, within its passport.",
     meta: "7 steps · a second device, or one passkey", button: "Start agent to agent",
+    /** 13 Dec 2026: the CFO demo's last step, the way into this one (tryPage.ts, the finish). */
+    next: { eb: "One more step", h: "The same rule works between agents.", p: "Your agent pays a shop's agent within its passport; over the limit, it asks you.", go: "Agent to agent" },
     pv: { passport: "Passport signed", per: "Payment", day: "Day", month: "Month", you: "Your agent", shop: "A shop's agent", request: "Signed request", c1: "Passport", c2: "Signature", c3: "Limit",
       gate: "Gate", limit: "Passport limit", within: "Within · paid", over: "Over the limit", ask: "Asks you", scan: "Face ID" },
   },
@@ -70,7 +73,8 @@ export const START = {
   heading: "Try an AI payment end-to-end.",
   // 12 Dec 2026 (the owner: "remove a lot of text, just thin clean text"): one short line, the card's rows short.
   // 13 Dec 2026 (the owner: "unclear whether to click one or two"): the line says there are two, and to pick one.
-  text: "Two short demos on test money. Pick one; you can switch at any time.",
+  // 13 Dec 2026 (the owner: one demo, agent to agent as its last step): the line says so, and that it is test money.
+  text: "One live demo on test money. Agents paying agents comes last.",
   /**
    * The card's stepper (the run's four stages): 2 Dec (site audit), one set of names on every screen, the card's rows and
    * the run's rail (./try/presentMode.ts PRESENT_STAGES) the same four words.
@@ -92,8 +96,7 @@ export const START = {
     ],
   },
   button: "Start the live demo",
-  /** Under the card, small. */
-  fine: "Sandbox · test money · no account needed · deleted after 24 hours",
+  // 13 Dec 2026 (the owner: "remove the sandbox tag below the demo"): no line under the card; the lede says test money.
   /** The key numbers (from docs/evidence/evidence-wall.json, put in by tryPage.ts), each a link to its proof. */
   keys: "Key numbers, from the records",
   /** The partners' row: their official logos (Visa named in text), then the note. */
@@ -935,20 +938,20 @@ export const PILOT_INVITE = {
 const AGENT_STEP_WORDS = [...Object.values(AGENTS.steps).map((x) => x.title), AGENTS.steps.over.line];
 /** The two cards' words on the start (13 Dec 2026): each its number, title, line, size and preview words; the second
  * card's own Start button (the first card's is START.button). */
-const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.n, CHOOSE.cfo.title, CHOOSE.cfo.line, ...Object.values(CHOOSE.cfo.pv).map((w) => w.replace("{limit}", ALONE)),
-  CHOOSE.agents.n, CHOOSE.agents.title, CHOOSE.agents.line, ...Object.values(CHOOSE.agents.pv), CHOOSE.agents.button,
-  // Agent to agent's preview names four of its steps (its stepper).
-  AGENTS.steps.passport.title, AGENTS.steps.within.title, AGENTS.steps.over.title, AGENTS.steps.approve.title];
+// 13 Dec 2026 (the owner: one demo): the start shows the CFO's card only; agent to agent is its last step (AGENTS_NEXT).
+const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.n, CHOOSE.cfo.title, CHOOSE.cfo.line, ...Object.values(CHOOSE.cfo.pv).map((w) => w.replace("{limit}", ALONE))];
+/** The finish's way into agent to agent (tryPage.ts agentsNext()). */
+const AGENTS_NEXT = [CHOOSE.agents.next.eb, CHOOSE.agents.next.h, CHOOSE.agents.next.p, CHOOSE.agents.next.go];
 /** Inside a demo, the small way back to the choice: "Both demos", "You are in" and the demo's title. */
 const CRUMB_WORDS = [CHOOSE.back, CHOOSE.current, CHOOSE.agents.title];
 /** What agent to agent always shows: its heading, the way back, the line, the stage's four names, its checks, the rail and a caption. */
 const AGENTS_TOP = [AGENTS.heading, ...CRUMB_WORDS, AGENTS.lede, ...Object.values(AGENTS.nodes), ...AGENTS.checks, ...AGENT_STEP_WORDS];
 export const VISIBLE = {
   start: [
-    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.button, START.fine],
-    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.starting, START.fine],
-    [START.heading, ...CHOOSER_WORDS, START.failed, ...LANE_WORDS, START.button, START.fine],
-    [START.heading, ...CHOOSER_WORDS, START.runs, ...LANE_WORDS, START.button, START.fine],
+    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.button],
+    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.starting],
+    [START.heading, ...CHOOSER_WORDS, START.failed, ...LANE_WORDS, START.button],
+    [START.heading, ...CHOOSER_WORDS, START.runs, ...LANE_WORDS, START.button],
   ],
   // 12 Dec 2026: agent to agent (./try/agentsScene.ts): the stage, its rail, the stage's caption and its one button;
   // the answers' facts are the server's own (each the live panel's kind), outside the count.
@@ -1096,15 +1099,15 @@ export const VISIBLE = {
   company: [
     // 14 Nov (owner): the finish. The result (its figures are data), the three steps, the way on and its quiet links,
     // the records (the PDF, the JSON link), Start again, the recorded runs' fold.
-    [COMPANY.heading, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
-    [COMPANY.heading, COMPANY.donePlain, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.downloading, COMPANY.json, COMPANY.again, COMPANY.runs],
-    [COMPANY.heading, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.failed, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
+    [COMPANY.heading, ...AGENTS_NEXT, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
+    [COMPANY.heading, ...AGENTS_NEXT, COMPANY.donePlain, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.downloading, COMPANY.json, COMPANY.again, COMPANY.runs],
+    [COMPANY.heading, ...AGENTS_NEXT, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.failed, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
     // Start again asks first: the question and its two answers in place of the link.
-    [COMPANY.heading, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.againAsk, COMPANY.againYes, COMPANY.againNo, COMPANY.runs],
+    [COMPANY.heading, ...AGENTS_NEXT, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.againAsk, COMPANY.againYes, COMPANY.againNo, COMPANY.runs],
     // 14 Nov (owner): the score without the one-cent change: its link in the refusal's place.
-    [COMPANY.heading, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.tryCent, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
+    [COMPANY.heading, ...AGENTS_NEXT, COMPANY.done, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.tryCent, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
     // 15 Nov: what Claude cost for this invoice, measured in this visit (only when the engine recorded a cost).
-    [COMPANY.heading, COMPANY.done, COMPANY.cost, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
+    [COMPANY.heading, ...AGENTS_NEXT, COMPANY.done, COMPANY.cost, COMPANY.didFiled, COMPANY.didSigned, COMPANY.didPaid, RUN.head, "1:42", RUN.time, "4", RUN.steps, RUN.refused, RUN.share, COMPANY.rails, VERIFY_YOURSELF.verify, COMPANY.film, COMPANY.cloud, COMPANY.star, ...PROOF_WORDS, COMPANY.download, COMPANY.json, COMPANY.again, COMPANY.runs],
   ],
   gone: [[GONE.heading, GONE.button]],
   ended: [[ENDED.heading, ENDED.button]],
@@ -1173,7 +1176,7 @@ export const VISIBLE = {
 // 16 Nov (owner: the agent pays alone up to EUR 500.00 in a test company): "Ready to pay" says who signs in fewer words
 // (-8: "work 2", "work 12", "work 15", "work 16"); "work 17" is an invoice within the limit, which the agent pays on its
 // own; "invoice 6" carries the sample inside the limit (+9). Each pinned at its count.
-export const OVER_BUDGET: Record<string, number> = { "start 0": 144, "start 1": 141, "start 2": 140, "start 3": 134, /* 13 Dec 2026, later ("go all in", then "so much; enterprise grade"): the A2A preview's passport limits, the shop's three checks and its gate (+10 each), then no pill over the headline and no size line on the cards (-20 each). 13 Dec 2026 (the owner: "two large cinematic cards, each a living preview, one plain line, its size and a big Start"): the two cards' numbers, titles, lines, sizes, previews and the second Start (+41 on "start 0"); the old card's row lines left */ /* 12 Dec 2026 (the owner: "two /try things"; "remove a lot of text"): +25 for the chooser's two cards, -17 for the line and the card's rows cut short */ /* agent to agent: its chooser, lane, six steps (each a title and a line), the step's button and who is the demo's; with the second person's label on the approval */ "agents 0": 83, "agents 1": 83, "agents 2": 83, "agents 3": 81, "agents 4": 89, "agents 5": 97, "agents 6": 89, "agents 7": 103, "agents 8": 136, "agents 9": 107 /* 13 Dec 2026, later (agent to agent as a show): the rail's seven titles and one caption at a time (-29 each); the second approver's QR code with what it proves ("agents 8") and the CFO alone ("agents 9") */ /* -15 each, 13 Dec 2026: the chooser at the top gave way to the small way back to the choice */ /* +7 each, 2 Dec (site audit): one set of step names on every screen, the card's rows the run's four stages */ /* +3 each, 21 Nov, later (owner: say what competitors advertise): the tiny line says "no account needed" */ /* -149, 21 Nov (Max: "this is too much"; mockup 175): the pill, the headline, one line, the card that is the demo and the tiny line; the partners' row, the proof band and the trailer left the start */ /* +29, 21 Nov (Max: "an app start screen: right, the sample invoice you'll use"): the sample invoice's card (its title, label, due and four steps) and the one-cent step's tag; the button is "Start the live demo" */ /* +26 each, 21 Nov (the new direction): the fork, paying alone within the limit and the passkey above it, and "Test money only: no real payment is made." */ /* -1 each, 20 Nov (owner): "Watch the 3-minute demo" for the trailer link */, "pay 7": 104 /* +1, 21 Nov (owner): the refusal reads "Payment refused." */, "pay 8": 154 /* +1, 21 Nov: "Payment refused." */, "invoice 4": 60, "invoice 5": 61, "books 0": 88 /* +13, 17 Nov (jury): why the fee is what it is */, "books 1": 81 /* +13, 17 Nov (jury): why the fee */, "work 4": 83, "work 5": 65, "work 6": 77, "books 3": 60, "books 4": 58, "books 5": 55, "company 0": 194, "company 1": 184, "company 2": 200, "company 3": 210 /* +5 each, 3 Dec (production walkthrough): the Cloud link says it opens the demo, "See a full company in Purser Cloud (demo)" */, "approve 2": 72, "approve 4": 72, "approve 9": 64, "approve 10": 65, "approve 11": 71, "approve 12": 70, "approve 13": 65, "approve 14": 64, "approve 15": 74, "approve 5": 62, "invoice 6": 101 /* -2, 17 Nov (jury): the cash sample's line says "Cash says wait", as its result does; +8, 17 Nov: the cash sample's line; */ /* +3, 15 Nov (Max): the Clean sample says the agents can negotiate it; +9, 16 Nov: the sample inside the agent's limit; +7, 16 Nov (owner): "Held on purpose" over the four Purser stops */, "approve 6": 60, "approve 7": 58, "approve 8": 55, "approve 16": 60, "company 4": 195, "approve 3": 48, "invoice 2": 52, "invoice 3": 56, "work 15": 109, "pay 1": 60, "pay 2": 64, "pay 3": 64, "pay 4": 88, "pay 5": 59, "pay 6": 69, "pay 9": 104 /* +1, 21 Nov */, "work 2": 90, "work 3": 73, "work 10": 104, "work 11": 86, "work 12": 93, "invoice 7": 67, "pay 10": 167 /* +1, 21 Nov */, "company 5": 206 , "work 7": 57, "work 16": 211, "books 7": 86 /* +13, 17 Nov (jury): why the fee; */ /* 16 Nov (owner): paid by the agent, two words fewer than books 0 */, "work 17": 87 /* +3, 16 Nov (owner): "Checks passed. Approved by your policy." in place of "Ready to pay." */, "work 18": 155 /* 17 Nov: inside the limit, held by the cash check (CASH): the figures' labels, the rule, what was not sent, what would make it payable */ };
+export const OVER_BUDGET: Record<string, number> = { "start 0": 75, "start 1": 72, "start 2": 74, "start 3": 68, /* 13 Dec 2026 (the owner: one demo, no sandbox line): the agent-to-agent card and the line under the card left the start (-69 to -66); the finish gains its way into agent to agent (+27, "company 0" to "company 5") */ /* 13 Dec 2026, later ("go all in", then "so much; enterprise grade"): the A2A preview's passport limits, the shop's three checks and its gate (+10 each), then no pill over the headline and no size line on the cards (-20 each). 13 Dec 2026 (the owner: "two large cinematic cards, each a living preview, one plain line, its size and a big Start"): the two cards' numbers, titles, lines, sizes, previews and the second Start (+41 on "start 0"); the old card's row lines left */ /* 12 Dec 2026 (the owner: "two /try things"; "remove a lot of text"): +25 for the chooser's two cards, -17 for the line and the card's rows cut short */ /* agent to agent: its chooser, lane, six steps (each a title and a line), the step's button and who is the demo's; with the second person's label on the approval */ "agents 0": 83, "agents 1": 83, "agents 2": 83, "agents 3": 81, "agents 4": 89, "agents 5": 97, "agents 6": 89, "agents 7": 103, "agents 8": 136, "agents 9": 107 /* 13 Dec 2026, later (agent to agent as a show): the rail's seven titles and one caption at a time (-29 each); the second approver's QR code with what it proves ("agents 8") and the CFO alone ("agents 9") */ /* -15 each, 13 Dec 2026: the chooser at the top gave way to the small way back to the choice */ /* +7 each, 2 Dec (site audit): one set of step names on every screen, the card's rows the run's four stages */ /* +3 each, 21 Nov, later (owner: say what competitors advertise): the tiny line says "no account needed" */ /* -149, 21 Nov (Max: "this is too much"; mockup 175): the pill, the headline, one line, the card that is the demo and the tiny line; the partners' row, the proof band and the trailer left the start */ /* +29, 21 Nov (Max: "an app start screen: right, the sample invoice you'll use"): the sample invoice's card (its title, label, due and four steps) and the one-cent step's tag; the button is "Start the live demo" */ /* +26 each, 21 Nov (the new direction): the fork, paying alone within the limit and the passkey above it, and "Test money only: no real payment is made." */ /* -1 each, 20 Nov (owner): "Watch the 3-minute demo" for the trailer link */, "pay 7": 104 /* +1, 21 Nov (owner): the refusal reads "Payment refused." */, "pay 8": 154 /* +1, 21 Nov: "Payment refused." */, "invoice 4": 60, "invoice 5": 61, "books 0": 88 /* +13, 17 Nov (jury): why the fee is what it is */, "books 1": 81 /* +13, 17 Nov (jury): why the fee */, "work 4": 83, "work 5": 65, "work 6": 77, "books 3": 60, "books 4": 58, "books 5": 55, "company 0": 221, "company 1": 211, "company 2": 227, "company 3": 237 /* +5 each, 3 Dec (production walkthrough): the Cloud link says it opens the demo, "See a full company in Purser Cloud (demo)" */, "approve 2": 72, "approve 4": 72, "approve 9": 64, "approve 10": 65, "approve 11": 71, "approve 12": 70, "approve 13": 65, "approve 14": 64, "approve 15": 74, "approve 5": 62, "invoice 6": 101 /* -2, 17 Nov (jury): the cash sample's line says "Cash says wait", as its result does; +8, 17 Nov: the cash sample's line; */ /* +3, 15 Nov (Max): the Clean sample says the agents can negotiate it; +9, 16 Nov: the sample inside the agent's limit; +7, 16 Nov (owner): "Held on purpose" over the four Purser stops */, "approve 6": 60, "approve 7": 58, "approve 8": 55, "approve 16": 60, "company 4": 222, "approve 3": 48, "invoice 2": 52, "invoice 3": 56, "work 15": 109, "pay 1": 60, "pay 2": 64, "pay 3": 64, "pay 4": 88, "pay 5": 59, "pay 6": 69, "pay 9": 104 /* +1, 21 Nov */, "work 2": 90, "work 3": 73, "work 10": 104, "work 11": 86, "work 12": 93, "invoice 7": 67, "pay 10": 167 /* +1, 21 Nov */, "company 5": 233 , "work 7": 57, "work 16": 211, "books 7": 86 /* +13, 17 Nov (jury): why the fee; */ /* 16 Nov (owner): paid by the agent, two words fewer than books 0 */, "work 17": 87 /* +3, 16 Nov (owner): "Checks passed. Approved by your policy." in place of "Ready to pay." */, "work 18": 155 /* 17 Nov: inside the limit, held by the cash check (CASH): the figures' labels, the rule, what was not sent, what would make it payable */ };
 
 /**
  * The live panel (outside the word budget): who did a step, and one line per engine event (cloud/src/tryEvents.ts).

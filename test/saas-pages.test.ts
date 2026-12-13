@@ -12,7 +12,7 @@ import { repoHref } from "../src/redesign/productPage.js";
 import { HARNESS_LINE, NOT_YET_LINE, NOT_YET_SOURCES, docLine, securityLead, securityPage } from "../src/redesign/security.js";
 import { evidenceItems } from "../src/redesign/securityEvidence.js";
 import { buildPages } from "../src/relay/assets.js";
-import { AIRWALLEX_PAGE, BOOKS_PAGE, CLAUDE_PAGE, METAL_PAGE, PROOF_PAGE, RUNS_PAGE, SECURITY_CSP, SECURITY_PAGE, VISA_PAGE } from "../src/servers/dashboard.js";
+import { AIRWALLEX_PAGE, BOOKS_PAGE, METAL_PAGE, PROOF_PAGE, RUNS_PAGE, SECURITY_CSP, SECURITY_PAGE, VISA_PAGE } from "../src/servers/dashboard.js";
 import { menuItemOf } from "../src/ui/more.js";
 import { navHtml } from "../src/ui/nav.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
@@ -137,14 +137,15 @@ describe("the page on the site, and the one that went", () => {
       return { more: /<summary class="on">More<\/summary>/.test(nav), tabs: [...nav.matchAll(/<a href="(\w+)" class="on" aria-current="page">/g)].map((m) => m[1]) };
     };
     // /books (with T:0 in it since 21 Nov; /t0 answers 301 there): under More like the partner pages.
-    for (const [key, html] of [["airwallex", AIRWALLEX_PAGE], ["metal", METAL_PAGE], ["visa", VISA_PAGE], ["claude", CLAUDE_PAGE], ["books", BOOKS_PAGE]] as const) {
+    // 13 Dec 2026: /claude is out of the menu (the owner), so it marks no item; it still answers.
+    for (const [key, html] of [["airwallex", AIRWALLEX_PAGE], ["metal", METAL_PAGE], ["visa", VISA_PAGE], ["books", BOOKS_PAGE]] as const) {
       expect({ key, ...state(html), here: html.includes(`<a href="${key === "metal" ? "alta" : key}" aria-current="page">`) }).toEqual({ key, more: true, tabs: [], here: true });
     }
     expect(state(RUNS_PAGE)).toEqual({ more: false, tabs: [] });
     expect(state(PROOF_PAGE)).toEqual({ more: false, tabs: ["proof"] });
     expect(state(pages.home!)).toEqual({ more: false, tabs: ["home"] });
     // The older navigation (src/ui/nav.ts) maps the same way.
-    for (const key of ["airwallex", "metal", "visa", "claude"] as const) {
+    for (const key of ["airwallex", "metal", "visa"] as const) { // 13 Dec 2026: /claude out of the menu
       const nav = navHtml(key);
       expect({ key, proof: /data-nav="proof" class="on"/.test(nav), more: /<summary class="on">More<\/summary>/.test(nav) }).toEqual({ key, proof: false, more: true });
     }

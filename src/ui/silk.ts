@@ -49,7 +49,9 @@ canvas.${SILK_CLASS}-grain { opacity: .5; }
 
 /** The device pixel ratio the silk renders at: the screen's, at most 3, and lower where the backing store would pass about 4K's pixels. */
 export const SILK_MAX_DPR = 3;
-export const SILK_MAX_PIXELS = 3840 * 2160 * 1.25;
+// 13 Dec 2026 (the owner: "it feels 30 fps; make it 120 fps when you scroll"): about 5 million pixels (a 2880 x 1800
+// laptop at its own ratio), half the earlier 4K budget; the strands stay crisp, every frame costs half the fill.
+export const SILK_MAX_PIXELS = 3840 * 2160 * 0.62;
 
 /** The renderer for one canvas, as a self-contained script (ES5 syntax, so any page's script can hold it). */
 export function silkScript(o: SilkOptions): string {
@@ -60,7 +62,7 @@ export function silkScript(o: SilkOptions): string {
   if (!cv || !cv.getContext) return;
   var cx = cv.getContext("2d", { alpha: true }); if (!cx) return;
   var calm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  var w = 0, h = 0, d = 1, raf = 0, t0 = 0, seen = true, G = null, GC = null, lean = 0;
+  var w = 0, h = 0, d = 1, raf = 0, t0 = 0, seen = true, G = null, GC = null, lean = 0, frame = 0;
   // The soft light's own small canvas and the grain's, made here with the DOM, just before the page's canvas.
   var soft = document.createElement("canvas"), sx = soft.getContext("2d"), SK = 2;
   var gr = document.createElement("canvas"), gx = gr.getContext("2d");
@@ -117,12 +119,17 @@ export function silkScript(o: SilkOptions): string {
     gx.clearRect(0, 0, gr.width, gr.height); gx.globalAlpha = (light() ? 0.05 : 0.09) * O.k; gx.fillStyle = pat; gx.fillRect(0, 0, gr.width, gr.height);
   }
   // One strand's curve at time t and scroll sy: a cubic bezier across the screen, its control points swaying in phase.
+  // "hero" (Home): over the top screen the strands lie lower, under the globe, and rise into place as the page scrolls
+  // (13 Dec 2026, the owner: "it is in front of the globe, making it busy: a bit below").
   function curve(s, t, sy) {
-    var q = sy / Math.max(h, 1), lift = h * 0.16 * Math.sin(q * 0.9 * s.depth + s.phase), tt = t + q * 0.35 * s.depth;
+    var q = sy / Math.max(h, 1), lift = h * 0.16 * Math.sin(q * 0.9 * s.depth + s.phase) + (O.fade === "hero" ? h * 0.18 * Math.max(0, 1 - q / 0.9) : 0), tt = t + q * 0.35 * s.depth;
     var sway = Math.sin(tt + s.phase), sway2 = Math.cos(tt * 0.8 + s.phase * 1.3);
-    return { x0: -0.15 * w, y0: h * s.y0 + lift, x3: 1.15 * w, y3: h * s.y1 + lift * 0.6,
-      c1x: w * (0.30 + 0.06 * sway2 + 0.07 * lean), c1y: h * (s.y0 - s.a) + h * 0.10 * sway + lift - h * 0.03 * Math.abs(lean),
-      c2x: w * (0.64 - 0.06 * sway + 0.07 * lean), c2y: h * (s.y1 - s.b) + h * 0.10 * sway2 + lift * 0.8 };
+    // On Home's hero (13 Dec 2026, the owner: "it is in front of the globe; a bit below"): the strands' right ends, which
+    // climb to the top right corner, drop under the globe at the top of the page, and rise to their place as you scroll.
+    var low = O.fade === "hero" ? h * 0.4 * Math.max(0, 1 - q / 0.9) : 0;
+    return { x0: -0.15 * w, y0: h * s.y0 + lift, x3: 1.15 * w, y3: h * s.y1 + lift * 0.6 + low,
+      c1x: w * (0.30 + 0.06 * sway2 + 0.07 * lean), c1y: h * (s.y0 - s.a) + h * 0.10 * sway + lift - h * 0.03 * Math.abs(lean) + low * 0.55,
+      c2x: w * (0.64 - 0.06 * sway + 0.07 * lean), c2y: h * (s.y1 - s.b) + h * 0.10 * sway2 + lift * 0.8 + low * 0.9 };
   }
   // One fibre of the bundle, offset from the strand's line, as a subpath of the current path.
   function sub(g, C, off) {
@@ -150,12 +157,15 @@ export function silkScript(o: SilkOptions): string {
     lean += (want - lean) * 0.06; if (Math.abs(want - lean) < 0.001) lean = want;
     var dim = O.k * (lit ? 0.5 : 1) * (1 + 0.22 * Math.abs(lean));
     // "hero": a little quieter over the top screen (Home's globe is drawn over the strands there), full once scrolled.
-    if (O.fade === "hero" && !calm) dim *= 0.78 + 0.22 * Math.min(1, sy / (h * 0.85));
+    if (O.fade === "hero" && !calm) dim *= 0.62 + 0.38 * Math.min(1, sy / (h * 0.85));
     else if (O.fade === "hero") dim *= 0.8;
     grads();
     var C = [];
     for (var i = 0; i < n; i++) C.push(curve(STRANDS[i], t, sy));
     // 1. The soft light, small: wide passes under every strand (a far strand is only this); the browser scales it up.
+    // A haze that drifts this slowly is redrawn every second frame (60 on a 120 Hz screen); the crisp strands every frame.
+    frame++;
+    if (calm || frame % 2 === 1) {
     sx.setTransform(1, 0, 0, 1, 0, 0); sx.clearRect(0, 0, soft.width, soft.height); sx.setTransform(1 / SK, 0, 0, 1 / SK, 0, 0);
     sx.globalCompositeOperation = "lighter"; sx.lineCap = "round";
     // Solid colours here, never a gradient: a gradient is dithered pixel by pixel, and the scaled-up dither shows as a grid.
@@ -164,9 +174,10 @@ export function silkScript(o: SilkOptions): string {
       // A soft falloff: nine passes, wide and faint to narrow, each adding a little, so the haze has no edge and no band.
       sx.strokeStyle = far ? "rgb(" + DEEP + ")" : "rgb(" + MID + ")";
       sx.beginPath(); sub(sx, C[i], 0);
-      for (var g = 0; g < 9; g++) { sx.globalAlpha = 0.012 * (far ? 1.35 : 1) * dim; sx.lineWidth = s.spread * (3.6 - g * 0.37); sx.stroke(); }
+      for (var g = 0; g < 6; g++) { sx.globalAlpha = 0.018 * (far ? 1.35 : 1) * dim; sx.lineWidth = s.spread * (3.6 - g * 0.56); sx.stroke(); }
       if (far) { sx.beginPath(); for (var f = 0; f < s.fibres; f++) sub(sx, C[i], (f / (s.fibres - 1) - 0.5) * s.spread * (1 + 0.3 * Math.sin(t * 1.3 + s.phase + f))); sx.globalAlpha = 0.12 * dim; sx.lineWidth = 6; sx.stroke(); }
       if (s.core) { sx.strokeStyle = "rgb(" + PALE + ")"; sx.beginPath(); sub(sx, C[i], 0); sx.globalAlpha = 0.22 * dim; sx.lineWidth = 12; sx.stroke(); sx.globalAlpha = 0.3 * dim; sx.lineWidth = 5; sx.stroke(); }
+    }
     }
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
     cx.globalCompositeOperation = lit ? "source-over" : "lighter";

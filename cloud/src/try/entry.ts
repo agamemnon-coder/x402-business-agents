@@ -22,13 +22,18 @@ export const ENTRY_JS = String.raw`
 // 0 Start: the choice.
 screen('start',{heading:C.start.heading,band:false,draw(box){
   const T=C.start,CH=C.choose;box.classList.add('start','v3','v4');
-  const cards=[demoCard('cfo',T.button,cfoPreview(T)),demoCard('agents',CH.agents.button,agentPreview())];
-  const orSep=el('div','pick-or',[el('span','',[CH.or||'or'])]);orSep.setAttribute('aria-hidden','true');
-  const pick=el('div','pick',cards.length===2?[cards[0].card,orSep,cards[1].card]:cards.map((d)=>d.card));pick.setAttribute('role','group');pick.setAttribute('aria-label',CH.label);
+  // 13 Dec 2026 (the owner: "combine it just to the original and add that it is also possible agent to agent"): one
+  // demo, the CFO's; agent to agent is its last step (the finish's "The same rule works between agents"). /try#agents
+  // (linked from /for-agents) opens on agent to agent's card instead.
+  const deep=location.hash==='#agents';
+  const cards=[deep?demoCard('agents',CH.agents.button,agentPreview()):demoCard('cfo',T.button,cfoPreview(T))];
+  const pick=el('div','pick one',cards.map((d)=>d.card));pick.setAttribute('role','group');pick.setAttribute('aria-label',CH.label);
   const keys=el('ul','keys');
   for(const k of KEYNUMS){const a=el('a','',[el('span','kv',k.fig),el('span','kl',k.label)]);a.href=k.href;a.target='_blank';a.rel='noopener';keys.append(el('li','',a))}
   keys.setAttribute('aria-label',T.keys);
-  box.append(el('p','lede',T.text),pick,el('p','fine',T.fine),...(KEYNUMS.length?[keys]:[]));
+  // The owner (13 Dec 2026): no sandbox line under the demo; the lede says test money. Only the offline copy
+  // (src/cli/judgeTry.ts) adds a fine line, to say code reads and a simulated bank pays.
+  box.append(el('p','lede',T.text),pick,...(T.fine?[el('p','fine',T.fine)]:[]),...(KEYNUMS.length?[keys]:[]));
   previews(cards);
 }});
 const calm=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -168,6 +173,7 @@ body:has(.screen.start.v4) main { max-width: 1320px !important; padding-top: cla
 body:has(.screen.start.v4) main > h1 { max-width: none; margin: 10px auto 6px; font-weight: 300 !important; font-size: clamp(34px, 4.2vw, 60px); }
 .start.v4 .lede { margin: 0 auto 18px; }
 .pick { display: grid; gap: 16px; text-align: left; }
+.pick.one { grid-template-columns: minmax(0, 980px) !important; justify-content: center; }
 @media (min-width: 760px) { .pick { grid-template-columns: 1fr auto 1fr; gap: 20px; } }
 /* 13 Dec 2026 (the owner: "a clear barrier between the two demos"): an "or" between them: a vertical rule on a wide screen, a horizontal one on a phone. */
 .pick-or { display: grid; place-items: center; position: relative; color: var(--faint); font: 500 12px/1 var(--mono, ui-monospace, monospace); letter-spacing: .22em; text-transform: uppercase; }
