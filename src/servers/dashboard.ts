@@ -348,7 +348,8 @@ export const DOCS_PAGE = docsPage();
 export const DOCS_CSP = DOCS_PAGE.includes("<script>") ? styleAndScriptCsp(DOCS_PAGE) : styleOnlyCsp(DOCS_PAGE);
 /** /privacy (20 Nov), under "More" too (src/redesign/privacy.ts): no script, so a style-only policy. */
 export const PRIVACY_PAGE = privacyPage();
-export const PRIVACY_CSP = styleOnlyCsp(PRIVACY_PAGE);
+// Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts), so its hash and the style's.
+export const PRIVACY_CSP = PRIVACY_PAGE.includes("<script>") ? styleAndScriptCsp(PRIVACY_PAGE) : styleOnlyCsp(PRIVACY_PAGE);
 /** /business, "For companies" (21 Nov), under "More" (src/redesign/business.ts): one script, the calculator, so its hash and the style's. */
 export const BUSINESS_PAGE = businessPage();
 // 30 Nov (the owner: a pilot request that arrives): the form posts to this site's own Worker (POST /api/pilot-request,

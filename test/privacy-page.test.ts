@@ -34,7 +34,10 @@ describe("/privacy", () => {
     const pages = buildPages() as unknown as Pages;
     const res = pageResponse(new Request("https://x.test/privacy"), pages);
     expect(res?.status).toBe(200);
-    expect(res?.headers.get("content-security-policy")).not.toContain("script-src 'sha");
+    // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): one hash, never 'unsafe-inline', and
+    // it may ask nothing of the network (no connect-src: default-src 'none' holds).
+    expect(res?.headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; /);
+    expect(res?.headers.get("content-security-policy")).not.toMatch(/unsafe|connect-src/);
     expect(moreLinks().find((l) => l.key === "privacy")).toEqual({ key: "privacy", label: "Privacy", href: "privacy", group: "product" });
     expect(html).toMatch(/<footer class="foot">[\s\S]*<a class="flink" href="\/?privacy">Privacy<\/a>/);
   }, 120_000); // building every page of the site takes a few seconds
@@ -97,8 +100,10 @@ describe("/privacy", () => {
   // Ask Purser line in where the data lives (386 as built).
   // 30 Nov, compliance review item 1: +60 for "When Purser decides" (its heading, one line, the no-tracking line and
   // three fold summaries), the rest folded; the leaving line and lane (item 4); the accessibility statement (448 as built).
-  it("stays within 450 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(450);
+  // 13 Dec 2026 (the owner: "upgrade the ... privacy ... page"): +90 for the hero's three buttons, six principles as cards
+  // and the table of what is kept, where and how long (in place of the three lanes); the data flow is a drawing (532 as built).
+  it("stays within 540 words in sight, the folds closed", () => {
+    expect(visibleWords(html)).toBeLessThanOrEqual(540);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
     expect((html.match(/<details class="fold"/g) ?? []).length).toBe(7);

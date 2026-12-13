@@ -15,7 +15,8 @@
 import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../compliance/gdpr.js";
 import { PILOT_FIELDS_WORDS, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { REGISTER_FILE, type Register } from "../compliance/thirdParties.js";
-import { foldHtml, outLink, productPage, repoHref, repoText } from "./productPage.js";
+import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from "./productPage.js";
+import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { esc, icon } from "./ui.js";
 
 export const INVENTORY_DOC = "docs/privacy/data-inventory.md";
@@ -185,6 +186,74 @@ export const PILOT_PRIVACY_ANCHOR = "#pilot-requests-the-sites-worker";
 
 const sec = (id: string, ic: string, title: string, inner: string) => `<section class="card pv-sec" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h"><span class="ic">${icon(ic, 20)}</span>${esc(title)}</h2>${inner}</section>`;
 
+// The site kit (13 Dec 2026, the owner: "upgrade the ... privacy ... page"): a hero, what data goes where as a drawing
+// (what is never sent too), the principles as cards and what is kept as a table. Every word from the same sources as
+// the rest of the page: the third-party register (what each service receives, where), the retention rules and the code.
+
+/** What goes where, as the register and the inventory say it; the drawing's own label repeats it for a screen reader. */
+const FLOW_LABEL = "What data goes where: your browser keeps your sign-in and settings, no tracking cookie, and talks to Purser Cloud. Purser Cloud keeps the books and documents in its database in the EU jurisdiction. Claude (Anthropic, United States) reads invoice text and Ask Purser's questions: on for the public demo, for your company only when switched on. The Airwallex sandbox receives payees, amounts and the hash of the terms the CFO signed. The Alta testnet receives agents' addresses and amounts, public for good. Never sent in the clear: keys and secrets, held as hashes or sealed and never in an export. Purser never sees a card number.";
+const FLOW: Record<string, Omit<DNode, "x" | "y" | "w" | "h">> = {
+  browser: { id: "browser", icon: "globe", title: "Your browser", sub: ["Sign-in, settings;", "no tracking cookie"] },
+  cloud: { id: "cloud", icon: "database", title: "Purser Cloud", sub: ["Books, documents:", "EU jurisdiction"], tone: "key" },
+  claude: { id: "claude", icon: "sparkles", title: "Claude, United States", sub: ["Invoice text, Ask Purser;", "yours only if switched on"], tone: "quiet" },
+  awx: { id: "awx", icon: "landmark", title: "Airwallex sandbox", sub: ["Payees, amounts,", "the signed terms' hash"], tone: "rail" },
+  alta: { id: "alta", icon: "link-2", title: "Alta testnet", sub: ["Addresses, amounts:", "public, for good"], tone: "rail" },
+  keys: { id: "keys", icon: "lock", title: "Keys and secrets", sub: ["Hashes or sealed;", "never in an export"], tone: "never" },
+  card: { id: "card", icon: "credit-card", title: "Card numbers", sub: "Purser never sees one", tone: "never" },
+};
+const fat = (id: string, x: number, y: number, w = 250, h = 74): DNode => ({ ...FLOW[id]!, x, y, w, h });
+export function dataFlowLayouts(): { wide: Layout; narrow: Layout } {
+  const wide: Layout = {
+    w: 1100, h: 420,
+    zones: [{ x: 360, y: 92, w: 300, h: 150, label: "European Union" }],
+    nodes: [fat("browser", 0, 136), fat("cloud", 385, 136), fat("claude", 850, 10), fat("awx", 850, 136), fat("alta", 850, 262), fat("keys", 250, 320), fat("card", 590, 320)],
+    links: [
+      { a: "browser", b: "cloud", label: "you sign in" },
+      { a: "cloud", b: "claude", from: "r", to: "l", dash: true }, { a: "cloud", b: "awx", from: "r", to: "l" }, { a: "cloud", b: "alta", from: "r", to: "l" },
+      { a: "keys", b: "cloud", from: "t", to: "b", cut: true }, { a: "card", b: "cloud", from: "t", to: "b", cut: true },
+    ],
+  };
+  const nodes = column(["browser", "cloud", "claude", "awx", "alta", "keys", "card"].map((id) => FLOW[id]!), { w: 290, h: 70, gap: 30, x: 20, y: 8 });
+  const narrow: Layout = {
+    w: 330, h: nodes.at(-1)!.y + 78, nodes,
+    links: [{ a: "browser", b: "cloud" }, { a: "cloud", b: "claude", dash: true }, { a: "cloud", b: "awx", from: "r", to: "r" }, { a: "cloud", b: "alta", from: "l", to: "l" }, { a: "keys", b: "alta", cut: true }],
+  };
+  return { wide, narrow };
+}
+
+/** The principles, each a card: a fact the page states further down, from its source. */
+export const PRINCIPLES: readonly { icon: string; title: string; line: string }[] = [
+  { icon: "globe", title: "Built in the Netherlands (EU)", line: "" },
+  { icon: "database", title: "Data placed in the EU", line: "Database and documents" },
+  { icon: "shield-check", title: "GDPR rights in the product", line: "Access, export and erasure, each a route" },
+  { icon: "ban", title: "No tracking", line: "No tracking cookies, no analytics" },
+  { icon: "lock", title: "Secrets never in the clear", line: "Hashes or sealed; never in an export" },
+  { icon: "credit-card", title: "No card numbers", line: "Purser never sees one" },
+];
+
+/** What is kept, where and for how long: the retention rules in one table. */
+export function keptRows(): { icon: string; what: string; where: string; how: string }[] {
+  const signin = BROWSER_STORAGE[0]!, minutes = /\((?:[^)]*?)(\d+ minutes)\)/.exec(signin.what)?.[1];
+  if (!minutes) throw new Error("/privacy: the sign-in's storage no longer says how many minutes it lasts");
+  return [
+    { icon: "users", what: "Personal data: name, e-mail, passkeys, sessions", where: "Purser Cloud", how: "Gone at once on erasure or leaving; the name becomes a pseudonym" },
+    { icon: "clock", what: "Sessions, links, exports", where: "Purser Cloud", how: "Expire on their own" },
+    { icon: "file-text", what: "Books and audit chain", where: "Purser Cloud, EU", how: `After leaving: ${LEAVE_GRACE_DAYS} days, or seven years if you ask` },
+    { icon: "mail", what: "A pilot request", where: "Cloudflare", how: PILOT_RETENTION_WORDS },
+    { icon: "globe", what: "Your sign-in in this tab", where: `Your browser (${signin.store})`, how: minutes },
+  ];
+}
+export const PRIVACY_KIT_CSS = `.pv-pr { list-style: none; margin: 0; padding: 0; }
+.pv-pr .sk-card { gap: 6px; }
+.pv-pr .sk-card h3 { font-size: 17px; }
+main.sk .pv-sec { border-radius: 22px; padding: clamp(18px, 2.4vw, 28px); }
+main.sk .pv-sec h2 { font-size: clamp(22px, 2.2vw, 28px); letter-spacing: -.02em; }
+main.sk .pv-sec .ic, main.sk .pv-trust .ic { background: radial-gradient(120% 120% at 30% 20%, rgba(110, 160, 255, .28), rgba(30, 58, 110, .35)); color: var(--sk-pale); }
+main.sk .pv-zone.eu { border-color: rgba(110, 160, 255, .45); background: rgba(30, 58, 110, .22); }
+main.sk .pv-zone li, main.sk .pv-rights article { background: rgba(2, 8, 20, .45); border-color: var(--sk-line); }
+main.sk .pv-zone h3, main.sk .pv-zone.eu h3 { color: var(--sk-pale); }
+.pv-kept .sk-ic { color: var(--sk-pale); }`;
+
 export function privacyPage(): string {
   const inventory = repoText(INVENTORY_DOC), retention = repoText(RETENTION_DOC), app = repoText("cloud/src/app.ts");
   for (const [doc, text] of [[INVENTORY_DOC, inventory], [RETENTION_DOC, retention]] as const) {
@@ -199,11 +268,10 @@ export function privacyPage(): string {
   }
   if (!/seven years \(Article 2:10 BW, Article 52 AWR\)/.test(retention.replace(/\s+/g, " "))) throw new Error(`${RETENTION_DOC} no longer keeps the books seven years under Article 2:10 BW and Article 52 AWR`);
   const company = COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK ${COMPANY_LEGAL.kvk}` : "By its maintainer; no company registered yet";
-  const trust = `<ul class="pv-trust">
-  <li><span class="ic">${icon("globe", 20)}</span><span><b>${esc("Built in the Netherlands (EU)")}</b><span class="t">${esc(company)}</span></span></li>
-  <li><span class="ic">${icon("shield-check", 20)}</span><span><b>${esc("GDPR rights in the product")}</b><span class="t">${esc("Access, export and erasure, each a route")}</span></span></li>
-  <li><span class="ic">${icon("database", 20)}</span><span><b>${esc("Data placed in the EU")}</b><span class="t">${esc("Database and documents")}</span></span></li>
-</ul>`;
+  // The principles (13 Dec 2026), the first the controller as it is (COMPANY_LEGAL, else the maintainer).
+  const principles = PRINCIPLES.map((p, i) => ({ ...p, line: i === 0 ? company : p.line }));
+  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("Principles", "What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${esc(p.line)}</p></li>`).join("")}</ul></section>
+<section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("Data flow", "What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
   const zones = residency();
   const zone = (z: Residency["zone"], title: string) => `<div class="pv-zone ${z}"><h3>${esc(title)}</h3><ul>${zones.filter((x) => x.zone === z).map((x) => `<li>${icon(x.icon, 18)}<span>${esc(x.what)}<small>${esc(x.where)}</small></span></li>`).join("")}</ul></div>`;
   const where = sec("where", "globe", "Where the data lives", `<div class="pv-map">${zone("eu", "European Union")}${zone("open", "Not pinned yet")}${zone("out", "Outside the EU, opt-in")}</div>
@@ -212,11 +280,7 @@ export function privacyPage(): string {
     ${foldHtml("The legal basis of every table (GDPR Art. 6(1))", [outLink(repoHref(INVENTORY_DOC, LEGAL_BASES_ANCHOR), "Legal bases, in the data inventory")])}`);
   const lane = (cls: string, title: string, sub: string) => `<div class="pv-lane"><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="pv-bar"><i class="${cls}"></i></span></div>`;
   // 30 Nov (compliance review item 4): the books are the company's; Purser keeps them seven years only on its instruction.
-  const howLong = sec("how-long", "clock", "For how long", `<div class="pv-time" role="img" aria-label="${esc(`Personal data goes at once on erasure or leaving; sessions and links expire within days; after a company leaves, its books go ${LEAVE_GRACE_DAYS} days after its export, or are archived seven years if it asks`)}">
-    ${lane("now", "Personal data", "gone at once on erasure or leaving")}
-    ${lane("short", "Sessions, links, exports", "expire on their own")}
-    ${lane("seven", "Books and audit chain", `after leaving: ${LEAVE_GRACE_DAYS} days, or seven years if you ask`)}
-    <div class="pv-axis" aria-hidden="true"><span></span><span><span>${esc("today")}</span><span>${esc("7 years")}</span></span></div></div>
+  const howLong = sec("how-long", "clock", "What is kept, and for how long", `<table class="sk-table pv-kept"><thead><tr><th scope="col">${esc("What")}</th><th scope="col">${esc("Where")}</th><th scope="col">${esc("How long")}</th></tr></thead><tbody>${keptRows().map((r) => `<tr><th scope="row"><span class="sk-ic">${icon(r.icon, 17)}</span>${esc(r.what)}</th><td class="m">${esc(r.where)}</td><td>${esc(r.how)}</td></tr>`).join("")}</tbody></table>
     ${foldHtml("The rules", ["The books and the audit chain stay unchanged while kept, then are deleted whole: hash chains are never edited.", `When a company leaves, it takes its export; ${LEAVE_GRACE_DAYS} days later Purser deletes its books, unless the company instructs Purser to archive them for the seven years Dutch bookkeeping law asks of it. The instruction is recorded.`, SUPPLIERS_KEPT, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
   const group = (optional: boolean, title: string) => `<p class="pv-names"><span>${esc(title)}</span> ${SUBPROCESSORS.filter((s) => s.optional === optional).map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</p>`;
   // The page names Alta (formerly Metal) once, at its first mention (src/ui/formerly.ts), so the table uses the short name.
@@ -248,11 +312,13 @@ export function privacyPage(): string {
       esc(`The one cookie, ${RELAY_COOKIE}, only when an operator signs in with a passkey to their own approval relay: needed for that sign-in, and gone after 12 hours.`),
     ])}`);
   const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(controllerLine())}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
+  const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
-    key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only",
-    lead: `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`,
+    key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,
+    hero: heroHtml({ eyebrow: "Privacy and GDPR", pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
+    flow: { invite: false },
     description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
-    css: PRIVACY_CSS,
+    css: `${PRIVACY_CSS}\n${KIT_CSS}\n${PRIVACY_KIT_CSS}`,
     body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
