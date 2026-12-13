@@ -26,10 +26,14 @@ import { METAL_INSPECTOR_PATH } from "../../worker/src/metalInspector.js";
 import { AGENT_CARDS_PATH } from "../../worker/src/agentCardsLive.js";
 import { offlineAwxLive } from "../relay/awxLiveOffline.js";
 import { offlineTry, type OfflineTry } from "./judgeTry.js";
+import { rateLimit } from "express-rate-limit";
 
 export async function startJudge(port: number): Promise<{ server: Server; url: string }> {
   const app = express();
   app.disable("x-powered-by");
+  // Bound to 127.0.0.1 only; a cap all the same (CodeQL js/missing-rate-limiting), well above what a judge or the
+  // browser checks send: 3,000 requests a minute, one bucket (every caller is this computer).
+  app.use(rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: () => "loopback", message: { error: "too many requests; wait a minute" } }));
   // On every answer, as the hosted relay sends them (worker/src/core.ts COMMON_HEADERS): the 404 page, the font, the
   // icons and the downloads too, not only the pages (red team v2: headers-pages, headers-files). A route may add more.
   app.use((_req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "no-referrer"); next(); });
