@@ -28,7 +28,7 @@ export const STATUS_RUNS = 5;
 export interface LatestRun { key: string; iso: string; day: string; title: string; short: string; href: string }
 
 /** A run's record in the repository: its run log when /runs names one, else its first file; always a GitHub address. */
-function recordHref(r: RunRow): string {
+export function recordHref(r: RunRow): string {
   const f = r.files.find((x) => x.label === "run log") ?? r.files[0];
   if (!f) throw new Error(`the run ${r.key} names no record`);
   // Some rows name their log relative to docs/runs/README.md ("../../docs/runs/…"): the same file, by its address.

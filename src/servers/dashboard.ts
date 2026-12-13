@@ -328,10 +328,12 @@ export const CLAUDE_PAGE = claudePage();
 const styleAndScriptCsp = (page: string) => ["default-src 'none'", `script-src ${inlineHash(page, "script")}`, `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", TT_CSP].join("; ");
 export const VISA_CSP = VISA_PAGE.includes("<script>") ? styleAndScriptCsp(VISA_PAGE) : styleOnlyCsp(VISA_PAGE);
 export const AIRWALLEX_CSP = AIRWALLEX_PAGE.includes("<script>") ? cspFor(AIRWALLEX_PAGE) : styleOnlyCsp(AIRWALLEX_PAGE);
-export const CLAUDE_CSP = styleOnlyCsp(CLAUDE_PAGE);
+// Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
+export const CLAUDE_CSP = CLAUDE_PAGE.includes("<script>") ? styleAndScriptCsp(CLAUDE_PAGE) : styleOnlyCsp(CLAUDE_PAGE);
 /** /airwallex/calls (15 Nov): every Airwallex sandbox API call in the run records (src/redesign/awxTrailPage.ts); no script, a style-only policy. */
 export const AWX_CALLS_PAGE = awxCallsPage();
-export const AWX_CALLS_CSP = styleOnlyCsp(AWX_CALLS_PAGE);
+// Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
+export const AWX_CALLS_CSP = AWX_CALLS_PAGE.includes("<script>") ? styleAndScriptCsp(AWX_CALLS_PAGE) : styleOnlyCsp(AWX_CALLS_PAGE);
 /** /partners/airwallex (30 Nov): for Airwallex's partnerships team (src/redesign/partnersAirwallex.ts). */
 export const PARTNERS_AWX_PAGE = partnersAirwallexPage();
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.

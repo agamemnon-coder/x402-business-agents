@@ -1,6 +1,7 @@
 // The partner pages (/airwallex, /claude): every id, tx and figure on them comes from the recorded files, every
 // agent's model from code; each is short with its details folded; the nav keeps its tabs (Home, Try, Proof; Watch once
 // the film is set) and lists the partner pages under "More" (12 Nov).
+import { SITE_FLOW_JS } from "../src/ui/siteFlow.js";
 import { LIVE_CARDS_JS } from "../src/redesign/cardCent.js";
 import { COUNT_JS } from "../src/redesign/stats.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -112,7 +113,8 @@ describe("the partner pages", () => {
       else expect(page).toMatch(/Replay of the main run, 3 Nov \d\d:\d\d–\d\d:\d\d UTC · test money · real Claude decisions/);
       // /claude since 12 Nov (jury panel): measured, not asserted, in place of its docs fold (test/claude-evidence.test.ts);
       // since 13 Nov as proof tiles (src/redesign/claudePage.ts).
-      if (page === CLAUDE_PAGE) expect(page).toContain('<section class="cev tiles card" aria-labelledby="cev-h"><h2 id="cev-h">Measured, not asserted</h2>');
+      // 13 Dec 2026: the site's flow sets a heading's last word in the accent (src/ui/siteFlow.ts).
+      if (page === CLAUDE_PAGE) expect(page.replace(/<em class="sf-acc">([^<]*)<\/em>/g, "$1")).toContain('<section class="cev tiles card" aria-labelledby="cev-h"><h2 id="cev-h">Measured, not asserted</h2>');
       else {
         expect(page).toMatch(/<details class="fold"><summary>The (Airwallex|Claude) [^<]*docs/);
         expect(page.split(docs).length - 1).toBeGreaterThanOrEqual(4);
@@ -124,9 +126,14 @@ describe("the partner pages", () => {
       expect(page.split(/<\/script\s*>/i).map((part) => part.split(/<script\b/i)[0]).join(" ")).not.toMatch(/\b(null|undefined|NaN)\b/);
       // No script on /claude; /airwallex has one, the shared OPEN_TARGET_JS (a link into its cards' fold opens it).
       // Since 12 Nov /airwallex's figures count up too (src/redesign/stats.ts COUNT_JS), in that same one script.
-      expect(scriptBlocks(page)).toEqual(page === AIRWALLEX_PAGE ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards, live from its own origin */ : []);
+      // 13 Dec 2026: the site's silk light (src/ui/siteFlow.ts) after the page's own script.
+      if (page === AIRWALLEX_PAGE) expect(scriptBlocks(page)).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}\n${SITE_FLOW_JS}</script>`]); /* 15 Nov: the agents' cards, live from its own origin */
     }
-    expect(scriptBlocks(CLAUDE_PAGE)).toEqual([]);
+    // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): /claude's one script is the site's silk light
+    // (src/ui/siteFlow.ts), nothing that asks a server.
+    expect(scriptBlocks(CLAUDE_PAGE).length).toBe(1);
+    expect(scriptBlocks(CLAUDE_PAGE)[0]).toContain(SITE_FLOW_JS);
+    expect(scriptBlocks(CLAUDE_PAGE)[0]).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     for (const f of airwallexData().features) for (const d of f.docs) expect(d.href.startsWith("https://www.airwallex.com/docs/")).toBe(true);
   });
 
@@ -166,7 +173,7 @@ describe("the partner pages", () => {
     const pages = buildPages();
     expect(pages.airwallex).toBe(AIRWALLEX_PAGE);
     expect(pages.claude).toBe(CLAUDE_PAGE);
-    expect(pages.csp.claude).toMatch(/^default-src 'none'; style-src 'sha256-/);
+    expect(pages.csp.claude).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'/); // 13 Dec 2026: the silk light's script, hashed; no connect-src
     // /airwallex: its one script, hashed like its style; since 15 Nov it reads the agents' cards from its own origin only.
     expect(pages.csp.airwallex).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
     // Live QA (7 Nov, Lighthouse): on the jury's pages no heading skips a level (/airwallex went h1 to h3), Proof's
