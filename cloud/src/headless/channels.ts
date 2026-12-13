@@ -16,11 +16,10 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { parseEml } from "../../../src/ap/eml.js";
 import { Intent, intentOf, ruleDraftOf, TALK_HELP, type AskSource } from "../../../src/headless/terms.js";
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
-import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import { createAsk, HeadlessRefused, listAsks, waitingCount } from "./asks.js";
@@ -181,14 +180,18 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
   if (!(await withinRate(env.sql, `askmail:${t.id}`, now, { windowSec: 86_400, max: ASK_MAILS_PER_DAY }))) return quarantine("over the day's ask e-mails");
   // The header From is what DMARC aligns with (src/lib/mailAuth.ts): it must be the envelope sender too, and on the
   // allow-list (the money-path review: an allow-listed envelope with another domain's passing From is not taken).
-  const eml = parseEml(Buffer.from(mail.raw));
-  const headerFrom = (/<([^<>\s]+@[^<>\s]+)>/.exec(eml.from)?.[1] ?? eml.from).trim().toLowerCase();
+  // Only the header is read here (the Worker carries no e-mail parser: test/cloud-engine-bundle.test.ts); the engine's
+  // inbox parses the whole message. Exactly one From line, or it is not taken.
+  const froms = headersOf(mail.raw).filter((h) => h.name === "from");
+  if (froms.length !== 1) return quarantine("not exactly one From line: not taken");
+  const fromLine = froms[0]!.value;
+  const headerFrom = (/<([^<>\s]+@[^<>\s]+)>/.exec(fromLine)?.[1] ?? fromLine).trim().toLowerCase();
   if (!headerFrom || headerFrom !== mail.from.trim().toLowerCase()) return quarantine("the From line is not the sender: not taken");
   const allowed = await db.one<{ id: string }>("headless_email_senders", { sender_sha256: senderKey(headerFrom), removed_at: null });
   if (!allowed) return quarantine("sender not on the company's allow-list");
   const auth = senderAuthOf(mail.raw);
   if (auth.verdict !== "pass") return quarantine(`sender authentication ${auth.verdict}: a From line alone proves nothing`);
-  if (!eml.attachments.some((x) => x.mime === "application/pdf")) return quarantine("no PDF attached");
+  if (!/^content-type:[ \t]*application\/pdf\b/im.test(new TextDecoder("latin1").decode(mail.raw))) return quarantine("no PDF attached");
   const engine = env.engine?.(t.id);
   if (!engine) return quarantine("this company's engine runs on its own computer; the mail waits there");
   let invoiceId: string | null;

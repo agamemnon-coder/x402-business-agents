@@ -83,6 +83,9 @@ function bValue(path: string, param: string): string | null {
       ["/v1/agents/", "payer"],
       // 12 Dec 2026: the hands-on demo's agent asks (cloud/src/try/agentsDemo.ts); B holds none: an id of their form.
       ["/v1/try/agents/asks/", `ask_${"b".repeat(32)}`],
+      // 13 Dec 2026, Headless Purser (cloud/src/headless/): B holds none of these; an id of their form answers like a missing one.
+      ["/v1/headless/asks/", `hk_${"b".repeat(32)}`], ["/v1/headless/channels/", `hl_${"b".repeat(24)}`], ["/v1/headless/email-senders/", `he_${"b".repeat(24)}`],
+      ["/v1/headless/delegations/", `dg_${"b".repeat(32)}`], ["/v1/headless/auditor-links/", `al_${"b".repeat(24)}`], ["/v1/headless/push/subscriptions/", `ps_${"b".repeat(32)}`],
     ];
     return ID_BY_PREFIX.find(([p]) => path.startsWith(p))?.[1] ?? null;
   }
@@ -91,6 +94,8 @@ function bValue(path: string, param: string): string | null {
     format: "xero", kind: "bills", name: "trial", view: "accounts", key: "bravo", seed: "bravo", part: "manifest", link: "bravo",
     // A public Know Your Agent lookup names the company by its address: B's.
     company: "bravo",
+    // An auditor's link names a company, its link and an HMAC: one of B's form, which must answer like a missing one.
+    token: `t_bravoBRAVO00.al_${"b".repeat(24)}.${"B".repeat(43)}`,
   };
   return Object.hasOwn(BY_NAME, param) ? BY_NAME[param]! : null;
 }

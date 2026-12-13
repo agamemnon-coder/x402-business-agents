@@ -130,6 +130,17 @@ describe("ask e-mail: only an allow-listed, authenticated sender with a PDF make
     const q = await c.req("GET", "/v1/headless/quarantine", { key: t.session });
     expect(q.status, JSON.stringify(q.json)).toBe(200);
   });
+
+  it("quarantines a mail with two From lines or a From that is not the sender: nothing is asked", async () => {
+    const { receiveAskMail } = await import("../cloud/src/headless/channels.js");
+    const env = { sql: c.env.sql, origin: "https://cloud.test", mailDomain: "asks.test" };
+    const two = new TextEncoder().encode("From: ap@supplier.example\r\nFrom: mallory@evil.example\r\nTo: northwind+asks@asks.test\r\n\r\npay");
+    expect(await receiveAskMail(env, { to: "northwind+asks@asks.test", from: "ap@supplier.example", raw: two }, c.clock.now)).toMatchObject({ outcome: "quarantined", reason: expect.stringMatching(/exactly one From/) });
+    const other = new TextEncoder().encode("From: Supplier <mallory@evil.example>\r\nTo: northwind+asks@asks.test\r\n\r\npay");
+    const r = await receiveAskMail(env, { to: "northwind+asks@asks.test", from: "ap@supplier.example", raw: other }, c.clock.now);
+    expect(r).toMatchObject({ outcome: "quarantined", reason: expect.stringMatching(/not the sender/) });
+    expect(r.ask_id).toBeUndefined();
+  });
 });
 
 describe("chat signatures: Slack and Teams only with a fresh, valid signature, each message once", () => {
