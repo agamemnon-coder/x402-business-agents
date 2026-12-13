@@ -48,6 +48,9 @@ describe("the site's header, byte for byte as before", () => {
     // 30 Nov, later: cssSha256 and pageSha256 renewed: the skip link, once focused, is at least 44 px high (a tap target).
     // 30 Nov (site audit): header, cssSha256 and pageSha256 renewed: "Skip to content" first in the header (a.skip in
     // HEADER_CSS, out of sight until focused) and the page's <main id="main">; nothing else in the header moved.
+    // 13 Dec 2026 (Max: "a finance security layer"): pageSha256 renewed: the page's last style carries the instrument's
+    // tokens and the two tones (green for money's gain, amber for built-not-live, src/ui/premium.ts); CSS, the header,
+    // More and nav are byte for byte as before.
     // 21 Nov, later (review): pageSha256 renewed: a page whose main never names Alta says "Alta (formerly Metal)" at the
     // first mention in its footer (src/ui/formerly.ts).
     // 21 Nov (the owner's concept): header, More, nav and every hash renewed: dark violet tokens, the brand mark in violet,
