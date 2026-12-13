@@ -46,6 +46,22 @@ describe("the nightly ZAP rules file", () => {
     expect(filtered("10063", `${KIT11}/assets/approve.js?x=<b>`)).toBe(false);
   });
 
+  it("10098 (ACAO * on the public agent files, no credentials): only those files, never a page or /api", () => {
+    for (const u of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/.well-known/mcp.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate", "/agents/quickstart.json"]) expect(filtered("10098", `${KIT11}${u}`)).toBe(true);
+    for (const u of ["/", "/for-agents", "/business", "/api/pilot-request", "/api/snapshot", "/agents/../api.json", "/proof.json", "/agents/x.json/extra"]) expect(filtered("10098", `${KIT11}${u}`)).toBe(false);
+    expect(filtered("10098", "https://purser-try.max-31b.workers.dev/facts.json")).toBe(false);
+    // The answers the rule covers carry no Access-Control-Allow-Credentials: a browser sends no cookie with them.
+    expect(readFileSync("worker/src/core.ts", "utf8")).not.toMatch(/access-control-allow-credentials/i);
+  });
+
+  it("10112 (the public demo token in quickstart.json): only that file, and the token is the public demo one", () => {
+    expect(filtered("10112", `${KIT11}/agents/quickstart.json`)).toBe(true);
+    expect(filtered("10112", `${KIT11}/agents/other.json`)).toBe(false);
+    expect(filtered("10112", `${KIT11}/api/session`)).toBe(false);
+    expect(readFileSync("src/redesign/agentFiles.ts", "utf8")).toMatch(/token: DEMO_CONNECTOR_TOKEN/);
+    expect(readFileSync("src/ui/more.ts", "utf8")).toContain('DEMO_CONNECTOR_TOKEN = "purser-demo-read-only"');
+  });
+
   it("puts nothing out of scope for every rule ('*'), and every regex compiles", () => {
     expect(outOfScope("*")).toEqual([]);
     for (const r of rows.filter((x) => x[1] === "OUTOFSCOPE")) expect(() => new RegExp(r[2]!)).not.toThrow();

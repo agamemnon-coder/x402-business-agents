@@ -30,3 +30,13 @@
 10015	IGNORE	(Re-examine Cache-control Directives)
 # Informational 10109: modern web application (the pages run JavaScript). Informational only.
 10109	IGNORE	(Modern Web Application)
+# Medium 10098 (13 Dec 2026, issue #655): Access-Control-Allow-Origin: * on the public files for AI agents. By design:
+# an agent in a browser reads them from any origin (the A2A agent card, the MCP card, facts, the pilot offer, the fit
+# check and the simulator, /agents/*.json). Each is the same for every visitor, needs no session, and is answered with
+# no Access-Control-Allow-Credentials, so a browser never sends a cookie on such a cross-origin read
+# (worker/src/core.ts json()). Only these paths; a page or /api/* with * would still fail the scan.
+10098	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/(?:\.well-known/(?:agent-card|agent|mcp)\.json|pilot\.json|facts\.json|for-agents/(?:fit|simulate)(?:\?.*)?|agents/[a-z]+\.json)$
+# Informational 10112 (13 Dec 2026, issue #655): "session token" in /agents/quickstart.json. False positive: the field
+# named token is the demo company's public read-only connector token, "purser-demo-read-only" (src/ui/more.ts
+# DEMO_CONNECTOR_TOKEN), published on purpose so an agent can read the demo books; it reads nothing else.
+10112	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/agents/quickstart\.json$
