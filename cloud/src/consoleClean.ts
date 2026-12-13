@@ -54,7 +54,7 @@ body.signed-in { background:
 .signed-in #view .head .lede, .signed-in #view .dh p { color: var(--faint); font-weight: 400; }
 .signed-in #view .head .lede { font-size: 14.5px; max-width: 72ch; }
 .signed-in #view .dh p { font-size: 12.5px; }
-.signed-in #view :is(.ovk-v, .vx-v, .isc > b, .kpi b, .arch-cm b, .ilist-tot b.num) { font-weight: 300 !important; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.signed-in #view :is(.ovk-v, .vx-v, .isc > b, .kpi b, .ilist-tot b.num) { font-weight: 300 !important; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
 .signed-in #view .ovk-v { font-size: clamp(24px, 2.1vw, 32px); }
 .signed-in #view :is(.ovk-l, .isl, .vx-l) { font-weight: 450; letter-spacing: .01em; }
 .signed-in #view :is(b, strong) { font-weight: 550; }
@@ -92,18 +92,13 @@ body.signed-in { background:
 .signed-in #view .btn:not(.primary):not(.linkbtn) { background: var(--cl-glass-2); border-color: var(--cl-line); box-shadow: none; }
 .signed-in #view .btn { font-weight: 500 !important; }
 
-/* The Overview's map and the agents' marks: the accent's blue where a view had its own green. */
-.signed-in #view .arch-dot i { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-.signed-in #view .arch-sbi { color: #9cc9f5; } .signed-in #view .arch-sbi i { background: var(--accent); box-shadow: none; }
-.signed-in #view .z-out > .arch-zl i { background: var(--accent); }
-.signed-in #view .aw-flow.back { stroke: var(--accent); filter: none; }
+/* The agents' marks: the accent's blue where a view had its own green. */
 .signed-in #view .as-av, .signed-in #view .as-av[class*=" h"] { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--cl-line-hi); }
 @media (max-width: 760px) { .signed-in #view .ovk-v { font-size: 19px; } }
 
-/* Far less text on the Overview: no line cut off with an ellipsis. The map's cards keep their name, figure and tags
-   (their one-line summary repeats the tags and is in each card's title and label); an agent's row keeps its outcome,
-   its newest decision's words are on its record, one tap away. */
-.signed-in #view .dash.ov2 .arch-cs, .signed-in #view .dash.ov2 .as-d .as-dt { display: none; }
+/* Far less text on the Overview: no line cut off with an ellipsis. An agent's row keeps its outcome, its newest
+   decision's words are on its record, one tap away. */
+.signed-in #view .dash.ov2 .as-d .as-dt { display: none; }
 
 /* The live Airwallex card, unavailable: its one line says so; the explanation of live figures it has none of goes. */
 .signed-in #view .awov.down .awov-s { display: none; }

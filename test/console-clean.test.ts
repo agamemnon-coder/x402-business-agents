@@ -68,14 +68,17 @@ describe("motion that stops under reduced motion", () => {
 });
 
 describe("the Overview's passports and post-quantum figures", () => {
-  const src = /\nfunction ovTrust\(PS,AK,PQ,now\)\{[\s\S]*?\n {2}return tiles\.length\?[^\n]*\n/.exec(OVERVIEW_PLUS_JS)![0];
+  // 13 Dec 2026: two tiles in the key figures' one grid (no row of their own): ovTrust answers the tiles it has.
+  const src = /\nfunction ovTrust\(PS,AK,PQ,now\)\{[\s\S]*?\n {2}return tiles\}\n/.exec(OVERVIEW_PLUS_JS)![0];
   type Tile = { label: string; value: string; sub: string; href: string; hot?: boolean };
-  const run = (PS: unknown, AK: unknown, PQ: unknown, now = Date.parse("2026-12-12T12:00:00Z")) => runInNewContext(`${src};ovTrust(PS,AK,PQ,now)`, {
-    PS, AK, PQ, now, Date,
-    t: (k: string, v?: Record<string, unknown>) => (v ? `${k} ${JSON.stringify(v)}` : k),
-    ovKpi: (o: Tile) => o,
-    el: (_tag: string, cls: string, kids: Tile[]) => ({ cls, kids }),
-  }) as { cls: string; kids: Tile[] } | null;
+  const run = (PS: unknown, AK: unknown, PQ: unknown, now = Date.parse("2026-12-12T12:00:00Z")) => {
+    const kids = runInNewContext(`${src};ovTrust(PS,AK,PQ,now)`, {
+      PS, AK, PQ, now, Date,
+      t: (k: string, v?: Record<string, unknown>) => (v ? `${k} ${JSON.stringify(v)}` : k),
+      ovKpi: (o: Tile) => o,
+    }) as Tile[];
+    return kids.length ? { kids } : null;
+  };
 
   it("reads the three routes and opens their pages; nothing on it approves or pays", () => {
     expect(OVERVIEW_PLUS_JS).toContain("soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')");
@@ -93,7 +96,7 @@ describe("the Overview's passports and post-quantum figures", () => {
     const AK = { asks: [{ status: "waiting" }, { status: "first_approved" }, { status: "approved" }, { status: "rejected" }] };
     const PQ = { counts: { hybrid: 5, partial: 2, classical: 1, off: 0, broken: 0 } };
     const r = run(PS, AK, PQ)!;
-    expect(r.cls).toBe("ov-row ov-trust");
+    expect(OVERVIEW_PLUS_JS).toContain("...ovTrust(PS,AK,PQ,now)].filter(Boolean)");
     expect(r.kids[0]).toMatchObject({ value: "1", sub: 'cs.ov3.asks_n {"n":2}', href: "#/passports", hot: true });
     expect(r.kids[1]).toMatchObject({ value: 'cs.ov3.pq_v {"h":5,"n":8}', sub: 'cs.ov3.pq_s {"p":2,"c":1}', href: "#/pq" });
   });
@@ -109,7 +112,7 @@ describe("the Overview's passports and post-quantum figures", () => {
   });
 
   it("its words are in both languages", () => {
-    for (const k of ["cs.ov3.pass", "cs.ov3.pass_n", "cs.ov3.asks_1", "cs.ov3.asks_n", "cs.ov3.pq", "cs.ov3.pq_v", "cs.ov3.pq_s", "cs.wg.n.trust"] as const) {
+    for (const k of ["cs.ov3.pass", "cs.ov3.pass_n", "cs.ov3.asks_1", "cs.ov3.asks_n", "cs.ov3.pq", "cs.ov3.pq_v", "cs.ov3.pq_s", "cs.wg.n.figures"] as const) {
       expect(MESSAGES.en[k], k).toBeTruthy();
       expect(MESSAGES.nl[k], k).toBeTruthy();
     }

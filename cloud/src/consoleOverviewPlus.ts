@@ -16,7 +16,6 @@
 import { SITE_ORIGIN } from "./siteHeader.js";
 import { connectionsCatalogue } from "./connections.js";
 import { globeScript } from "../../src/ui/globe.js";
-import { netScript } from "../../src/ui/netGlobe.js";
 
 /**
  * The stack shown round the Overview's globe (21 Nov, Max): ONLY the connections with a recorded run, each a green ping.
@@ -90,7 +89,8 @@ function ovPaidRun(pd,mo,now){const end=+new Date(now).toISOString().slice(8,10)
   for(let d=1;d<=end;d++){const k=mo+'-'+String(d).padStart(2,'0');n=pd.filter((i)=>String(i.paid_at||'').slice(0,10)<=k).reduce((s,i)=>s+toCents(i.total),0);out.push(n)}return out}
 function ovKpi(o){const s=o.sub?el('span','ovk-s'+(o.tone?' '+o.tone:''),o.sub):null;
   const a=el('a','card ovk rise '+o.k+(o.hot?' hot':'')+(o.spark?' sp':''),[el('div','ovk-top',[el('span','ovk-i',ic(o.icon)),el('span','ovk-l',o.label)]),el('div','ovk-b',[el('b','num ovk-v',o.value),o.meter||null,s]),o.spark||null]);a.href=o.href;return a}
-// Passports and post-quantum, two figures side by side: the passports in force (not revoked, still valid) with the asks
+// Passports and post-quantum, two more figures in the key figures' grid (12 Dec 2026, the owner: "add the new goodies
+and the PQC"; 13 Dec, one grid): the passports in force (not revoked, still valid) with the asks
 // that wait for a Face ID, and how many of the company's protections are hybrid. Only what the routes answer.
 function ovTrust(PS,AK,PQ,now){
   const ps=PS&&Array.isArray(PS.passports)?PS.passports:null,ak=AK&&Array.isArray(AK.asks)?AK.asks:null,c=PQ&&PQ.counts?PQ.counts:null;
@@ -100,7 +100,7 @@ function ovTrust(PS,AK,PQ,now){
     tiles.push(ovKpi({icon:'key-round',label:t('cs.ov3.pass'),value:String(live),sub:wait===null?t('cs.ov3.pass_n',{n:ps.length}):wait===1?t('cs.ov3.asks_1'):t('cs.ov3.asks_n',{n:wait}),hot:!!wait,href:'#/passports',k:'k-acc'}))}
   if(c){const all=['hybrid','partial','classical','off','broken'].reduce((n,k)=>n+(Number(c[k])||0),0);
     tiles.push(ovKpi({icon:'lock',label:t('cs.ov3.pq'),value:t('cs.ov3.pq_v',{h:Number(c.hybrid)||0,n:all}),sub:t('cs.ov3.pq_s',{p:Number(c.partial)||0,c:Number(c.classical)||0}),href:'#/pq',k:'k-acc'}))}
-  return tiles.length?el('div','ov-row ov-trust',tiles):null}
+  return tiles}
 // Relative time against the demo world's own day (its records are dated in it), or now for a real company.
 function ovAgo(at,now){const s=Math.max(0,(now-Date.parse(at))/1000);if(s<3600)return t('cs.ov2.ago_m',{n:Math.max(1,Math.round(s/60))});if(s<86400)return t('cs.ov2.ago_h',{n:Math.round(s/3600)});return t('cs.ov2.ago_d',{n:Math.round(s/86400)})}
 // The connected rails (26 Nov, the console redesign): only what is connected with a recorded run (OV_STACK, from the
@@ -131,61 +131,6 @@ function ovNet(){
   const c=el('canvas','ovn-c');c.setAttribute('aria-hidden','true');
   const a=el('a','card ovn',[c,el('div','ovn-b',[el('div','ovn-h',[el('b','',[el('i','ovn-p'),sw('net_h')]),el('span','',sw('net_sub'))]),el('ul','',rows)])]);
   a.href='#/connections';a.title=sw('net_to');return a}
-// 11 Dec (Max: "the Overview with architecture, flows, pings"): how a payment moves through Purser, drawn as a live map.
-// Six stops (the agents, Purser's checks, the CFO's two locks, the execution guard, the rails, the ledger and its signed
-// audit chain), each with a figure from this company's records where it has one; a ping runs the path the way a payment
-// does, and a second, red one stops at the guard (one cent changed: refused). SVG made here, element by element; the
-// pings are SMIL and absent under reduced motion.
-function ovArch(N){
-  // 11 Dec, round 3 (Max: "it feels like a cute hackathon"): a system map as an operations team reads one. Three zones
-  // with their trust boundaries (untrusted input, Purser's control plane, the external rails), each stop a service card
-  // (what it is, how it is built, its live figure, its state), curved wires with data flowing along them, and the ledger
-  // with its signed audit chain as its own card, fed by the locks and the rails. Cards are buttons: a tap opens the
-  // stop's panel. The wires are an SVG drawn from where the cards land; under reduced motion nothing flows.
-  const NS='http://www.w3.org/2000/svg',mk=(tag,a,kids)=>{const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,String(a[k]));for(const c of kids||[])e.append(c);return e};
-  const S=[['agents','bot',N.decisions,'z-in'],['checks','shield-check',N.read,'z-cp'],['locks','scan-face',N.wait,'z-cp'],['guard','octagon-x',null,'z-cp'],['rails','landmark',N.paid,'z-out'],['ledger','file-check',N.paid,'z-cp']];
-  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const panel=el('div','arch-panel');panel.hidden=true;
-  const LINK={agents:'#/agents',checks:'#/invoices',locks:'#/invoices?f=waiting_cfo',guard:'#/security',rails:'#/transactions',ledger:'#/books'};
-  const cards={};
-  const open=(k,i,n)=>{for(const [kk,c] of Object.entries(cards)){c.classList.toggle('sel',kk===k);c.setAttribute('aria-expanded',String(kk===k))}
-    const go=el('a','btn primary arch-go',[t('cs.arch.open.'+k),ic('chevron-right')]);go.href=LINK[k];
-    const sec=k==='locks'?el('a','arch-sec',[ic('shield-check'),t('cs.arch.sec')]):null;if(sec)sec.href='#/security';
-    panel.replaceChildren(el('div','arch-pi',[ic(S[i][1])]),el('div','arch-pb',[el('p','arch-pe',t('cs.arch.step',{n:i+1,of:S.length})),el('h3','',t('cs.arch.'+k)),el('p','',t('cs.arch.'+k+'_d')),
-      n!==null&&n!==undefined?el('p','arch-pf',[el('b','num',String(n)),' ',t('cs.arch.'+k+'_n')]):null,el('div','arch-pa',[go,sec])]));
-    panel.hidden=false;panel.classList.remove('in');requestAnimationFrame(()=>panel.classList.add('in'))};
-  const card=([k,icn,n,z],i)=>{const b=el('button','arch-card '+z+(k==='guard'?' guard':'')+(k==='locks'?' locks':'')+(k==='ledger'?' ledger':''),[
-      el('span','arch-ct',[el('span','arch-ci',ic(icn)),el('span','arch-cn',[el('b','',t('cs.arch.'+k)),el('span','arch-cs',t('cs.arch.'+k+'_s'))]),el('span','arch-dot',[el('i','')])]),
-      n!==null&&n!==undefined?el('span','arch-cm',[el('b','num',String(n)),el('span','',t('cs.arch.'+k+'_n'))]):el('span','arch-cm',[el('b','',t('cs.arch.guard_m')),el('span','',t('cs.arch.guard_mn'))]),
-      el('span','arch-tags',t('cs.arch.'+k+'_tags').split(' · ').map((w)=>el('span','arch-tag'+(/ML-DSA|PQ|hybrid|post-quantum/i.test(w)?' pq':''),w))),
-      k==='ledger'?el('span','arch-hash mono',[el('span','',t('cs.arch.chain_s'))]):null]);
-    b.type='button';b.dataset.k=k;b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',t('cs.arch.'+k)+': '+t('cs.arch.'+k+'_d'));b.title=t('cs.arch.'+k+'_d');b.onclick=()=>open(k,i,n);cards[k]=b;return b};
-  // Purser Security over the control plane: what watches it, each a chip that opens the command centre.
-  const secBar=Object.assign(el('a','arch-secbar',[el('span','arch-sbl',[ic('shield-check'),t('cs.arch.sec_h')]),...t('cs.arch.sec_items').split(' · ').map((w)=>el('span','arch-sbi',[el('i',''),w]))]),{href:'#/security'});
-  const zone=(cls,label,kids)=>el('div','arch-zone '+cls,[el('span','arch-zl',[el('i',''),label]),el('div','arch-zb',kids)]);
-  const grid=el('div','arch-grid',[
-    zone('z-in',t('cs.arch.z_in'),[card(S[0],0)]),
-    zone('z-cp',t('cs.arch.z_cp'),[secBar,el('div','arch-row',[card(S[1],1),card(S[2],2),card(S[3],3)]),card(S[5],5)]),
-    zone('z-out',t('cs.arch.z_out'),[card(S[4],4),el('span','arch-gl',t('cs.arch.globe'))])]);
-  const wires=mk('svg',{class:'arch-wires','aria-hidden':'true'});
-  // 11 Dec 2026 (the owner: the format of the site, everywhere): the network over a dotted Earth behind the map.
-  const net=el('canvas','arch-net');net.setAttribute('aria-hidden','true');
-  const stage=el('div','arch-stage2',[net,wires,grid]);requestAnimationFrame(()=>archNet());
-  // The wires: agents→checks→locks→guard→rails, then rails→ledger and locks→ledger (the signed approval goes in the chain).
-  const PAIRS=[['agents','checks','ok'],['checks','locks','ok'],['locks','guard','ok'],['guard','rails','ok']];
-  const draw=()=>{const r0=stage.getBoundingClientRect();if(!r0.width)return;wires.setAttribute('viewBox','0 0 '+r0.width+' '+r0.height);wires.replaceChildren();
-    const at=(k)=>{const r=cards[k].getBoundingClientRect();return {l:r.left-r0.left,r:r.right-r0.left,t:r.top-r0.top,b:r.bottom-r0.top,cx:(r.left+r.right)/2-r0.left,cy:(r.top+r.bottom)/2-r0.top}};
-    for(const [f,to,kind] of PAIRS){const A=at(f),B=at(to);let d;
-      // Straight runs with right angles, as a wiring diagram: across between stops, down into the ledger.
-      // One straight run at the cards' header line; a single step only where two cards' tops differ.
-      if(kind==='ok'){const x1=A.r,y1=A.t+34,x2=B.l,y2=B.t+34,xm=Math.round((x1+x2)/2);d=y1===y2?'M'+x1+' '+y1+' H'+x2:'M'+x1+' '+y1+' H'+xm+' V'+y2+' H'+x2}
-      else{const x1=A.cx,y1=A.b,x2=kind==='back'?B.r-28:B.l+28+(A.cx-B.l>0?Math.min(A.cx-B.l-28,B.r-B.l-56):0),y2=B.t,ym=Math.round(y1+(y2-y1)/2);d='M'+x1+' '+y1+' V'+ym+' H'+x2+' V'+y2}
-      wires.append(mk('path',{d,class:'aw-base '+kind}),mk('path',{d,class:'aw-flow '+kind+(calm?' still':'')}))}};
-  const ro=new ResizeObserver(()=>draw());requestAnimationFrame(()=>{draw();ro.observe(stage)});
-  const legend=el('ul','arch-leg',[['ok',t('cs.arch.leg_paid')],['bad',t('cs.arch.leg_refused')],['pq',t('cs.arch.leg_pq')]].map(([c,w])=>el('li','',[el('i','arch-k '+c),w])));
-  return el('section','card dcard rise ov-arch',[el('div','dh',[el('h2','',t('cs.arch.h')),el('p','',t('cs.arch.sub2'))]),stage,panel,legend]);
-}
-function archNet(){` + netScript({ selector: ".ov-arch canvas.arch-net", placement: "stage", intensity: .85 }) + String.raw`}
 function ovGlobe(){` + globeScript({ selector: "a.ovn canvas.ovn-c", avoid: ".ovn-b", maxR: 52, places: [[4.9, 52.37, "", true]], view: [-6, 34, 12], links: ".ovn-d", labels: false }) + String.raw`}
 async function overviewNext(){
   title(t('cs.nav.overview'));
@@ -220,11 +165,7 @@ async function overviewNext(){
     D&&D.money?ovKpi({icon:'wallet',label:sw('k_cash')+(m.demo?' · '+t('cs.ov2.demo_books'):''),value:cur(C)+' '+cents(cashNow),sub:opening&&D.since?t('cs.dash.cash_pos_sub',{amt:cur(C)+' '+cents(opening),date:dday(D.since)}):delta!==null?(delta>=0?'+':'−')+Math.abs(delta).toFixed(1)+'% '+t('cs.ov2.vs7'):D.since?t('cs.dash.net_sub',{date:dday(D.since)}):t('cs.dash.net_none'),tone:delta===null?'':delta>=0?'pos':'neg',spark:ovSpark(nets.slice(-30),'pos'),href:'#/transactions',k:'k-sky'}):null,
     ovKpi({icon:'scan-face',label:sw('k_wait'),value:String(wait.length),sub:wait.length?cur(wait[0].currency)+' '+cents(sumOf(wait)):t('cs.ov.nothing_waits'),hot:wait.length>0,href:'#/invoices?f=waiting_cfo',k:'k-vio'}),
     ovKpi({icon:'circle-check',label:sw('k_paid'),value:cur(C0)+' '+cents(sumOf(pd)),spark:ovSpark(ovPaidRun(pd,mo,now),'paid'),sub:sw('k_paid_sub',{n:pd.length,prev:cur(C0)+' '+cents(sumOf(pp)),month:MONTHS[+pm.slice(5,7)-1]}),href:'#/invoices?f=paid',k:'k-ok'}),
-    ovKpi({icon:'bot',label:sw('k_spend'),value:cc.length?cur(cc[0].currency)+' '+cents(sp):'—',sub:cc.length?sw('k_spend_sub',{cap:cur(cc[0].currency)+' '+cents(capc),n:cc.length}):sw('k_spend_none'),meter:cc.length?bar(sp,capc):null,href:'#/agents',k:'k-ind'})].filter(Boolean));
-  // 12 Dec 2026 (the owner: "add the new goodies and the PQC"): the agents' passports and their asks, and the company's
-  // post-quantum state, each a figure from its own route (GET /v1/agents/passports, /v1/agents/asks, /v1/pq) and a link
-  // to its page; a route that does not answer leaves its figure out, nothing is filled in.
-  const trust=ovTrust(PS,AK,PQ,now);
+    ovKpi({icon:'bot',label:sw('k_spend'),value:cc.length?cur(cc[0].currency)+' '+cents(sp):'—',sub:cc.length?sw('k_spend_sub',{cap:cur(cc[0].currency)+' '+cents(capc),n:cc.length}):sw('k_spend_none'),meter:cc.length?bar(sp,capc):null,href:'#/agents',k:'k-ind'}),...ovTrust(PS,AK,PQ,now)].filter(Boolean));
   // What waits for you, and how it is approved: on the phone, never here.
   const st=(i)=>i.status==='waiting_cfo'?['hot',t('cs.ov2.st_cfo')]:i.status==='needs_vendor'?['warn',t('cs.ov2.st_vendor')]:i.status==='needs_review'?['warn',t('cs.ov2.st_review')]:['ok',t('cs.ov2.st_ready')];
   const chk=(ok,label)=>el('span','ovc '+(ok?'ok':'warn'),[ic(ok?'circle-check':'triangle-alert'),label]);
@@ -255,11 +196,14 @@ async function overviewNext(){
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
   // Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise.
   const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
-  const W=[['work',el('div','ov-row ov-r84',[table,approve])],['figures',kpis],['trust',trust],['arch',ovArch({read:items.filter((i)=>i.read_by).length,all:items.length,wait:wait.length,paid:items.filter((i)=>i.status==='paid').length,decisions:(D&&D.agents&&D.agents.decisions)||((AG&&AG.agents)||[]).reduce((n,a)=>n+(a.decisions||[]).length,0)})],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
+  // 13 Dec 2026 (Max: "remove How a payment moves through Purser; make it enterprise"): the system map is gone; the
+  // key figures come first as one grid of six (the four of the books, then the passports and post-quantum), then the
+  // work, the cash beside the agents, what happened beside the rails, the flow (hidden unless shown) and the two charts.
+  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[hero,first]);
   // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
   // A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere).
-  if(phone){const off=wgState(m).hidden;dash.append(W[0][1],W[1][1],...(net?[net]:[]),...W.slice(2).filter((w)=>!off.includes(w[0])).map((w)=>w[1]))}
+  if(phone){const off=wgState(m).hidden;dash.append(W[1][1],W[0][1],...(net?[net]:[]),...W.slice(2).filter((w)=>!off.includes(w[0])).map((w)=>w[1]))}
   else wgMount(dash,m,W);
   view().replaceChildren(dash,awlOverview());if(m.demo)ovGlobe();
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
@@ -270,15 +214,15 @@ async function overviewNext(){
 // most move up ("Arranged for you"). The pages they open most appear as quick links under the header. All of it is kept
 // in this browser only (localStorage, per company and person): nothing of it is sent to Purser or anyone; Reset forgets
 // it. A key with no person (an API key's session) arranges nothing.
-const WG_IDS=['work','figures','trust','arch','money','activity','flow','more'];
+const WG_IDS=['figures','work','money','activity','flow','more'];
 function wgKey(m){const who=m&&m.user&&m.user.id?m.user.id:null;return who&&m.tenant?'purser.cloud.wg.'+m.tenant.id+'.'+who:null}
 function wgRead(k){if(!k)return null;try{const v=JSON.parse(localStorage.getItem(k)||'null');return v&&typeof v==='object'?v:null}catch(e){return null}}
 function wgWrite(k,v){if(!k)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function wgState(m){const v=wgRead(wgKey(m))||{};const ok=(a)=>Array.isArray(a)?a.filter((x)=>WG_IDS.includes(x)):null;
   const uses={};if(v.uses&&typeof v.uses==='object')for(const k of Object.keys(v.uses).slice(0,60))if(/^[wp]:[a-z/-]{1,38}$/.test(k)&&Number.isFinite(v.uses[k]))uses[k]=Math.min(1e6,Math.max(0,v.uses[k]));
   const size={};if(v.size&&typeof v.size==='object')for(const id of WG_IDS)if(['s','m','l'].includes(v.size[id]))size[id]=v.size[id];
-  // 11 Dec 2026 (the owner: "Purser Cloud now shows how money moves twice"): the invoices' flow starts hidden (the map
-  // above says it); Edit widgets shows it again.
+  // 11 Dec 2026 (the owner: "Purser Cloud now shows how money moves twice"): the invoices' flow starts hidden; Edit
+  // widgets shows it again. (The system map it duplicated was removed on 13 Dec 2026.)
   return {order:ok(v.order),hidden:ok(v.hidden)||['flow'],uses,size}}
 // One use of a widget or a page, counted on this device; older uses weigh less (each new day halves what came before).
 function wgUse(m,what){const k=wgKey(m);if(!k||!/^[wp]:[a-z/-]{1,38}$/.test(what))return;const s=wgState(m);const day=Math.floor(Date.now()/864e5);const v=wgRead(k)||{};
@@ -326,59 +270,6 @@ function wgMount(dash,m,W){
 `;
 
 export const OVERVIEW_PLUS_CSS = `
-/* 11 Dec, round 3: the system map (ovArch). Zones with dashed trust boundaries, service cards on a deep stage, curved
-   wires with data flowing; the ledger card carries the audit chain's signatures. */
-.ov-arch { overflow: hidden; }
-.arch-stage2 { position: relative; margin: 12px 0 4px; padding: 18px; border-radius: 20px; background:
-  radial-gradient(80% 120% at 0% 0%, rgba(91, 140, 255, .22), transparent 55%), radial-gradient(70% 100% at 100% 100%, rgba(52, 211, 153, .14), transparent 55%), linear-gradient(160deg, #0a1028, #0e1736 55%, #0b1430);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 30px 70px -40px rgba(10, 20, 60, .8); color: #e8eeff; }
-.arch-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
-.aw-base { fill: none; stroke: rgba(143, 180, 255, .22); stroke-width: 2; }
-.aw-flow { fill: none; stroke: #8fb4ff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 2 14; animation: aw-run 1.2s linear infinite; filter: drop-shadow(0 0 4px rgba(143, 180, 255, .9)); }
-.aw-flow.back { stroke: #34d399; filter: drop-shadow(0 0 4px rgba(52, 211, 153, .9)); }
-.aw-flow.pq { stroke: #a78bfa; stroke-dasharray: 2 10; filter: drop-shadow(0 0 4px rgba(167, 139, 250, .9)); }
-.aw-flow.still { animation: none; }
-@keyframes aw-run { to { stroke-dashoffset: -32; } }
-.arch-grid { position: relative; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3.4fr) minmax(150px, 1fr); gap: 16px; align-items: stretch; }
-.arch-zone { position: relative; display: grid; align-content: start; gap: 10px; padding: 30px 12px 12px; border-radius: 16px; border: 1px dashed rgba(143, 180, 255, .28); background: rgba(255, 255, 255, .02); }
-.arch-zone.z-in { border-color: rgba(251, 191, 36, .35); } .arch-zone.z-out { border-color: rgba(52, 211, 153, .35); }
-.arch-zl { position: absolute; top: 9px; left: 12px; display: inline-flex; align-items: center; gap: 6px; font: 700 10.5px/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #8ea3d6; }
-.arch-zl i { width: 6px; height: 6px; border-radius: 50%; background: #8fb4ff; } .z-in > .arch-zl i { background: #fbbf24; } .z-out > .arch-zl i { background: #34d399; }
-.arch-zb { display: grid; gap: 16px; align-content: start; }
-.arch-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.arch-card { position: relative; z-index: 2; display: grid; gap: 10px; text-align: left; padding: 12px; border-radius: 14px; border: 1px solid rgba(143, 180, 255, .22); background: linear-gradient(180deg, rgba(25, 38, 92, .92), rgba(15, 24, 62, .92)); color: inherit; font: inherit; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 24px -14px rgba(0, 0, 0, .7); transition: transform .2s cubic-bezier(.2,.7,.2,1), border-color .2s ease, box-shadow .2s ease; }
-.arch-card:hover, .arch-card:focus-visible, .arch-card.sel { transform: translateY(-2px); border-color: rgba(143, 180, 255, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(143, 180, 255, .35), 0 18px 40px -16px rgba(93, 140, 255, .7); outline: none; }
-.arch-card.guard { border-color: rgba(248, 113, 113, .35); } .arch-card.guard:hover, .arch-card.guard.sel { border-color: rgba(248, 113, 113, .8); box-shadow: 0 0 0 1px rgba(248, 113, 113, .35), 0 18px 40px -16px rgba(248, 113, 113, .6); }
-.arch-card.locks { border-color: rgba(167, 139, 250, .45); }
-.arch-ct { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
-.arch-ci { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, rgba(122, 167, 255, .35), rgba(61, 111, 230, .25)); color: #dbe6ff; }
-.arch-card.guard .arch-ci { background: linear-gradient(135deg, rgba(248, 113, 113, .35), rgba(185, 28, 28, .25)); color: #fecaca; }
-.arch-card.locks .arch-ci { background: linear-gradient(135deg, rgba(167, 139, 250, .4), rgba(109, 40, 217, .25)); color: #ede9fe; }
-.arch-ci .ic svg { width: 18px; height: 18px; }
-.arch-cn { display: grid; min-width: 0; } .arch-cn b { font-size: 13.5px; color: #f1f5ff; } .arch-cs { font: 500 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: #8ea3d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.arch-dot i { display: block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, .2); animation: aw-pulse 2.4s ease-in-out infinite; }
-@keyframes aw-pulse { 50% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); } }
-.arch-cm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; } .arch-cm b { font-size: 20px; letter-spacing: -.03em; color: #fff; } .arch-cm span { font-size: 12px; color: #a9b8e3; }
-.arch-hash { display: block; overflow: hidden; white-space: nowrap; font-size: 11px; color: #c4b5fd; padding: 7px 10px; border-radius: 8px; background: rgba(167, 139, 250, .1); border: 1px solid rgba(167, 139, 250, .25); }
-.arch-hash span { display: inline-block; padding-left: 100%; animation: aw-tick 16s linear infinite; }
-@keyframes aw-tick { to { transform: translateX(-100%); } }
-.arch-panel { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 14px; margin-top: 12px; padding: 16px 18px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface)); opacity: 0; transform: translateY(-6px); transition: opacity .25s ease, transform .25s cubic-bezier(.2,.7,.2,1); }
-.arch-panel.in { opacity: 1; transform: none; }
-.arch-pi { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(135deg, #3d6fe6, #7aa7ff); color: #fff; }
-.arch-pb h3 { margin: 0 0 4px; font-size: 17px; } .arch-pb p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
-.arch-pe { font-size: 11.5px !important; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent) !important; margin: 0 0 2px !important; }
-.arch-pf b { font-size: 22px; color: var(--text); letter-spacing: -.02em; }
-.arch-pa { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.arch-sec { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
-.arch-leg { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 10px 0 0; padding: 0; font-size: 12.5px; color: var(--muted); }
-.arch-leg li { display: inline-flex; align-items: center; gap: 7px; }
-.arch-k { width: 10px; height: 10px; border-radius: 50%; background: #6ea8ff; } .arch-k.bad { background: #f87171; } .arch-k.pq { background: transparent; border: 2px dashed #a78bfa; width: 8px; height: 8px; }
-@media (max-width: 980px) { .arch-grid { grid-template-columns: 1fr; } .arch-row { grid-template-columns: 1fr; } .arch-wires { display: none; } }
-@media (prefers-reduced-motion: reduce) { .aw-flow, .arch-dot i, .arch-hash span { animation: none; } .arch-card, .arch-panel { transition: none; } }
-
-
-
-
 /* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
    widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
    them). Quick links to what this person opens most sit under it, as chips. */
@@ -434,9 +325,9 @@ canvas.ovn-c { position: absolute; z-index: -1; left: 0; top: 0; width: 100%; he
 @media (prefers-reduced-motion: reduce) { a.ovn { transition: none; } }
 .ov-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .ov-row > * { min-width: 0; margin: 0 !important; height: 100%; box-sizing: border-box; } .ov-row > :only-child { grid-column: 1 / -1; }
-.ov-k > * { grid-column: span 3; } .ov-r84 > :first-child { grid-column: span 8; } .ov-r84 > :last-child { grid-column: span 4; }
+.ov-k > * { grid-column: span 4; } .ov-r84 > :first-child { grid-column: span 8; } .ov-r84 > :last-child { grid-column: span 4; }
 .ov-r75 > :first-child { grid-column: span 7; } .ov-r75 > :last-child { grid-column: span 5; } .ov-r66 > * { grid-column: span 6; }
-@media (max-width: 1279px) { .ov-k > * { grid-column: span 6; } .ov-r75 > *, .ov-r84 > * { grid-column: span 12 !important; } }
+@media (max-width: 1279px) { .ov-r75 > *, .ov-r84 > * { grid-column: span 12 !important; } }
 @media (max-width: 760px) { .dash.ov2, .ov-row { gap: 12px; } .ov-row > * { grid-column: span 12 !important; } .ov-row.ov-k > * { grid-column: span 6 !important; }
   a.ovk { padding: 14px; gap: 10px; } a.ovk svg.ovspark { display: none; } a.ovk .ovk-top { align-items: flex-start; } a.ovk .ovk-l { font-size: 12.5px; line-height: 1.25; } a.ovk .ovk-v { font-size: 18px; } a.ovk .ovk-s { font-size: 12px; } }
 .ov-par { display: flex; flex-direction: column; }
@@ -529,35 +420,4 @@ a.ov-tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .rise { transition: opacity .5s ease, transform .5s cubic-bezier(.2,.7,.2,1); }
 @media (prefers-reduced-motion: reduce) { .card.dcard, a.ovk, .rise { transition: none; } a.ovk:hover { transform: none; } }
 
-/* Round 4: deeper navy, tags, the Security bar, the globe, straight wires. */
-.arch-stage2 { background: radial-gradient(70% 110% at 0% 0%, rgba(59, 102, 214, .22), transparent 55%), radial-gradient(60% 90% at 100% 100%, rgba(16, 185, 129, .1), transparent 55%), linear-gradient(160deg, #061232, #0a1a45 55%, #071437); }
-.aw-base { stroke: rgba(143, 180, 255, .28); stroke-width: 1.5; stroke-linejoin: round; }
-.aw-flow { stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 3 12; }
-.arch-row { align-items: stretch; } .arch-row > .arch-card, .arch-zb > .arch-card { height: 100%; min-height: 0; align-content: start; box-sizing: border-box; }
-.arch-card { appearance: none; -webkit-appearance: none; width: 100%; }
-.arch-tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.arch-tag { padding: 2px 7px; border-radius: 6px; font: 600 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b9c8f0; background: rgba(143, 180, 255, .1); border: 1px solid rgba(143, 180, 255, .18); }
-.arch-tag.pq { color: #ddd6fe; background: rgba(167, 139, 250, .16); border-color: rgba(167, 139, 250, .4); }
-.arch-secbar { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-radius: 12px; background: linear-gradient(90deg, rgba(52, 211, 153, .12), rgba(91, 140, 255, .08)); border: 1px solid rgba(52, 211, 153, .3); color: #d1fae5; text-decoration: none; font-size: 12px; transition: border-color .2s ease, box-shadow .2s ease; }
-.arch-secbar:hover { border-color: rgba(52, 211, 153, .7); box-shadow: 0 0 0 1px rgba(52, 211, 153, .3), 0 10px 26px -12px rgba(52, 211, 153, .6); }
-.arch-sbl { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: .02em; color: #ecfdf5; } .arch-sbl .ic svg { width: 15px; height: 15px; }
-.arch-sbi { display: inline-flex; align-items: center; gap: 5px; color: #a7f3d0; } .arch-sbi i { width: 6px; height: 6px; border-radius: 50%; background: #34d399; box-shadow: 0 0 6px #34d399; }
-.arch-gl { font: 600 10.5px/1.4 Inter, system-ui, sans-serif; color: #8ea3d6; text-align: center; }
-/* 11 Dec 2026, round 5 (the owner: "the format of the site, everywhere: navy, a light blue map, pictograms"): the map on
-   the network over a dotted Earth (src/ui/netGlobe.ts, canvas.arch-net), the cards as glass over it, light blue for
-   the post-quantum marks instead of violet. */
-.arch-stage2 { isolation: isolate; background: radial-gradient(60% 80% at 85% 55%, rgba(124, 196, 255, .08), transparent 70%), #020814; border: 1px solid rgba(124, 196, 255, .14); }
-canvas.arch-net { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; border-radius: inherit; }
-.arch-wires { z-index: 1; } .arch-grid { position: relative; z-index: 2; }
-.arch-zone { background: transparent; border-color: rgba(124, 196, 255, .2); }
-.arch-zl { color: #9cc9f5; font-weight: 600; } .arch-zl i { background: #7cc4ff; }
-.arch-card { background: linear-gradient(180deg, rgba(8, 22, 46, .82), rgba(4, 12, 28, .82)); border-color: rgba(124, 196, 255, .22); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.arch-card:hover, .arch-card.sel { border-color: rgba(124, 196, 255, .55); }
-.arch-cs, .arch-gl { color: #9cc9f5; }
-.aw-flow { stroke: #9fd3ff; filter: drop-shadow(0 0 4px rgba(124, 196, 255, .9)); }
-.aw-flow.pq { stroke: #c6e2ff; filter: drop-shadow(0 0 4px rgba(198, 226, 255, .9)); }
-.arch-tag { color: #c6dcf5; background: rgba(124, 196, 255, .08); border-color: rgba(124, 196, 255, .18); font-weight: 500; }
-.arch-tag.pq { color: #e6f3ff; background: rgba(124, 196, 255, .18); border-color: rgba(124, 196, 255, .5); }
-.arch-k.pq { border-color: #c6e2ff; }
-.z-out .arch-zb { align-content: space-between; } .arch-gl { display: block; padding: 6px 0 2px; font-weight: 500; }
 `;

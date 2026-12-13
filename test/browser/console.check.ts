@@ -240,14 +240,9 @@ await settle();
 ok((await text()).includes("BTX-2026-24"), "the overview lists the invoice that waits for the CFO");
 ok(!(await page.isVisible(".hero")) && !(await page.isVisible(".trust")), "signed in: no illustration and no trust line");
 await shot("05-overzicht");
-// 11 Dec: the architecture map's stops are buttons: a tap opens the stop's panel with its link; the guard's goes to Purser Security.
-{
-  const stops = page.locator(".ov-arch button.arch-card");
-  ok(await stops.count() === 6, `the Overview's map has its six stops as buttons (${await stops.count()})`);
-  await page.locator('.ov-arch button.arch-card[data-k="guard"]').click();
-  ok(await page.locator(".arch-panel:not([hidden]) a.arch-go").getAttribute("href") === "#/security" && await page.locator(".ov-arch .arch-card.sel").count() === 1, "a stop tapped opens its panel; the guard's leads to Purser Security");
-  await shot("05b-architectuur");
-}
+// 13 Dec 2026 (Max: "remove How a payment moves through Purser"): no system map; the key figures as one grid.
+ok(await page.locator(".ov-arch, .arch-card").count() === 0 && !(await text()).includes("How a payment moves through Purser"), "the Overview has no system map");
+ok(await page.locator(".ov-k a.ovk").count() >= 4, `the Overview's key figures are one grid (${await page.locator(".ov-k a.ovk").count()})`);
 
 await page.goto(`${ORIGIN}/#/invoices`);
 await page.waitForSelector(".row:not(.th)");
@@ -1127,11 +1122,11 @@ async function guestPass() {
     // 21 Nov (Max's Overview): on the Overview the demo is said by the header's one quiet pill; the ribbon stays on the other pages.
     // 26 Nov (the console redesign): the demo's one quiet line on every page, the Overview too (in the top bar on a laptop).
     ok(await p.isVisible("#demo") && /Demo company/.test((await p.textContent("#demo")) ?? ""), `${tag}: the demo ribbon says what it is`);
-    // 26 Nov (Max: "enterprise grade"): the Overview's own header (no landing-page headline, no globe), four figures (cash
-    // position, waiting for the CFO, paid this month, agent spend against limits), the approvals queue, the cash line,
+    // 26 Nov (Max: "enterprise grade"): the Overview's own header (no landing-page headline, no globe), six figures (cash
+    // position, waiting for the CFO, paid this month, agent spend against limits, passports, post-quantum), the approvals queue, the cash line,
     // the agents' status, the activity feed, the connected rails and the flow.
-    ok(await p.locator(".ov-k a.ovk").count() === 4 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 1,
-      `${tag}: the dashboard's figures, queue, cash line, agents, feed and the map (the invoices' flow starts hidden since 11 Dec 2026)`);
+    ok(await p.locator(".ov-k a.ovk").count() === 6 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 0,
+      `${tag}: the dashboard's six figures (passports and post-quantum among them), queue, cash line, agents and feed; no system map (13 Dec 2026), the invoices' flow starts hidden`);
     // 27 Nov: one cash figure. The Overview's cash position is the ledger's EUR bank, as Books and Cash & FX show it.
     { const k = ((await p.textContent(".ov-k a.ovk:first-child")) ?? "").replace(/\u00a0/g, " ");
       ok(k.includes("EUR 49,881.33") && k.includes("EUR 35,072.99"), `${tag}: the Overview's cash position is the ledger's EUR bank, its opening balance said (${k.slice(0, 120)})`); }
