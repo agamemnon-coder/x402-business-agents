@@ -159,7 +159,10 @@ a.st-go { margin-top: 22px; display: inline-flex; align-items: center; gap: 8px;
 a.st-go:hover { text-decoration: underline; text-underline-offset: 4px; }
 /* A panel: glass, a hairline, a soft light at its top edge. */
 .pn { position: relative; min-width: 0; padding: 18px; border-radius: 22px; border: 1px solid var(--glass-line); background: linear-gradient(165deg, color-mix(in srgb, var(--surface) 78%, transparent), color-mix(in srgb, var(--bg) 70%, transparent));
-  box-shadow: var(--hi), 0 50px 100px -50px var(--glow), 0 24px 60px -36px rgba(0, 0, 0, .6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  box-shadow: var(--hi), 0 50px 100px -50px var(--glow), 0 24px 60px -36px rgba(0, 0, 0, .6); }
+/* No backdrop blur on the panels (13 Dec 2026, "keep 120 fps"): over the moving silk a blur is redone every frame; a
+   denser glass instead. */
+:root[data-theme="dark"] .pn, .pn { background: linear-gradient(165deg, color-mix(in srgb, var(--surface) 90%, transparent), color-mix(in srgb, var(--bg) 86%, transparent)); }
 .pn::before { content: ""; position: absolute; left: 12%; right: 12%; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, #a8c6ff, transparent); }
 .pn-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .pn-k { display: inline-flex; align-items: center; gap: 7px; font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
@@ -225,12 +228,48 @@ ul.bign a:hover span { color: var(--text); text-decoration: underline; text-unde
   .pp-ok .pp-fill { animation: st-fill ${LOOP}s cubic-bezier(.4, 0, .2, 1) infinite both; }
   .pp-ask .pp-fill { animation: st-fill1 ${LOOP}s cubic-bezier(.4, 0, .2, 1) infinite both; }
   .pp-ask .pp-v, .ct-sent, .ct-no { animation: st-in2 ${LOOP}s ease-out infinite both; }
-  .pp-mark { animation: st-glow 4s ease-in-out infinite; }
-  .pn-dot { animation: st-glow 2.4s ease-in-out infinite; }
+  .pp-mark::after, .pn-dot::after { animation: st-glow 3.2s ease-in-out infinite; }
 }
+/* The panels' glow breathes on the compositor: the opacity of a halo, never a box-shadow that repaints each frame. */
+.pp-mark, .pn-dot { position: relative; }
+.pp-mark::after, .pn-dot::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 26px -2px var(--glow); opacity: .5; }
 @keyframes st-fill { 0% { transform: scaleX(0); } ${(STEP / LOOP * 100).toFixed(0)}%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
 @keyframes st-fill1 { 0%, ${(STEP / LOOP * 100).toFixed(0)}% { transform: scaleX(0); } ${(2 * STEP / LOOP * 100).toFixed(0)}%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
 @keyframes st-fill2 { 0%, ${(2 * STEP / LOOP * 100).toFixed(0)}% { transform: scaleX(0); } ${(3 * STEP / LOOP * 100).toFixed(0)}%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
 @keyframes st-in2 { 0%, ${(STEP / LOOP * 100).toFixed(0)}% { opacity: .4; transform: translateY(4px); } ${(2 * STEP / LOOP * 100).toFixed(0)}%, 92% { opacity: 1; transform: none; } 100% { opacity: .4; transform: translateY(4px); } }
-@keyframes st-glow { 0%, 100% { box-shadow: 0 0 22px -8px var(--glow); } 50% { box-shadow: 0 0 34px -2px var(--glow); } }
+@keyframes st-glow { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+/* The scroll (13 Dec 2026, the owner: "really fix the scrolling", his reference video: clean numbered sections, the
+   strands flowing on behind them, live panels that play as they enter, big thin numbers). Everything here is transform
+   and opacity on the compositor; no scroll listener does layout. Content is visible without script and in a full-page
+   screenshot: never hidden; a chapter still below the screen after the reader's first scroll (sf-wait, src/ui/siteFlow.ts)
+   only holds its panel's loop, which starts from its first frame as the chapter comes in (sf-in). */
+main.ent section.st.sf-in { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  main.ent section.st.sf-wait .pn * { animation: none !important; }
+  main.ent section.st.sf-in .st-copy > * { animation: st-up .9s cubic-bezier(.2, .7, .2, 1) both; }
+  main.ent section.st.sf-in .st-copy > :nth-child(2) { animation-delay: .08s; } main.ent section.st.sf-in .st-copy > :nth-child(3) { animation-delay: .16s; } main.ent section.st.sf-in .st-copy > :nth-child(4) { animation-delay: .24s; }
+  main.ent section.st.sf-in .pn { animation: st-panel 1.1s cubic-bezier(.2, .7, .2, 1) .12s both; }
+  main.ent section.st.sf-in ul.bign li { animation: st-up 1s cubic-bezier(.2, .7, .2, 1) both; }
+  main.ent section.st.sf-in ul.bign li:nth-child(2) { animation-delay: .12s; } main.ent section.st.sf-in ul.bign li:nth-child(3) { animation-delay: .24s; }
+  main.ent section.st.sf-in ul.bign li::before { animation: st-line 1.4s cubic-bezier(.2, .7, .2, 1) .3s both; }
+}
+@keyframes st-up { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes st-panel { from { opacity: 0; transform: translateY(48px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes st-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* A light along the top of each big number, drawn as it comes in. */
+ul.bign li { position: relative; }
+ul.bign li::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: linear-gradient(90deg, #6ea0ff, #a8c6ff 40%, transparent); transform-origin: left; }
+/* Each chapter's big, thin number behind it (CSS counters: a label, not a figure), drifting against the scroll where the
+   browser runs scroll-driven animations; elsewhere it stands still. */
+main.ent section.st:not(.st-nums) { counter-increment: stbig; }
+main.ent { counter-reset: st stbig; }
+main.ent section.st:not(.st-nums)::after { content: counter(stbig, decimal-leading-zero); position: absolute; right: max(2vw, calc(50% - 600px)); top: 6%; z-index: -1; pointer-events: none;
+  font: 200 clamp(120px, 20vw, 280px)/1 Inter, system-ui, sans-serif; letter-spacing: -.06em; color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, #6ea0ff 26%, transparent); opacity: .7; }
+@media (max-width: 959px) { main.ent section.st:not(.st-nums)::after { top: 2%; right: 12px; font-size: 120px; opacity: .45; } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    main.ent section.st:not(.st-nums)::after { animation: st-drift linear both; animation-timeline: view(); animation-range: cover; }
+  }
+}
+@keyframes st-drift { from { transform: translateY(70px); } to { transform: translateY(-70px); } }
 `;
