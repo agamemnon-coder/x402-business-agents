@@ -114,7 +114,7 @@ describe("the site after v4", () => {
     // Docs 200 since 12 Nov: four cards, the agent API's tools by name with one short line each, every description folded.
     // Status 90 since 12 Nov: the status lines (empty until /health is read) and the five latest live runs.
     // Status 115 since 19 Nov: the hourly checks' card, its heading, the as-built line with no number and its link (91 as built).
-    Object.assign(budget, { docs: 280 /* +10, review 12 Nov: the KIT note; +35, 13 Nov: the "Connect your AI" card; +35, jury 13 Nov: Purser Cloud as a guest in that card, its link and its folded steps' header (274 as built) */, status: 135 /* 2 Dec: +20, the lead says what is live and what is a dated record (site audit) */ });
+    Object.assign(budget, { docs: 460 /* +180, 13 Dec 2026 (the owner: "upgrade the docs"): the hero, the quick start and the seven building blocks (451 as built) */ /* +10, review 12 Nov: the KIT note; +35, 13 Nov: the "Connect your AI" card; +35, jury 13 Nov: Purser Cloud as a guest in that card, its link and its folded steps' header (274 as built) */, status: 135 /* 2 Dec: +20, the lead says what is live and what is a dated record (site audit) */ });
     // Privacy 340 since 21 Nov (Max: "It must be better and prettier. Make clear, with GDPR etc., that we are EU compliant"):
     // where the data lives, the rights with their routes, the retention lanes and the services with their locations as
     // the inventory states them, and the company line (335 as built). 120 since 20 Nov (outside audit, finding 3.4): four short cards.

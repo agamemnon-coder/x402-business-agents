@@ -64,11 +64,18 @@ export const siteLink = (href: string, label: string, next = false) => `<a class
 export const foldHtml = (summary: string, lines: string[]) => `<details class="fold"><summary>${esc(summary)}</summary><ul class="pl">${lines.map((l) => `<li>${l}</li>`).join("")}</ul></details>`;
 
 /** `css`: a page's own few rules after the shared ones. `js`: a page's one inline script (only /status has one; the rest carry none). */
-export function productPage(o: { key: MoreKey; title: string; description: string; label: string; h1: string; lead: string; body: string; source: string; real: string[]; css?: string; js?: string }): string {
-  const body = `<main class="sp"><div class="wrap">
-  <div class="shd"><span class="pill note">${icon("info", 14)}${esc(o.label)}</span><h1>${esc(o.h1)}</h1></div>
-  <p class="lead">${esc(o.lead)}</p>
+/** The page's honest label as a pill (also inside a site-kit hero: src/redesign/siteKit.ts). */
+export const labelPill = (label: string) => `<span class="pill note">${icon("info", 14)}${esc(label)}</span>`;
+/**
+ * `hero`: a site-kit hero (src/redesign/siteKit.ts heroHtml) in place of the label, heading and lead; it must carry the
+ * page's label (labelPill) and its one <h1>. `flow`: the site's flow (src/ui/siteFlow.ts), the silk light behind the page.
+ */
+export function productPage(o: { key: MoreKey; title: string; description: string; label: string; h1: string; lead: string; body: string; source: string; real: string[]; css?: string; js?: string; hero?: string; flow?: { invite: string | false } }): string {
+  const top = o.hero ?? `<div class="shd">${labelPill(o.label)}<h1>${esc(o.h1)}</h1></div>
+  <p class="lead">${esc(o.lead)}</p>`;
+  const body = `<main class="sp${o.hero ? " sk" : ""}"><div class="wrap">
+  ${top}
   ${o.body}
 </div></main>`;
-  return page({ title: o.title, description: o.description, path: `/${o.key}`, tab: o.key, css: o.css ? `${PRODUCT_CSS}\n${o.css}` : PRODUCT_CSS, body, source: o.source, real: o.real, ...(o.js === undefined ? {} : { js: o.js, stage: false }) });
+  return page({ title: o.title, description: o.description, path: `/${o.key}`, tab: o.key, css: o.css ? `${PRODUCT_CSS}\n${o.css}` : PRODUCT_CSS, body, source: o.source, real: o.real, ...(o.js === undefined ? {} : { js: o.js, stage: false }), ...(o.flow ? { flow: o.flow, stage: false } : {}) });
 }

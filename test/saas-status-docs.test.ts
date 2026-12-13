@@ -30,6 +30,8 @@ import { SITE_URL } from "../src/ui/meta.js";
 import { Relay, pageResponse, type Pages } from "../worker/src/core.js";
 import { HEADER_PATHS } from "./security-headers.rules.js";
 import { scriptBlocks, scriptBody } from "./support/scriptBlocks.js";
+import { withoutAccent } from "../src/ui/siteFlow.js";
+import { BUILD_CARDS } from "../src/redesign/docs.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
@@ -76,7 +78,8 @@ describe("/docs: docs and API", () => {
 
   it("is one page for a developer or integrator, with one heading and an honest label", () => {
     expect((html.match(/<h1\b/g) ?? []).length).toBe(1);
-    expect(html).toContain("<h1>Docs and API</h1>");
+    // 13 Dec 2026: the site's flow sets the heading's last word in its accent (src/ui/siteFlow.ts); the words are the same.
+    expect(withoutAccent(html)).toContain("<h1>Docs and API</h1>");
     expect(html).toContain("<title>Purser · Docs and API</title>");
     expect(html).toMatch(/<span class="pill note">(?:<svg[\s\S]*?<\/svg>)?Sandbox and testnet only<\/span>/);
     expect([...html.matchAll(/<article class="pc card[^"]*" id="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["connect-ai", "agent-api", "cloud-api", "payments", "offline"]); // Connect your AI first since 13 Nov (judge run)
@@ -161,7 +164,7 @@ describe("/docs: docs and API", () => {
     expect(repoLinks(api)).toEqual([{ file: "docs/cloud.md", anchor: "the-api" }, { file: "cloud/src/app.ts", anchor: "" }]);
     // The other cards are the same.
     for (const id of ["agent-api", "payments", "offline"]) expect(card(set, id)).toBe(card(html, id));
-    expect(visibleWords(set)).toBeLessThanOrEqual(255); // +60, 21 Nov (Max: "logos of the companies you can integrate with, as a moving band, on the homepage (and on /docs)"; the owner: Purser as the control layer where AI already works, "briefly on /docs"): the band's names, its line and link, and one line on Airwallex in ChatGPT (250 as built). 14 Nov: the demo's OpenAPI link is in sight then (188 as built); +5, jury scan 14 Nov: the demo token labelled "Public, read-only demo token (demo company only)" (194 as built)
+    expect(visibleWords(set)).toBeLessThanOrEqual(465); // +210, 13 Dec 2026 (the owner: "upgrade the docs ... no visuals, architecture"): the hero, the quick start's three code blocks and the seven building blocks (451 as built; the architecture is a drawing, not counted). +60, 21 Nov (Max: "logos of the companies you can integrate with, as a moving band, on the homepage (and on /docs)"; the owner: Purser as the control layer where AI already works, "briefly on /docs"): the band's names, its line and link, and one line on Airwallex in ChatGPT (250 as built). 14 Nov: the demo's OpenAPI link is in sight then (188 as built); +5, jury scan 14 Nov: the demo token labelled "Public, read-only demo token (demo company only)" (194 as built)
     // Only an https address is linked; anything else is an error where the page is built.
     expect(() => docsPage({ cloudDemoUrl: "javascript:alert(1)" })).toThrow();
     expect(() => docsPage({ cloudDemoUrl: "http://demo.example.test" })).toThrow();
@@ -196,16 +199,31 @@ describe("/docs: docs and API", () => {
   // the jury the same day: Purser Cloud as a guest in the card, its link, and its steps with Claude folded (274 as built).
   // 185 since 14 Nov (Max: "so much text for docs, it should be a bit less and more clear and concrete"): one promise
   // per card, the values as chips, the tools as a grid, a five-step drawing; the rest folded (184 as built, from 274).
-  it("draws the path from your AI to the rails, gives each value to paste a copy button, and names the AI clients as chips", () => {
-    expect(html).toMatch(/<ol class="pchain n5" aria-label="From your AI to the rails">/);
-    const steps = [.../<ol class="pchain n5"[\s\S]*?<\/ol>/.exec(html)![0].matchAll(/<b>([^<]+)<\/b>/g)].map((m) => decode(m[1]!));
-    expect(steps).toEqual(["Your AI", "MCP", "Purser", "CFO's Face ID", "The rails"]);
+  // 13 Dec 2026 (the owner: "upgrade the docs ... visuals, architecture"): the five-step chain became the architecture
+  // drawing (the money path, the rails, Purser Cloud, MCP and A2A), and a quick start of three code blocks came first.
+  it("draws the architecture from your AI to the rails, gives each value to paste a copy button, and names the AI clients as chips", () => {
+    const fig = /<figure class="sk-dg card" id="arch">[\s\S]*?<\/figure>/.exec(html)![0];
+    const label = decode(/aria-label="([^"]+)"/.exec(fig)![1]!);
+    for (const s of ["CFO's passkey signs the exact terms (terms_sha256)", "execution guard", "Airwallex sandbox", "Alta testnet", "Purser Cloud", "MCP", "A2A", "Know Your Agent"]) expect(label, s).toContain(s);
+    // Both layouts (wide, and narrow for phones) draw the same nodes, in the same words.
+    const titles = (svg: string) => [...svg.matchAll(/<text class="nt"[^>]*>([^<]+)<\/text>/g)].map((m) => decode(m[1]!).replace(" (formerly Metal)", "")).sort();
+    const [wide, narrow] = [...fig.matchAll(/<svg class="sk-d (?:w|n)"[\s\S]*?<\/svg>(?=<svg class="sk-d|<figcaption)/g)].map((m) => m[0]);
+    expect(titles(wide!)).toEqual(titles(narrow!));
+    expect(titles(wide!)).toEqual(expect.arrayContaining(["AI agents", "Purser's checks", "CFO's passkey", "Execution guard", "Purser Cloud"]));
     // The review of 14 Nov: a propose-scoped token files a payment, and below the limit no Face ID is asked.
-    expect(/<ol class="pchain n5"[\s\S]*?<\/ol>/.exec(html)![0]).toContain("<small>Reads, proposes</small>");
-    expect(/<ol class="pchain n5"[\s\S]*?<\/ol>/.exec(html)![0]).toContain("<small>Approves above the limit</small>");
+    expect(fig).toContain(">Reads, proposes</text>");
+    expect(fig).toContain(">Approves above the limit</text>");
+    expect(plain(fig)).toContain("No model, agent, tool or API approves: above the limit only the CFO's passkey does.");
     expect(html).toMatch(/<button type="button" class="cp" data-copy="[^"]+" aria-label="Copy mcp: [^"]+" hidden>/);
     const copies = [...html.matchAll(/<button type="button" class="cp" data-copy="([^"]+)"/g)].map((m) => decode(m[1]!));
-    expect(copies).toEqual([PURSER_CLOUD_MCP, DEMO_CONNECTOR_TOKEN, MCP_COMMAND, CLOUD_OPENAPI_PATH, "npm run judge"]);
+    expect(copies).toEqual([
+      `claude mcp add --transport http purser ${PURSER_CLOUD_MCP} --header "Authorization: Bearer ${DEMO_CONNECTOR_TOKEN}"`,
+      "git clone https://github.com/agamemnon-coder/x402-business-agents\ncd x402-business-agents\nnpm ci\nnpm run judge",
+      "npm install purser-client",
+      PURSER_CLOUD_MCP, DEMO_CONNECTOR_TOKEN, MCP_COMMAND, CLOUD_OPENAPI_PATH, "npm run judge"]);
+    // The building blocks: one card each, every link a file of the repository (held to exist below).
+    expect(BUILD_CARDS.map((c) => c.title)).toEqual(["REST API", "MCP server", "A2A", "Agent passports", "Know Your Agent", "Webhooks", "SDK"]);
+    for (const c of BUILD_CARDS) expect(html).toContain(`id="${c.id}"`);
     // Partner scan, 14 Nov: "any MCP client", Claude's own two as examples; no other vendor on the page.
     expect(WORKS_WITH).toEqual(["Claude", "Claude Code"]);
     expect(card(html, "connect-ai")).toContain("works with any MCP client:");
@@ -218,7 +236,9 @@ describe("/docs: docs and API", () => {
   // +60, 21 Nov (Max: "logos of the companies you can integrate with, as a moving band, on the homepage (and on /docs)";
   // the owner: Purser as the control layer where AI already works, "briefly on /docs"): the band and one line (248 as built).
   it("stays within 250 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(250);
+    // +210, 13 Dec 2026 (the owner: "upgrade the docs ... no visuals, architecture"): the hero, the quick start's three
+    // code blocks and the seven building blocks, each one line and its links (451 as built).
+    expect(visibleWords(html)).toBeLessThanOrEqual(460);
     expect((html.match(/<details class="fold"/g) ?? []).length).toBeGreaterThan(0);
     expect(html).not.toMatch(/<details class="fold" open/);
   });
@@ -227,7 +247,7 @@ describe("/docs: docs and API", () => {
     // Names with digits in them are names (x402, the KIT11_ variables, the OpenAPI document's path), and the tools'
     // descriptions are the code's own words (held to the server's answer above): nothing else carries a figure.
     // T:0 is a name too (the ledger, in the integrations band since 21 Nov).
-    const ours = (t: string) => agentTools().reduce((rest, tool) => rest.replace(tool.description, " "), t).replace(/\bx402\b|\bT:0\b|\bKIT11_[A-Z_]+\b|\/v1\/[\w./]+|\bhttps:\/\/[\w.-]+\/[\w/.-]*/g, " ");
+    const ours = (t: string) => agentTools().reduce((rest, tool) => rest.replace(tool.description, " "), t).replace(/\bx402\b|\bT:0\b|\bA2A\b|\bKIT11_[A-Z_]+\b|\/v1\/[\w./]+|\bhttps:\/\/[\w.-]+\/[\w/.-]*/g, " ");
     // The one number of its own (13 Nov, judge run): the cloud MCP server's read tools, counted from its READ_TOOLS list.
     expect(numbers(ours(text))).toEqual([String(readToolCount())]);
     expect(text).toContain(`${readToolCount()} read tools`);
