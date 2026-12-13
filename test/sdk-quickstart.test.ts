@@ -11,6 +11,7 @@ import { connectPage } from "../cloud/src/claude/connectPage.js";
 import { DEMO_API_KEY } from "../cloud/src/auth.js";
 import { bareEnv, PYTHON, runText, TSX } from "./support/commands.js";
 import { integrationsWorld, listen, type IntegrationsWorld } from "./support/integrationsWorld.js";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 
 const run = runText;
 
@@ -60,8 +61,11 @@ describe("the SDK quickstart", () => {
   });
 
   it("the README, docs/integrations/README.md and /connect-ai carry the same snippets, and say npm has the TypeScript client, PyPI not the Python one yet", { timeout: 120_000 }, async () => {
+    // 13 Dec 2026: the README's "Try it in 2 minutes" with the snippets is docs/readme-in-full.md (read with its links from
+    // the root); the README's "For AI agents" links both clients.
+    expect(readFileSync("README.md", "utf8")).toContain("[sdk/typescript](sdk/typescript/README.md), [sdk/python](sdk/python/README.md)");
     for (const f of ["README.md", "docs/integrations/README.md"]) {
-      const md = readFileSync(f, "utf8");
+      const md = f === "README.md" ? readmeInFull() : readFileSync(f, "utf8");
       expect({ f, has: md.includes(sdkQuickstartMarkdown()) }).toEqual({ f, has: true });
       expect({ f, says: /npm install purser-client/.test(md) && /not on PyPI yet/.test(md) && !/not published to npm/.test(md) }).toEqual({ f, says: true });
     }

@@ -66,17 +66,18 @@ const t0 = /(\d+) journal entries posted to T:0's shared sandbox entity/.exec(re
 const mb = JSON.parse(read("docs/runs/2026-11-12-moneybird-sandbox.json")) as { labels: string[]; reconciliation: { documents: number; differences: number }; calls: { used: number; approved: number } };
 const mainDay = run.events.find((e) => e.k === "money")?.at ?? r.snapshot.flows[0]!.at;
 
+// Paths from docs/archive/, where the draft is written (13 Dec 2026: they were from docs/, so its pictures did not show).
 const pic = (name: string, alt: string) => `<picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/${name}-tall-dark.svg">
-  <source media="(max-width: 600px)" srcset="assets/${name}-tall-light.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/${name}-wide-dark.svg">
-  <img src="assets/${name}-wide-light.svg" alt="${alt}" width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="../assets/${name}-tall-dark.svg">
+  <source media="(max-width: 600px)" srcset="../assets/${name}-tall-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/${name}-wide-dark.svg">
+  <img src="../assets/${name}-wide-light.svg" alt="${alt}" width="100%">
 </picture>`;
 
 const proofCards = refusals.map((x) => `| **${x.name}**<br>${x.code ? `\`${x.code}\`` : x.held} | ${x.what}${x.note ? `<br>_${x.note}_` : ""} | ${day(`${x.date}T12:00:00Z`)}, ${x.label}.<br>[Run record](${x.record.replace(/^docs\//, "")})${x.proof ? ` · [${x.proof.label}](${x.proof.href})` : ""} |`);
 
 const testsLine = summary
-  ? `**${summary.passed} tests passed**${summary.failed ? `, ${summary.failed} failed` : ""}${summary.skipped ? `, ${summary.skipped} skipped` : ""}, in ${summary.files} files, on commit \`${summary.commit}\` ([summary](assets/test-summary.json)); CI runs them on every push.`
+  ? `**${summary.passed} tests passed**${summary.failed ? `, ${summary.failed} failed` : ""}${summary.skipped ? `, ${summary.skipped} skipped` : ""}, in ${summary.files} files, on commit \`${summary.commit}\` ([summary](../assets/test-summary.json)); CI runs them on every push.`
   : `The test count is not in this build: run \`npx vitest run --reporter=json --outputFile.json=vitest.json\`, then \`npm run readme-draft -- --tests vitest.json\`.`;
 
 const body = `<!-- Draft of the README's next structure (12 Nov), written by \`npm run readme-draft\` (src/cli/readmeDraft.ts).
@@ -133,10 +134,10 @@ Threat model: [security.md](security.md). Controls: [controls.md](controls.md). 
 
 Built with:
 
-<img src="${BUILT_WITH_PNG.replace(/^docs\//, "")}" alt="Built with ${BUILT_WITH.map((l) => l.name).join(", ")}" height="44">
+<img src="${BUILT_WITH_PNG.replace(/^docs\//, "../")}" alt="Built with ${BUILT_WITH.map((l) => l.name).join(", ")}" height="44">
 
-The logos are the partners' official files, unmodified ([sources](assets/logos/SOURCES.md)); no endorsement is
-implied. Named in text only: ${LEFT_OUT.map((l) => l.name).join(", ")} (why: [sources](assets/logos/SOURCES.md#left-out-named-in-text-only)).
+The logos are the partners' official files, unmodified ([sources](../assets/logos/SOURCES.md)); no endorsement is
+implied. Named in text only: ${LEFT_OUT.map((l) => l.name).join(", ")} (why: [sources](../assets/logos/SOURCES.md#left-out-named-in-text-only)).
 Every run is in sandbox or testnet with test money; dates and records in [runs/README.md](runs/README.md).
 
 - **Airwallex (sandbox).** Main run, ${day(mainDay)}: ${h ? `the hash the CFO signed is in Airwallex's own record of ${h.transferMethod} transfer \`${h.transferId.slice(0, 8)}…\` (${h.currency} ${h.amount})` : "the SWIFT payment after the CFO's Face ID"}. awx-1${awx?.attempts[0]?.at ? `, ${day(awx.attempts[0].at)}` : ""}: Airwallex declined agents' cards with its own controls${declines.length ? ` (${declines.map((d) => `\`${d}\``).join(", ")})` : ""}. ${twoLocks ? `Two locks, from ${day(`${twoLocks.date}T12:00:00Z`)}: ${twoLocks.what}` : ""}

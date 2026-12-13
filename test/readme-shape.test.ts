@@ -3,10 +3,13 @@
 // company" within the first 60 lines; no run codes (a juror reads runs by their plain names; the codes stay in
 // docs/in-depth.md and the run logs); a five-row table of what ran live, one id per rail, each id read here from its
 // run record; the offline check of the real approval of 7 November is one npm script on the receipt Home's hero reads.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HERO_RECEIPT_FILE } from "../src/redesign/heroReceipt.js";
-import { navTextMarkdown } from "../scripts/readme-nav.js";
+import { readmeInFull } from "../scripts/readme-in-full.js";
+import { readmeLine, type Summary } from "../scripts/test-count.js";
+import { liveRunCount } from "../src/redesign/runs.js";
+import { stripFigures } from "../scripts/readme-proof-strip.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md");
@@ -14,38 +17,41 @@ const lines = README.split("\n");
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
 
 describe("the README's shape (jury panel, 12 Nov)", () => {
-  it("is at most 405 lines, with a badge row and a partners row, and 'The business hypothesis' in the first 280 lines", () => {
-    // 150 lines until 13 Nov; the owner then asked for the diagrams and the charts inline, so the cap was 300; the
-    // restored header (the mark and the three buttons, 13 Nov, evening) added four lines; the README upgrade (13 Nov,
-    // evening: Watch it, the 3 steps, Built with, the gallery, the collapsibles) makes it 360.
-    // +15, jury scan 14 Nov: the quick start's sample output folded in a details block, and "Where things are" (5 rows).
-    // +2, #335: the "Built on Airwallex" line under the title. 14 Nov (Max: Airwallex at the centre): today's merged and
-    // live Airwallex upgrades and the table of the endpoints called live; the Architecture stub went (389 as built); +1, #332 (not run live).
-    // +15 on 15 Nov (the Kit 11 table under the header: the brief's steps, what Purser does, one proof each; 405 as built).
-    expect(README.endsWith("\n") ? lines.length - 1 : lines.length).toBeLessThanOrEqual(416 + navTextMarkdown().split("\n").length); // 416 since 4 Dec 2026, later (owner: post-quantum clearly in the README: "## Post-quantum" under Security, a line and five points with their records, 10 lines). 406 before; + the contents since 1 Dec 2026 (owner: clickable chapters that unfold into points)
-    // 14 Nov (Max, the README and repo upgrade): two rows, the project's badges and one row of the partners.
-    // 17 Nov (owner: "one calm, branded set"): one row, the live CI and CodeQL badges; the rest is the proof strip.
-    // 17 Nov, later (owner: keep all the badges, grouped): three rows (build, partners, proof), then the strip.
-    // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": two rows: one compact row of the key badges under the title, and "Quality & security" under the quick start.
-    // 30 Nov, the owner asked for the awesome-github-badges and shieldcn badges: a third row, "Project health", under
-    // More, below the first screen (test/readme-badges.test.ts); the full set is docs/badges.md.
-    expect(lines.filter((l) => /\[!\[[^\]]*\]\(https:\/\/(img\.shields\.io|github\.com\/[^)]*badge)/.test(l))).toHaveLength(3);
-    // Far fewer headings: seven sections (fifteen, with two subsections, until 21 Nov), no subsection.
-    // + "## Contents" since 2 Dec 2026 (review: Ctrl+F and GitHub's Outline do not read the contents' pictures), the text
-    // contents at the head of the contents block (scripts/readme-nav.ts).
-    // + "## Security" since 4 Dec 2026 (owner: the security page "also on our repo and README"): the animated security
-    // picture (scripts/page-heroes/security.ts) and two lines, above the proof.
-    // + "## Post-quantum" since 4 Dec 2026, later (owner: post-quantum clearly in the README), under Security.
-    // 4 Dec 2026, latest (owner: "the README still looks the same"; a Purser Security block under the badges, the README
-    // cleaned up): the two are one section, "## Security and post-quantum"; what both said twice is said once.
-    // 4 Dec 2026, later still (owner: the block too high under the pitch): the Purser Security block under "## Contents";
-    // the headings and their order unchanged.
-    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Contents", "## Security and post-quantum", "## The proof", "## How it works", "## Built with", "## Verify it yourself in 3 commands", "## Try it in 2 minutes", "## The business hypothesis", "## More"]);
+  // 13 Dec 2026 (Max, before sending Purser to judges, Visa, pilot companies, LinkedIn and email: "the README is a
+  // mess", 430 lines): back under 150 lines, as the jury panel asked on 12 Nov. One row of badges; the sections a judge,
+  // a bank partner or a CTO reads in two minutes, in this order, no subsection; the rest is docs/readme-in-full.md.
+  it("is at most 150 lines, with one badge row, the front page's sections in order, and no subsection", () => {
+    expect(README.endsWith("\n") ? lines.length - 1 : lines.length).toBeLessThanOrEqual(150);
+    expect(lines.filter((l) => /\[!\[[^\]]*\]\(https:\/\/(img\.shields\.io|github\.com\/[^)]*badge)/.test(l))).toHaveLength(1);
+    // 13 Dec 2026, later (Max: "really upgrade it"): "What's inside" (the feature cards) and "In the product" (the screenshots).
+    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Why", "## What's inside", "## How it works", "## Proof", "## In the product", "## Built with", "## Security", "## For AI agents", "## Verify it yourself in 3 commands", "## Learn more", "## What is not finished"]);
     expect(lines.filter((l) => /^#{3,} /.test(l))).toEqual([]);
-    expect(lines.indexOf("## The business hypothesis")).toBeGreaterThan(0);
-    // Within the first 60 lines until 13 Nov; the README upgrade put the one-line diagram, the judges' 3 minutes and the
-    // table of what is live above it, so within the first 90.
-    expect(lines.indexOf("## The business hypothesis")).toBeLessThan(350 + navTextMarkdown().split("\n").length); // 350 since 4 Dec 2026, later still (owner, screenshots of GitHub on a phone: the Purser Security block without its table, the shield full width and the text under it, +5 lines). 345 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, a line and five points with their records, 10 lines). 335 since 4 Dec 2026, later (owner, Max: the trust globe and the architecture in the Security section, and a line of links: +4). 331 since 4 Dec 2026 (owner: a Security section near the top, its picture and two lines: +6; at line 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters that unfold); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes" (+26 lines: one line and the three code blocks; 305 as built); 280 since 17 Nov, owner: strongest proof first (+8 lines: the six-row proof table under the links; the "Built on Airwallex" paragraph moved down, not added; 273 as built); 270 since 17 Nov, later (+10 lines: the For judges table, the submission line, the film's figures dated); 260 since 17 Nov (+7 lines: one engine, two jobs; what the sandbox taught us; three invariants); 250 since 15 Nov (+the invariants table); 240 since 15 Nov (readme-wow: two alerts and the stat strip at the top, the terminal, the sequence diagram and the system map above it; 233 as built); 195 since 15 Nov (the Kit 11 table under the header, 194 as built); 180 since 14 Nov (Max: Airwallex at the centre, the live Airwallex section and its table, 177 as built); 110 since the Visa and Metal Award sections came in; 170 since the README upgrade
+    // "The business hypothesis" is in the README in full, which "Learn more" links with the business case.
+    expect(readmeInFull()).toContain("\n## The business hypothesis\n");
+    expect(README).toContain("](docs/business/README.md)");
+  });
+
+  // 13 Dec 2026: the front page's Proof says "every figure here is read from a committed record, and a test checks it
+  // against that record". This is that test: four rows, each figure its record's, each record linked and there.
+  // Since 13 Dec 2026, later: four tiles (scripts/readme-visuals.ts, its figures read from the records there and held to
+  // the committed pictures by test/readme-visuals.test.ts), each linking its record, the figure in its alt text; and the
+  // test count's line, which npm run test-count writes.
+  it("says in Proof four figures, each its record's, each linking that record", () => {
+    const at = lines.indexOf("## Proof"), body = lines.slice(at, lines.indexOf("## In the product")).join("\n");
+    const tiles = [...body.matchAll(/<a href="([^"]+)"><picture><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/v2\/proof-[a-z]+-dark\.svg"><img src="[^"]+" alt="([^"]+)"/g)].map((m) => ({ href: m[1]!, alt: m[2]! }));
+    expect(tiles.map((t) => t.href)).toEqual(["docs/assets/test-summary.json", "docs/runs/README.md", "docs/zero-trust.md", "docs/evidence/tamper-matrix.md"]);
+    for (const t of tiles) expect({ h: t.href, there: existsSync(new URL(`../${t.href}`, import.meta.url)) }).toEqual({ h: t.href, there: true });
+    const sum = json<Summary>("docs/assets/test-summary.json");
+    expect(body).toContain(readmeLine(sum));
+    expect(tiles[0]!.alt.startsWith(`${sum.passed.toLocaleString("en-US")} tests passing`)).toBe(true);
+    expect(tiles[1]!.alt.startsWith(`${liveRunCount()} live runs`)).toBe(true);
+    expect(read("docs/runs/README.md")).toContain(`**${liveRunCount()} live runs**`);
+    const z = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number }>("docs/zero-trust/report.json");
+    expect(tiles[2]!.alt).toContain(`${z.attacks_stopped} of ${z.attacks_run} attacks on the payment path stopped, money moved in ${z.attacks_where_money_moved} (our own zero-trust harness, a test world; not an independent penetration test)`);
+    expect(stripFigures().attacks.moved).toBe(0);
+    const t = json<{ totals: { tried: number; refused: number; accepted: number } }>("docs/evidence/tamper-matrix.json").totals;
+    expect(t.accepted).toBe(0);
+    expect(tiles[3]!.alt).toContain(`${t.refused} of ${t.tried} forged copies of signed approvals refused`);
   });
 
   it("names no run by its code", () => {
@@ -60,9 +66,12 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
   // and the table above it; its one new line (one id per rail, every run) is the judges' table's Proof row. The table,
   // five rows, stays under 170 words (156 as built), and still links the table of one id per rail.
   it("keeps the judges' table under 170 words, linking the table of one id per rail", () => {
+    // 13 Dec 2026: the table is in docs/readme-in-full.md (read with its links from the root).
     expect(README).not.toContain("## For judges: 3 minutes");
-    const start = lines.findIndex((l) => l.startsWith("| **For judges:**"));
-    const block = lines.slice(start, lines.indexOf("", start)).join("\n");
+    const full = readmeInFull().split("\n");
+    const start = full.findIndex((l) => l.startsWith("| **For judges:**"));
+    expect(start).toBeGreaterThan(0);
+    const block = full.slice(start, full.indexOf("", start)).join("\n");
     const words = block.replace(/\]\([^)]*\)/g, "]").replace(/<[^>]+>/g, " ").replace(/\\/g, " ").split(/\s+/).filter(Boolean);
     expect(words.length).toBeLessThan(170);
     expect(block).toContain("](docs/in-depth.md#what-ran-live-one-id-per-rail)");
@@ -107,6 +116,7 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
   it("checks the real approval of 7 November offline with one script, on the receipt Home's hero reads", () => {
     const pkg = json<{ scripts: Record<string, string> }>("package.json");
     expect(pkg.scripts["verify-approval"]).toBe(`tsx src/cli/verifyReceipt.ts ${HERO_RECEIPT_FILE}`);
-    expect(README).toContain("`npm run verify-approval`");
+    expect(README).toMatch(/\nnpm run verify-approval +# /); // the third command of the quick start
+    expect(readmeInFull()).toContain("`npm run verify-approval`");
   });
 });

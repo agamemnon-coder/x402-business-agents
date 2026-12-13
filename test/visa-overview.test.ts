@@ -363,7 +363,7 @@ describe("only the Sourcing agent signed with TAP", () => {
     expect(ownTap(loadRecord().record)!.keyId).toMatch(/^sourcing-/);
     expect(main).toContain(esc(VISA_CLAIM));
     const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8").replace(/\s+/g, " ");
-    for (const f of ["README.md", "llms.txt", "docs/claims.md", "docs/submission/README.md", "docs/submission/long-description.md"]) {
+    for (const f of ["README.md", "docs/readme-in-full.md", "llms.txt", "docs/claims.md", "docs/submission/README.md", "docs/submission/long-description.md"]) {
       const t = read(f);
       // "each agent signs … with TAP" and "our agents sign … TAP" only where a "Was" note quotes the old wording.
       const stale = [...t.matchAll(/(each agent signs|every agent signs|our agents sign)[^.|]{0,160}(TAP|Trusted Agent Protocol)/gi)].filter((m) => !/\bWas\b[^|]{0,400}$/.test(t.slice(Math.max(0, m.index - 400), m.index)));
@@ -372,6 +372,7 @@ describe("only the Sourcing agent signed with TAP", () => {
     // The README of 12 Nov (#185) no longer carries the claim itself: it links the TAP note in the long description, which
     // says it word for word.
     expect(read("docs/submission/long-description.md").replace(/\*\*/g, "").includes(VISA_CLAIM)).toBe(true);
-    expect(read("README.md")).toContain("(docs/submission/long-description.md#visa)");
+    // 13 Dec 2026: the link is in docs/readme-in-full.md's "More", which the README links.
+    expect(read("docs/readme-in-full.md")).toContain("(submission/long-description.md#visa)");
   });
 });

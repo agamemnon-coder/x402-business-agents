@@ -11,8 +11,8 @@ import { agentRun, loadRecord, split, stopStory, stopsLine } from "../src/redesi
 import { buildPages } from "../src/relay/assets.js";
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
-import { navTextMarkdown } from "../scripts/readme-nav.js";
-import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
+import { readmeInFull } from "../scripts/readme-in-full.js";
+import { HERO_ALT, heroLine } from "../scripts/readme-visuals.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const { record } = loadRecord();
@@ -59,54 +59,34 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     expect(JSON.stringify(record.snapshot)).toContain("2026-11-03T11:");
   });
 
+  // 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies: the README "a mess", 430 lines): a
+  // two-minute front page. The title, what Purser is (README_WHAT) in bold, one row of badges, then Try it live, the demo
+  // and the pilot; the sentence every juror repeated opens "How it works". The README as it was (the Kit 11 line, the
+  // three steps, "Try it in 2 minutes") is docs/readme-in-full.md, which the README links.
   it("open the README after what Purser is, then Try it, the badges and the Kit 11 line", () => {
     const readme = read("README.md");
     const lines = readme.split("\n");
-    // The one tagline in the title (jury QA, 6 Nov, Q8).
-    // Since 13 Nov (the owner) the title sits in the centred top, under the logo, within the first 6 lines.
-    expect(lines.slice(0, 8)).toContain("# Purser · AI agents spend. You sign off.");
-    // The pitch once (jury panel, 12 Nov): what Purser is and the sentence every juror repeated; the other two
-    // sentences stay in the form and the deck.
-    // 45 lines since 13 Nov: the one-line diagram sits above the judges' 3 minutes, which carry the Kit 11 line.
-    // 70 lines since the enterprise README (13 Nov): the three proofs and the Enterprise section come before the judges' 3 minutes.
-    // 135 lines since the README upgrade (13 Nov, evening): Watch it, the 3 steps, Built with, the gallery and the
-    // quick start come before the judges' 3 minutes.
-    // 14 Nov (Max): the "Built on Airwallex" line right under the title (test/first-screen.test.ts), then the pitch.
-    // 150 since 14 Nov (Max, Airwallex at the centre): the new section after "In 30 seconds" moves the judges' 3 minutes down;
-    // 160 once it lists every live Airwallex upgrade of 14 Nov and its calls (the Kit 11 line at 155 as built).
-    // 175 since 15 Nov: the Kit 11 table under the header (the Kit 11 line at 171 as built).
-    // 260 since 17 Nov, owner: strongest proof first (+8 lines: the six-row proof table under the links; the Kit 11 line at 255 as built).
-    // 250 since 17 Nov, later (+10 lines: the For judges table, the submission line, the film's figures dated). 240 since 17 Nov (+7 lines: one engine, two jobs; what the sandbox taught us; three invariants); 230 since 15 Nov (+the invariants table); 220 since 15 Nov (readme-wow: the alerts, the stat strip, the terminal, the sequence diagram and the system map; the Kit 11 line at 215 as built).
-    // 270 since 18 Nov (+6 lines: the demo in the submission at the top of "Watch it"; the Kit 11 line at 261 as built).
-    const security = new Set(readmeSecurityBlock(readme));
-    const top = words(lines.slice(lines.indexOf("# Purser · AI agents spend. You sign off.") + 1, 270).filter((l) => !security.has(l) /* 4 Dec 2026 (owner): the Purser Security block under the badges; since 4 Dec 2026, later (owner, phone screenshots), no table: the shield full width, the text under it; since 4 Dec 2026, later still (owner: too high under the pitch), under the contents */ && !l.startsWith("**Built on Airwallex.**") && !/^(\*\*[^*]+\*\*(<br>| ))?\[!\[/.test(l) && !navTextMarkdown().split("\n").includes(l) /* 1 Dec 2026: the contents under the badges */).join("\n")); // 17 Nov, owner: the badges at the very top, right under the title, so they are left out here (19 Nov 2026: each row starts with its bold label)
-    // Since 13 Nov (the enterprise README): what Purser is in README_WHAT; the form and the deck keep WHAT_IT_IS. Since
-    // 15 Nov (clarity) README_WHAT is the idea in one sentence, then the three links; the first sentence follows the Kit 11
-    // table, under "At a glance".
-    // 18 Nov: the demo in the submission (3:15) replaces the film in the links line; the film stays under "Watch it".
-    // 19 Nov 2026 (README tightened for the judges): the links line is the judges' numbered path, the demo first.
-    // 20 Nov 2026 (owner): /try and /proof named in it, /proof added.
-    // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": the pitch, then the small demo (a picture, its words in its alt), the three steps' pictures, then the
-    // three steps as numbered links; "Verify a payment (3 commands)" is lower, its own section. The sentence every juror
-    // repeated opens "How it works", after the Kit 11 line (now a bold lead in "The proof", no heading of its own).
-    expect(top.replace(/&nbsp;/g, " ").replace(/\s+/g, " ").startsWith(`${README_WHAT} 1 · Watch the demo (3:15) · 2 · Try it live on /try (2 min, test money) · 3 · See the proof on /proof`)).toBe(true);
-    expect(readme.indexOf(DIFFERENTIATORS[0])).toBeGreaterThan(readme.indexOf("**Kit 11, step by step.**"));
-    // Since 13 Nov (the judge run) the buttons after them: sign in 60 seconds (/try/sign), then the payables inbox on /try
-    // (TRY_IT's 2 minutes), the film (the tour's button went with the tour, 13 Nov, evening).
-    // Since 13 Nov (the enterprise README): the live demo's line under the badges, in TRY_IT's 2 minutes.
-    // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": the live demo's line went (the steps on top name /try); TRY_IT's 2 minutes are in the second step and in
-    // the heading of "Try it in 2 minutes".
-    expect(readme).toContain(`(${TRY_IT.replace(/^Try it in /, "").replace(/ minutes\.$/, "")} min, test money)`);
-    expect(readme).toContain(`\n## ${TRY_IT.replace(/\.$/, "")}\n`);
+    // The one tagline in the title (jury QA, 6 Nov, Q8): since 13 Dec 2026 (Max: "really upgrade it") the hero banner
+    // (scripts/readme-visuals.ts), its alt text the title and what Purser is (README_WHAT); then the badges, then the
+    // three buttons, Try it live first.
+    expect(lines.slice(0, 8)).toContain(heroLine());
+    expect(HERO_ALT).toBe(`Purser · AI agents spend. You sign off. ${README_WHAT}`);
+    expect(readme.indexOf(heroLine())).toBeLessThan(readme.indexOf("[![CI]"));
+    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf('<a href="https://kit11.max-31b.workers.dev/try"><picture>'));
+    expect(readme).toMatch(new RegExp(`alt="Try it live: ${TRY_IT.replace(/^Try it in /, "").replace(/ minutes\.$/, "")} min · `));
+    // The sentence every juror repeated opens How it works; the other two stay in the form and the deck.
+    expect(readme.slice(readme.indexOf("\n## How it works\n")).split("\n").find((l) => l.trim() && !l.startsWith("## "))).toBe(DIFFERENTIATORS[0]);
     for (const d of DIFFERENTIATORS.slice(1)) expect(readme).not.toContain(d);
-    expect(top).toContain(KIT11_RUN_LINE.replace(/\.$/, ""));
-    // Since 13 Nov, evening (owner), the product tour is gone: the README links no /tour anywhere.
-    expect(readme).not.toContain("kit11.max-31b.workers.dev/tour");
-    // 13 Nov, final pass: /try/sign answers 301 to /try (#283); the README links /try, never /try/sign.
-    expect(readme).not.toContain("kit11.max-31b.workers.dev/try/sign");
-    expect(readme).toContain("(https://kit11.max-31b.workers.dev/try)");
-    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf(DIFFERENTIATORS[0])); // 15 Nov (Max): the badges at the top
-    expect(readme.indexOf(KIT11_RUN_LINE.replace(/\.$/, ""))).toBeGreaterThan(readme.indexOf("[![CI]"));
+    // The README as it was keeps the Kit 11 line and "Try it in 2 minutes".
+    const full = readmeInFull();
+    expect(full).toContain(KIT11_RUN_LINE.replace(/\.$/, ""));
+    expect(full).toContain(`\n## ${TRY_IT.replace(/\.$/, "")}\n`);
+    for (const md of [readme, full]) {
+      // Since 13 Nov, evening (owner), the product tour is gone; /try/sign answers 301 to /try (#283): /try is linked.
+      expect(md).not.toContain("kit11.max-31b.workers.dev/tour");
+      expect(md).not.toContain("kit11.max-31b.workers.dev/try/sign");
+      expect(md).toContain("(https://kit11.max-31b.workers.dev/try)");
+    }
   });
 
   it("open Home under its heading: what Purser is, the one button with its reassurance line, then the first sentence, word for word, leading into the hero (home-story, 12 Nov)", () => {

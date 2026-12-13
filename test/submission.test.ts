@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { packFacts } from "../src/submission/facts.js";
 import { T0_STATUS, stopsLine } from "../src/submission/deck.js";
 import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, FIRST_SCREEN_TEXT, KIT11_RUN_LINE, PROOF_SENTENCES, TRY_IT, WHY_COMPANY } from "../src/config/brand.js";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const raw = read("docs/submission/README.md");
@@ -182,7 +183,8 @@ describe("the short Description (Max, 5 Nov)", () => {
     expect(paid).toMatch(/a labelled virtual test passkey, not a person's device/);
     expect(paid).toMatch(/owner approved the transfer in the Airwallex sandbox web app/);
     expect(paid).toMatch(/`PAID`, simulated settlement/);
-    const readme = read("README.md").split("\n").find((l) => l.startsWith("**Why not Airwallex's own approvals?**")) ?? "";
+    // 13 Dec 2026: the README's business section is in docs/readme-in-full.md (read with its links from the root).
+    const readme = readmeInFull().split("\n").find((l) => l.startsWith("**Why not Airwallex's own approvals?**")) ?? "";
     expect(readme.endsWith("Live in the sandbox, 10 and 12 Nov: Airwallex held a payout signed by a labelled test passkey `IN_APPROVAL` until the owner approved it in Airwallex's web app; then `PAID`, settlement simulated ([run](docs/runs/2026-11-12-airwallex-two-locks-paid.md)).")).toBe(true);
     const llms = read("llms.txt").split("\n").find((l) => l.startsWith("Why not Airwallex's own approvals?")) ?? "";
     expect(llms.endsWith("Live in the sandbox, 10 and 12 Nov: Airwallex held a payout signed by a labelled test passkey IN_APPROVAL until the owner approved it in Airwallex's web app; then PAID, settlement simulated (docs/runs/2026-11-12-airwallex-two-locks-paid.md).")).toBe(true);
@@ -223,8 +225,9 @@ describe("the short Description (Max, 5 Nov)", () => {
     expect(long).toContain(T0_STATUS);
     expect(longRaw).toMatch(/^### What is real and what is simulated$/m);
     // Who does what stays on the README and in the long text (section D: the form tells problem to proof).
-    // 19 Nov 2026 (README tightened for the judges): a row of the README's "More" table, linking its file.
-    expect(read("README.md")).toContain("\n| Who does what | Who built what, and what each partner runs | [docs/who-does-what.md](docs/who-does-what.md) |\n");
+    // 19 Nov 2026 (README tightened for the judges): a row of the README's "More" table, linking its file (in
+    // docs/readme-in-full.md since 13 Dec 2026).
+    expect(readmeInFull()).toContain("\n| Who does what | Who built what, and what each partner runs | [docs/who-does-what.md](docs/who-does-what.md) |\n");
   });
 
   // /try since 13 Nov (judge panel): /try/sign answers 301 to it (#283).

@@ -3,6 +3,7 @@
 // and the table to what the page shows, row by row, read here from the page without the builder's code.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { distinctive, figures, recordsOf } from "../src/proof/figureTrace.js";
 import { checkOf, EVAL_RE, proofIndexMd } from "../src/proof/proofIndex.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
@@ -66,7 +67,8 @@ describe("docs/evidence/proof-index.md", () => {
     const util = html.slice(html.indexOf('<nav class="util"'));
     expect(util).toContain(`href="${REPO_BLOB}${PROOF_INDEX_FILE}"`);
     expect(util).toContain(PROOF_INDEX_LINK);
-    const line = read("README.md").split("\n").find((l) => l.startsWith("**Evidence wall, from the records:**"))!;
+    // 13 Dec 2026: the evidence line is in docs/readme-in-full.md (read with its links from the root), which the README links.
+    const line = readmeInFull().split("\n").find((l) => l.startsWith("**Evidence wall, from the records:**"))!;
     expect(line).toContain(`](${PROOF_INDEX_FILE})`);
   });
 });

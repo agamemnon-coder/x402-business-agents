@@ -15,8 +15,8 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-/** The pages whose badges and charts are checked. */
-export const PAGES = ["README.md", "docs/badges.md"] as const;
+/** The pages whose badges and charts are checked (docs/readme-in-full.md since 13 Dec 2026: the badges the README had). */
+export const PAGES = ["README.md", "docs/readme-in-full.md", "docs/badges.md"] as const;
 export const REPO_SLUG = "agamemnon-coder/x402-business-agents";
 
 /** One badge or chart image: the page it is on, its alt text, its URL and the link around it, if any. */

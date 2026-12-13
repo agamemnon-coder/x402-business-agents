@@ -5,6 +5,7 @@
 // in-page anchor a heading); and Purser Cloud's Settings, Connections renders that list with each label and guide.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readmeInFull } from "../scripts/readme-in-full.js";
 import { CONNECTION_GROUPS, connectionsCatalogue, HUB_DOC, REPO_BLOB, type ConnectionGroup } from "../cloud/src/connections.js";
 import { BRAND_LOGOS } from "../cloud/src/brandLogos.gen.js";
 import { CONNECTIONS_LOGOS_JS, CONNECTIONS_VIEW_JS } from "../cloud/src/connectionsView.js";
@@ -147,7 +148,8 @@ describe("the catalogue, GET /v1/connections", () => {
 
 describe("where the hub is linked", () => {
   it("from the README (next to Connect any AI, and its row in More), docs/README.md, llms.txt and Home's footer", () => {
-    const readme = read("README.md");
+    // 13 Dec 2026: Try it and More are in docs/readme-in-full.md, which the README links; read with its links from the root.
+    const readme = readmeInFull();
     expect(readme.split(`](${HUB_DOC})`).length - 1).toBe(2);
     expect(readme).toMatch(/\(\[Connect any AI\]\(#more\)\)\. Everything else Purser connects to, each labelled: \[Connect Purser to anything\]\(docs\/integrations\/README\.md\)\./);
     expect(readme).toMatch(/\n\| Connect any AI \|[^\n]*\n\| Connect to anything \|[^\n]*\]\(docs\/integrations\/README\.md\) \|\n/);

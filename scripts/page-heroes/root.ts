@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { C, esc, FONT, frame, eyebrow, icon, mono, MONO, pageFile, type Pal, type Theme, type Tone } from "../page-kit.js";
 import { FONT_ATTR, MONO as DMONO, PAL as DPAL, lockup, textCss } from "../security-visuals/architecture.js";
-import { markGradient, markGroup } from "../security-visuals/mark.js";
+import { GRADIENT, markGradient, markGroup } from "../security-visuals/mark.js";
 
 /** What the pictures state, each checked against the code or a record by test/page-heroes-root.test.ts. */
 export const FACTS = {
@@ -56,6 +56,29 @@ export const FACTS = {
     fee: "13.42", readBackOn: "2026-11-06",
   },
 } as const;
+
+// 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies): Purser's colours in these pictures, navy
+// with #6ea0ff, #a8c6ff and #5996f9; never green; red only for a refusal. The page kit's palette (shared with the other
+// groups' pictures) keeps its green "ok"; here a step that is done, the "green" tone, is drawn in Purser's light blue.
+/** Purser's blues for what the page kit draws in green: the rail's end, the packet, a done step, its icon tile. */
+export const PURSER_DONE = { dark: "#a8c6ff", light: "#5996f9" } as const;
+/** The page kit's palette with its green turned to Purser's blue. */
+// (Pal is the kit's palette with its literal colours; the same keys with two of them changed, hence the cast.)
+export const PAL: Record<Theme, Pal> = {
+  dark: { ...C.dark, ok: PURSER_DONE.dark, okSoft: "rgba(168,198,255,.12)" } as unknown as Pal,
+  light: { ...C.light, ok: PURSER_DONE.light, okSoft: "rgba(89,150,249,.10)" } as unknown as Pal,
+};
+/** The green the security deck's mark gradient ends in (scripts/security-visuals/mark.ts, GRADIENT). */
+const MARK_GREEN = GRADIENT[2];
+/** The page kit's green icon tile, and the same tile in Purser's blues. */
+const ICON_GREEN = '<linearGradient id="icg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ee0a0"/><stop offset="1" stop-color="#14935a"/></linearGradient>';
+const ICON_BLUE = '<linearGradient id="icg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8c6ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>';
+/** The page kit's frame, its green icon tile drawn in Purser's blues. */
+const pframe = (...a: Parameters<typeof frame>) => {
+  const svg = frame(...a);
+  if (!svg.includes(ICON_GREEN)) throw new Error("page-kit's icon tile changed: update ICON_GREEN in scripts/page-heroes/root.ts");
+  return svg.replace(ICON_GREEN, ICON_BLUE);
+};
 
 export type Step = { n: string; ic: string; title: string; code: string; tone?: Tone; sub?: string };
 export const X = 52;
@@ -98,7 +121,7 @@ export const halo = (cy: number, ry: number) => `<ellipse class="halo" cx="330" 
 // ---------------------------------------------------------------- GOVERNANCE.md
 
 export function governanceSvg(theme: Theme): string {
-  const c = C[theme], g = FACTS.governance, chk = g.requiredChecks;
+  const c = PAL[theme], g = FACTS.governance, chk = g.requiredChecks;
   const r = rail(c, [
     { n: "1", ic: "doc", title: "Propose", code: "an issue, or a pull request + template" },
     { n: "2", ic: "shield", title: `${chk.length} required checks in CI`, code: `${chk.slice(0, 5).join(" · ")} …` },
@@ -115,7 +138,7 @@ ${note(c, p, "bolt", "A release", "version → notes → signed tag → release.
 ${note(c, p + 74, "plug", "A second maintainer (vacant)", "a month of work → public issue → access → review rule")}
 ${note(c, p + 148, "lock", "If the maintainer is gone", "sealed note → GitHub, Cloudflare, statement → a week", "green")}
 ${foot(c, p + 238, `Anyone proposes; only the maintainer merges. AI drafts, never merges.`)}`;
-  return frame(c, 640, p + 262, `How a change gets into main: 1, propose an issue or a pull request with the template; 2, CI runs the ${chk.length} checks the ruleset requires (${chk.join(", ")}); 3, the maintainer, ${g.owner}, reviews against CONTRIBUTING.md; 4, merge, the changelog generated. The three other paths: a release (version, notes, a signed tag, release.yml, attested through Sigstore); a second maintainer, vacant (a month of work, a public issue, access, then a code owner's review required); if the maintainer is gone, the sealed note reaches GitHub, Cloudflare and the written statement, so the project goes on within a week. Anyone proposes; only the maintainer merges; AI assistants draft and never merge.`, body);
+  return pframe(c, 640, p + 262, `How a change gets into main: 1, propose an issue or a pull request with the template; 2, CI runs the ${chk.length} checks the ruleset requires (${chk.join(", ")}); 3, the maintainer, ${g.owner}, reviews against CONTRIBUTING.md; 4, merge, the changelog generated. The three other paths: a release (version, notes, a signed tag, release.yml, attested through Sigstore); a second maintainer, vacant (a month of work, a public issue, access, then a code owner's review required); if the maintainer is gone, the sealed note reaches GitHub, Cloudflare and the written statement, so the project goes on within a week. Anyone proposes; only the maintainer merges; AI assistants draft and never merge.`, body);
 }
 
 // ---------------------------------------------------------------- ROADMAP.md
@@ -128,7 +151,7 @@ export const chipDate = (d: string) => d.replace(/ 2026$/, "").replace(/^(\d+) (
 export const INTENT_LINES = ["docs/go-live.md, then accepted risks · next", "a Merkle log with offline proofs · next", "SemVer · attested artefacts · every release", "a second maintainer · needs a second person", "every figure from a run record · every release"];
 
 export function roadmapSvg(theme: Theme): string {
-  const c = C[theme], rm = FACTS.roadmap;
+  const c = PAL[theme], rm = FACTS.roadmap;
   const cw = 185, ch = 58, top = 120;
   const chips = [...rm.releases.map((r) => ({ d: chipDate(r.date), v: chipVersion(r.versions), now: false })), { d: "today", v: "test money only", now: true }].map((k, i) => {
     const x = 30 + (i % 3) * (cw + 12), y = top + Math.floor(i / 3) * (ch + 10);
@@ -151,7 +174,7 @@ ${label(c, gridEnd + 34, "NEXT · FROM NOW TO THE END OF 2027")}
 ${halo((gridEnd + r.end) / 2, 260)}
 ${r.svg}
 ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list and an outside security audit", "red")}`;
-  return frame(c, 640, nb + 92, `Shipped so far, and what comes next. Shipped so far in 2026: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${chipDate(x.date)})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
+  return pframe(c, 640, nb + 92, `Shipped so far, and what comes next. Shipped so far in 2026: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${chipDate(x.date)})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
 }
 
 // ---------------------------------------------------------------- SECURITY.md
@@ -159,7 +182,7 @@ ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list 
 // 5 December 2026, owner, on GitHub: the report-flow picture was far too large (a tall dark panel, oversized cards, a
 // big letter-spaced caption); draw it in the Purser Security deck's style instead (docs/assets/security/cards/, the
 // trust architecture): its palette, Inter and JetBrains Mono, the lockup, hairline cards, small status pills, one rail
-// in the mark's blue-to-green. A wide strip, 1000 wide, about a third of the old height, the same facts.
+// in the mark's blue (blue-to-green until 13 Dec 2026). A wide strip, 1000 wide, about a third of the old height, the same facts.
 
 /** A step of the report flow: its title, the pill under it (when it happens), one or two short lines, its tone. */
 export type ReportStep = { n: string; title: string; when: string; lines: readonly [string, string]; tone: "blue" | "green" };
@@ -179,11 +202,12 @@ const dtxt = (x: number, y: number, t: string, o: { size: number; weight?: numbe
 export function securitySvg(theme: Theme): string {
   const c = DPAL[theme], s = FACTS.security, steps = REPORT_STEPS(s);
   const W = 1000, X0 = 28, GAP = 10, N = steps.length, CW = (W - 2 * X0 - (N - 1) * GAP) / N, RY = 156, CY = RY + 22, CH = 106, DUR = 7;
-  const grad = theme === "dark" ? ["#a8c6ff", "#6ea0ff", "#34d399"] : ["#2b5bd7", "#2459c7", "#0a7a46"];
+  const grad = theme === "dark" ? ["#a8c6ff", "#6ea0ff", "#5996f9"] : ["#2b5bd7", "#2459c7", "#5996f9"];
+  const done = PURSER_DONE[theme]; // the last two steps, done: Purser's light blue, never the deck's green "live"
   const cx = (i: number) => X0 + i * (CW + GAP), nx = (i: number) => cx(i) + 26;
   const x0 = nx(0), x1 = nx(N - 1);
   const cards = steps.map((st, i) => {
-    const x = cx(i), col = st.tone === "green" ? c.status.live : c.status.integrated, label = st.when.toUpperCase();
+    const x = cx(i), col = st.tone === "green" ? done : c.status.integrated, label = st.when.toUpperCase();
     const pw = Math.round(label.length * 5.6 + 26);
     const node = st.n
       ? `<circle cx="${nx(i)}" cy="${RY}" r="12" fill="${c.bg1}" stroke="url(#sp)" stroke-width="1.8"/>` + dtxt(nx(i), RY + 4, st.n, { size: 11.5, weight: 700, fill: c.title, font: DMONO, anchor: "middle" })
@@ -199,6 +223,8 @@ export function securitySvg(theme: Theme): string {
   }).join("\n");
   const end = CY + CH, H = end + 50;
   const label = `From your private report to the advisory: you report privately through GitHub's private vulnerability reporting (Security, Advisories, Report a vulnerability), which only you and the maintainer see; 1, acknowledged within ${s.ackDays} working days, with who is looking at it; 2, assessed within ${s.assessDays} working days, in scope and how severe; 3, fixed in private in the advisory's private fork, with a regression test that fails before the fix; 4, a PATCH release as soon as the fix is ready, the test preview redeployed if affected; 5, the advisory published, normally within ${s.discloseDays} days, the reporter credited by name. Never a public issue; test money only.`;
+  // The deck's mark and lockup (scripts/security-visuals/mark.ts, shared with the security visuals) end in green: here
+  // they end in Purser's #5996f9 too.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ${FONT_ATTR} role="img" aria-label="${esc(label)}">
 <style>
 ${textCss(c)}
@@ -212,11 +238,11 @@ ${textCss(c)}
 <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.bg0}"/><stop offset="1" stop-color="${c.bg1}"/></linearGradient>
 <linearGradient id="cd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.card0}"/><stop offset="1" stop-color="${c.card1}"/></linearGradient>
 ${markGradient("mk")}
-<linearGradient id="rl" gradientUnits="userSpaceOnUse" x1="${x0}" y1="0" x2="${x1}" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#34d399"/></linearGradient>
-<linearGradient id="sp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+<linearGradient id="rl" gradientUnits="userSpaceOnUse" x1="${x0}" y1="0" x2="${x1}" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
+<linearGradient id="sp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
 <linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${grad[0]}"/><stop offset=".5" stop-color="${grad[1]}"/><stop offset="1" stop-color="${grad[2]}"/></linearGradient>
-<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".14"/><stop offset="1" stop-color="#34d399" stop-opacity=".03"/></linearGradient>
-<radialGradient id="pg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".35" stop-color="#8fb4ff" stop-opacity=".55"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient>
+<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".14"/><stop offset="1" stop-color="#5996f9" stop-opacity=".03"/></linearGradient>
+<radialGradient id="pg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".35" stop-color="#8fb4ff" stop-opacity=".55"/><stop offset="1" stop-color="#5996f9" stop-opacity="0"/></radialGradient>
 <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r="1.1" fill="${c.grid}"/></pattern>
 </defs>
 <rect width="${W}" height="${H}" rx="20" fill="url(#bg)"/>
@@ -232,13 +258,13 @@ ${cards}
 ${dtxt(X0, end + 30, "Test money only: do not test with real credentials, or against partners' systems. The full policy: docs/security/disclosure-policy.md", { size: 12, weight: 500, fill: c.faint })}
 <rect x=".7" y=".7" width="${W - 1.4}" height="${H - 1.4}" rx="19.3" fill="none" stroke="${c.cardLine}" stroke-width="1.4"/>
 </svg>
-`;
+`.replaceAll(MARK_GREEN, "#5996f9");
 }
 
 // ---------------------------------------------------------------- JUDGES.md
 
 export function judgesSvg(theme: Theme): string {
-  const c = C[theme], j = FACTS.judges;
+  const c = PAL[theme], j = FACTS.judges;
   const r = rail(c, [
     { n: "1", ic: "flow", title: "/judge: the tour", code: `${j.tourStops} stops, one sentence each` },
     { n: "2", ic: "ai", title: "/try: your test company", code: "a small invoice: the agent pays alone" },
@@ -253,13 +279,13 @@ ${halo((104 + r.end) / 2, 280)}
 ${r.svg}
 ${note(c, nb, "lock", "Verify it yourself: offline, no keys", `npm run ${j.commands[0]} -- --check · npm run ${j.commands[1]}`)}
 ${foot(c, nb + 90, "Live calls on sandboxes and testnets · test money only")}`;
-  return frame(c, 640, nb + 112, `The 2-minute path for judges: 1, /judge, the tour on Home, ${j.tourStops} stops with one sentence each; 2, /try, your own test company, where the agent pays a small invoice alone within its limit; 3, above the limit you sign the exact terms with your passkey; 4, change one cent and it is refused, nothing paid; 5, /proof, every figure with the run record it is read from. Verify it yourself offline with no keys: npm run ${j.commands[0]} -- --check and npm run ${j.commands[1]}. Test money only.`, body);
+  return pframe(c, 640, nb + 112, `The 2-minute path for judges: 1, /judge, the tour on Home, ${j.tourStops} stops with one sentence each; 2, /try, your own test company, where the agent pays a small invoice alone within its limit; 3, above the limit you sign the exact terms with your passkey; 4, change one cent and it is refused, nothing paid; 5, /proof, every figure with the run record it is read from. Verify it yourself offline with no keys: npm run ${j.commands[0]} -- --check and npm run ${j.commands[1]}. Test money only.`, body);
 }
 
 // ---------------------------------------------------------------- docs/airwallex.md
 
 export function airwallexSvg(theme: Theme): string {
-  const c = C[theme], a = FACTS.airwallex;
+  const c = PAL[theme], a = FACTS.airwallex;
   const r = rail(c, [
     { n: "1", ic: "ai", title: `Treasury agent plans ${a.proposal}`, code: `${a.invoice} · ${a.currency} ${a.amount} by ${a.method}` },
     { n: "2", ic: "flow", title: "A quote for the shortfall only", code: `fx/quotes/create · EUR ${a.buy} for USD ${a.sell}` },
@@ -274,7 +300,7 @@ ${halo((104 + r.end) / 2, 280)}
 ${r.svg}
 ${note(c, nb, "lock", "Same hash at Airwallex as the CFO signed", "npm run verify: also fails on amount, quote or fee", "green")}
 ${foot(c, nb + 90, "Sandbox only: PAID is the sandbox's simulation · test money")}`;
-  return frame(c, 640, nb + 112, `The signed hash in Airwallex's own record, main run of 3 November: 1, the Treasury agent plans ${a.proposal}, invoice ${a.invoice}, ${a.currency} ${a.amount} by ${a.method}; 2, an FX quote for the shortfall only, EUR ${a.buy} for USD ${a.sell}; 3, the CFO signs the SHA-256 of the exact terms with Face ID at ${a.approvedAt} UTC; 4, Purser converts, then creates the transfer once with metadata.approval_sha256; 5, PAID (simulated by the sandbox), fee EUR ${a.fee}, and read back with GET /transfers/{id} on 6 November: the same hash, ${a.hash.slice(0, 8)}. npm run verify also fails on a different amount, quote or fee. Test money only.`, body);
+  return pframe(c, 640, nb + 112, `The signed hash in Airwallex's own record, main run of 3 November: 1, the Treasury agent plans ${a.proposal}, invoice ${a.invoice}, ${a.currency} ${a.amount} by ${a.method}; 2, an FX quote for the shortfall only, EUR ${a.buy} for USD ${a.sell}; 3, the CFO signs the SHA-256 of the exact terms with Face ID at ${a.approvedAt} UTC; 4, Purser converts, then creates the transfer once with metadata.approval_sha256; 5, PAID (simulated by the sandbox), fee EUR ${a.fee}, and read back with GET /transfers/{id} on 6 November: the same hash, ${a.hash.slice(0, 8)}. npm run verify also fails on a different amount, quote or fee. Test money only.`, body);
 }
 
 // ---------------------------------------------------------------- registry

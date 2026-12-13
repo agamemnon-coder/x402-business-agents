@@ -71,7 +71,7 @@ Links point to `main`; they resolve once this page is merged.
 | `OSPS-BR-03.01` official channels over encrypted channels | Met | Every official URL is HTTPS: the repository, the site (https://kit11.max-31b.workers.dev, HSTS preloaded: [observatory.md](../evidence/observatory.md)), Purser Cloud, the MCP Registry entry ([SECURITY-INSIGHTS.yml](../../SECURITY-INSIGHTS.yml)). |
 | `OSPS-BR-03.02` distribution channels authenticated | Met | Releases are downloaded from GitHub over HTTPS, with SHA256SUMS, Sigstore attestations and SLSA provenance ([release-verification.md](release-verification.md)). |
 | `OSPS-BR-07.01` no unencrypted secrets in version control | Met | gitleaks on every push and over the whole history (CI job `secrets`); GitHub secret scanning and push protection on (read through the API, 30 Nov 2026); `.gitignore` keeps keys out ([key-management.md](key-management.md)). |
-| `OSPS-DO-01.01` user guides | Met | [README.md](../../README.md#try-it-in-2-minutes), [docs/install.md](../install.md), [docs/README.md](../README.md). |
+| `OSPS-DO-01.01` user guides | Met | [README.md](../../README.md#verify-it-yourself-in-3-commands), [docs/install.md](../install.md), [docs/README.md](../README.md). |
 | `OSPS-DO-02.01` guide for reporting defects | Met | [SUPPORT.md](../../SUPPORT.md), the issue forms ([.github/ISSUE_TEMPLATE/](../../.github/ISSUE_TEMPLATE/bug_report.yml)), [CONTRIBUTING.md](../../CONTRIBUTING.md). |
 | `OSPS-GV-02.01` public discussion | Met | Issues and GitHub Discussions are on (Discussions read through the API: `has_discussions: true`). |
 | `OSPS-GV-03.01` contribution process | Met | [CONTRIBUTING.md](../../CONTRIBUTING.md). |

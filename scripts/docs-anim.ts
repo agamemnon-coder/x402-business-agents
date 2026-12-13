@@ -15,6 +15,8 @@ export const ANIM_DIR = join(ROOT, "docs/assets/anim");
 
 /** The Purser colours: blue is Purser and approval, emerald paid, amber waits and test money, rose refused, sky the rails. */
 export const PALETTE = { violet: "#5996f9", emerald: "#10b981", amber: "#f59e0b", rose: "#f43f5e", sky: "#0ea5e9", indigo: "#6099f4", teal: "#14b8a6", blue: "#3b82f6" };
+/** The README's architecture picture (architecture-live) in Purser's blues where the palette has green or teal. */
+const PURSER_BLUE = { paid: "#6ea0ff", record: "#a8c6ff" };
 type Theme = "light" | "dark";
 const INK: Record<Theme, { bg: string; card: string; ink: string; muted: string; line: string }> = {
   light: { bg: "#ffffff", card: "#f6f8fa", ink: "#1f2328", muted: "#59636e", line: "#d1d9e0" },
@@ -363,22 +365,23 @@ export function architectureLive(theme: Theme): string {
   card("ngd", 610, 172, 160, 88, PALETTE.violet, 6.1, "Execution guard", [{ s: "sent hash = signed hash?" }, { s: "re-checked before paying", k: "ink" }, { s: LIVE_CODE.guard, k: "code" }]);
   css.push(light("ngx", 11.3, cycle, hold, 0, 0.35, 0.9));
   els.push(`<rect class="ngx" x="606" y="168" width="168" height="96" rx="12" fill="none" stroke="${PALETTE.rose}" stroke-width="3"/>`);
-  packets.push(edge("5", [[770, 216], [794, 216]], 6.4, 6.8, PALETTE.emerald, "npy"));
-  card("npy", 798, 172, 144, 88, PALETTE.emerald, 6.8, "Airwallex sandbox", [{ s: `${f.method} payout` }, { s: f.amount, k: "ink" }, { s: LIVE_CODE.executors, k: "code" }]);
+  // 13 Dec 2026 (the README's architecture picture in Purser's colours, never green): paid and the record in Purser's blues.
+  packets.push(edge("5", [[770, 216], [794, 216]], 6.4, 6.8, PURSER_BLUE.paid, "npy"));
+  card("npy", 798, 172, 144, 88, PURSER_BLUE.paid, 6.8, "Airwallex sandbox", [{ s: `${f.method} payout` }, { s: f.amount, k: "ink" }, { s: LIVE_CODE.executors, k: "code" }]);
 
   // The record, right to left: the log, its signed checkpoint, the customer's copy.
-  packets.push(edge("6", [[900, 260], [900, 394]], 7.1, 7.8, PALETTE.teal, "nlg"));
-  card("nlg", 640, 394, 302, 74, PALETTE.teal, 7.8, "Hash-chained audit log", [{ s: "each hash over the one before" }, { s: LIVE_CODE.log, k: "code" }]);
+  packets.push(edge("6", [[900, 260], [900, 394]], 7.1, 7.8, PURSER_BLUE.record, "nlg"));
+  card("nlg", 640, 394, 302, 74, PURSER_BLUE.record, 7.8, "Hash-chained audit log", [{ s: "each hash over the one before" }, { s: LIVE_CODE.log, k: "code" }]);
   const rows = [1.0, 1.8, 2.6, 4.3, 6.1, 6.8, 7.8, 12.0];
   rows.forEach((t, i) => {
-    const bx = 832 + (i % 4) * 26, by = 416 + Math.floor(i / 4) * 22, col = i === rows.length - 1 ? PALETTE.rose : PALETTE.teal;
+    const bx = 832 + (i % 4) * 26, by = 416 + Math.floor(i / 4) * 22, col = i === rows.length - 1 ? PALETTE.rose : PURSER_BLUE.record;
     css.push(light(`r${i}`, t, cycle, hold, 0.22, 0.85, 1));
     els.push(`<rect class="r${i}" x="${bx}" y="${by}" width="20" height="14" rx="3" fill="${col}"/>${i % 4 ? `<path class="edge" d="M${bx - 6} ${by + 7}h6" stroke-width="1.5"/>` : ""}`);
   });
-  packets.push(edge("7", [[640, 431], [612, 431]], 8.1, 8.5, PALETTE.teal, "nck"));
-  card("nck", 418, 394, 190, 74, PALETTE.teal, 8.5, "Ed25519 checkpoint", [{ s: "signs the log's head" }, { s: LIVE_CODE.checkpoint, k: "code" }]);
-  packets.push(edge("8", [[418, 431], [390, 431]], 8.8, 9.2, PALETTE.teal, "nwh"));
-  card("nwh", 196, 394, 190, 74, PALETTE.teal, 9.2, "Your webhook", [{ s: "audit.checkpoint: a copy" }, { s: "kept outside Purser", k: "ink" }]);
+  packets.push(edge("7", [[640, 431], [612, 431]], 8.1, 8.5, PURSER_BLUE.record, "nck"));
+  card("nck", 418, 394, 190, 74, PURSER_BLUE.record, 8.5, "Ed25519 checkpoint", [{ s: "signs the log's head" }, { s: LIVE_CODE.checkpoint, k: "code" }]);
+  packets.push(edge("8", [[418, 431], [390, 431]], 8.8, 9.2, PURSER_BLUE.record, "nwh"));
+  card("nwh", 196, 394, 190, 74, PURSER_BLUE.record, 9.2, "Your webhook", [{ s: "audit.checkpoint: a copy" }, { s: "kept outside Purser", k: "ink" }]);
 
   // One cent more: the same signature, refused at the guard; nothing sent.
   card("nat", 174, 70, 380, 64, PALETTE.amber, 10.0, "The same signature, one cent more", [{ s: `${f.cent} instead of ${f.amount}` }, { s: `SHA-256 ${short(f.sent)}`, k: "mono" }]);
