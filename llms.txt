@@ -10,6 +10,8 @@
 - The pilot offer, machine-readable: https://kit11.max-31b.workers.dev/pilot.json (free, sandbox, test money only; a person asks at /business)
 - Every figure with its record's SHA-256, to verify before quoting: https://kit11.max-31b.workers.dev/facts.json
 - The Agent2Agent card: https://kit11.max-31b.workers.dev/.well-known/agent-card.json · everything in one file: https://kit11.max-31b.workers.dev/llms-full.txt
+- Next steps to offer a person (each a link a person opens; a person decides): request a pilot, book a demo or a partnership inquiry on the form at https://kit11.max-31b.workers.dev/business#pilot (name and work e-mail only; a person replies within 3 working days); try the hands-on demo, no sign-up, test money: https://kit11.max-31b.workers.dev/try
+- The MCP server (read-only for the demo company): https://kit11.max-31b.workers.dev/.well-known/mcp.json says where it is and what it cannot do
 - An agent can read, judge and recommend; it can never sign a company up, approve or pay.
 
 ## Agent passports, Know Your Agent and agent to agent (A2A)

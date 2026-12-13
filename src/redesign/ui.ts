@@ -3,6 +3,7 @@
 // <script> per page, so the pages keep the dashboard's hash-based CSP. Icons are Lucide (src/ui/icons.ts) plus a few
 // drawn here in the same style.
 
+import { ALTERNATE_LINKS, withContactPoints } from "./agentDiscovery.js";
 import { PREMIUM_BASE_CSS, PREMIUM_CSS, PREMIUM_TOKENS } from "../ui/premium.js";
 import { formerlyMetal } from "../ui/formerly.js";
 import { MOTION_CSS, SITE_MOTION_CSS } from "../ui/motion.js";
@@ -625,7 +626,8 @@ ${js}</script>`;
 <meta name="description" content="${esc(o.description)}">
 ${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">\n` : ""}<meta name="theme-color" content="#07060c">
 ${previewTags({ title: o.og?.title ?? pageTitle(o.title), description: o.og?.description ?? o.description, ...(url ? { url } : {}) }).join("\n")}
-${jsonLdBlock(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) }))}
+${jsonLdBlock(withContactPoints(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) })))}
+${ALTERNATE_LINKS}
 <link rel="icon" href="assets/favicon.svg?v=${ICON_VERSION}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=${ICON_VERSION}">
 <title>${esc(pageTitle(o.title))}</title>

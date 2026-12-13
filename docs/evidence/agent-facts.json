@@ -71,8 +71,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "d57dc9e22218b1dbab4174602fa1f823f0a0a4bca5fe4a65cfda4c0c1a2c5f7b"
+      "record_sha256": "a28048c0489eb41fcb38779ad1285487699124ff2b18129f3a30d8ef46db380b"
     }
   ],
-  "bundle_sha256": "e1c36d2ae8242c65975ed2f88f8fff570e6fff152d66e5d7424682998b4c1aa5"
+  "bundle_sha256": "5dc603074bfb082d54bd7387a53f26702851f4cc35d1e3b777da8b226cad2753"
 }

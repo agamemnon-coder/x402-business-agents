@@ -67,7 +67,7 @@ export interface Pages {
   /** /proof.json: the runs, guarantees and agents' limits as data (src/redesign/agentData.ts); absent in older bundles. */
   proofJson?: string;
   /** For AI assistants and buying agents (12 Dec 2026; src/redesign/forAgents.ts). */
-  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string };
+  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string; /** /.well-known/mcp.json (13 Dec 2026, src/redesign/agentDiscovery.ts mcpCard). */ mcp?: string };
   /** /receipt-sample.json: one signed receipt, byte for byte, to verify offline; absent in older bundles. */
   receiptSample?: string;
   /** /t0-readback.json: T:0's read-back of Purser's journal entries, byte for byte (docs/runs/2026-11-14-t0-readback.json); absent in older bundles. */
@@ -340,6 +340,7 @@ function routePage(req: Request, pages: Pages, sha: string | null): Response | n
     const json = (b: string, status = 200) => new Response(b, { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" } });
     if (path === "/for-agents") return page(ag.page, ag.csp);
     if (path === "/.well-known/agent-card.json" || path === "/.well-known/agent.json") return json(ag.card);
+    if (path === "/.well-known/mcp.json" && ag.mcp) return json(ag.mcp);
     if (path === "/pilot.json") return json(ag.pilot);
     if (path === "/facts.json") return json(ag.facts);
     if (path === "/llms-full.txt" && ag.llmsFull) return new Response(ag.llmsFull, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });

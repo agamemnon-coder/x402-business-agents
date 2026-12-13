@@ -25,6 +25,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/business", "/one-pager", "/privacy",
   // 12 Dec 2026: the guide for AI assistants and buying agents (src/redesign/forAgents.ts).
   "/for-agents",
+  // 13 Dec 2026 (the owner: easy for agents to find every public page): the partner page for Airwallex and the pilot's scope.
+  "/partners/airwallex", "/pilot-scope",
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
@@ -74,7 +76,7 @@ export const ROBOTS_TXT = [
   ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
   "Allow: /",
   "",
-  "# AI assistants and agents: welcome to the public pages. Start at /for-agents, /llms.txt and /facts.json.",
+  "# AI assistants and agents: welcome to the public pages. Start at /for-agents, /llms.txt and /facts.json; the agent card is /.well-known/agent-card.json, the MCP card /.well-known/mcp.json.",
   ...AI_CRAWLERS.map((ua) => `User-agent: ${ua}`),
   ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
   "Allow: /",
