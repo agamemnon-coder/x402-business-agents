@@ -14,7 +14,9 @@ import { readFileSync } from "node:fs";
 import { COUNT_JS } from "./stats.js";
 import { DEMO_JS, LEDGER_CSS, demoHtml } from "./booksLedger.js";
 import { REPO_BLOB } from "./metalStory.js";
-import { T0_JOURNAL_RECORD, t0Journal, type T0Journal } from "./t0Page.js";
+import { T0_JOURNAL_RECORD, T0_READBACK_RECORD, t0Journal, type T0Journal } from "./t0Page.js";
+import { t0CloseFacts } from "./t0CloseTile.js";
+import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { countOf, esc, icon } from "./ui.js";
 import { inBaseCurrency, statementView, type BooksStatementFile, type StatementLine, type StatementView } from "../vault/statementPdf.js";
 
@@ -164,7 +166,19 @@ table.bk-t0 td:first-child, table.bk-t0 th:first-child { text-align: left; }
   .bkp a.bk-rec, .bkp a.bl-rec, .bkp a.pf, .bkp a.open { min-height: 44px; display: inline-flex; align-items: center; vertical-align: middle; }
 }
 @media (prefers-reduced-motion: reduce) { .bkp .wrap > *, .bk-chart .ln, .bk-bar .bar { animation: none; } }
-${LEDGER_CSS}`;
+${LEDGER_CSS}
+${KIT_CSS}
+/* The site kit on /books (13 Dec 2026): glass cards, Purser's blues for the balance's two sides. */
+main.bkp.sk .bk-card, main.bkp.sk .bk-kpi a, main.bkp.sk .bk-doc { background: var(--sk-glass); border-color: var(--sk-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 20px; }
+main.bkp.sk .bk-kpi b { font-size: clamp(24px, 2.6vw, 32px); letter-spacing: -.03em; }
+main.bkp.sk .bk-card h2 { font-size: 21px; letter-spacing: -.02em; }
+main.bkp.sk .lgd-bars rect.l { fill: #2c5aa8; } main.bkp.sk .lgd-bars rect.e { fill: color-mix(in srgb, #a8c6ff 70%, var(--surface)); }
+main.bkp.sk .bk-chart .area { fill: rgba(110, 160, 255, .14); } main.bkp.sk .bk-chart .ln { stroke: #6ea0ff; } main.bkp.sk .bk-chart .pt { fill: #a8c6ff; }
+main.bkp.sk .bk-bar .bar { fill: #6ea0ff; } main.bkp.sk .bk-inv .chip.ai { background: rgba(110, 160, 255, .14); color: var(--sk-pale); }
+main.bkp.sk .sk-hero { padding-bottom: 8px; }
+main.bkp.sk .bk-doc { align-self: center; }
+main.bkp.sk ul.bl-pay .rl.awx, main.bkp.sk ul.bl-pay .rl.metal { color: var(--sk-pale); background: rgba(110, 160, 255, .12); }
+.sk-sec > .bk-recs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -6px 0 0; }`;
 
 const rec = (file: string, label = "record") => `<a class="bk-rec" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
 const tr = (cls: string, name: string, cents: number | null) => `<tr${cls ? ` class="${cls}"` : ""}><td>${esc(name)}</td><td class="r">${cents === null ? "" : esc(money(cents))}</td></tr>`;
@@ -302,6 +316,47 @@ ${m ? `<details class="fold"><summary>${esc("Moneybird, an earlier run")}</summa
 ${tree ? `<details class="fold"><summary>${esc("Where the sorted invoices are filed")}</summary><pre class="bk-tree">${esc(tree)}</pre></details>` : ""}</section>`;
 }
 
+// The ledger flow and the close (13 Dec 2026, the owner: "upgrade the ... books ... page ... visuals, architecture"): two
+// drawings, each figure in them read from the same records as the rest of the page; a record that is missing leaves its
+// figure out of the words, never a guess.
+
+/** From an invoice to the books: what Claude, code and the CFO each do, with the run's own counts. */
+export function ledgerFlowLayouts(d: BooksData): { wide: Layout; narrow: Layout; label: string } | null {
+  const run = d.run, t0 = d.synced.t0;
+  if (!run) return null;
+  const N: Omit<DNode, "x" | "y" | "w" | "h">[] = [
+    { id: "inv", icon: "file-text", title: "Invoice", sub: [`${run.checks.invoices} in the month`, "read by Claude"] },
+    { id: "chk", icon: "file-check", title: "Checks", sub: ["Code checks each", "account and VAT code"] },
+    { id: "ok", icon: "scan-face", title: "Approval", sub: [`${run.checks.paid} approved with`, "a test passkey"], tone: "key" },
+    { id: "pay", icon: "landmark", title: "Payment", sub: ["On a simulated bank", "test money"], tone: "rail" },
+    { id: "bk", icon: "database", title: "Booked", sub: t0 ? ["Journal entry; in T:0", "at payment time"] : ["Journal entry,", "debits equal credits"], tone: "guard" },
+  ];
+  const W = 196, G = 30;
+  const wide: Layout = { w: 5 * W + 4 * G, h: 96, nodes: N.map((n, i) => ({ ...n, x: i * (W + G), y: 6, w: W, h: 82 })), links: N.slice(1).map((n, i) => ({ a: N[i]!.id, b: n.id })) };
+  const narrow: Layout = { w: 330, h: 5 * 100 + 4, nodes: column(N, { w: 290, h: 72, gap: 28, x: 20, y: 6 }), links: N.slice(1).map((n, i) => ({ a: N[i]!.id, b: n.id })) };
+  const label = `From an invoice to the books: ${run.checks.invoices} supplier invoices read by Claude; code checks each account and VAT code; ${run.checks.paid} approved with a test passkey; paid on a simulated bank with test money; each payment booked as a journal entry, debits equal to credits.`;
+  return { wide, narrow, label };
+}
+
+/** The close with T:0: Purser posts, T:0 holds, Purser reads back, and a month closes only when the two agree. */
+export function closeLayouts(t0: T0Journal | null, close = t0CloseFacts()): { wide: Layout; narrow: Layout; label: string } | null {
+  if (!t0) return null;
+  const diffs = close ? close.check.problems.length : t0.differences;
+  const agrees = close ? close.check.agrees : t0.differences === 0;
+  const N: Omit<DNode, "x" | "y" | "w" | "h">[] = [
+    { id: "ours", icon: "database", title: "Purser's books", sub: ["Double entry,", "per movement"] },
+    { id: "post", icon: "arrow-right", title: "Posted", sub: [`${t0.posted} journal entries,`, "never twice"] },
+    { id: "t0", icon: "file-text", title: "T:0 ledger", sub: ["Sandbox entity,", "test data"], tone: "rail" },
+    { id: "back", icon: "rotate-ccw", title: "Read back", sub: [`${diffs} difference${diffs === 1 ? "" : "s"}`, "to the cent"] },
+    { id: "close", icon: agrees ? "lock" : "clock", title: agrees ? "Month can close" : "Month stays open", sub: ["Only when T:0", "agrees"], tone: "guard" },
+  ];
+  const W = 196, G = 30;
+  const wide: Layout = { w: 5 * W + 4 * G, h: 96, nodes: N.map((n, i) => ({ ...n, x: i * (W + G), y: 6, w: W, h: 82 })), links: N.slice(1).map((n, i) => ({ a: N[i]!.id, b: n.id })) };
+  const narrow: Layout = { w: 330, h: 5 * 100 + 4, nodes: column(N, { w: 290, h: 72, gap: 28, x: 20, y: 6 }), links: N.slice(1).map((n, i) => ({ a: N[i]!.id, b: n.id })) };
+  const label = `The close with T:0: Purser posted ${t0.posted} journal entries to T:0's sandbox, never twice; read back, ${diffs} difference${diffs === 1 ? "" : "s"} to the cent; a month closes only when T:0 agrees.`;
+  return { wide, narrow, label };
+}
+
 /**
  * The body (owner, 21 Nov): the heading with the PDF; the key figures; the balance sheet and P&L; the one-cent demo;
  * how a payment reaches the books (rail → PURPAY- entry in T:0 → reconcile); T:0's section with its close check; the
@@ -309,11 +364,15 @@ ${tree ? `<details class="fold"><summary>${esc("Where the sorted invoices are fi
  */
 export function booksBody(d: BooksData, o: { rails?: string; t0?: string } = {}): string {
   const v = d.view, f = d.file;
-  const head = `<div class="bk-hd"><div class="bk-hd-t"><span class="pill run">${esc("Test company · test money")}</span><h1>${esc("Books")}</h1>
-<p class="line">${esc(v && d.run ? `${v.company.replace(/\s*\(test company\)$/, "")}: ${d.run.checks.invoices} supplier invoices sorted by Claude into the balance sheet, paid on a simulated bank.` : "The books Purser's agents keep.")}</p>
-<div class="bk-acts"><a class="btn" href="#cent">${esc("Change one cent")}</a><a class="btn" href="#how">${esc("How it works")}</a></div></div>
-${v && f ? pdfTile(f, v) : ""}</div>`;
-  if (!v || !f) return `<main class="pp bkp"><div class="wrap">${head}${o.rails ?? ""}${o.t0 ?? ""}<a class="open" href="proof">All the proof</a></div></main>`;
+  const line = v && d.run ? `${v.company.replace(/\s*\(test company\)$/, "")}: ${d.run.checks.invoices} supplier invoices sorted by Claude into the balance sheet, paid on a simulated bank.` : "The books Purser's agents keep.";
+  // 13 Dec 2026: the site kit's hero (src/redesign/siteKit.ts), the PDF beside it.
+  const head = heroHtml({ eyebrow: "Bookkeeping by AI agents", pill: `<span class="pill run">${esc("Test company · test money")}</span>`, h1: "The books", lead: line,
+    actions: [{ href: "#cent", label: "Change one cent", primary: true, icon: "coins" }, { href: "#flow", label: "How it works", icon: "route" }, { href: "#t0", label: "The close", icon: "lock" }],
+    ...(v && f ? { side: pdfTile(f, v) } : {}) });
+  const lf = ledgerFlowLayouts(d), cl = closeLayouts(d.synced.t0);
+  const flowSec = lf ? `<section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("The ledger flow", "From invoice to booked", "", "flow-h")}${diagramHtml({ id: "bk-flow", label: lf.label, wide: lf.wide, narrow: lf.narrow })}<p class="bk-recs">${rec(RUN_FILE)}</p></section>` : "";
+  const closeSec = cl ? `<section class="sk-sec" id="close" aria-labelledby="close-h">${headHtml("T:0", "The close, in five steps", "", "close-h")}${diagramHtml({ id: "bk-close", label: cl.label, wide: cl.wide, narrow: cl.narrow })}<p class="bk-recs">${rec(T0_JOURNAL_RECORD, "posting record")}${rec(T0_READBACK_RECORD, "read-back record")}</p></section>` : "";
+  if (!v || !f) return `<main class="pp bkp sk"><div class="wrap">${head}${o.rails ?? ""}${closeSec}${o.t0 ?? ""}<a class="open" href="proof">All the proof</a></div></main>`;
   const cash = v.assets.find((a) => a.name === "Cash at bank");
   const owed = v.liabilities.find((a) => a.name === "Creditors");
   const kpis = `<ul class="bk-kpi">${[
@@ -322,12 +381,14 @@ ${v && f ? pdfTile(f, v) : ""}</div>`;
     kpi("Expenses", v.totalExpenses, v.currency, "invoices and fees", "#bk-pl"),
     owed ? kpi("Owed to suppliers", owed.cents, v.currency, "waiting for a person", "#bk-bs") : "",
   ].join("")}</ul>`;
-  return `<main class="pp bkp"><div class="wrap">
+  return `<main class="pp bkp sk"><div class="wrap">
   ${head}
   ${kpis}
+  ${flowSec}
   ${statementCards(v, f)}
   ${demoHtml(v)}
   ${o.rails ?? ""}
+  ${closeSec}
   ${o.t0 ?? ""}
   ${chartCards(d, v)}
   ${invoicesCard(d, v, f)}

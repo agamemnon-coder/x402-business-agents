@@ -574,7 +574,7 @@ export function booksPage(run: AgentRun = agentRun()): string {
   const body = booksBody(booksData(), { rails: railsHtml(), t0: t0SectionHtml(t0Data(), { endorse: ENDORSE_NOTE }) });
   return page({ title: "Books", description: "A test company's books, sorted by Claude into a balance sheet and P&L, with the PDF; every payment booked in T:0 at payment time and reconciled against its rail; a demo of one changed cent.", tab: "books", css: `${CSS}\n${BOOKS_CSS}\n${T0_CSS}`, body,
     // The close check's button (src/redesign/t0CloseTile.ts): Purser's books as recorded, and the script that fetches the read-back.
-    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false,
+    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false, flow: { invite: "business#pilot" },
     source: `Source: ${RUN_FILE} (npm run books:month), ${RAILS_FILE}, ${T0_READBACK_RECORD}, ${T0_JOURNAL_RECORD}, ${PLATFORM_RUN_FILE} and ${MONEYBIRD_RECORD}.`, real: BOOKS_REAL, builtOn: builtOnHtml(run) });
 }
 
