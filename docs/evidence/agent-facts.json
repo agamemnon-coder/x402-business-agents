@@ -1,14 +1,14 @@
 {
   "schema": "purser.agent-facts/v1",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "how_to_verify": "Fetch each record from https://github.com/agamemnon-coder/x402-business-agents at the version's tag (or main), hash its bytes with SHA-256 and compare with record_sha256; bundle_sha256 is SHA-256 of the facts array in canonical JSON (keys sorted, no spaces).",
   "facts": [
     {
       "id": "version",
       "claim": "The latest version of Purser in the repository",
-      "value": "1.9.0",
+      "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "cc153a9eaa5b156ea27f51150993abeae90ac70ab758d8eefe2eeb1bf99315ed"
+      "record_sha256": "40226f629d746453d430b3a6e96a99923e615e94db508c67cc433a91ac4fb4e9"
     },
     {
       "id": "attacks-stopped",
@@ -50,14 +50,14 @@
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "466175bd43428c1ae477870a7a61b96fe8d2e8b541e7b72a8bf8680652f2fb4b"
+      "record_sha256": "0d310aac3da0a211e89933e335a6fff940542e42aeb41aedd43b80f06f855ffc"
     },
     {
       "id": "fuzz-runs",
       "claim": "The latest full fuzzing run: properties, runs, failures",
       "value": "17 properties, 315305 runs, 0 failed",
       "record": "docs/evidence/fuzzing.json",
-      "record_sha256": "b0610f379576c03be4b72f0b4ccb589e3acb5cc7ef575ff90776c0fc6fc37706"
+      "record_sha256": "69c77e03d07a1c71a0aeff1fbafefc563c8ebd3229732e0496d80347bb3872d0"
     },
     {
       "id": "checklist-done",
@@ -74,5 +74,5 @@
       "record_sha256": "eb4b7eb6ff8faa13899f150e2a56b029cf3eb313f5663bc76f5c27948e8e9aba"
     }
   ],
-  "bundle_sha256": "9dec9dbdc85669ec77d383b6f483007be8e6863c98bdb6986f683d562a166489"
+  "bundle_sha256": "dd62838b4e626ee910a4c600dfa9488ed1a426873bac90bbb31d46d3aec846c6"
 }

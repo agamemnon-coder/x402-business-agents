@@ -102,6 +102,6 @@ print(json.dumps({"version": purser_client.__version__, "installed": purser_clie
   "name": m["Name"], "meta_version": m["Version"], "license": m["License-Expression"], "python": m["Requires-Python"],
   "requires": md.requires("purser-client"), "ops": len(purser_client.OPERATIONS), "repr": repr(purser_client.Purser("https://purser.example.com", "pck_test"))}))
 `], { cwd: work, encoding: "utf8", env: bareEnv(), timeout: 60_000 });
-    expect(JSON.parse(out.stdout)).toEqual({ version: "1.9.0", installed: true, name: "purser-client", meta_version: "1.9.0", license: "MIT", python: ">=3.10", requires: null, ops: 15, repr: "Purser('https://purser.example.com')" });
+    expect(JSON.parse(out.stdout)).toEqual({ version: "2.0.0", installed: true, name: "purser-client", meta_version: "2.0.0", license: "MIT", python: ">=3.10", requires: null, ops: 15, repr: "Purser('https://purser.example.com')" });
   });
 });

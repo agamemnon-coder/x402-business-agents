@@ -2,8 +2,8 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "x402-business-agents@1.9.0",
-  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-1.9.0-4e6a5a81-f8dc-49a0-b21a-8d8242aae415",
+  "name": "x402-business-agents@2.0.0",
+  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-2.0.0-4e6a5a81-f8dc-49a0-b21a-8d8242aae415",
   "creationInfo": {
     "created": "2026-12-12T19:41:11.639Z",
     "creators": [
@@ -11,13 +11,13 @@
     ]
   },
   "documentDescribes": [
-    "SPDXRef-Package-x402-business-agents-1.9.0"
+    "SPDXRef-Package-x402-business-agents-2.0.0"
   ],
   "packages": [
     {
       "name": "x402-business-agents",
-      "SPDXID": "SPDXRef-Package-x402-business-agents-1.9.0",
-      "versionInfo": "1.9.0",
+      "SPDXID": "SPDXRef-Package-x402-business-agents-2.0.0",
+      "versionInfo": "2.0.0",
       "packageFileName": "",
       "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
       "primaryPackagePurpose": "LIBRARY",
@@ -29,7 +29,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/x402-business-agents@1.9.0"
+          "referenceLocator": "pkg:npm/x402-business-agents@2.0.0"
         }
       ]
     },
@@ -4668,112 +4668,112 @@
   "relationships": [
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DESCRIBES"
     },
     {
       "spdxElementId": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-metalntwx.metal-agent-0.3.3",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-metalntwx.metal-pay-0.3.4",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-metalntwx.metal-ts-0.3.2",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.curves-1.9.7",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.hashes-1.8.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.post-quantum-0.7.1",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-simplewebauthn.server-14.1.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-webpqc.hqc-0.1.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-x402.express-2.32.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-x402.fetch-2.32.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-better-sqlite3-13.2.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-express-5.3.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-express-rate-limit-8.7.5",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-http-message-sig-0.3.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-pdfkit-0.21.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-qrcode-1.5.4",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-unpdf-2.2.3",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-viem-2.58.8",
-      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-1.9.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
