@@ -144,12 +144,14 @@ try {
     ok(/^Refused: the amount changed .*amount was changed.*No transfer was made\. EUR 1,850\.01 Proof file/.test(rows[2] ?? ""), `the finish: EUR 1,850.01 refused, the amount named, no transfer, with its proof file (${rows[2]})`);
     ok(!rows.some((r) => /BTX-2026-17/.test(r)), "the finish: no row for the seeded original paid before the company started");
     ok(/^EUR 1,970\.00 paid\s*·\s*1 changed payment refused$/.test((await page.locator(".fin-total").innerText()).trim()), `the finish: the totals, the refusal a count and never a second sum (${await page.locator(".fin-total").innerText()})`);
-    const go = page.locator(".fin-top a.fin-top-go.primary");
+    const go = page.locator(".fin-cloud a.fin-go");
     ok(await go.isVisible() && await go.getAttribute("href") === FINISH_LINKS.cloud && await go.getAttribute("target") === "_blank", "the finish: \"Open Purser Cloud\" opens its demo company (#/guest) in a new tab");
-    ok(await page.locator(".fin-cloud").count() === 0, "the finish: one way into Purser Cloud (the journey's card), no second Purser Cloud section");
+    ok(await page.locator(".fin-cloud").count() === 1 && await page.locator(".jn-cloud").count() === 0, "the finish: one Purser Cloud section (the big blue one), no second Purser Cloud card");
+    await page.locator(".fin-top .fin-top-cloud").click();
+    ok(await page.locator(".fin-cloud").evaluate((e) => e === document.activeElement), "the finish: the top Purser Cloud button brings you to the big blue section");
     const primaries = await page.locator("#main .screen.company .btn.primary").evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).offsetParent !== null && !b.closest("details:not([open])")).map((b) => (b.textContent ?? "").trim()));
-    ok(primaries.length === 1 && /Open Purser Cloud \(demo\)/.test(primaries[0] ?? ""), `the finish: one main button at the top, Open Purser Cloud (demo) (${primaries.join(" | ")})`);
-    ok(await page.locator(".fin-top a.fin-top-go:not(.primary)").getAttribute("href") === FINISH_LINKS.pilot && await page.locator(".fin-top .fin-top-books").isVisible(), "the finish: beside it, a pilot and the books the AI made");
+    ok(primaries.length === 1 && /See a full company in Purser Cloud \(demo\)/.test(primaries[0] ?? ""), `the finish: one main button, See a full company in Purser Cloud (demo) (${primaries.join(" | ")})`);
+    ok(await page.locator(".fin-top a.fin-top-go").getAttribute("href") === FINISH_LINKS.pilot && await page.locator(".fin-top .fin-top-books").isVisible(), "the finish: beside it, a pilot and the books the AI made");
     ok((await page.locator(".fin-hood").getAttribute("open")) === null && !(await page.locator(".pv-verify").isVisible()), "the finish: how every step is verified is folded under the hood");
     await page.locator(".fin-hood > summary").click();
     ok(await page.locator(".pv-verify").isVisible(), "the finish: one tap opens how every step is verified");

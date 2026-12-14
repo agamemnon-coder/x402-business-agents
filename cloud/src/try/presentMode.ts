@@ -83,7 +83,7 @@ export const V2_COPY = {
      */
     fin: {
       /** 14 Dec 2026 (the owner): the three ways on, at the top of the finish, before the run's summary. */
-      top: { cloud: "Open Purser Cloud (demo)", pilot: "Ask for a pilot", books: "See the books the AI made" },
+      top: { cloud: "Purser Cloud", pilot: "Ask for a pilot", books: "See the books the AI made" },
       eyebrow: "Your run",
       sub: "Test money on Purser's real engine, read back from your test company's own records.",
       // 14 Dec 2026 (the owner: "EUR 2,000.00 paid · EUR 2,000.00 refused" read as if two payments of 2,000 happened): the
@@ -920,6 +920,9 @@ section.an-next h2 { margin: 6px 0 2px; font-size: clamp(22px, 2.2vw, 30px); fon
 .fin-money { font-weight: 720; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fin-top { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
 .fin-top .btn { flex: 1 1 180px; justify-content: center; }
+.jn-cards.one { grid-template-columns: minmax(0, 1fr); }
+#fin-cloud { scroll-margin-top: 16px; }
+#fin-cloud:focus { outline: none; }
 .fin-row.bad .fin-money { color: var(--bad); }
 .fin-row.bad.amt-changed .fin-money { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .fin-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }

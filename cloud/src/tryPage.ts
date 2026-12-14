@@ -2178,7 +2178,8 @@ function journey(J,quiet){
   const stops=el('ol','jn-stops',J.stops.map((x,i)=>{const li=el('li','jn-stop',[el('span','jn-dot',icon(x.icon,20)),el('b','',x.h),el('span','jn-p',x.p)]);li.style.setProperty('--i',String(i));return li}));
   const card=(cls,ic,h,p,label,href)=>{const a=el('a','btn '+(cls==='pilot'&&!quiet?'primary':'quiet')+' jn-go',[el('span','',label),icon('arrow-up-right',16)]);a.href=href;a.target='_blank';a.rel='noopener';
     return el('div','jn-card jn-'+cls,[el('span','jn-cic',icon(ic,22)),el('h3','',h),el('p','',p),a])};
-  const cards=el('div','jn-cards',[card('pilot','users',J.pilotH,J.pilotP,J.pilotGo,C.finish.pilot),card('cloud','shield-check',J.cloudH,J.cloudP,J.cloudGo,C.finish.cloud)]);
+  // On the finish (quiet), the big blue Purser Cloud section follows, so only the pilot's card is here (14 Dec 2026).
+  const cards=el('div','jn-cards'+(quiet?' one':''),[card('pilot','users',J.pilotH,J.pilotP,J.pilotGo,C.finish.pilot),...(quiet?[]:[card('cloud','shield-check',J.cloudH,J.cloudP,J.cloudGo,C.finish.cloud)])]);
   const news=el('ul','jn-news',J.news.map((x,i)=>{const li=el('li','',[el('span','jn-nic',icon(x.icon,18)),el('span','',[el('b','',x.h),el('span','',x.p)])]);li.style.setProperty('--i',String(i));return li}));
   const sec=el('section','jn',[el('p','jn-eb',[icon('sparkles',14),el('span','',J.eyebrow)]),el('h2','',J.heading),stops,cards,el('h3','jn-newh',J.newH),news]);
   sec.setAttribute('aria-label',J.heading);
@@ -2200,17 +2201,26 @@ function finishV2(box,P){
   const rows=el('ol','fin-rows');
   const verify=el('a','btn quiet verifyl',[el('span','',C.verifyYourself.verify),icon('external-link',14)]);verify.href=C.verifyYourself.url;verify.target='_blank';verify.rel='noopener';
   const sum=el('section','fin-sum',[el('p','fin-eb',F.eyebrow),total,el('p','fin-sub',F.sub),rows,el('div','fin-acts',[verify])]);
-  // 14 Dec 2026 (the owner: "a double Purser Cloud"): the journey's cards (a pilot, the demo company) are the one way on;
-  // the separate Purser Cloud section under them is gone.
+  // 14 Dec 2026 (the owner: "a double Purser Cloud", then "bring you to this big blue screen"): the big blue section is
+  // the one Purser Cloud on the finish, with the one main button; the journey shows only the pilot's card (journey(..,true)).
+  const go=el('a','btn primary big fin-go',[el('span','',F.cloudGo),icon('arrow-up-right',18)]);go.href=C.finish.cloud;go.target='_blank';go.rel='noopener';
+  const own=el('a','fin-own',[el('span','',F.cloudOwn),icon('arrow-right',14)]);own.href=C.finish.start;own.target='_blank';own.rel='noopener';
+  const cloud=el('section','fin-cloud',[el('p','fc-eb',[icon('sparkles',14),el('span','',F.cloudEb)]),el('h2','',F.cloudH),el('p','fc-p',F.cloudP),
+    el('ul','fc-list',F.cloudItems.map((x)=>el('li','',[el('span','fc-ic',icon(x.icon,18)),el('span','fc-t',[el('b','',x.h),el('span','',x.p)])]))),
+    el('div','fc-acts',[go,own]),el('p','fc-note',F.cloudNote)]);
+  cloud.id='fin-cloud';cloud.tabIndex=-1;
   const hood=el('details','fin-hood',[el('summary','',F.hood),el('div','fin-hood-b',[el('div','acts next',[P.rails]),P.more,proofBand(),P.records,el('details','',[el('summary','',C.company.runs),P.runs])])]);
   const sc=runScore();
   // 14 Dec 2026 (the owner): the ways on first, at the top: Purser Cloud's demo company (the one main button), a pilot, and
   // this run's books, which the agents made on their own (shown only when this run has a settled payment to show).
   const tl=(cls,label,ic,href)=>{const a=el('a','btn '+cls+' fin-top-go',[el('span','',label),icon(ic,16)]);a.href=href;a.target='_blank';a.rel='noopener';return a};
+  // Purser Cloud: down to the big blue section on this page (its own button opens the demo company).
+  const toCloud=el('button','btn quiet fin-top-cloud',[icon('sparkles',16),el('span','',F.top.cloud)]);toCloud.type='button';
+  toCloud.addEventListener('click',()=>{const still=matchMedia('(prefers-reduced-motion: reduce)').matches;cloud.scrollIntoView({behavior:still?'auto':'smooth',block:'start'});cloud.focus({preventScroll:true})});
   const toBooks=S.settled?el('button','btn quiet fin-top-books',[icon('book-open',16),el('span','',F.top.books)]):null;
   if(toBooks){toBooks.type='button';toBooks.addEventListener('click',()=>show('books',{settled:S.settled}))}
-  const top=el('div','fin-top',[tl('primary',F.top.cloud,'arrow-up-right',C.finish.cloud),tl('quiet',F.top.pilot,'arrow-up-right',C.finish.pilot),...(toBooks?[toBooks]:[])]);
-  box.append(top,sum,agentsNext(),...(sc?[sc]:[]),journey(C.journey,true),hood,el('p','againl',P.again),P.ask);
+  const top=el('div','fin-top',[toCloud,tl('quiet',F.top.pilot,'arrow-up-right',C.finish.pilot),...(toBooks?[toBooks]:[])]);
+  box.append(top,sum,agentsNext(),...(sc?[sc]:[]),journey(C.journey,true),cloud,hood,el('p','againl',P.again),P.ask);
   const small=(bundle,cls)=>{const b=proofDl(bundle);if(!b)return null;b.replaceChildren(icon('download',14),el('span','',F.proof));b.classList.add('fin-proof');if(cls)b.classList.add(cls);return b};
   const row=(kind,ic,title,who,amount,note,proof)=>{const li=el('li','fin-row '+kind,[el('span','fin-ic',icon(ic,18)),el('div','fin-what',[el('b','',title),el('span','fin-who',who),note?el('span','fin-note',note):null]),el('div','fin-amt',[el('span','fin-money',amount),proof])]);li.style.setProperty('--i',String(rows.childElementCount));return li};
   // Every proposal.within_limit event of this company (a few pages at most); null when the events cannot be read.
