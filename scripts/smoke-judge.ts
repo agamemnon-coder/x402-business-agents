@@ -2,7 +2,7 @@
 // screen of PASS / FAIL, each check's time, and how much of the day's budgets is left. Test money only.
 //
 //   1. Pages: the site's key pages answer 200 (as a browser asks, with no cookie); the MCP endpoints on purser-try
-//      answer 401 to a call with no token (POST /mcp/airwallex and POST /mcp); /health raises no alert.
+//      answer 401 to a tool call with no token (POST /mcp/airwallex and POST /mcp); /health raises no alert.
 //   2. Two /try walks, as a judge on a laptop and on an iPhone: scripts/try-live-record.ts (the repository's own walk
 //      recorder) in Chromium at 1440 px and in WebKit as an iPhone 15, each into a folder of the system's temp dir that
 //      is deleted afterwards. From each record: every step passed, Claude read the invoices (source "claude", no
@@ -177,12 +177,14 @@ export async function pageChecks(o: { site: string; tryHost: string; fetch: Fetc
     }
   };
   const browser = { headers: { accept: "text/html,*/*", "user-agent": "purser-smoke-judge" } };
-  const mcp = { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) };
+  // tools/call, not tools/list: since the MCP directories' listing, /mcp answers tools/list, ping and server/discover
+  // without a token (cloud/src/app.ts, mcpPublicAnswer); a call that reads or does anything still needs one.
+  const mcp = { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "company_overview", arguments: {} } }) };
   return Promise.all([
     ...PAGES.map((p) => timed(`${p} answers 200`, `${o.site}${p}`, browser, (r) => r.status === 200, (r) => String(r.status))),
     timed("/health raises no alert", `${o.site}/health`, {}, (r, t) => r.status === 200 && healthOk(t), (r) => String(r.status)),
-    timed("MCP /mcp/airwallex refuses no token (401)", `${o.tryHost}/mcp/airwallex`, mcp, (r) => r.status === 401, (r) => String(r.status)),
-    timed("MCP /mcp refuses no token (401)", `${o.tryHost}/mcp`, mcp, (r) => r.status === 401, (r) => String(r.status)),
+    timed("MCP /mcp/airwallex refuses a tool call with no token (401)", `${o.tryHost}/mcp/airwallex`, mcp, (r) => r.status === 401, (r) => String(r.status)),
+    timed("MCP /mcp refuses a tool call with no token (401)", `${o.tryHost}/mcp`, mcp, (r) => r.status === 401, (r) => String(r.status)),
   ]);
 }
 

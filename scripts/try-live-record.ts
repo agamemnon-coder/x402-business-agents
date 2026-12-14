@@ -32,6 +32,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import type { Browser, BrowserContext, BrowserContextOptions, Page, Response } from "playwright";
 import { verifyProofBundle } from "../src/proof/bundle.js";
+import { validVerdict } from "./try-verdict.js";
 import { browserName, contextOptions, FIREFOX_PREFS, hasVirtualAuthenticator, launchBrowser } from "../test/browser/support/browser.js";
 import { SOFT_PASSKEY } from "../test/browser/support/softPasskey.js";
 import { IPHONE, networkProfile, throttle } from "./tryWalkNetwork.js";
@@ -122,7 +123,6 @@ async function events(p: Page): Promise<Ev[]> {
  * (src/proof/verifyPage.ts VERIFY_BUNDLE_VERDICT, PR #438) "Proof valid · payment refused" for a refusal's proof, as the
  * downloaded one is; never "NOT VALID".
  */
-const validVerdict = (v: string) => /^(VALID|Proof valid · payment refused)\b/.test(v) && /every check passes/.test(v) && !/NOT VALID/.test(v);
 const clock = () => performance.now();
 const since = (t: number) => Math.round(performance.now() - t);
 const text = (p: Page) => p.evaluate(() => document.body.innerText);
