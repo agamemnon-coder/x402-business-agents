@@ -25,7 +25,7 @@ import { checkHybridCosignature, HYBRID_KEY_ENV, HYBRID_PUB_FILE, hybridCosign, 
 import { checkCosignature, cosignKeyFromEnv, cosignStatement, PQ_PUBLIC_KEY_FILE, PQ_SEED_ENV, readPinnedCosignKey } from "../transparency/pqCosign.js";
 import { keyId } from "../transparency/rekor.js";
 import { httpRekor, REKOR_URL } from "../transparency/rekor.js";
-import { artifactOf, entryFiles, generateKeyFile, loadSigner, publish, readEntry, readPurserKey, rekorTrust, statementFromRepo, VERIFY_COMMAND, verifyEntry, writeEntry } from "../transparency/transparency.js";
+import { artifactOf, entryFiles, generateKeyFile, loadSigner, publish, purserKeyFor, readEntry, readPurserKey, rekorTrust, statementFromRepo, VERIFY_COMMAND, verifyEntry, writeEntry } from "../transparency/transparency.js";
 
 const root = resolve(import.meta.dirname, "../..");
 const [cmd, ...args] = process.argv.slice(2);
@@ -68,7 +68,8 @@ if (cmd === "publish") {
   for (const f of files) {
     let r;
     try { r = readEntry(f); } catch (e) { console.error((e as Error).message); all = false; continue; }
-    const c = verifyEntry(r, trust, root, { requirePq });
+    // Each entry against the key that logged it: a retired key only for what it logged before its retirement.
+    const c = verifyEntry(r, { ...trust, purserKeyPem: purserKeyFor(root, r) }, root, { requirePq });
     console.log(`${relative(root, f)}`);
     for (const l of c.lines) console.log(`  ${l.ok ? "ok  " : "FAIL"}  ${l.what.padEnd(24)} ${l.detail}`);
     if (!c.pq.verified && c.pq.status !== "invalid") console.log(`  NOPQ  ${"post-quantum".padEnd(24)} ${c.pq.detail}`);
@@ -81,7 +82,7 @@ if (cmd === "publish") {
   if (!out) usage();
   try {
     const id = generateKeyFile(root, out!, { replace: args.includes("--replace") });
-    console.log(`wrote the private key to ${resolve(out!)} (mode 0600) and the public key to docs/transparency/purser-transparency.pub\nkey id ${id}`);
+    console.log(`wrote the private key to ${resolve(out!)} (mode 0600) and the public key to docs/transparency/purser-transparency.pub${args.includes("--replace") ? " (the old public key kept under docs/transparency/retired/)" : ""}\nkey id ${id}`);
   } catch (e) { console.error((e as Error).message); process.exit(2); }
 } else if (cmd === "cosign") {
   // An entry logged before the co-signature existed: its statement is checked first (classically, offline), then co-signed.

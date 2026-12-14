@@ -3,7 +3,7 @@
  "totals": {
   "network": 203,
   "process": 147,
-  "file-write": 474,
+  "file-write": 475,
   "dynamic-code": 15,
   "time-literal": 53,
   "opaque-blob": 0,
@@ -966,7 +966,7 @@
    "file-write": 2
   },
   "src/transparency/transparency.ts": {
-   "file-write": 3
+   "file-write": 4
   },
   "src/try/sign.ts": {
    "network": 1

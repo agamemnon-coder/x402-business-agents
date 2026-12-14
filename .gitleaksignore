@@ -695,3 +695,7 @@ fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:gener
 # test/cloud-oidc.test.ts in 18333ff (12 Dec): PEM templates around keys the test generates at run time (crypto.subtle.generateKey); no key is in the file.
 18333ff3dd68e2db63683cae62a9f633f53d21d5:test/cloud-oidc.test.ts:private-key:36
 18333ff3dd68e2db63683cae62a9f633f53d21d5:test/cloud-oidc.test.ts:private-key:172
+# test/transparency-rotation.test.ts in 11a540b: a retired key's dated file name ("purser-transparency-<day>.pub"), not a
+# key; the test now builds the name at run time.
+11a540bc810079492b61d76fe107de49dacae67c:test/transparency-rotation.test.ts:generic-api-key:51
+11a540bc810079492b61d76fe107de49dacae67c:test/transparency-rotation.test.ts:generic-api-key:62
