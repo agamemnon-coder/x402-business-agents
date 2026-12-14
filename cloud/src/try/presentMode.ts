@@ -82,13 +82,19 @@ export const V2_COPY = {
      * (cloud/src/tryPage.ts finishV2), then Purser Cloud's demo company, then the details folded. {money}, {limit}, {what}.
      */
     fin: {
+      /** 14 Dec 2026 (the owner): the three ways on, at the top of the finish, before the run's summary. */
+      top: { cloud: "Open Purser Cloud (demo)", pilot: "Ask for a pilot", books: "See the books the AI made" },
       eyebrow: "Your run",
       sub: "Test money on Purser's real engine, read back from your test company's own records.",
-      totalPaid: "{money} paid", totalRefused: "{money} refused", nonePaid: "Nothing paid in this run.",
+      // 14 Dec 2026 (the owner: "EUR 2,000.00 paid · EUR 2,000.00 refused" read as if two payments of 2,000 happened): the
+      // refused side is a count of changed payments, never a second sum of money.
+      totalPaid: "{money} paid", totalRefused: "{n} changed payment refused", totalRefusedMany: "{n} changed payments refused", nonePaid: "Nothing paid in this run.",
       alone: "Paid by the agent", aloneNote: "Within the agent's {limit} limit: your rules approved it, no signature.",
       signed: "Paid with your passkey", signedNote: "Above the agent's {limit} limit: you signed these exact terms.",
       paid: "Paid",
-      refused: "Refused: one cent changed", refusedWho: "Your signed payment with the {what} changed", terms: "terms",
+      // 14 Dec 2026 (the owner changed the name, not a cent, and read "one cent changed"): the title names what changed;
+      // the amount is struck through only when the amount itself was changed.
+      refused: "Refused: the {what} changed", refusedWho: "You signed this payment; then its {what} was changed", terms: "terms",
       refusedNote: "Your signature no longer fitted. No transfer was made.",
       notPaid: "Not paid",
       proof: "Proof file",
@@ -912,7 +918,10 @@ section.an-next h2 { margin: 6px 0 2px; font-size: clamp(22px, 2.2vw, 30px); fon
 .fin-note { color: var(--faint); font-size: 13px; line-height: 1.4; }
 .fin-amt { display: grid; justify-items: end; gap: 6px; text-align: right; }
 .fin-money { font-weight: 720; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fin-row.bad .fin-money { color: var(--bad); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.fin-top { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
+.fin-top .btn { flex: 1 1 180px; justify-content: center; }
+.fin-row.bad .fin-money { color: var(--bad); }
+.fin-row.bad.amt-changed .fin-money { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .fin-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 @media (max-width: 520px) { .fin-row { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; } .fin-ic { width: 32px; height: 32px; } .fin-amt { grid-column: 2; justify-items: start; text-align: left; } .fin-total { font-size: 22px; } }
 .fin-cloud { position: relative; overflow: hidden; margin: 18px 0 16px; padding: 24px; border-radius: 20px; color: #fff; background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--accent) 85%, transparent) 0%, transparent 60%), linear-gradient(140deg, #14162b 0%, #1f365c 58%, #2d5aa2 100%); box-shadow: 0 30px 60px -32px color-mix(in srgb, var(--accent) 75%, transparent); }

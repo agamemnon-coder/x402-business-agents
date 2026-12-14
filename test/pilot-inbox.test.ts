@@ -43,6 +43,17 @@ describe("the owner's inbox key", () => {
     // Unset: only the relay token reads.
     expect((await read(desk(), INBOX)).status).toBe(401);
   });
+
+  it("ignores whitespace around the stored key (a secret piped from PowerShell ends in \\r\\n), never inside it", async () => {
+    const d = desk(`${INBOX}\r\n`);
+    await post(d);
+    expect((await read(d, INBOX)).status).toBe(200);
+    // Only around it: the same key with a space inside does not open (a header's own ends are trimmed by HTTP anyway).
+    expect((await read(d, `${INBOX.slice(0, 10)} ${INBOX.slice(10)}`, "192.0.2.20")).status).toBe(401);
+    // Padding does not make a short key long enough.
+    const short = "s".repeat(INBOX_KEY_MIN - 1);
+    expect((await read(desk(`  ${short}  \n`), short, "192.0.2.21")).status).toBe(401);
+  });
 });
 
 describe("Telegram and WhatsApp for each stored request", () => {
