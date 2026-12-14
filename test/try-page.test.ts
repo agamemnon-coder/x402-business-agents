@@ -699,7 +699,8 @@ describe("two demos: the chooser, agent to agent, the pilot's invitation", () =>
     expect(script).toContain(ENTRY_JS.trim().slice(0, 200));
     // 13 Dec 2026: one demo card (agent to agent's at /try#agents), and agent to agent as the finish's last step.
     expect(script).toContain("const cards=[deep?demoCard('agents',CH.agents.button,agentPreview()):demoCard('cfo',T.button,cfoPreview(T))];");
-    expect(script).toContain("box.append(sum,agentsNext(),");
+    // 14 Dec 2026: the ways on (Purser Cloud, a pilot, the books) at the top, then the run's summary.
+    expect(script).toContain("box.append(top,sum,agentsNext(),");
     expect(script).toContain("go.addEventListener('click',()=>show('agents'))");
     expect(ENTRY_JS).toContain("...(T.fine?[el('p','fine',T.fine)]:[])");
     expect(script).toContain("const back=name==='start'||!S.session?[]:[crumb(name==='agents'?'agents':'cfo')];");

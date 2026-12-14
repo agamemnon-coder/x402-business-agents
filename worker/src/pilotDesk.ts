@@ -268,7 +268,10 @@ export class PilotDesk {
     if (this.count(fail) >= FAILS_MAX) return json(429, { error: "too many failed attempts from this address; wait ten minutes" });
     const auth = req.headers.get("authorization") ?? "";
     const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-    const inbox = this.o.inboxKey && this.o.inboxKey.length >= INBOX_KEY_MIN ? this.o.inboxKey : null;
+    // Trimmed first (14 Dec 2026): a secret piped in from Windows PowerShell can end in "\r\n", which no typed key matches;
+    // the minimum length counts the key itself, never the whitespace around it.
+    const key = this.o.inboxKey?.trim() ?? "";
+    const inbox = key.length >= INBOX_KEY_MIN ? key : null;
     if (!given || !((await sameSecret(given, this.o.adminToken)) || (inbox !== null && (await sameSecret(given, inbox))))) {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
       return json(401, { error: "the key is missing or wrong" });

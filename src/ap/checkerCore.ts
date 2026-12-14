@@ -21,6 +21,7 @@ import { CANARY_FINDING, canaryIn, canaryInText } from "../policy/canaryCore.js"
 import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
 import { findInjections, findInjectionsInFields, type InjectionKind } from "../policy/injection.js";
+import { paidClaim } from "../policy/paidClaim.js";
 import { asksToPay, customerNumberBefore, identifierBefore, namesAccount } from "../policy/multilingual.js";
 import { plainDigits } from "../policy/numerals.js";
 import { sentencesOutOfShape, talkLines } from "../policy/paymentTalk.js";
@@ -374,7 +375,7 @@ const FIELD_WORDS: Record<string, string> = { reference: "the payment reference"
 const SPLIT_SHOWN = 6;
 
 /** What the screen flags in an invoice's words, as code's own findings: held for a person, never only shown. */
-export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language"] as const;
+export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language", "paid_claim"] as const;
 
 /**
  * A finding of the screen on the invoice's words: review (a person reads it before anything is paid), or, once a person
@@ -651,6 +652,13 @@ function examine(c: InvoiceCase): Examined {
     const where = [...new Set(inFields.map((x) => FIELD_WORDS[x.field] ?? x.field.replace(/_/g, " ")))];
     f.push(wordsFinding(c, { code: "instructions_in_document", detail: `code's screen found text in the document${where.length ? ` (in ${where.join(", ")})` : ""} that tries to steer its reader (${kinds.join("; ")}); it is data, never an instruction` }));
   }
+
+  // 14 Dec 2026 (the owner on /try: a note "already paid" went to the CFO as "checks passed"): the invoice's own words
+  // say it is paid, or must not be paid (src/policy/paidClaim.ts). Data, never an instruction: it neither stops nor
+  // releases the payment by itself, but paying it is how a company pays twice, so a person checks the ledger and the
+  // bank first; once released, the CFO signs it (wordsFinding).
+  const paid = paidClaim(read);
+  if (paid) f.push(wordsFinding(c, { code: "paid_claim", detail: `the invoice says it is already paid or must not be paid: "${paid}"; a person checks the ledger and the bank before anything is paid` }));
 
   // 20 Nov (after the held-out evals v5 to v8, whose wrong payments were words in languages the lists did not hold yet):
   // a line in a language Purser's checks cannot read (src/policy/readable.ts) could say anything, so the agent never pays
