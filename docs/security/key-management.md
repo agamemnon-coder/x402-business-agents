@@ -192,6 +192,12 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `UPTIME_SLACK_WEBHOOK_URL` | The uptime alerts' Slack-compatible incoming webhook (its URL is the credential); the same name as a GitHub secret for uptime-probe.yml and dast-zap-nightly.yml's report job | Worker secret (kit11); GitHub secret | maintainer | 1 year; at once on suspicion |
 | `PILOT_NTFY_URL` | The ntfy topic URL the owner is told of each stored pilot request on (worker/src/pilotDesk.ts; the notice carries the reference, the name and the work e-mail address, so the topic name is a credential that guards personal data) | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
 | `PILOT_NTFY_TOKEN` | Its bearer token (ntfy access token), when the topic needs one | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_INBOX_KEY` | The owner's key to /inbox (worker/src/pilotDesk.ts): reads the pilot requests and sets their status; at least 32 characters, else it opens nothing | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_TELEGRAM_BOT_TOKEN` | The Telegram bot the owner is told of each stored pilot request through (from @BotFather; the notice carries the reference, the name and the work e-mail address) | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_TELEGRAM_CHAT_ID` | The owner's Telegram chat the bot writes to (an identifier, kept as a secret with its token) | Worker secret (kit11) | maintainer | with PILOT_TELEGRAM_BOT_TOKEN |
+| `PILOT_WHATSAPP_PHONE` | The owner's own WhatsApp number CallMeBot writes to (personal data, kept as a secret) | Worker secret (kit11) | maintainer | with PILOT_WHATSAPP_APIKEY |
+| `PILOT_WHATSAPP_APIKEY` | The owner's CallMeBot API key for that number | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_DISCORD_WEBHOOK_URL` | The owner's Discord channel webhook for each stored pilot request (its URL is the credential) | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
 | `AIRWALLEX_API_KEY` | Airwallex sandbox API key (the relay's and the runner's) | Worker secret; runner environment | maintainer | 90 days |
 | `AIRWALLEX_PAYOUT_API_KEY` | Airwallex sandbox key for the payout demo | Worker secret | maintainer | 90 days |
 | `AWX_ACT_API_KEY` | Airwallex sandbox key for the act tab | Worker secret | maintainer | 90 days |

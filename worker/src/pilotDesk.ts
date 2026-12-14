@@ -51,7 +51,8 @@ export const pilotAlerting = (env: Record<string, unknown>): Alerting =>
  */
 export const PILOT_MESSENGER_ENV = { telegram: ["PILOT_TELEGRAM_BOT_TOKEN", "PILOT_TELEGRAM_CHAT_ID"], whatsapp: ["PILOT_WHATSAPP_PHONE", "PILOT_WHATSAPP_APIKEY"], discord: ["PILOT_DISCORD_WEBHOOK_URL"] } as const;
 /** A Discord channel webhook: Discord's own host, the webhook's id and token, nothing else (no query, no other host). */
-const DISCORD_WEBHOOK = /^https:\/\/(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d{5,25}\/[A-Za-z0-9_-]{20,100}$/;
+const DISCORD_HOOKS = "https://discord.com/api/webhooks/";
+const isDiscordWebhook = (u: string): boolean => u.startsWith(DISCORD_HOOKS) && /^\d{5,25}\/[A-Za-z0-9_-]{20,100}$/.test(u.slice(DISCORD_HOOKS.length));
 export function pilotMessengers(env: Record<string, unknown>): { list: Channel[]; problems: string[] } {
   const v = (k: string) => (typeof env[k] === "string" ? (env[k] as string).trim() : "");
   const list: Channel[] = [], problems: string[] = [];
@@ -69,7 +70,7 @@ export function pilotMessengers(env: Record<string, unknown>): { list: Channel[]
   }
   const [dk] = PILOT_MESSENGER_ENV.discord, hook = v(dk);
   if (hook) {
-    if (!DISCORD_WEBHOOK.test(hook)) problems.push(`${dk} is not a Discord webhook URL`);
+    if (!isDiscordWebhook(hook)) problems.push(`${dk} is not a Discord webhook URL`);
     else list.push({ kind: "discord", url: hook, token: null });
   }
   return { list, problems };

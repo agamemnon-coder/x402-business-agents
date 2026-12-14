@@ -185,7 +185,7 @@ describe("Discord for each stored request", () => {
   const HOOK = `https://discord.com/api/webhooks/123456789012345678/${"a".repeat(68)}`;
   it("takes a Discord webhook URL only, names any other without its value, and posts the words with no mentions", () => {
     expect(pilotMessengers({ PILOT_DISCORD_WEBHOOK_URL: HOOK }).list).toEqual([{ kind: "discord", url: HOOK, token: null }]);
-    for (const bad of ["https://evil.example/api/webhooks/1234567/" + "a".repeat(40), "http://discord.com/api/webhooks/123456789/" + "a".repeat(40), HOOK + "?wait=true", "https://discord.com.evil.example/api/webhooks/123456789/" + "a".repeat(40)]) {
+    for (const bad of ["https://evil.example/api/webhooks/1234567/" + "a".repeat(40), "http://discord.com/api/webhooks/123456789/" + "a".repeat(40), HOOK + "?wait=true", "https://discord.com.evil.example/api/webhooks/123456789/" + "a".repeat(40), "https://discordapp.com/api/webhooks/123456789/" + "a".repeat(40)]) {
       const r = pilotMessengers({ PILOT_DISCORD_WEBHOOK_URL: bad });
       expect(r.list).toEqual([]);
       expect(r.problems).toEqual(["PILOT_DISCORD_WEBHOOK_URL is not a Discord webhook URL"]);
