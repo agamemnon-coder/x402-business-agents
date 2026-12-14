@@ -6,7 +6,7 @@
 
 **Every outside service Purser's code calls: what it does for Purser, what it receives, how critical it is, and how it would be replaced.**
 
-[![Providers: 26](https://img.shields.io/badge/providers-26-2563eb?style=flat-square&labelColor=1f2937)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-ca8a04?style=flat-square&labelColor=1f2937)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../../README.md)
+[![Providers: 29](https://img.shields.io/badge/providers-29-2563eb?style=flat-square&labelColor=1f2937)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-ca8a04?style=flat-square&labelColor=1f2937)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../../README.md)
 
 </div>
 
@@ -39,13 +39,13 @@ flowchart LR
   P --> cloudflare
   github["GitHub<br/>important"]
   P --> github
-  OPT["19 optional integrations<br/>opt-in, per company"]
+  OPT["22 optional integrations<br/>opt-in, per company"]
   P -.-> OPT
 ```
 
 ## The register
 
-26 providers: 3 critical, 3 important, 19 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
+29 providers: 3 critical, 3 important, 22 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
 
 | Provider | Function for Purser | Data it receives (level) | Criticality | Hosts the code calls | Location | Contract | Exit and substitution |
 |---|---|---|---|---|---|---|---|
@@ -66,6 +66,9 @@ flowchart LR
 | **Apple (Sign in with Apple)** | Sign-in to Purser Cloud (opt-in) | A sign-in request; Purser receives the account's subject and e-mail (Restricted) | optional (opt-in) | `appleid.apple.com` | The provider's (docs/privacy/data-inventory.md) | none: a developer account | Passkey sign-in without a linked account |
 | **Slack** | Approval alerts with a link to the passkey page, never a way to approve (opt-in) | An approval alert's message (amount, payee, link) (Restricted) | optional (opt-in) | `hooks.slack.com` | The provider's (docs/privacy/data-inventory.md) | none | E-mail or WhatsApp alerts, or the phone's push notification |
 | **ntfy** | Approval alerts to the CFO's phone with a link to the passkey page, never a way to approve (opt-in) | An approval alert's message (amount, payee, link) (Restricted) | optional (opt-in) | `ntfy.sh` | The provider's, or the company's own server (docs/privacy/data-inventory.md) | none | E-mail, WhatsApp, Slack or Teams alerts, or the phone's push notification |
+| **Telegram** | Tells Purser's owner of each stored pilot request (opt-in, PILOT_TELEGRAM_*) | A pilot request's notice (the reference, the name and the work e-mail address), or the owner's test notice (Restricted) | optional (opt-in) | `api.telegram.org` | The provider's (docs/privacy/data-inventory.md) | none | ntfy, WhatsApp or Discord, or reading /inbox |
+| **CallMeBot** | Tells Purser's owner of each stored pilot request (opt-in, PILOT_WHATSAPP_*) | A pilot request's notice (the reference, the name and the work e-mail address), or the owner's test notice (Restricted) | optional (opt-in) | `api.callmebot.com` | The provider's (docs/privacy/data-inventory.md) | none | ntfy, Telegram or Discord, or reading /inbox |
+| **Discord** | Tells Purser's owner of each stored pilot request (opt-in, PILOT_DISCORD_WEBHOOK_URL) | A pilot request's notice (the reference, the name and the work e-mail address), or the owner's test notice (Restricted) | optional (opt-in) | `discord.com` | The provider's (docs/privacy/data-inventory.md) | none | ntfy, Telegram or WhatsApp, or reading /inbox |
 | **Resend** | Approval alerts by e-mail (opt-in) | An approval alert's e-mail address and message (amount, payee, link) (Restricted) | optional (opt-in) | `api.resend.com` | United States (docs/privacy/data-inventory.md) | none | Another e-mail provider, or the other alert channels |
 | **Twilio** | Approval alerts by WhatsApp (opt-in) | An approval alert's phone number and message (Restricted) | optional (opt-in) | `api.twilio.com` | United States (docs/privacy/data-inventory.md) | none | The other alert channels |
 | **ElevenLabs** | None in the product: only scripts that voice the demo film | The film's script (Public) | not in the product | `api.elevenlabs.io` | not documented in this repository | none | Any voice, or none |
@@ -99,6 +102,9 @@ Per provider: who Purser would contract with, that entity's country, where the d
 | **Apple (Sign in with Apple)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Slack** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **ntfy** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Telegram** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **CallMeBot** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Discord** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Resend** | not recorded | not recorded | US | not checked | none recorded | **transfer: needs a mechanism** |
 | **Twilio** | not recorded | not recorded | US | not checked | none recorded | **transfer: needs a mechanism** |
 | **ElevenLabs** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |

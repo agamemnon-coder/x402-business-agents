@@ -215,7 +215,7 @@ describe("the Worker's pilot desk", () => {
     const ok = await read(d);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString() }], kept_days: 365 });
+    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, kept_days: 365, channels: [], channel_problems: [] });
     // No token configured: nobody reads.
     const none = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "" });
     expect((await read(none, "")).status).toBe(401);
@@ -223,7 +223,9 @@ describe("the Worker's pilot desk", () => {
     const ip = "192.0.2.99";
     for (let i = 0; i < FAILS_MAX; i++) await read(d, `guess-${i}`, ip);
     expect((await read(d, TOKEN, ip)).status).toBe(429);
-    expect((await d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}` } }))).status).toBe(405);
+    // POST is the owner's status change (test/pilot-inbox.test.ts): without a JSON body it is refused; other methods are 405.
+    expect((await d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}` } }))).status).toBe(415);
+    expect((await d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { method: "PUT", headers: { authorization: `Bearer ${TOKEN}` } }))).status).toBe(405);
   });
 
   // 30 Nov (the owner): a honeypot beside the limits. Filled, the answer has the same status and shape as a stored
@@ -260,8 +262,8 @@ describe("the Worker's pilot desk", () => {
     db.prepare("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, ?, ?, ?, ?)").run("PR-AAAAAAAAAA", "Old", "Northwind B.V.", "old@northwind.example", "Hello", T0.getTime() - 1000);
     const ref = ((await (await post(d, GOOD)).json()) as { reference: string }).reference;
     expect(((await (await read(d)).json()) as { requests: unknown[] }).requests).toEqual([
-      { reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString() },
-      { reference: "PR-AAAAAAAAAA", name: "Old", email: "old@northwind.example", company: "Northwind B.V.", message: "Hello", received_at: new Date(T0.getTime() - 1000).toISOString() },
+      { reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" },
+      { reference: "PR-AAAAAAAAAA", name: "Old", email: "old@northwind.example", company: "Northwind B.V.", message: "Hello", received_at: new Date(T0.getTime() - 1000).toISOString(), status: "new" },
     ]);
   });
 
@@ -318,7 +320,7 @@ describe("the owner is told of each stored request", () => {
     const b = (await r.json()) as { reference: string; message: string };
     expect(b.message).toBe(receivedLine(b.reference));
     expect(rows(db)).toHaveLength(1);
-    expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference: b.reference, notified: false, reason: "no channel set (PILOT_NTFY_URL)" }]);
+    expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference: b.reference, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*)" }]);
     // The environment without the secret gives no notifier at all.
     expect(pilotNotifier({}, async () => { throw new Error("no network in tests"); })).toBeNull();
     expect(pilotAlerting({}).ok).toBe(false);

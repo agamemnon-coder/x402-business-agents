@@ -275,6 +275,48 @@
       "code": ["cloud/src/alerts.ts"]
     },
     {
+      "id": "telegram",
+      "name": "Telegram",
+      "service": "The Telegram Bot API, to the owner's own chat",
+      "functions": ["Tells Purser's owner of each stored pilot request (opt-in, PILOT_TELEGRAM_*)"],
+      "criticality": "optional",
+      "hosts": ["api.telegram.org"],
+      "data_shared": [{ "level": "Restricted", "what": "A pilot request's notice (the reference, the name and the work e-mail address), or the owner's test notice" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none",
+      "substitutes": "ntfy, WhatsApp or Discord, or reading /inbox",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["worker/src/pilotDesk.ts", "src/ops/uptime.ts"]
+    },
+    {
+      "id": "callmebot",
+      "name": "CallMeBot",
+      "service": "A WhatsApp message to the owner's own number",
+      "functions": ["Tells Purser's owner of each stored pilot request (opt-in, PILOT_WHATSAPP_*)"],
+      "criticality": "optional",
+      "hosts": ["api.callmebot.com"],
+      "data_shared": [{ "level": "Restricted", "what": "A pilot request's notice (the reference, the name and the work e-mail address), or the owner's test notice" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none",
+      "substitutes": "ntfy, Telegram or Discord, or reading /inbox",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["worker/src/pilotDesk.ts", "src/ops/uptime.ts"]
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "service": "A channel webhook the owner chooses",
+      "functions": ["Tells Purser's owner of each stored pilot request (opt-in, PILOT_DISCORD_WEBHOOK_URL)"],
+      "criticality": "optional",
+      "hosts": ["discord.com"],
+      "data_shared": [{ "level": "Restricted", "what": "A pilot request's notice (the reference, the name and the work e-mail address), or the owner's test notice" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none",
+      "substitutes": "ntfy, Telegram or WhatsApp, or reading /inbox",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["worker/src/pilotDesk.ts", "src/ops/uptime.ts"]
+    },
+    {
       "id": "resend",
       "name": "Resend",
       "service": "E-mail delivery",

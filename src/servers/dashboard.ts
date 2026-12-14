@@ -42,6 +42,7 @@ import { trySignPage } from "../try/sign.js";
 import { tryVerifyPage } from "../try/verify.js";
 import { verifyBundlePage } from "../proof/verifyPage.js";
 import { adminKeyPage } from "../ops/adminKeyPage.js";
+import { inboxPage } from "../ops/inboxPage.js";
 import { PROOF_SAMPLES } from "../proof/bundle.js";
 import { watchPage } from "../redesign/watch.js";
 import { WATCH_VIDEO, filmWatchCsp, filmWatchPage } from "../redesign/filmWatch.js";
@@ -420,6 +421,9 @@ export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src
 // code of npm run cloud:admin-key. No server call at all: connect-src 'none', as /verify.
 export const ADMIN_KEY_PAGE = adminKeyPage();
 export const ADMIN_KEY_CSP = cspFor(ADMIN_KEY_PAGE).replace("connect-src 'self'", "connect-src 'none'");
+// /inbox: the owner's pilot inbox (src/ops/inboxPage.ts); it reads /api/pilot-requests on this origin only.
+export const INBOX_PAGE = inboxPage();
+export const INBOX_CSP = cspFor(INBOX_PAGE);
 /** Home with its "Sign with your own Face ID" button: only in a bundle that also carries /try/sign. */
 export function homeWithTrySign(): { page: string; csp: string } {
   const page = homePage(undefined, { trySign: true });

@@ -172,10 +172,19 @@ export function transitions(prev: readonly AlertState[], conds: readonly Conditi
 
 // ── The owner's alert channels ──
 
-export type ChannelKind = "email_webhook" | "ntfy" | "slack";
+/** The channels set by one https URL (and an optional token). */
+export type UrlChannelKind = "email_webhook" | "ntfy" | "slack";
+/**
+ * Every channel kind. telegram and whatsapp (14 Dec 2026, the owner: "build something we can receive these requests on,
+ * like WhatsApp") are set from their own secrets (worker/src/pilotDesk.ts pilotMessengers): for telegram the url holds
+ * the bot's sendMessage address (its token in the path) and `token` the chat id; for whatsapp (CallMeBot) the url holds
+ * the phone and `token` the API key; for discord the url is the channel's webhook (its token in the path). These urls are
+ * secrets: a delivery error never quotes them.
+ */
+export type ChannelKind = UrlChannelKind | "telegram" | "whatsapp" | "discord";
 export interface Channel { kind: ChannelKind; url: string; token: string | null }
 /** The secrets' names, the same in the Worker (wrangler secret put) and in GitHub Actions (repository secrets). */
-export const CHANNEL_ENV: Record<ChannelKind, { url: string; token: string | null }> = {
+export const CHANNEL_ENV: Record<UrlChannelKind, { url: string; token: string | null }> = {
   email_webhook: { url: "UPTIME_EMAIL_WEBHOOK_URL", token: "UPTIME_EMAIL_WEBHOOK_TOKEN" },
   ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" },
   slack: { url: "UPTIME_SLACK_WEBHOOK_URL", token: null },
@@ -211,6 +220,9 @@ export function noticeRequest(n: Notice, ch: Channel): { url: string; init: Requ
   if (ch.kind === "ntfy") {
     return { url: ch.url, init: { method: "POST", headers: { ...auth, "content-type": "text/plain; charset=utf-8", title: n.subject.replace(/[^\x20-\x7e]/g, "?").slice(0, 200), priority: n.kind === "alert" ? "urgent" : n.kind === "info" ? "high" : "default", tags: n.kind === "alert" ? "rotating_light" : n.kind === "info" ? "inbox_tray" : "white_check_mark" }, body: n.text } };
   }
+  if (ch.kind === "telegram") return { url: ch.url, init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: ch.token, text: `${n.subject}\n${n.text}`, disable_web_page_preview: true }) } };
+  if (ch.kind === "whatsapp") return { url: `${ch.url}&text=${encodeURIComponent(`*${n.subject}*\n${n.text}`)}&apikey=${encodeURIComponent(ch.token ?? "")}`, init: { method: "GET" } };
+  if (ch.kind === "discord") return { url: ch.url, init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: `**${n.subject}**\n${n.text}`.slice(0, 2000), allowed_mentions: { parse: [] } }) } };
   if (ch.kind === "slack") return { url: ch.url, init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `*${n.subject}*\n${n.text}` }) } };
   return { url: ch.url, init: { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ subject: n.subject, text: n.text, kind: n.kind, id: n.id, at: n.at }) } };
 }
