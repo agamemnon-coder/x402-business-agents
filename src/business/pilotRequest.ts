@@ -14,6 +14,13 @@ import { z } from "zod";
 export const PILOT_REQUEST_PATH = "/api/pilot-request";
 /** The owner's read of the stored requests (GET, behind the relay token, as the runner's sync is); never public. */
 export const PILOT_REQUESTS_ADMIN_PATH = "/api/pilot-requests";
+/** The owner's test notice from /inbox (POST, behind the inbox key): one notice to every channel set, and what each answered. */
+export const PILOT_TEST_NOTICE_PATH = "/api/pilot-requests/test";
+/** Where the owner keeps a request in /inbox: new until handled; spam hides it from the default view. */
+export const PILOT_STATUSES = ["new", "replied", "done", "spam"] as const;
+export type PilotStatus = (typeof PILOT_STATUSES)[number];
+/** The owner's status change (POST /api/pilot-requests, behind the inbox key): zod, strict; a reference as newReference makes. */
+export const PilotStatusBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), status: z.enum(PILOT_STATUSES) }).strict();
 /** How soon the team answers, in working days (the owner may change it here: every surface reads this one). */
 export const PILOT_REPLY_WORKING_DAYS = 3;
 /** How long a request is kept: 12 months, then deleted by the hourly job (worker/src/index.ts scheduled). */

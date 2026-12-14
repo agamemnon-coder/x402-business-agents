@@ -9,8 +9,11 @@
 //                             The same form sent again within IDEM_WINDOW_MS (a double click, a resubmit) is the same
 //                             request: its own key (the page's), or the same fields, return the first one's reference.
 //                             A filled honeypot field (HONEYPOT_FIELD) gets the same answer, and nothing is stored.
-//   GET  /api/pilot-requests  the owner's read, with the relay token (Authorization: Bearer, as the runner's sync); never
+//   GET  /api/pilot-requests  the owner's read, with the relay token or the inbox key (Authorization: Bearer); never
 //                             public. Failed tokens count per address and are refused after FAILS_MAX in the window.
+//   POST /api/pilot-requests  the owner's status for one request (new, replied, done, spam), same key; zod, strict.
+//   POST /api/pilot-requests/test  one test notice to every channel set, and what each answered (STATUS: no person's
+//                             data in it); at most TEST_MAX a window.
 //
 // The owner is told at once (10 Dec, the owner: "boom, sent to me"): each stored request, and only a stored one (not a
 // repeat, a refusal or the honeypot's), sends one notice with its reference, the name and the work e-mail address to the
@@ -23,9 +26,10 @@
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
-import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
+import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
+import type { PilotStatus } from "../../src/business/pilotRequest.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
@@ -45,7 +49,9 @@ export const pilotAlerting = (env: Record<string, unknown>): Alerting =>
  *   WhatsApp (CallMeBot, to the owner's own number only): PILOT_WHATSAPP_PHONE (+ and digits) and PILOT_WHATSAPP_APIKEY.
  * A pair is used only when both halves are set and well formed; otherwise its problem is named (never a value).
  */
-export const PILOT_MESSENGER_ENV = { telegram: ["PILOT_TELEGRAM_BOT_TOKEN", "PILOT_TELEGRAM_CHAT_ID"], whatsapp: ["PILOT_WHATSAPP_PHONE", "PILOT_WHATSAPP_APIKEY"] } as const;
+export const PILOT_MESSENGER_ENV = { telegram: ["PILOT_TELEGRAM_BOT_TOKEN", "PILOT_TELEGRAM_CHAT_ID"], whatsapp: ["PILOT_WHATSAPP_PHONE", "PILOT_WHATSAPP_APIKEY"], discord: ["PILOT_DISCORD_WEBHOOK_URL"] } as const;
+/** A Discord channel webhook: Discord's own host, the webhook's id and token, nothing else (no query, no other host). */
+const DISCORD_WEBHOOK = /^https:\/\/(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d{5,25}\/[A-Za-z0-9_-]{20,100}$/;
 export function pilotMessengers(env: Record<string, unknown>): { list: Channel[]; problems: string[] } {
   const v = (k: string) => (typeof env[k] === "string" ? (env[k] as string).trim() : "");
   const list: Channel[] = [], problems: string[] = [];
@@ -61,11 +67,23 @@ export function pilotMessengers(env: Record<string, unknown>): { list: Channel[]
     else if (!/^[A-Za-z0-9]{4,64}$/.test(key)) problems.push(`${wk} is not an API key`);
     else list.push({ kind: "whatsapp", url: `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}`, token: key });
   }
+  const [dk] = PILOT_MESSENGER_ENV.discord, hook = v(dk);
+  if (hook) {
+    if (!DISCORD_WEBHOOK.test(hook)) problems.push(`${dk} is not a Discord webhook URL`);
+    else list.push({ kind: "discord", url: hook, token: null });
+  }
   return { list, problems };
+}
+/** Every channel the environment sets: the ntfy list, then the messengers. */
+export const pilotChannelList = (env: Record<string, unknown>): Channel[] => [...pilotAlerting(env).list, ...pilotMessengers(env).list];
+/** The channels set, by kind, and what is wrong with the rest (names only, never a value): what /inbox shows the owner. */
+export function pilotChannelReport(env: Record<string, unknown>): { channels: ChannelKind[]; problems: string[] } {
+  const a = pilotAlerting(env), m = pilotMessengers(env);
+  return { channels: [...a.list, ...m.list].map((c) => c.kind), problems: [...a.problems.filter((p) => !p.startsWith("no alert channel")), ...m.problems] };
 }
 /** The notifier for the environment, or null when no channel is set (the request is then stored, and nobody is told). */
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
-  const list = [...pilotAlerting(env).list, ...pilotMessengers(env).list];
+  const list = pilotChannelList(env);
   return list.length ? (n) => deliver(n, list, fetchFn, timeoutMs) : null;
 }
 
@@ -78,15 +96,17 @@ export const PER_EMAIL_DAY = 3;
 export const DAY_CAP = 200;
 export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
+/** Test notices the owner may send in the rate window (each reaches every channel). */
+export const TEST_MAX = 5;
 /** The shortest inbox key that opens the inbox (PILOT_INBOX_KEY). */
 export const INBOX_KEY_MIN = 32;
 const MAX_BODY_BYTES = 16_384;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; company?: string; message?: string; received_at: string }
+export interface PilotRow { reference: string; name: string; email: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -99,6 +119,8 @@ export interface PilotOptions {
   reference?: () => string;
   /** The owner's channel (pilotNotifier); null or missing: nobody is told, the request is stored all the same. */
   notify?: PilotNotifier | null;
+  /** The channels set and what is wrong with the rest (pilotChannelReport): shown in /inbox, names only. */
+  channels?: { channels: ChannelKind[]; problems: string[] };
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -130,6 +152,8 @@ export class PilotDesk {
     sql.exec("CREATE INDEX IF NOT EXISTS pilot_requests_at ON pilot_requests (at)");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_idem (idem_key TEXT PRIMARY KEY, ref TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS hits (ip TEXT NOT NULL, at INTEGER NOT NULL)");
+    // The owner's status per request (14 Dec 2026): its own table, so the requests' table keeps its columns.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_status (ref TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL)");
   }
 
   /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
@@ -137,6 +161,7 @@ export class PilotDesk {
     const t = this.now().getTime();
     const old = this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS).toArray()[0] as { n: number };
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
+    this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
     return { requests: old.n };
@@ -145,7 +170,11 @@ export class PilotDesk {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     this.prune();
-    if (url.pathname === PILOT_REQUESTS_ADMIN_PATH) return req.method === "GET" || req.method === "HEAD" ? this.list(req) : json(405, { error: "method not allowed: GET" });
+    if (url.pathname === PILOT_REQUESTS_ADMIN_PATH) {
+      if (req.method === "GET" || req.method === "HEAD") return this.list(req);
+      return req.method === "POST" ? this.setStatus(req) : json(405, { error: "method not allowed: GET, POST" });
+    }
+    if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
     if (req.method !== "POST") return json(405, { error: "method not allowed: POST" });
     return this.submit(req, url);
@@ -232,7 +261,8 @@ export class PilotDesk {
     return form ? htmlAnswer(status, "Received", [message]) : json(status, { received: true, reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message });
   }
 
-  private async list(req: Request): Promise<Response> {
+  /** The owner's key (the relay token or the inbox key), or the refusal; a wrong key counts toward FAILS_MAX. */
+  private async refuseUnlessOwner(req: Request): Promise<Response | null> {
     const fail = `fail:${this.addr(req)}`;
     if (this.count(fail) >= FAILS_MAX) return json(429, { error: "too many failed attempts from this address; wait ten minutes" });
     const auth = req.headers.get("authorization") ?? "";
@@ -242,8 +272,51 @@ export class PilotDesk {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
       return json(401, { error: "the key is missing or wrong" });
     }
-    const rows = (this.sql.exec("SELECT ref, name, company, email, message, at FROM pilot_requests ORDER BY at DESC").toArray() as { ref: string; name: string; company: string; email: string; message: string; at: number }[])
-      .map((r): PilotRow => ({ reference: r.ref, name: r.name, email: r.email, ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString() }));
-    return json(200, { requests: rows, kept_days: PILOT_RETENTION_DAYS });
+    return null;
+  }
+
+  private async list(req: Request): Promise<Response> {
+    const refused = await this.refuseUnlessOwner(req);
+    if (refused) return refused;
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref ORDER BY r.at DESC").toArray() as { ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
+      .map((r): PilotRow => ({
+        reference: r.ref, name: r.name, email: r.email, ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
+        status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
+      }));
+    const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
+    for (const r of rows) counts[r.status]++;
+    return json(200, { requests: rows, counts, kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
+  }
+
+  /** The owner's status for one stored request; a reference that is not stored is 404, never created. */
+  private async setStatus(req: Request): Promise<Response> {
+    const refused = await this.refuseUnlessOwner(req);
+    if (refused) return refused;
+    if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
+    const text = await req.text();
+    if (text.length > 1024) return json(413, { error: "too large" });
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
+    const parsed = PilotStatusBody.safeParse(raw);
+    if (!parsed.success) return json(400, { error: "send {reference, status}; status is new, replied, done or spam" });
+    const { reference, status } = parsed.data;
+    if (!this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", reference).toArray().length) return json(404, { error: "no such request" });
+    const at = this.now().getTime();
+    this.sql.exec("INSERT OR REPLACE INTO pilot_status (ref, status, at) VALUES (?, ?, ?)", reference, status, at);
+    (this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l))))({ level: "info", event: "pilot_request_status", reference, status });
+    return json(200, { reference, status, status_at: new Date(at).toISOString() });
+  }
+
+  /** One test notice to every channel set (no person's data in it), and what each answered; TEST_MAX a window. */
+  private async testNotice(req: Request): Promise<Response> {
+    const refused = await this.refuseUnlessOwner(req);
+    if (refused) return refused;
+    const key = `test:${this.addr(req)}`;
+    if (this.count(key) >= TEST_MAX) return json(429, { error: "test notices are full for ten minutes" });
+    this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", key, this.now().getTime());
+    if (!this.o.notify) return json(200, { sent: false, deliveries: [], channels: [], channel_problems: this.o.channels?.problems ?? [], reason: "no channel set" });
+    const iso = this.now().toISOString();
+    const sent = await this.o.notify({ id: `pilot-test:${iso}`, key: "pilot", kind: "info", at: iso, subject: "Purser pilot inbox: test notice", text: `This is a test from /inbox, sent ${iso}. New pilot requests arrive here.` });
+    return json(200, { sent: sent.some((d) => d.ok), deliveries: sent.map((d) => ({ channel: d.channel, ok: d.ok, status: d.status, error: d.error })), channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
   }
 }
