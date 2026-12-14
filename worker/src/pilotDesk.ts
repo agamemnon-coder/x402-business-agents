@@ -24,7 +24,7 @@
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
-import { alertingFrom, deliver, type Alerting, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
+import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
 
@@ -39,9 +39,33 @@ export type PilotNotifier = (n: Notice) => Promise<Delivery[]>;
 export const PILOT_FALLBACK_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" } };
 export const pilotAlerting = (env: Record<string, unknown>): Alerting =>
   typeof env.PILOT_NTFY_URL === "string" && env.PILOT_NTFY_URL !== "" ? alertingFrom(env, PILOT_CHANNEL_ENV) : alertingFrom(env, PILOT_FALLBACK_ENV);
+/**
+ * The owner's messengers (14 Dec 2026, the owner: "connect to WhatsApp"), each from its own Worker secrets:
+ *   Telegram (the Bot API): PILOT_TELEGRAM_BOT_TOKEN (from @BotFather) and PILOT_TELEGRAM_CHAT_ID (the owner's chat).
+ *   WhatsApp (CallMeBot, to the owner's own number only): PILOT_WHATSAPP_PHONE (+ and digits) and PILOT_WHATSAPP_APIKEY.
+ * A pair is used only when both halves are set and well formed; otherwise its problem is named (never a value).
+ */
+export const PILOT_MESSENGER_ENV = { telegram: ["PILOT_TELEGRAM_BOT_TOKEN", "PILOT_TELEGRAM_CHAT_ID"], whatsapp: ["PILOT_WHATSAPP_PHONE", "PILOT_WHATSAPP_APIKEY"] } as const;
+export function pilotMessengers(env: Record<string, unknown>): { list: Channel[]; problems: string[] } {
+  const v = (k: string) => (typeof env[k] === "string" ? (env[k] as string).trim() : "");
+  const list: Channel[] = [], problems: string[] = [];
+  const [tk, tc] = PILOT_MESSENGER_ENV.telegram, bot = v(tk), chat = v(tc);
+  if (bot || chat) {
+    if (!/^\d{5,15}:[A-Za-z0-9_-]{30,64}$/.test(bot)) problems.push(`${tk} is not a bot token`);
+    else if (!/^-?\d{3,20}$/.test(chat)) problems.push(`${tc} is not a chat id`);
+    else list.push({ kind: "telegram", url: `https://api.telegram.org/bot${bot}/sendMessage`, token: chat });
+  }
+  const [wp, wk] = PILOT_MESSENGER_ENV.whatsapp, phone = v(wp).replace(/[\s-]/g, ""), key = v(wk);
+  if (phone || key) {
+    if (!/^\+?\d{8,15}$/.test(phone)) problems.push(`${wp} is not a phone number`);
+    else if (!/^[A-Za-z0-9]{4,64}$/.test(key)) problems.push(`${wk} is not an API key`);
+    else list.push({ kind: "whatsapp", url: `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}`, token: key });
+  }
+  return { list, problems };
+}
 /** The notifier for the environment, or null when no channel is set (the request is then stored, and nobody is told). */
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
-  const { list } = pilotAlerting(env);
+  const list = [...pilotAlerting(env).list, ...pilotMessengers(env).list];
   return list.length ? (n) => deliver(n, list, fetchFn, timeoutMs) : null;
 }
 
@@ -54,6 +78,8 @@ export const PER_EMAIL_DAY = 3;
 export const DAY_CAP = 200;
 export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
+/** The shortest inbox key that opens the inbox (PILOT_INBOX_KEY). */
+export const INBOX_KEY_MIN = 32;
 const MAX_BODY_BYTES = 16_384;
 const DAY_MS = 86_400_000;
 
@@ -63,6 +89,12 @@ export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PAT
 export interface PilotRow { reference: string; name: string; email: string; company?: string; message?: string; received_at: string }
 export interface PilotOptions {
   adminToken: string;
+  /**
+   * The owner's inbox key (14 Dec 2026, the owner: "our own platform to receive these requests on the website"): the
+   * Worker secret PILOT_INBOX_KEY, read by /inbox. It reads the requests only, as the relay token does here; at least
+   * INBOX_KEY_MIN characters, else it opens nothing.
+   */
+  inboxKey?: string;
   now?: () => Date;
   reference?: () => string;
   /** The owner's channel (pilotNotifier); null or missing: nobody is told, the request is stored all the same. */
@@ -183,7 +215,7 @@ export class PilotDesk {
   private async tellOwner(ref: string, v: PilotRequest, at: number): Promise<void> {
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     const base = { event: "pilot_request_stored", reference: ref };
-    if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL)" }); return; }
+    if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*)" }); return; }
     const iso = new Date(at).toISOString();
     const words = pilotNoticeWords(ref, v, iso);
     try {
@@ -204,9 +236,11 @@ export class PilotDesk {
     const fail = `fail:${this.addr(req)}`;
     if (this.count(fail) >= FAILS_MAX) return json(429, { error: "too many failed attempts from this address; wait ten minutes" });
     const auth = req.headers.get("authorization") ?? "";
-    if (!auth.startsWith("Bearer ") || !(await sameSecret(auth.slice(7), this.o.adminToken))) {
+    const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    const inbox = this.o.inboxKey && this.o.inboxKey.length >= INBOX_KEY_MIN ? this.o.inboxKey : null;
+    if (!given || !((await sameSecret(given, this.o.adminToken)) || (inbox !== null && (await sameSecret(given, inbox))))) {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
-      return json(401, { error: "the relay token is missing or wrong" });
+      return json(401, { error: "the key is missing or wrong" });
     }
     const rows = (this.sql.exec("SELECT ref, name, company, email, message, at FROM pilot_requests ORDER BY at DESC").toArray() as { ref: string; name: string; company: string; email: string; message: string; at: number }[])
       .map((r): PilotRow => ({ reference: r.ref, name: r.name, email: r.email, ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString() }));

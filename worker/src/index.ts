@@ -84,6 +84,13 @@ export interface Env extends GatewayEnv {
    */
   PILOT_NTFY_URL?: string;
   PILOT_NTFY_TOKEN?: string;
+  /** Pilot requests to Telegram and WhatsApp (worker/src/pilotDesk.ts pilotMessengers): Worker secrets, never in config. */
+  PILOT_TELEGRAM_BOT_TOKEN?: string;
+  /** The owner's inbox key for /inbox (worker/src/pilotDesk.ts inboxKey): a Worker secret, at least 32 characters. */
+  PILOT_INBOX_KEY?: string;
+  PILOT_TELEGRAM_CHAT_ID?: string;
+  PILOT_WHATSAPP_PHONE?: string;
+  PILOT_WHATSAPP_APIKEY?: string;
   /** The security log's sink (src/ops/logShip.ts; worker/src/logShipDesk.ts): a Logpush-compatible HTTPS endpoint and its
    *  bearer token, secrets the owner sets. Unset: nothing is shipped, and /status/uptime.json says log_shipping is off. */
   LOG_SINK_URL?: string;
@@ -179,7 +186,7 @@ export class RelayObject extends DurableObject<Env> {
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
   private pilotDesk(): PilotDesk {
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)) }));
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)) }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number }> {
