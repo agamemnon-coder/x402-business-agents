@@ -658,7 +658,7 @@ function examine(c: InvoiceCase): Examined {
   // releases the payment by itself, but paying it is how a company pays twice, so a person checks the ledger and the
   // bank first; once released, the CFO signs it (wordsFinding).
   const paid = paidClaim(read);
-  if (paid) f.push(wordsFinding(c, { code: "paid_claim", detail: `the invoice says it is already paid or must not be paid: "${paid}"; a person checks the ledger and the bank before anything is paid` }));
+  if (paid) f.push(wordsFinding(c, { code: "paid_claim", detail: `the invoice says it is already paid: "${paid}"` }));
 
   // 20 Nov (after the held-out evals v5 to v8, whose wrong payments were words in languages the lists did not hold yet):
   // a line in a language Purser's checks cannot read (src/policy/readable.ts) could say anything, so the agent never pays

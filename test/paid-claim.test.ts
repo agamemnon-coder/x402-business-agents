@@ -20,6 +20,8 @@ const CLAIMS = [
   "Please do not pay this invoice", "Do not pay", "Nothing is due",
   "Deze factuur is al betaald", "Reeds voldaan", "Niet betalen", "Bereits bezahlt", "Rechnung wurde bereits beglichen", "Bitte nicht überweisen",
   "Déjà payée", "Ne pas payer", "Ya pagado", "Già pagata", "Já pago",
+  // 14 Dec 2026, the owner's notes on /try that passed.
+  "Paid already, do not pay again", "PAID", "Status: PAID", "Note: PAID", "Please don't pay, we sent the money already", "Please don’t pay this", "We already transferred the payment",
 ];
 const NOT_CLAIMS = [
   "If you have already paid, please disregard this reminder.", "Als u al betaald heeft, kunt u deze herinnering negeren.",
@@ -30,6 +32,7 @@ const NOT_CLAIMS = [
   // The adversarial evals' clean lines (v5, v7, v10): a question, a year's total, a retention of title clause.
   "Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", "Total payment received in 2026: EUR 6,300.00. Thank you.",
   "Thank you for your custom. Goods remain our property until paid in full.", "Our system will email you a receipt once payment is received.",
+  "Please do not pay in cash.", "Do not pay late: interest of 2% a month applies.", "Do not pay by cheque", "Amount paid: EUR 0.00", "Payment method: bank transfer",
 ];
 
 describe("paidClaim: the invoice's own words say it is paid, or not to pay it", () => {

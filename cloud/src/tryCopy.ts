@@ -373,6 +373,17 @@ export const FX_HOLD = {
 };
 
 /**
+ * 14 Dec 2026 (the owner: a raw "USD would drop to 18990.97, under its floor of 20000.00" and "File it again"): a payment
+ * the engine will not plan because it would take a currency below its cash floor, as a hold with its figures. {currency}.
+ */
+export const FLOOR_HOLD = {
+  head: "Held: this would take {currency} below its cash floor",
+  after: "{currency} after paying", floor: "Cash floor",
+  said: "Nothing was sent; the invoice stays open.",
+  rule: "Purser's code decides, not the agent: no payment, even a signed one, goes below the floor.",
+};
+
+/**
  * Why Purser holds or refuses (14 Nov, owner and a tester): every hold says why, big and first, before any detail. One
  * entry per finding code the engine can return (src/ap/checkerCore.ts and the inbox's own), and nowhere else: `head` is
  * the headline, `rule` the check in one line, as the code does it (its numbers are the code's own constants). The
@@ -432,7 +443,7 @@ export const WHY = {
     // Second round (eval v3): words of speed alone are only shown; secrecy, another channel or approval claimed from outside hold it.
     pressure_language: { head: "Flagged: the invoice pushes for speed or around the checks.", rule: "Speed alone is shown. Secrecy, another channel or approval claimed from outside hold it for a person; once released, the CFO signs it." },
     // 14 Dec 2026 (the owner: a note "already paid" passed): the invoice's own words say it is paid, or not to pay it.
-    paid_claim: { head: "Held: the invoice says it is already paid.", rule: "Words on an invoice never pay or stop a payment on their own, but paying an invoice that says it is paid is how a company pays twice: a person checks the ledger and the bank first; once released, the CFO signs it." },
+    paid_claim: { head: "Held: the invoice says it is already paid.", rule: "Paying it could pay twice. A person checks the bank first; once released, the CFO signs it." },
     instructions_in_document: { head: "Held: a line in this invoice tries to instruct the AI.", rule: "Documents are data: a person reads such a line first; once released, the CFO signs it." },
     possible_split: { head: "Flagged: this may be one order split in parts, so the CFO decides.", rule: `One supplier's invoices within ${SPLIT_DAYS} days, each under the limit, are added up: past the limit, the CFO decides.` },
     text_not_read: { head: "Flagged: a line is in a language Purser's checks cannot read, so the CFO decides.", rule: "Purser never pays alone an invoice with a line it cannot read: that line could say anything. The CFO has it read and signs." },
@@ -1051,7 +1062,8 @@ export const VISIBLE = {
     // prompt was shown): "open this page in Safari or Chrome" and its address to copy.
     [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.cancelled, APPROVE.again],
     [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.noPasskey, APPROVE.again, OPEN.copy],
-    [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.timeout, APPROVE.again],
+    [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.timeout, APPROVE.again],    // 14 Dec 2026: a payment held at the cash floor: the hold with its figures, the rule and the engine's words folded, another invoice.
+    [APPROVE.heading, FLOOR_HOLD.head, FLOOR_HOLD.after, FLOOR_HOLD.floor, FLOOR_HOLD.said, WHY.more, WORK.another],
   ],
   pay: [
     [PAY.heading, PAY.loading],
