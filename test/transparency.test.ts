@@ -14,7 +14,7 @@ import { SEAL_CONTEXT } from "../src/anchor/rootSeal.js";
 import { checkHybridCosignature, HYBRID_KEY_ENV, hybridKeyFromPem, hybridPublicOf, loadHybridKey, parseHybridPublic } from "../src/transparency/hybridCosign.js";
 import { checkCosignature, COSIGN_CONTEXT, cosignKeyFromSeed, cosignMessage, readPinnedCosignKey, simulateCosignLibMissing } from "../src/transparency/pqCosign.js";
 import { hashedRekord, httpRekor, keyId, leafHash, parseCheckpoint, readBody, rootFromInclusion, setPayload, verifyCheckpoint, verifySet, type HashedRekordBody, type LogTrust, type RekorClient, type RekorEntry } from "../src/transparency/rekor.js";
-import { artifactOf, entryFiles, generateKeyFile, KEY_ENV, KEY_FILE_ENV, loadSigner, proposeEntry, publish, readEntry, readPurserKey, rekorTrust, statementFromRepo, TransparencyError, verifyEntry, type EntryRecord, type EntryTrust } from "../src/transparency/transparency.js";
+import { artifactOf, entryFiles, generateKeyFile, KEY_ENV, KEY_FILE_ENV, loadSigner, proposeEntry, publish, purserKeyFor, readEntry, readPurserKey, rekorTrust, statementFromRepo, TransparencyError, verifyEntry, type EntryRecord, type EntryTrust } from "../src/transparency/transparency.js";
 
 const ROOT = process.cwd();
 const sha = (b: Buffer) => createHash("sha256").update(b).digest();
@@ -304,12 +304,14 @@ describe("the committed entries", () => {
     const trust = { purserKeyPem: readPurserKey(ROOT), log: rekorTrust(ROOT), pqPublicKey: readPinnedCosignKey(ROOT) };
     for (const f of entryFiles(ROOT)) {
       const r = readEntry(f);
-      const c = verifyEntry(r, trust, ROOT);
+      // Each entry against the key that logged it (a retired key only for what it logged before its retirement).
+      const t = { ...trust, purserKeyPem: purserKeyFor(ROOT, r) };
+      const c = verifyEntry(r, t, ROOT);
       expect(failed(c), f).toEqual([]);
       expect(r.log.url).toBe("https://rekor.sigstore.dev");
       // An entry logged before 4 December carries no co-signature: classical only, and said so.
       if (!r.pq_cosignature) expect(c.pq).toMatchObject({ verified: false, status: "missing" });
-      expect(verifyEntry(r, trust, ROOT, { requirePq: true }).match).toBe(c.pq.verified);
+      expect(verifyEntry(r, t, ROOT, { requirePq: true }).match).toBe(c.pq.verified);
     }
   });
 });

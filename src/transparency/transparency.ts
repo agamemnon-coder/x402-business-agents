@@ -111,6 +111,33 @@ export function statementFromRepo(root: string, o: { record?: string; manifests?
 
 /** The committed public key (PEM) of Purser's transparency key. */
 export const readPurserKey = (root: string) => readFileSync(join(root, PURSER_KEY_FILE), "utf8");
+/**
+ * Retired transparency keys (14 Dec 2026, the first rotation): the public half of each key Purser used before, kept so the
+ * entries it logged still verify. One file per key, `<RETIRED_KEY_DIR>/purser-transparency-<YYYY-MM-DD>.pub`, the day it
+ * was retired. A retired key verifies only an entry the log integrated before that day (the integrated time is in the
+ * log's signed entry timestamp, which verifyEntry checks with the log's key); anything later is checked against the
+ * current key, so a leaked retired key can sign nothing that verifies.
+ */
+export const RETIRED_KEY_DIR = `${TRANSPARENCY_DIR}/retired`;
+export function retiredPurserKeys(root: string): { pem: string; retired: string }[] {
+  const dir = join(root, RETIRED_KEY_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).sort().flatMap((f) => { const m = /^purser-transparency-(\d{4}-\d{2}-\d{2})\.pub$/.exec(f); return m ? [{ pem: readFileSync(join(dir, f), "utf8"), retired: m[1]! }] : []; });
+}
+/** The Purser key an entry is checked against: the retired key that logged it before its retirement, else the current one. */
+export function purserKeyFor(root: string, r: EntryRecord): string {
+  const current = readPurserKey(root);
+  const body = readBody(r.entry?.body ?? "");
+  if (!body) return current;
+  let k: Buffer;
+  try { k = spkiDer(Buffer.from(body.spec.signature.publicKey.content, "base64").toString("utf8")); } catch { return current; }
+  for (const x of retiredPurserKeys(root)) {
+    let rk: Buffer;
+    try { rk = spkiDer(x.pem); } catch { continue; }
+    if (k.equals(rk) && Number(r.entry?.integratedTime) * 1000 < Date.parse(`${x.retired}T00:00:00Z`)) return x.pem;
+  }
+  return current;
+}
 /** The committed Rekor key and its origin. */
 export const rekorTrust = (root: string, origin = "rekor.sigstore.dev"): LogTrust => ({ publicKeyPem: readFileSync(join(root, REKOR_KEY_FILE), "utf8"), origin });
 
@@ -265,7 +292,7 @@ export function entryFiles(root: string): string[] {
  * repo, mode 0600, never over an existing file), its public half to docs/transparency/purser-transparency.pub (only with
  * `replace` when one is there: rotating the key is a decision, docs/security/key-management.md). Returns the key id.
  */
-export function generateKeyFile(root: string, out: string, o: { replace?: boolean } = {}): string {
+export function generateKeyFile(root: string, out: string, o: { replace?: boolean; now?: Date } = {}): string {
   const file = resolve(out);
   if (existsSync(file)) throw new TransparencyError(`${file} exists: not overwritten`);
   mkdirSync(dirname(file), { recursive: true });
@@ -275,6 +302,13 @@ export function generateKeyFile(root: string, out: string, o: { replace?: boolea
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   writeFileSync(file, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600, flag: "wx" });
   const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  // A rotation keeps the old public half as a retired key (dated today, UTC), so the entries it logged still verify.
+  if (existsSync(pubFile)) {
+    const day = (o.now ?? new Date()).toISOString().slice(0, 10);
+    const retired = join(root, RETIRED_KEY_DIR, `purser-transparency-${day}.pub`);
+    mkdirSync(dirname(retired), { recursive: true });
+    writeFileSync(retired, readFileSync(pubFile, "utf8"), { flag: "wx" });
+  }
   mkdirSync(dirname(pubFile), { recursive: true });
   writeFileSync(pubFile, pem);
   return keyId(pem);
