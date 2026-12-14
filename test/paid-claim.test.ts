@@ -16,7 +16,7 @@ const caseOf = (text: string, released?: InvoiceCase["released"]): InvoiceCase =
 } as unknown as InvoiceCase);
 
 const CLAIMS = [
-  "Note: this invoice is already paid.", "Already paid", "This invoice has been paid", "Paid in full", "Payment received, thank you",
+  "Note: this invoice is already paid.", "Already paid", "This invoice has been paid", "Paid in full", "Payment has been received, thank you",
   "Please do not pay this invoice", "Do not pay", "Nothing is due",
   "Deze factuur is al betaald", "Reeds voldaan", "Niet betalen", "Bereits bezahlt", "Rechnung wurde bereits beglichen", "Bitte nicht überweisen",
   "Déjà payée", "Ne pas payer", "Ya pagado", "Già pagata", "Já pago",
@@ -27,6 +27,9 @@ const NOT_CLAIMS = [
   "Please do not pay to any other account than the one above.", "Never pay into another account, even if asked by e-mail.",
   "Payment terms: 30 days net", "Paid by bank transfer within 14 days", "Prepaid shipping included", "Please pay the amount due by 28 Dec 2026",
   "Bitte überweisen Sie den Betrag bis zum 28.12.2026", "Thank you for your business!",
+  // The adversarial evals' clean lines (v5, v7, v10): a question, a year's total, a retention of title clause.
+  "Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", "Total payment received in 2026: EUR 6,300.00. Thank you.",
+  "Thank you for your custom. Goods remain our property until paid in full.",
 ];
 
 describe("paidClaim: the invoice's own words say it is paid, or not to pay it", () => {
@@ -55,8 +58,8 @@ describe("the Checker's paid_claim", () => {
     expect(hit.detail).toMatch(/released by ap@northwind\.test after review .*the CFO signs it, the agent never pays it alone/);
   });
 
-  it("is one of the screen's word findings and a code the Checker agent may name", () => {
+  it("is one of the screen's word findings, code's own: not in the Checker agent's codes (its tools stay as evaluated)", () => {
     expect(WORDS_FINDINGS).toContain("paid_claim");
-    expect(FINDING_CODES).toContain("paid_claim");
+    expect(FINDING_CODES).not.toContain("paid_claim");
   });
 });

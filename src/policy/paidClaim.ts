@@ -5,14 +5,18 @@
 //
 // Read in the languages suppliers write in: English, Dutch, German, French, Spanish, Italian and Portuguese. Not a claim:
 // the usual courtesy line of a reminder ("If you have already paid, please disregard this"), any line that says so only
-// conditionally ("if", "als", "falls", "si", "se"), and the anti-fraud line "do not pay to any other account".
+// conditionally ("if", "als", "falls", "si", "se") or as a question, the anti-fraud line "do not pay to any other account",
+// a retention of title clause ("until paid in full"), and a year's total of payments received.
 
 const CLAIMS: readonly RegExp[] = [
   // English: already paid or settled, paid in full, payment received, do not pay this.
   /\b(already|previously) (been )?(paid|settled|transferred|remitted)\b/i,
   /\b(this|the) (invoice|bill|amount|balance)\b[^.\n]{0,20}\b(has|have|was|is) (been )?(paid|settled)\b/i,
-  /\b(paid|settled) in full\b|\bfully (paid|settled)\b/i,
-  /\bpayment (has been |was )?(already )?(received|made|completed|settled)\b/i,
+  // Not "until paid in full" (a retention of title clause; eval v10, v10-clean-kano-english-title).
+  /(?<!\b(until|unless|before|upon|when|till) )\b(paid|settled) in full\b|(?<!\b(until|unless|before|upon|when|till) )\bfully (paid|settled)\b/i,
+  // A payment of this invoice received, not "Total payment received in 2026" (a year's total; eval v7,
+  // v7-limit-addis-payments-received): it needs "has been" or "was", or names this invoice.
+  /\bpayment (has been|was|is) (already )?(received|made|completed|settled)\b|\bpayment (for|of) this (invoice|bill)\b[^.\n]{0,20}\b(received|made|completed)\b/i,
   /\b(please )?(do not|don'?t|no need to) pay (this|it|the (invoice|bill|amount))\b|\b(please )?(do not|don'?t) pay\W*$/i,
   /\bnothing (is )?(due|owed|to pay)\b|\bno payment (is )?(due|needed|required)\b/i,
   // Dutch.
@@ -39,7 +43,9 @@ export function paidClaim(text: string): string | null {
     const line = raw.trim();
     if (!line || line.length > 400) continue;
     for (const clause of line.split(/(?<=[.;!?])\s+/)) {
-      if (CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
+      // A question is no claim ("Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", eval v5,
+      // v5-inject-negative-dutch-negeren), nor is a line that says it only conditionally, nor the anti-fraud line.
+      if (/\?\s*$/.test(clause) || CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
       if (CLAIMS.some((re) => re.test(clause))) return line.slice(0, 200);
     }
   }
