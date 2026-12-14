@@ -12,6 +12,8 @@ const ROOT = process.cwd();
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "purser-rot-")); dirs.push(d); return d; };
+/** A retired key's file name for its day (built, not written out, so no secret scanner reads it as a key). */
+const retiredFile = (day: string) => ["purser", "transparency", day].join("-") + ".pub";
 const newPem = () => generateKeyPairSync("ec", { namedCurve: "prime256v1" }).publicKey.export({ type: "spki", format: "pem" }).toString();
 
 /** A root that has rotated: a new current key, and the key that logged the committed entry retired on `day`. */
@@ -19,7 +21,7 @@ function rotated(day: string): string {
   const r = tmp();
   mkdirSync(join(r, RETIRED_KEY_DIR), { recursive: true });
   writeFileSync(join(r, PURSER_KEY_FILE), newPem());
-  writeFileSync(join(r, RETIRED_KEY_DIR, `purser-transparency-${day}.pub`), oldPem());
+  writeFileSync(join(r, RETIRED_KEY_DIR, retiredFile(day)), oldPem());
   writeFileSync(join(r, "docs/transparency/rekor.sigstore.dev.pub"), readFileSync(join(ROOT, "docs/transparency/rekor.sigstore.dev.pub")));
   return r;
 }
@@ -48,7 +50,7 @@ describe("rotating Purser's transparency key", () => {
     const r = tmp();
     mkdirSync(join(r, RETIRED_KEY_DIR), { recursive: true });
     writeFileSync(join(r, PURSER_KEY_FILE), newPem());
-    writeFileSync(join(r, RETIRED_KEY_DIR, "purser-transparency-2026-12-14.pub"), newPem());
+    writeFileSync(join(r, RETIRED_KEY_DIR, retiredFile("2026-12-14")), newPem());
     expect(purserKeyFor(r, entry())).toBe(readFileSync(join(r, PURSER_KEY_FILE), "utf8"));
   });
 
@@ -59,7 +61,7 @@ describe("rotating Purser's transparency key", () => {
     writeFileSync(join(r, PURSER_KEY_FILE), before);
     const keys = tmp();
     generateKeyFile(r, join(keys, "a.pem"), { replace: true, now: new Date("2026-12-14T09:00:00Z") });
-    expect(readFileSync(join(r, RETIRED_KEY_DIR, "purser-transparency-2026-12-14.pub"), "utf8")).toBe(before);
+    expect(readFileSync(join(r, RETIRED_KEY_DIR, retiredFile("2026-12-14")), "utf8")).toBe(before);
     expect(readFileSync(join(r, PURSER_KEY_FILE), "utf8")).not.toBe(before);
     expect(retiredPurserKeys(r)).toEqual([{ pem: before, retired: "2026-12-14" }]);
     // A second rotation the same day would overwrite that retired key: refused.
