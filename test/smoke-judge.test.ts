@@ -130,17 +130,19 @@ describe("smoke:judge, the screen", () => {
   });
 
   it("checks the pages for 200, /health for no alert, and the MCP endpoints for 401 with no token", async () => {
-    const seen: { url: string; method: string; auth: boolean }[] = [];
+    const seen: { url: string; method: string; auth: boolean; body?: string }[] = [];
     const fetch = async (url: string, init?: RequestInit) => {
-      seen.push({ url, method: init?.method ?? "GET", auth: !!(init?.headers as Record<string, string> | undefined)?.authorization });
+      seen.push({ url, method: init?.method ?? "GET", auth: !!(init?.headers as Record<string, string> | undefined)?.authorization, ...(typeof init?.body === "string" ? { body: init.body } : {}) });
       if (url.endsWith("/health")) return new Response(JSON.stringify({ status: "recorded_demo", alerts: [] }), { status: 200 });
       if (url.includes("/mcp")) return new Response("{}", { status: url.endsWith("/mcp") ? 401 : 404 });
       return new Response("<html>", { status: url.endsWith("/visa") ? 500 : 200 });
     };
     const checks = await pageChecks({ site: "https://site.test", tryHost: "https://try.test", fetch });
     expect(checks).toHaveLength(PAGES.length + 3);
-    expect(checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)).toEqual(["/visa answers 200: 500", "MCP /mcp/airwallex refuses no token (401): 404"]);
+    expect(checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)).toEqual(["/visa answers 200: 500", "MCP /mcp/airwallex refuses a tool call with no token (401): 404"]);
     expect(seen.filter((s) => s.url.includes("/mcp")).every((s) => s.method === "POST" && !s.auth && s.url.startsWith("https://try.test/"))).toBe(true);
+    // A tool call, not tools/list: /mcp lists its tools to MCP directories without a token (cloud/src/app.ts).
+    expect(seen.filter((s) => s.url.includes("/mcp")).every((s) => s.body?.includes('"method":"tools/call"'))).toBe(true);
     expect([healthOk('{"alerts":[]}'), healthOk('{"alerts":[{"rule":"runner"}]}'), healthOk("<html>"), healthOk("{}")]).toEqual([true, false, false, false]);
   });
 });
@@ -213,5 +215,22 @@ describe("the walk scripts' code that runs in the page", () => {
   it("finds the named helper that stopped walk 2", () => {
     const [b] = pageCode('p.evaluate(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); await wait(1); })');
     expect(b).toMatch(/\b(const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*(async\s*)?(\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/);
+  });
+});
+
+describe("the /try walk's /verify verdict (scripts/try-verdict.ts)", () => {
+  it("is valid when every check passes, or all but the one ML-DSA-65 check the browser cannot do", async () => {
+    const { validVerdict } = await import("../scripts/try-verdict.js");
+    expect(validVerdict("VALID every check passes")).toBe(true);
+    expect(validVerdict("Proof valid · payment refused every check passes")).toBe(true);
+    expect(validVerdict("VALID 11 of 12 checks pass; Purser's ML-DSA-65 signature is NOT checked in this browser (npm run verify-bundle checks it)")).toBe(true);
+    expect(validVerdict("Proof valid · payment refused 11 of 12 checks pass; Purser's ML-DSA-65 signature is NOT checked in this browser (npm run verify-bundle checks it)")).toBe(true);
+  });
+  it("is never valid when it says NOT VALID, or more than that one check is not passed", async () => {
+    const { validVerdict } = await import("../scripts/try-verdict.js");
+    expect(validVerdict("NOT VALID: the terms hash does not match")).toBe(false);
+    expect(validVerdict("VALID 10 of 12 checks pass; Purser's ML-DSA-65 signature is NOT checked in this browser")).toBe(false);
+    expect(validVerdict("VALID 12 of 12 checks pass; Purser's ML-DSA-65 signature is NOT checked in this browser")).toBe(false);
+    expect(validVerdict("something else")).toBe(false);
   });
 });
