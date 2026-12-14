@@ -77,7 +77,8 @@ describe("the Worker routes each outside path to its own instance", () => {
     const ns = namespace();
     for (const p of ["/api/state", "/api/approve", "/hooks/airwallex", AWX_EVENTS_PATH, "/health", "/health/live"]) {
       const res = await worker.fetch(go(p, { method: p === "/api/approve" || p === "/hooks/airwallex" ? "POST" : "GET" }), env(ns));
-      expect(await res.json()).toEqual({ instance: "relay" });
+      // /health's build is the Worker's own (worker/src/healthBuild.ts); this env has none, so both are null.
+      expect(await res.json()).toEqual(p.startsWith("/health") ? { instance: "relay", build: { sha: null, built_at: null } } : { instance: "relay" });
     }
     expect(ns.calls.map((c) => c.instance)).toEqual(Array(6).fill("relay"));
     expect(ns.calls.map((c) => c.path)).toEqual(["/api/state", "/api/approve", "/hooks/airwallex", AWX_EVENTS_PATH, "/health", "/health/live"]);

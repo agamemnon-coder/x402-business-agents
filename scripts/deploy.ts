@@ -305,7 +305,8 @@ async function originOf(t: Target): Promise<string> {
 async function checkLive(t: Target, sha: string, headers: Record<string, string> = {}): Promise<string[]> {
   const url = `${await originOf(t)}${t.health}`;
   let problems: string[] = ["not reached"];
-  for (let i = 0; i < 12; i++) {
+  // Up to two minutes (14 Dec 2026: a minute was not always enough for a fresh deploy to answer everywhere).
+  for (let i = 0; i < 24; i++) {
     try {
       const res = await fetch(url, { headers: { "cache-control": "no-cache", ...headers } });
       problems = liveProblems({ status: res.status, headers: res.headers, body: await res.json().catch(() => null) }, sha);

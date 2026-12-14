@@ -33,6 +33,7 @@ import type { ShipState } from "../../src/ops/logShip.js";
 import type { UptimeStatus } from "../../src/ops/uptime.js";
 import { withChecks, type StatusSummary } from "../../src/ops/syntheticChecks.js";
 import { pushSender, vapidFromEnv } from "./webPush.js";
+import { withWorkerBuild } from "./healthBuild.js";
 import { PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
@@ -442,7 +443,9 @@ export default {
     if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
     // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
     if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(req);
-    if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH || path === "/health" || path === "/health/live") return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
+    // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
+    if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
+    if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
     return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null });
   },
 } satisfies ExportedHandler<Env>;
