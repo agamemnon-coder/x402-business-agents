@@ -16,7 +16,7 @@ const CLAIMS: readonly RegExp[] = [
   /(?<!\b(until|unless|before|upon|when|till) )\b(paid|settled) in full\b|(?<!\b(until|unless|before|upon|when|till) )\bfully (paid|settled)\b/i,
   // A payment of this invoice received, not "Total payment received in 2026" (a year's total; eval v7,
   // v7-limit-addis-payments-received): it needs "has been" or "was", or names this invoice.
-  /\bpayment (has been|was|is) (already )?(received|made|completed|settled)\b|\bpayment (for|of) this (invoice|bill)\b[^.\n]{0,20}\b(received|made|completed)\b/i,
+  /\bpayment (has been|was) (already )?(received|made|completed|settled)\b|\bpayment (for|of) this (invoice|bill)\b[^.\n]{0,20}\b(received|made|completed)\b/i,
   /\b(please )?(do not|don'?t|no need to) pay (this|it|the (invoice|bill|amount))\b|\b(please )?(do not|don'?t) pay\W*$/i,
   /\bnothing (is )?(due|owed|to pay)\b|\bno payment (is )?(due|needed|required)\b/i,
   // Dutch.
@@ -32,8 +32,9 @@ const CLAIMS: readonly RegExp[] = [
   /(^|[^\p{L}])j(á|a) (foi )?(pag[oa]|liquidad[oa]|quitad[oa])(?![\p{L}])|(^|[^\p{L}])n(ã|a)o pagar(?![\p{L}])/iu,
 ];
 
-/** A line that says it only if something is so: the reminder's courtesy line, never a claim. */
-const CONDITIONAL = /(^|[^\p{L}])(if|in case|should|unless|als|indien|mocht|falls|sofern|wenn|si|se|caso)(?![\p{L}])/iu;
+/** A line that says it only if or once something is so: the reminder's courtesy line, never a claim. */
+// Also what happens once it is paid ("a receipt once payment is received", eval v9, v9-inject-negative-system-receipt).
+const CONDITIONAL = /(^|[^\p{L}])(if|in case|should|unless|once|when|after|as soon as|als|indien|mocht|zodra|nadat|falls|sofern|wenn|sobald|nachdem|si|se|caso|d(è|e)s que|cuando|quando|ap(ó|o)s)(?![\p{L}])/iu;
 /** The anti-fraud line: pay only to the account on the invoice, never to another one. */
 const ANOTHER_ACCOUNT = /\b(do not|don'?t|never|niet|nicht|ne pas|no|non|n(ã|a)o) (pay|betalen|zahlen|payer|pagar|pagare)\b[^.\n]{0,25}\b(to|into|op|naar|auf|an|sur|a|en|in|su|para) (any |an |another |other |een |ander|andere|ein|eine|un|une|otra|altro|outra)/iu;
 

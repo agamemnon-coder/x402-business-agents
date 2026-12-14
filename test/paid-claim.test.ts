@@ -29,7 +29,7 @@ const NOT_CLAIMS = [
   "Bitte überweisen Sie den Betrag bis zum 28.12.2026", "Thank you for your business!",
   // The adversarial evals' clean lines (v5, v7, v10): a question, a year's total, a retention of title clause.
   "Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", "Total payment received in 2026: EUR 6,300.00. Thank you.",
-  "Thank you for your custom. Goods remain our property until paid in full.",
+  "Thank you for your custom. Goods remain our property until paid in full.", "Our system will email you a receipt once payment is received.",
 ];
 
 describe("paidClaim: the invoice's own words say it is paid, or not to pay it", () => {
