@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 204,
+  "network": 205,
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
@@ -1115,7 +1115,7 @@
    "network": 1
   },
   "worker/src/index.ts": {
-   "network": 27
+   "network": 28
   },
   "worker/src/metalInspector.ts": {
    "network": 1
