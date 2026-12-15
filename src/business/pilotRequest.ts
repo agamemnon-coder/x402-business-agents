@@ -20,6 +20,16 @@ export const PILOT_REQUEST_PATH = "/api/pilot-request";
 export const PILOT_REQUESTS_ADMIN_PATH = "/api/pilot-requests";
 /** The owner's test notice from /inbox (POST, behind the inbox key): one notice to every channel set, and what each answered. */
 export const PILOT_TEST_NOTICE_PATH = "/api/pilot-requests/test";
+/**
+ * The pilot form's own counter (15 Dec 2026, the owner: "a pilot funnel counter"): the page says when the form is opened
+ * and when a person starts filling it in, once per page load each; the Worker counts them per UTC day, with nothing of
+ * the person (no cookie, no id, no address kept past the ten-minute rate limit). The sends are the stored requests.
+ */
+export const PILOT_FUNNEL_PATH = "/api/pilot-funnel";
+export const PILOT_FUNNEL_EVENTS = ["open", "start"] as const;
+export const PilotFunnelBody = z.object({ event: z.enum(PILOT_FUNNEL_EVENTS) }).strict();
+/** The days the owner's read of the counter covers. */
+export const PILOT_FUNNEL_DAYS = 14;
 /** Where the owner keeps a request in /inbox: new until handled; spam hides it from the default view. */
 export const PILOT_STATUSES = ["new", "replied", "done", "spam"] as const;
 export type PilotStatus = (typeof PILOT_STATUSES)[number];

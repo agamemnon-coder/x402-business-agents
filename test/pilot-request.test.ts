@@ -215,7 +215,7 @@ describe("the Worker's pilot desk", () => {
     const ok = await read(d);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, kept_days: 365, channels: [], channel_problems: [] });
+    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, funnel: expect.any(Array), kept_days: 365, channels: [], channel_problems: [] });
     // No token configured: nobody reads.
     const none = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "" });
     expect((await read(none, "")).status).toBe(401);

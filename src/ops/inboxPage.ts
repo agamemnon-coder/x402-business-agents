@@ -30,6 +30,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .ib-key input { font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ib-status { color: var(--muted); min-height: 1.4em; margin: 0 0 10px; }
 .ib-status.bad { color: var(--bad, #f87171); }
+.ib-funnel { margin: -4px 0 14px; color: var(--muted); font-size: 13.5px; } .ib-funnel:empty { display: none; }
 .ib-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
 .ib-stat { padding: 12px 14px; } .ib-stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; } .ib-stat span { color: var(--muted); font-size: 13px; }
 .ib-chan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; margin: 0 0 14px; }
@@ -101,6 +102,13 @@ const JS = `
       if (!x.res.ok) { r.status = before; draw(); say((x.j && x.j.error) || "Not saved (" + x.res.status + ").", true); return; }
       say(r.reference + " is " + st + ".");
     }, function () { r.status = before; draw(); say("Not saved: no connection.", true); });
+  };
+  // The form's counter (15 Dec 2026): the last 7 days, opened, started and sent, and how many who opened it sent it.
+  var funnel = function (days) {
+    var t = { open: 0, start: 0, sent: 0 };
+    days.slice(0, 7).forEach(function (d) { t.open += Number(d.open) || 0; t.start += Number(d.start) || 0; t.sent += Number(d.sent) || 0; });
+    var rate = t.open ? Math.round((t.sent / t.open) * 100) + "% of those who opened it sent it" : "no opens yet";
+    $("ib-funnel").textContent = "Pilot form, last 7 days: " + t.open + " opened · " + t.start + " started · " + t.sent + " sent · " + rate + ".";
   };
   var stats = function () {
     var c = { new: 0, replied: 0, done: 0, spam: 0 }, week = 0, now = Date.now();
@@ -182,6 +190,7 @@ const JS = `
       if (known) notify(got.filter(function (r) { return !known[r.reference]; }));
       known = {}; got.forEach(function (r) { known[r.reference] = 1; });
       rows = got;
+      funnel(Array.isArray(x.j.funnel) ? x.j.funnel : []);
       keyBox.hidden = true; app.hidden = false;
       channels(x.j);
       draw();
@@ -257,6 +266,7 @@ export function inboxPage(): string {
 <p class="ib-status" id="ib-status" role="status" aria-live="polite"></p>
 <div class="ib-app" id="ib-app" hidden>
   <div class="ib-stats">${stat("ib-n-new", "New")}${stat("ib-n-replied", "Replied")}${stat("ib-n-done", "Done")}${stat("ib-n-week", "This week")}</div>
+  <p class="ib-funnel" id="ib-funnel"></p>
   <section class="card ib-chan" aria-label="Where new requests are announced">
     <span class="ib-where" id="ib-where"></span>
     <button class="btn" type="button" id="ib-test">${icon("mail", 16)}Send test notice</button>

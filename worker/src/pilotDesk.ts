@@ -27,6 +27,7 @@
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
 import { pilotMail } from "./pilotMail.js";
+import { PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PilotFunnelBody } from "../../src/business/pilotRequest.js";
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
@@ -104,12 +105,14 @@ export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
 /** Test notices the owner may send in the rate window (each reaches every channel). */
 export const TEST_MAX = 5;
+/** Counts one network address may add to the form's counter in the rate window (a page load sends at most two). */
+export const FUNNEL_MAX = 20;
 /** The shortest inbox key that opens the inbox (PILOT_INBOX_KEY). */
 export const INBOX_KEY_MIN = 32;
 const MAX_BODY_BYTES = 16_384;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
 export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
@@ -162,6 +165,8 @@ export class PilotDesk {
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_status (ref TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL)");
     // The optional fields (15 Dec 2026): a phone number, where the person is based, a comment; a row only when one is given,
     // deleted with its request.
+    // The form's counter (15 Dec 2026): counts per UTC day and event, nothing of the person; kept PILOT_FUNNEL_DAYS days.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_funnel (day TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, event))");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
   }
 
@@ -174,6 +179,7 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
+    this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
     return { requests: old.n };
   }
 
@@ -185,6 +191,7 @@ export class PilotDesk {
       return req.method === "POST" ? this.setStatus(req) : json(405, { error: "method not allowed: GET, POST" });
     }
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
+    if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
     if (req.method !== "POST") return json(405, { error: "method not allowed: POST" });
     return this.submit(req, url);
@@ -246,6 +253,38 @@ export class PilotDesk {
     return this.received(ref, 201, form);
   }
 
+  /** One count of the form's counter: this site's own pages only, JSON, one known event, within the address's limit. */
+  private async funnel(req: Request, url: URL): Promise<Response> {
+    if (req.headers.get("origin") !== url.origin) return json(403, { error: "requests must come from this site's own pages" });
+    if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send JSON" });
+    const raw = await req.text();
+    if (raw.length > 200) return json(413, { error: "the request is too large" });
+    let body: unknown;
+    try { body = JSON.parse(raw); } catch { return json(400, { error: "the body is not JSON" }); }
+    const parsed = PilotFunnelBody.safeParse(body);
+    if (!parsed.success) return json(400, { error: "event: open or start" });
+    const ip = `funnel:${this.addr(req)}`;
+    if (this.count(ip) >= FUNNEL_MAX) return json(429, { error: "too many" });
+    const at = this.now().getTime();
+    this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, at);
+    this.sql.exec("INSERT INTO pilot_funnel (day, event, n) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET n = n + 1", new Date(at).toISOString().slice(0, 10), parsed.data.event);
+    return new Response(null, { status: 204, headers: COMMON_HEADERS });
+  }
+
+  /** The counter for the owner: per UTC day, the opens, the starts and the stored requests, the newest day first. */
+  private funnelDays(): { day: string; open: number; start: number; sent: number }[] {
+    const t = this.now().getTime();
+    const days = Array.from({ length: PILOT_FUNNEL_DAYS }, (_, i) => new Date(t - i * DAY_MS).toISOString().slice(0, 10));
+    const counts = this.sql.exec("SELECT day, event, n FROM pilot_funnel WHERE day >= ?", days.at(-1)!).toArray() as { day: string; event: string; n: number }[];
+    const sent = this.sql.exec("SELECT at FROM pilot_requests WHERE at >= ?", Date.parse(`${days.at(-1)!}T00:00:00Z`)).toArray() as { at: number }[];
+    return days.map((day) => ({
+      day,
+      open: counts.find((c) => c.day === day && c.event === "open")?.n ?? 0,
+      start: counts.find((c) => c.day === day && c.event === "start")?.n ?? 0,
+      sent: sent.filter((r) => new Date(r.at).toISOString().slice(0, 10) === day).length,
+    }));
+  }
+
   private store(ref: string, v: PilotRequest, at: number): void {
     this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
     if (v.phone || v.residence || v.comments) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, v.phone ?? null, v.residence ?? null, v.comments ?? null);
@@ -300,7 +339,7 @@ export class PilotDesk {
       }));
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
     for (const r of rows) counts[r.status]++;
-    return json(200, { requests: rows, counts, kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
+    return json(200, { requests: rows, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
   }
 
   /** The owner's status for one stored request; a reference that is not stored is 404, never created. */

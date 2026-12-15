@@ -3,9 +3,10 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
-import { checkPilotRequest, pilotNoticeWords, pilotReply, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
+import { checkPilotRequest, pilotNoticeWords, pilotReply, PILOT_FUNNEL_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
 import { INBOX_PAGE } from "../src/servers/dashboard.js";
-import { PilotDesk, type PilotNotifier } from "../worker/src/pilotDesk.js";
+import { FUNNEL_MAX, PilotDesk, isPilotPath, type PilotNotifier } from "../worker/src/pilotDesk.js";
+import { PILOT_JS } from "../src/redesign/business.js";
 
 const GOOD = { name: "Ada Jansen", email: "ada@northwind.example" };
 const BASE = "https://kit11.example.workers.dev";
@@ -74,5 +75,48 @@ describe("the fast reply kit (/inbox)", () => {
     for (const t of [PILOT_REPLY_SUBJECT, PILOT_REPLY_BODY, PILOT_REPLY_PLACE]) expect(INBOX_PAGE).toContain(JSON.stringify(t));
     expect(INBOX_PAGE).toContain('btn("Copy reply")');
     expect(INBOX_PAGE).toContain('reply.href = "mailto:" + encodeURIComponent(String(r.email || "")) + "?subject=" + encodeURIComponent(fill(REPLY_SUBJECT))');
+  });
+});
+
+describe("the pilot form's counter", () => {
+  const funnelPost = (d: PilotDesk, body: string, h: Record<string, string> = {}) => d.fetch(new Request(`${BASE}${PILOT_FUNNEL_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.40", ...h }, body }));
+  const mk = (now: () => Date) => new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token", now, log: () => {} });
+  const owner = (d: PilotDesk) => d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { "cf-connecting-ip": "192.0.2.10", authorization: "Bearer relay-token" } }));
+
+  it("counts opens and starts per day, with the stored requests beside them, for the owner only", async () => {
+    const d = mk(() => new Date("2026-12-15T09:00:00Z"));
+    for (const ev of ["open", "open", "start"]) expect((await funnelPost(d, JSON.stringify({ event: ev }))).status).toBe(204);
+    await d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.41" }, body: JSON.stringify(GOOD) }));
+    const j = await (await owner(d)).json() as { funnel: { day: string; open: number; start: number; sent: number }[] };
+    expect(j.funnel).toHaveLength(14);
+    expect(j.funnel[0]).toEqual({ day: "2026-12-15", open: 2, start: 1, sent: 1 });
+    expect(j.funnel[1]).toEqual({ day: "2026-12-14", open: 0, start: 0, sent: 0 });
+    expect(isPilotPath(PILOT_FUNNEL_PATH)).toBe(true);
+  });
+
+  it("refuses another site, another event, more fields, not JSON, and too many from one address", async () => {
+    const d = mk(() => new Date("2026-12-15T09:00:00Z"));
+    expect((await funnelPost(d, JSON.stringify({ event: "open" }), { origin: "https://evil.example" })).status).toBe(403);
+    expect((await funnelPost(d, JSON.stringify({ event: "sent" }))).status).toBe(400);
+    expect((await funnelPost(d, JSON.stringify({ event: "open", email: "ada@x.example" }))).status).toBe(400);
+    expect((await funnelPost(d, "event=open", { "content-type": "application/x-www-form-urlencoded" })).status).toBe(415);
+    expect((await funnelPost(d, "x".repeat(201))).status).toBe(413);
+    for (let i = 0; i < FUNNEL_MAX; i++) expect((await funnelPost(d, JSON.stringify({ event: "open" }), { "cf-connecting-ip": "198.51.100.77" })).status).toBe(204);
+    expect((await funnelPost(d, JSON.stringify({ event: "open" }), { "cf-connecting-ip": "198.51.100.77" })).status).toBe(429);
+    const j = await (await owner(d)).json() as { funnel: { open: number }[] };
+    expect(j.funnel[0]!.open).toBe(FUNNEL_MAX);
+  });
+
+  it("keeps two weeks of counts and nothing of the person; the page tells once per load", async () => {
+    let now = new Date("2026-12-01T09:00:00Z");
+    const d = mk(() => now);
+    await funnelPost(d, JSON.stringify({ event: "open" }));
+    now = new Date("2026-12-20T09:00:00Z");
+    const j = await (await owner(d)).json() as { funnel: { open: number }[] };
+    expect(j.funnel.every((x) => x.open === 0)).toBe(true);
+    expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}`);
+    expect(PILOT_JS).toContain("if (told[ev]) return; told[ev] = true;");
+    expect(PILOT_JS).toContain('tell("start");');
+    expect(INBOX_PAGE).toContain('<p class="ib-funnel" id="ib-funnel"></p>');
   });
 });

@@ -19,7 +19,7 @@
 // The first target customer and the accounting-firm channel are hypotheses (docs/business/model.md) and say so. Built on
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
-import { HONEYPOT_FIELD, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
+import { HONEYPOT_FIELD, PILOT_FUNNEL_PATH, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
@@ -170,11 +170,16 @@ export const PILOT_JS = `(function () {
   }
   var form = document.getElementById("pilot-form");
   if (!form) return;
+  // The form's counter (15 Dec 2026): "open" and "start", once each per page load, nothing of the person.
+  var told = {};
+  function tell(ev) { if (told[ev]) return; told[ev] = true; try { fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) }).catch(function () {}); } catch (e) {} }
+  if (pop) pop.addEventListener("toggle", function (e) { if (e.newState === "open") tell("open"); });
+  if (pop && pop.matches && pop.matches(":popover-open")) tell("open");
   var st = document.getElementById("pilot-status"), btn = form.querySelector('button[type="submit"]'), key = form.elements.namedItem("idempotency_key");
   function newKey() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   if (key) key.value = newKey();
   var busy = false, done = false;
-  form.addEventListener("input", function () { if (key && !busy) key.value = newKey(); });
+  form.addEventListener("input", function () { tell("start"); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
   // The comment's count (15 Dec 2026), as text.
