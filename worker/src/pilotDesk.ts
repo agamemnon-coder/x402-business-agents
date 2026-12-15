@@ -27,7 +27,6 @@
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
 import { pilotMail, type MailFile, type PilotConfirmSend } from "./pilotMail.js";
-import { pilotAiLine, type PilotAiRead, type PilotAiReader } from "./pilotAi.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
@@ -124,7 +123,7 @@ const DAY_MS = 86_400_000;
 export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; ai?: { kind: string; summary: string; personal_mail: boolean }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
+export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -146,8 +145,6 @@ export interface PilotOptions {
   botCheck?: boolean;
   /** The confirmation to the visitor (./pilotMail.ts pilotConfirm); missing or null: none is sent. */
   confirm?: PilotConfirmSend | null;
-  /** The AI's first read of each request (./pilotAi.ts); missing or null: none. Advisory only: it decides nothing. */
-  read?: PilotAiReader | null;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -187,11 +184,12 @@ export class PilotDesk {
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_funnel (day TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, event))");
     // The bot check's used challenges (15 Dec 2026): each one's random part, for POW_TTL_MS, so one answer sends once.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_pow_used (rand TEXT PRIMARY KEY, at INTEGER NOT NULL)");
-    // The AI's read of a request (15 Dec 2026, ./pilotAi.ts): its kind and one sentence, deleted with the request.
     // The sample invoices (15 Dec 2026): one PDF per request at most, kept PILOT_INVOICE_KEEP_DAYS days or as long as
     // its request, whichever is shorter; the owner reads it, nothing here opens it.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_files (ref TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, data BLOB NOT NULL, at INTEGER NOT NULL)");
-    sql.exec("CREATE TABLE IF NOT EXISTS pilot_ai (ref TEXT PRIMARY KEY, kind TEXT NOT NULL, summary TEXT NOT NULL, personal INTEGER NOT NULL)");
+    // The AI's guess of 15 Dec 2026 is gone (the owner, the same day: "the ai read guess is pretty bad and should be
+    // removed"): its table and every guess in it are deleted.
+    sql.exec("DROP TABLE IF EXISTS pilot_ai");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
   }
 
@@ -202,7 +200,6 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
-    this.sql.exec("DELETE FROM pilot_ai WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
@@ -289,15 +286,8 @@ export class PilotDesk {
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
-    // The AI's read first (a few seconds at most), so the owner's notice carries it; the visitor's confirmation meanwhile.
-    await Promise.all([
-      (async () => {
-        const read = this.o.read ? await this.o.read(v).catch(() => null) : null;
-        if (read) this.sql.exec("INSERT OR REPLACE INTO pilot_ai (ref, kind, summary, personal) VALUES (?, ?, ?, ?)", ref, read.kind, read.summary, read.personal_mail ? 1 : 0);
-        await this.tellOwner(ref, v, at, read);
-      })(),
-      this.confirmTo(ref, v.email),
-    ]);
+    // The owner's notice and the visitor's confirmation, side by side.
+    await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
     return this.received(ref, 201, form);
   }
 
@@ -364,13 +354,12 @@ export class PilotDesk {
   }
 
   /** One notice to the owner's channel, if one is set; one log line with the reference and the outcome, never the person. */
-  private async tellOwner(ref: string, v: PilotRequest, at: number, read: PilotAiRead | null = null): Promise<void> {
+  private async tellOwner(ref: string, v: PilotRequest, at: number): Promise<void> {
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     const base = { event: "pilot_request_stored", reference: ref };
     if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }); return; }
     const iso = new Date(at).toISOString();
-    const plain = pilotNoticeWords(ref, v, iso);
-    const words = read ? { ...plain, text: `${plain.text}\n\n${pilotAiLine(read)}` } : plain;
+    const words = pilotNoticeWords(ref, v, iso);
     try {
       const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words }, v.email, v.invoice);
       const ok = sent.some((d) => d.ok);
@@ -405,11 +394,10 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, a.kind AS ai_kind, a.summary AS ai_summary, a.personal AS ai_personal, f.name AS file_name, f.size AS file_size FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_ai a ON a.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref ORDER BY r.at DESC").toArray() as { file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, f.name AS file_name, f.size AS file_size FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref ORDER BY r.at DESC").toArray() as { file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
       .map((r): PilotRow => ({
         reference: r.ref, name: r.name, email: r.email, ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
         ...(r.file_name && r.file_size ? { invoice: { name: r.file_name, size: r.file_size } } : {}),
-        ...(r.ai_kind && r.ai_summary ? { ai: { kind: r.ai_kind, summary: r.ai_summary, personal_mail: r.ai_personal === 1 } } : {}),
         ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       }));

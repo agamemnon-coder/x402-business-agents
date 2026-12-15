@@ -66,8 +66,6 @@ main { padding: 28px 0 48px; }
 .ib-chip .i { color: #a8c6ff; flex: none; } a.ib-chip:hover, .ib-dl:hover { border-color: rgba(110, 160, 255, .6); } .ib-dl { cursor: pointer; }
 .ib-ref { margin-left: auto; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
 .ib-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--text) 5%, transparent); }
-.ib-ai { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); } .ib-ai .i { color: #a8c6ff; vertical-align: -3px; margin-right: 6px; } .ib-ai b { text-transform: capitalize; color: var(--text); font-weight: 600; }
-.ib-ai.ai-spam b { color: var(--bad, #f87171); } .ib-ai.ai-company b, .ib-ai.ai-partner b { color: var(--ok, #34d399); }
 .ib-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 12px; border-top: 1px solid var(--border); }
 .ib-reply { min-height: 42px; padding: 0 18px; gap: 8px; }
 .ib-ib { width: 42px; min-height: 42px; padding: 0; display: inline-grid; place-items: center; border-radius: 12px; }
@@ -111,8 +109,7 @@ const JS = `
     pin: ["M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0", "M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6"],
     phone: ["M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"],
     file: ["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z", "M14 2v4a2 2 0 0 0 2 2h4", "M12 18v-6", "m9 15 3 3 3-3"],
-    building: ["M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18z", "M10 6h4", "M10 10h4", "M10 14h4"],
-    spark: ["M12 3l1.9 5.8L20 10.6l-5 3.7L16.8 21 12 17.3 7.2 21 9 14.3l-5-3.7 6.1-1.8z"]
+    building: ["M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18z", "M10 6h4", "M10 10h4", "M10 14h4"]
   };
   var ico = function (n) {
     var NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
@@ -180,7 +177,7 @@ const JS = `
     if (!rs.length) { list.append(el("li", "card ib-empty", rows.length ? "Nothing here." : "No pilot requests yet. They appear here the moment someone sends one on /business.")); return; }
     rs.forEach(function (r) {
       // 15 Dec 2026 (the owner: the inbox is "ugly"): one clean card per request. The head: initials, name, e-mail,
-      // status and when; then chips (place, phone, invoice, reference), their comment, the AI's guess, and the actions
+      // status and when; then chips (place, phone, invoice, reference), their comment, and the actions
       // as one primary Reply and quiet icon buttons (each with its name for screen readers and on hover).
       var fresh = r.status === "new" && new Date(r.received_at).getTime() > seenAt;
       var li = el("li", "ib-item st-" + String(r.status).replace(/[^a-z]/g, "") + (fresh ? " is-new" : ""));
@@ -214,13 +211,6 @@ const JS = `
       li.append(chips);
       if (r.comments) li.append(el("p", "ib-note", String(r.comments)));
       if (r.message) li.append(el("p", "ib-note", String(r.message)));
-      // The AI's first read (15 Dec 2026, worker/src/pilotAi.ts): a guess, said as one, as text.
-      if (r.ai && r.ai.kind) {
-        var ai = el("p", "ib-ai ai-" + String(r.ai.kind).replace(/[^a-z]/g, ""));
-        ai.append(ico("spark"), el("b", "", String(r.ai.kind)), document.createTextNode((r.ai.personal_mail ? " · personal web mail" : "") + " · " + String(r.ai.summary || "")));
-        ai.title = "AI read: a guess, may be wrong";
-        li.append(ai);
-      }
       var acts = el("div", "ib-acts");
       // The reply kit (15 Dec 2026): the same words as src/business/pilotRequest.ts pilotReply, filled in as text.
       var first = String(r.name || "").trim().split(/\\s+/)[0] || "";
