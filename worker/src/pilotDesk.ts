@@ -112,7 +112,7 @@ const DAY_MS = 86_400_000;
 export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
+export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -160,6 +160,9 @@ export class PilotDesk {
     sql.exec("CREATE TABLE IF NOT EXISTS hits (ip TEXT NOT NULL, at INTEGER NOT NULL)");
     // The owner's status per request (14 Dec 2026): its own table, so the requests' table keeps its columns.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_status (ref TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL)");
+    // The optional fields (15 Dec 2026): a phone number, where the person is based, a comment; a row only when one is given,
+    // deleted with its request.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
   }
 
   /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
@@ -168,6 +171,7 @@ export class PilotDesk {
     const old = this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS).toArray()[0] as { n: number };
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
     return { requests: old.n };
@@ -244,6 +248,7 @@ export class PilotDesk {
 
   private store(ref: string, v: PilotRequest, at: number): void {
     this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
+    if (v.phone || v.residence || v.comments) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, v.phone ?? null, v.residence ?? null, v.comments ?? null);
   }
 
   /** One notice to the owner's channel, if one is set; one log line with the reference and the outcome, never the person. */
@@ -287,9 +292,10 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref ORDER BY r.at DESC").toArray() as { ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref ORDER BY r.at DESC").toArray() as { phone: string | null; residence: string | null; comments: string | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
       .map((r): PilotRow => ({
-        reference: r.ref, name: r.name, email: r.email, ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
+        reference: r.ref, name: r.name, email: r.email, ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
+        ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       }));
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;

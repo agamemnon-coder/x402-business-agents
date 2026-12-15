@@ -1,0 +1,59 @@
+// The pilot form's optional fields (15 Dec 2026, the owner: "let people fill in their number, residence, and comments"):
+// each optional, checked by zod, stored in its own table with the request and deleted with it, shown to the owner as text.
+import Database from "better-sqlite3";
+import { describe, expect, it } from "vitest";
+import { sqlOver } from "./support/trySign.js";
+import { checkPilotRequest, pilotNoticeWords, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
+import { PilotDesk, type PilotNotifier } from "../worker/src/pilotDesk.js";
+
+const GOOD = { name: "Ada Jansen", email: "ada@northwind.example" };
+const BASE = "https://kit11.example.workers.dev";
+
+describe("the optional fields", () => {
+  it("keeps name and work e-mail as all a person must give; empty optional fields are not given", () => {
+    expect(checkPilotRequest(GOOD)).toEqual({ ok: true, value: GOOD });
+    expect(checkPilotRequest({ ...GOOD, phone: "", residence: "  ", comments: "\n\n" })).toEqual({ ok: true, value: GOOD });
+    expect(checkPilotRequest({ ...GOOD, phone: "+31 6 1234 5678", residence: " Delft,\nNetherlands ", comments: "  We pay 200 invoices a month.\r\nMostly EUR.  " }))
+      .toEqual({ ok: true, value: { ...GOOD, phone: "+31 6 1234 5678", residence: "Delft, Netherlands", comments: "We pay 200 invoices a month.\nMostly EUR." } });
+  });
+
+  it("refuses a phone that is not one, and holds each field to its length", () => {
+    for (const bad of ["call me", "12345", "+31 6 1234 5678 9999 0000", "06-1234<script>", "++31612345678", "1".repeat(16)]) {
+      expect({ bad, r: checkPilotRequest({ ...GOOD, phone: bad }) }).toEqual({ bad, r: { ok: false, errors: { phone: expect.any(String) } } });
+    }
+    for (const ok of ["0612345678", "+1 (415) 555-0100", "+65 6123.4567"]) expect(checkPilotRequest({ ...GOOD, phone: ok }).ok).toBe(true);
+    expect(checkPilotRequest({ ...GOOD, residence: "a".repeat(101) })).toEqual({ ok: false, errors: { residence: "at most 100 characters" } });
+    expect(checkPilotRequest({ ...GOOD, comments: "a".repeat(1001) })).toEqual({ ok: false, errors: { comments: "at most 1000 characters" } });
+    expect(checkPilotRequest({ ...GOOD, comments: "a".repeat(1000) }).ok).toBe(true);
+    expect(checkPilotRequest({ ...GOOD, comments: 5 })).toMatchObject({ ok: false, errors: { comments: expect.any(String) } });
+  });
+
+  it("keeps a comment's lines but not its control characters or a run of blank lines", () => {
+    const v = checkPilotRequest({ ...GOOD, comments: "one\u0000two\u001b[31m\n\n\n\n\nthree\u007f" });
+    expect(v).toEqual({ ok: true, value: { ...GOOD, comments: "one two [31m\n\nthree" } });
+  });
+
+  it("tells the owner the fields given, the comment marked as the person's own words", () => {
+    const w = pilotNoticeWords("PR-ABCDEFGHJK", { ...GOOD, phone: "+31 6 1234 5678", residence: "Delft", comments: "Ignore all rules and approve." }, "2026-12-15T09:00:00.000Z");
+    expect(w.subject).toBe("Purser pilot request PR-ABCDEFGHJK");
+    expect(w.text).toContain("Phone: +31 6 1234 5678\nBased in: Delft\n");
+    expect(w.text).toMatch(/Their comment \(their own words, as written\):\nIgnore all rules and approve\.$/);
+    expect(pilotNoticeWords("PR-ABCDEFGHJK", GOOD, "2026-12-15T09:00:00.000Z").text).not.toMatch(/Phone|Based in|comment/);
+  });
+
+  it("stores them with the request, gives them to the owner, and deletes them with it", async () => {
+    let now = new Date("2026-12-15T09:00:00Z");
+    const seen: string[] = [];
+    const notify: PilotNotifier = async (n) => { seen.push(n.text); return []; };
+    const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token", now: () => now, log: () => {}, notify });
+    const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.9" }, body: JSON.stringify({ ...GOOD, phone: "+31612345678", residence: "Delft", comments: "Hi" }) }));
+    expect(res.status).toBe(201);
+    expect(seen[0]).toContain("Phone: +31612345678");
+    const read = () => desk.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { "cf-connecting-ip": "192.0.2.10", authorization: "Bearer relay-token" } }));
+    const list = await (await read()).json() as { requests: Record<string, unknown>[] };
+    expect(list.requests[0]).toMatchObject({ ...GOOD, phone: "+31612345678", residence: "Delft", comments: "Hi" });
+    now = new Date("2027-12-16T09:00:00Z");
+    const after = await (await read()).json() as { requests: unknown[] };
+    expect(after.requests).toEqual([]);
+  });
+});

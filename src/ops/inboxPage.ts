@@ -43,7 +43,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .ib-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ib-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 14px 16px; }
 .ib-item.is-new { box-shadow: inset 3px 0 0 var(--accent, #60a5fa); }
-.ib-item b { font-size: 16px; } .ib-mail { overflow-wrap: anywhere; } .ib-meta { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.ib-item b { font-size: 16px; } .ib-mail { overflow-wrap: anywhere; } .ib-meta { grid-column: 1 / -1; color: var(--muted); font-size: 13px; } .ib-meta a { color: var(--accent); } .ib-note { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); border-left: 3px solid var(--accent); }
 .ib-acts { display: flex; flex-wrap: wrap; gap: 8px; grid-row: 1 / span 2; grid-column: 2; justify-content: flex-end; }
 .ib-st { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); margin-left: 6px; vertical-align: 2px; text-transform: capitalize; }
 .ib-st.st-new { border-color: var(--accent, #60a5fa); } .ib-st.st-done { opacity: .7; } .ib-st.st-spam { color: var(--bad, #f87171); }
@@ -60,7 +60,7 @@ const JS = `
   var search = $("ib-search"), tests = $("ib-tests"), where = $("ib-where");
   var rows = [], view = "inbox", key = "", timer = null, known = null, seenAt = 0, baseTitle = document.title;
   try { seenAt = Number(localStorage.getItem(SEEN)) || 0; } catch (e) {}
-  var NAMES = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", ntfy: "ntfy", slack: "Slack", email_webhook: "E-mail" };
+  var NAMES = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", ntfy: "ntfy", slack: "Slack", email_webhook: "E-mail", email: "E-mail" };
   var say = function (t, bad) { status.textContent = t; status.className = "ib-status" + (bad ? " bad" : ""); };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   var btn = function (text, cls) { var b = el("button", "btn" + (cls ? " " + cls : ""), text); b.type = "button"; return b; };
@@ -89,7 +89,7 @@ const JS = `
       if (view === "spam" && r.status !== "spam") return false;
       if (view === "all" && r.status === "spam") return false;
       if (!q) return true;
-      return (String(r.name) + " " + String(r.email) + " " + String(r.reference) + " " + String(r.company || "")).toLowerCase().indexOf(q) !== -1;
+      return (String(r.name) + " " + String(r.email) + " " + String(r.reference) + " " + String(r.company || "") + " " + String(r.phone || "") + " " + String(r.residence || "") + " " + String(r.comments || "")).toLowerCase().indexOf(q) !== -1;
     });
   };
   var setStatus = function (r, st) {
@@ -135,6 +135,13 @@ const JS = `
       }
       var meta = el("div", "ib-meta", "Reference " + String(r.reference || "") + " · received " + ago(String(r.received_at || "")) + " (" + when(String(r.received_at || "")) + ")" + (r.company ? " · " + String(r.company) : ""));
       li.append(who, acts, meta);
+      // The optional fields (15 Dec 2026): as text only; the phone also as a tel: link of its digits and + alone.
+      if (r.phone || r.residence) {
+        var more = el("div", "ib-meta", r.residence ? "Based in " + String(r.residence) + (r.phone ? " · " : "") : "");
+        if (r.phone) { var tel = el("a", "", String(r.phone)); tel.href = "tel:" + String(r.phone).replace(/[^0-9+]/g, ""); more.append(tel); }
+        li.append(more);
+      }
+      if (r.comments) li.append(el("div", "ib-note", String(r.comments)));
       if (r.message) li.append(el("div", "ib-meta", String(r.message)));
       list.append(li);
     });
@@ -183,8 +190,8 @@ const JS = `
   };
   var csv = function () {
     var cell = function (v) { v = String(v == null ? "" : v); if (/^[=+\\-@\\t\\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-    var lines = [["reference", "name", "email", "status", "received_at"].join(",")];
-    shown().forEach(function (r) { lines.push([r.reference, r.name, r.email, r.status, r.received_at].map(cell).join(",")); });
+    var lines = [["reference", "name", "email", "phone", "residence", "comments", "status", "received_at"].join(",")];
+    shown().forEach(function (r) { lines.push([r.reference, r.name, r.email, r.phone || "", r.residence || "", r.comments || "", r.status, r.received_at].map(cell).join(",")); });
     var a = el("a"); a.href = URL.createObjectURL(new Blob([lines.join("\\r\\n") + "\\r\\n"], { type: "text/csv" }));
     a.download = "purser-pilot-requests-" + new Date().toISOString().slice(0, 10) + ".csv";
     document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);

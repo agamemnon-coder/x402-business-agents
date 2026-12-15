@@ -60,7 +60,7 @@ describe("checking a pilot request", () => {
 
   // 10 Dec (the owner): strict. The company and the message of 30 Nov, or any other field, are refused, not dropped.
   it("refuses any field it does not ask for, the company and the message of 30 Nov included, and a hidden one of the wrong kind", () => {
-    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "website", "idempotency_key"]);
+    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "website", "idempotency_key"]);
     for (const extra of [{ company: "Northwind B.V." }, { message: "Hello" }, { invoices: "100–500" }, { role: "CFO" }, JSON.parse('{"__proto__": "x"}') as Record<string, string>]) {
       const body = { ...GOOD };
       for (const [k, v] of Object.entries(extra)) Object.defineProperty(body, k, { value: v, enumerable: true });
@@ -73,7 +73,7 @@ describe("checking a pilot request", () => {
   });
 
   it("holds each field to its length and to one line", () => {
-    expect(PILOT_LIMITS).toEqual({ name: 200, email: 254 });
+    expect(PILOT_LIMITS).toEqual({ name: 200, email: 254, phone: 32, residence: 100, comments: 1000 });
     expect(checkPilotRequest({ ...GOOD, name: "a".repeat(201) })).toEqual({ ok: false, errors: { name: "at most 200 characters" } });
     expect(checkPilotRequest({ ...GOOD, email: `${"a".repeat(64)}@${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.example` })).toEqual({ ok: false, errors: { email: "at most 254 characters" } });
     expect(checkPilotRequest({ ...GOOD, name: "a".repeat(200) }).ok).toBe(true);

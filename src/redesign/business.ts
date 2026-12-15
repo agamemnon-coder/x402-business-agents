@@ -130,8 +130,26 @@ export const STARTER_KEY_LABEL = "Have a starter key?";
 export const PILOT_APPLY = "Request a pilot";
 /** 30 Nov (the owner): the form sends the request itself; the note says where it goes, what is kept and for how long. */
 export const PILOT_FORM_NOTE = `Goes straight to the Purser team. Kept ${PILOT_RETENTION_WORDS}, only to answer you.`;
-/** What the visitor fills in (10 Dec, the owner: only the name and the work e-mail; the company and the message are gone). */
-export interface PilotForm { name: string; email: string }
+/** What the visitor fills in: the name and the work e-mail, and since 15 Dec (the owner) three optional fields. */
+export interface PilotForm { name: string; email: string; phone?: string; residence?: string; comments?: string }
+export const PILOT_COMMENTS_HINT = "Invoices a month, your bank, what you want to test";
+/**
+ * The request's route, drawn beside the form (15 Dec 2026, the owner: "ultrahigh quality, animated, visual,
+ * architecture"): what happens to it, step by step, as the desk does it (worker/src/pilotDesk.ts, ./pilotMail.ts). A
+ * light runs down the line and lights each step; once the request is stored, every step up to "a person replies" turns
+ * green and the reference shows. Words only of what is built: two routes (e-mail and Telegram) sent side by side.
+ */
+export const PILOT_ROUTE: readonly { id: string; head: string; line: string; fork?: readonly string[] }[] = [
+  { id: "you", head: "You send it", line: "Name and work email. The rest only if you like." },
+  { id: "desk", head: "Purser's desk keeps it", line: `Checked, stored, kept ${PILOT_RETENTION_WORDS} only to answer you.` },
+  { id: "fork", head: "Two routes to the team", line: "Sent side by side: if one is down, the other still arrives.", fork: ["E-mail", "Telegram"] },
+  { id: "reply", head: "A person replies", line: `Within ${PILOT_REPLY_WORKING_DAYS} working days.` },
+  { id: "sandbox", head: "Your sandbox company", line: "Face ID for the CFO, test money, your first payment." },
+];
+export function routeHtml(): string {
+  const step = (r: (typeof PILOT_ROUTE)[number], i: number) => `<li class="pr-s pr-${r.id}" data-i="${i}"><i class="pr-d" aria-hidden="true"></i><b>${esc(r.head)}</b><span>${esc(r.line)}</span>${r.fork ? `<span class="pr-fk">${r.fork.map((f) => `<em>${esc(f)}</em>`).join("")}</span>` : ""}</li>`;
+  return `<aside class="pr-route" aria-label="${esc("What happens to your request")}"><p class="pr-k">${esc("What happens next")}</p><ol>${PILOT_ROUTE.map(step).join("")}</ol><p class="pr-ref" id="pilot-ref" hidden></p></aside>`;
+}
 /** The words the form says while it sends, when a field still needs filling in, and when the request did not go through. */
 export const PILOT_SENDING = "Sending…";
 export const PILOT_MISSING = "Please fill in the fields marked in red.";
@@ -159,6 +177,9 @@ export const PILOT_JS = `(function () {
   form.addEventListener("input", function () { if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
+  // The comment's count (15 Dec 2026), as text.
+  var note = form.elements.namedItem("comments"), count = document.getElementById("pilot-count");
+  if (note && count) note.addEventListener("input", function () { count.textContent = Array.from(note.value).length + " / " + note.maxLength; });
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     if (busy || done) return;
@@ -166,11 +187,14 @@ export const PILOT_JS = `(function () {
     if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
     busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait");
     function failed() { busy = false; if (btn) btn.disabled = false; say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
-    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "" }) })
+    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "" }) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
       .then(function (x) {
         if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed(); return; }
         busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(x.b.message, "ok");
+        // The route beside the form: every step up to "a person replies" lit, and the reference under it.
+        if (pop) pop.classList.add("sent");
+        var ref = document.getElementById("pilot-ref"); if (ref) { ref.textContent = "Your reference: " + x.b.reference; ref.hidden = false; }
       }, failed);
   });
 })();`;
@@ -293,6 +317,68 @@ footer.bzfoot a { color: var(--muted); }
 .bzf { position: relative; } button.bzx { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
 button.bzx:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
 @media (prefers-reduced-motion: reduce) { #pilot[popover], #pilot[popover]::backdrop { transition: none; } }
+/* 15 Dec 2026 (the owner: "ultrahigh quality, animated, visual, architecture"): the form and its route, side by side. */
+#pilot[popover] { width: min(980px, calc(100vw - 32px)); }
+.bzf.pr { display: grid; gap: 0; padding: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 860px) { .bzf.pr { grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); } }
+.pr-form { padding: 26px 28px 24px; min-width: 0; }
+.pr-two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 560px) { .pr-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bzf-g label small { font-weight: 500; font-size: 12px; color: var(--faint); margin-left: 4px; }
+.bzf-g textarea { box-sizing: border-box; width: 100%; min-height: 92px; resize: vertical; padding: 12px 14px; border-radius: 13px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border));
+  background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--text); font: 500 15.5px/1.5 Inter, system-ui, sans-serif; transition: border-color .15s ease, box-shadow .15s ease; }
+.bzf-g textarea:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.bzf-g textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+label.pr-c { position: relative; }
+small.pr-n { justify-self: end; margin: -2px 2px 0 0; font: 500 12px/1 var(--mono); color: var(--faint); }
+/* The route: a dark pane with a quiet grid, a line down the steps and a light that runs along it. */
+aside.pr-route { position: relative; padding: 26px 26px 24px; min-width: 0; color: #e8eefc; isolation: isolate;
+  background: radial-gradient(120% 70% at 100% 0%, rgba(110, 160, 255, .28), transparent 60%), radial-gradient(90% 60% at 0% 100%, rgba(80, 70, 220, .22), transparent 60%), linear-gradient(180deg, #0b1630, #070d1f);
+  border-top: 1px solid var(--glass-line); }
+@media (min-width: 860px) { aside.pr-route { border-top: 0; border-left: 1px solid rgba(168, 198, 255, .16); } }
+aside.pr-route::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
+  background-image: linear-gradient(rgba(168, 198, 255, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(168, 198, 255, .07) 1px, transparent 1px); background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(80% 80% at 60% 40%, #000, transparent 85%); mask-image: radial-gradient(80% 80% at 60% 40%, #000, transparent 85%); }
+p.pr-k { margin: 0; font: 600 12px/1.3 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #a8c6ff; }
+aside.pr-route ol { position: relative; list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 18px; }
+/* The line, and the light: a short bright band that runs from the first step to the last, again and again. */
+aside.pr-route ol::before, aside.pr-route ol::after { content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; }
+aside.pr-route ol::before { background: linear-gradient(180deg, rgba(168, 198, 255, .35), rgba(168, 198, 255, .12)); }
+aside.pr-route ol::after { background: linear-gradient(180deg, transparent, #a8c6ff 45%, #fff 50%, #a8c6ff 55%, transparent); background-size: 100% 34%; background-repeat: no-repeat;
+  filter: drop-shadow(0 0 6px rgba(110, 160, 255, .9)); }
+@keyframes pr-run { from { background-position: 0 -40%; } to { background-position: 0 140%; } }
+li.pr-s { position: relative; display: grid; gap: 3px; padding-left: 34px; min-width: 0; }
+li.pr-s b { font-size: 15px; font-weight: 680; letter-spacing: -.01em; color: #fff; }
+li.pr-s > span { font-size: 13.5px; line-height: 1.45; color: rgba(232, 238, 252, .72); }
+/* Each step's dot: it glows as the light passes (one delay per step). */
+i.pr-d { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; border: 2px solid #6ea0ff; background: #0b1630;
+  box-shadow: 0 0 0 4px rgba(110, 160, 255, .12); }
+@keyframes pr-glow { 0%, 100% { background: #0b1630; box-shadow: 0 0 0 4px rgba(110, 160, 255, .12); } 12% { background: #a8c6ff; box-shadow: 0 0 0 7px rgba(110, 160, 255, .28), 0 0 18px rgba(110, 160, 255, .9); } 30% { background: #0b1630; box-shadow: 0 0 0 4px rgba(110, 160, 255, .12); } }
+/* The fork: two routes side by side, each with its own pulse. */
+span.pr-fk { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+span.pr-fk em { position: relative; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .04em; padding: 7px 10px 7px 22px; border-radius: 999px; color: #dbe6ff;
+  border: 1px solid rgba(168, 198, 255, .28); background: rgba(110, 160, 255, .1); }
+span.pr-fk em::before { content: ""; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #6ea0ff; }
+@keyframes pr-ping { 0% { box-shadow: 0 0 0 0 rgba(110, 160, 255, .8); } 70%, 100% { box-shadow: 0 0 0 9px rgba(110, 160, 255, 0); } }
+p.pr-ref { margin: 18px 0 0; padding: 10px 12px; border-radius: 12px; font: 600 13px/1.4 var(--mono); color: #fff; background: color-mix(in srgb, var(--ok) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); }
+p.pr-ref[hidden] { display: none; }
+/* Sent: the light stops, the line and the steps up to "a person replies" turn green, one after the other. */
+#pilot.sent aside.pr-route ol::after { background: linear-gradient(180deg, var(--ok), var(--ok) 72%, rgba(168, 198, 255, .35) 80%); background-size: 100% 100%; transform-origin: top; filter: none; }
+@keyframes pr-fill { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+#pilot.sent li.pr-s:not(.pr-sandbox) i.pr-d { border-color: var(--ok); background: var(--ok); box-shadow: 0 0 0 5px color-mix(in srgb, var(--ok) 20%, transparent); }
+@keyframes pr-ok { from { transform: scale(.4); opacity: .3; } to { transform: none; opacity: 1; } }
+@media (max-width: 520px) { .pr-form { padding: 20px 16px 18px; } aside.pr-route { padding: 20px 16px; } aside.pr-route ol { gap: 14px; } .pr-two.pr-opt { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .bzf-g textarea { min-height: 72px; } }
+@media (prefers-reduced-motion: reduce) { aside.pr-route ol::after { background: none; } #pilot.sent aside.pr-route ol::after { background: var(--ok); } .bzf-g textarea { transition: none; } }
+/* What moves, only for a reader who has not asked for less motion: the running light, the dots, the pings, the fill. */
+@media (prefers-reduced-motion: no-preference) {
+  aside.pr-route ol::after { animation: pr-run 4.2s cubic-bezier(.45, .05, .35, 1) infinite; }
+  i.pr-d { animation: pr-glow 4.2s ease-in-out infinite; }
+  li.pr-s[data-i="1"] i.pr-d { animation-delay: .8s; } li.pr-s[data-i="2"] i.pr-d { animation-delay: 1.6s; } li.pr-s[data-i="3"] i.pr-d { animation-delay: 2.4s; } li.pr-s[data-i="4"] i.pr-d { animation-delay: 3.2s; }
+  span.pr-fk em::before { animation: pr-ping 2.1s ease-out infinite; } span.pr-fk em + em::before { animation-delay: 1.05s; }
+  #pilot.sent aside.pr-route ol::after { animation: pr-fill .9s var(--ease) both; }
+  #pilot.sent li.pr-s:not(.pr-sandbox) i.pr-d { animation: pr-ok .4s var(--ease) both; }
+  #pilot.sent li.pr-desk i.pr-d { animation-delay: .2s; } #pilot.sent li.pr-fork i.pr-d { animation-delay: .4s; } #pilot.sent li.pr-reply i.pr-d { animation-delay: .6s; }
+}
 ${STORY_CSS}
 ${CHAIN_CSS}
 ${STORY_PAGE_CSS}`;
@@ -386,6 +472,7 @@ export function businessPage(): string {
   // and make the page tighter ... just fill in their e-mail and name"): the headline, one line and the form of two fields;
   // the steps, the two checklists and the plans are gone, who runs it and the review links one line under the form.
   const field = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs} required></label>`;
+  const optField = (name: string, label: string, attrs: string) => `<label><span>${esc(label)} <small>${esc("optional")}</small></span><input name="${name}" ${attrs}></label>`;
   // The headline's last words carry the gradient.
   const cut = BUSINESS_HEAD.lastIndexOf(" can ") + 5;
   const [h1a, h1b] = [BUSINESS_HEAD.slice(0, cut).trim(), BUSINESS_HEAD.slice(cut)];
@@ -417,15 +504,21 @@ ${guaranteesHtml()}
 ${railsRowHtml()}
 <section class="bz-end" aria-labelledby="bz-end-h"><div class="wrap"><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p><p class="bz-go">${pilotBtn("primary big")} <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a></p></div></section>
 <div class="bzr" id="pilot" popover>
-<section class="bzf" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button><h2 id="bzf-h">${esc(FOUNDING_NAME)}</h2><p>${esc(PILOT_CARD_LINE)}</p>
+<section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+<div class="pr-form"><h2 id="bzf-h">${esc(FOUNDING_NAME)}</h2><p>${esc(PILOT_CARD_LINE)}</p>
 <form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post" aria-labelledby="bzf-h" novalidate>
-${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
-${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
+<div class="pr-two">${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
+${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}</div>
+<div class="pr-two pr-opt">${optField("phone", "Phone", `type="tel" autocomplete="tel" inputmode="tel" maxlength="${PILOT_LIMITS.phone}" placeholder="+31 6 1234 5678"`)}
+${optField("residence", "Based in", `type="text" autocomplete="address-level2" maxlength="${PILOT_LIMITS.residence}" placeholder="Delft, Netherlands"`)}</div>
+<label class="pr-c"><span>${esc("Comments")} <small>${esc("optional")}</small></span><textarea name="comments" rows="3" maxlength="${PILOT_LIMITS.comments}" placeholder="${esc(PILOT_COMMENTS_HINT)}"></textarea><small class="pr-n" id="pilot-count" aria-live="off">0 / ${PILOT_LIMITS.comments}</small></label>
 <input type="hidden" name="idempotency_key" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
 <div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
-</form></section>
+</form></div>
+${routeHtml()}
+</section>
 </div>
 </main>`;
   // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, then Contact (30
