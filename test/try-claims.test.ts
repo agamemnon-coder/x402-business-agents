@@ -32,7 +32,7 @@ describe("the hands-on link", () => {
         expect(line, f).toMatch(/coming/);
         expect(line, f).not.toMatch(/purser-try|https?:/);
       } else {
-        expect(line, f).toContain("https://kit11.max-31b.workers.dev/try");
+        expect(line, f).toContain("https://purseragent.com/try");
         expect(line, f).not.toMatch(/coming/);
       }
     }

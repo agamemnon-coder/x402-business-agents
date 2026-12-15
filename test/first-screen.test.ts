@@ -52,7 +52,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(FIRST_SCREEN).toEqual([WHAT_IT_IS, ...DIFFERENTIATORS, TRY_IT]);
     expect(WHAT_IT_IS).toBe("For CFOs whose AI agents pay suppliers: above its limit, an agent asks; you sign the exact terms with a passkey (Face ID on iPhone).");
     expect(TRY_IT).toBe("Try it in 2 minutes."); // one duration wording since 13 Nov: "Try it in 2 minutes"
-    expect(TRY_SIGN_URL).toBe("https://purseragent.com/try/sign");
+    expect(TRY_SIGN_URL).toBe("https://kit11.max-31b.workers.dev/try/sign"); // the film's QR code: the address it was filmed on
     // No absolute claim in what Purser is (the stale lines of the jury review).
     expect(WHAT_IT_IS).not.toMatch(/cannot break|can't break|every limit|holds? no keys?/i);
   });

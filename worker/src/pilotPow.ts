@@ -27,7 +27,7 @@ export async function powKey(secret: string): Promise<CryptoKey> {
 /** Harder when busy: POW_MIN_BITS when quiet, one more bit each time the requests of the last ten minutes double. */
 export const powBits = (recent: number): number => Math.min(POW_MAX_BITS, POW_MIN_BITS + Math.floor(Math.log2(Math.max(0, Math.floor(recent)) + 1)));
 
-export async function makeChallenge(key: CryptoKey, now: number, bits: number, rand: string = b64u(crypto.getRandomValues(new Uint8Array(12)).buffer)): Promise<{ challenge: string; bits: number; expires_at: string }> {
+export async function makeChallenge(key: CryptoKey, now: number, bits: number, rand: string = b64u(crypto.getRandomValues(new Uint8Array(16)).buffer)): Promise<{ challenge: string; bits: number; expires_at: string }> {
   const body = `${POW_PREFIX}.${now}.${bits}.${rand}`;
   const mac = b64u(await crypto.subtle.sign("HMAC", key, enc.encode(body)));
   return { challenge: `${body}.${mac}`, bits, expires_at: new Date(now + POW_TTL_MS).toISOString() };
@@ -48,7 +48,7 @@ export type PowVerdict = { ok: true; rand: string } | { ok: false; why: "shape" 
 /** Checks one answer, "<challenge>:<nonce>". Never throws. Whether it was used before is the caller's (it holds the store). */
 export async function checkPow(key: CryptoKey, answer: unknown, now: number): Promise<PowVerdict> {
   if (typeof answer !== "string" || answer.length > 300) return { ok: false, why: "shape" };
-  const m = /^(pp1)\.(\d{13})\.(\d{2})\.([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{43}):([0-9]{1,12})$/.exec(answer);
+  const m = /^(pp1)\.(\d{13})\.(\d{2})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43}):([0-9]{1,12})$/.exec(answer);
   if (!m) return { ok: false, why: "shape" };
   const [, pre, ts, bitsText, rand, mac] = m;
   const body = `${pre}.${ts}.${bitsText}.${rand}`;

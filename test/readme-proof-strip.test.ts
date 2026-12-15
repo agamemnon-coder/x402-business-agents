@@ -42,7 +42,7 @@ describe("the README's proof strip", () => {
   // line is on the README's front page.
   it("is shown under the title with the alt text the generator writes, linked to /proof", () => {
     const readme = readmeInFull();
-    expect(readme).toContain(`<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="${stripAlt()}" width="100%"></picture></a>`);
+    expect(readme).toContain(`<a href="https://purseragent.com/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="${stripAlt()}" width="100%"></picture></a>`);
     // The README's own test line says the same count.
     expect(read("README.md")).toContain(`**${stripFigures().tests.passed} tests passing**`);
   });

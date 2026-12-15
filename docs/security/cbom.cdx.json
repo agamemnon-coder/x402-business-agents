@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:567ef241-3d69-5129-9f44-73d2963ed0c2",
+  "serialNumber": "urn:uuid:cc714799-ba3d-5125-85d9-166f88b40c5b",
   "version": 1,
   "metadata": {
     "component": {
@@ -507,6 +507,9 @@
             "location": "src/redesign/agentFacts.ts"
           },
           {
+            "location": "src/redesign/business.ts"
+          },
+          {
             "location": "src/redesign/verifyTerms.ts"
           },
           {
@@ -733,6 +736,9 @@
           },
           {
             "location": "worker/src/pilotDesk.ts"
+          },
+          {
+            "location": "worker/src/pilotPow.ts"
           },
           {
             "location": "worker/src/relaySig.ts"
@@ -1289,6 +1295,9 @@
           },
           {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/pilotPow.ts"
           },
           {
             "location": "worker/src/relaySig.ts"
@@ -4172,6 +4181,9 @@
           },
           {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/pilotPow.ts"
           },
           {
             "location": "worker/src/relaySig.ts"

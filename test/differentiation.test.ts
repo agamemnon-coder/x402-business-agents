@@ -72,7 +72,7 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     expect(lines.slice(0, 8)).toContain(heroLine());
     expect(HERO_ALT).toBe(`Purser · AI agents spend. You sign off. ${README_WHAT}`);
     expect(readme.indexOf(heroLine())).toBeLessThan(readme.indexOf("[![CI]"));
-    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf('<a href="https://kit11.max-31b.workers.dev/try"><picture>'));
+    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf('<a href="https://purseragent.com/try"><picture>'));
     expect(readme).toMatch(new RegExp(`alt="Try it live: ${TRY_IT.replace(/^Try it in /, "").replace(/ minutes\.$/, "")} min · `));
     // The sentence every juror repeated opens How it works; the other two stay in the form and the deck.
     expect(readme.slice(readme.indexOf("\n## How it works\n")).split("\n").find((l) => l.trim() && !l.startsWith("## "))).toBe(DIFFERENTIATORS[0]);
@@ -85,7 +85,7 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
       // Since 13 Nov, evening (owner), the product tour is gone; /try/sign answers 301 to /try (#283): /try is linked.
       expect(md).not.toContain("kit11.max-31b.workers.dev/tour");
       expect(md).not.toContain("kit11.max-31b.workers.dev/try/sign");
-      expect(md).toContain("(https://kit11.max-31b.workers.dev/try)");
+      expect(md).toContain("(https://purseragent.com/try)");
     }
   });
 

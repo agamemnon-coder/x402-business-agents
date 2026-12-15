@@ -196,7 +196,7 @@ describe("/verify, and the links to it", () => {
     expect(verifyCalloutHtml()).toContain('<a href="verify">Verify a /try payment yourself</a>');
     const { VERIFY_URL } = await import("../cloud/src/tryPage.js");
     expect(VERIFY_URL).toMatch(/^https:\/\/[^/]+\/verify$/);
-    expect(readFileSync("README.md", "utf8")).toMatch(/\[\/verify\]\(https:\/\/kit11\.max-31b\.workers\.dev\/verify\).*npm run verify-bundle -- purser-proof\.json/);
+    expect(readFileSync("README.md", "utf8")).toMatch(/\[\/verify\]\(https:\/\/purseragent\.com\/verify\).*npm run verify-bundle -- purser-proof\.json/);
   });
 });
 

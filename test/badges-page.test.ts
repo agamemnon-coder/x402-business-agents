@@ -16,7 +16,7 @@ const OWNER = REPO_SLUG.split("/")[0]!;
 /** The hosts a badge or chart may come from. github.com only for GitHub's own workflow badges. */
 const HOSTS = new Set(["img.shields.io", "shieldcn.dev", "api.scorecard.dev", "www.bestpractices.dev", "slsa.dev", "github.com"]);
 /** The project's own public test sites (Mozilla Observatory's grade is of them). */
-const OWN_SITES = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"];
+const OWN_SITES = ["purseragent.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"];
 
 /** Does the badge point at this repository? Its URL names the repository (also inside an encoded query: a file on main,
  * the GitHub API), or it is the project's OpenSSF Best Practices entry, a grade of its own sites, the maintainer

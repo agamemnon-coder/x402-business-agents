@@ -69,7 +69,7 @@ describe("the pilot form's bot check", () => {
   it("gets harder as requests come in faster, within its bounds; hands out challenges within an address's limit", async () => {
     expect([powBits(0), powBits(1), powBits(3), powBits(7), powBits(1e9)]).toEqual([12, 13, 14, 15, POW_MAX_BITS]);
     const d = mk(() => new Date("2026-12-15T10:00:00Z"));
-    for (let i = 0; i < CHALLENGE_MAX; i++) expect((await challenge(d, "198.51.100.99")).challenge).toMatch(/^pp1\.\d{13}\.12\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{43}$/);
+    for (let i = 0; i < CHALLENGE_MAX; i++) expect((await challenge(d, "198.51.100.99")).challenge).toMatch(/^pp1\.\d{13}\.12\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
     const over = await d.fetch(new Request(`${BASE}${PILOT_CHALLENGE_PATH}`, { headers: { "cf-connecting-ip": "198.51.100.99" } }));
     expect(over.status).toBe(429);
   });
@@ -83,7 +83,7 @@ describe("the pilot form's bot check", () => {
   it("derives its own key from the relay's secret: the secret itself never signs a challenge", async () => {
     const key = await powKey("relay-token-for-tests");
     const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode("relay-token-for-tests"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const c = await makeChallenge(key, Date.parse("2026-12-15T10:00:00Z"), 12, "AAAAAAAAAAAAAAAA");
+    const c = await makeChallenge(key, Date.parse("2026-12-15T10:00:00Z"), 12, "AAAAAAAAAAAAAAAAAAAAAA");
     const body = c.challenge.slice(0, c.challenge.lastIndexOf("."));
     const direct = Buffer.from(await crypto.subtle.sign("HMAC", raw, new TextEncoder().encode(body))).toString("base64url");
     expect(c.challenge.endsWith(direct)).toBe(false);

@@ -68,7 +68,7 @@ describe("the README's small demo", () => {
     expect(read("README.md")).toContain(`\n${readmeDemoLine()}\n`);
     for (const l of readmeStepLines()) expect(readmeInFull()).toContain(`\n${l}\n`);
     // The phone's layout under 600 px, each theme by prefers-color-scheme, the wide light one as the <img>.
-    expect(readmeDemoLine()).toMatch(/^<a href="https:\/\/kit11\.max-31b\.workers\.dev\/try"><picture><source media="\(max-width: 600px\) and \(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-narrow-dark\.svg"><source media="\(max-width: 600px\)" srcset="docs\/assets\/readme\/demo-narrow-light\.svg"><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-dark\.svg"><img src="docs\/assets\/readme\/demo-light\.svg" alt="[^"]+" width="100%"><\/picture><\/a>$/);
+    expect(readmeDemoLine()).toMatch(/^<a href="https:\/\/purseragent\.com\/try"><picture><source media="\(max-width: 600px\) and \(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-narrow-dark\.svg"><source media="\(max-width: 600px\)" srcset="docs\/assets\/readme\/demo-narrow-light\.svg"><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-dark\.svg"><img src="docs\/assets\/readme\/demo-light\.svg" alt="[^"]+" width="100%"><\/picture><\/a>$/);
   });
 
   it("has a title, no script or external link, stays under 16 KB, plays once and stops under reduced motion", () => {

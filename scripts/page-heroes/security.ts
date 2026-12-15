@@ -18,7 +18,7 @@ import { cardsData } from "../../src/redesign/securityVisuals.js";
 import { COPPER, MARK_ART_CSS, MARK_ART_VARS, intentHybrid, lockupSvg, markArt, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
 
 export const SLUG = "security-shield";
-export const SITE = "https://kit11.max-31b.workers.dev/security";
+export const SITE = "https://purseragent.com/security";
 export const BRAND = {
   "docs/assets/brand/purser-security-mark.svg": () => securityMarkSvg("light"),
   "docs/assets/brand/purser-security-mark-dark.svg": () => securityMarkSvg("dark"),

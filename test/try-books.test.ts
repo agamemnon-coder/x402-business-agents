@@ -24,7 +24,7 @@ describe("what Purser did with it", () => {
     expect(DID.label).toMatch(/simulated bank/i);
     expect(JSON.stringify(DID)).not.toMatch(/design partner|contact us/i);
     // Purser Cloud is its guest dashboard, absolute: on kit11 (through the relay) "/" is the site's home (owner, 13 Nov).
-    expect([CLOUD_URL, LIVE_RUNS_URL, SECURITY_URL]).toEqual(["https://purser-try.max-31b.workers.dev/#/guest", "https://kit11.max-31b.workers.dev/runs", "https://kit11.max-31b.workers.dev/security"]);
+    expect([CLOUD_URL, LIVE_RUNS_URL, SECURITY_URL]).toEqual(["https://purser-try.max-31b.workers.dev/#/guest", "https://purseragent.com/runs", "https://purseragent.com/security"]);
   });
 
   it("names the lines by the chart: expense, VAT and creditors for the invoice; creditors and bank for the payment", () => {
