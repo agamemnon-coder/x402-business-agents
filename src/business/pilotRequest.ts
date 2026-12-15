@@ -20,6 +20,8 @@ export const PILOT_REQUEST_PATH = "/api/pilot-request";
 export const PILOT_REQUESTS_ADMIN_PATH = "/api/pilot-requests";
 /** The owner's test notice from /inbox (POST, behind the inbox key): one notice to every channel set, and what each answered. */
 export const PILOT_TEST_NOTICE_PATH = "/api/pilot-requests/test";
+/** The owner's download of a request's sample invoice (GET ?ref=, behind the inbox key, as the list is). */
+export const PILOT_INVOICE_PATH = "/api/pilot-requests/invoice";
 /**
  * The pilot form's own counter (15 Dec 2026, the owner: "a pilot funnel counter"): the page says when the form is opened
  * and when a person starts filling it in, once per page load each; the Worker counts them per UTC day, with nothing of
@@ -57,15 +59,41 @@ export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 /** What is kept of a request, and why: said on /privacy and in the record of processing. */
 export const PILOT_PURPOSE = "Answering a pilot request";
 export const PILOT_BASIS = "Art. 6(1)(b) steps taken at the person's request prior to entering into a contract";
-export const PILOT_FIELDS_WORDS = "name and work e-mail address, any phone, place or comment you add, and the time it came in";
+export const PILOT_FIELDS_WORDS = "name and work e-mail address, any phone, place, comment or invoice you add, and when it came";
 
 export type PilotField = keyof typeof PILOT_LIMITS;
 /** A fault's place: one of the fields, or "fields" for a field that is not asked for (or a hidden one of the wrong kind). */
-export type PilotFault = PilotField | "fields";
-export interface PilotRequest { name: string; email: string; phone?: string; residence?: string; comments?: string }
+export type PilotFault = PilotField | "invoice" | "fields";
+export interface PilotRequest { name: string; email: string; phone?: string; residence?: string; comments?: string; invoice?: PilotInvoice }
 export type PilotCheck = { ok: true; value: PilotRequest } | { ok: false; errors: Partial<Record<PilotFault, string>> };
+/**
+ * A sample invoice with the request (15 Dec 2026, the owner: "upload an invoice in the pilot form"): one PDF, at most
+ * PILOT_INVOICE_MAX_BYTES, sent as base64 in the JSON body; a PDF by its first bytes ("%PDF-"), not by its name. Kept
+ * PILOT_INVOICE_KEEP_DAYS days in the desk's own storage, shown to the owner only, never read by the AI or opened here.
+ */
+export const PILOT_INVOICE_MAX_BYTES = 2 * 1024 * 1024;
+export const PILOT_INVOICE_KEEP_DAYS = 90;
+export interface PilotInvoice { name: string; bytes: Uint8Array<ArrayBuffer> }
+/** A file name as the owner sees it: letters, digits, spaces, dots, dashes and underscores, ending in .pdf. */
+export const invoiceName = (raw: string): string => {
+  const base = raw.replace(/\.pdf$/i, "").replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[._ ]+/, "").slice(0, 80).trim();
+  return `${base || "invoice"}.pdf`;
+};
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const PilotInvoiceBody = z.strictObject({ name: z.string().max(400), data: z.string().max(Math.ceil(PILOT_INVOICE_MAX_BYTES / 3) * 4 + 4) })
+  .transform((v, ctx): PilotInvoice => {
+    let bytes: Uint8Array<ArrayBuffer> | null = null;
+    if (B64.test(v.data) && v.data.length % 4 === 0) {
+      try { bytes = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0)); } catch { bytes = null; }
+    }
+    if (!bytes || !bytes.length) { ctx.addIssue({ code: "custom", message: "not a file" }); return z.NEVER; }
+    if (bytes.length > PILOT_INVOICE_MAX_BYTES) { ctx.addIssue({ code: "custom", message: "at most 2 MB" }); return z.NEVER; }
+    if (String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-") { ctx.addIssue({ code: "custom", message: "a PDF only" }); return z.NEVER; }
+    return { name: invoiceName(v.name), bytes };
+  });
+
 /** Every field the form sends: the five a person may fill in, the honeypot and the form's own key. Nothing else is taken. */
-export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", HONEYPOT_FIELD, "idempotency_key", "pow"] as const;
+export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", "invoice", HONEYPOT_FIELD, "idempotency_key", "pow"] as const;
 export const UNASKED = "only the name, the work e-mail address, a phone number, where you are based and a comment are asked for";
 /** A phone number as a person writes one: an optional +, then digits with spaces, dots, dashes or brackets; 6 to 15 digits. */
 export const PHONE_SHAPE = /^\+?[0-9 ().-]{6,32}$/;
@@ -104,6 +132,7 @@ export const PilotRequestBody = z.strictObject({
   phone: optional(line, PILOT_LIMITS.phone).pipe(z.string().regex(PHONE_SHAPE, { error: "not a phone number" }).refine((v) => { const d = v.replace(/\D/g, "").length; return d >= 6 && d <= 15; }, { error: "not a phone number" }).optional()),
   residence: optional(line, PILOT_LIMITS.residence),
   comments: optional(comment, PILOT_LIMITS.comments),
+  invoice: PilotInvoiceBody.optional(),
   [HONEYPOT_FIELD]: z.string().max(2000).optional(),
   idempotency_key: z.string().max(128).optional(),
   // The bot check's answer (worker/src/pilotPow.ts): checked by the desk before anything is stored, never kept.
@@ -116,12 +145,12 @@ export function checkPilotRequest(raw: unknown): PilotCheck {
   const parsed = PilotRequestBody.safeParse(r);
   if (parsed.success) {
     const d = parsed.data;
-    return { ok: true, value: { name: d.name, email: d.email, ...(d.phone ? { phone: d.phone } : {}), ...(d.residence ? { residence: d.residence } : {}), ...(d.comments ? { comments: d.comments } : {}) } };
+    return { ok: true, value: { name: d.name, email: d.email, ...(d.phone ? { phone: d.phone } : {}), ...(d.residence ? { residence: d.residence } : {}), ...(d.comments ? { comments: d.comments } : {}), ...(d.invoice ? { invoice: d.invoice } : {}) } };
   }
   const errors: Partial<Record<PilotFault, string>> = {};
   for (const i of parsed.error.issues) {
     const at = i.path[0];
-    const key: PilotFault = at === "name" || at === "email" || at === "phone" || at === "residence" || at === "comments" ? at : "fields";
+    const key: PilotFault = at === "name" || at === "email" || at === "phone" || at === "residence" || at === "comments" || at === "invoice" ? at : "fields";
     errors[key] ??= i.code === "unrecognized_keys" ? UNASKED : i.message;
   }
   return { ok: false, errors };
@@ -134,8 +163,9 @@ export function checkPilotRequest(raw: unknown): PilotCheck {
  */
 export function pilotNoticeWords(reference: string, v: PilotRequest, atIso: string): { subject: string; text: string } {
   const more = [v.phone ? `Phone: ${v.phone}` : "", v.residence ? `Based in: ${v.residence}` : ""].filter(Boolean).map((l) => `\n${l}`).join("");
+  const file = v.invoice ? `\nSample invoice: ${v.invoice.name} (${Math.max(1, Math.round(v.invoice.bytes.length / 1024))} KB), attached to the e-mail and in /inbox` : "";
   const said = v.comments ? `\n\nTheir comment (their own words, as written):\n${v.comments}` : "";
-  return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}${more}\nReceived: ${atIso}\nReference: ${reference}${said}` };
+  return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}${more}\nReceived: ${atIso}\nReference: ${reference}${file}${said}` };
 }
 
 /**

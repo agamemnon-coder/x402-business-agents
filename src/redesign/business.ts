@@ -19,7 +19,7 @@
 // The first target customer and the accounting-firm channel are hypotheses (docs/business/model.md) and say so. Built on
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
-import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
+import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
@@ -132,6 +132,8 @@ export const PILOT_APPLY = "Request a pilot";
 export const PILOT_FORM_NOTE = `Goes straight to the Purser team. Kept ${PILOT_RETENTION_WORDS}, only to answer you.`;
 /** What the visitor fills in: the name and the work e-mail, and since 15 Dec (the owner) three optional fields. */
 export interface PilotForm { name: string; email: string; phone?: string; residence?: string; comments?: string }
+export const PILOT_FILE_TOO_BIG = "That PDF is over 2 MB. Please send a smaller one, or none.";
+export const PILOT_FILE_NOT_PDF = "That file is not a PDF. Please choose a PDF, or none.";
 export const PILOT_COMMENTS_HINT = "Invoices a month, your bank, what you want to test";
 /**
  * The request's route, drawn beside the form (15 Dec 2026, the owner: "ultrahigh quality, animated, visual,
@@ -215,8 +217,21 @@ export const PILOT_JS = `(function () {
     if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
     busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait");
     function failed() { busy = false; if (btn) btn.disabled = false; say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
+    // The sample invoice (15 Dec 2026): read here, sent as base64 with the request; a PDF by its first bytes, at most 2 MB.
+    function file() {
+      var f = form.elements.namedItem("invoice"), x = f && f.files && f.files[0];
+      if (!x) return Promise.resolve(null);
+      if (x.size > ${PILOT_INVOICE_MAX_BYTES}) return Promise.reject(new Error(${JSON.stringify(PILOT_FILE_TOO_BIG)}));
+      return x.arrayBuffer().then(function (buf) {
+        var b = new Uint8Array(buf), s = "";
+        if (String.fromCharCode.apply(null, Array.from(b.subarray(0, 5))) !== "%PDF-") throw new Error(${JSON.stringify(PILOT_FILE_NOT_PDF)});
+        for (var i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, Array.from(b.subarray(i, i + 32768)));
+        return { name: String(x.name || "invoice.pdf").slice(0, 200), data: btoa(s) };
+      });
+    }
+    var sendFile = null;
     function send(pow, again) {
-    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow }) })
+    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined }) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
       .then(function (x) {
         // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
@@ -228,7 +243,7 @@ export const PILOT_JS = `(function () {
         var ref = document.getElementById("pilot-ref"); if (ref) { ref.textContent = "Your reference: " + x.b.reference; ref.hidden = false; }
       }, failed);
     }
-    solve().then(function (p) { send(p, false); });
+    file().then(function (f) { sendFile = f; return solve(); }).then(function (p) { send(p, false); }, function (e) { busy = false; if (btn) btn.disabled = false; say(e && e.message ? e.message : ${JSON.stringify(PILOT_FAILED)}, "bad"); });
   });
 })();`;
 
@@ -363,6 +378,8 @@ button.bzx:hover { color: var(--text); background: color-mix(in srgb, var(--text
 .bzf-g textarea:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .bzf-g textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
 label.pr-c { position: relative; }
+label.pr-f input[type="file"] { box-sizing: border-box; width: 100%; padding: 10px 12px; border-radius: 13px; border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--muted); font: 500 14px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
+label.pr-f input[type="file"]::file-selector-button { margin-right: 12px; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--glass-line); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; }
 small.pr-n { justify-self: end; margin: -2px 2px 0 0; font: 500 12px/1 var(--mono); color: var(--faint); }
 /* The route: a dark pane with a quiet grid, a line down the steps and a light that runs along it. */
 aside.pr-route { position: relative; padding: 26px 26px 24px; min-width: 0; color: #e8eefc; isolation: isolate;
@@ -545,6 +562,7 @@ ${field("email", "Work email", `type="email" autocomplete="email" maxlength="${P
 <div class="pr-two pr-opt">${optField("phone", "Phone", `type="tel" autocomplete="tel" inputmode="tel" maxlength="${PILOT_LIMITS.phone}" placeholder="+31 6 1234 5678"`)}
 ${optField("residence", "Based in", `type="text" autocomplete="address-level2" maxlength="${PILOT_LIMITS.residence}" placeholder="Delft, Netherlands"`)}</div>
 <label class="pr-c"><span>${esc("Comments")} <small>${esc("optional")}</small></span><textarea name="comments" rows="3" maxlength="${PILOT_LIMITS.comments}" placeholder="${esc(PILOT_COMMENTS_HINT)}"></textarea><small class="pr-n" id="pilot-count" aria-live="off">0 / ${PILOT_LIMITS.comments}</small></label>
+<label class="pr-f"><span>${esc("Sample invoice")} <small>${esc("optional · PDF, up to 2 MB · kept 90 days")}</small></span><input name="invoice" type="file" accept="application/pdf,.pdf"></label>
 <input type="hidden" name="idempotency_key" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
 <div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>

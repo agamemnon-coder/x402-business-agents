@@ -16,7 +16,7 @@
 //     if the owner turned them on, a desktop notification. Only the time of the last look and the alerts switch are kept
 //     (localStorage), never a request or the key.
 import { esc, icon, page } from "../redesign/ui.js";
-import { PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
+import { PILOT_INVOICE_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
 
 export const INBOX_PATH = "/inbox";
 
@@ -63,6 +63,7 @@ const JS = `
   var search = $("ib-search"), tests = $("ib-tests"), where = $("ib-where");
   var rows = [], view = "inbox", key = "", timer = null, known = null, seenAt = 0, baseTitle = document.title;
   try { seenAt = Number(localStorage.getItem(SEEN)) || 0; } catch (e) {}
+  var INVOICE_PATH = ${JSON.stringify(PILOT_INVOICE_PATH)};
   var REPLY_SUBJECT = ${JSON.stringify(PILOT_REPLY_SUBJECT)}, REPLY_BODY = ${JSON.stringify(PILOT_REPLY_BODY)}, REPLY_PLACE = ${JSON.stringify(PILOT_REPLY_PLACE)};
   var NAMES = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", ntfy: "ntfy", slack: "Slack", email_webhook: "E-mail", email: "E-mail" };
   var say = function (t, bad) { status.textContent = t; status.className = "ib-status" + (bad ? " bad" : ""); };
@@ -157,6 +158,17 @@ const JS = `
         li.append(more);
       }
       if (r.comments) li.append(el("div", "ib-note", String(r.comments)));
+      // The sample invoice (15 Dec 2026): downloaded with the inbox key, saved as a file, never shown in this page.
+      if (r.invoice && r.invoice.name) {
+        var dl = btn("Sample invoice: " + String(r.invoice.name) + " (" + Math.max(1, Math.round(Number(r.invoice.size) / 1024)) + " KB)");
+        dl.addEventListener("click", function () {
+          fetch(INVOICE_PATH + "?ref=" + encodeURIComponent(String(r.reference)), { headers: { authorization: "Bearer " + key } }).then(function (res) {
+            if (!res.ok) throw new Error(String(res.status));
+            return res.blob();
+          }).then(function (b) { var a = el("a"); a.href = URL.createObjectURL(b); a.download = String(r.invoice.name); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }, function () { say("The invoice could not be downloaded.", true); });
+        });
+        var fileRow = el("div", "ib-meta"); fileRow.append(dl); li.append(fileRow);
+      }
       // The AI's first read (15 Dec 2026, worker/src/pilotAi.ts): a guess, said as one, as text.
       if (r.ai && r.ai.kind) li.append(el("div", "ib-ai ai-" + String(r.ai.kind).replace(/[^a-z]/g, ""), "AI read (a guess): " + String(r.ai.kind) + (r.ai.personal_mail ? " · personal web mail" : "") + " · " + String(r.ai.summary || "")));
       if (r.message) li.append(el("div", "ib-meta", String(r.message)));
