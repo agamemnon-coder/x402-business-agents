@@ -1,9 +1,11 @@
 // /inbox: the owner's own inbox for pilot requests (14 Dec 2026, the owner: "build our own platform to receive these
 // requests on the website"). The requests stay where /business stores them (worker/src/pilotDesk.ts, kit11's "pilot"
-// Durable Object); this page reads them with the owner's inbox key (the Worker secret PILOT_INBOX_KEY), sent as
-// Authorization: Bearer to GET /api/pilot-requests on this same origin. The key is typed into a password field and kept
-// in this tab only (sessionStorage), never in a URL, a cookie or the page. Built with the DOM (Trusted Types: no markup
-// strings). Not indexed.
+// Durable Object). /inbox sits behind Cloudflare Access: once the owner has logged in there, the page opens by itself
+// (15 Dec 2026, worker/src/inboxSession.ts: the Worker checks the Access token and sets a short HttpOnly session
+// cookie, then adds the inbox key to the owner calls inside the Worker; the key never reaches this page). Without that,
+// the owner's inbox key (the Worker secret PILOT_INBOX_KEY) opens it, sent as Authorization: Bearer to GET
+// /api/pilot-requests on this same origin; typed into a password field and kept in this tab only (sessionStorage), never
+// in a URL, a cookie or the page. Built with the DOM (Trusted Types: no markup strings). Not indexed.
 //
 // What the owner can do here (14 Dec 2026, the owner: "make it better, do more"):
 //   - see every request: the name, the work e-mail, the reference, when it came, and its status (new, replied, done, spam);
@@ -59,6 +61,7 @@ const JS = `
   var $ = function (id) { return document.getElementById(id); };
   var KEY = "purser.inbox.key", SEEN = "purser.inbox.seen", ALERTS = "purser.inbox.alerts";
   var EVERY_MS = 60000;
+  var session = false;
   var keyIn = $("ib-key"), status = $("ib-status"), list = $("ib-list"), app = $("ib-app"), keyBox = $("ib-keybox");
   var search = $("ib-search"), tests = $("ib-tests"), where = $("ib-where");
   var rows = [], view = "inbox", key = "", timer = null, known = null, seenAt = 0, baseTitle = document.title;
@@ -80,7 +83,7 @@ const JS = `
   };
   var api = function (path, opts) {
     opts = opts || {};
-    var h = { authorization: "Bearer " + key };
+    var h = {}; if (key) h.authorization = "Bearer " + key;
     if (opts.body) h["content-type"] = "application/json";
     return fetch(path, { method: opts.method || "GET", headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (j) { return { res: res, j: j }; });
@@ -162,7 +165,7 @@ const JS = `
       if (r.invoice && r.invoice.name) {
         var dl = btn("Sample invoice: " + String(r.invoice.name) + " (" + Math.max(1, Math.round(Number(r.invoice.size) / 1024)) + " KB)");
         dl.addEventListener("click", function () {
-          fetch(INVOICE_PATH + "?ref=" + encodeURIComponent(String(r.reference)), { headers: { authorization: "Bearer " + key } }).then(function (res) {
+          fetch(INVOICE_PATH + "?ref=" + encodeURIComponent(String(r.reference)), { headers: key ? { authorization: "Bearer " + key } : {} }).then(function (res) {
             if (!res.ok) throw new Error(String(res.status));
             return res.blob();
           }).then(function (b) { var a = el("a"); a.href = URL.createObjectURL(b); a.download = String(r.invoice.name); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }, function () { say("The invoice could not be downloaded.", true); });
@@ -189,18 +192,20 @@ const JS = `
     try { new Notification(fresh.length === 1 ? "New pilot request" : fresh.length + " new pilot requests", { body: fresh.map(function (r) { return String(r.name) + " · " + String(r.reference); }).join("\\n"), tag: "purser-inbox" }); } catch (e) {}
   };
   var lock = function (why, bad) {
-    key = ""; rows = []; known = null; if (timer) clearInterval(timer); timer = null;
+    key = ""; session = false; rows = []; known = null; if (timer) clearInterval(timer); timer = null;
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     keyIn.value = ""; list.textContent = ""; app.hidden = true; keyBox.hidden = false; document.title = baseTitle;
     say(why || "Locked.", bad); keyIn.focus();
   };
   var load = function (quiet) {
-    if (!key) return;
+    if (!key && !session) return;
     if (!quiet) say("Opening…");
     api("/api/pilot-requests").then(function (x) {
+      // No session (or it ran out) and no key yet: ask for the key, without calling it wrong.
+      if (x.res.status === 401 && !key) { session = false; if (timer) clearInterval(timer); timer = null; keyBox.hidden = false; app.hidden = true; say(""); keyIn.focus(); return; }
       if (x.res.status === 401) { lock("That key does not open the inbox.", true); return; }
       if (!x.res.ok) { say((x.j && x.j.error) || ("The inbox did not answer (" + x.res.status + ")."), true); return; }
-      try { sessionStorage.setItem(KEY, key); } catch (e) {}
+      if (key) { try { sessionStorage.setItem(KEY, key); } catch (e) {} }
       var got = Array.isArray(x.j.requests) ? x.j.requests : [];
       if (known) notify(got.filter(function (r) { return !known[r.reference]; }));
       known = {}; got.forEach(function (r) { known[r.reference] = 1; });
@@ -209,8 +214,8 @@ const JS = `
       keyBox.hidden = true; app.hidden = false;
       channels(x.j);
       draw();
-      say("Looked " + new Date().toLocaleTimeString(undefined, { timeStyle: "short" }) + ". Looks again every minute while this tab is open. Kept " + (x.j.kept_days || 365) + " days.");
-    }, function () { say("No connection. Trying again in a minute.", true); });
+      say((session && !key ? "Opened with your Cloudflare login. " : "") + "Looked " + new Date().toLocaleTimeString(undefined, { timeStyle: "short" }) + ". Looks again every minute while this tab is open. Kept " + (x.j.kept_days || 365) + " days.");
+    }, function () { if (!key && app.hidden) keyBox.hidden = false; say("No connection. Trying again in a minute.", true); });
   };
   var open = function () {
     var k = keyIn.value.trim();
@@ -259,8 +264,14 @@ const JS = `
   $("ib-test").addEventListener("click", test);
   $("ib-lock").addEventListener("click", function () { lock(); });
   $("ib-seen").addEventListener("click", function () { seenAt = Date.now(); try { localStorage.setItem(SEEN, String(seenAt)); } catch (e) {} draw(); });
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && key) load(true); });
-  try { var saved = sessionStorage.getItem(KEY); if (saved) { keyIn.value = saved; open(); } } catch (e) {}
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && (key || session)) load(true); });
+  var saved = null; try { saved = sessionStorage.getItem(KEY); } catch (e) {}
+  if (saved) { keyIn.value = saved; open(); }
+  else {
+    // Logged in with Cloudflare Access: the session cookie opens the inbox, no key to paste.
+    session = true; load(false);
+    timer = setInterval(function () { if (document.visibilityState === "visible" && (key || session)) load(true); }, EVERY_MS);
+  }
 })();
 `;
 
@@ -273,7 +284,7 @@ export function inboxPage(): string {
   <h1 class="h-sec">Pilot inbox</h1>
   <p>Every pilot request from <a href="/business">/business</a>, newest first. Only for Purser's owner.</p>
 </section>
-<section class="card ib-key" id="ib-keybox" aria-label="Open the inbox">
+<section class="card ib-key" id="ib-keybox" aria-label="Open the inbox" hidden>
   <label class="sr" for="ib-key">Inbox key</label>
   <input type="password" id="ib-key" placeholder="Your inbox key" autocomplete="current-password" spellcheck="false" autocapitalize="none">
   <button class="btn primary" type="button" id="ib-open">${icon("lock", 18)}Open</button>

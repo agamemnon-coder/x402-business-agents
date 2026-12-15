@@ -20,7 +20,7 @@ import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_A
 import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
-import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, CHAIN, CHAIN_CSS } from "../src/redesign/businessVisuals.js";
+import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN, CHAIN_CSS, PILOT_START } from "../src/redesign/businessVisuals.js";
 import { GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { START_STEPS } from "../src/redesign/home.js";
@@ -73,18 +73,25 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
   it("says the pilot's outcome in the one h1, then one button that opens the form", () => {
     expect(BUSINESS_PAGE.match(/<h1\b/g)).toHaveLength(1);
     // 30 Nov, the owner: "See which supplier invoices your team can safely automate." (was "Ready for the next step?", 26 Nov).
-    expect(BUSINESS_HEAD).toBe("See which supplier invoices your team can safely automate.");
-    expect(BUSINESS_PAGE).toContain(`<h1 id="bzh-h">See which supplier invoices your team can <span>safely automate.</span></h1>`);
+    // 15 Dec 2026 (the owner: "still too much text"): "Invoices on autopilot. Within your limits."
+    expect(BUSINESS_HEAD).toBe("Invoices on autopilot. Within your limits.");
+    expect(BUSINESS_PAGE).toContain(`<h1 id="bzh-h">Invoices on autopilot. <span>Within your limits.</span></h1>`);
     // 11 Dec 2026 (the owner: "far too much text: one simple button, then the form opens"): under the headline one button
     // that opens the form as a popover; the card says sandbox and test money. 13 Dec 2026 (the owner: "upgrade the
     // business page"): the line under the headline is back, with Try it beside the button.
     // 13 Dec 2026, later (the owner: "remove the text and the small how it runs; super clean, only Request a pilot"):
     // no line under the headline (it stays the page's link preview), no tag on the panel; the pill says test money.
     expect(t).not.toContain(BUSINESS_LINE);
-    expect(BUSINESS_PAGE).toMatch(/property="og:description" content="[^"]*safely automate/);
+    expect(BUSINESS_PAGE).toMatch(/property="og:description" content="Invoices on autopilot/);
     expect(m).not.toContain("How it runs · sandbox");
     expect(t).toContain("test money");
     expect(m).toContain('<button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">');
+    // 15 Dec 2026 (the owner: "run it on your own invoices, and then a small pictogram start a pilot, remove draft the
+    // scope"): one short line, the button with a pictogram, no scope link in the hero.
+    const hero = /<section class="bz-hero"[\s\S]*?<\/section>/.exec(m)![0];
+    expect(hero).toContain(`<p class="bz-sub">${BUSINESS_RUN}</p>`);
+    expect(hero).toMatch(new RegExp(`id="pilot-open"><svg[^>]*>[\\s\\S]*?</svg>${PILOT_START}<`));
+    expect(hero).not.toContain("Draft the scope");
     expect(m).toContain('<div class="bzr" id="pilot" popover>');
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
     expect(BUSINESS_PAGE).toContain(`<meta name="description" content="${BUSINESS_QUESTION}`);
@@ -220,6 +227,8 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(m).toMatch(/^<main id="main" class="bzp">\n<section class="bz-hero" aria-labelledby="bzh-h">/); // id: the header's skip link (30 Nov)
     // The chain: the four agents of src/ap/ in their order, then Purser's code at the limit and the CFO's Face ID.
     expect(CHAIN.map((c) => c.name)).toEqual(["Reader", "Checker", "Coder", "Payer"]);
+    // 15 Dec 2026 (the owner: "less text ... just pictograms"): one word under each pictogram; the sentences for screen readers.
+    expect(CHAIN.map((c) => c.word)).toEqual(["Read", "Check", "Code", "Pay"]);
     for (const c of CHAIN) expect(t).toContain(`${c.name} agent`);
     expect(t).toContain("Above it: the CFO's Face ID");
     expect(PAGE_CSS).toContain(CHAIN_CSS);

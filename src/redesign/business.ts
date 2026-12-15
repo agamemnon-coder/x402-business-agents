@@ -24,7 +24,7 @@ import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
 import { repoHref, siteLink } from "./productPage.js";
-import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, CHAIN_CSS, chainPanelHtml } from "./businessVisuals.js";
+import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN_CSS, PILOT_START, chainPanelHtml } from "./businessVisuals.js";
 import { STORY_CSS, passportPanel } from "./homeStory.js";
 import { railsRun, RAILS_RECORD, type RailsRun } from "./booksLedger.js";
 import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
@@ -265,7 +265,7 @@ section.bz-hero { position: relative; padding: clamp(40px, 8vh, 96px) 0 clamp(56
 .bzl h1 { margin: 22px 0 0; }
 p.bz-go { margin: 30px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
 p.bz-go .btn.big { min-height: 56px; padding: 0 28px; font-size: 17px; }
-a.bz-scope { color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; }
+p.bz-sub { margin: 18px 0 0; font-size: 19px; color: var(--muted); }
 .bz-hero .copy, .bzl { position: relative; }
 .bzl::before { content: ""; position: absolute; inset: -80px -120px; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 72%, transparent), transparent); }
 /* The problem's quote. */
@@ -524,7 +524,7 @@ export function businessPage(): string {
   const field = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs} required></label>`;
   const optField = (name: string, label: string, attrs: string) => `<label><span>${esc(label)} <small>${esc("optional")}</small></span><input name="${name}" ${attrs}></label>`;
   // The headline's last words carry the gradient.
-  const cut = BUSINESS_HEAD.lastIndexOf(" can ") + 5;
+  const cut = BUSINESS_HEAD.lastIndexOf(". ") + 2;
   const [h1a, h1b] = [BUSINESS_HEAD.slice(0, cut).trim(), BUSINESS_HEAD.slice(cut)];
   // 11 Dec 2026 (the owner: "far too much text: one simple button, then something animated opens, you fill in your
   // details and that is it"): the headline and one button; the form opens over the page as a popover (no script needed to
@@ -541,7 +541,8 @@ export function businessPage(): string {
 <div class="bzl">
 <p class="bz-pill"><i></i>${esc(BUSINESS_PILL)}</p>
 <h1 id="bzh-h">${esc(h1a)} <span>${esc(h1b)}</span></h1>
-<p class="bz-go">${pilotBtn("primary big", "pilot-open")} <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a> <a class="bz-scope" href="/pilot-scope">${esc("Draft the scope")}</a></p>
+<p class="bz-sub">${esc(BUSINESS_RUN)}</p>
+<p class="bz-go"><button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">${icon("rocket", 18)}${esc(PILOT_START)}</button> <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a></p>
 </div>
 ${chainPanelHtml(icon, esc)}
 </div></section>
