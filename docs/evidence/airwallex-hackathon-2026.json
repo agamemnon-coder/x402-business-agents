@@ -1,0 +1,28 @@
+{
+  "record": "airwallex-hackathon-2026",
+  "what": "The Airwallex Agentic Banking Hackathon's announcement of its winners, as published by Airwallex. The site's award line and /press read this file (src/redesign/awards.ts); every figure they show is quoted here from the announcement.",
+  "source": {
+    "url": "https://www.airwallex.com/global/blog/meet-the-airwallex-agentic-banking-hackathon-winners",
+    "title": "Meet the Airwallex Agentic Banking Hackathon Winners: Building Trust in AI Money Movement",
+    "author": "Dan Kim, VP, Product Partnerships, Ecosystem & Developer Experience, Airwallex",
+    "published": "2026-12-15",
+    "read_at": "2026-12-15T17:00:00Z"
+  },
+  "event": "Airwallex Agentic Banking Hackathon",
+  "project": "Purser",
+  "country": "Netherlands",
+  "awards": ["Founder's Award", "Visa Award", "Alta Award"],
+  "prize_usd": 22500,
+  "winning_teams": 8,
+  "award_categories": 4,
+  "build_phase_teams": 80,
+  "judges_from": ["Anthropic", "AWS", "Visa", "Alta"],
+  "quotes": [
+    "Eight teams won $80,000 in total prizes across four award categories, led by Purser with $22,500 across three awards.",
+    "Purser, which won awards across three categories, addressed this by binding a finance lead's Face ID passkey directly to the exact payment terms. Changing a single cent invalidates the signature before money moves, and Airwallex card controls decline any charge over the approved limit.",
+    "Purser used a single codebase to enforce the same company spend limits across Visa cards, bank payouts, and onchain mandates on Alta.",
+    "Purser (Netherlands): Founder's Award, Visa Award, and Alta Award",
+    "Last week we shared what we learned across 80 build-phase teams",
+    "Thank you to every team that built and shipped working code during the hackathon, and to our judges from Anthropic, AWS, Visa, and Alta for digging into the repositories and test runs with us."
+  ]
+}

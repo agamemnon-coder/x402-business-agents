@@ -19,6 +19,7 @@
 // The first target customer and the accounting-firm channel are hypotheses (docs/business/model.md) and say so. Built on
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
+import { AWARD_LINE, PRESS_PATH } from "./awards.js";
 import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
@@ -334,6 +335,8 @@ main.bzp { position: relative; isolation: isolate; overflow-x: clip; }
 .bzp .wrap { max-width: 1120px; width: 100%; }
 p.bz-pill { margin: 0; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px 6px 11px; border-radius: 999px; border: 1px solid var(--glass-line); background: color-mix(in srgb, var(--surface) 55%, transparent);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font: 600 13px/1.3 var(--mono); letter-spacing: .04em; color: var(--muted); }
+a.bz-award { display: inline-flex; align-items: center; min-height: 32px; margin-left: 10px; font-size: 13.5px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 520px) { a.bz-award { margin: 8px 0 0; display: flex; } }
 p.bz-pill i { width: 7px; height: 7px; border-radius: 50%; background: #6ea0ff; box-shadow: 0 0 0 4px color-mix(in srgb, #6ea0ff 22%, transparent); }
 .bzp h1 { margin: 22px 0 0; font-size: clamp(38px, 4.6vw, 64px); font-weight: 780; letter-spacing: -.04em; line-height: 1.02; text-wrap: balance; }
 .bzp h1 span { display: block; padding-bottom: .08em; background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -591,7 +594,7 @@ export function businessPage(): string {
   const body = `<main class="bzp">
 <section class="bz-hero" aria-labelledby="bzh-h"><div class="wrap bz-hg">
 <div class="bzl">
-<p class="bz-pill"><i></i>${esc(BUSINESS_PILL)}</p>
+<p class="bz-pill"><i></i>${esc(BUSINESS_PILL)}</p> <a class="bz-award" href="${PRESS_PATH}">${esc(AWARD_LINE)}</a>
 <h1 id="bzh-h">${esc(h1a)} <span>${esc(h1b)}</span></h1>
 <p class="bz-sub">${esc(BUSINESS_RUN)}</p>
 <p class="bz-go"><button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">${icon("rocket", 18)}${esc(PILOT_START)}</button> <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a></p>

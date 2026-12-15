@@ -16,6 +16,8 @@ AI agents are starting to spend company money: they read invoices, buy data and 
 pays alone; above them the CFO signs the SHA-256 of the exact terms with a passkey (Face ID), and the payment runs only
 if what is paid still hashes to what was signed. **Nothing is paid that was not signed.**
 
+**3× winner, Airwallex Agentic Banking Hackathon:** Founder's Award, Visa Award and Alta Award ([the announcement](https://www.airwallex.com/global/blog/meet-the-airwallex-agentic-banking-hackathon-winners) · [record](docs/evidence/airwallex-hackathon-2026.json) · [press](https://purseragent.com/press))
+
 ## What's inside
 
 <p align="center">
@@ -135,4 +137,5 @@ live, with sandbox keys: [docs/run-it.md](docs/run-it.md); the full suite and wh
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](docs/go-live.md).
 
 Only routes connected to Purser are protected: a wallet, card or key an agent reaches outside Purser is not governed by
-it. Built for the Airwallex Agentic Banking Hackathon (Starter Kit 11, x402 Business Agents).
+it. Built for the Airwallex Agentic Banking Hackathon (Starter Kit 11, x402 Business Agents), where it won the Founder's,
+Visa and Alta Awards ([record](docs/evidence/airwallex-hackathon-2026.json)).

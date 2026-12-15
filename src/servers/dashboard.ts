@@ -67,6 +67,7 @@ import type { DisputeCase } from "../seller/desk.js";
 import { disputeReportHtml } from "../seller/report.js";
 import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
+import { pressPage } from "../redesign/press.js";
 import { forAgentsPage } from "../redesign/forAgents.js";
 
 /** What each agent is called on the pages (docs/decisions.md D2), as a data block: no markup, not part of any hash. */
@@ -367,6 +368,9 @@ export const ONE_PAGER_CSP = styleAndScriptCsp(ONE_PAGER_PAGE);
 /** /pilot-scope (P25-034): the pilot's Annex A drafted in the browser; it can send nothing (connect-src 'none'). */
 export const PILOT_SCOPE_PAGE = pilotScopePage();
 export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-src 'self'", "img-src 'self'; connect-src 'none'");
+/** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
+export const PRESS_PAGE = pressPage();
+export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
 export const FOR_AGENTS_PAGE = forAgentsPage();
 export const FOR_AGENTS_CSP = FOR_AGENTS_PAGE.includes("<script>") ? styleAndScriptCsp(FOR_AGENTS_PAGE) : styleOnlyCsp(FOR_AGENTS_PAGE);
@@ -600,6 +604,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/for-agents", (_req, res) => {
     res.setHeader("Content-Security-Policy", FOR_AGENTS_CSP);
     res.type("html").send(FOR_AGENTS_PAGE);
+  });
+  app.get("/press", (_req, res) => {
+    res.setHeader("Content-Security-Policy", PRESS_CSP);
+    res.type("html").send(PRESS_PAGE);
   });
   app.get("/pilot-scope", (_req, res) => {
     res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
