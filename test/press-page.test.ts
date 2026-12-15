@@ -8,7 +8,8 @@ import { BUSINESS_PAGE, HOME_PAGE, PRESS_CSP, PRESS_PAGE } from "../src/servers/
 import { SITEMAP_URLS } from "../src/lib/siteIndex.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 
-const text = (h: string) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+// The same text reader as test/business-page.test.ts: script and style blocks out (any case, any closing tag), then the tags.
+const text = (h: string) => h.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the award record", () => {
   it("is Airwallex's announcement, quoted: the three awards, the prize and the field", () => {
