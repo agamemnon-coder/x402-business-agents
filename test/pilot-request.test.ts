@@ -60,7 +60,7 @@ describe("checking a pilot request", () => {
 
   // 10 Dec (the owner): strict. The company and the message of 30 Nov, or any other field, are refused, not dropped.
   it("refuses any field it does not ask for, the company and the message of 30 Nov included, and a hidden one of the wrong kind", () => {
-    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "website", "idempotency_key"]);
+    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "website", "idempotency_key"]);
     for (const extra of [{ company: "Northwind B.V." }, { message: "Hello" }, { invoices: "100–500" }, { role: "CFO" }, JSON.parse('{"__proto__": "x"}') as Record<string, string>]) {
       const body = { ...GOOD };
       for (const [k, v] of Object.entries(extra)) Object.defineProperty(body, k, { value: v, enumerable: true });
@@ -73,7 +73,7 @@ describe("checking a pilot request", () => {
   });
 
   it("holds each field to its length and to one line", () => {
-    expect(PILOT_LIMITS).toEqual({ name: 200, email: 254 });
+    expect(PILOT_LIMITS).toEqual({ name: 200, email: 254, phone: 32, residence: 100, comments: 1000 });
     expect(checkPilotRequest({ ...GOOD, name: "a".repeat(201) })).toEqual({ ok: false, errors: { name: "at most 200 characters" } });
     expect(checkPilotRequest({ ...GOOD, email: `${"a".repeat(64)}@${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.example` })).toEqual({ ok: false, errors: { email: "at most 254 characters" } });
     expect(checkPilotRequest({ ...GOOD, name: "a".repeat(200) }).ok).toBe(true);
@@ -215,7 +215,7 @@ describe("the Worker's pilot desk", () => {
     const ok = await read(d);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, kept_days: 365, channels: [], channel_problems: [] });
+    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, funnel: expect.any(Array), kept_days: 365, channels: [], channel_problems: [] });
     // No token configured: nobody reads.
     const none = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "" });
     expect((await read(none, "")).status).toBe(401);
@@ -320,7 +320,7 @@ describe("the owner is told of each stored request", () => {
     const b = (await r.json()) as { reference: string; message: string };
     expect(b.message).toBe(receivedLine(b.reference));
     expect(rows(db)).toHaveLength(1);
-    expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference: b.reference, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*)" }]);
+    expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference: b.reference, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }]);
     // The environment without the secret gives no notifier at all.
     expect(pilotNotifier({}, async () => { throw new Error("no network in tests"); })).toBeNull();
     expect(pilotAlerting({}).ok).toBe(false);

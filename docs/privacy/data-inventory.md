@@ -194,9 +194,11 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
-| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); nothing else of the visitor (since 10 December: any other field is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up) | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
+| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up) | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
 | `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the two fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
 | `pilot_status` | The owner's status for each pilot request (new, replied, done, spam) and when it was set, by its reference; nothing of the person | Technical; about a request | Answering the request (the owner keeps track of which were answered) | As long as its request | Deleted with its request by `prune` |
+| `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
+| `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started; counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
 | `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit | Personal: online identifier | Security (f) | Ten minutes | `prune` |
 
 The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
@@ -205,7 +207,9 @@ request is answered as a stored one would be, but nothing is stored and nothing 
 Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). Cloudflare
 stores them (the Durable Object's region is not pinned). Since 10 December the team is also told of each stored request
 at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice with the
-reference, the name and the work e-mail address goes there, and nothing else of the visitor; the Worker's log line for
+reference, the name and the work e-mail address goes there, and since 15 December the phone number, the place and the
+comment when given (also to the owner's Telegram, WhatsApp or Discord when set, and by e-mail through Cloudflare's Email
+Sending to the owner's own verified address, `PILOT_EMAIL_TO`, with Reply-To the visitor's address), and nothing else of the visitor; the Worker's log line for
 it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
 A person may ask for their request to be deleted before the 12 months at the privacy contact on
 [/privacy](../../src/redesign/privacy.ts).

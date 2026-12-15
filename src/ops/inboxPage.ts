@@ -16,6 +16,7 @@
 //     if the owner turned them on, a desktop notification. Only the time of the last look and the alerts switch are kept
 //     (localStorage), never a request or the key.
 import { esc, icon, page } from "../redesign/ui.js";
+import { PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
 
 export const INBOX_PATH = "/inbox";
 
@@ -29,6 +30,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .ib-key input { font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ib-status { color: var(--muted); min-height: 1.4em; margin: 0 0 10px; }
 .ib-status.bad { color: var(--bad, #f87171); }
+.ib-funnel { margin: -4px 0 14px; color: var(--muted); font-size: 13.5px; } .ib-funnel:empty { display: none; }
 .ib-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
 .ib-stat { padding: 12px 14px; } .ib-stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; } .ib-stat span { color: var(--muted); font-size: 13px; }
 .ib-chan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; margin: 0 0 14px; }
@@ -43,7 +45,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .ib-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ib-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 14px 16px; }
 .ib-item.is-new { box-shadow: inset 3px 0 0 var(--accent, #60a5fa); }
-.ib-item b { font-size: 16px; } .ib-mail { overflow-wrap: anywhere; } .ib-meta { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.ib-item b { font-size: 16px; } .ib-mail { overflow-wrap: anywhere; } .ib-meta { grid-column: 1 / -1; color: var(--muted); font-size: 13px; } .ib-meta a { color: var(--accent); } .ib-note { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); border-left: 3px solid var(--accent); }
 .ib-acts { display: flex; flex-wrap: wrap; gap: 8px; grid-row: 1 / span 2; grid-column: 2; justify-content: flex-end; }
 .ib-st { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); margin-left: 6px; vertical-align: 2px; text-transform: capitalize; }
 .ib-st.st-new { border-color: var(--accent, #60a5fa); } .ib-st.st-done { opacity: .7; } .ib-st.st-spam { color: var(--bad, #f87171); }
@@ -60,7 +62,8 @@ const JS = `
   var search = $("ib-search"), tests = $("ib-tests"), where = $("ib-where");
   var rows = [], view = "inbox", key = "", timer = null, known = null, seenAt = 0, baseTitle = document.title;
   try { seenAt = Number(localStorage.getItem(SEEN)) || 0; } catch (e) {}
-  var NAMES = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", ntfy: "ntfy", slack: "Slack", email_webhook: "E-mail" };
+  var REPLY_SUBJECT = ${JSON.stringify(PILOT_REPLY_SUBJECT)}, REPLY_BODY = ${JSON.stringify(PILOT_REPLY_BODY)}, REPLY_PLACE = ${JSON.stringify(PILOT_REPLY_PLACE)};
+  var NAMES = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", ntfy: "ntfy", slack: "Slack", email_webhook: "E-mail", email: "E-mail" };
   var say = function (t, bad) { status.textContent = t; status.className = "ib-status" + (bad ? " bad" : ""); };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   var btn = function (text, cls) { var b = el("button", "btn" + (cls ? " " + cls : ""), text); b.type = "button"; return b; };
@@ -89,7 +92,7 @@ const JS = `
       if (view === "spam" && r.status !== "spam") return false;
       if (view === "all" && r.status === "spam") return false;
       if (!q) return true;
-      return (String(r.name) + " " + String(r.email) + " " + String(r.reference) + " " + String(r.company || "")).toLowerCase().indexOf(q) !== -1;
+      return (String(r.name) + " " + String(r.email) + " " + String(r.reference) + " " + String(r.company || "") + " " + String(r.phone || "") + " " + String(r.residence || "") + " " + String(r.comments || "")).toLowerCase().indexOf(q) !== -1;
     });
   };
   var setStatus = function (r, st) {
@@ -99,6 +102,13 @@ const JS = `
       if (!x.res.ok) { r.status = before; draw(); say((x.j && x.j.error) || "Not saved (" + x.res.status + ").", true); return; }
       say(r.reference + " is " + st + ".");
     }, function () { r.status = before; draw(); say("Not saved: no connection.", true); });
+  };
+  // The form's counter (15 Dec 2026): the last 7 days, opened, started and sent, and how many who opened it sent it.
+  var funnel = function (days) {
+    var t = { open: 0, start: 0, sent: 0 };
+    days.slice(0, 7).forEach(function (d) { t.open += Number(d.open) || 0; t.start += Number(d.start) || 0; t.sent += Number(d.sent) || 0; });
+    var rate = t.open ? Math.round((t.sent / t.open) * 100) + "% of those who opened it sent it" : "no opens yet";
+    $("ib-funnel").textContent = "Pilot form, last 7 days: " + t.open + " opened · " + t.start + " started · " + t.sent + " sent · " + rate + ".";
   };
   var stats = function () {
     var c = { new: 0, replied: 0, done: 0, spam: 0 }, week = 0, now = Date.now();
@@ -119,14 +129,18 @@ const JS = `
       who.append(el("b", "", String(r.name || "")), el("span", "ib-st st-" + r.status, r.status), document.createElement("br"));
       who.append(el("span", "ib-mail", String(r.email || "")));
       var acts = el("div", "ib-acts");
+      // The reply kit (15 Dec 2026): the same words as src/business/pilotRequest.ts pilotReply, filled in as text.
+      var first = String(r.name || "").trim().split(/\\s+/)[0] || "";
+      var place = r.residence ? REPLY_PLACE.split("{residence}").join(String(r.residence)) : "";
+      var fill = function (t) { return t.split("{first}").join(first).split("{ref}").join(String(r.reference || "")).split("{place}").join(place); };
       var reply = el("a", "btn primary", "Reply");
-      var first = String(r.name || "").split(" ")[0];
-      reply.href = "mailto:" + encodeURIComponent(String(r.email || "")) + "?subject=" + encodeURIComponent("Your Purser pilot request (" + String(r.reference || "") + ")") +
-        "&body=" + encodeURIComponent("Hi " + first + ",\\n\\nThank you for asking about a Purser pilot (reference " + String(r.reference || "") + ").\\n\\n");
+      reply.href = "mailto:" + encodeURIComponent(String(r.email || "")) + "?subject=" + encodeURIComponent(fill(REPLY_SUBJECT)) + "&body=" + encodeURIComponent(fill(REPLY_BODY));
       reply.addEventListener("click", function () { if (r.status === "new") setStatus(r, "replied"); });
+      var copyReply = btn("Copy reply");
+      copyReply.addEventListener("click", function () { navigator.clipboard.writeText(fill(REPLY_BODY)).then(function () { copyReply.textContent = "Copied"; if (r.status === "new") setStatus(r, "replied"); setTimeout(function () { copyReply.textContent = "Copy reply"; }, 1500); }, function () {}); });
       var copy = btn("Copy e-mail");
       copy.addEventListener("click", function () { navigator.clipboard.writeText(String(r.email || "")).then(function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy e-mail"; }, 1500); }, function () {}); });
-      acts.append(reply, copy);
+      acts.append(reply, copyReply, copy);
       if (r.status === "done" || r.status === "spam") { var re = btn("Reopen"); re.addEventListener("click", function () { setStatus(r, "new"); }); acts.append(re); }
       else {
         var done = btn("Done"); done.addEventListener("click", function () { setStatus(r, "done"); });
@@ -135,6 +149,13 @@ const JS = `
       }
       var meta = el("div", "ib-meta", "Reference " + String(r.reference || "") + " · received " + ago(String(r.received_at || "")) + " (" + when(String(r.received_at || "")) + ")" + (r.company ? " · " + String(r.company) : ""));
       li.append(who, acts, meta);
+      // The optional fields (15 Dec 2026): as text only; the phone also as a tel: link of its digits and + alone.
+      if (r.phone || r.residence) {
+        var more = el("div", "ib-meta", r.residence ? "Based in " + String(r.residence) + (r.phone ? " · " : "") : "");
+        if (r.phone) { var tel = el("a", "", String(r.phone)); tel.href = "tel:" + String(r.phone).replace(/[^0-9+]/g, ""); more.append(tel); }
+        li.append(more);
+      }
+      if (r.comments) li.append(el("div", "ib-note", String(r.comments)));
       if (r.message) li.append(el("div", "ib-meta", String(r.message)));
       list.append(li);
     });
@@ -169,6 +190,7 @@ const JS = `
       if (known) notify(got.filter(function (r) { return !known[r.reference]; }));
       known = {}; got.forEach(function (r) { known[r.reference] = 1; });
       rows = got;
+      funnel(Array.isArray(x.j.funnel) ? x.j.funnel : []);
       keyBox.hidden = true; app.hidden = false;
       channels(x.j);
       draw();
@@ -183,8 +205,8 @@ const JS = `
   };
   var csv = function () {
     var cell = function (v) { v = String(v == null ? "" : v); if (/^[=+\\-@\\t\\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-    var lines = [["reference", "name", "email", "status", "received_at"].join(",")];
-    shown().forEach(function (r) { lines.push([r.reference, r.name, r.email, r.status, r.received_at].map(cell).join(",")); });
+    var lines = [["reference", "name", "email", "phone", "residence", "comments", "status", "received_at"].join(",")];
+    shown().forEach(function (r) { lines.push([r.reference, r.name, r.email, r.phone || "", r.residence || "", r.comments || "", r.status, r.received_at].map(cell).join(",")); });
     var a = el("a"); a.href = URL.createObjectURL(new Blob([lines.join("\\r\\n") + "\\r\\n"], { type: "text/csv" }));
     a.download = "purser-pilot-requests-" + new Date().toISOString().slice(0, 10) + ".csv";
     document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
@@ -244,6 +266,7 @@ export function inboxPage(): string {
 <p class="ib-status" id="ib-status" role="status" aria-live="polite"></p>
 <div class="ib-app" id="ib-app" hidden>
   <div class="ib-stats">${stat("ib-n-new", "New")}${stat("ib-n-replied", "Replied")}${stat("ib-n-done", "Done")}${stat("ib-n-week", "This week")}</div>
+  <p class="ib-funnel" id="ib-funnel"></p>
   <section class="card ib-chan" aria-label="Where new requests are announced">
     <span class="ib-where" id="ib-where"></span>
     <button class="btn" type="button" id="ib-test">${icon("mail", 16)}Send test notice</button>

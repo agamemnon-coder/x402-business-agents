@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![356 tables, each once, by protection level](https://img.shields.io/badge/tables-356_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 31 tables](https://img.shields.io/badge/Secret-31_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 208 tables](https://img.shields.io/badge/Restricted-208_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 117 tables](https://img.shields.io/badge/Internal-117_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![358 tables, each once, by protection level](https://img.shields.io/badge/tables-358_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 31 tables](https://img.shields.io/badge/Secret-31_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 209 tables](https://img.shields.io/badge/Restricted-209_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 118 tables](https://img.shields.io/badge/Internal-118_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 208
-  "Internal" : 117
+  "Restricted" : 209
+  "Internal" : 118
   "Secret" : 31
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 356 tables, each named once; Restricted 208, Internal 117, Secret 31; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 358 tables, each named once; Restricted 209, Internal 118, Secret 31; none Public.</sub>
 
 ### Secret
 
@@ -111,8 +111,9 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `sales`, `sale_settlements`, `sale_settlements_v2`, `upstream_purchases`, `x402_payments`, `mandates`, `airi_purchases`, `icc_purchases`, `clearing_ops` | Restricted | `amount`, `body_json`, `budget_cents`, `cap_cents`, `cents`, `description`, `party`, `payer`, `price_cents`, `terms_json` | Sales, purchases and mandates of agents (x402, AIRI, ICC); runner SQLite, relay DO |
 | `metal_accounts`, `chain_credits`, `quarantines`, `tokenize_txs` | Restricted | `address`, `amount_base_units`, `amount_units`, `from_addr`, `from_address`, `raw`, `to_address` | On-chain money (testnet): wallets, credits, quarantines, tokenisation; runner SQLite |
 | `erp_sync`, `t0_postings`, `t0_records`, `t0_payment_bookings`, `controller_proposals` | Restricted | none | Accounting and ERP sync (records sent out; each payment's T:0 entry); runner SQLite |
-| `pilot_requests`, `pilot_idem` | Restricted | `email`, `message`, `name` | Pilot requests from /business: name, work e-mail and the time (since 10 Dec; before it also the company and an optional message, in `company` and `message`, empty since), kept 12 months; and, for ten minutes, each request's key against duplicates (src/business/pilotRequest.ts, worker/src/pilotDesk.ts); relay DO |
+| `pilot_requests`, `pilot_idem`, `pilot_extra` | Restricted | `comments`, `email`, `message`, `name`, `phone`, `residence` | Pilot requests from /business: name, work e-mail and the time, and since 15 Dec a phone number, where the person is based and a comment when given, in `pilot_extra` (since 10 Dec; before it also the company and an optional message, in `company` and `message`, empty since), kept 12 months; and, for ten minutes, each request's key against duplicates (src/business/pilotRequest.ts, worker/src/pilotDesk.ts); relay DO |
 | `pilot_status` | Internal | none | The owner's status for each pilot request (new, replied, done, spam) and when it was set, by reference only; deleted with its request (worker/src/pilotDesk.ts); relay DO |
+| `pilot_funnel` | Internal | none | The pilot form's counter: per UTC day, how often the form was opened and started (counts only, nothing of a person); kept 14 days (worker/src/pilotDesk.ts); relay DO |
 | `disputes`, `dispute_decisions`, `try_feedback` | Restricted | `customer`, `note` | Disputes (customer claims and evidence) and the demo visitors' free-text feedback; runner SQLite |
 | `headless_channel_links`, `headless_email_senders`, `headless_quarantine` | Restricted | `external_id`, `linked_by`, `sender_sha256`, `masked`, `added_by`, `reason` | Headless Purser: the chat accounts linked to a company, its ask-mail allow-list (hashed, masked) and quarantined notes; D1 (cloud) |
 | `headless_asks`, `headless_delegations`, `headless_kyb` | Restricted | `terms_json`, `terms_sha256`, `proposed_by`, `filed_by`, `decided_by`, `deputy_user`, `cfo_user`, `credential_id`, `max_cents`, `company_json`, `ubos_json`, `updated_by` | Headless Purser: asks from an AI, a chat or an e-mail (exact terms, never executed until the CFO signs), the CFO's signed delegations and the sandbox KYB (company details and owners); D1 (cloud) |

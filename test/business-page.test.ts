@@ -17,7 +17,7 @@ import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
 import { PRICING_LEAD } from "../src/redesign/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
 import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
-import { PILOT_FORM_FIELDS, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
+import { PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, CHAIN, CHAIN_CSS } from "../src/redesign/businessVisuals.js";
 import { GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
@@ -51,15 +51,17 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
     setAttribute: (k: string, v: string) => { attrs[k] = v; },
   };
   const sent: { url: string; init: { method: string; headers: Record<string, string>; body: string } }[] = [];
+  const told: { event: string }[] = [];
   const sandbox: Record<string, unknown> = {
     document: { getElementById: (id: string) => ({ "pilot-form": form, "pilot-status": st } as Record<string, unknown>)[id] ?? null },
     encodeURIComponent, String, JSON, Array, Uint8Array, crypto: { getRandomValues: (a: Uint8Array) => { for (let i = 0; i < a.length; i++) a[i] = (i * 37 + sent.length) & 255; return a; } },
-    fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => { sent.push({ url, init }); return answer(sent.length); },
+    // The form's counter (15 Dec 2026) posts to its own path; kept apart, so `sent` is the requests alone.
+    fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => { if (url === PILOT_FUNNEL_PATH) { told.push(JSON.parse(init.body) as { event: string }); return Promise.resolve({ ok: true }); } sent.push({ url, init }); return answer(sent.length); },
   };
   sandbox.globalThis = sandbox;
   runInNewContext(PILOT_JS, sandbox);
   const fire = (t: string) => { for (const f of listeners[t] ?? []) f({ preventDefault: () => undefined }); };
-  return { els, st, btn, attrs, sent, fire, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
+  return { els, st, btn, attrs, sent, told, fire, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
@@ -88,18 +90,22 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PILOT_CARD_LINE).toBe("Free for 30 days, on a sandbox key: test money, no real payments. We reply within 3 working days.");
   });
 
-  it("has the form: name and work email, both required, and nothing else to fill in; it posts to the site's own Worker", () => {
+  it("has the form: name and work email required, phone, place and comment optional; it posts to the site's own Worker", () => {
     const form = /<form class="bzf-g" id="pilot-form"[^>]*>[\s\S]*?<\/form>/.exec(m)![0];
     // Without script it posts as a plain form (form-action 'self'); with script, the script posts it (connect-src 'self').
     expect(form).toMatch(new RegExp(`^<form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post"`));
     for (const [name, type, max] of [["name", "text", 200], ["email", "email", 254]] as const) expect(form).toMatch(new RegExp(`<input name="${name}" type="${type}"[^>]*maxlength="${max}"[^>]*\\brequired>`));
     // 10 Dec (the owner: "just fill in their e-mail and name"): exactly two inputs a person sees, both required; the
     // company, the message and every other field are gone (26 Nov's questions, 30 Nov's company and message).
+    // 15 Dec (the owner: "also let people fill in their number, residence, and comments"): three more, each optional.
     const visible = [...form.matchAll(/<(input|textarea|select)\b[^>]*>/g)].map((x) => x[0]).filter((t) => !/type="hidden"/.test(t) && !/tabindex="-1"/.test(t));
-    expect(visible.map((t) => /name="([a-z_]+)"/.exec(t)![1])).toEqual(["name", "email"]);
-    for (const t of visible) expect(t).toMatch(/\brequired>$/);
-    expect(form).not.toMatch(/<textarea|<select|name="company"|name="message"|name="role"|name="size"/);
-    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "idempotency_key", "website"]);
+    expect(visible.map((t) => /name="([a-z_]+)"/.exec(t)![1])).toEqual(["name", "email", "phone", "residence", "comments"]);
+    for (const t of visible.slice(0, 2)) expect(t).toMatch(/\brequired>$/);
+    for (const t of visible.slice(2)) expect(t).not.toMatch(/\brequired\b/);
+    expect(form).toMatch(/<input name="phone" type="tel"[^>]*maxlength="32"/);
+    expect(form).toMatch(/<textarea name="comments" rows="3" maxlength="1000"/);
+    expect(form).not.toMatch(/<select|name="company"|name="message"|name="role"|name="size"/);
+    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "idempotency_key", "website"]);
     // 30 Nov (the owner): the honeypot, out of sight, out of the accessibility tree and the tab order, no words of its own.
     expect(form).toContain('<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>');
     expect(PAGE_CSS).toContain(".bzf-g .hp { position: absolute; left: -10000px;");
@@ -119,7 +125,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
 
   it("asks only this site's own path, keeps nothing in the browser, parses no markup, and holds no e-mail address", () => {
     expect(PILOT_JS).toContain(`PATH = ${JSON.stringify(PILOT_REQUEST_PATH)}`);
-    expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(1);
+    // Two fetches: the request, and since 15 Dec the form's counter (its own path, an event and nothing else).
+    expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(2);
+    expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) })`);
     expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
     // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
     expect(PILOT_JS).not.toMatch(/mailto:|@[a-z0-9-]+\./i);
@@ -139,7 +147,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(f.sent[0]!.init.method).toBe("POST");
     expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
     // Exactly what the Worker's strict check takes (src/business/pilotRequest.ts PILOT_FORM_FIELDS), nothing more.
-    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", website: "", idempotency_key: key });
+    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", website: "", idempotency_key: key });
     expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual([...PILOT_FORM_FIELDS].sort());
     await f.settle();
     expect(f.st.textContent).toBe("Received — we'll reply within 3 working days. Your reference: PR-ABCDEFGHJK.");
@@ -167,6 +175,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     f.fire("submit");
     await f.settle();
     expect([f.sent.length, f.st.textContent]).toEqual([2, PILOT_FAILED]);
+    // The counter heard "start" once, however many inputs.
+    f.fire("input");
+    expect(f.told).toEqual([{ event: "start" }]);
   });
 
   // 13 Dec 2026 (the owner: "on For companies remove that bottom with the earth and the dots", then "also upgrade the
@@ -187,7 +198,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).toContain(CHAIN_CSS);
     // The chapters, then the proof, the guarantees and the rails, in that order.
     const ids = [...m.matchAll(/<section class="([^"]+)"(?: id="([a-z]+)")?/g)].map((x) => x[2] ?? x[1]);
-    expect(ids).toEqual(["bz-hero", "problem", "answer", "passports", "books", "st bz-proof", "st bz-guard", "bz-rails", "bz-end", "bzf"]);
+    expect(ids).toEqual(["bz-hero", "problem", "answer", "passports", "books", "st bz-proof", "st bz-guard", "bz-rails", "bz-end", "bzf pr"]);
     // Seven guarantees, the money path's (CLAUDE.md), and four connections, each said for what it is here.
     expect(GUARANTEES).toHaveLength(7);
     expect(RAILS_ROW.map((r) => `${r.name}: ${r.what}`)).toEqual(["Airwallex: Payouts and cards · sandbox", "Alta: Mandates on chain · testnet", "Claude: The agents that read and propose", "MCP: Your AI reads the books · read only"]);
@@ -223,9 +234,12 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
 });
 
 describe("who runs it and the review links, in one line under the form (10 Dec; 30 Nov's buyer review)", () => {
-  it("keeps no steps, no checklists and no plans; says no setup time", () => {
+  // 15 Dec 2026 (the owner: "visual, architecture"): the request's own route beside the form is the one list of steps.
+  it("keeps no checklists and no plans; the only steps are the request's route beside the form; says no setup time", () => {
     const m = main(BUSINESS_PAGE);
-    expect(m).not.toMatch(/What happens next|What you need|What we need from you|Plans after the pilot/);
+    expect(m).not.toMatch(/What you need|What we need from you|Plans after the pilot/);
+    expect(m.match(/What happens next/g)).toHaveLength(1);
+    expect(m).toMatch(/<aside class="pr-route"[^>]*>[\s\S]*What happens next/);
     expect(BUSINESS_PAGE + ONE_PAGER_PAGE).not.toMatch(/\b\d+\s*(hours?|minutes?)\b[^.]{0,40}\bset ?up\b/i);
   });
 

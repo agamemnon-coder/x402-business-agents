@@ -198,6 +198,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PILOT_WHATSAPP_PHONE` | The owner's own WhatsApp number CallMeBot writes to (personal data, kept as a secret) | Worker secret (kit11) | maintainer | with PILOT_WHATSAPP_APIKEY |
 | `PILOT_WHATSAPP_APIKEY` | The owner's CallMeBot API key for that number | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
 | `PILOT_DISCORD_WEBHOOK_URL` | The owner's Discord channel webhook for each stored pilot request (its URL is the credential) | Worker secret (kit11) | maintainer | 1 year; at once on suspicion |
+| `PILOT_EMAIL_TO` | The owner's address each stored pilot request is e-mailed to through the send_email binding PILOT_EMAIL (worker/src/pilotMail.ts); not a credential, kept as a secret so the address is not in the repository; a verified destination address in Cloudflare Email Routing | Worker secret (kit11) | maintainer | when the address changes |
+| `PILOT_EMAIL_FROM` | Optional: the sender, an address on purseragent.com (default pilot@purseragent.com) | Worker secret (kit11) | maintainer | when the address changes |
 | `AIRWALLEX_API_KEY` | Airwallex sandbox API key (the relay's and the runner's) | Worker secret; runner environment | maintainer | 90 days |
 | `AIRWALLEX_PAYOUT_API_KEY` | Airwallex sandbox key for the payout demo | Worker secret | maintainer | 90 days |
 | `AWX_ACT_API_KEY` | Airwallex sandbox key for the act tab | Worker secret | maintainer | 90 days |

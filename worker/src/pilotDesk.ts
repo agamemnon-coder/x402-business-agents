@@ -26,6 +26,8 @@
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
+import { pilotMail } from "./pilotMail.js";
+import { PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PilotFunnelBody } from "../../src/business/pilotRequest.js";
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
@@ -36,8 +38,8 @@ import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
 /** How long the desk waits for the owner's channel before it answers the visitor all the same. */
 export const NOTIFY_TIMEOUT_MS = 4_000;
-/** Sends one notice to the owner; what each channel answered. */
-export type PilotNotifier = (n: Notice) => Promise<Delivery[]>;
+/** Sends one notice to the owner; what each channel answered. replyTo: the visitor's address, for the e-mail only. */
+export type PilotNotifier = (n: Notice, replyTo?: string) => Promise<Delivery[]>;
 /** The owner's channel as the environment sets it (names only in its problems, never a value). */
 /** The owner's ops topic, used when no pilot topic is set (10 Dec, the owner: "the same ntfy topic"). */
 export const PILOT_FALLBACK_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" } };
@@ -75,17 +77,21 @@ export function pilotMessengers(env: Record<string, unknown>): { list: Channel[]
   }
   return { list, problems };
 }
-/** Every channel the environment sets: the ntfy list, then the messengers. */
+/** Every URL channel the environment sets: the ntfy list, then the messengers (the e-mail is pilotMail's, ./pilotMail.ts). */
 export const pilotChannelList = (env: Record<string, unknown>): Channel[] => [...pilotAlerting(env).list, ...pilotMessengers(env).list];
 /** The channels set, by kind, and what is wrong with the rest (names only, never a value): what /inbox shows the owner. */
 export function pilotChannelReport(env: Record<string, unknown>): { channels: ChannelKind[]; problems: string[] } {
-  const a = pilotAlerting(env), m = pilotMessengers(env);
-  return { channels: [...a.list, ...m.list].map((c) => c.kind), problems: [...a.problems.filter((p) => !p.startsWith("no alert channel")), ...m.problems] };
+  const a = pilotAlerting(env), m = pilotMessengers(env), e = pilotMail(env, NOTIFY_TIMEOUT_MS);
+  return { channels: [...[...a.list, ...m.list].map((c) => c.kind), ...(e.send ? ["email" as const] : [])], problems: [...a.problems.filter((p) => !p.startsWith("no alert channel")), ...m.problems, ...e.problems] };
 }
 /** The notifier for the environment, or null when no channel is set (the request is then stored, and nobody is told). */
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
-  const list = pilotChannelList(env);
-  return list.length ? (n) => deliver(n, list, fetchFn, timeoutMs) : null;
+  const list = pilotChannelList(env), mail = pilotMail(env, timeoutMs).send;
+  if (!list.length && !mail) return null;
+  return async (n, replyTo) => {
+    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(n, replyTo) : Promise.resolve(null)]);
+    return mailed ? [...sent, mailed] : sent;
+  };
 }
 
 export const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -99,15 +105,17 @@ export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
 /** Test notices the owner may send in the rate window (each reaches every channel). */
 export const TEST_MAX = 5;
+/** Counts one network address may add to the form's counter in the rate window (a page load sends at most two). */
+export const FUNNEL_MAX = 20;
 /** The shortest inbox key that opens the inbox (PILOT_INBOX_KEY). */
 export const INBOX_KEY_MIN = 32;
 const MAX_BODY_BYTES = 16_384;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
+export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -155,6 +163,11 @@ export class PilotDesk {
     sql.exec("CREATE TABLE IF NOT EXISTS hits (ip TEXT NOT NULL, at INTEGER NOT NULL)");
     // The owner's status per request (14 Dec 2026): its own table, so the requests' table keeps its columns.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_status (ref TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL)");
+    // The optional fields (15 Dec 2026): a phone number, where the person is based, a comment; a row only when one is given,
+    // deleted with its request.
+    // The form's counter (15 Dec 2026): counts per UTC day and event, nothing of the person; kept PILOT_FUNNEL_DAYS days.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_funnel (day TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, event))");
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
   }
 
   /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
@@ -163,8 +176,10 @@ export class PilotDesk {
     const old = this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS).toArray()[0] as { n: number };
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
+    this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
     return { requests: old.n };
   }
 
@@ -176,6 +191,7 @@ export class PilotDesk {
       return req.method === "POST" ? this.setStatus(req) : json(405, { error: "method not allowed: GET, POST" });
     }
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
+    if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
     if (req.method !== "POST") return json(405, { error: "method not allowed: POST" });
     return this.submit(req, url);
@@ -237,19 +253,52 @@ export class PilotDesk {
     return this.received(ref, 201, form);
   }
 
+  /** One count of the form's counter: this site's own pages only, JSON, one known event, within the address's limit. */
+  private async funnel(req: Request, url: URL): Promise<Response> {
+    if (req.headers.get("origin") !== url.origin) return json(403, { error: "requests must come from this site's own pages" });
+    if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send JSON" });
+    const raw = await req.text();
+    if (raw.length > 200) return json(413, { error: "the request is too large" });
+    let body: unknown;
+    try { body = JSON.parse(raw); } catch { return json(400, { error: "the body is not JSON" }); }
+    const parsed = PilotFunnelBody.safeParse(body);
+    if (!parsed.success) return json(400, { error: "event: open or start" });
+    const ip = `funnel:${this.addr(req)}`;
+    if (this.count(ip) >= FUNNEL_MAX) return json(429, { error: "too many" });
+    const at = this.now().getTime();
+    this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, at);
+    this.sql.exec("INSERT INTO pilot_funnel (day, event, n) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET n = n + 1", new Date(at).toISOString().slice(0, 10), parsed.data.event);
+    return new Response(null, { status: 204, headers: COMMON_HEADERS });
+  }
+
+  /** The counter for the owner: per UTC day, the opens, the starts and the stored requests, the newest day first. */
+  private funnelDays(): { day: string; open: number; start: number; sent: number }[] {
+    const t = this.now().getTime();
+    const days = Array.from({ length: PILOT_FUNNEL_DAYS }, (_, i) => new Date(t - i * DAY_MS).toISOString().slice(0, 10));
+    const counts = this.sql.exec("SELECT day, event, n FROM pilot_funnel WHERE day >= ?", days.at(-1)!).toArray() as { day: string; event: string; n: number }[];
+    const sent = this.sql.exec("SELECT at FROM pilot_requests WHERE at >= ?", Date.parse(`${days.at(-1)!}T00:00:00Z`)).toArray() as { at: number }[];
+    return days.map((day) => ({
+      day,
+      open: counts.find((c) => c.day === day && c.event === "open")?.n ?? 0,
+      start: counts.find((c) => c.day === day && c.event === "start")?.n ?? 0,
+      sent: sent.filter((r) => new Date(r.at).toISOString().slice(0, 10) === day).length,
+    }));
+  }
+
   private store(ref: string, v: PilotRequest, at: number): void {
     this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
+    if (v.phone || v.residence || v.comments) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, v.phone ?? null, v.residence ?? null, v.comments ?? null);
   }
 
   /** One notice to the owner's channel, if one is set; one log line with the reference and the outcome, never the person. */
   private async tellOwner(ref: string, v: PilotRequest, at: number): Promise<void> {
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     const base = { event: "pilot_request_stored", reference: ref };
-    if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*)" }); return; }
+    if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }); return; }
     const iso = new Date(at).toISOString();
     const words = pilotNoticeWords(ref, v, iso);
     try {
-      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words });
+      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words }, v.email);
       const ok = sent.some((d) => d.ok);
       log({ level: ok ? "info" : "warn", ...base, notified: ok, deliveries: sent.map((d) => ({ channel: d.channel, status: d.status, error: d.error })) });
     } catch (e) {
@@ -282,14 +331,15 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref ORDER BY r.at DESC").toArray() as { ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref ORDER BY r.at DESC").toArray() as { phone: string | null; residence: string | null; comments: string | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
       .map((r): PilotRow => ({
-        reference: r.ref, name: r.name, email: r.email, ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
+        reference: r.ref, name: r.name, email: r.email, ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
+        ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       }));
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
     for (const r of rows) counts[r.status]++;
-    return json(200, { requests: rows, counts, kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
+    return json(200, { requests: rows, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
   }
 
   /** The owner's status for one stored request; a reference that is not stored is 404, never created. */

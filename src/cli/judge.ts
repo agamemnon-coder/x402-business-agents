@@ -11,6 +11,7 @@
 //   /tasks  the earlier offline task demo (give an agent a task; code reads it)
 // and opens the browser. `--no-open` only serves; `--check` serves, fetches each page once and exits.
 
+import { PILOT_FUNNEL_PATH } from "../business/pilotRequest.js";
 import { agentCard } from "../redesign/forAgents.js";
 import { mcpCard } from "../redesign/agentDiscovery.js";
 import { spawn } from "node:child_process";
@@ -101,6 +102,9 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.get("/docs", page(DOCS_CSP, () => DOCS_PAGE));
   app.get("/privacy", page(PRIVACY_CSP, () => PRIVACY_PAGE));
   app.get("/business", page(BUSINESS_CSP, () => BUSINESS_PAGE));
+  // The pilot form's counter (15 Dec 2026, worker/src/pilotDesk.ts): this server has no pilot desk, so it only says
+  // "counted" and keeps nothing, and the page's own call is not a 404 in the console.
+  app.post(PILOT_FUNNEL_PATH, (_req, res) => { res.status(204).end(); });
   // 12 Dec 2026: Home's and /try's "Agent to agent" link to the guide for agents (src/redesign/agentToAgent.ts).
   app.get("/for-agents", page(FOR_AGENTS_CSP, () => FOR_AGENTS_PAGE));
   // 13 Dec 2026: every page's head links llms.txt and the agent card (src/redesign/agentDiscovery.ts); answered here as
