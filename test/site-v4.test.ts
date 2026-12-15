@@ -142,7 +142,8 @@ describe("the site after v4", () => {
     // plans gone (552 as built).
     // 13 Dec 2026 (the owner: "a full cinematic enterprise upgrade" of For companies): /business 850, a story for a finance
     // team (the chain, the problem, the answer, passports, the books, the proof, seven guarantees, the rails; 790 as built).
-    Object.assign(budget, { business: 850, onePager: 600 });
+    // 15 Dec 2026 (the owner: "the 3× winner line"): /business 860, the award line under the pill, linked to /press (851 as built).
+    Object.assign(budget, { business: 860, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

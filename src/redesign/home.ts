@@ -11,6 +11,7 @@
 // works" (Purser Cloud's /connect-ai), the four agents' tiles (/agents, /try/negotiate), the proof row (/proof) and the
 // judge tour's map (its bar still runs from /judge). Every id, amount and date is read from the run records.
 
+import { AWARD_LINE, PRESS_PATH } from "./awards.js";
 import { HOME_PREMIUM_CSS } from "../ui/premium.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
 import { FILM_URL, CAVEAT_LINE, CHAIN_TEST, CORE_SENTENCE, HOME_PARTNER_HREF, designPartnerHtml, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
@@ -172,10 +173,11 @@ export const HOME_SUB = IDEA;
 // footer's "What's real?".
 export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID.";
 /**
- * A fact the owner confirmed (30 Nov): Purser is a finalist of the hackathon. Said as it is, in words: no logo, no
- * endorsement, no ranking beyond "finalist".
+ * The hackathon line under the buttons. 30 Nov (the owner): "Finalist", said as it is. 15 Dec 2026: Airwallex announced
+ * the winners and Purser won three awards; the line is now read from the committed record of that announcement
+ * (./awards.ts, docs/evidence/airwallex-hackathon-2026.json) and links to /press. Words only: no logo, no endorsement.
  */
-export const FINALIST_LINE = "Finalist · Airwallex Agentic Banking Hackathon";
+export const FINALIST_LINE = AWARD_LINE;
 /** Home's <title> (30 Nov, the owner: descriptive), and its link preview's. */
 export const HOME_TITLE = "Purser · AI agents pay supplier invoices, the CFO signs above their limit";
 /** Purser Cloud first (the owner, 20 Nov); 21 Nov (Max: "it's for companies in general"), not only finance teams; the
@@ -313,7 +315,7 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     <p class="what">${esc(HOME_SUB_PHONE)}</p>
     ${heroStatsHtml()}
     <div class="ctas"><a class="btn primary big start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 18)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a><a class="btn big ghost pilot" href="${BUSINESS_HREF}">${esc(PILOT_CTA)}${icon("arrow-right", 16)}</a></div>
-    <p class="finalist">${esc(FINALIST_LINE)} · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a> · <a href="#real" data-real>${esc(WHATS_REAL)}</a></p>
+    <p class="finalist"><a href="${PRESS_PATH}">${esc(FINALIST_LINE)}</a> · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a> · <a href="#real" data-real>${esc(WHATS_REAL)}</a></p>
     <p class="pqline">${icon("shield-check", 16)}<span>${esc(PQ_LINE)}</span></p>
   </div>
 </div></section>

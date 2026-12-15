@@ -35,9 +35,9 @@ describe("6.3: a short sandbox disclosure beside the primary demo button", () =>
       // 21 Nov: the hero's primary button starts the judge tour; the sandbox line, after its shield icon, is right under both.
       // 21 Nov, later (owner: say what competitors advertise): the Workflow label says "Sandbox · no account needed".
       expect(m).not.toContain(SANDBOX_NOTE);
-      // 30 Nov (the owner): the finalist line sits under the buttons. 11 Dec 2026 (the owner: "take the example away"):
+      // 30 Nov (the owner): the finalist line sits under the buttons; since 15 Dec 2026 the award line, linked to /press. 11 Dec 2026 (the owner: "take the example away"):
       // the Workflow card is gone; the line also opens the "What's real?" fold, and the hero's own line says test money.
-      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist">Finalist · Airwallex Agentic Banking Hackathon · <a href="security#not-finished">What is not finished<\/a> · <a href="#real" data-real>What's real\?<\/a><\/p>\s*<p class="pqline">[\s\S]*?<\/p>\s*<\/div>\s*<\/div><\/section>/);
+      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist"><a href="\/press">3× winner · Airwallex Agentic Banking Hackathon<\/a> · <a href="security#not-finished">What is not finished<\/a> · <a href="#real" data-real>What's real\?<\/a><\/p>\s*<p class="pqline">[\s\S]*?<\/p>\s*<\/div>\s*<\/div><\/section>/);
       expect(m).not.toContain('<div class="wf"');
       // 11 Dec 2026, later (the owner): the hero's line no longer says test money; the cent's tile and the fold do.
       expect(m).not.toMatch(/<p class="what">[^<]*[Tt]est money/);
