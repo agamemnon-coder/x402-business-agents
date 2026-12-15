@@ -10,6 +10,8 @@ import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/li
 import { fitFromQuery } from "../../src/lib/agentFit.js";
 import { simulateFromQuery } from "../../src/lib/policySimulator.js";
 import { SITE_URL } from "../../src/ui/siteUrl.js";
+/** The Worker's workers.dev host, whose owner pages (/inbox, /tools/admin-key) redirect to the domain behind Access. */
+const OWNER_PAGES_OLD_HOST = "kit11.max-31b.workers.dev";
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
 import { normalizeCode } from "../../src/passkey/code.js";
@@ -293,6 +295,11 @@ function routePage(req: Request, pages: Pages, sha: string | null): Response | n
   if (path === "/replay" && pages.replay && pages.csp.replay) return page(pages.replay, pages.csp.replay);
   if (path === "/proof" && pages.proof && pages.csp.proof) return page(pages.proof, pages.csp.proof);
   if (path === "/verify" && pages.verify && pages.csp.verify) return page(pages.verify, pages.csp.verify);
+  // The owner's pages on the workers.dev address go to the domain (15 Dec 2026), where Cloudflare Access asks for the
+  // owner's e-mail first: the page has one address to guard. Only that exact host; any other (a local relay) serves it.
+  if ((path === "/inbox" || path === "/tools/admin-key") && new URL(req.url).hostname === OWNER_PAGES_OLD_HOST) {
+    return new Response(null, { status: 302, headers: { ...COMMON_HEADERS, location: `${SITE_URL}${path}` } });
+  }
   if (path === "/tools/admin-key" && pages.adminKey && pages.csp.adminKey) return page(pages.adminKey, pages.csp.adminKey);
   if (path === "/inbox" && pages.inbox && pages.csp.inbox) { const r = page(pages.inbox, pages.csp.inbox); r.headers.set("x-robots-tag", "noindex, nofollow"); return r; }
   if (path === "/trace" && pages.trace && pages.csp.trace) return page(pages.trace, pages.csp.trace);

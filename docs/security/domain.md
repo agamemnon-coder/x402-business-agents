@@ -66,6 +66,24 @@ for the CAs it uses; check it on the day, and if only one CA is wanted, choose i
 Manager or an uploaded certificate). Run the checker after every change: a CAA record that leaves out the CA Cloudflare
 renews with breaks renewal.
 
+### purseragent.com: mail through Cloudflare (15 December 2026)
+
+Until 15 December the domain took and sent no mail (`MX 0 .`, `v=spf1 -all`). Since then it does both, through Cloudflare
+only, for the pilot desk's notice to the owner (worker/src/pilotMail.ts) and the owner's own addresses:
+
+| Name | Type | Value | Why |
+|---|---|---|---|
+| `purseragent.com` | MX | `route1/2/3.mx.cloudflare.net` | Email Routing: `max@`, `pilot@` and the catch-all go to the owner's verified address |
+| `purseragent.com` | TXT | `v=spf1 include:_spf.mx.cloudflare.net ~all` | only Cloudflare sends as the domain; `-all` once the DMARC reports are clean |
+| `cf2024-1._domainkey`, `cf-bounce._domainkey` | TXT | Cloudflare's DKIM keys | the signature DMARC aligns on |
+| `cf-bounce` | MX, TXT | Cloudflare's bounce domain | Email Sending's return path |
+| `_dmarc` | TXT | `v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s` | anything else claiming the domain is refused |
+
+Checked with the DKIM selectors, not `--no-mail`:
+`npm run domain-check -- purseragent.com --ca letsencrypt.org --dkim-selector cf2024-1 --dkim-selector cf-bounce`.
+Sending from another mail program as the domain (a mailbox at Google Workspace or Zoho) needs that provider in the SPF
+record and its DKIM selector first, or DMARC refuses its mail.
+
 ## Certificate Transparency monitoring
 
 Every publicly trusted certificate is logged in Certificate Transparency logs (RFC 6962). `npm run domain-check -- ct`

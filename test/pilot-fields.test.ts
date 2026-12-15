@@ -7,6 +7,8 @@ import { checkPilotRequest, pilotNoticeWords, pilotReply, PILOT_FUNNEL_PATH, PIL
 import { INBOX_PAGE } from "../src/servers/dashboard.js";
 import { FUNNEL_MAX, PilotDesk, isPilotPath, type PilotNotifier } from "../worker/src/pilotDesk.js";
 import { PILOT_JS } from "../src/redesign/business.js";
+import { buildPages } from "../src/relay/assets.js";
+import { pageResponse } from "../worker/src/core.js";
 
 const GOOD = { name: "Ada Jansen", email: "ada@northwind.example" };
 const BASE = "https://kit11.example.workers.dev";
@@ -118,5 +120,19 @@ describe("the pilot form's counter", () => {
     expect(PILOT_JS).toContain("if (told[ev]) return; told[ev] = true;");
     expect(PILOT_JS).toContain('tell("start");');
     expect(INBOX_PAGE).toContain('<p class="ib-funnel" id="ib-funnel"></p>');
+  });
+});
+
+describe("/inbox behind the domain's Cloudflare Access", () => {
+  it("sends /inbox and the admin-key tool on the workers.dev address to the same page on purseragent.com", async () => {
+    const pages = buildPages();
+    for (const p of ["/inbox", "/tools/admin-key"]) {
+      const res = pageResponse(new Request(`https://kit11.max-31b.workers.dev${p}?x=1`), pages)!;
+      expect(res.status, p).toBe(302);
+      expect(res.headers.get("location"), p).toBe(`https://purseragent.com${p}`);
+      // On the domain, and on any other host (a local relay, a test), the page itself.
+      expect(pageResponse(new Request(`https://purseragent.com${p}`), pages)!.status, p).toBe(200);
+      expect(pageResponse(new Request(`https://relay.example.test${p}`), pages)!.status, p).toBe(200);
+    }
   });
 });
