@@ -27,7 +27,8 @@
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
 import { pilotMail } from "./pilotMail.js";
-import { PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PilotFunnelBody } from "../../src/business/pilotRequest.js";
+import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PilotFunnelBody } from "../../src/business/pilotRequest.js";
+import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
@@ -107,12 +108,16 @@ export const FAILS_MAX = 20;
 export const TEST_MAX = 5;
 /** Counts one network address may add to the form's counter in the rate window (a page load sends at most two). */
 export const FUNNEL_MAX = 20;
+/** Bot-check challenges one network address may fetch in the rate window. */
+export const CHALLENGE_MAX = 20;
+/** The words when the bot check did not pass: what a person can do. */
+export const POW_REFUSED = "The page's check that you are a person did not finish. Please reload the page and send it again.";
 /** The shortest inbox key that opens the inbox (PILOT_INBOX_KEY). */
 export const INBOX_KEY_MIN = 32;
 const MAX_BODY_BYTES = 16_384;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
 export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
@@ -130,6 +135,11 @@ export interface PilotOptions {
   notify?: PilotNotifier | null;
   /** The channels set and what is wrong with the rest (pilotChannelReport): shown in /inbox, names only. */
   channels?: { channels: ChannelKind[]; problems: string[] };
+  /**
+   * The bot check (15 Dec 2026, ./pilotPow.ts): on, every request must carry a solved challenge before it is stored.
+   * The Worker turns it on (worker/src/index.ts); off, as in the local relay, nothing changes.
+   */
+  botCheck?: boolean;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -167,6 +177,8 @@ export class PilotDesk {
     // deleted with its request.
     // The form's counter (15 Dec 2026): counts per UTC day and event, nothing of the person; kept PILOT_FUNNEL_DAYS days.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_funnel (day TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, event))");
+    // The bot check's used challenges (15 Dec 2026): each one's random part, for POW_TTL_MS, so one answer sends once.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_pow_used (rand TEXT PRIMARY KEY, at INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
   }
 
@@ -179,6 +191,7 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
+    this.sql.exec("DELETE FROM pilot_pow_used WHERE at <= ?", t - POW_TTL_MS);
     this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
     return { requests: old.n };
   }
@@ -191,6 +204,7 @@ export class PilotDesk {
       return req.method === "POST" ? this.setStatus(req) : json(405, { error: "method not allowed: GET, POST" });
     }
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
+    if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
     if (req.method !== "POST") return json(405, { error: "method not allowed: POST" });
@@ -243,6 +257,12 @@ export class PilotDesk {
     if (today >= DAY_CAP) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
     const mine = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE email = ? AND at > ?", v.email, at - DAY_MS).toArray()[0] as { n: number }).n;
     if (mine >= PER_EMAIL_DAY) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
+    // The bot check (./pilotPow.ts): a solved, signed, fresh challenge, used once; before anything is stored.
+    if (this.o.botCheck) {
+      const v = await checkPow(await this.powKey(), body.pow, at);
+      if (!v.ok || this.sql.exec("SELECT 1 FROM pilot_pow_used WHERE rand = ?", v.rand).toArray().length) return refuse(403, POW_REFUSED, { code: "botcheck" });
+      this.sql.exec("INSERT INTO pilot_pow_used (rand, at) VALUES (?, ?)", v.rand, at);
+    }
     let ref = this.reference();
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
     this.store(ref, v, at);
@@ -251,6 +271,20 @@ export class PilotDesk {
     // answers, the visitor's answer is the same "Received".
     await this.tellOwner(ref, v, at);
     return this.received(ref, 201, form);
+  }
+
+  private key: Promise<CryptoKey> | null = null;
+  private powKey(): Promise<CryptoKey> { return (this.key ??= powKey(this.o.adminToken)); }
+
+  /** A bot-check challenge for the page: harder as requests come in faster; nothing of the visitor in it. */
+  private async challenge(req: Request): Promise<Response> {
+    if (!this.o.botCheck) return json(200, { challenge: null });
+    const ip = `pow:${this.addr(req)}`;
+    if (this.count(ip) >= CHALLENGE_MAX) return json(429, { error: "too many" });
+    const at = this.now().getTime();
+    this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, at);
+    const recent = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at > ?", at - RATE_WINDOW_MS).toArray()[0] as { n: number }).n;
+    return json(200, await makeChallenge(await this.powKey(), at, powBits(recent)));
   }
 
   /** One count of the form's counter: this site's own pages only, JSON, one known event, within the address's limit. */

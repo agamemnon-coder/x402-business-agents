@@ -17,7 +17,8 @@ import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
 import { PRICING_LEAD } from "../src/redesign/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
 import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
-import { PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
+import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
+import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, CHAIN, CHAIN_CSS } from "../src/redesign/businessVisuals.js";
 import { GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
@@ -52,16 +53,18 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   };
   const sent: { url: string; init: { method: string; headers: Record<string, string>; body: string } }[] = [];
   const told: { event: string }[] = [];
+  // The bot check (15 Dec 2026): the challenge the fake server hands out; off (null) unless a test sets one.
+  let challenges = 0, challengeAnswer: unknown = { challenge: null };
   const sandbox: Record<string, unknown> = {
     document: { getElementById: (id: string) => ({ "pilot-form": form, "pilot-status": st } as Record<string, unknown>)[id] ?? null },
-    encodeURIComponent, String, JSON, Array, Uint8Array, crypto: { getRandomValues: (a: Uint8Array) => { for (let i = 0; i < a.length; i++) a[i] = (i * 37 + sent.length) & 255; return a; } },
+    encodeURIComponent, String, JSON, Array, Uint8Array, TextEncoder, setTimeout, crypto: { subtle: globalThis.crypto.subtle, getRandomValues: (a: Uint8Array) => { for (let i = 0; i < a.length; i++) a[i] = (i * 37 + sent.length) & 255; return a; } },
     // The form's counter (15 Dec 2026) posts to its own path; kept apart, so `sent` is the requests alone.
-    fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => { if (url === PILOT_FUNNEL_PATH) { told.push(JSON.parse(init.body) as { event: string }); return Promise.resolve({ ok: true }); } sent.push({ url, init }); return answer(sent.length); },
+    fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => { if (url === PILOT_CHALLENGE_PATH) { challenges++; return Promise.resolve({ ok: true, json: async () => challengeAnswer }); } if (url === PILOT_FUNNEL_PATH) { told.push(JSON.parse(init.body) as { event: string }); return Promise.resolve({ ok: true }); } sent.push({ url, init }); return answer(sent.length); },
   };
   sandbox.globalThis = sandbox;
   runInNewContext(PILOT_JS, sandbox);
   const fire = (t: string) => { for (const f of listeners[t] ?? []) f({ preventDefault: () => undefined }); };
-  return { els, st, btn, attrs, sent, told, fire, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
+  return { els, st, btn, attrs, sent, told, fire, challenges: () => challenges, setChallenge: (c: unknown) => { challengeAnswer = c; }, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
@@ -125,8 +128,10 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
 
   it("asks only this site's own path, keeps nothing in the browser, parses no markup, and holds no e-mail address", () => {
     expect(PILOT_JS).toContain(`PATH = ${JSON.stringify(PILOT_REQUEST_PATH)}`);
-    // Two fetches: the request, and since 15 Dec the form's counter (its own path, an event and nothing else).
-    expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(2);
+    // Three fetches: the request, and since 15 Dec the form's counter (its own path, an event and nothing else) and the
+    // bot check's challenge (its own path, a GET).
+    expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(3);
+    expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_CHALLENGE_PATH)}, { credentials: "same-origin" })`);
     expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) })`);
     expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
     // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
@@ -141,20 +146,39 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(key).toMatch(/^[0-9a-f]{32}$/);
     f.fire("submit");
     f.fire("submit");
-    expect(f.sent).toHaveLength(1);
     expect(f.btn.disabled).toBe(true);
+    await f.settle();
+    expect(f.sent).toHaveLength(1);
     expect(f.sent[0]!.url).toBe(PILOT_REQUEST_PATH);
     expect(f.sent[0]!.init.method).toBe("POST");
     expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
     // Exactly what the Worker's strict check takes (src/business/pilotRequest.ts PILOT_FORM_FIELDS), nothing more.
-    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", website: "", idempotency_key: key });
+    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", website: "", idempotency_key: key, pow: "" });
     expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual([...PILOT_FORM_FIELDS].sort());
     await f.settle();
     expect(f.st.textContent).toBe("Received — we'll reply within 3 working days. Your reference: PR-ABCDEFGHJK.");
     expect([f.st.className, f.st.hidden, f.attrs["data-ref"]]).toEqual(["bzf-st ok", false, ref]);
     // Once received, the form does not send again.
     f.fire("submit");
+    await f.settle();
     expect(f.sent).toHaveLength(1);
+  });
+
+  // 15 Dec 2026 (the owner: "a bot shield on the form"): the page solves the Worker's challenge itself, and the Worker's
+  // own check accepts the answer (worker/src/pilotPow.ts).
+  it("solves the bot check's challenge while the person types, and sends an answer the Worker accepts", async () => {
+    const key = await powKey("relay-token-for-tests");
+    const now = Date.parse("2026-12-15T10:00:00Z");
+    const c = await makeChallenge(key, now, 12);
+    const f = browserForm({ name: "Ada Jansen", email: "ada@northwind.example" }, async () => ({ ok: true, json: async () => ({ received: true, reference: "PR-ABCDEFGHJK", message: receivedLine("PR-ABCDEFGHJK") }) }));
+    f.setChallenge(c);
+    f.fire("input");
+    f.fire("submit");
+    for (let i = 0; i < 500 && f.sent.length === 0; i++) await f.settle();
+    expect(f.challenges()).toBe(1);
+    const pow = (JSON.parse(f.sent[0]!.init.body) as { pow: string }).pow;
+    expect(pow.startsWith(`${c.challenge}:`)).toBe(true);
+    expect(await checkPow(key, pow, now)).toMatchObject({ ok: true });
   });
 
   it("holds an incomplete form back, and on a failure says so and points to the contact on /privacy", async () => {
@@ -173,6 +197,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     f.fire("input");
     expect(f.els.idempotency_key!.value).not.toBe(before);
     f.fire("submit");
+    await f.settle();
     await f.settle();
     expect([f.sent.length, f.st.textContent]).toEqual([2, PILOT_FAILED]);
     // The counter heard "start" once, however many inputs.
