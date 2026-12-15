@@ -24,7 +24,7 @@ import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
 import { repoHref, siteLink } from "./productPage.js";
-import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, CHAIN_CSS, chainPanelHtml } from "./businessVisuals.js";
+import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN_CSS, PILOT_START, chainPanelHtml } from "./businessVisuals.js";
 import { STORY_CSS, passportPanel } from "./homeStory.js";
 import { railsRun, RAILS_RECORD, type RailsRun } from "./booksLedger.js";
 import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
@@ -207,6 +207,25 @@ export const PILOT_JS = `(function () {
   form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
+  // The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the
+  // chosen file shows its name and size, with a button to remove it. Checked here too: a PDF, at most 2 MB.
+  var drop = document.getElementById("pilot-drop"), inv = form.elements.namedItem("invoice"), pick = document.getElementById("pilot-pick");
+  function showFile() {
+    var x = inv && inv.files && inv.files[0];
+    if (drop) drop.classList.toggle("has", !!x);
+    if (pick) pick.hidden = !x;
+    if (!x) return;
+    var nm = document.getElementById("pilot-fname"), sz = document.getElementById("pilot-fsize");
+    if (nm) nm.textContent = String(x.name || "invoice.pdf");
+    if (sz) sz.textContent = Math.max(1, Math.round(x.size / 1024)) + " KB" + (x.size > ${PILOT_INVOICE_MAX_BYTES} ? " · " + ${JSON.stringify(PILOT_FILE_TOO_BIG)} : "");
+  }
+  if (drop && inv && inv.addEventListener) {
+    inv.addEventListener("change", showFile);
+    ["dragenter", "dragover"].forEach(function (t) { inv.addEventListener(t, function () { drop.classList.add("over"); }); });
+    ["dragleave", "drop"].forEach(function (t) { inv.addEventListener(t, function () { drop.classList.remove("over"); }); });
+    var fx = document.getElementById("pilot-fx");
+    if (fx) fx.addEventListener("click", function () { inv.value = ""; showFile(); });
+  }
   // The comment's count (15 Dec 2026), as text.
   var note = form.elements.namedItem("comments"), count = document.getElementById("pilot-count");
   if (note && count) note.addEventListener("input", function () { count.textContent = Array.from(note.value).length + " / " + note.maxLength; });
@@ -241,6 +260,9 @@ export const PILOT_JS = `(function () {
         // The route beside the form: every step up to "a person replies" lit, and the reference under it.
         if (pop) pop.classList.add("sent");
         var ref = document.getElementById("pilot-ref"); if (ref) { ref.textContent = "Your reference: " + x.b.reference; ref.hidden = false; }
+        // The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference.
+        var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
+        if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; }
       }, failed);
     }
     file().then(function (f) { sendFile = f; return solve(); }).then(function (p) { send(p, false); }, function (e) { busy = false; if (btn) btn.disabled = false; say(e && e.message ? e.message : ${JSON.stringify(PILOT_FAILED)}, "bad"); });
@@ -265,7 +287,7 @@ section.bz-hero { position: relative; padding: clamp(40px, 8vh, 96px) 0 clamp(56
 .bzl h1 { margin: 22px 0 0; }
 p.bz-go { margin: 30px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
 p.bz-go .btn.big { min-height: 56px; padding: 0 28px; font-size: 17px; }
-a.bz-scope { color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; }
+p.bz-sub { margin: 18px 0 0; font-size: 19px; color: var(--muted); }
 .bz-hero .copy, .bzl { position: relative; }
 .bzl::before { content: ""; position: absolute; inset: -80px -120px; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 72%, transparent), transparent); }
 /* The problem's quote. */
@@ -378,8 +400,38 @@ button.bzx:hover { color: var(--text); background: color-mix(in srgb, var(--text
 .bzf-g textarea:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .bzf-g textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
 label.pr-c { position: relative; }
-label.pr-f input[type="file"] { box-sizing: border-box; width: 100%; padding: 10px 12px; border-radius: 13px; border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--muted); font: 500 14px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
-label.pr-f input[type="file"]::file-selector-button { margin-right: 12px; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--glass-line); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+/* The drop zone (15 Dec 2026): a dashed glass tile; the file input lies over it, invisible, so it takes clicks and drops. */
+.pr-drop { position: relative; display: block; }
+.pr-drop .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pr-drop label { position: absolute; inset: 0; z-index: 2; }
+.pr-drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pr-drop.has label { pointer-events: none; } .pr-drop.has input[type="file"] { pointer-events: none; }
+.pr-dz, .pr-pick { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 16px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, transparent); transition: border-color .2s, background .2s, transform .2s; }
+.pr-dz > span:last-child, .pr-pick > span:nth-child(2) { display: grid; gap: 2px; min-width: 0; } .pr-dz b, .pr-pick b { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pr-dz small, .pr-pick small { color: var(--muted); font-size: 12.5px; }
+.pr-dzi { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #a8c6ff; background: radial-gradient(circle at 30% 25%, #1e3a6e, var(--bg)); border: 1px solid var(--glass-line); }
+.pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: #8fb6ff; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pr-drop.over .pr-dz { transform: scale(1.015); }
+.pr-drop.has .pr-dz { display: none; }
+.pr-pick { position: relative; z-index: 3; border-style: solid; border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 7%, transparent); }
+.pr-pick[hidden] { display: none; } .pr-pick .pr-dzi { color: var(--ok); }
+.pr-fx { margin-left: auto; flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
+.pr-fx:hover { color: var(--text); border-color: var(--text); }
+/* The received screen (15 Dec 2026): a ring and a check that draw themselves, the reference, Close. */
+.pr-done { display: grid; justify-items: center; text-align: center; gap: 8px; padding: 28px 8px 8px; }
+.pr-done[hidden], #pilot-form[hidden] { display: none; }
+.pr-done h3 { margin: 10px 0 0; font-size: 26px; letter-spacing: -.02em; } .pr-done p { margin: 0; color: var(--muted); }
+.pr-done-ref { font: 600 15px/1 var(--mono); letter-spacing: .06em; color: #cfe0ff !important; padding: 9px 14px; margin: 8px 0 12px !important; border-radius: 999px; border: 1px solid rgba(110, 160, 255, .4); background: rgba(110, 160, 255, .1); }
+svg.pr-ok { width: 112px; height: 112px; fill: none; filter: drop-shadow(0 0 18px rgba(52, 211, 153, .35)); }
+.pr-ok-r0 { stroke: color-mix(in srgb, var(--ok) 18%, transparent); stroke-width: 6; }
+.pr-ok-r { stroke: var(--ok); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: 60px 60px; }
+.pr-ok-c { stroke: var(--ok); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; }
+@media (prefers-reduced-motion: no-preference) {
+  .pr-done:not([hidden]) .pr-ok-r { animation: pr-draw .8s cubic-bezier(.2, .7, .2, 1) both; }
+  .pr-done:not([hidden]) .pr-ok-c { animation: pr-draw .5s cubic-bezier(.2, .7, .2, 1) .6s both; }
+  .pr-done:not([hidden]) h3, .pr-done:not([hidden]) p, .pr-done:not([hidden]) .btn { animation: pr-up .5s cubic-bezier(.2, .7, .2, 1) .8s both; }
+}
+@keyframes pr-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes pr-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 small.pr-n { justify-self: end; margin: -2px 2px 0 0; font: 500 12px/1 var(--mono); color: var(--faint); }
 /* The route: a dark pane with a quiet grid, a line down the steps and a light that runs along it. */
 aside.pr-route { position: relative; padding: 26px 26px 24px; min-width: 0; color: #e8eefc; isolation: isolate;
@@ -524,7 +576,7 @@ export function businessPage(): string {
   const field = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs} required></label>`;
   const optField = (name: string, label: string, attrs: string) => `<label><span>${esc(label)} <small>${esc("optional")}</small></span><input name="${name}" ${attrs}></label>`;
   // The headline's last words carry the gradient.
-  const cut = BUSINESS_HEAD.lastIndexOf(" can ") + 5;
+  const cut = BUSINESS_HEAD.lastIndexOf(". ") + 2;
   const [h1a, h1b] = [BUSINESS_HEAD.slice(0, cut).trim(), BUSINESS_HEAD.slice(cut)];
   // 11 Dec 2026 (the owner: "far too much text: one simple button, then something animated opens, you fill in your
   // details and that is it"): the headline and one button; the form opens over the page as a popover (no script needed to
@@ -541,7 +593,8 @@ export function businessPage(): string {
 <div class="bzl">
 <p class="bz-pill"><i></i>${esc(BUSINESS_PILL)}</p>
 <h1 id="bzh-h">${esc(h1a)} <span>${esc(h1b)}</span></h1>
-<p class="bz-go">${pilotBtn("primary big", "pilot-open")} <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a> <a class="bz-scope" href="/pilot-scope">${esc("Draft the scope")}</a></p>
+<p class="bz-sub">${esc(BUSINESS_RUN)}</p>
+<p class="bz-go"><button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">${icon("rocket", 18)}${esc(PILOT_START)}</button> <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a></p>
 </div>
 ${chainPanelHtml(icon, esc)}
 </div></section>
@@ -562,12 +615,17 @@ ${field("email", "Work email", `type="email" autocomplete="email" maxlength="${P
 <div class="pr-two pr-opt">${optField("phone", "Phone", `type="tel" autocomplete="tel" inputmode="tel" maxlength="${PILOT_LIMITS.phone}" placeholder="+31 6 1234 5678"`)}
 ${optField("residence", "Based in", `type="text" autocomplete="address-level2" maxlength="${PILOT_LIMITS.residence}" placeholder="Delft, Netherlands"`)}</div>
 <label class="pr-c"><span>${esc("Comments")} <small>${esc("optional")}</small></span><textarea name="comments" rows="3" maxlength="${PILOT_LIMITS.comments}" placeholder="${esc(PILOT_COMMENTS_HINT)}"></textarea><small class="pr-n" id="pilot-count" aria-live="off">0 / ${PILOT_LIMITS.comments}</small></label>
-<label class="pr-f"><span>${esc("Sample invoice")} <small>${esc("optional · PDF, up to 2 MB · kept 90 days")}</small></span><input name="invoice" type="file" accept="application/pdf,.pdf"></label>
+<div class="pr-f pr-drop" id="pilot-drop"><label><span class="sr">${esc("Sample invoice")}</span><input name="invoice" type="file" accept="application/pdf,.pdf"></label>
+<span class="pr-dz" aria-hidden="true"><span class="pr-dzi">${icon("file-text", 22)}</span><span><b>${esc("Drop a sample invoice")}</b><small>${esc("or click · PDF up to 2 MB · optional · kept 90 days")}</small></span></span>
+<span class="pr-pick" id="pilot-pick" hidden><span class="pr-dzi">${icon("file-check", 22)}</span><span><b id="pilot-fname"></b><small id="pilot-fsize"></small></span><button class="pr-fx" type="button" id="pilot-fx" aria-label="${esc("Remove the invoice")}"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></span></div>
 <input type="hidden" name="idempotency_key" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
 <div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
-</form></div>
+</form>
+<div class="pr-done" id="pilot-done" hidden><svg class="pr-ok" viewBox="0 0 120 120" aria-hidden="true"><circle class="pr-ok-r0" cx="60" cy="60" r="52"/><circle class="pr-ok-r" cx="60" cy="60" r="52" pathLength="100"/><path class="pr-ok-c" d="M40 61l14 14 27-30" pathLength="100"/></svg>
+<h3>${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p>
+<button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div>
 ${routeHtml()}
 </section>
 </div>

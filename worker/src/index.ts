@@ -38,6 +38,7 @@ import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNot
 import { pilotConfirm } from "./pilotMail.js";
 import { pilotAiReader } from "./pilotAi.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
+import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -92,6 +93,9 @@ export interface Env extends GatewayEnv {
   PILOT_TELEGRAM_BOT_TOKEN?: string;
   /** The owner's inbox key for /inbox (worker/src/pilotDesk.ts inboxKey): a Worker secret, at least 32 characters. */
   PILOT_INBOX_KEY?: string;
+  /** /inbox opened by the owner's Cloudflare Access login (./inboxSession.ts): the team domain and the app's audience tag. */
+  ACCESS_TEAM_DOMAIN?: string;
+  ACCESS_AUD?: string;
   PILOT_TELEGRAM_CHAT_ID?: string;
   PILOT_WHATSAPP_PHONE?: string;
   PILOT_WHATSAPP_APIKEY?: string;
@@ -431,7 +435,8 @@ export default {
     const uptime = await uptimeResponse(req, env);
     if (uptime) return uptime;
     const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null });
-    if (page) return page;
+    // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
+    if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
     const path = new URL(req.url).pathname;
     // /try/sign's test worlds (TRY_SIGN_ENABLED, baked into the bundle): their own instance, their own tables; with
     // the feature off every one of its paths is a 404, before the relay sees it.
@@ -448,13 +453,17 @@ export default {
     // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
     if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
     // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
-    if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(req);
+    // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
+    if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()));
     // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
     if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
     if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
     return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null });
   },
 } satisfies ExportedHandler<Env>;
+
+/** The Access team's public keys, read at most hourly (./inboxSession.ts). */
+const accessKeys = accessCerts((url, init) => fetch(url, init));
 
 /** The uptime monitor's cron (wrangler.jsonc triggers.crons): every five minutes. */
 export const UPTIME_CRON = "*/5 * * * *";

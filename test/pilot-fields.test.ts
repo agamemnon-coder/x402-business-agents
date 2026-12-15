@@ -75,7 +75,8 @@ describe("the fast reply kit (/inbox)", () => {
 
   it("is the same text /inbox fills in, with a Reply that opens the mail program and a Copy reply", () => {
     for (const t of [PILOT_REPLY_SUBJECT, PILOT_REPLY_BODY, PILOT_REPLY_PLACE]) expect(INBOX_PAGE).toContain(JSON.stringify(t));
-    expect(INBOX_PAGE).toContain('btn("Copy reply")');
+    // 15 Dec 2026 (the inbox redesign): Copy reply is an icon button with its name (aria-label and title).
+    expect(INBOX_PAGE).toContain('ibtn("text", "Copy reply")');
     expect(INBOX_PAGE).toContain('reply.href = "mailto:" + encodeURIComponent(String(r.email || "")) + "?subject=" + encodeURIComponent(fill(REPLY_SUBJECT))');
   });
 });
