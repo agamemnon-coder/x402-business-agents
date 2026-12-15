@@ -135,7 +135,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 10 Dec (the owner): only the name and the work e-mail address, and one notice of each to the owner's own channel.
     // 15 Dec (the owner): a phone number, where the person is based and a comment, each optional; and the owner's e-mail.
     data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based and a comment when given; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request and its reference sent once to each of the owner's own channels that is set (ntfy, Telegram, WhatsApp, Discord, or e-mail to the owner's own address through Cloudflare)",
-    rows: ["pilot_requests", "pilot_extra"], recipients: ["cloudflare"],
+    rows: ["pilot_requests"], recipients: ["cloudflare"],
     retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
   },
   {

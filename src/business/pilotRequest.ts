@@ -45,7 +45,7 @@ export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 /** What is kept of a request, and why: said on /privacy and in the record of processing. */
 export const PILOT_PURPOSE = "Answering a pilot request";
 export const PILOT_BASIS = "Art. 6(1)(b) steps taken at the person's request prior to entering into a contract";
-export const PILOT_FIELDS_WORDS = "name and work e-mail address, and your phone number, where you are based and your comment if you give them, with the time it came in";
+export const PILOT_FIELDS_WORDS = "name and work e-mail address, any phone, place or comment you add, and the time it came in";
 
 export type PilotField = keyof typeof PILOT_LIMITS;
 /** A fault's place: one of the fields, or "fields" for a field that is not asked for (or a hidden one of the wrong kind). */
