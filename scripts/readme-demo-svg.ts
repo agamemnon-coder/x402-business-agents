@@ -258,7 +258,7 @@ export function stepAlt(which: "try" | "proof", f = demoFigures()): string {
   return `${k.n} · ${k.title}: ${k.sub}. “${k.chip}” (${k.note}; test money)`;
 }
 
-const SITE = "https://kit11.max-31b.workers.dev";
+const SITE = "https://purseragent.com";
 /** The demo on YouTube (3:15), the video in the submission. */
 export const DEMO_VIDEO = "https://youtu.be/gEUm8RlhZac";
 

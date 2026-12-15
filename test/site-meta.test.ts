@@ -33,7 +33,7 @@ describe("every page's head (Q5)", () => {
       expect({ name, missing }).toEqual({ name, missing: [] });
       expect({ name, relative: /og:image" content="(?!https:)/.test(h) }).toEqual({ name, relative: false });
     }
-    expect(OG_IMAGE).toBe("https://kit11.max-31b.workers.dev/assets/og-1128.png"); // 21 Nov (Max): the new banner, a new address
+    expect(OG_IMAGE).toBe("https://purseragent.com/assets/og-1128.png"); // 21 Nov (Max): the new banner, a new address
   });
 
   // The owner, 13 Nov: the preview in a chat looked messy (a cropped image, a long description). Every page of the site
@@ -67,7 +67,7 @@ describe("every page's head (Q5)", () => {
     const want: [string, string, string][] = [["home", "/home", "Purser · AI agents spend. You sign off. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "30-Day Founding Partner Pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
     for (const [key, path, title] of want) {
       const h = (pages as unknown as Record<string, string>)[key]!;
-      expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://kit11.max-31b.workers.dev${path}` });
+      expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://purseragent.com${path}` });
       const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(h)![1]!) as unknown;
       const types = (Array.isArray(ld) ? ld : [ld]).map((x) => (x as { "@type": string })["@type"]);
       expect({ key, types }).toEqual({ key, types: key === "home" ? ["Organization", "SoftwareApplication", "FAQPage"] : ["WebPage"] });
@@ -78,7 +78,7 @@ describe("every page's head (Q5)", () => {
     // Try is Purser Cloud's page, passed on by the site: its own preview too.
     const t = tryPage(n, { origin: "https://x.test", rpId: "x.test" });
     expect(of(t, /<meta property="og:title" content="([^"]+)">/)).toBe("Purser · Try it: a test company's payables, hands-on");
-    expect(of(t, /<meta property="og:url" content="([^"]+)">/)).toBe("https://kit11.max-31b.workers.dev/try");
+    expect(of(t, /<meta property="og:url" content="([^"]+)">/)).toBe("https://purseragent.com/try");
   });
 
   // The owner, 13 Nov: the dark square with the logo and a tiny tagline looked poor in chat apps. One readable card.
@@ -88,7 +88,7 @@ describe("every page's head (Q5)", () => {
       '<meta property="og:site_name" content="Purser">',
       '<meta property="og:title" content="Purser · AI agents spend. You sign off. Built on Airwallex.">',
       '<meta property="og:description" content="Your AI agents pay suppliers; above their limit, each payment needs your Face ID. Built on Airwallex.">',
-      '<meta property="og:image" content="https://kit11.max-31b.workers.dev/assets/og-1128.png">',
+      '<meta property="og:image" content="https://purseragent.com/assets/og-1128.png">',
       '<meta property="og:image:type" content="image/png">',
       '<meta property="og:image:width" content="1200">',
       '<meta property="og:image:height" content="630">',
@@ -96,10 +96,10 @@ describe("every page's head (Q5)", () => {
       '<meta name="twitter:card" content="summary_large_image">',
       '<meta name="twitter:title" content="Purser · AI agents spend. You sign off. Built on Airwallex.">',
       '<meta name="twitter:description" content="Your AI agents pay suppliers; above their limit, each payment needs your Face ID. Built on Airwallex.">',
-      '<meta name="twitter:image" content="https://kit11.max-31b.workers.dev/assets/og-1128.png">',
+      '<meta name="twitter:image" content="https://purseragent.com/assets/og-1128.png">',
       '<meta name="twitter:image:alt" content="Purser. Payment operations for AI agents. Agents pay suppliers within your rules. The CFO signs with Face ID. Built on Airwallex. Test money only.">',
     ]);
-    expect(previewTags({ url: "https://kit11.max-31b.workers.dev/home" })).toContain('<meta property="og:url" content="https://kit11.max-31b.workers.dev/home">');
+    expect(previewTags({ url: "https://purseragent.com/home" })).toContain('<meta property="og:url" content="https://purseragent.com/home">');
     for (const t of previewTags()) { const c = /content="([^"]*)"/.exec(t)![1]!; if (/\.png|assets\//.test(c)) expect({ t, absolute: c.startsWith("https://") }).toEqual({ t, absolute: true }); }
     const og = readFileSync(new URL("../src/ui/brand/og.png", import.meta.url));
     expect(og.subarray(1, 4).toString()).toBe("PNG");

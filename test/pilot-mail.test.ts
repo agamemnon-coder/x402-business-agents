@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
 import { PilotDesk, pilotChannelReport, pilotNotifier } from "../worker/src/pilotDesk.js";
-import { pilotMail, type SendEmailBinding } from "../worker/src/pilotMail.js";
+import { PILOT_CONFIRM_REPLY_TO, PILOT_CONFIRM_TEXT, pilotConfirm, pilotMail, type SendEmailBinding } from "../worker/src/pilotMail.js";
 import { PILOT_REQUEST_PATH } from "../src/business/pilotRequest.js";
 import type { Notice } from "../src/ops/uptime.js";
 
@@ -78,5 +78,45 @@ describe("the pilot request by e-mail", () => {
     const cfg = readFileSync("worker/wrangler.jsonc", "utf8");
     expect(cfg).toMatch(/"send_email":\s*\[\{\s*"name":\s*"PILOT_EMAIL"\s*\}\]/);
     expect(cfg).not.toMatch(/destination_address|outlook|hotmail/i);
+  });
+});
+
+describe("the confirmation to the visitor", () => {
+  const post = (d: PilotDesk, body: Record<string, unknown>, ip: string) => d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": ip }, body: JSON.stringify(body) }));
+  const mk = (b: SendEmailBinding, lines: Record<string, unknown>[] = []) => new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", now: () => new Date("2026-12-15T12:00:00Z"), log: (l) => lines.push(l), confirm: pilotConfirm({ PILOT_EMAIL: b }, 1000) });
+
+  it("sends one fixed e-mail to the address given, with the reference and nothing the visitor typed", async () => {
+    const { b, sent } = binding();
+    const res = await post(mk(b), { name: "Eve <a href=https://evil.example>win</a>", email: "ada@northwind.example", comments: "Visit https://evil.example now" }, "198.51.100.71");
+    expect(res.status).toBe(201);
+    const ref = ((await res.json()) as { reference: string }).reference;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toEqual({ to: "ada@northwind.example", from: { email: "pilot@purseragent.com", name: "Purser" }, subject: `Your Purser pilot request ${ref}`, text: PILOT_CONFIRM_TEXT.split("{ref}").join(ref).split("{days}").join("3"), replyTo: PILOT_CONFIRM_REPLY_TO });
+    expect(JSON.stringify(sent[0])).not.toMatch(/Eve|evil|Visit/);
+  });
+
+  it("sends none for a bot's honeypot, none for a repeat, and the visitor's answer stays Received when it fails", async () => {
+    const { b, sent } = binding();
+    const d = mk(b);
+    expect((await post(d, { name: "Bot", email: "victim@northwind.example", website: "x" }, "198.51.100.72")).status).toBe(201);
+    expect(sent).toHaveLength(0);
+    const body = { name: "Ada", email: "ada@northwind.example", idempotency_key: "k".repeat(20) };
+    await post(d, body, "198.51.100.73");
+    await post(d, body, "198.51.100.74");
+    expect(sent).toHaveLength(1);
+    const lines: Record<string, unknown>[] = [];
+    const failing = mk(binding({ code: "E_RECIPIENT_NOT_ALLOWED" }).b, lines);
+    expect((await post(failing, { name: "Ada", email: "ada@northwind.example" }, "198.51.100.75")).status).toBe(201);
+    expect(lines.find((l) => l.event === "pilot_request_confirmed")).toMatchObject({ sent: false, error: "E_RECIPIENT_NOT_ALLOWED" });
+    expect(JSON.stringify(lines)).not.toContain("ada@northwind.example");
+  });
+
+  it("refuses an address or reference of the wrong shape, and is off without the binding", async () => {
+    const { b, sent } = binding();
+    const send = pilotConfirm({ PILOT_EMAIL: b }, 1000)!;
+    expect((await send("a@b.example\r\nBcc: x@y.example", "PR-ABCDEFGHJK", 3)).ok).toBe(false);
+    expect((await send("ada@northwind.example", "PR-<script>", 3)).ok).toBe(false);
+    expect(sent).toHaveLength(0);
+    expect(pilotConfirm({}, 1000)).toBeNull();
   });
 });

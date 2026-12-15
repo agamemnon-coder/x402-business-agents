@@ -145,7 +145,7 @@ describe("README badges", () => {
     expect(figure("Coverage: from docs/badges/coverage.json")).toEqual({ label: covBadge.label, message: covBadge.message, href: "docs/evidence/coverage.md" });
     // No badge asks shields.io to fetch a file from the repository at view time. The one kind of dynamic badge allowed
     // reads build.sha from a live Worker's health answer (the commit that is live, scripts/deploy.ts), nothing else.
-    const LIVE_HEALTH = new Set(["https://purser-try.max-31b.workers.dev/v1/health", "https://kit11.max-31b.workers.dev/health"]);
+    const LIVE_HEALTH = new Set(["https://purser-try.max-31b.workers.dev/v1/health", "https://purseragent.com/health"]);
     for (const m of readme.matchAll(/https:\/\/img\.shields\.io\/(?:endpoint|badge\/dynamic)[^)\s"]*/g)) {
       const u = new URL(m[0]);
       expect({ badge: m[0], live: u.pathname === "/badge/dynamic/json" && LIVE_HEALTH.has(u.searchParams.get("url") ?? "") && u.searchParams.get("query") === "$.build.sha" }).toEqual({ badge: m[0], live: true });
@@ -260,9 +260,9 @@ describe("README badges", () => {
     // The TLA+ and Dafny badges: gone 4 Dec 2026 (owner), the block's "Formal proofs" point links both records.
     expect(qualityLine).not.toContain("(docs/evidence/formal-model.md)");
     // The proof strip heads "The proof", under the centred top.
-    const stripAt = lines.findIndex((l) => l.startsWith('<a href="https://kit11.max-31b.workers.dev/proof"><picture>'));
+    const stripAt = lines.findIndex((l) => l.startsWith('<a href="https://purseragent.com/proof"><picture>'));
     expect(stripAt).toBe(lines.indexOf("## The proof") + 2);
-    expect(lines[stripAt]!.startsWith('<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="')).toBe(true);
+    expect(lines[stripAt]!.startsWith('<a href="https://purseragent.com/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="')).toBe(true);
     expect(front).toMatch(/\*\*\d+ tests passing\*\*/); // the count's line is on the front page's Proof (npm run test-count)
   });
 
@@ -282,8 +282,8 @@ describe("README badges", () => {
     expect(inOrder([lines.indexOf(qualityLine), lineOf(lines, `**${README_WHAT}**`), lineOf(lines, pictures), top.end])).toBe(true);
     expect(nextNonBlank(lines, lineOf(lines, `**${README_WHAT}**`))).toBe(lineOf(lines, pictures));
     expect(nextNonBlank(lines, lineOf(lines, pictures))).toBe(lineOf(lines, links));
-    expect([...links.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
-    expect([...pictures.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
+    expect([...links.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://purseragent.com/try", "https://purseragent.com/proof"]);
+    expect([...pictures.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://purseragent.com/try", "https://purseragent.com/proof"]);
     expect(pictures).toContain('<img src="docs/assets/readme/demo-thumb.jpg" alt="1 · Watch the demo: Purser on YouTube (3:15)" width="32%">');
     const tracks = lineStarting(lines, "| Sponsor track |");
     expect(inOrder([lineOf(lines, links), tracks, top.end])).toBe(true);
@@ -292,7 +292,7 @@ describe("README badges", () => {
     expect(front).toContain("\n## Verify it yourself in 3 commands\n");
     expect(readme.split("youtu.be/RXZt1NoXEG4").length - 1).toBe(1); // 29 Nov (owner): the 1.5 film, in the one quiet line under the demo
     expect(readme).not.toContain("youtu.be/n3HLVGROJc4");
-    expect(readme).toContain("(https://kit11.max-31b.workers.dev/proof)");
+    expect(readme).toContain("(https://purseragent.com/proof)");
     expect(readme).not.toContain("kCUsFHrxE-o");
   });
 
@@ -338,7 +338,7 @@ describe("README badges", () => {
     expect(proofs.map((l) => /^- \*\*([^.:]+)/.exec(l)![1])).toEqual(["A passkey signs the exact terms", "Limits are enforced in 3 layers", "The audit chain is anchored on chain"]);
     for (const l of proofs) expect({ l: l.slice(0, 40), record: /\[record\]\(docs\/runs\/[^)]+\)/.test(l) }).toEqual({ l: l.slice(0, 40), record: true });
     for (const r of proofs.flatMap((l) => [...l.matchAll(/\(docs\/runs\/([^)]+)\)/g)].map((m) => m[1]!))) expect({ r, there: existsSync(new URL(`../docs/runs/${r}`, import.meta.url)) }).toEqual({ r, there: true });
-    expect(proofs[1]).toContain("(https://kit11.max-31b.workers.dev/api/metal/mandates)");
+    expect(proofs[1]).toContain("(https://purseragent.com/api/metal/mandates)");
     expect(proofs[1]).toContain("or the recorded 12 Nov snapshot when the chain does not answer");
     expect(readme).toContain("**Run live on test money** (Alta testnet, Airwallex sandbox, Visa via Airwallex Airi (sandbox), Claude): ");
   });

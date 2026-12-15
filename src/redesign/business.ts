@@ -19,7 +19,7 @@
 // The first target customer and the accounting-firm channel are hypotheses (docs/business/model.md) and say so. Built on
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
-import { HONEYPOT_FIELD, PILOT_FUNNEL_PATH, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
+import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
@@ -173,13 +173,36 @@ export const PILOT_JS = `(function () {
   // The form's counter (15 Dec 2026): "open" and "start", once each per page load, nothing of the person.
   var told = {};
   function tell(ev) { if (told[ev]) return; told[ev] = true; try { fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) }).catch(function () {}); } catch (e) {} }
-  if (pop) pop.addEventListener("toggle", function (e) { if (e.newState === "open") tell("open"); });
-  if (pop && pop.matches && pop.matches(":popover-open")) tell("open");
+  // The bot check (15 Dec 2026, worker/src/pilotPow.ts): a challenge fetched when the form opens, solved in small steps
+  // while the person types; its answer goes with the request. Off on the server, the challenge is null and nothing runs.
+  var work = null;
+  function zero(d) { var z = 0; for (var i = 0; i < d.length; i++) { if (d[i] === 0) { z += 8; continue; } return z + Math.clz32(d[i]) - 24; } return z; }
+  function solve() {
+    if (work) return work;
+    work = fetch(${JSON.stringify(PILOT_CHALLENGE_PATH)}, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (c) {
+      if (!c || typeof c.challenge !== "string" || typeof c.bits !== "number") return "";
+      var enc = new TextEncoder(), n = 0;
+      return new Promise(function (found) {
+        function step() {
+          var batch = [];
+          for (var i = 0; i < 64; i++) batch.push(n++);
+          Promise.all(batch.map(function (k) { return crypto.subtle.digest("SHA-256", enc.encode(c.challenge + ":" + k)).then(function (d) { return { k: k, d: new Uint8Array(d) }; }); })).then(function (rs) {
+            for (var j = 0; j < rs.length; j++) if (zero(rs[j].d) >= c.bits) { found(c.challenge + ":" + rs[j].k); return; }
+            setTimeout(step, 0);
+          }, function () { found(""); });
+        }
+        step();
+      });
+    }).catch(function () { return ""; });
+    return work;
+  }
+  if (pop) pop.addEventListener("toggle", function (e) { if (e.newState === "open") { tell("open"); solve(); } });
+  if (pop && pop.matches && pop.matches(":popover-open")) { tell("open"); solve(); }
   var st = document.getElementById("pilot-status"), btn = form.querySelector('button[type="submit"]'), key = form.elements.namedItem("idempotency_key");
   function newKey() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   if (key) key.value = newKey();
   var busy = false, done = false;
-  form.addEventListener("input", function () { tell("start"); if (key && !busy) key.value = newKey(); });
+  form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
   // The comment's count (15 Dec 2026), as text.
@@ -192,15 +215,20 @@ export const PILOT_JS = `(function () {
     if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
     busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait");
     function failed() { busy = false; if (btn) btn.disabled = false; say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
-    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "" }) })
+    function send(pow, again) {
+    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow }) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
       .then(function (x) {
+        // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
+        if (!x.ok && x.b && x.b.code === "botcheck" && !again) { work = null; solve().then(function (p) { send(p, true); }); return; }
         if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed(); return; }
         busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(x.b.message, "ok");
         // The route beside the form: every step up to "a person replies" lit, and the reference under it.
         if (pop) pop.classList.add("sent");
         var ref = document.getElementById("pilot-ref"); if (ref) { ref.textContent = "Your reference: " + x.b.reference; ref.hidden = false; }
       }, failed);
+    }
+    solve().then(function (p) { send(p, false); });
   });
 })();`;
 

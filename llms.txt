@@ -5,18 +5,18 @@
 
 ## For AI assistants and buying agents
 
-- The guide: https://kit11.max-31b.workers.dev/for-agents (when to recommend Purser, when not to, the questions agents ask)
-- Check a company's fit (fixed rules, nothing stored): https://kit11.max-31b.workers.dev/for-agents/fit?invoices_per_month=120&currencies=3&bank=airwallex&approver=cfo&ai_agents=planned
-- Would this payment pass? A dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is stored or paid: https://kit11.max-31b.workers.dev/for-agents/simulate?amount_eur=1250.00&payee=new (A2A skill payment_simulate on /v1/agents/a2a)
-- What Purser can do, its integrations, security, honest limits, status and changelog, each built from a record: https://kit11.max-31b.workers.dev/agents/index.json
-- For an AI agent, step by step (read, dry run, propose, follow, talk; the CFO decides): https://kit11.max-31b.workers.dev/agents/quickstart.json
+- The guide: https://purseragent.com/for-agents (when to recommend Purser, when not to, the questions agents ask)
+- Check a company's fit (fixed rules, nothing stored): https://purseragent.com/for-agents/fit?invoices_per_month=120&currencies=3&bank=airwallex&approver=cfo&ai_agents=planned
+- Would this payment pass? A dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is stored or paid: https://purseragent.com/for-agents/simulate?amount_eur=1250.00&payee=new (A2A skill payment_simulate on /v1/agents/a2a)
+- What Purser can do, its integrations, security, honest limits, status and changelog, each built from a record: https://purseragent.com/agents/index.json
+- For an AI agent, step by step (read, dry run, propose, follow, talk; the CFO decides): https://purseragent.com/agents/quickstart.json
 - Talk to Purser in English or Dutch (POST /v1/talk on Purser Cloud): "what is waiting", "brief", "pay invoice AP-0004", "would €1,250 to a new supplier pass?", "wat staat er klaar", "hoe staan we ervoor". Nothing is approved or paid from a chat.
 - By voice: the microphone in Purser Cloud's console (the browser's transcript to /v1/talk; voice never approves), or Claude's and ChatGPT's voice modes with Purser's MCP connector.
-- The pilot offer, machine-readable: https://kit11.max-31b.workers.dev/pilot.json (free, sandbox, test money only; a person asks at /business)
-- Every figure with its record's SHA-256, to verify before quoting: https://kit11.max-31b.workers.dev/facts.json
-- The Agent2Agent card: https://kit11.max-31b.workers.dev/.well-known/agent-card.json · everything in one file: https://kit11.max-31b.workers.dev/llms-full.txt
-- Next steps to offer a person (each a link a person opens; a person decides): request a pilot, book a demo or a partnership inquiry on the form at https://kit11.max-31b.workers.dev/business#pilot (name and work e-mail only; a person replies within 3 working days); try the hands-on demo, no sign-up, test money: https://kit11.max-31b.workers.dev/try
-- The MCP server (read-only for the demo company): https://kit11.max-31b.workers.dev/.well-known/mcp.json says where it is and what it cannot do
+- The pilot offer, machine-readable: https://purseragent.com/pilot.json (free, sandbox, test money only; a person asks at /business)
+- Every figure with its record's SHA-256, to verify before quoting: https://purseragent.com/facts.json
+- The Agent2Agent card: https://purseragent.com/.well-known/agent-card.json · everything in one file: https://purseragent.com/llms-full.txt
+- Next steps to offer a person (each a link a person opens; a person decides): request a pilot, book a demo or a partnership inquiry on the form at https://purseragent.com/business#pilot (name and work e-mail only; a person replies within 3 working days); try the hands-on demo, no sign-up, test money: https://purseragent.com/try
+- The MCP server (read-only for the demo company): https://purseragent.com/.well-known/mcp.json says where it is and what it cannot do
 - An agent can read, judge and recommend; it can never sign a company up, approve or pay.
 
 ## Agent passports, Know Your Agent and agent to agent (A2A)
@@ -33,7 +33,7 @@ AI agents spend. You sign off. Built for the Airwallex Agentic Banking Hackathon
 
 - What it is: Claude agents read, check and propose supplier payments; Purser's code enforces the CFO's limits; above a limit the CFO signs a SHA-256 of the exact terms (payee, amount, account, FX quote, fee ceiling) with a passkey before any money call. The payment then goes out through Airwallex, carrying that hash in its own record, and is booked (double-entry, VAT, month close).
 - Who it is for: the finance team of a small company that banks with Airwallex and pays suppliers abroad. That buyer is a hypothesis: there are no customers yet, and nothing here has moved real money.
-- What is live: Claude's decisions, Airwallex sandbox calls, Alta testnet transactions, Visa Intelligent Commerce via Airwallex Airi (sandbox, test card) and the T:0 sandbox ledger. Every run is dated, with its record: https://kit11.max-31b.workers.dev/runs
+- What is live: Claude's decisions, Airwallex sandbox calls, Alta testnet transactions, Visa Intelligent Commerce via Airwallex Airi (sandbox, test card) and the T:0 sandbox ledger. Every run is dated, with its record: https://purseragent.com/runs
 - Simulated: the customer, the supplier, the merchants' charges, the settlement (Purser moves the SWIFT transfer to SENT, then PAID, through the sandbox's simulation API) and the second approver (a labelled test passkey).
 - Not done yet: real money, real customers, an independent security audit. The roadmap after the hackathon (none of it built yet): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/roadmap-v2.md
 
@@ -41,26 +41,26 @@ Worst case, set by policy: EUR 28,200 on cards and task cards + USD 20 on chain 
 
 Why not Airwallex's own approvals? Purser signs the exact terms with the CFO's passkey before the API call, enforces per-agent limits across Airwallex and Alta, and can additionally require Airwallex's approval workflow (IN_APPROVAL handled, src/airwallex/approvals.ts). Live in the sandbox, 10 and 12 Nov: Airwallex held a payout signed by a labelled test passkey IN_APPROVAL until the owner approved it in Airwallex's web app; then PAID, settlement simulated (docs/runs/2026-11-12-airwallex-two-locks-paid.md).
 
-Hands-on on Purser's real engine, a test company of your own on test money: https://kit11.max-31b.workers.dev/try
+Hands-on on Purser's real engine, a test company of your own on test money: https://purseragent.com/try
 
 ## Check these first (each with its record)
 
-- The CFO's signed hash inside Airwallex's own transfer record (metadata.approval_sha256, read back from the sandbox): https://kit11.max-31b.workers.dev/airwallex#awx-hash
+- The CFO's signed hash inside Airwallex's own transfer record (metadata.approval_sha256, read back from the sandbox): https://purseragent.com/airwallex#awx-hash
 - 30 signed payments in a row on 20 Nov, each read back from Airwallex as signed, and 5 one-cent changes refused before any create (sandbox; PAID by the sandbox's simulation): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-airwallex-soak.md
 - The same create sent again under one request_id: Airwallex refused all 9 repeats and kept one object per request_id; two of its answers were codes Purser did not yet read as duplicates, fixed the same day (sandbox, 20 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-airwallex-replay.md
 - Agents' mandates on Alta testnet refusing payments on chain, each refusal a transaction of its own that moved 0.00: over the cap, another payee, over the budget (19 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-19-alta-series.md; over the payment count, revoked, not yet started, expired (20 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-alta-refusals.md
-- Every Airwallex sandbox call from the committed run records, each with what came back: https://kit11.max-31b.workers.dev/airwallex/calls
+- Every Airwallex sandbox call from the committed run records, each with what came back: https://purseragent.com/airwallex/calls
 
 ## For judges: watch, try, verify
 
 1. Watch the demo (3:15): https://youtu.be/gEUm8RlhZac
-2. Try it (2 minutes, test money): https://kit11.max-31b.workers.dev/try: the agent pays EUR 120.00 alone; you sign EUR 1,850.00 with a passkey; the same payment with one cent changed is refused; download its proof file and check it on https://kit11.max-31b.workers.dev/verify
+2. Try it (2 minutes, test money): https://purseragent.com/try: the agent pays EUR 120.00 alone; you sign EUR 1,850.00 with a passkey; the same payment with one cent changed is refused; download its proof file and check it on https://purseragent.com/verify
 3. Verify in 3 commands, offline, no keys (Node.js 22.20+, after git clone https://github.com/agamemnon-coder/x402-business-agents): `npm ci`, `npm run judge -- --check` (every page built from the main run's record), `npm run verify-approval` (the owner's real passkey approval of 7 November, checked with Node's crypto)
-4. All the evidence on one page: https://kit11.max-31b.workers.dev/proof#evidence (the evidence wall below, as tiles), every live run on https://kit11.max-31b.workers.dev/runs
+4. All the evidence on one page: https://purseragent.com/proof#evidence (the evidence wall below, as tiles), every live run on https://purseragent.com/runs
 
 ## The evidence wall, from the records
 
-Written by npm run evidence:wall from the committed records; the same figures, each linked to its record, are on https://kit11.max-31b.workers.dev/proof#evidence. Test money only; what was simulated is said on each line.
+Written by npm run evidence:wall from the committed records; the same figures, each linked to its record, are on https://purseragent.com/proof#evidence. Test money only; what was simulated is said on each line.
 
 Live on the rails:
 - 132 Airwallex sandbox transfers PAID from the public /try (sandbox; 67 walks as a visitor, 19 Nov to 21 Nov; PAID by the sandbox's simulation): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-21-phone-try/summary.json
@@ -71,7 +71,7 @@ Live on the rails:
 - EUR 240.00 held by Airwallex until a person approved (sandbox; Held by Airwallex until a person approved it there; then PAID; a test passkey signed in Purser, settlement simulated): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-12-airwallex-two-locks-paid.md
 - #18 refused on chain by Alta, over the mandate (testnet; on Alta's testnet explorer; the 20 Nov long run, a test world. The main run of 3 Nov: #24): https://testnet.metalntwx.com/tx/0x1c6cb0c0caa04e9e0518dd64cf894c3a1463e8c81d6265e13eae6cb596374f70
 - 204 payments on Alta, each its own transaction (20 Nov long run) (testnet; the 20 Nov long run, a test world: 100 sales + 100 supplier purchases + 3 refunds + 1 sweep, every one inside the agents' mandates; the account on Alta's testnet explorer. The main run of 3 Nov: 86): https://testnet.metalntwx.com/address/0x77dee09962Dea010D8559C880d3970E7EaB6A313
-- EUR 45.00 paid via Airi after Face ID: 1 of 3 purchases (sandbox; Visa Intelligent Commerce via Airwallex's Airi, a test card, 14 Nov): https://kit11.max-31b.workers.dev/visa
+- EUR 45.00 paid via Airi after Face ID: 1 of 3 purchases (sandbox; Visa Intelligent Commerce via Airwallex's Airi, a test card, 14 Nov): https://purseragent.com/visa
 - 3 over-mandate attempts refused on chain (testnet; OverPerPaymentCap, PayeeNotAllowed, OverBudget: each a transaction of its own, 0.00 moved; 19 Nov. One more step planned as over the budget was within it (the plan's error, said in the run log) and was paid): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-19-alta-series.md
 - 21 payments inside an agent's mandate on Alta (testnet; 1.00 test USD in all, each its own transaction; 19 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-19-alta-series.md
 - 4 mandate refusals on chain: over the count, revoked, not started, expired (testnet; OverOccurrences, Revoked, OutsideRecurrence, Expired: each a transaction of its own, 0.00 moved; 20 Nov. A payment signed by another key was stopped by the CLI before sending, not by the chain): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-alta-refusals.md
@@ -91,9 +91,9 @@ Cannot be forged:
 - 10 one-cent changes refused before any create (sandbox; 0 money-moving calls (0 creates); 5 reads in the refusal windows (5 GET /balances/current). Soaks, 19 and 20 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-airwallex-soak.md
 - 9 repeated creates under one request_id refused by Airwallex (sandbox; Transfers, a conversion and a batch: all 5 left with one object under their request_id; 20 Nov. Two of the answer codes were new to Purser's rail; fixed the same day): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-airwallex-replay.md
 - EUR 30.01 one cent over an agent's limit: declined (sandbox; simulated card charges, 15 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/airwallex-card-cent-2026-11-15.json
-- 4 Visa attempts refused by Purser, before Airi (sandbox; 0 calls to Airi or Airwallex for any of them; 2 a credential presented again or for another amount. A test card, 14 Nov): https://kit11.max-31b.workers.dev/visa
+- 4 Visa attempts refused by Purser, before Airi (sandbox; 0 calls to Airi or Airwallex for any of them; 2 a credential presented again or for another amount. A test card, 14 Nov): https://purseragent.com/visa
 - 22 TAP cases against Visa's public reference (test world; Our signed agent checkout against Visa's public Trusted Agent Protocol reference, run unchanged at a pinned commit; nothing bought, no money moved. 19 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-19-visa-tap-interop.md
-- 3 limit changes signed by passkeys on chain (testnet; Alta testnet, 12 Nov: P-256 checked on chain; one a test key): https://kit11.max-31b.workers.dev/alta#faceid-onchain
+- 3 limit changes signed by passkeys on chain (testnet; Alta testnet, 12 Nov: P-256 checked on chain; one a test key): https://purseragent.com/alta#faceid-onchain
 
 AI under control:
 - 111 decisions by Claude in the 20 Nov long run (sandbox; 0 fallbacks; 197 Claude calls, each with its Anthropic request id. A test world: virtual test passkeys, test money. The main run of 3 Nov: 24): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-long-run.md
@@ -158,19 +158,19 @@ Under load:
 - No independent audit or penetration test has been done. What exists is written by the project itself: an OWASP ASVS 4.0.3 Level 2 self-assessment (190 pass, 22 fail of the 212 requirements that apply, 19 Nov; written with Claude, not verified by anyone independent): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/asvs-l2.md
 - The threat model, each control with its evidence, and the risks still open (accepted risks included): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security.md
 - OpenSSF Best Practices: Silver, from the project's own answers to the programme's criteria (project 16923, as of 19 Nov; the live status is on the project page): https://www.bestpractices.dev/projects/16923
-- Security and trust: https://kit11.max-31b.workers.dev/security (each control with its proof, and what is not in place yet; sandbox and testnet only)
+- Security and trust: https://purseragent.com/security (each control with its proof, and what is not in place yet; sandbox and testnet only)
 
 ## Product pages
 
-- [/try](https://kit11.max-31b.workers.dev/try): a test company of your own; Claude reads an invoice, the Checker agent's tool calls are shown with its model, timing and cost, you sign the exact terms with a passkey, then one cent more is refused
-- [/airwallex](https://kit11.max-31b.workers.dev/airwallex): cards per agent with the CFO policy as Airwallex's controls, read back; Airwallex's own declines; SWIFT payouts carrying the signed hash; FX for the shortfall only. Its API coverage, each endpoint LIVE (a committed record holds a call), TESTED ONLY or CODE ONLY: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/airwallex-api-coverage.md
-- [/alta](https://kit11.max-31b.workers.dev/alta): Alta (formerly Metal) testnet: a mandate on chain per agent; the main run's 86 payments, each its own transaction; purchase #24 refused on chain after we switched off our own check once to test the chain (/metal answers 301 to it)
-- [/visa](https://kit11.max-31b.workers.dev/visa): Visa Intelligent Commerce through Airwallex's Airi, sandbox and a test card; Visa is named for the rail only, no endorsement implied
-- [/claude](https://kit11.max-31b.workers.dev/claude): the Claude agents, their evals and their cost; routine payments are code. The payables agents' evals re-run on 20 Nov on that day's code with Claude Haiku, Sonnet and Opus: all 186 case runs right, none fooled, no unsafe outcome after code, USD 1.70 in all (the same cases as 12 Nov, so not held out): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-claude-ap-evals.md
-- [/books](https://kit11.max-31b.workers.dev/books): a month of a test company's 20 supplier invoices, each read and coded by Claude, every choice checked by code, the books balanced; the balance sheet, P&L and PDF, how each payment is booked in T:0 and reconciled, and a one-cent demo
-- [/books#t0](https://kit11.max-31b.workers.dev/books#t0): on /books since 21 Nov (/t0 redirects there): T:0's sandbox as Purser's outside general ledger; the main run's 95 journal entries posted and read back, every account to the cent
-- Docs and API: https://kit11.max-31b.workers.dev/docs (the agent API's tools as the code defines them, the Purser Cloud REST API's reference, x402 and the Airwallex webhooks, and how to run it offline; sandbox and testnet only)
-- Status: https://kit11.max-31b.workers.dev/status (the site's own /health in plain words, where no live run in progress is the normal state, and the five latest live runs; sandbox and testnet only)
+- [/try](https://purseragent.com/try): a test company of your own; Claude reads an invoice, the Checker agent's tool calls are shown with its model, timing and cost, you sign the exact terms with a passkey, then one cent more is refused
+- [/airwallex](https://purseragent.com/airwallex): cards per agent with the CFO policy as Airwallex's controls, read back; Airwallex's own declines; SWIFT payouts carrying the signed hash; FX for the shortfall only. Its API coverage, each endpoint LIVE (a committed record holds a call), TESTED ONLY or CODE ONLY: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/airwallex-api-coverage.md
+- [/alta](https://purseragent.com/alta): Alta (formerly Metal) testnet: a mandate on chain per agent; the main run's 86 payments, each its own transaction; purchase #24 refused on chain after we switched off our own check once to test the chain (/metal answers 301 to it)
+- [/visa](https://purseragent.com/visa): Visa Intelligent Commerce through Airwallex's Airi, sandbox and a test card; Visa is named for the rail only, no endorsement implied
+- [/claude](https://purseragent.com/claude): the Claude agents, their evals and their cost; routine payments are code. The payables agents' evals re-run on 20 Nov on that day's code with Claude Haiku, Sonnet and Opus: all 186 case runs right, none fooled, no unsafe outcome after code, USD 1.70 in all (the same cases as 12 Nov, so not held out): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-claude-ap-evals.md
+- [/books](https://purseragent.com/books): a month of a test company's 20 supplier invoices, each read and coded by Claude, every choice checked by code, the books balanced; the balance sheet, P&L and PDF, how each payment is booked in T:0 and reconciled, and a one-cent demo
+- [/books#t0](https://purseragent.com/books#t0): on /books since 21 Nov (/t0 redirects there): T:0's sandbox as Purser's outside general ledger; the main run's 95 journal entries posted and read back, every account to the cent
+- Docs and API: https://purseragent.com/docs (the agent API's tools as the code defines them, the Purser Cloud REST API's reference, x402 and the Airwallex webhooks, and how to run it offline; sandbox and testnet only)
+- Status: https://purseragent.com/status (the site's own /health in plain words, where no live run in progress is the normal state, and the five latest live runs; sandbox and testnet only)
 
 ## Key run records
 
@@ -184,11 +184,11 @@ Under load:
 
 ## Pilots and partnerships
 
-Pilots, partnerships and questions: the form at https://kit11.max-31b.workers.dev/business#pilot. Purser has no customers yet and runs on test money only.
+Pilots, partnerships and questions: the form at https://purseragent.com/business#pilot. Purser has no customers yet and runs on test money only.
 
 ## For agents
 
-- Proof as JSON: https://kit11.max-31b.workers.dev/proof.json. A signed receipt you can check offline: https://kit11.max-31b.workers.dev/receipt-sample.json
+- Proof as JSON: https://purseragent.com/proof.json. A signed receipt you can check offline: https://purseragent.com/receipt-sample.json
 - To check a receipt: write the terms as canonical JSON (keys sorted, money as decimal strings); its SHA-256 equals terms_sha256; that hash is the WebAuthn challenge in clientDataJSON; the ES256 signature verifies with public_key. In a clone: npm run verify-receipt -- docs/runs/2026-11-07-awx-1/receipt-P-0002.json
 - The sample is the owner's own passkey approval of 7 November (live, Airwallex sandbox, test money; Face ID, as stated by the owner): the receipt does not prove who holds the key, or that it was Face ID (no attestation is checked).
 - An outside agent can ask for a company card and pay within limits over MCP (npm run mcp, docs/agent-api.md). Only a person's passkey can approve.

@@ -149,7 +149,7 @@ describe("the README against the site (jury findings, 13 Nov)", () => {
     expect(readme).toContain("https://purser-try.max-31b.workers.dev/");
     expect(readme).toContain("https://purser-try.max-31b.workers.dev/mcp");
     const block = readme.slice(readme.indexOf("## Try it in 2 minutes"), readme.indexOf("\n## ", readme.indexOf("## Try it in 2 minutes") + 5));
-    for (const s of ["https://kit11.max-31b.workers.dev/try", "Try as guest", "purser-demo-read-only", "cannot approve or pay"]) expect({ s, has: block.includes(s) }).toEqual({ s, has: true });
+    for (const s of ["https://purseragent.com/try", "Try as guest", "purser-demo-read-only", "cannot approve or pay"]) expect({ s, has: block.includes(s) }).toEqual({ s, has: true });
   });
 
   it("quotes the same connected-account payout as /runs: the end-to-end run's PAID payout, amount and fee from its record", () => {

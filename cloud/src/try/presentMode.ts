@@ -32,7 +32,7 @@ const NEG_HINT = INVOICE.hints.clean ?? "";
 
 export const PRESENT_BEFORE = "An agent's invoice lands in a queue. An approve button anyone can click pays it, whatever was changed on the way.";
 export const PRESENT_AFTER = "The CFO signs the exact terms with Face ID. Change one cent and the signature is refused: nothing moves.";
-export const PRESENT_TRY = "kit11.max-31b.workers.dev/try";
+export const PRESENT_TRY = "purseragent.com/try";
 export const PRESENT_MONEY = "Test money only · Airwallex sandbox";
 export const PRESENT_LANE = "The CFO's phone, mirrored: Face ID signs the exact terms";
 /**
@@ -158,7 +158,7 @@ export const PRESENT_PARTNERS = {
     { logo: "", word: "Visa Intelligent Commerce", label: "via Airwallex Airi · sandbox", h: "One credential, one purchase", p: "Each agent purchase gets its own card credential, bound to the exact amount. Used again, or for another amount, Purser refuses it before any payment is tried. 6 purchases paid across 4 sandbox runs.", link: "See it on /visa", href: "https://kit11.max-31b.workers.dev/visa" },
   ],
   all: "View live partner proof & architecture",
-  allHref: "https://kit11.max-31b.workers.dev/proof",
+  allHref: "https://purseragent.com/proof",
   foot: "Alta (formerly Metal), Visa Intelligent Commerce via Airwallex Airi, Airwallex: no endorsement implied.",
   chain: "The same rule on chain: Alta (formerly Metal) refused an agent's purchase #24 because it was over the agent's limit.",
   chainLink: "See the transaction →",
@@ -211,7 +211,7 @@ export const PRESENT_VERIFY = {
     { k: "code", h: "Open and tested", p: "The code is public, with more than 7,000 automated tests on every change.", link: "The code on GitHub", href: "https://github.com/agamemnon-coder/x402-business-agents" },
   ],
   all: "See all the proof",
-  allHref: "https://kit11.max-31b.workers.dev/proof",
+  allHref: "https://purseragent.com/proof",
   foot: "Test money only. Partner names and marks belong to their owners; no endorsement implied.",
   /** 19 Nov 2026 (live review): the first line when Purser's code read the invoice in this run (tryCopy's own words). */
   code: {

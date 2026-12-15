@@ -63,6 +63,7 @@ describe("the site's header, byte for byte as before", () => {
     // cards' lit edge and the primary button's glow; header(), HEADER_CSS, NAV_CSS and MORE_CSS are byte for byte as before.
     // 21 Nov: header, More and pageSha256 renewed: "For companies" (/business) leads the More menu and the footer.
     // 20 Nov: pageSha256 renewed: "Privacy" joined the More menu and the footer (outside audit, finding 3.4).
+    // 15 Dec 2026: pageSha256 renewed: the site's address is purseragent.com (src/ui/siteUrl.ts); with it put back, the old hash.
     // 15 Nov: pageSha256 renewed: "Agents negotiate" left the More menu (Max; /try/negotiate has a card on Home).
     // 13 Dec 2026 (the owner: Claude out of the menu): header, More and pageSha256 renewed; nothing else moved.
     // 14 Nov: pageSha256 renewed: the shared page script names Alta where it said Metal, and the More menu links /alta.
@@ -145,4 +146,4 @@ const HEADER_CSS_MARK = '/* Header: brand, four tabs and "More" (a <details>, no
 /** The console's policy (cloud/src/console.ts consoleCsp) as it was before the header came (12 Nov), with NONCE for the nonce. */
 // 14 Nov: images from the site's origin too, for the "Built on Airwallex" badge's logo (src/ui/builtOn.ts), served by the site.
 // 19 Nov: the installed app's manifest and service worker (cloud/src/pwa.ts), from this origin only.
-const CSP_BEFORE = "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://kit11.max-31b.workers.dev; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default";
+const CSP_BEFORE = "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default";

@@ -17,7 +17,7 @@ export const HISTORY_TURN_MAX = 1_200;
 export const TOP_K = 5;
 
 /** Where answers may link: the pack's own links and Purser's sites. Anything else is taken out of an answer. */
-export const LINK_HOSTS = ["github.com/agamemnon-coder/x402-business-agents", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "youtu.be/gEUm8RlhZac"];
+export const LINK_HOSTS = ["github.com/agamemnon-coder/x402-business-agents", "purseragent.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "youtu.be/gEUm8RlhZac"];
 
 export const ASK_COPY = {
   money: "I can't pay, approve, sign or change a limit, and nothing I say can: I only answer questions from Purser's public docs. In Purser every payment above a limit waits for the CFO's Face ID (a passkey) in Purser Cloud, on the exact terms.",

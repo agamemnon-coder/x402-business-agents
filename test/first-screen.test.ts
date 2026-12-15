@@ -38,7 +38,7 @@ const OTHERS = /\b(Pleo|Ramp|Brex|Spendesk|Payhawk|Expensify|Mercury|Revolut|Wis
 
 // The README's banner (13 Nov, evening, owner): drawn from scripts/readme-banner.html, dark and light; Home's own
 // picture (hero-*.webp) moved to the gallery. 21 Nov 2026 (Max: the logo on top): the banner went to the gallery too.
-const BANNER = `<a href="https://kit11.max-31b.workers.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/banner-dark.png"><img src="docs/assets/readme/banner-light.png" alt="Purser: AI agents spend. You sign off. Passkey on the exact terms · Limits enforced in 3 layers · Books matched to the cent" width="100%"></picture></a>`;
+const BANNER = `<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/banner-dark.png"><img src="docs/assets/readme/banner-light.png" alt="Purser: AI agents spend. You sign off. Passkey on the exact terms · Limits enforced in 3 layers · Books matched to the cent" width="100%"></picture></a>`;
 
 const README_BUILT_ON = "**Built on Airwallex.** Purser calls Airwallex's API for a card per agent with the CFO's limits (Issuing), FX quotes inside the signed terms, transfers that carry the hash the CFO signed, the payee's bank check, Airwallex's own approval as a second lock, and signed webhooks (the sandbox, test money: [docs/airwallex.md](docs/airwallex.md)).";
 
@@ -52,7 +52,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(FIRST_SCREEN).toEqual([WHAT_IT_IS, ...DIFFERENTIATORS, TRY_IT]);
     expect(WHAT_IT_IS).toBe("For CFOs whose AI agents pay suppliers: above its limit, an agent asks; you sign the exact terms with a passkey (Face ID on iPhone).");
     expect(TRY_IT).toBe("Try it in 2 minutes."); // one duration wording since 13 Nov: "Try it in 2 minutes"
-    expect(TRY_SIGN_URL).toBe("https://kit11.max-31b.workers.dev/try/sign");
+    expect(TRY_SIGN_URL).toBe("https://kit11.max-31b.workers.dev/try/sign"); // the film's QR code: the address it was filmed on
     // No absolute claim in what Purser is (the stale lines of the jury review).
     expect(WHAT_IT_IS).not.toMatch(/cannot break|can't break|every limit|holds? no keys?/i);
   });
@@ -73,7 +73,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     const hero = lineOf(lines, heroLine());
     expect(HERO_ALT).toBe(`Purser · ${HERO} ${README_WHAT}`);
     const ciRow = lineStarting(lines, "[![CI](");
-    const buttons = lineStarting(lines, '<a href="https://kit11.max-31b.workers.dev/try"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-try-dark.svg">');
+    const buttons = lineStarting(lines, '<a href="https://purseragent.com/try"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-try-dark.svg">');
     expect([...lines[buttons]!.matchAll(/<a href="([^"]+)">/g)].map((m) => m[1])).toEqual([`${SITE_URL}${TRY_URL}`, FILM_URL, DESIGN_PARTNER_URL]);
     expect(inOrder([top.start, hero, ciRow, buttons, top.end])).toBe(true);
     const known = new Set([hero, ciRow, buttons].map((i) => lines[i]!));

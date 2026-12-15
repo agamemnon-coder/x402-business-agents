@@ -18,7 +18,7 @@
 
 <!-- Purser Security: the wide shield, the figures, the globe, the architecture, the six cards (scripts/page-heroes/security.ts) -->
 
-<a href="https://kit11.max-31b.workers.dev/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-wide-dark.svg"><img src="docs/assets/pages/security-shield-wide-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture></a>
+<a href="https://purseragent.com/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-wide-dark.svg"><img src="docs/assets/pages/security-shield-wide-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture></a>
 
 **Purser Security · new in [v1.8.0](docs/releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 51 assets · 55 of 55 attacks on the payment path stopped (test money only)
 
@@ -37,7 +37,7 @@ has a test that shows it refusing ([the layers](security/layers.md)). Nothing he
 <tr><td><a href="docs/transparency/README.md"><img src="docs/assets/security/cards/purser-security-04-transparency.png" alt="04 Transparency: History no one can quietly rewrite. Rekor entry 4128274903: live; Checkpoint-head witnesses: integrated, not live; Approver-key log: integrated, not live" width="260"></a></td><td><a href="docs/security/agent-separation.md"><img src="docs/assets/security/cards/purser-security-05-ai.png" alt="05 AI defence: Agents propose. Code checks each one. Parsed with zod: live; TLA+ model, 0 errors: live; Hybrid agent identities: integrated, not live" width="260"></a></td><td><a href="docs/security/appliance.md"><img src="docs/assets/security/cards/purser-security-06-appliance.png" alt="06 The appliance: A notary you can hold. N2 notary: integrated, not live; TPM-sealed ML-DSA-65: integrated, not live" width="260"></a></td></tr>
 </table>
 
-The six layers as cards: [PDF](docs/assets/security/cards/purser-security-cards.pdf) · [all the visuals](docs/assets/security/README.md) · [/security](https://kit11.max-31b.workers.dev/security) · [every measure, with its record](docs/security/README.md) · [post-quantum: what holds now, and what does not](docs/security/post-quantum.md)
+The six layers as cards: [PDF](docs/assets/security/cards/purser-security-cards.pdf) · [all the visuals](docs/assets/security/README.md) · [/security](https://purseragent.com/security) · [every measure, with its record](docs/security/README.md) · [post-quantum: what holds now, and what does not](docs/security/post-quantum.md)
 
 <!-- /Purser Security -->
 
@@ -54,7 +54,7 @@ The six layers as cards: [PDF](docs/assets/security/cards/purser-security-cards.
 |---|---|
 | **GitHub private vulnerability reporting** (enabled; preferred) | https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new (Security → Advisories → Report a vulnerability). Only you and the maintainer see it; the fix is prepared in the advisory's private fork. |
 | If you cannot use GitHub's form | Ask the maintainer for a private channel through their GitHub profile, https://github.com/agamemnon-coder, with no details in public. |
-| Machine-readable | `/.well-known/security.txt` on the relay (https://kit11.max-31b.workers.dev/.well-known/security.txt). Published advisories: https://github.com/agamemnon-coder/x402-business-agents/security/advisories |
+| Machine-readable | `/.well-known/security.txt` on the relay (https://purseragent.com/.well-known/security.txt). Published advisories: https://github.com/agamemnon-coder/x402-business-agents/security/advisories |
 
 Include what is affected (the route, file or commit), how to reproduce it, and what an attacker gains.
 

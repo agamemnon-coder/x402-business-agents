@@ -44,7 +44,7 @@ const isExternal = (h: string) => /^https?:/.test(h);
 
 /** The heading of llms.txt's generated section, which npm run evidence:wall rewrites up to the next heading. */
 export const LLMS_WALL_HEADING = "## The evidence wall, from the records";
-const SITE = "https://kit11.max-31b.workers.dev";
+const SITE = "https://purseragent.com";
 
 /** llms.txt's section: the wall in plain text, one line a figure with its link (a page's own link made absolute). */
 export function evidenceWallLlms(w: EvidenceWall | null = committedWall()): string {
@@ -87,7 +87,7 @@ export function readmeWallLine(w: EvidenceWall | null = committedWall()): string
  * architecture animation can go; far fewer headings"): the line moved down from under the demo's thumbnail, and the
  * evidence map that stood above it is gone from the README (an old copy of its picture is taken out too).
  */
-export const README_MAP_PREFIX = '<a href="https://kit11.max-31b.workers.dev/proof#evidence"><picture>';
+export const README_MAP_PREFIX = '<a href="https://purseragent.com/proof#evidence"><picture>';
 export function withReadmeWallLine(readme: string, line: string = readmeWallLine()): string {
   let lines = readme.split("\n");
   const drop = (i: number) => { lines.splice(i, 1); if (lines[i] === "" && lines[i - 1] === "") lines.splice(i, 1); };

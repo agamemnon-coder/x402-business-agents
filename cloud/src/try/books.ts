@@ -36,8 +36,8 @@ export const DID = {
 } as const;
 
 /** The site's pages the last step links to (kit11, package.json's homepage). */
-export const LIVE_RUNS_URL = "https://kit11.max-31b.workers.dev/runs";
-export const SECURITY_URL = "https://kit11.max-31b.workers.dev/security";
+export const LIVE_RUNS_URL = "https://purseragent.com/runs";
+export const SECURITY_URL = "https://purseragent.com/security";
 /**
  * Purser Cloud's guest dashboard (owner, 13 Nov): the console's #/guest opens the demo company read only, as its sign-in's
  * "Try as guest" does (cloud/src/console.ts). Absolute: the page is served on purser-try and, through the relay, on kit11,

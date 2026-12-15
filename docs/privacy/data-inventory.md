@@ -199,6 +199,7 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 | `pilot_status` | The owner's status for each pilot request (new, replied, done, spam) and when it was set, by its reference; nothing of the person | Technical; about a request | Answering the request (the owner keeps track of which were answered) | As long as its request | Deleted with its request by `prune` |
 | `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
 | `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started; counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
+| `pilot_pow_used` | Since 15 December, the form's bot check (a proof of work in the browser, no third party): the random part of each challenge used, so one answer sends one request; nothing of a person | Technical | Security (f): keeping scripted requests out | 30 minutes | `prune` |
 | `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit | Personal: online identifier | Security (f) | Ten minutes | `prune` |
 
 The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
@@ -211,7 +212,9 @@ reference, the name and the work e-mail address goes there, and since 15 Decembe
 comment when given (also to the owner's Telegram, WhatsApp or Discord when set, and by e-mail through Cloudflare's Email
 Sending to the owner's own verified address, `PILOT_EMAIL_TO`, with Reply-To the visitor's address), and nothing else of the visitor; the Worker's log line for
 it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
-A person may ask for their request to be deleted before the 12 months at the privacy contact on
+Since 15 December the person also gets one confirmation e-mail at the address they gave, through Cloudflare's Email
+Sending: fixed words, the reference the only part that varies, nothing they typed, Reply-To `pilot@purseragent.com`
+(worker/src/pilotMail.ts `pilotConfirm`). A person may ask for their request to be deleted before the 12 months at the privacy contact on
 [/privacy](../../src/redesign/privacy.ts).
 
 ## The runner (`src/`)

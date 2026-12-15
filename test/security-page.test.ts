@@ -322,8 +322,8 @@ describe("the mark turns into a shield; four layers of defence; what is still cl
     const report = main.slice(main.indexOf('id="report"'));
     expect(report).toContain(`href="${ADVISORY_NEW}"`);
     expect(report).toContain(`href="${REPO}SECURITY.md"`);
-    expect(report).toContain('href="https://kit11.max-31b.workers.dev/.well-known/security.txt"');
-    expect(read("SECURITY.md")).toContain("https://kit11.max-31b.workers.dev/.well-known/security.txt");
+    expect(report).toContain('href="https://purseragent.com/.well-known/security.txt"');
+    expect(read("SECURITY.md")).toContain("https://purseragent.com/.well-known/security.txt");
     expect(textOf(report)).toContain(`Within ${t.ack} working days`);
     expect(textOf(report)).toContain("“Never report a vulnerability in a public issue, pull request or discussion.”");
     expect(() => reportTimeline(read("SECURITY.md").replace("| Within 3 working days of the report |", "| Soon |"))).toThrow(/acknowledged/);

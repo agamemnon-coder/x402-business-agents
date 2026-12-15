@@ -61,7 +61,7 @@ describe("GET /try", () => {
     expect(a.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY);
     // 13 Dec 2026: and the microphone for its own origin, to talk to Purser by voice (cloud/src/consoleVoice.ts); /try keeps it off.
     expect(cons.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)").replace("microphone=()", "microphone=(self)"));
-    expect(a.headers.get("link")).toBe('<https://kit11.max-31b.workers.dev/try>; rel="canonical"');
+    expect(a.headers.get("link")).toBe('<https://purseragent.com/try>; rel="canonical"');
     expect(cons.headers.get("link")).toBeNull();
   });
 

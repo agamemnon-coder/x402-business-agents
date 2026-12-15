@@ -170,6 +170,6 @@ describe("the page on the site, and the one that went", () => {
   it("is named in llms.txt, one line, with what it is; /pricing is not", () => {
     const lines = read("llms.txt").split("\n");
     expect(lines.filter((l) => /kit11\.max-31b\.workers\.dev\/(pricing|tour)\b/.test(l))).toEqual([]);
-    expect(lines.filter((l) => / https:\/\/kit11\.max-31b\.workers\.dev\/security( |$)/.test(l))).toEqual(["- Security and trust: https://kit11.max-31b.workers.dev/security (each control with its proof, and what is not in place yet; sandbox and testnet only)"]);
+    expect(lines.filter((l) => / https:\/\/purseragent\.com\/security( |$)/.test(l))).toEqual(["- Security and trust: https://purseragent.com/security (each control with its proof, and what is not in place yet; sandbox and testnet only)"]);
   });
 });

@@ -26,6 +26,8 @@ export const PILOT_TEST_NOTICE_PATH = "/api/pilot-requests/test";
  * the person (no cookie, no id, no address kept past the ten-minute rate limit). The sends are the stored requests.
  */
 export const PILOT_FUNNEL_PATH = "/api/pilot-funnel";
+/** The form's bot check (15 Dec 2026): a proof-of-work challenge for the page (worker/src/pilotPow.ts). */
+export const PILOT_CHALLENGE_PATH = "/api/pilot-challenge";
 export const PILOT_FUNNEL_EVENTS = ["open", "start"] as const;
 export const PilotFunnelBody = z.object({ event: z.enum(PILOT_FUNNEL_EVENTS) }).strict();
 /** The days the owner's read of the counter covers. */
@@ -63,7 +65,7 @@ export type PilotFault = PilotField | "fields";
 export interface PilotRequest { name: string; email: string; phone?: string; residence?: string; comments?: string }
 export type PilotCheck = { ok: true; value: PilotRequest } | { ok: false; errors: Partial<Record<PilotFault, string>> };
 /** Every field the form sends: the five a person may fill in, the honeypot and the form's own key. Nothing else is taken. */
-export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", HONEYPOT_FIELD, "idempotency_key"] as const;
+export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", HONEYPOT_FIELD, "idempotency_key", "pow"] as const;
 export const UNASKED = "only the name, the work e-mail address, a phone number, where you are based and a comment are asked for";
 /** A phone number as a person writes one: an optional +, then digits with spaces, dots, dashes or brackets; 6 to 15 digits. */
 export const PHONE_SHAPE = /^\+?[0-9 ().-]{6,32}$/;
@@ -104,6 +106,8 @@ export const PilotRequestBody = z.strictObject({
   comments: optional(comment, PILOT_LIMITS.comments),
   [HONEYPOT_FIELD]: z.string().max(2000).optional(),
   idempotency_key: z.string().max(128).optional(),
+  // The bot check's answer (worker/src/pilotPow.ts): checked by the desk before anything is stored, never kept.
+  pow: z.string().max(300).optional(),
 });
 
 /** Checks a request as it came; the first fault per field. Anything but a plain object is checked as an empty one. */

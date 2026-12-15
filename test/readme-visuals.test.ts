@@ -45,7 +45,7 @@ describe("the README's pictures (scripts/readme-visuals.ts)", () => {
       expect({ k: k.slug, there: there(k.href.split("#")[0]!) }).toEqual({ k: k.slug, there: true });
       expect(README).toContain(`<a href="${k.href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}/card-${k.slug}-dark.svg">`);
     }
-    expect(BUTTONS.map((b) => b.href)).toEqual(["https://kit11.max-31b.workers.dev/try", FILM_URL, DESIGN_PARTNER_URL]);
+    expect(BUTTONS.map((b) => b.href)).toEqual(["https://purseragent.com/try", FILM_URL, DESIGN_PARTNER_URL]);
   });
 
   it("read every figure from its record", () => {
