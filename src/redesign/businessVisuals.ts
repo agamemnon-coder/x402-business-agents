@@ -48,7 +48,7 @@ export function chainPanelHtml(icon: (name: string, size?: number) => string, es
   const row = (i: number, a: (typeof IV_WIDTHS)[number], b: (typeof IV_WIDTHS)[number]) => `<span class="iv-row iv-d${i}">${bar(a)}${bar(b, " r")}</span>`;
   const sr = CHAIN.map((c) => `<li>${esc(`${c.name} agent: ${c.does}.`)}</li>`).join("");
   return `<div class="bz-chain bz-inv">
-  <ol class="ch-sr">${sr}<li>${esc("Purser's code holds the limit.")}</li><li>${esc("Above it: the CFO's Face ID signs SHA-256 of the exact terms; a cent changed after it is refused.")}</li></ol>
+  <ol class="ch-sr">${sr}<li>${esc("Purser's code holds the limit.")}</li><li>${esc("Above it, the CFO signs with Face ID.")}</li></ol>
   <div class="iv-stage" aria-hidden="true">
     <div class="iv-card">
       <span class="iv-top"><span class="iv-logo">${icon("feather", 17)}</span><span class="iv-brand">Purser</span><span class="iv-hd">${bar(70)}${bar(40)}</span></span>

@@ -125,7 +125,14 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toContain(`<button class="btn primary" type="submit">`);
     expect(text(form)).toContain(PILOT_APPLY);
     expect(PILOT_APPLY).toBe("Request a pilot");
-    expect(form.match(/<button\b/g)).toHaveLength(1);
+    // The submit, and since 15 Dec 2026 the drop zone's "Remove the invoice" (a plain button, never a submit).
+    expect(form.match(/<button\b/g)).toHaveLength(2);
+    expect(form.match(/type="submit"/g)).toHaveLength(1);
+    expect(form).toContain('<button class="pr-fx" type="button" id="pilot-fx" aria-label="Remove the invoice">');
+    // 15 Dec 2026 (the owner): the invoice is a drop zone, and a sent request gives way to a received screen.
+    expect(text(form)).toContain("Drop a sample invoice");
+    expect(m).toContain('<div class="pr-done" id="pilot-done" hidden>');
+    expect(PILOT_JS).toContain('form.hidden = true; fin.hidden = false;');
     expect(text(form)).toContain(PILOT_FORM_NOTE);
     expect(PILOT_FORM_NOTE).toBe("Goes straight to the Purser team. Kept 12 months, only to answer you.");
     // 30 Nov, the owner: the personal address only on /privacy; the fallback is the contact there.
@@ -230,7 +237,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // 15 Dec 2026 (the owner: "less text ... just pictograms"): one word under each pictogram; the sentences for screen readers.
     expect(CHAIN.map((c) => c.word)).toEqual(["Read", "Check", "Code", "Pay"]);
     for (const c of CHAIN) expect(t).toContain(`${c.name} agent`);
-    expect(t).toContain("Above it: the CFO's Face ID");
+    expect(t).toContain("Above it, the CFO signs with Face ID.");
     expect(PAGE_CSS).toContain(CHAIN_CSS);
     // The chapters, then the proof, the guarantees and the rails, in that order.
     const ids = [...m.matchAll(/<section class="([^"]+)"(?: id="([a-z]+)")?/g)].map((x) => x[2] ?? x[1]);
