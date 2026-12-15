@@ -1001,7 +1001,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         if (await page.evaluate(`document.getElementById("pilot-form").checkValidity()`)) fail(`/business ${tag}: the empty pilot form passes validation`);
         const visible = await page.evaluate(`[...document.querySelectorAll("#pilot-form input, #pilot-form textarea, #pilot-form select")].filter((e) => e.offsetParent && e.type !== "hidden" && !e.closest(".hp")).map((e) => e.name)`) as string[];
         // 15 Dec 2026 (the owner: "also let people fill in their number, residence, and comments"): three optional fields.
-        if (visible.join(",") !== "name,email,phone,residence,comments") fail(`/business ${tag}: the form shows ${visible.join(", ")}, not name, email, phone, residence and comments`);
+        if (visible.join(",") !== "name,email,phone,residence,comments,invoice") fail(`/business ${tag}: the form shows ${visible.join(", ")}, not name, email, phone, residence, comments and the sample invoice`);
         // 10 Dec (the owner: one screen): the form's button is in sight without scrolling, the form open.
         const btnBottom = await page.evaluate(`document.querySelector('#pilot-form button[type="submit"]').getBoundingClientRect().bottom`) as number;
         if (w >= 1000 && btnBottom > (page.viewportSize()?.height ?? 0)) fail(`/business ${tag}: the form's button is below the fold (${Math.round(btnBottom)} px)`);

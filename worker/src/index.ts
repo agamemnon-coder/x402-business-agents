@@ -36,6 +36,8 @@ import { pushSender, vapidFromEnv } from "./webPush.js";
 import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
+import { pilotAiReader } from "./pilotAi.js";
+import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -189,7 +191,7 @@ export class RelayObject extends DurableObject<Env> {
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
   private pilotDesk(): PilotDesk {
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), read: pilotAiReader(this.env as unknown as Record<string, unknown>, 3000), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number }> {
@@ -406,6 +408,9 @@ export default {
     // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
     const toHttps = httpsRedirect(req);
     if (toHttps) return toHttps;
+    // mta-sts.purseragent.com: the MTA-STS policy and nothing else (../../src/lib/mtaSts.ts).
+    const mtaSts = mtaStsResponse(req);
+    if (mtaSts) return mtaSts;
     // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
     const go = goResponse(req, env.TRY_GO_URL);
     if (go) return go;

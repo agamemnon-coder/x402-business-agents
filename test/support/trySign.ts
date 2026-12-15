@@ -12,7 +12,9 @@ export const BASE = `https://${RP}`;
 export const t0 = new Date("2026-11-04T10:00:00Z");
 
 export function sqlOver(db: Database.Database): Sql {
-  return { exec(q, ...b) { const st = db.prepare(q); const rows = st.reader ? st.all(...b) : (st.run(...b), []); return { toArray: () => rows }; } };
+  // An ArrayBuffer binds as a blob, as a Durable Object's SQL storage takes one (better-sqlite3 wants a Buffer).
+  const bind = (v: unknown) => (v instanceof ArrayBuffer ? Buffer.from(v) : v);
+  return { exec(q, ...b) { const st = db.prepare(q); const args = b.map(bind); const rows = st.reader ? st.all(...args) : (st.run(...args), []); return { toArray: () => rows }; } };
 }
 /**
  * A recorded EUR/USD rate for the tests (the stand-in quote's): with no live quote, the test world checks a payment that

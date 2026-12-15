@@ -28,7 +28,8 @@ import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
 
-export type SqlValue = string | number | null;
+/** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
+export type SqlValue = string | number | null | ArrayBuffer;
 export interface Sql {
   exec(query: string, ...bindings: SqlValue[]): { toArray(): unknown[] };
 }

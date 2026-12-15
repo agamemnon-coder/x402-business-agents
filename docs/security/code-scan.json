@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 207,
+  "network": 208,
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
@@ -832,7 +832,7 @@
    "process": 2
   },
   "src/ops/inboxPage.ts": {
-   "network": 1
+   "network": 2
   },
   "src/ops/logShip.ts": {
    "network": 1

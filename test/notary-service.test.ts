@@ -273,7 +273,9 @@ describe("the notary's store and HTTP face", () => {
   });
 
   it("answers health, refuses the first enrolment over the network, bad JSON and unknown routes, and rate limits", () => {
-    const n = notary();
+    // A fixed clock (15 Dec 2026): the limit counts per wall-clock minute, so a run that crossed a minute reset the count
+    // and the sixth request was let through (CI, test shard 1/4). Fixed inside one minute, the count is the test's own.
+    const n = notary({ now: () => new Date("2026-12-15T12:00:30Z") });
     const logs: Record<string, unknown>[] = [];
     const handle = handler(n.deps, { log: (l) => logs.push(l), limits: { perClientPerMinute: 5, totalPerMinute: 100 } });
     expect(handle("GET", "/healthz", null, "a")).toMatchObject({ status: 200, body: { ok: true, key_id: n.keys.keyId } });

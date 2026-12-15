@@ -60,7 +60,7 @@ describe("checking a pilot request", () => {
 
   // 10 Dec (the owner): strict. The company and the message of 30 Nov, or any other field, are refused, not dropped.
   it("refuses any field it does not ask for, the company and the message of 30 Nov included, and a hidden one of the wrong kind", () => {
-    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "website", "idempotency_key", "pow"]);
+    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "website", "idempotency_key", "pow"]);
     for (const extra of [{ company: "Northwind B.V." }, { message: "Hello" }, { invoices: "100–500" }, { role: "CFO" }, JSON.parse('{"__proto__": "x"}') as Record<string, string>]) {
       const body = { ...GOOD };
       for (const [k, v] of Object.entries(extra)) Object.defineProperty(body, k, { value: v, enumerable: true });
@@ -126,7 +126,7 @@ describe("the Worker's pilot desk", () => {
     expect((await post(d, new URLSearchParams(GOOD).toString(), { ...asForm, origin: null })).status).toBe(403);
     expect((await post(d, JSON.stringify(GOOD), { type: "text/plain" })).status).toBe(415);
     expect((await post(d, "{not json")).status).toBe(400);
-    expect((await post(d, { ...GOOD, name: "m".repeat(17_000) })).status).toBe(413);
+    expect((await post(d, { ...GOOD, name: "m".repeat(3_100_000) })).status).toBe(413);
     expect((await d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`))).status).toBe(405);
     expect(rows(db)).toEqual([]);
   });

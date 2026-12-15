@@ -26,8 +26,9 @@
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
-import { pilotMail, type PilotConfirmSend } from "./pilotMail.js";
-import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PilotFunnelBody } from "../../src/business/pilotRequest.js";
+import { pilotMail, type MailFile, type PilotConfirmSend } from "./pilotMail.js";
+import { pilotAiLine, type PilotAiRead, type PilotAiReader } from "./pilotAi.js";
+import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
@@ -40,7 +41,7 @@ export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token
 /** How long the desk waits for the owner's channel before it answers the visitor all the same. */
 export const NOTIFY_TIMEOUT_MS = 4_000;
 /** Sends one notice to the owner; what each channel answered. replyTo: the visitor's address, for the e-mail only. */
-export type PilotNotifier = (n: Notice, replyTo?: string) => Promise<Delivery[]>;
+export type PilotNotifier = (n: Notice, replyTo?: string, file?: MailFile) => Promise<Delivery[]>;
 /** The owner's channel as the environment sets it (names only in its problems, never a value). */
 /** The owner's ops topic, used when no pilot topic is set (10 Dec, the owner: "the same ntfy topic"). */
 export const PILOT_FALLBACK_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" } };
@@ -89,8 +90,8 @@ export function pilotChannelReport(env: Record<string, unknown>): { channels: Ch
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
   const list = pilotChannelList(env), mail = pilotMail(env, timeoutMs).send;
   if (!list.length && !mail) return null;
-  return async (n, replyTo) => {
-    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(n, replyTo) : Promise.resolve(null)]);
+  return async (n, replyTo, file) => {
+    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(n, replyTo, file) : Promise.resolve(null)]);
     return mailed ? [...sent, mailed] : sent;
   };
 }
@@ -114,13 +115,16 @@ export const CHALLENGE_MAX = 20;
 export const POW_REFUSED = "The page's check that you are a person did not finish. Please reload the page and send it again.";
 /** The shortest inbox key that opens the inbox (PILOT_INBOX_KEY). */
 export const INBOX_KEY_MIN = 32;
-const MAX_BODY_BYTES = 16_384;
+/** A request with its sample invoice: 2 MB of PDF as base64 and the fields (src/business/pilotRequest.ts). */
+const MAX_BODY_BYTES = 3_000_000;
+/** Sample invoices stored in a day, in all: the desk's storage stays bounded whatever comes. */
+export const INVOICE_DAY_CAP = 20;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
+export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; ai?: { kind: string; summary: string; personal_mail: boolean }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -142,6 +146,8 @@ export interface PilotOptions {
   botCheck?: boolean;
   /** The confirmation to the visitor (./pilotMail.ts pilotConfirm); missing or null: none is sent. */
   confirm?: PilotConfirmSend | null;
+  /** The AI's first read of each request (./pilotAi.ts); missing or null: none. Advisory only: it decides nothing. */
+  read?: PilotAiReader | null;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -181,6 +187,11 @@ export class PilotDesk {
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_funnel (day TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, event))");
     // The bot check's used challenges (15 Dec 2026): each one's random part, for POW_TTL_MS, so one answer sends once.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_pow_used (rand TEXT PRIMARY KEY, at INTEGER NOT NULL)");
+    // The AI's read of a request (15 Dec 2026, ./pilotAi.ts): its kind and one sentence, deleted with the request.
+    // The sample invoices (15 Dec 2026): one PDF per request at most, kept PILOT_INVOICE_KEEP_DAYS days or as long as
+    // its request, whichever is shorter; the owner reads it, nothing here opens it.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_files (ref TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, data BLOB NOT NULL, at INTEGER NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_ai (ref TEXT PRIMARY KEY, kind TEXT NOT NULL, summary TEXT NOT NULL, personal INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
   }
 
@@ -191,6 +202,8 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_ai WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
     this.sql.exec("DELETE FROM pilot_pow_used WHERE at <= ?", t - POW_TTL_MS);
@@ -205,6 +218,7 @@ export class PilotDesk {
       if (req.method === "GET" || req.method === "HEAD") return this.list(req);
       return req.method === "POST" ? this.setStatus(req) : json(405, { error: "method not allowed: GET, POST" });
     }
+    if (url.pathname === PILOT_INVOICE_PATH) return req.method === "GET" ? this.invoice(req, url) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
@@ -265,13 +279,25 @@ export class PilotDesk {
       if (!v.ok || this.sql.exec("SELECT 1 FROM pilot_pow_used WHERE rand = ?", v.rand).toArray().length) return refuse(403, POW_REFUSED, { code: "botcheck" });
       this.sql.exec("INSERT INTO pilot_pow_used (rand, at) VALUES (?, ?)", v.rand, at);
     }
+    if (v.invoice && (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP) {
+      return refuse(429, "the day's sample invoices are full; please send the request without the PDF, or try tomorrow");
+    }
     let ref = this.reference();
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
-    this.store(ref, v, at);
+    const fileSha = v.invoice ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", v.invoice.bytes))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
+    this.store(ref, v, at, fileSha);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
-    await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
+    // The AI's read first (a few seconds at most), so the owner's notice carries it; the visitor's confirmation meanwhile.
+    await Promise.all([
+      (async () => {
+        const read = this.o.read ? await this.o.read(v).catch(() => null) : null;
+        if (read) this.sql.exec("INSERT OR REPLACE INTO pilot_ai (ref, kind, summary, personal) VALUES (?, ?, ?, ?)", ref, read.kind, read.summary, read.personal_mail ? 1 : 0);
+        await this.tellOwner(ref, v, at, read);
+      })(),
+      this.confirmTo(ref, v.email),
+    ]);
     return this.received(ref, 201, form);
   }
 
@@ -329,20 +355,24 @@ export class PilotDesk {
     log({ level: d.ok ? "info" : "warn", event: "pilot_request_confirmed", reference: ref, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
   }
 
-  private store(ref: string, v: PilotRequest, at: number): void {
+  private store(ref: string, v: PilotRequest, at: number, fileSha = ""): void {
     this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
+    if (v.invoice) {
+      this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, v.invoice.name, v.invoice.bytes.length, fileSha, v.invoice.bytes.slice().buffer, at);
+    }
     if (v.phone || v.residence || v.comments) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, v.phone ?? null, v.residence ?? null, v.comments ?? null);
   }
 
   /** One notice to the owner's channel, if one is set; one log line with the reference and the outcome, never the person. */
-  private async tellOwner(ref: string, v: PilotRequest, at: number): Promise<void> {
+  private async tellOwner(ref: string, v: PilotRequest, at: number, read: PilotAiRead | null = null): Promise<void> {
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     const base = { event: "pilot_request_stored", reference: ref };
     if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }); return; }
     const iso = new Date(at).toISOString();
-    const words = pilotNoticeWords(ref, v, iso);
+    const plain = pilotNoticeWords(ref, v, iso);
+    const words = read ? { ...plain, text: `${plain.text}\n\n${pilotAiLine(read)}` } : plain;
     try {
-      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words }, v.email);
+      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words }, v.email, v.invoice);
       const ok = sent.some((d) => d.ok);
       log({ level: ok ? "info" : "warn", ...base, notified: ok, deliveries: sent.map((d) => ({ channel: d.channel, status: d.status, error: d.error })) });
     } catch (e) {
@@ -375,15 +405,28 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref ORDER BY r.at DESC").toArray() as { phone: string | null; residence: string | null; comments: string | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, a.kind AS ai_kind, a.summary AS ai_summary, a.personal AS ai_personal, f.name AS file_name, f.size AS file_size FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_ai a ON a.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref ORDER BY r.at DESC").toArray() as { file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
       .map((r): PilotRow => ({
         reference: r.ref, name: r.name, email: r.email, ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
+        ...(r.file_name && r.file_size ? { invoice: { name: r.file_name, size: r.file_size } } : {}),
+        ...(r.ai_kind && r.ai_summary ? { ai: { kind: r.ai_kind, summary: r.ai_summary, personal_mail: r.ai_personal === 1 } } : {}),
         ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       }));
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
     for (const r of rows) counts[r.status]++;
     return json(200, { requests: rows, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
+  }
+
+  /** A request's sample invoice for the owner: the PDF as a download, never shown inline, or a 404. */
+  private async invoice(req: Request, url: URL): Promise<Response> {
+    const refused = await this.refuseUnlessOwner(req);
+    if (refused) return refused;
+    const ref = url.searchParams.get("ref") ?? "";
+    if (!/^PR-[A-Z0-9]{10}$/.test(ref)) return json(400, { error: "ref: a reference such as PR-ABCDEFGHJK" });
+    const row = this.sql.exec("SELECT name, data FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; data: ArrayBuffer } | undefined;
+    if (!row) return json(404, { error: "no sample invoice for this request" });
+    return new Response(row.data, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(row.name)}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
 
   /** The owner's status for one stored request; a reference that is not stored is 404, never created. */

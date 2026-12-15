@@ -102,13 +102,14 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // company, the message and every other field are gone (26 Nov's questions, 30 Nov's company and message).
     // 15 Dec (the owner: "also let people fill in their number, residence, and comments"): three more, each optional.
     const visible = [...form.matchAll(/<(input|textarea|select)\b[^>]*>/g)].map((x) => x[0]).filter((t) => !/type="hidden"/.test(t) && !/tabindex="-1"/.test(t));
-    expect(visible.map((t) => /name="([a-z_]+)"/.exec(t)![1])).toEqual(["name", "email", "phone", "residence", "comments"]);
+    expect(visible.map((t) => /name="([a-z_]+)"/.exec(t)![1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice"]);
     for (const t of visible.slice(0, 2)) expect(t).toMatch(/\brequired>$/);
     for (const t of visible.slice(2)) expect(t).not.toMatch(/\brequired\b/);
     expect(form).toMatch(/<input name="phone" type="tel"[^>]*maxlength="32"/);
     expect(form).toMatch(/<textarea name="comments" rows="3" maxlength="1000"/);
     expect(form).not.toMatch(/<select|name="company"|name="message"|name="role"|name="size"/);
-    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "idempotency_key", "website"]);
+    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "idempotency_key", "website"]);
+    expect(form).toContain('<input name="invoice" type="file" accept="application/pdf,.pdf">');
     // 30 Nov (the owner): the honeypot, out of sight, out of the accessibility tree and the tab order, no words of its own.
     expect(form).toContain('<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>');
     expect(PAGE_CSS).toContain(".bzf-g .hp { position: absolute; left: -10000px;");
@@ -154,7 +155,8 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
     // Exactly what the Worker's strict check takes (src/business/pilotRequest.ts PILOT_FORM_FIELDS), nothing more.
     expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", website: "", idempotency_key: key, pow: "" });
-    expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual([...PILOT_FORM_FIELDS].sort());
+    // The sample invoice goes only when a file is chosen (15 Dec 2026).
+    expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual(PILOT_FORM_FIELDS.filter((k) => k !== "invoice").sort());
     await f.settle();
     expect(f.st.textContent).toBe("Received — we'll reply within 3 working days. Your reference: PR-ABCDEFGHJK.");
     expect([f.st.className, f.st.hidden, f.attrs["data-ref"]]).toEqual(["bzf-st ok", false, ref]);
