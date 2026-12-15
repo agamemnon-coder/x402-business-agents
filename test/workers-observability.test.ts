@@ -48,10 +48,12 @@ describe("Purser Cloud's own request line", () => {
 });
 
 describe("the site Worker keeps invocation logs, so its URLs carry no secret (P15-021)", () => {
-  it("reads only the harmless query parameters v and view, and no link token in a path", () => {
+  it("reads only the harmless query parameters v, view and ref, and no link token in a path", () => {
     const src = readdirSync("worker/src").filter((f) => f.endsWith(".ts")).map((f) => readFileSync(`worker/src/${f}`, "utf8")).join("\n");
     const params = new Set([...src.matchAll(/searchParams\.get\("([^"]+)"\)/g)].map((m) => m[1]));
-    expect([...params].sort()).toEqual(["v", "view"]);
+    // 15 Dec 2026: ref, a pilot request's reference (PR-…) on the owner's invoice download; not a secret: the download
+    // needs the inbox key in the Authorization header (worker/src/pilotDesk.ts invoice).
+    expect([...params].sort()).toEqual(["ref", "v", "view"]);
     // The one id in a path is a proposal id (/approve/<id>): naming it signs nothing, the passkey does.
     expect(src).not.toMatch(/searchParams\.get\("(code|state|token|sig|t|k|key|secret)"\)/);
   });
