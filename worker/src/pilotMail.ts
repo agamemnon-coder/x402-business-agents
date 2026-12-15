@@ -43,7 +43,7 @@ export function pilotMail(env: Record<string, unknown>, timeoutMs: number): { se
       const code = (e as { code?: unknown })?.code;
       return { channel: "email", ok: false, status: 0, error: typeof code === "string" && /^[A-Za-z_]{1,60}$/.test(code) ? code : "send failed" };
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
     }
   };
   return { send, problems: [] };
