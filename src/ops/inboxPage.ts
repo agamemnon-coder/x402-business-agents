@@ -30,6 +30,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .ib-key input { font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ib-status { color: var(--muted); min-height: 1.4em; margin: 0 0 10px; }
 .ib-status.bad { color: var(--bad, #f87171); }
+.ib-ai { grid-column: 1 / -1; font-size: 13px; color: var(--muted); } .ib-ai.ai-spam { color: var(--bad, #f87171); } .ib-ai.ai-company, .ib-ai.ai-partner { color: var(--ok, #34d399); }
 .ib-funnel { margin: -4px 0 14px; color: var(--muted); font-size: 13.5px; } .ib-funnel:empty { display: none; }
 .ib-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
 .ib-stat { padding: 12px 14px; } .ib-stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; } .ib-stat span { color: var(--muted); font-size: 13px; }
@@ -156,6 +157,8 @@ const JS = `
         li.append(more);
       }
       if (r.comments) li.append(el("div", "ib-note", String(r.comments)));
+      // The AI's first read (15 Dec 2026, worker/src/pilotAi.ts): a guess, said as one, as text.
+      if (r.ai && r.ai.kind) li.append(el("div", "ib-ai ai-" + String(r.ai.kind).replace(/[^a-z]/g, ""), "AI read (a guess): " + String(r.ai.kind) + (r.ai.personal_mail ? " · personal web mail" : "") + " · " + String(r.ai.summary || "")));
       if (r.message) li.append(el("div", "ib-meta", String(r.message)));
       list.append(li);
     });
