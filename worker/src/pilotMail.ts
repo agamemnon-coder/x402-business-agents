@@ -48,3 +48,51 @@ export function pilotMail(env: Record<string, unknown>, timeoutMs: number): { se
   };
   return { send, problems: [] };
 }
+
+/**
+ * The confirmation to the visitor (15 Dec 2026, the owner: "make the pilot request better"): one e-mail to the address
+ * they gave, through the same binding (on Workers Paid, Email Sending reaches any recipient). Its words are fixed: the
+ * reference is the only thing in it that varies, and nothing the visitor typed (no name, no comment), so the form cannot
+ * be used to send someone else words or links. Replies go to pilot@purseragent.com (Email Routing, to the owner).
+ * Sent once per stored request; the desk's limits (per address, per e-mail address, per day) and the bot check hold it.
+ */
+export const PILOT_CONFIRM_REPLY_TO = "pilot@purseragent.com";
+export const PILOT_CONFIRM_SUBJECT = "Your Purser pilot request {ref}";
+export const PILOT_CONFIRM_TEXT = [
+  "Thank you: your request for the 30-Day Founding Partner Pilot has arrived.",
+  "",
+  "Reference: {ref}",
+  "",
+  "A person from Purser replies within {days} working days, from this address. To add anything, reply to this e-mail.",
+  "",
+  "While you wait, try it yourself with test money: https://purseragent.com/try",
+  "",
+  "Did you not ask for this? Then ignore this e-mail: nothing else will be sent.",
+  "",
+  "Purser · purseragent.com",
+].join("\n");
+export type PilotConfirmSend = (to: string, reference: string, days: number) => Promise<Delivery>;
+
+/** The confirmation sender when the binding is there; null otherwise (the request is stored and the owner told all the same). */
+export function pilotConfirm(env: Record<string, unknown>, timeoutMs: number): PilotConfirmSend | null {
+  const binding = env[PILOT_MAIL_ENV.binding];
+  const from = (typeof env[PILOT_MAIL_ENV.from] === "string" ? (env[PILOT_MAIL_ENV.from] as string).trim() : "") || PILOT_MAIL_FROM_DEFAULT;
+  if (!isBinding(binding) || !ADDRESS.test(from)) return null;
+  return async (to, reference, days) => {
+    if (!ADDRESS.test(to) || !/^PR-[A-Z0-9]{10}$/.test(reference)) return { channel: "email", ok: false, status: 0, error: "not sent: address or reference" };
+    const fill = (t: string) => t.split("{ref}").join(reference).split("{days}").join(String(days));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        binding.send({ to, from: { email: from, name: "Purser" }, subject: fill(PILOT_CONFIRM_SUBJECT), text: fill(PILOT_CONFIRM_TEXT), replyTo: PILOT_CONFIRM_REPLY_TO }),
+        new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("timeout"), { code: "timeout" })), timeoutMs); }),
+      ]);
+      return { channel: "email", ok: true, status: 200, error: null };
+    } catch (e) {
+      const code = (e as { code?: unknown })?.code;
+      return { channel: "email", ok: false, status: 0, error: typeof code === "string" && /^[A-Za-z_]{1,60}$/.test(code) ? code : "send failed" };
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  };
+}

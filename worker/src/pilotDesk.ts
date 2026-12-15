@@ -26,7 +26,7 @@
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
-import { pilotMail } from "./pilotMail.js";
+import { pilotMail, type PilotConfirmSend } from "./pilotMail.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PilotFunnelBody } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
@@ -140,6 +140,8 @@ export interface PilotOptions {
    * The Worker turns it on (worker/src/index.ts); off, as in the local relay, nothing changes.
    */
   botCheck?: boolean;
+  /** The confirmation to the visitor (./pilotMail.ts pilotConfirm); missing or null: none is sent. */
+  confirm?: PilotConfirmSend | null;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -269,7 +271,7 @@ export class PilotDesk {
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
-    await this.tellOwner(ref, v, at);
+    await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
     return this.received(ref, 201, form);
   }
 
@@ -317,6 +319,14 @@ export class PilotDesk {
       start: counts.find((c) => c.day === day && c.event === "start")?.n ?? 0,
       sent: sent.filter((r) => new Date(r.at).toISOString().slice(0, 10) === day).length,
     }));
+  }
+
+  /** The visitor's confirmation, once per stored request; its outcome in the log by the reference only, never the address. */
+  private async confirmTo(ref: string, email: string): Promise<void> {
+    if (!this.o.confirm) return;
+    const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
+    const d = await this.o.confirm(email, ref, PILOT_REPLY_WORKING_DAYS).catch(() => ({ ok: false, error: "send failed" }));
+    log({ level: d.ok ? "info" : "warn", event: "pilot_request_confirmed", reference: ref, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
   }
 
   private store(ref: string, v: PilotRequest, at: number): void {

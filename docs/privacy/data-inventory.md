@@ -212,7 +212,9 @@ reference, the name and the work e-mail address goes there, and since 15 Decembe
 comment when given (also to the owner's Telegram, WhatsApp or Discord when set, and by e-mail through Cloudflare's Email
 Sending to the owner's own verified address, `PILOT_EMAIL_TO`, with Reply-To the visitor's address), and nothing else of the visitor; the Worker's log line for
 it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
-A person may ask for their request to be deleted before the 12 months at the privacy contact on
+Since 15 December the person also gets one confirmation e-mail at the address they gave, through Cloudflare's Email
+Sending: fixed words, the reference the only part that varies, nothing they typed, Reply-To `pilot@purseragent.com`
+(worker/src/pilotMail.ts `pilotConfirm`). A person may ask for their request to be deleted before the 12 months at the privacy contact on
 [/privacy](../../src/redesign/privacy.ts).
 
 ## The runner (`src/`)
