@@ -84,7 +84,8 @@ const NOT_CALLED: Record<string, string> = {
   "keylime.dev": "a link to Keylime, whose design the Purser OS attestation follows, in a comment",
 };
 /** Placeholders, tests and Purser's own deployments, by the shape of the name. */
-const OWN_OR_PLACEHOLDER = /(^|\.)(example(\.[a-z]+)?|test|invalid|local|internal)$|\.workers\.dev$|^example\./;
+// purseragent.com (15 Dec 2026): Purser's own domain, the same kit11 Worker behind a custom domain set in Cloudflare.
+const OWN_OR_PLACEHOLDER = /(^|\.)(example(\.[a-z]+)?|test|invalid|local|internal)$|\.workers\.dev$|^example\.|(^|\.)purseragent\.com$/;
 
 const CODE_HOSTS = (() => {
   const out = new Map<string, string>();
