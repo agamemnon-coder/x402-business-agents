@@ -80,9 +80,29 @@ only, for the pilot desk's notice to the owner (worker/src/pilotMail.ts) and the
 | `_dmarc` | TXT | `v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s` | anything else claiming the domain is refused |
 
 Checked with the DKIM selectors, not `--no-mail`:
-`npm run domain-check -- purseragent.com --ca letsencrypt.org --dkim-selector cf2024-1 --dkim-selector cf-bounce`.
+`npm run domain-check -- purseragent.com --ca letsencrypt.org --ca pki.goog --dkim-selector cf2024-1 --dkim-selector cf-bounce`.
 Sending from another mail program as the domain (a mailbox at Google Workspace or Zoho) needs that provider in the SPF
 record and its DKIM selector first, or DMARC refuses its mail.
+
+### purseragent.com: Cloudflare settings (15 December 2026)
+
+Set through Cloudflare's API with a short-lived token of the owner's, each read back after the change:
+
+| Setting | Value | Why |
+|---|---|---|
+| DNSSEC | active | the answers about the domain are signed |
+| CAA | `issue`/`issuewild` `letsencrypt.org` and `pki.goog`, `iodef mailto:max@purseragent.com` | only the two CAs that issue the domain's certificates today may issue one |
+| Always Use HTTPS | on | http answers 301 to https |
+| Minimum TLS | 1.2 (TLS 1.3 on) | no TLS 1.0 or 1.1 |
+| SSL mode | Full (strict) | |
+| Email obfuscation | off | it would add a script the pages' CSP refuses |
+| WAF custom rule | block `/wp-*`, `/.env`, `/.git/`, `*.php`, `phpmyadmin`, `/cgi-bin/` | scanners for software Purser does not run stop at the edge |
+| Rate limiting rule | `POST /api/pilot-request`: 10 per 10 s per address, then blocked | in front of the desk's own limits (worker/src/pilotDesk.ts) |
+| Redirect rule | `www.purseragent.com` 301 to `purseragent.com`, path and query kept | one address |
+| Access | `/inbox` and `/tools/admin-key` (and `www`), one-time PIN or the owner's Cloudflare login, policy "Alleen Max" | the owner's pages ask the owner's e-mail first; kit11's workers.dev address redirects there (worker/src/core.ts) |
+| Notifications | HTTP DDoS attack, SSL certificate events, to the owner | |
+| Bot Fight Mode, AI bot blocking, managed robots.txt | off | agents and AI crawlers are welcome; robots.txt is the site's own |
+| Web Analytics | lite (no script in the pages) | |
 
 ## Certificate Transparency monitoring
 
