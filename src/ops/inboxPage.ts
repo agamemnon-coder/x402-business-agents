@@ -16,6 +16,7 @@
 //     if the owner turned them on, a desktop notification. Only the time of the last look and the alerts switch are kept
 //     (localStorage), never a request or the key.
 import { esc, icon, page } from "../redesign/ui.js";
+import { PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
 
 export const INBOX_PATH = "/inbox";
 
@@ -60,6 +61,7 @@ const JS = `
   var search = $("ib-search"), tests = $("ib-tests"), where = $("ib-where");
   var rows = [], view = "inbox", key = "", timer = null, known = null, seenAt = 0, baseTitle = document.title;
   try { seenAt = Number(localStorage.getItem(SEEN)) || 0; } catch (e) {}
+  var REPLY_SUBJECT = ${JSON.stringify(PILOT_REPLY_SUBJECT)}, REPLY_BODY = ${JSON.stringify(PILOT_REPLY_BODY)}, REPLY_PLACE = ${JSON.stringify(PILOT_REPLY_PLACE)};
   var NAMES = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", ntfy: "ntfy", slack: "Slack", email_webhook: "E-mail", email: "E-mail" };
   var say = function (t, bad) { status.textContent = t; status.className = "ib-status" + (bad ? " bad" : ""); };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -119,14 +121,18 @@ const JS = `
       who.append(el("b", "", String(r.name || "")), el("span", "ib-st st-" + r.status, r.status), document.createElement("br"));
       who.append(el("span", "ib-mail", String(r.email || "")));
       var acts = el("div", "ib-acts");
+      // The reply kit (15 Dec 2026): the same words as src/business/pilotRequest.ts pilotReply, filled in as text.
+      var first = String(r.name || "").trim().split(/\\s+/)[0] || "";
+      var place = r.residence ? REPLY_PLACE.split("{residence}").join(String(r.residence)) : "";
+      var fill = function (t) { return t.split("{first}").join(first).split("{ref}").join(String(r.reference || "")).split("{place}").join(place); };
       var reply = el("a", "btn primary", "Reply");
-      var first = String(r.name || "").split(" ")[0];
-      reply.href = "mailto:" + encodeURIComponent(String(r.email || "")) + "?subject=" + encodeURIComponent("Your Purser pilot request (" + String(r.reference || "") + ")") +
-        "&body=" + encodeURIComponent("Hi " + first + ",\\n\\nThank you for asking about a Purser pilot (reference " + String(r.reference || "") + ").\\n\\n");
+      reply.href = "mailto:" + encodeURIComponent(String(r.email || "")) + "?subject=" + encodeURIComponent(fill(REPLY_SUBJECT)) + "&body=" + encodeURIComponent(fill(REPLY_BODY));
       reply.addEventListener("click", function () { if (r.status === "new") setStatus(r, "replied"); });
+      var copyReply = btn("Copy reply");
+      copyReply.addEventListener("click", function () { navigator.clipboard.writeText(fill(REPLY_BODY)).then(function () { copyReply.textContent = "Copied"; if (r.status === "new") setStatus(r, "replied"); setTimeout(function () { copyReply.textContent = "Copy reply"; }, 1500); }, function () {}); });
       var copy = btn("Copy e-mail");
       copy.addEventListener("click", function () { navigator.clipboard.writeText(String(r.email || "")).then(function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy e-mail"; }, 1500); }, function () {}); });
-      acts.append(reply, copy);
+      acts.append(reply, copyReply, copy);
       if (r.status === "done" || r.status === "spam") { var re = btn("Reopen"); re.addEventListener("click", function () { setStatus(r, "new"); }); acts.append(re); }
       else {
         var done = btn("Done"); done.addEventListener("click", function () { setStatus(r, "done"); });

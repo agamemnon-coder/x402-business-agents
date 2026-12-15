@@ -3,7 +3,8 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
-import { checkPilotRequest, pilotNoticeWords, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
+import { checkPilotRequest, pilotNoticeWords, pilotReply, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
+import { INBOX_PAGE } from "../src/servers/dashboard.js";
 import { PilotDesk, type PilotNotifier } from "../worker/src/pilotDesk.js";
 
 const GOOD = { name: "Ada Jansen", email: "ada@northwind.example" };
@@ -55,5 +56,23 @@ describe("the optional fields", () => {
     now = new Date("2027-12-16T09:00:00Z");
     const after = await (await read()).json() as { requests: unknown[] };
     expect(after.requests).toEqual([]);
+  });
+});
+
+describe("the fast reply kit (/inbox)", () => {
+  it("answers by first name and reference, offers a call, and matches the time zone only when a place was given", () => {
+    const r = pilotReply({ name: "  Ada  Jansen ", reference: "PR-ABCDEFGHJK", residence: "Delft" });
+    expect(r.subject).toBe("Your Purser pilot request (PR-ABCDEFGHJK)");
+    expect(r.body).toMatch(/^Hi Ada,\n\nThanks for asking about the Purser Founding Partner pilot \(reference PR-ABCDEFGHJK\)\./);
+    expect(r.body).toContain("Which two times this week suit you? I see you are based in Delft; I will match your time zone.");
+    expect(r.body).toContain("test money only, no real payments");
+    expect(r.body).not.toMatch(/\{(first|ref|place|residence)\}/);
+    expect(pilotReply({ name: "Ada", reference: "PR-ABCDEFGHJK" }).body).not.toContain("based in");
+  });
+
+  it("is the same text /inbox fills in, with a Reply that opens the mail program and a Copy reply", () => {
+    for (const t of [PILOT_REPLY_SUBJECT, PILOT_REPLY_BODY, PILOT_REPLY_PLACE]) expect(INBOX_PAGE).toContain(JSON.stringify(t));
+    expect(INBOX_PAGE).toContain('btn("Copy reply")');
+    expect(INBOX_PAGE).toContain('reply.href = "mailto:" + encodeURIComponent(String(r.email || "")) + "?subject=" + encodeURIComponent(fill(REPLY_SUBJECT))');
   });
 });

@@ -124,6 +124,36 @@ export function pilotNoticeWords(reference: string, v: PilotRequest, atIso: stri
   return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}${more}\nReceived: ${atIso}\nReference: ${reference}${said}` };
 }
 
+/**
+ * The owner's answer to a request (15 Dec 2026, the owner: "a fast reply kit"): what /inbox's Reply opens in the mail
+ * program, and what its Copy reply copies. {first}, {ref} and {place} are filled in on the page, from the request, as
+ * text; {place} is the line about the time zone, left out when the person gave no place.
+ */
+export const PILOT_REPLY_SUBJECT = "Your Purser pilot request ({ref})";
+export const PILOT_REPLY_BODY = [
+  "Hi {first},",
+  "",
+  "Thanks for asking about the Purser Founding Partner pilot (reference {ref}).",
+  "",
+  "What you get: 30 days free on a sandbox company, test money only, no real payments. Purser's agents read your supplier invoices, Purser's code checks every payment, and above your limit your CFO approves the exact terms with Face ID.",
+  "",
+  "Next step: a 20-minute call to agree the scope: which invoices, which limits, who approves. Which two times this week suit you?{place}",
+  "",
+  "You can already try it yourself: https://purseragent.com/try",
+  "",
+  "Best,",
+  "Max",
+  "Purser · purseragent.com",
+].join("\n");
+export const PILOT_REPLY_PLACE = " I see you are based in {residence}; I will match your time zone.";
+/** The answer for one request, as /inbox fills it in (the same steps, here for the tests). */
+export function pilotReply(r: { name: string; reference: string; residence?: string }): { subject: string; body: string } {
+  const first = r.name.trim().split(/\s+/)[0] ?? "";
+  const place = r.residence ? PILOT_REPLY_PLACE.split("{residence}").join(r.residence) : "";
+  const fill = (t: string) => t.split("{first}").join(first).split("{ref}").join(r.reference).split("{place}").join(place);
+  return { subject: fill(PILOT_REPLY_SUBJECT), body: fill(PILOT_REPLY_BODY) };
+}
+
 /** The words the page shows once a request is stored; the same in the Worker's answer. */
 export function receivedLine(reference: string, days = PILOT_REPLY_WORKING_DAYS): string {
   return `Received — we'll reply within ${days} working days. Your reference: ${reference}.`;
