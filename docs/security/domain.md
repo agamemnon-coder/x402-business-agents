@@ -101,6 +101,8 @@ Set through Cloudflare's API with a short-lived token of the owner's, each read 
 | Redirect rule | `www.purseragent.com` 301 to `purseragent.com`, path and query kept | one address |
 | Access | `/inbox` and `/tools/admin-key` (and `www`), one-time PIN or the owner's Cloudflare login, policy "Alleen Max" | the owner's pages ask the owner's e-mail first; kit11's workers.dev address redirects there (worker/src/core.ts) |
 | Notifications | HTTP DDoS attack, SSL certificate events, to the owner | |
+| TLS-RPT | `_smtp._tls` TXT `v=TLSRPTv1; rua=mailto:max@purseragent.com` | senders report failed TLS to the domain's mail servers |
+| MTA-STS | `mta-sts.purseragent.com` (a custom domain of kit11) serves `/.well-known/mta-sts.txt`, mode enforce, Cloudflare's three MX hosts, max_age one week (src/lib/mtaSts.ts); `_mta-sts` TXT `v=STSv1; id=20261215` once that is served | mail to the domain arrives only over TLS, to Cloudflare's own servers |
 | Bot Fight Mode, AI bot blocking, managed robots.txt | off | agents and AI crawlers are welcome; robots.txt is the site's own |
 | Web Analytics | lite (no script in the pages) | |
 

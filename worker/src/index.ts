@@ -36,6 +36,7 @@ import { pushSender, vapidFromEnv } from "./webPush.js";
 import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
+import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -406,6 +407,9 @@ export default {
     // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
     const toHttps = httpsRedirect(req);
     if (toHttps) return toHttps;
+    // mta-sts.purseragent.com: the MTA-STS policy and nothing else (../../src/lib/mtaSts.ts).
+    const mtaSts = mtaStsResponse(req);
+    if (mtaSts) return mtaSts;
     // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
     const go = goResponse(req, env.TRY_GO_URL);
     if (go) return go;
