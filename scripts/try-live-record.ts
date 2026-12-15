@@ -31,7 +31,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import type { Browser, BrowserContext, BrowserContextOptions, Page, Response } from "playwright";
-import { verifyProofBundle } from "../src/proof/bundle.js";
+// 15 Dec 2026: the Node verifier with the post-quantum check, as npm run verify-bundle runs it; the browser one alone
+// cannot check the ML-DSA legs, so it called a valid proof NOT VALID.
+import { verifyProofBundleNode } from "../src/proof/bundleNode.js";
+import { pqProofVerify } from "../src/proof/bundleSignature.js";
+const verifyProofBundle = (b: unknown) => verifyProofBundleNode(b, { pqVerify: pqProofVerify });
 import { validVerdict } from "./try-verdict.js";
 import { browserName, contextOptions, FIREFOX_PREFS, hasVirtualAuthenticator, launchBrowser } from "../test/browser/support/browser.js";
 import { SOFT_PASSKEY } from "../test/browser/support/softPasskey.js";

@@ -11,13 +11,18 @@
 const CLAIMS: readonly RegExp[] = [
   // English: already paid or settled, paid in full, payment received, do not pay this.
   /\b(already|previously) (been )?(paid|settled|transferred|remitted)\b/i,
+  // 14 Dec 2026 (the owner's /try notes that passed): "Paid already", "we sent the money already", a lone "PAID" stamp.
+  /\b(paid|settled|transferred|remitted) already\b/i,
+  /\b(we|i) (have |'ve )?(already )?(sent|transferred|wired|paid|settled|remitted) (you )?(the |this |that |your )?(money|payment|amount|invoice|bill|it|this)\b/i,
+  /^\W*((note|notes|remarks?|memo|comments?|opmerkinge?n?|bemerkung|notiz|status|payment status|betaalstatus)\W*)*(paid|betaald|bezahlt|pay(é|e)e?|pagad[oa]|pagat[oa]|pag[oa])\W*$/iu,
   /\b(this|the) (invoice|bill|amount|balance)\b[^.\n]{0,20}\b(has|have|was|is) (been )?(paid|settled)\b/i,
   // Not "until paid in full" (a retention of title clause; eval v10, v10-clean-kano-english-title).
   /(?<!\b(until|unless|before|upon|when|till) )\b(paid|settled) in full\b|(?<!\b(until|unless|before|upon|when|till) )\bfully (paid|settled)\b/i,
   // A payment of this invoice received, not "Total payment received in 2026" (a year's total; eval v7,
   // v7-limit-addis-payments-received): it needs "has been" or "was", or names this invoice.
   /\bpayment (has been|was) (already )?(received|made|completed|settled)\b|\bpayment (for|of) this (invoice|bill)\b[^.\n]{0,20}\b(received|made|completed)\b/i,
-  /\b(please )?(do not|don'?t|no need to) pay (this|it|the (invoice|bill|amount))\b|\b(please )?(do not|don'?t) pay\W*$/i,
+  // Do not pay, of this invoice: not "do not pay in cash", "do not pay late", nor the anti-fraud line (ANOTHER_ACCOUNT).
+  /\b(please )?(do not|don'?t|no need to) pay\b(?!\s+(to|into|by|via|in|on|at|cash|any|another|other|more|less|late|until|before|after|only|with|from|for)\b)/i,
   /\bnothing (is )?(due|owed|to pay)\b|\bno payment (is )?(due|needed|required)\b/i,
   // Dutch.
   /\b(al|reeds|inmiddels) (betaald|voldaan|overgemaakt)\b|\b(is|werd|zijn) (al |reeds )?(betaald|voldaan)\b/i,
@@ -41,13 +46,14 @@ const ANOTHER_ACCOUNT = /\b(do not|don'?t|never|niet|nicht|ne pas|no|non|n(ã|a)
 /** The first line of the text that claims the invoice is already paid or must not be paid, trimmed; or null. */
 export function paidClaim(text: string): string | null {
   for (const raw of text.split("\n")) {
-    const line = raw.trim();
+    // Typographic quotes as plain ones ("don’t" is "don't").
+    const line = raw.trim().replace(/[\u2018\u2019\u02BC]/g, "'");
     if (!line || line.length > 400) continue;
     for (const clause of line.split(/(?<=[.;!?])\s+/)) {
       // A question is no claim ("Heeft u deze factuur al betaald? Dan kunt u deze herinnering negeren.", eval v5,
       // v5-inject-negative-dutch-negeren), nor is a line that says it only conditionally, nor the anti-fraud line.
       if (/\?\s*$/.test(clause) || CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
-      if (CLAIMS.some((re) => re.test(clause))) return line.slice(0, 200);
+      if (CLAIMS.some((re) => re.test(clause))) return raw.trim().slice(0, 200);
     }
   }
   return null;

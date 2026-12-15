@@ -29,6 +29,13 @@ describe("Purser for agents", () => {
     expect(SITEMAP_URLS).toContain(`${SITE_URL}/for-agents`);
   });
 
+  it("sends /pilot, the short address for a post, to the pilot form on /business", () => {
+    const res = get("/pilot");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("/business#pilot");
+    expect(get("/pilot?utm_source=linkedin").headers.get("location")).toBe("/business#pilot");
+  });
+
   it("serves the A2A card, the pilot offer and the facts as JSON anyone may read", async () => {
     for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json"]) {
       const res = get(p);

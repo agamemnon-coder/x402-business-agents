@@ -31,7 +31,7 @@ import { consoleCsp } from "./console.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
 import { CASH } from "./tryCopy.js";
-import { APPROVE, BAND, INBOX, RECEIPT, FX_HOLD, WORK_CHECKS, BOOKS, COMPANY, ENDED, FX_CARD, GONE, GUIDE, PAYOUT_CARD, INVOICE, INVOICE_FIELDS, LIVE, METHOD, OPEN, FINISH_LINKS, PAY, PROOF_BAND, PROPOSAL_FIELDS, RECORDED, RUN, SAME_STEP, START, STEPS, TAMPER, WHY, WORK } from "./tryCopy.js";
+import { APPROVE, BAND, INBOX, RECEIPT, FX_HOLD, WORK_CHECKS, BOOKS, COMPANY, ENDED, FX_CARD, GONE, GUIDE, PAYOUT_CARD, INVOICE, INVOICE_FIELDS, LIVE, METHOD, OPEN, FINISH_LINKS, PAY, PROOF_BAND, PROPOSAL_FIELDS, RECORDED, RUN, FLOOR_HOLD, SAME_STEP, START, STEPS, TAMPER, WHY, WORK } from "./tryCopy.js";
 import { TWO_LOCKS, VERIFY_YOURSELF, AGENTS, CHOOSE, PILOT_INVITE, SECOND } from "./tryCopy.js";
 import { TRY_ALONE_LIMIT } from "../../src/config/policy.js";
 import { EVENT_LINE_JS } from "./tryEvents.js";
@@ -1621,6 +1621,14 @@ function fxHoldOf(why){
   if(!m)return null;const F=C.fxHold;const q=m[1]+' '+m[2];
   return {tone:'hold',code:'fx_markup',head:F.head,rows:[[F.quote,q+' · '+fill(F.over,{pct:m[3]}),q],[F.market,m[4]+' '+m[5],'']],said:'',rule:fill(F.rule,{limit:F.limitPct}),words:[why]};
 }
+// 14 Dec 2026 (the owner): a payment the engine would not plan because a currency would drop below its cash floor, from
+// the engine's reason (src/policy/treasury.ts): the hold, what the balance would be against the floor, nothing sent; null
+// for any other reason.
+function floorHoldOf(why){
+  const m=/([A-Z]{3}) would (?:now )?drop to (-?[\d,]+\.\d{2}), under its floor of ([\d,]+\.\d{2})/.exec(String(why||''));
+  if(!m)return null;const F=C.floorHold;const c=m[1];
+  return {tone:'hold',code:'cash_floor',head:fill(F.head,{currency:c}),rows:[[fill(F.after,{currency:c}),cash(c,m[2].replace(/,/g,'')),cash(c,m[2].replace(/,/g,''))],[F.floor,cash(c,m[3].replace(/,/g,'')),'']],said:F.said,rule:'',words:[why]};
+}
 // A sample's risk, from the engine's measured outcome for it (its kind, finding or status): a label and a tone.
 function riskOf(x){
   if(!x||typeof x!=='object')return null;const R=C.inbox.risk;
@@ -1685,6 +1693,8 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
     if(S.screen!=='approve')return;
     if(r.status!==200||!r.json.proposal||typeof r.json.proposal.id!=='string'){said.replaceChildren();const why=words(r.json,A.failed),fxw=fxHoldOf(why);
       if(fxw){top.replaceChildren(whyNode(fxw,[el('p','',why)]));main.set(C.fxHold.button,()=>{arg=Object.assign({},arg,{again:true});return file()});return}
+      // A payment that would take a currency below its floor: the hold, and the way on (another invoice), never "file it again".
+      const flw=floorHoldOf(why);if(flw){top.replaceChildren(whyNode(flw,[el('p','',C.floorHold.rule),el('p','',why)]));main.set(C.work.another,()=>show('invoice'));return}
       top.replaceChildren(note(why));main.set(A.fileAgain,()=>{arg=Object.assign({},arg,{again:true});return file()});return}
     p=r.json.proposal;eng=st.status===200?st.json:{passkey:null};
     S.proposal={id:p.id,challenge:p.challenge,terms_sha256:p.terms_sha256,invoice:inv&&inv.id||(S.proposal&&S.proposal.invoice)||null};S.cred=null;save();
@@ -2389,7 +2399,7 @@ body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.
 export const TRY_SILK_JS = silkScript({ selector: "canvas.silk", moveWhile: ".screen.start", lean: [".dm-cfo:hover, .dm-cfo:focus-within", ".dm-agents:hover, .dm-agents:focus-within"] });
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
-  const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH,
+  const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, floorHold: FLOOR_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH,
     choose: CHOOSE, pilot: PILOT_INVITE, secondApprover: SECOND, agents: { ...AGENTS, cur: DEMO.currency, fig: { per_payment_cents: DEMO.perPaymentCents, per_day_cents: DEMO.perDayCents, per_month_cents: DEMO.perMonthCents, within_cents: DEMO.withinCents, over_cents: DEMO.overCents } } };
   if (over) for (const [k, v] of Object.entries(over)) { const c = copy as unknown as Record<string, Record<string, unknown>>; c[k] = { ...(c[k] ?? {}), ...v }; }
   const icons = { bot: ICONS.bot, agent: AGENT_ICON, lock: ICONS.lock, users: ICONS.users, "key-round": MORE["key-round"], "circle-check": ICONS["circle-check"], landmark: ICONS.landmark, database: ICONS.database, "file-lock-2": ICONS["file-lock-2"],

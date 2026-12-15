@@ -17,7 +17,11 @@ import { APPROVE, BOOKS, INVOICE as INVOICE_V1, PAY as PAY_V1, TAMPER, VERIFY_YO
 // 2 Dec: /try has been the product frame since 16 Nov, its words V2_COPY merged over tryCopy's (cloud/src/tryPage.ts);
 // the walk below still clicked the release page's buttons (now at ?v=1) and timed out on the first one.
 const INVOICE = { ...INVOICE_V1, ...V2_COPY.invoice }, WORK = { ...WORK_V1, ...V2_COPY.work }, PAY = { ...PAY_V1, ...V2_COPY.pay };
-import { verifyProofBundle } from "../src/proof/bundle.js";
+// 15 Dec 2026: the Node verifier with the post-quantum check, as npm run verify-bundle runs it; the browser one alone
+// cannot check the ML-DSA legs, so it called a valid proof NOT VALID.
+import { verifyProofBundleNode } from "../src/proof/bundleNode.js";
+import { pqProofVerify } from "../src/proof/bundleSignature.js";
+const verifyProofBundle = (b: unknown) => verifyProofBundleNode(b, { pqVerify: pqProofVerify });
 
 const TRY = "https://purser-try.max-31b.workers.dev/try";
 const runs = Math.min(10, Math.max(1, Number(process.argv[2] ?? 10)));
