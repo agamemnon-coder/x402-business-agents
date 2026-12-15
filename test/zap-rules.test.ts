@@ -4,8 +4,11 @@
 // prefix pattern such as `^https://…/lab\?run=` therefore filtered nothing, and 10031 on /lab?run=all failed every
 // nightly run from the first. Each out-of-scope line is checked here as ZAP reads it: a whole-URL match, on the URL
 // it is for, and on no other page.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildPages } from "../src/relay/assets.js";
+import { pageResponse } from "../worker/src/core.js";
 
 const lines = readFileSync(".zap/rules.tsv", "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
 const rows = lines.map((l) => l.split("\t"));
@@ -46,12 +49,21 @@ describe("the nightly ZAP rules file", () => {
     expect(filtered("10063", `${KIT11}/assets/approve.js?x=<b>`)).toBe(false);
   });
 
-  it("10098 (ACAO * on the public agent files, no credentials): only those files, never a page or /api", () => {
-    for (const u of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/.well-known/mcp.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate", "/agents/quickstart.json"]) expect(filtered("10098", `${KIT11}${u}`)).toBe(true);
-    for (const u of ["/", "/for-agents", "/business", "/api/pilot-request", "/api/snapshot", "/agents/../api.json", "/proof.json", "/agents/x.json/extra"]) expect(filtered("10098", `${KIT11}${u}`)).toBe(false);
-    expect(filtered("10098", "https://purser-try.max-31b.workers.dev/facts.json")).toBe(false);
-    // The answers the rule covers carry no Access-Control-Allow-Credentials: a browser sends no cookie with them.
-    expect(readFileSync("worker/src/core.ts", "utf8")).not.toMatch(/access-control-allow-credentials/i);
+  // 15 Dec 2026 (issue #668): an OUTOFSCOPE filter removed every 10098 instance, yet zap-baseline.py still counted
+  // "WARN-NEW [10098] x 0" and failed the nightly. The rule is IGNORE now; where * may appear is pinned here in code.
+  it("10098 (ACAO *): ignored in ZAP, and in code only on the public agent files and the x402 API, never with credentials", async () => {
+    expect(rows.find((r) => r[0] === "10098")?.[1]).toBe("IGNORE");
+    const pages = buildPages();
+    const acao = (p: string) => pageResponse(new Request(`${KIT11}${p}`), pages)?.headers.get("access-control-allow-origin") ?? null;
+    for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate"]) expect(acao(p), p).toBe("*");
+    for (const p of ["/", "/business", "/for-agents", "/proof", "/policy", "/proof.json", "/receipt-sample.json", "/llms.txt", "/llms-full.txt", "/assets/approve.js"]) expect(acao(p), p).toBeNull();
+    // Only two files in the Worker set the header, and none sends credentials with it (so no cookie rides a cross-origin read).
+    const worker = readdirSync("worker/src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+    const setters = worker.filter((f) => /access-control-allow-origin/i.test(readFileSync(join("worker/src", f), "utf8"))).sort();
+    expect(setters).toEqual(["core.ts", "x402.ts"]);
+    for (const f of worker) expect(readFileSync(join("worker/src", f), "utf8"), f).not.toMatch(/access-control-allow-credentials/i);
+    // In core.ts the header sits in json() alone, inside the agent-guide block.
+    expect(readFileSync("worker/src/core.ts", "utf8").match(/access-control-allow-origin/gi)).toHaveLength(1);
   });
 
   it("10112 (the public demo token in quickstart.json): only that file, and the token is the public demo one", () => {

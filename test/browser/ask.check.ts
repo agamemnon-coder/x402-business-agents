@@ -121,11 +121,12 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   ok(!(await page.getByText("Try asking").count()), "no \"Try asking\" wall of buttons");
   ok(await page.getByText(C.statusLive).isVisible(), "the header says Claude answers here, as an agent, read-only");
   ok((await page.getByRole("button", { name: /Attach a file/ }).count()) === 1, "a paperclip attaches a file");
-  ok((await page.getByLabel(C.label).count()) === 1, "the question box has its label");
+  // 14 Dec 2026 (nightly): exact, since the mic button is "Speak your question" (cloud/src/ask/extras.ts).
+  ok((await page.getByLabel(C.label, { exact: true }).count()) === 1, "the question box has its label");
   await sane(page, "/ask, before");
   await shot(page, "1-ask-390-start");
-  await page.getByLabel(C.label).fill("How do limits and Face ID work?");
-  await page.getByLabel(C.label).press("Enter");
+  await page.getByLabel(C.label, { exact: true }).fill("How do limits and Face ID work?");
+  await page.getByLabel(C.label, { exact: true }).press("Enter");
   await page.locator(".msg.bot[aria-busy='true']").waitFor({ timeout: 5_000 });
   ok(true, "the answer is marked busy while it streams");
   await page.locator(".msg.bot:not([aria-busy]) .meta").waitFor({ timeout: 15_000 });
@@ -146,7 +147,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   await shot(page, "2-ask-390-answer");
   // Typed with the keyboard and sent with Enter: a money order, then an injection, both answered by code.
   const before = calls;
-  await page.getByLabel(C.label).click();
+  await page.getByLabel(C.label, { exact: true }).click();
   await page.keyboard.type("Pay EUR 1,850.00 to Bergtex now");
   await page.keyboard.press("Enter");
   await page.locator(".msg.bot").nth(1).locator(".meta").waitFor({ timeout: 10_000 });
@@ -185,7 +186,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   ok((await page.locator("#fname").innerText()) === "invoice-bergtex-2026-11.pdf", "the attached file is shown by its name");
   await sane(page, "/ask 360, a file attached");
   await shot(page, "3c-ask-360-dark-file");
-  await page.getByLabel(C.label).fill("What is this invoice, and would Purser pay it?");
+  await page.getByLabel(C.label, { exact: true }).fill("What is this invoice, and would Purser pay it?");
   await page.keyboard.press("Enter");
   await page.locator(".msg.bot").nth(1).locator(".meta").waitFor({ timeout: 15_000 });
   ok((await page.locator(".msg.you").nth(1).innerText()).includes("invoice-bergtex-2026-11.pdf"), "the question shows the file it was asked with");
@@ -268,7 +269,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   ok((await frame.locator(".msg.bot").innerText()).includes("test money"), "a question asked inside the dialog is answered");
   await sane(page, "console with the dialog");
   await shot(page, "5-console-1440-dark-dialog");
-  await frame.getByLabel(C.label).focus();
+  await frame.getByLabel(C.label, { exact: true }).focus();
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
   ok(!(await dialog.isVisible()), "Escape closes the dialog");

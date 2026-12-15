@@ -30,12 +30,14 @@
 10015	IGNORE	(Re-examine Cache-control Directives)
 # Informational 10109: modern web application (the pages run JavaScript). Informational only.
 10109	IGNORE	(Modern Web Application)
-# Medium 10098 (13 Dec 2026, issue #655): Access-Control-Allow-Origin: * on the public files for AI agents. By design:
-# an agent in a browser reads them from any origin (the A2A agent card, the MCP card, facts, the pilot offer, the fit
-# check and the simulator, /agents/*.json). Each is the same for every visitor, needs no session, and is answered with
-# no Access-Control-Allow-Credentials, so a browser never sends a cookie on such a cross-origin read
-# (worker/src/core.ts json()). Only these paths; a page or /api/* with * would still fail the scan.
-10098	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/(?:\.well-known/(?:agent-card|agent|mcp)\.json|pilot\.json|facts\.json|for-agents/(?:fit|simulate)(?:\?.*)?|agents/[a-z]+\.json)$
+# Medium 10098 (13 Dec 2026, issue #655; IGNORE since 15 Dec 2026, issue #668): Access-Control-Allow-Origin: * on the
+# public files for AI agents and the paid x402 API. By design: an agent in a browser reads them from any origin (the A2A
+# agent card, the MCP card, facts, the pilot offer, the fit check and the simulator, /agents/*.json). Each is the same for
+# every visitor, needs no session, and is answered with no Access-Control-Allow-Credentials, so a browser never sends a
+# cookie on such a cross-origin read (worker/src/core.ts json(), worker/src/x402.ts HEADERS). An OUTOFSCOPE filter on
+# these URLs removed every instance, yet zap-baseline.py still counted "WARN-NEW [10098] x 0" and failed the nightly.
+# Where * may appear is now pinned in code instead: test/zap-rules.test.ts fails if a page or /api answer carries it.
+10098	IGNORE	(Cross-Domain Misconfiguration)
 # Informational 10112 (13 Dec 2026, issue #655): "session token" in /agents/quickstart.json. False positive: the field
 # named token is the demo company's public read-only connector token, "purser-demo-read-only" (src/ui/more.ts
 # DEMO_CONNECTOR_TOKEN), published on purpose so an agent can read the demo books; it reads nothing else.
