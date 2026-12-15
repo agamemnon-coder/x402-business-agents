@@ -143,7 +143,12 @@ describe("the quorum with partners: the CFO, an owner notary and a partner", () 
     expect(raw).not.toMatch(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}\b/); // no IBAN-shaped string
     // The partner's own enrolment holds no payee, no company, no owner notary and no person's name.
     const enrolment = w.enrolments.P1!.terms;
-    for (const word of [w.terms.beneficiary_id, "northwind", "payees", "quorum", "cfo"]) expect(enrolment.toLowerCase()).not.toContain(word.toLowerCase());
+    // The words a person reads, not the key material: a passkey's spki, its credential id and a key id are random encodings
+    // that can hold any three letters ("cfo" once did, 14 Dec 2026), so they are left out of the word check.
+    const KEY_MATERIAL = new Set(["spki", "credential_id", "key_id"]);
+    const readable = JSON.stringify(JSON.parse(enrolment), (k, v) => (KEY_MATERIAL.has(k) ? undefined : v)).toLowerCase();
+    expect(readable).toContain("partner_notary_enrolment");
+    for (const word of [w.terms.beneficiary_id, "northwind", "payees", "quorum", "cfo"]) expect(readable).not.toContain(word.toLowerCase());
     expect(JSON.stringify(w.partners.P1!.logs)).not.toContain(w.terms.beneficiary_id);
   }, 90_000);
 
