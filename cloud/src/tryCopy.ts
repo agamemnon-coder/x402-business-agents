@@ -812,7 +812,7 @@ export const FINISH_LINKS = { cloud: "https://purser-try.max-31b.workers.dev/#/g
   // 15 Nov: the agents' negotiation (cloud/src/try/negotiatePage.ts), a page of its own; same tab, so it finds this company.
   negotiate: { href: "/try/negotiate", label: "Watch agents negotiate" },
   // 11 Dec: the pilot request on the site's /business page (src/redesign/business.ts CONTACT_HREF).
-  pilot: "https://kit11.max-31b.workers.dev/business#pilot" };
+  pilot: "https://purseragent.com/business#pilot" };
 
 /**
  * The recorded real runs screen 6 links to (kit11 /runs#<key>): each key and its date as src/redesign/runs.ts gives them
@@ -944,7 +944,7 @@ export const SECOND = {
 export const PILOT_INVITE = {
   line: "Run this on your own invoices.",
   button: "Start a pilot",
-  url: "https://kit11.max-31b.workers.dev/business#pilot",
+  url: "https://purseragent.com/business#pilot",
 };
 
 /** Agent to agent's seven stages: every title on its rail, and one stage's caption at a time (counted at its longest). */

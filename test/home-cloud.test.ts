@@ -88,7 +88,7 @@ describe("How to start, on Home", () => {
     const biz = /<div class="st-more">[\s\S]*?<\/div>/.exec(mainOf(ON))![0];
     expect(biz).toContain(`<a href="${HOME_PARTNER_HREF}">${DESIGN_PARTNER_LABEL} →</a>`); // 30 Nov: /business#pilot, not a mailto
     expect(HOME_PARTNER_HREF).toBe("business#pilot");
-    expect(DESIGN_PARTNER_URL).toBe("https://kit11.max-31b.workers.dev/business#pilot"); // 30 Nov, the owner: the personal address only on /privacy
+    expect(DESIGN_PARTNER_URL).toBe("https://purseragent.com/business#pilot"); // 30 Nov, the owner: the personal address only on /privacy
     expect(homePage(undefined, { partnerUrl: "" })).not.toContain(DESIGN_PARTNER_LABEL);
     expect(mainOf(ON)).toContain(`<a href="${ASK_URL}" target="_blank" rel="noopener">${ASK_LABEL}`);
   });

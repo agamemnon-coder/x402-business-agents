@@ -99,7 +99,7 @@ describe("the CFO's view holds nothing private (audit before linking it)", () =>
   it("links only to public hosts: Alta's testnet explorer, the project's own site and repository, and the SVG namespace", () => {
     const hosts = new Set([...SERVED.matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)].map((m) => m[1]!));
     // Purser Cloud under More is the project's own deployment (purser-try, 12 Nov); the Try tab is the site's /try (TRY_URL).
-    expect([...hosts].filter((h) => !["testnet.metalntwx.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "www.w3.org", "github.com"].includes(h))).toEqual([]);
+    expect([...hosts].filter((h) => !["testnet.metalntwx.com", "purseragent.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "www.w3.org", "github.com"].includes(h))).toEqual([]);
     expect(hosts.has("testnet.metalntwx.com")).toBe(true);
     for (const m of SERVED.matchAll(/https:\/\/github\.com\/([^/"\s]+)/g)) expect(m[1]).toBe("agamemnon-coder");
   });

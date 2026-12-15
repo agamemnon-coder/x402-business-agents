@@ -303,7 +303,7 @@ describe("/docs on the site", () => {
   });
 
   it("is named in llms.txt, one line, with what it is", () => {
-    expect(read("llms.txt").split("\n").filter((l) => / https:\/\/kit11\.max-31b\.workers\.dev\/docs( |$)/.test(l))).toEqual(["- Docs and API: https://kit11.max-31b.workers.dev/docs (the agent API's tools as the code defines them, the Purser Cloud REST API's reference, x402 and the Airwallex webhooks, and how to run it offline; sandbox and testnet only)"]);
+    expect(read("llms.txt").split("\n").filter((l) => / https:\/\/purseragent\.com\/docs( |$)/.test(l))).toEqual(["- Docs and API: https://purseragent.com/docs (the agent API's tools as the code defines them, the Purser Cloud REST API's reference, x402 and the Airwallex webhooks, and how to run it offline; sandbox and testnet only)"]);
   });
 });
 
@@ -697,7 +697,7 @@ describe("/status on the site", () => {
   it("carries the site's icon and link-preview image like the other pages, and says what is real in its own words", () => {
     for (const html of [STATUS_PAGE, STATUS_PAGE_OFFLINE, DOCS_PAGE]) {
       expect(html).toMatch(/<link rel="icon" href="assets\/favicon\.svg\?v=1211a"/);
-      expect(html).toMatch(/<meta property="og:image" content="https:\/\/kit11\.max-31b\.workers\.dev\/assets\/og-1128\.png">/); // 21 Nov (Max): the new banner
+      expect(html).toMatch(/<meta property="og:image" content="https:\/\/purseragent\.com\/assets\/og-1128\.png">/); // 21 Nov (Max): the new banner
     }
     const real = decode(/<details class="real" id="real">([\s\S]*?)<\/details>/.exec(STATUS_PAGE)?.[1] ?? "");
     expect(real).toContain("Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.");
@@ -708,6 +708,6 @@ describe("/status on the site", () => {
   });
 
   it("is named in llms.txt, one line, with what it is", () => {
-    expect(read("llms.txt").split("\n").filter((l) => / https:\/\/kit11\.max-31b\.workers\.dev\/status( |$)/.test(l))).toEqual(["- Status: https://kit11.max-31b.workers.dev/status (the site's own /health in plain words, where no live run in progress is the normal state, and the five latest live runs; sandbox and testnet only)"]);
+    expect(read("llms.txt").split("\n").filter((l) => / https:\/\/purseragent\.com\/status( |$)/.test(l))).toEqual(["- Status: https://purseragent.com/status (the site's own /health in plain words, where no live run in progress is the normal state, and the five latest live runs; sandbox and testnet only)"]);
   });
 });

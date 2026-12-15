@@ -54,7 +54,7 @@ The six layers as cards: [PDF](docs/assets/security/cards/purser-security-cards.
 |---|---|
 | **GitHub private vulnerability reporting** (enabled; preferred) | https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new (Security → Advisories → Report a vulnerability). Only you and the maintainer see it; the fix is prepared in the advisory's private fork. |
 | If you cannot use GitHub's form | Ask the maintainer for a private channel through their GitHub profile, https://github.com/agamemnon-coder, with no details in public. |
-| Machine-readable | `/.well-known/security.txt` on the relay (https://kit11.max-31b.workers.dev/.well-known/security.txt). Published advisories: https://github.com/agamemnon-coder/x402-business-agents/security/advisories |
+| Machine-readable | `/.well-known/security.txt` on the relay (https://purseragent.com/.well-known/security.txt). Published advisories: https://github.com/agamemnon-coder/x402-business-agents/security/advisories |
 
 Include what is affected (the route, file or commit), how to reproduce it, and what an attacker gains.
 

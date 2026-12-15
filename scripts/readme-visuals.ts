@@ -116,9 +116,9 @@ ${[0, 1, 2, 3].map((i) => strand(i, c, W, H)).join("\n")}
 // ---------------------------------------------------------------- the buttons
 
 export const BUTTONS = [
-  { slug: "try", text: "Try it live", sub: "2 min · your own test company", icon: "try", primary: true, href: "https://kit11.max-31b.workers.dev/try" },
+  { slug: "try", text: "Try it live", sub: "2 min · your own test company", icon: "try", primary: true, href: "https://purseragent.com/try" },
   { slug: "demo", text: "Watch the demo", sub: "3:15 on YouTube", icon: "play", primary: false, href: "https://youtu.be/gEUm8RlhZac" },
-  { slug: "pilot", text: "Start a pilot", sub: "free · sandbox · test money", icon: "pilot", primary: false, href: "https://kit11.max-31b.workers.dev/business#pilot" },
+  { slug: "pilot", text: "Start a pilot", sub: "free · sandbox · test money", icon: "pilot", primary: false, href: "https://purseragent.com/business#pilot" },
 ] as const;
 
 export function buttonSvg(b: (typeof BUTTONS)[number], theme: Theme): string {
@@ -307,7 +307,7 @@ export function readmeVisuals(): Record<string, string> {
 /** The hero's alt text in the README: the title as every surface has it, then the pitch (src/config/brand.ts IDEA). */
 export const HERO_ALT = `Purser · ${HERO_TITLE} ${HERO_PITCH.join(" ")}`;
 /** The README's hero line. */
-export const heroLine = () => `<a href="https://kit11.max-31b.workers.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}/hero-dark.svg"><img src="${DIR}/hero-light.svg" alt="${HERO_ALT}" width="100%"></picture></a>`;
+export const heroLine = () => `<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="${DIR}/hero-dark.svg"><img src="${DIR}/hero-light.svg" alt="${HERO_ALT}" width="100%"></picture></a>`;
 
 /** A <picture> for one of these files, dark and light, linked; as the README writes it. */
 export const pictureOf = (base: string, alt: string, width: string, href: string) =>

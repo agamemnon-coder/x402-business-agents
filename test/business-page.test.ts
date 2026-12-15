@@ -349,7 +349,7 @@ describe("what the pages claim", () => {
     // 30 Nov, the owner: the personal address only on /privacy (was a mailto with the address here).
     expect(BUSINESS_PAGE).toContain(`href="${PILOT_CONTACT}"`);
     // 30 Nov (the owner): no personal address on the printed sheet's footer either; the pilot's form, by its full address.
-    expect(ONE_PAGER_PAGE).toContain('<a href="https://kit11.max-31b.workers.dev/business#pilot">kit11.max-31b.workers.dev/business#pilot</a>');
+    expect(ONE_PAGER_PAGE).toContain('<a href="https://purseragent.com/business#pilot">purseragent.com/business#pilot</a>');
     expect(ONE_PAGER_PAGE).not.toContain(PRIVACY_CONTACT);
     const t = text(main(ONE_PAGER_PAGE));
     expect(t.indexOf("Alta (formerly Metal)")).toBe(t.search(/\bAlta\b/));

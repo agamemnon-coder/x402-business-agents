@@ -136,7 +136,7 @@ export const DIFFERENTIATORS = [
 /** The one line after the three sentences, linked to /try/sign wherever a surface can link (section D, 6 Nov). */
 export const TRY_IT = "Try it in 2 minutes.";
 /** Where TRY_IT goes: a test world of the visitor's own, signed with their own passkey; nothing real moves. */
-export const TRY_SIGN_URL = "https://kit11.max-31b.workers.dev/try/sign";
+export const TRY_SIGN_URL = "https://purseragent.com/try/sign";
 /**
  * What Purser is, in one sentence: since the review of 9 Nov customer-first, who it is for and the moment of the
  * /try/sign demo (Treasury asks to pay Alpine Packaging's €1,850 invoice, over the limit it may pay alone). First under the

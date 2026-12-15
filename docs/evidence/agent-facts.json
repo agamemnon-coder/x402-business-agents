@@ -8,7 +8,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "40226f629d746453d430b3a6e96a99923e615e94db508c67cc433a91ac4fb4e9"
+      "record_sha256": "f3169ed36c2c70dd2260356c22259a4c015dee1896f565daee8aa16516d37ee6"
     },
     {
       "id": "attacks-stopped",
@@ -71,8 +71,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "eb4b7eb6ff8faa13899f150e2a56b029cf3eb313f5663bc76f5c27948e8e9aba"
+      "record_sha256": "d6ecf26ecf4c0096754f8ba8480797cb0b0a1bd203655e406f8f5f6ce5c2926b"
     }
   ],
-  "bundle_sha256": "dd62838b4e626ee910a4c600dfa9488ed1a426873bac90bbb31d46d3aec846c6"
+  "bundle_sha256": "39c94dc319c2b96d8b2413147212f743ae7e95b69f0e78e8435ceefb8ca4ea08"
 }

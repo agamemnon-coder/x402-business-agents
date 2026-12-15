@@ -231,7 +231,7 @@ describe("Home, 13 Dec 2026: the hero, then the story", () => {
 
   it("claims no customer, names no competitor and no person, and asks for a design partner only in its one link", () => {
     // 30 Nov, the owner: the personal address only on /privacy; the design-partner link is the pilot's form.
-    expect(DESIGN_PARTNER_URL).toBe("https://kit11.max-31b.workers.dev/business#pilot");
+    expect(DESIGN_PARTNER_URL).toBe("https://purseragent.com/business#pilot");
     for (const html of [ON, OFF]) {
       // (Purser Cloud's own address, max-31b.workers.dev, is an address, not a person.)
       // (12 Dec 2026: Stripe named only as an author of the open protocol Purser works with, never as a partner or rival.)
