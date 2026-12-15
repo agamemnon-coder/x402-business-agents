@@ -267,7 +267,10 @@ describe("6. TAP's status (Visa, 5 Nov: not eligible Visa tooling), said once, o
     const section = v.slice(at, end);
     expect(section).toContain(VISA_TAP_STATUS);
     expect(v.slice(0, at).replace(/<li class="vs-row [^"]*"><span class="vs-k">Agent identity<\/span>[\s\S]*?<\/li>/, "") + v.slice(end)).not.toMatch(/\bTAP\b/);
-    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, entered: /\+ Visa Award|TAP counts as Visa tooling/i.test(body) || /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" ")) }).toEqual({ name, entered: false });
+    // 15 Dec 2026: Airwallex announced the winners and Purser won the Visa Award. /press says so, read from the committed
+    // record of that announcement (docs/evidence/airwallex-hackathon-2026.json; test/press-page.test.ts holds each word to
+    // it), so there the award's name is a fact, not a claim; TAP is still never counted as Visa tooling, there or anywhere.
+    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, entered: /\+ Visa Award|TAP counts as Visa tooling/i.test(body) || (name !== "press" && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, entered: false });
   });
 });
 
