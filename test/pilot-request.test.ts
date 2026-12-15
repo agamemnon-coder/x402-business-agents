@@ -320,7 +320,7 @@ describe("the owner is told of each stored request", () => {
     const b = (await r.json()) as { reference: string; message: string };
     expect(b.message).toBe(receivedLine(b.reference));
     expect(rows(db)).toHaveLength(1);
-    expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference: b.reference, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*)" }]);
+    expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference: b.reference, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }]);
     // The environment without the secret gives no notifier at all.
     expect(pilotNotifier({}, async () => { throw new Error("no network in tests"); })).toBeNull();
     expect(pilotAlerting({}).ok).toBe(false);

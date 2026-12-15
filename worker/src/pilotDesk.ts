@@ -26,6 +26,7 @@
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
+import { pilotMail } from "./pilotMail.js";
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
@@ -36,8 +37,8 @@ import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
 /** How long the desk waits for the owner's channel before it answers the visitor all the same. */
 export const NOTIFY_TIMEOUT_MS = 4_000;
-/** Sends one notice to the owner; what each channel answered. */
-export type PilotNotifier = (n: Notice) => Promise<Delivery[]>;
+/** Sends one notice to the owner; what each channel answered. replyTo: the visitor's address, for the e-mail only. */
+export type PilotNotifier = (n: Notice, replyTo?: string) => Promise<Delivery[]>;
 /** The owner's channel as the environment sets it (names only in its problems, never a value). */
 /** The owner's ops topic, used when no pilot topic is set (10 Dec, the owner: "the same ntfy topic"). */
 export const PILOT_FALLBACK_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "UPTIME_NTFY_URL", token: "UPTIME_NTFY_TOKEN" } };
@@ -75,17 +76,21 @@ export function pilotMessengers(env: Record<string, unknown>): { list: Channel[]
   }
   return { list, problems };
 }
-/** Every channel the environment sets: the ntfy list, then the messengers. */
+/** Every URL channel the environment sets: the ntfy list, then the messengers (the e-mail is pilotMail's, ./pilotMail.ts). */
 export const pilotChannelList = (env: Record<string, unknown>): Channel[] => [...pilotAlerting(env).list, ...pilotMessengers(env).list];
 /** The channels set, by kind, and what is wrong with the rest (names only, never a value): what /inbox shows the owner. */
 export function pilotChannelReport(env: Record<string, unknown>): { channels: ChannelKind[]; problems: string[] } {
-  const a = pilotAlerting(env), m = pilotMessengers(env);
-  return { channels: [...a.list, ...m.list].map((c) => c.kind), problems: [...a.problems.filter((p) => !p.startsWith("no alert channel")), ...m.problems] };
+  const a = pilotAlerting(env), m = pilotMessengers(env), e = pilotMail(env, NOTIFY_TIMEOUT_MS);
+  return { channels: [...[...a.list, ...m.list].map((c) => c.kind), ...(e.send ? ["email" as const] : [])], problems: [...a.problems.filter((p) => !p.startsWith("no alert channel")), ...m.problems, ...e.problems] };
 }
 /** The notifier for the environment, or null when no channel is set (the request is then stored, and nobody is told). */
 export function pilotNotifier(env: Record<string, unknown>, fetchFn: FetchLike, timeoutMs = NOTIFY_TIMEOUT_MS): PilotNotifier | null {
-  const list = pilotChannelList(env);
-  return list.length ? (n) => deliver(n, list, fetchFn, timeoutMs) : null;
+  const list = pilotChannelList(env), mail = pilotMail(env, timeoutMs).send;
+  if (!list.length && !mail) return null;
+  return async (n, replyTo) => {
+    const [sent, mailed] = await Promise.all([list.length ? deliver(n, list, fetchFn, timeoutMs) : Promise.resolve([]), mail ? mail(n, replyTo) : Promise.resolve(null)]);
+    return mailed ? [...sent, mailed] : sent;
+  };
 }
 
 export const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -245,11 +250,11 @@ export class PilotDesk {
   private async tellOwner(ref: string, v: PilotRequest, at: number): Promise<void> {
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     const base = { event: "pilot_request_stored", reference: ref };
-    if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*)" }); return; }
+    if (!this.o.notify) { log({ level: "info", ...base, notified: false, reason: "no channel set (PILOT_NTFY_URL, PILOT_TELEGRAM_*, PILOT_WHATSAPP_*, PILOT_EMAIL_TO)" }); return; }
     const iso = new Date(at).toISOString();
     const words = pilotNoticeWords(ref, v, iso);
     try {
-      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words });
+      const sent = await this.o.notify({ id: `pilot:${ref}`, key: "pilot", kind: "info", at: iso, ...words }, v.email);
       const ok = sent.some((d) => d.ok);
       log({ level: ok ? "info" : "warn", ...base, notified: ok, deliveries: sent.map((d) => ({ channel: d.channel, status: d.status, error: d.error })) });
     } catch (e) {

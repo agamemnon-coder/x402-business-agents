@@ -181,7 +181,7 @@ export type UrlChannelKind = "email_webhook" | "ntfy" | "slack";
  * the phone and `token` the API key; for discord the url is the channel's webhook (its token in the path). These urls are
  * secrets: a delivery error never quotes them.
  */
-export type ChannelKind = UrlChannelKind | "telegram" | "whatsapp" | "discord";
+export type ChannelKind = UrlChannelKind | "telegram" | "whatsapp" | "discord" | "email";
 export interface Channel { kind: ChannelKind; url: string; token: string | null }
 /** The secrets' names, the same in the Worker (wrangler secret put) and in GitHub Actions (repository secrets). */
 export const CHANNEL_ENV: Record<UrlChannelKind, { url: string; token: string | null }> = {

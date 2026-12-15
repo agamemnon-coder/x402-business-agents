@@ -1,0 +1,82 @@
+// Each stored pilot request by e-mail to the owner (15 Dec 2026, the owner: "someone fills in the form and it gets sent
+// to my Outlook email"): Cloudflare's send_email binding PILOT_EMAIL, the owner's address in the secret PILOT_EMAIL_TO,
+// Reply-To the visitor's address (worker/src/pilotMail.ts). A fake binding only: no network, no real address.
+import Database from "better-sqlite3";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { sqlOver } from "./support/trySign.js";
+import { PilotDesk, pilotChannelReport, pilotNotifier } from "../worker/src/pilotDesk.js";
+import { pilotMail, type SendEmailBinding } from "../worker/src/pilotMail.js";
+import { PILOT_REQUEST_PATH } from "../src/business/pilotRequest.js";
+import type { Notice } from "../src/ops/uptime.js";
+
+const BASE = "https://kit11.example.workers.dev";
+const OWNER = "owner@outlook.example";
+type Sent = Parameters<SendEmailBinding["send"]>[0];
+const binding = (fail?: { code: string }) => {
+  const sent: Sent[] = [];
+  const b: SendEmailBinding = { send: async (m) => { if (fail) throw Object.assign(new Error(`internal detail ${OWNER}`), fail); sent.push(m); return { messageId: "m-1" }; } };
+  return { b, sent };
+};
+const NOTICE: Notice = { id: "pilot:PX-1", key: "pilot", kind: "info", at: "2026-12-15T09:00:00.000Z", subject: "Purser pilot request PX-1", text: "Name: Ada" };
+const noFetch = async () => { throw new Error("no network in tests"); };
+
+describe("the pilot request by e-mail", () => {
+  it("sends each stored request to the owner, from the site's own address, with Reply-To the visitor", async () => {
+    const { b, sent } = binding();
+    const notify = pilotNotifier({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, noFetch)!;
+    const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", now: () => new Date("2026-12-15T09:00:00Z"), log: () => {}, notify });
+    const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.7" }, body: JSON.stringify({ name: "Ada Jansen", email: "ada@northwind.example" }) }));
+    expect(res.status).toBe(201);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: OWNER, from: { email: "pilot@purseragent.com", name: "Purser pilot desk" }, replyTo: "ada@northwind.example" });
+    expect(sent[0]!.subject).toMatch(/^Purser pilot request PR-/);
+    expect(sent[0]!.text).toContain("Name: Ada Jansen");
+    expect(sent[0]!.text).toContain("Reply to this e-mail to answer them: it goes to ada@northwind.example.");
+  });
+
+  it("puts nothing from the visitor in a header: a bad Reply-To is left out, and line breaks never reach the subject", async () => {
+    const { b, sent } = binding();
+    const send = pilotMail({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, 1000).send!;
+    for (const bad of ["ada@x.example\r\nBcc: all@x.example", "Ada <ada@x.example>", "a@b.example, c@d.example", "no-at-sign"]) {
+      await send(NOTICE, bad);
+      expect(sent.at(-1)!.replyTo).toBeUndefined();
+      expect(sent.at(-1)!.text).not.toContain("Reply to this e-mail");
+    }
+    await send({ ...NOTICE, subject: "a\r\nBcc: all@x.example" });
+    expect(sent.at(-1)!.subject).toBe("a Bcc: all@x.example");
+  });
+
+  it("is off without PILOT_EMAIL_TO, and names a bad address or a missing binding without a value", () => {
+    const { b } = binding();
+    expect(pilotMail({ PILOT_EMAIL: b }, 1000)).toEqual({ send: null, problems: [] });
+    expect(pilotMail({ PILOT_EMAIL: b, PILOT_EMAIL_TO: "Max <x@y.example>" }, 1000).problems).toEqual(["PILOT_EMAIL_TO is not an e-mail address"]);
+    expect(pilotMail({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER, PILOT_EMAIL_FROM: "x\ny@z.example" }, 1000).problems).toEqual(["PILOT_EMAIL_FROM is not an e-mail address"]);
+    expect(pilotMail({ PILOT_EMAIL_TO: OWNER }, 1000).problems).toEqual(["the send_email binding PILOT_EMAIL is missing"]);
+    const report = pilotChannelReport({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER });
+    expect(report).toEqual({ channels: ["email"], problems: [] });
+    expect(JSON.stringify(pilotChannelReport({ PILOT_EMAIL_TO: "bad address" }))).not.toContain("bad address");
+    expect(pilotNotifier({ PILOT_EMAIL_TO: OWNER }, noFetch)).toBeNull();
+  });
+
+  it("reports a refused send by Cloudflare's code only, never its message, and the visitor is answered all the same", async () => {
+    const { b } = binding({ code: "E_RECIPIENT_NOT_ALLOWED" });
+    const d = await pilotMail({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, 1000).send!(NOTICE);
+    expect(d).toEqual({ channel: "email", ok: false, status: 0, error: "E_RECIPIENT_NOT_ALLOWED" });
+    const slow: SendEmailBinding = { send: () => new Promise(() => {}) };
+    expect(await pilotMail({ PILOT_EMAIL: slow, PILOT_EMAIL_TO: OWNER }, 20).send!(NOTICE)).toEqual({ channel: "email", ok: false, status: 0, error: "timeout" });
+    const lines: Record<string, unknown>[] = [];
+    const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", log: (l) => lines.push(l), notify: pilotNotifier({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, noFetch)! });
+    const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.8" }, body: JSON.stringify({ name: "Ada Jansen", email: "ada@northwind.example" }) }));
+    expect(res.status).toBe(201);
+    expect(lines.at(-1)).toMatchObject({ notified: false, deliveries: [{ channel: "email", error: "E_RECIPIENT_NOT_ALLOWED" }] });
+    expect(JSON.stringify(lines)).not.toContain(OWNER);
+    expect(JSON.stringify(lines)).not.toContain("ada@northwind.example");
+  });
+
+  it("is bound in the Worker's config by name only: the owner's address is a secret, never in the repository", () => {
+    const cfg = readFileSync("worker/wrangler.jsonc", "utf8");
+    expect(cfg).toMatch(/"send_email":\s*\[\{\s*"name":\s*"PILOT_EMAIL"\s*\}\]/);
+    expect(cfg).not.toMatch(/destination_address|outlook|hotmail/i);
+  });
+});
