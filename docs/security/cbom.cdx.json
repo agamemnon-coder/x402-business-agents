@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:cc714799-ba3d-5125-85d9-166f88b40c5b",
+  "serialNumber": "urn:uuid:5c6fbe97-16a8-5961-96c9-9b258049d2fe",
   "version": 1,
   "metadata": {
     "component": {
@@ -735,6 +735,9 @@
             "location": "worker/src/core.ts"
           },
           {
+            "location": "worker/src/inboxSession.ts"
+          },
+          {
             "location": "worker/src/pilotDesk.ts"
           },
           {
@@ -1295,6 +1298,9 @@
           },
           {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/inboxSession.ts"
           },
           {
             "location": "worker/src/pilotPow.ts"
@@ -3305,6 +3311,9 @@
           },
           {
             "location": "cloud/src/walletPass.ts"
+          },
+          {
+            "location": "worker/src/inboxSession.ts"
           }
         ]
       },
