@@ -931,7 +931,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   ok((await page.textContent(".did-step .bal")) === DID.balanced && dr === cr, `${tag}: did: "${DID.balanced}", from the lines' own sums (${dr} = ${cr})`);
   ok((await page.textContent(".did-match .pill")) === ourPay.status && (await page.textContent(".did-match .mono")) === String(ourPay.invoice_no), `${tag}: did: matched, the payment ${ourPay.status as string} with its reference (${ourPay.invoice_no as string})`);
   const nexts = await page.locator("a.did-next").evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href")));
-  ok(nexts.join() === [CLOUD_URL, "https://kit11.max-31b.workers.dev/runs", "https://kit11.max-31b.workers.dev/security"].join(), `${tag}: did: next steps, Purser Cloud (its guest dashboard), the live runs, how it stays safe`);
+  ok(nexts.join() === [CLOUD_URL, "https://purseragent.com/runs", "https://purseragent.com/security"].join(), `${tag}: did: next steps, Purser Cloud (its guest dashboard), the live runs, how it stays safe`);
   ok((await page.textContent(".did-label")) === DID.label, `${tag}: did: labelled test company, simulated bank`);
   await screenChecks(page, `${tag} screen 5b`, width);
   if (shots) {
@@ -987,7 +987,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   const outs = await page.locator(".acts.more a.btn").evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, a.textContent]));
   // 11 Dec (Max): the journey's pilot is the one primary way on; the live sandbox runs stay, quiet, right after it.
   const jn = await page.locator("section.jn a.jn-go").evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, a.classList.contains("primary")]));
-  ok(JSON.stringify(jn) === JSON.stringify([["https://kit11.max-31b.workers.dev/business#pilot", true], ["https://purser-try.max-31b.workers.dev/#/guest", false]]) && await page.locator("section.jn .jn-stop").count() === 3 && await page.locator("section.jn .jn-news li").count() === 6,
+  ok(JSON.stringify(jn) === JSON.stringify([["https://purseragent.com/business#pilot", true], ["https://purser-try.max-31b.workers.dev/#/guest", false]]) && await page.locator("section.jn .jn-stop").count() === 3 && await page.locator("section.jn .jn-news li").count() === 6,
     `${tag}: the journey: three stops, the pilot as the one primary way on, the demo company beside it, six new features (${JSON.stringify(jn)})`);
   ok(await page.locator("a.btn.quiet.proofl").getAttribute("href") === PROOF_URL && (await page.locator("a.btn.quiet.proofl").textContent()) === COMPANY.rails
     && JSON.stringify(outs) === JSON.stringify([[VERIFY_URL, VERIFY_YOURSELF.verify], [FILM_URL, COMPANY.film], ["https://purser-try.max-31b.workers.dev/#/guest", COMPANY.cloud] /* judge panel 15 Nov: the guest route */, ["https://github.com/agamemnon-coder/x402-business-agents", COMPANY.star], [`${ORIGIN}${FINISH_LINKS.negotiate.href}`, FINISH_LINKS.negotiate.label]])
