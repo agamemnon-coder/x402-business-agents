@@ -182,6 +182,17 @@ describe("reading with Claude", () => {
     expect(notUsedBy()).toEqual(["claude-sonnet-5-5"]);
   });
 
+  // 16 Dec 2026, after the live reading test (34 practice invoices: the parser, Haiku and Sonnet each read every field
+  // right): a reading that agrees with the document's own lines is used at once, with one ask and no step up. That it
+  // must agree on the total, the currency, the account and the invoice number is readingCheck's own rule.
+  it("a reading that agrees with the document's own lines is used at once: one ask, no step up", async () => {
+    const r = readerOf(GOOD, GOOD);
+    deps.reader = r.reader;
+    await add(NL);
+    expect(r.reads).toEqual(["ap.read/act"]);
+    expect(count("ap.reading_escalated")).toBe(0);
+  });
+
   it("refuses an expense account that is not in the chart", async () => {
     deps.reader = { ask: async (_a, fallback) => ({ value: { ...(fallback() as object), gl_account: "1200" }, source: "claude", model: "claude-sonnet-5-5" }) } as Asker;
     await add(NL);
