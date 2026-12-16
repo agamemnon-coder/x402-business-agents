@@ -8,7 +8,7 @@ import { looksLikeXml, type PeppolResult } from "./peppol.js";
 import { receiveStructured } from "./structured.js";
 import { pdfText } from "./pdfText.js";
 
-export async function documentText(bytes: Uint8Array): Promise<{ text: string; peppol: PeppolResult | null; hidden?: HiddenText[] }> {
+export async function documentText(bytes: Uint8Array): Promise<{ text: string; peppol: PeppolResult | null; hidden?: HiddenText[]; layered?: true }> {
   if (looksLikeXml(bytes)) {
     // v1.7.0: a UBL / Peppol invoice or a KSeF FA(2) one (src/ap/structured.ts), by its root.
     const peppol = receiveStructured(bytes);
@@ -16,5 +16,5 @@ export async function documentText(bytes: Uint8Array): Promise<{ text: string; p
   }
   // A PDF's text is what a person sees on its pages; text hidden on a page is named beside it (./pdfHidden.ts).
   const read = await pdfText(bytes);
-  return { text: read.text, peppol: null, ...(read.hidden?.length ? { hidden: read.hidden } : {}) };
+  return { text: read.text, peppol: null, ...(read.hidden?.length ? { hidden: read.hidden } : {}), ...(read.layered ? { layered: true as const } : {}) };
 }

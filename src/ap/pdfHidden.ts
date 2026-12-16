@@ -34,7 +34,7 @@ export interface PdfLib { getResolvedPDFJS(): Promise<{ OPS: Record<string, numb
  * reads exactly as lib.extractText reads it. A scan that fails (a drawing this walk does not follow) reports nothing
  * and reads the text as before: `scanned` says whether the walk finished.
  */
-export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }): Promise<{ text: string; totalPages: number; hidden: HiddenText[]; scanned: boolean }> {
+export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }): Promise<{ text: string; totalPages: number; hidden: HiddenText[]; scanned: boolean; layered: boolean }> {
   type M = [number, number, number, number, number, number];
   interface Painted { box: [number, number, number, number]; color: string | null; alpha: number; at: number }
   interface Run { text: string; x: number; y: number; size: number; color: string | null; alpha: number; mode: number; at: number }
@@ -62,6 +62,9 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
 
   const plain = await lib.extractText(pdf, { mergePages: true });
   const hidden: HiddenText[] = [];
+  // A page that is a picture with text in the invisible mode under it (a searchable scan): the layer is read, and the
+  // caller is told, because what a person sees there is the picture.
+  let layered = false;
   let texts: string[];
   try {
     const { OPS } = await lib.getResolvedPDFJS();
@@ -115,6 +118,7 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
           }
         }
       }
+      if (picture && runs.some((r) => r.mode === 3 || r.mode === 7)) layered = true;
       const judge = painted.length * runs.length <= MAX_COMPARE;
       const why = (r: Run): HiddenWhy | null => {
         if (r.size > 0 && r.size < TINY) return "tiny";
@@ -161,9 +165,9 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
     }
     texts = pages;
   } catch {
-    return { text: plain.text, totalPages: plain.totalPages, hidden: [], scanned: false };
+    return { text: plain.text, totalPages: plain.totalPages, hidden: [], scanned: false, layered: false };
   }
-  return { text: hidden.length ? merged(texts) : plain.text, totalPages: plain.totalPages, hidden, scanned: true };
+  return { text: hidden.length ? merged(texts) : plain.text, totalPages: plain.totalPages, hidden, scanned: true, layered };
 }
 
 /** scanPdfText's own source, for the plain JavaScript of the worker thread and the reading process (a transpiler's

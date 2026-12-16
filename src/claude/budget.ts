@@ -13,9 +13,11 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 /**
  * Dollars per block. Sums to BUDGET_STOP_USD. 12 November: "ledger-agents", $10 for the ledger agents' evals and the
  * agent-driven live run (npm run ledger-evals), taken from `try`, the largest block with nothing spent ($38 to $28; its
- * $15 day cap is unchanged).
+ * $15 day cap is unchanged). 16 December (the owner asked for live evals: "we have enough api"): the model bench of that
+ * day took `evals` to $25.83 of its $25, so `evals` is $35, the $10 taken from `try`, again the largest block with
+ * nothing spent ($28 to $18; its $15 day cap is unchanged). The sum and the hard stop are unchanged.
  */
-export const BUDGET_BLOCKS = { evals: 25, redteam: 10, soak: 25, reviews: 5, coder: 4, "ap-agents": 8, "ledger-agents": 10, chain: 25, try: 28 } as const;
+export const BUDGET_BLOCKS = { evals: 35, redteam: 10, soak: 25, reviews: 5, coder: 4, "ap-agents": 8, "ledger-agents": 10, chain: 25, try: 18 } as const;
 export type BudgetBlock = keyof typeof BUDGET_BLOCKS;
 /** The ceiling of all Claude spend, and the hard stop below it. */
 export const BUDGET_CEILING_USD = 150;

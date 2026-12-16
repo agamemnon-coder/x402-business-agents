@@ -438,6 +438,8 @@ export const WHY = {
     sender_unverified: { head: "Held: the e-mail could not be shown to come from the supplier.", rule: "An invoice e-mailed in must pass the sender checks (SPF, DKIM, DMARC); otherwise a person checks with the supplier, on a number already on file." },
     // 16 Dec 2026: text in the PDF that a person does not see on the page (src/ap/pdfHidden.ts) holds the invoice.
     hidden_text: { head: "Held: the PDF holds text a person does not see on the page.", rule: "Text in the page's own colour, without opacity, in invisible mode, too small to read or under a shape is not read as part of the invoice, and a person checks why it is there." },
+    unusual_for_supplier: { head: "Flagged: not numbered the way this supplier numbers its invoices.", rule: "When a supplier's earlier invoices all share one form of number and a new one is numbered another way, the agent does not pay it alone: the CFO checks it is the supplier's own." },
+    text_under_picture: { head: "Flagged: the page is a picture with its text in a layer under it.", rule: "What was read is the layer; what a person sees is the picture. The agent never pays it alone: the CFO compares the terms with the page." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.
     bank_change_language: { head: "Held: the invoice asks to be paid to another account.", rule: "A person confirms the account with the supplier on a number already on file; once released, the CFO signs it." },

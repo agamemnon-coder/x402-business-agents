@@ -907,3 +907,6 @@
 {"block":"soak","usd_micros":946944,"what":"long run long-3 (docs/runs/2026-11-20-long-run.md), 3 agents live, 111 decisions; from the ledger's agent.run (887521) and claude.read (59423) rows","at":"2026-11-20T17:11:03.619Z"}
 {"block":"soak","usd_micros":23015,"what":"long run attempt long-1, stopped (passkeys unsealed); from the ledger's agent.run rows","at":"2026-11-20T15:49:26.000Z"}
 {"block":"soak","usd_micros":12119,"what":"long run attempt long-2, stopped (enrolment page timed out); from the ledger's agent.run rows","at":"2026-11-20T15:53:37.000Z"}
+{"block":"evals","usd_micros":1445,"what":"model-bench hard (haiku), 1 run(s) each","at":"2026-12-16T18:48:40.991Z"}
+{"block":"evals","usd_micros":1053494,"what":"model-bench all sets (all setups), 3 run(s) each","at":"2026-12-16T19:02:33.003Z"}
+{"block":"evals","usd_micros":141300,"what":"live reading check of 16 Dec 2026 (not a committed eval): 38 practice invoices read by Haiku and by Sonnet (USD 0.0072 and 0.1341, from each run's own claude.read rows); one further check of six calls was not metered","at":"2026-12-16T19:25:00.000Z"}

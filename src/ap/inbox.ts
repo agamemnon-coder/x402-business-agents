@@ -33,7 +33,7 @@ import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
-import { isPdf, pdfText } from "./pdfText.js";
+import { isPdf, pdfText, type PdfRead } from "./pdfText.js";
 import type { HiddenText } from "./pdfHidden.js";
 import { documentText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
@@ -162,6 +162,15 @@ export function hiddenFinding(hidden: readonly HiddenText[] | undefined): Findin
   return { code: "hidden_text", level: "review", detail: `the PDF holds text a person does not see on the page: ${shown}${more ? `, and ${more} more` : ""}. It was not read as part of the invoice; a person checks why it is there before anything is paid` };
 }
 
+/**
+ * A page that is a picture with its text in an invisible layer under it (a searchable scan, src/ap/pdfHidden.ts). The
+ * layer is what was read; the picture is what a person sees, and nothing here shows they say the same. The agent
+ * never pays it alone (src/ap/checkerCore.ts codeRequires): the CFO is told to compare the terms with the page.
+ */
+export function layeredFinding(layered: boolean | undefined): Finding | null {
+  return layered ? { code: "text_under_picture", level: "warn", detail: "the page is a picture with its text in an invisible layer under it (as a scanner writes it): what was read is the layer, what a person sees is the picture. The agent never pays it alone; the CFO compares the payee, the account and the amount with the page" } : null;
+}
+
 export function senderFinding(senderAuth: string | undefined): Finding | null {
   if (senderAuth === undefined || senderAuth.startsWith("pass")) return null;
   return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
@@ -237,13 +246,15 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
 
   let text = "";
   let hidden: HiddenText[] = [];
+  let layered = false;
   let noText: string | undefined;
   let scan: ScanResult | null = null;
   try {
     // A Peppol invoice's words are its rendering (the XML itself is kept as filed).
-    const read: { text: string; pages: number; hidden?: HiddenText[] } = peppol ? { text: peppol.text, pages: 1 } : await pdfText(bytes);
+    const read: PdfRead = peppol ? { text: peppol.text, pages: 1 } : await pdfText(bytes);
     text = read.text;
     hidden = read.hidden ?? [];
+    layered = read.layered === true;
     if (!text) {
       // A scan (or a photo): read by a model as pages, twice, within the limits; otherwise it waits for a person.
       const why = scanRefusal(db, deps.reader, bytes, read.pages, now);
@@ -300,6 +311,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     if (sent) findings.push(sent);
     const unseen = hiddenFinding(hidden);
     if (unseen) findings.push(unseen);
+    const under = layeredFinding(layered);
+    if (under) findings.push(under);
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
     if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
@@ -429,7 +442,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     let text: string;
     let peppol: { findings: StructuredResult["findings"] } | null = null;
     let hidden: HiddenText[] = [];
-    try { const d = doc.text_chars ? await documentText(readDoc(db, doc.path)) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = ("hidden" in d ? d.hidden : undefined) ?? []; } catch { text = ""; }
+    let layered = false;
+    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path)) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
     if (!text && !scanned) { out.push(inv); continue; }
@@ -451,6 +465,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Text hidden on the page is in the document itself: found again on every check.
       const unseen = hiddenFinding(hidden);
       if (unseen) findings.push(unseen);
+      const under = layeredFinding(layered);
+      if (under) findings.push(under);
       if (scanned?.transcription) {
         const signals = ruleSignals(scanned.transcription);
         if (signals.credit_note && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });

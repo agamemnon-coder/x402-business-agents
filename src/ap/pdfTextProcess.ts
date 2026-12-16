@@ -32,12 +32,12 @@ const CHILD = `(async () => {
     const maxPages = Number(process.argv[2]);
     const pdf = await lib.getDocumentProxy(bytes);
     if (pdf.numPages > maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + maxPages + " read");
-    const { text, totalPages, hidden } = await scanPdfText(lib, pdf);
-    out({ ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden });
+    const { text, totalPages, hidden, layered } = await scanPdfText(lib, pdf);
+    out({ ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered });
   } catch (e) { out({ ok: false, error: String((e && e.message) || e).slice(0, 300) }); }
 })();`;
 
-const Answer = z.union([z.strictObject({ ok: z.literal(true), text: z.string(), pages: z.number().int().min(0), hidden: z.array(z.strictObject({ page: z.number().int().min(1), why: z.enum(["no_contrast", "transparent", "invisible", "tiny", "covered"]), text: z.string().max(HIDDEN_MAX_CHARS) })).max(HIDDEN_MAX_RUNS).optional() }), z.strictObject({ ok: z.literal(false), error: z.string().max(400) })]);
+const Answer = z.union([z.strictObject({ ok: z.literal(true), text: z.string(), pages: z.number().int().min(0), hidden: z.array(z.strictObject({ page: z.number().int().min(1), why: z.enum(["no_contrast", "transparent", "invisible", "tiny", "covered"]), text: z.string().max(HIDDEN_MAX_CHARS) })).max(HIDDEN_MAX_RUNS).optional(), layered: z.boolean().optional() }), z.strictObject({ ok: z.literal(false), error: z.string().max(400) })]);
 
 let unpdfPath: string | null = null;
 const UNPDF = (): string => (unpdfPath ??= createRequire(import.meta.url).resolve("unpdf").replace(/index\.cjs$/, "index.mjs"));
@@ -68,7 +68,7 @@ export function processPdfReader(o: { timeoutMs?: number; heapMb?: number; node?
       const a = line ? Answer.safeParse((() => { try { return JSON.parse(line) as unknown; } catch { return null; } })()) : null;
       if (!a?.success) { reject(new Error(signal || code !== 0 ? `the PDF reader stopped (${signal ?? `exit ${code}`}); a PDF that needs more than ${o.heapMb ?? PDF_WORKER_HEAP_MB} MB is refused` : "the PDF reader's answer did not parse")); return; }
       if (!a.data.ok) { reject(new Error(a.data.error)); return; }
-      resolve({ text: a.data.text, pages: a.data.pages, ...(a.data.hidden?.length ? { hidden: a.data.hidden } : {}) });
+      resolve({ text: a.data.text, pages: a.data.pages, ...(a.data.hidden?.length ? { hidden: a.data.hidden } : {}), ...(a.data.layered ? { layered: true as const } : {}) });
     }));
     child.stdin.on("error", () => undefined);
     child.stdin.end(Buffer.from(bytes));

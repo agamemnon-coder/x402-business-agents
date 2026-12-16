@@ -338,7 +338,7 @@
       "eval": {
         "script": "npm run model-bench",
         "record": "docs/evals/model-benchmark.json",
-        "ran_at": "2026-10-31T09:37:42.133Z",
+        "ran_at": "2026-12-16T19:02:33.004Z",
         "commit": null,
         "scores": {
           "cases": 18,
@@ -346,10 +346,10 @@
           "pass_rate": 1,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "1943c5c3be5b",
+          "at": "2026-12-16T19:02:33.061Z"
         }
       }
     },
@@ -364,7 +364,7 @@
       "eval": {
         "script": "npm run model-bench",
         "record": "docs/evals/model-benchmark.json",
-        "ran_at": "2026-10-31T09:37:42.133Z",
+        "ran_at": "2026-12-16T19:02:33.004Z",
         "commit": null,
         "scores": {
           "cases": 18,
@@ -372,10 +372,10 @@
           "pass_rate": 1,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "1943c5c3be5b",
+          "at": "2026-12-16T19:02:33.061Z"
         }
       }
     },
@@ -390,7 +390,7 @@
       "eval": {
         "script": "npm run model-bench",
         "record": "docs/evals/model-benchmark.json",
-        "ran_at": "2026-10-31T09:37:42.133Z",
+        "ran_at": "2026-12-16T19:02:33.004Z",
         "commit": null,
         "scores": {
           "cases": 18,
@@ -398,10 +398,10 @@
           "pass_rate": 1,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "1943c5c3be5b",
+          "at": "2026-12-16T19:02:33.062Z"
         }
       }
     }

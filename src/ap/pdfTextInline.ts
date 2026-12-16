@@ -14,8 +14,8 @@ export const readPdfInline: PdfReader = async (bytes, maxPages) => {
   try {
     if (pdf.numPages > maxPages) throw new Error(`the PDF has ${pdf.numPages} pages, more than the ${maxPages} read`);
     // The text a person sees; text hidden on the page is named and left out (./pdfHidden.ts).
-    const { text, totalPages, hidden } = await scanPdfText({ extractText, getResolvedPDFJS } as unknown as PdfLib, pdf as never);
-    return { text: String(text).split("\u0000").join("").trim(), pages: totalPages, ...(hidden.length ? { hidden } : {}) };
+    const { text, totalPages, hidden, layered } = await scanPdfText({ extractText, getResolvedPDFJS } as unknown as PdfLib, pdf as never);
+    return { text: String(text).split("\u0000").join("").trim(), pages: totalPages, ...(hidden.length ? { hidden } : {}), ...(layered ? { layered: true as const } : {}) };
   } finally {
     await (pdf as { cleanup?: () => Promise<void> }).cleanup?.();
     await (pdf as { destroy?: () => Promise<void> }).destroy?.();

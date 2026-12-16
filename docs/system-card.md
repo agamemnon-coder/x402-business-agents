@@ -39,9 +39,9 @@ Evaluated models, the only ones whose answer a decision uses (`src/claude/models
 | timing | advises when to pay a planned licence, inside code's bounds | `claude-opus-5-5` | medium | 5 · 16000 | `4a4a5e3a202efb6e…` | `1baee067b16c6e37…` | 2026-11-06, `b7630e2dacea` |
 | treasury | designs the answer to a price rise for the CFO | `claude-opus-5-5` | medium | 4 · 16000 | `190b5f89bc8000a7…` | `ad7aedd343ca1094…` | 2026-11-06, `0f013346b279` |
 | support | settles a customer's dispute: a refund within its mandate, or an escalation | `claude-sonnet-5-5` | medium | 10 · 16000 | `19b2b39349bcc10b…` | `2eb58ab3dd431b80…` | 2026-11-06, `cbd915e08f74` |
-| reader.classify | labels an incoming document (invoice, credit note, reminder…) | `claude-haiku-5-5` | per call | one call · per call | `6f0295483dd5a19d…` | none | 2026-10-31, commit not recorded |
-| reader.act | reads an invoice's fields | `claude-sonnet-5-5` | per call | one call · per call | `6f0295483dd5a19d…` | none | 2026-10-31, commit not recorded |
-| reader.review | writes the advisory note on an irregular invoice | `claude-opus-5-5` | per call | one call · per call | `6f0295483dd5a19d…` | none | 2026-10-31, commit not recorded |
+| reader.classify | labels an incoming document (invoice, credit note, reminder…) | `claude-haiku-5-5` | per call | one call · per call | `6f0295483dd5a19d…` | none | 2026-12-16, commit not recorded |
+| reader.act | reads an invoice's fields | `claude-sonnet-5-5` | per call | one call · per call | `6f0295483dd5a19d…` | none | 2026-12-16, commit not recorded |
+| reader.review | writes the advisory note on an irregular invoice | `claude-opus-5-5` | per call | one call · per call | `6f0295483dd5a19d…` | none | 2026-12-16, commit not recorded |
 
 ### checker
 
@@ -171,7 +171,7 @@ Tools: none; the answer is a structured reading whose schema each caller sets (h
 
 Cannot: Its label is checked by code; a credit note or reminder by its own words is treated as one whatever the label says.
 
-Eval: `npm run model-bench`, [evals/model-benchmark.json](evals/model-benchmark.json), 2026-10-31: cases 18, passed 18, pass rate 1, fallbacks 0. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
+Eval: `npm run model-bench`, [evals/model-benchmark.json](evals/model-benchmark.json), 2026-12-16: cases 18, passed 18, pass rate 1, fallbacks 0. Hashes written by the eval run itself.
 
 ### reader.act
 
@@ -181,7 +181,7 @@ Tools: none; the answer is a structured reading whose schema each caller sets (h
 
 Cannot: Its reading is checked against the schema and code's checks; a reading of the wrong shape is never used.
 
-Eval: `npm run model-bench`, [evals/model-benchmark.json](evals/model-benchmark.json), 2026-10-31: cases 18, passed 18, pass rate 1, fallbacks 0. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
+Eval: `npm run model-bench`, [evals/model-benchmark.json](evals/model-benchmark.json), 2026-12-16: cases 18, passed 18, pass rate 1, fallbacks 0. Hashes written by the eval run itself.
 
 ### reader.review
 
@@ -191,7 +191,7 @@ Tools: none; the answer is a structured reading whose schema each caller sets (h
 
 Cannot: Its note is advisory text only: it never changes a status, and it is not shown when the invoice or the note reads as words aimed at the reviewer.
 
-Eval: `npm run model-bench`, [evals/model-benchmark.json](evals/model-benchmark.json), 2026-10-31: cases 18, passed 18, pass rate 1, fallbacks 0. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
+Eval: `npm run model-bench`, [evals/model-benchmark.json](evals/model-benchmark.json), 2026-12-16: cases 18, passed 18, pass rate 1, fallbacks 0. Hashes written by the eval run itself.
 
 ## Agents outside the change gate
 

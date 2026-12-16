@@ -110,6 +110,32 @@ describe("text a person does not see", () => {
   });
 });
 
+// ---- A picture with a text layer under it (a searchable scan): what a person sees is the picture ---------------------
+import { deflateSync } from "node:zlib";
+
+/** A 1x1 white PNG, made here: no file, no network. */
+function png(): Buffer {
+  const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (type: string, data: Buffer) => { const t = Buffer.concat([Buffer.from(type), data]); const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const sum = Buffer.alloc(4); sum.writeUInt32BE(crc(t)); return Buffer.concat([len, t, sum]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(1, 0); ihdr.writeUInt32BE(1, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.from([0, 255, 255, 255]))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+describe("a picture with a text layer under it", () => {
+  it("is said to be one: the layer is read, as a scanner's OCR writes it, and the reader says a person sees the picture", async () => {
+    const r = await pdfText(await render((d) => { d.image(png(), 0, 0, { width: 612, height: 792 }); d.addContent("3 Tr"); d.fontSize(11).text("Invoice INV-1 Total EUR 100.00", 72, 72); d.addContent("0 Tr"); }));
+    expect(r.text).toContain("Total EUR 100.00");
+    expect(r.hidden ?? []).toEqual([]);
+    expect(r.layered).toBe(true);
+  });
+
+  it("a page of ordinary text, with or without a logo, is not one", async () => {
+    expect((await pdfText(await pdfOf(EN))).layered).toBeUndefined();
+    const logo = await pdfText(await render((d) => { d.image(png(), 400, 40, { width: 80, height: 40 }); visible(d); }));
+    expect(logo.layered).toBeUndefined();
+  });
+});
+
 // ---- Through the inbox: held for a person, the hidden words never read as the invoice's ------------------------------
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -120,6 +146,7 @@ import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { CFO_FINDINGS } from "../src/policy/simulate.js";
 
 describe("an invoice with text a person does not see", () => {
   const now = new Date("2026-11-08T10:00:00Z");
@@ -162,5 +189,14 @@ describe("an invoice with text a person does not see", () => {
     const inv = apInvoice(db, "AP-0001")!;
     expect(inv.status).toBe("needs_review");
     expect(inv.findings.map((x) => x.code)).toContain("hidden_text");
+  });
+
+  it("a picture with a text layer under it is never paid by the agent alone: the CFO is told to compare the page", async () => {
+    const out = await ingestDocument(db, deps, { bytes: await render((d) => { d.image(png(), 0, 0, { width: 612, height: 792 }); d.addContent("3 Tr"); d.fontSize(11); for (const line of EN.split("\n")) d.text(line); d.addContent("0 Tr"); }), filename: "searchable-scan.pdf", source: "upload" });
+    expect(out.kind).toBe("invoice");
+    const f = apInvoice(db, "AP-0001")!.findings.find((x) => x.code === "text_under_picture")!;
+    expect(f).toMatchObject({ level: "warn" });
+    expect(f.detail).toMatch(/picture/);
+    expect(CFO_FINDINGS.has("text_under_picture")).toBe(true);
   });
 });
