@@ -23,7 +23,7 @@ import type { EngineApi } from "../engine/api.js";
 import { slugOf } from "../mail.js";
 import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
-import { PilotRefused, reserveIntake } from "../pilot.js";
+import { PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
 /** The Queue binding's producer side, as used here. */
@@ -81,7 +81,8 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     let intake: (() => Promise<void>) | null = null;
     try { intake = await reserveIntake(env.sql, job.tenant_id, "mail", new Date()); } catch (q) {
       if (!(q instanceof PilotRefused)) throw q;
-      await mark("refused", q.message);
+      // Marked as the quota's (../pilot.ts QUOTA_MAIL_NOTE): the pilot's pages count these and say so to the company.
+      await mark("refused", `${q.code === "invoice_quota" ? QUOTA_MAIL_NOTE : ""}${q.message}`);
       return { outcome: "refused", note: q.message };
     }
     let out: { kind: string; invoice: unknown };

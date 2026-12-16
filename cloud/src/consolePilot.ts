@@ -94,7 +94,7 @@ function ppSteps(P,who){const S=P.steps,go=(href,label)=>{const a=el('a','btn',[
   return el('section','card dcard rise pp-stepcard',[el('div','dh',[el('h2','',ppw('steps_h'))]),ol,sign])}
 async function pilotView(){
   title(t('cs.pp.h'));
-  const P=await api('/v1/pilot/program');
+  const [P,U]=await Promise.all([api('/v1/pilot/program'),ppUsage()]);
   if(!P.pilot){view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.not')));return}
   const who=await me();const may=who.role==='owner'||who.role==='cfo';
   const said=el('div','');said.setAttribute('role','status');
@@ -158,26 +158,49 @@ async function pilotView(){
     svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},'STOPPED AS FRAUD OR DUPLICATE · '+C.stopped+' · never paid'));
     return el('section','card pp-flowcard',[el('h2','',t('cs.pp.h')+' · how each invoice goes'),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
   })();
-  view().replaceChildren(head(t('cs.pp.h'),t('cs.pp.lede')),said,ppSteps(P,who),flow,
+  view().replaceChildren(...[head(t('cs.pp.h'),t('cs.pp.lede')),said,ppQuota(U),ppSteps(P,who),flow,
     el('div','pp-grid',[dcard('pp-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),el('div','',claude)),dcard('pp-drip',t('cs.pp.drip_h'),t('cs.pp.drip_sub'),el('div','',drip))]),
     dcard('pp-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),el('div','',saved)),
     dcard('pp-checks',ppw('checks_h'),ppw('checks_sub'),el('div','',checks)),
-    dcard('pp-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),el('div','',where)));
+    dcard('pp-where',t('cs.pp.where_h'),t('cs.pp.where_sub'),el('div','',where)),
+    // The Feedback box (POST /v1/feedback) where the pilot is, not only at the end of Settings (pilot readiness, 16 Dec).
+    feedbackCard(who)].filter(Boolean));
   riseIn();
 }
 // --- Onboarding progress (#/onboarding, 12 Dec 2026): GET /v1/pilot/progress, the pilot's checklist from its own
-// records (docs/pilot/onboarding-checklist.md): each step done, open with the records it lacks, or outside (no record
-// in Purser Cloud can show it: the company and Purser tick it off). Kinds and counts only, never who.
+// records (docs/pilot/onboarding-checklist.md): each step done, open, or outside (no record in Purser Cloud can show it:
+// the company and Purser tick it off). Kinds and counts only, never who. 16 Dec 2026 (pilot readiness): each step in the
+// person's language with what to do and where (its id and href from the API), the single next step on top with a link,
+// the month's quota when it bites, and the Feedback box, so a busy owner never reads a record kind to know what is next.
+// Only a link to a page of this console (#/...): every step is done there, by its own route, with its own checks.
+const obHref=(h)=>typeof h==='string'&&/^#\/[a-z-]+(\?at=[a-z-]{1,30})?$/.test(h)?h:null;
+const obStep=(s)=>tk('cs.ob.s.'+s.id,s.step);
+function obNext(P){
+  const N=P.next,s=N&&(P.steps||[]).find((x)=>x.n===N.n);
+  if(!s)return el('section','card panel ob-next done',[el('h2','',t('cs.ob.next_h')),el('p','',t('cs.ob.next_none'))]);
+  const href=obHref(N.href),go=href?(()=>{const a=el('a','btn primary',[t('cs.ob.next_go'),' ',ic('arrow-right')]);a.href=href;return a})():null;
+  return el('section','card panel ob-next',[el('h2','',t('cs.ob.next_h')),el('p','ob-next-step',[el('span','ob-n num',String(s.n)),' ',el('b','',obStep(s))]),el('p','',tk('cs.ob.do.'+s.id,'')),obLeft(s),go?el('div','row2',[go]):null])}
+// The walkthrough's parts still to do, in words (its records' kinds stay in the API).
+function obLeft(s){if(s.id!=='walkthrough'||s.state!=='open')return null;const w=(s.missing||[]).map((k)=>tk('cs.ob.k.'+k,'')).filter(Boolean);return w.length?el('p','sub',t('cs.ob.missing',{what:w.join(', ')})):null}
+// The month's invoice quota (GET /v1/usage), on the pilot's pages when it bites: what happened, what to do. Null below 75%.
+function ppQuota(U){
+  if(!U||U.quota==null||!(U.quota>0))return null;const used=U.used||0,reset=U.resets_on||'';
+  if(used>=U.quota){const box=el('section','card panel pp-quota',[el('h2','',t('cs.quota.used_h')),el('p','',t('cs.quota.used',{quota:String(U.quota),month:U.month||'',reset})),
+      U.mail_refused_at_quota>0?el('p','',t('cs.quota.mail',{n:String(U.mail_refused_at_quota),reset})):null,el('p','sub',t('cs.quota.ask'))]);box.setAttribute('role','alert');return box}
+  return used>=0.75*U.quota?note(t('cs.quota.near',{used:String(used),quota:String(U.quota),reset}),'warn'):null}
+const ppUsage=()=>api('/v1/usage').catch((e)=>{if(e instanceof Expired)throw e;return null});
 async function onboardingView(){
   title(t('cs.ob.h'));
   const m=await me();
   if(!(m.sandbox&&m.sandbox.pilot)){view().replaceChildren(head(t('cs.ob.h'),t('cs.ob.not')));return}
-  const P=await api('/v1/pilot/progress');
+  const [P,U]=await Promise.all([api('/v1/pilot/progress'),ppUsage()]);
   const steps=P.steps||[];
-  const list=el('ol','ob-steps',steps.map((s)=>{const st=s.state==='done'||s.state==='open'?s.state:'outside';
-    return el('li','ob-'+st,[el('span','ob-n num',String(s.n)),el('div','ob-b',[el('b','',s.step),st==='open'&&(s.missing||[]).length?el('span','sub',t('cs.ob.missing',{what:s.missing.join(', ')})):null,st==='done'&&s.last_at?el('span','sub',stamp(s.last_at)):null]),el('span','ob-st',t('cs.ob.state.'+st))])}));
+  const list=el('ol','ob-steps',steps.map((s)=>{const st=s.state==='done'||s.state==='open'?s.state:'outside';const href=st==='open'?obHref(s.href):null;
+    const sub=st==='open'?el('span','sub',tk('cs.ob.do.'+s.id,'')):st==='outside'?el('span','sub',t('cs.ob.outside_do')):s.last_at?el('span','sub',stamp(s.last_at)):null;
+    const li=el('li','ob-'+st,[el('span','ob-n num',String(s.n)),el('div','ob-b',[el('b','',obStep(s)),sub,obLeft(s),href?(()=>{const a=el('a','',[t('cs.ob.next_go'),' ',ic('arrow-right')]);a.href=href;return a})():null]),el('span','ob-st',t('cs.ob.state.'+st))]);
+    if(P.next&&P.next.n===s.n)li.setAttribute('aria-current','step');return li}));
   const card=el('section','card panel ob-card',[el('h2','',t('cs.ob.h')),el('p','pp-big',[el('b','num',String(P.done)),' ',t('cs.ob.done',{shown:P.shown_here})]),ppBar(P.done,P.shown_here||1,t('cs.ob.h')),list]);
-  view().replaceChildren(head(t('cs.ob.h'),t('cs.ob.lede')),card)}
+  view().replaceChildren(...[head(t('cs.ob.h'),t('cs.ob.lede')),ppQuota(U),obNext(P),card,feedbackCard(m)].filter(Boolean))}
 // The menu's pages outside accounts payable (Settings, for an owner; cloud/src/consolePages.ts): shown or hidden; their
 // routes stay either way.
 async function menuPagesCard(){
@@ -273,6 +296,9 @@ main:has(.pp-grid) .lede, main:has(.pp-grid) .sub { color: rgba(214, 222, 236, .
 .ob-st { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; font-weight: 400; color: var(--muted); padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; white-space: nowrap; }
 .ob-done .ob-st { border-color: color-mix(in srgb, var(--ok, #34d399) 55%, var(--border)); }
 .ob-outside .ob-b b, .ob-outside .ob-n { color: var(--faint); }
+.ob-next { border-color: color-mix(in srgb, var(--text, #f3ede0) 35%, var(--border)); } .ob-next h2 { margin-top: 0; }
+.ob-next-step { display: flex; gap: 10px; align-items: baseline; font-size: 15px; } .ob-next-step b { font-weight: 500; }
+.ob-b a { font-size: 12.5px; justify-self: start; } .pp-quota { border-color: color-mix(in srgb, var(--warn, #f59e0b) 55%, var(--border)); } .pp-quota h2 { margin-top: 0; }
 .mp-row { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 10px 0 4px; }
 nav.apptabs .ng[hidden], .btabs a[hidden] { display: none !important; }
 `;

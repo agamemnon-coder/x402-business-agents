@@ -72,6 +72,8 @@ function renderPages(answers: Record<string, unknown>, who: unknown): Record<"sh
     riseIn: () => undefined, Expired: class {}, tile: (label: string, _i: string, value: string, extra: string) => mk("div", "tile", [label, value, extra]), dcard: (cls: string, h: string, sub: string, body: unknown) => mk("section", cls, [h, sub, body]),
     document: { querySelector: () => null, querySelectorAll: () => [], createElementNS: (_n: string, tag: string) => mk(tag) }, window: { print: () => undefined, matchMedia: () => ({ matches: true }) }, matchMedia: () => ({ matches: true }),
     setTimeout: () => 0, clearTimeout: () => undefined, $: () => null,
+    // The Settings page's Feedback box (cloud/src/consoleCompany.ts), which the pilot programme page shows too.
+    feedbackCard: () => mk("section", "feedback"),
   };
   const src = `${SHADOW_JS}\n${EXIT_JS}\n${PILOT_JS}\nreturn { shadowView, exitView, pilotView };`;
   const views = new Function(...Object.keys(env), src)(...Object.values(env)) as Record<string, () => Promise<void>>;

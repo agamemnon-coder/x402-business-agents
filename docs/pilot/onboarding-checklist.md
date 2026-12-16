@@ -2,9 +2,12 @@
 
 For the company and for Purser, in order. Test money only.
 
-`GET /v1/pilot/progress` shows where a company stands, from its own records (11 Dec). Steps 3 to 7 and 10 are done or
-open, and an open step names the records it lacks. Steps 1, 2, 8 and 9 are marked outside: no record in Purser Cloud
-can show them, so they are ticked off by hand. The answer gives kinds and counts only, never who.
+`GET /v1/pilot/progress` shows where a company stands, from its own records (11 Dec). Steps 3 to 10 are done or open,
+and an open step names the records it lacks. Steps 1 and 2 are marked outside: no record in Purser Cloud can show them,
+so they are ticked off by hand. The answer gives kinds and counts only, never who. Each step also has an id and the
+console page where it is done (`href`), and `next` is the first open step (16 Dec): the console's Onboarding progress
+page shows that one step on top, in plain words (English or Dutch) with a link, then the list, the month's invoice
+quota once it bites, and the Feedback box.
 
 | # | Step | Who | Done when |
 |---|---|---|---|
