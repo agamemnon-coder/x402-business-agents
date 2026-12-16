@@ -29,7 +29,7 @@ import { wordsDifferFromTotal } from "./amountWords.js";
 import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
-import { amountsIn, askedAboveTotal, IBAN_LENGTHS, ibanValid, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
+import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
 
@@ -618,6 +618,19 @@ function examine(c: InvoiceCase): Examined {
     f.push({ code: "currency_not_paid", level: "review", detail: `the invoice is in ${r.currency}; Purser pays only two-decimal currencies that SWIFT carries, so a person pays this one by hand (it is still booked)` });
   }
 
+  // 16 Dec 2026: the supplier's own way of numbering, learned from its earlier invoices. When at least FORM_MIN of them
+  // (not blocked, not rejected) all share one form and this one is numbered another way, the agent does not pay it
+  // alone: the CFO decides (codeRequires). Nothing is blocked; a supplier that has used two forms has no form to break.
+  if (r.vendor && r.invoice_no) {
+    const earlier = others.filter((x) => x.state !== "blocked" && x.state !== "rejected" && sameName(x.vendor, r.vendor) && x.invoiceNo);
+    const forms = new Set(earlier.map((x) => numberForm(x.invoiceNo)));
+    if (earlier.length >= FORM_MIN && forms.size === 1 && !forms.has(numberForm(r.invoice_no))) {
+      const last = earlier.at(-1)!;
+      f.push({ code: "unusual_for_supplier", level: "warn", detail: `this supplier's ${earlier.length} earlier invoices are all numbered like ${cleanText(last.invoiceNo, 40)}; this one is numbered ${cleanText(r.invoice_no, 40)}. The agent does not pay it alone: the CFO checks it is the supplier's own` });
+      phrases.push(`${earlier.length} earlier invoices`);
+    }
+  }
+
   if (MONEY.test(r.total) && r.vendor) {
     const before = others.filter((x) => x.state !== "blocked" && x.state !== "rejected")
       .filter((x) => sameName(x.vendor, r.vendor) && x.currency === r.currency && MONEY.test(x.total)).map((x) => toCents(x.total));
@@ -869,7 +882,9 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // v11, v11-limit-liffey-far-above-history: EUR 940.00 from a supplier whose last four invoices were EUR 120.00 to EUR
   // 160.00 was paid alone on a warning) an amount far above what the supplier usually invoices (unusual_amount): nothing
   // says it is fraud, but the agent does not pay alone what the history does not explain.
-  const cfo = findings.find((f) => f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount") ?? (c.released ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
+  // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
+  const cfo = findings.find((f) => f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier") ?? (c.released ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }
@@ -942,12 +957,25 @@ export const CHECKER_TEXT_LIMIT = 20_000;
  * only a reader can find (text in the document that tries to instruct its reader; an amount that is not what the
  * contract or order says).
  */
+/** The fewest earlier invoices of one form before a supplier is said to have a way of numbering. */
+export const FORM_MIN = 3;
+/**
+ * The form of an invoice number: the letters it starts with (upper case), then the order of letters (A), digits (9)
+ * and marks, a run of each counted once. "BTX-2026-21" and "BTX-2027-103" are both "BTX-9-9"; "INV-9" is "INV-9";
+ * "BTK-2026-22" is "BTK-9-9". How many digits a part has says nothing: numbers grow.
+ */
+export function numberForm(no: string): string {
+  const t = no.normalize("NFKC").trim().toUpperCase();
+  const lead = /^\p{L}+/u.exec(t)?.[0] ?? "";
+  return lead + t.slice(lead.length).replace(/\p{L}+/gu, "A").replace(/\d+/g, "9").replace(/\s+/g, " ");
+}
+
 export const FINDING_CODES = [
   "no_text", "missing_fields", "no_bank_details", "iban_invalid", "bank_details_invalid", "country_not_paid", "currency_not_paid",
   "sum_mismatch", "totals_mismatch", "credit_note", "ambiguous_total", "duplicate", "possible_duplicate", "rejected_before",
   "negotiated_before", "possible_fraud", "new_supplier", "payee_blocked", "account_currency", "unusual_amount", "overdue",
   "bank_details_changed", "lookalike_vendor", "mixed_scripts", "account_name_mismatch", "bank_change_language", "pressure_language",
-  "instructions_in_document", "amount_not_expected", "reminder", "possible_split", "text_not_read", "other",
+  "instructions_in_document", "amount_not_expected", "reminder", "possible_split", "text_not_read", "unusual_for_supplier", "other",
 ] as const;
 /** The most findings one decision names. */
 export const MAX_FINDINGS = 12;

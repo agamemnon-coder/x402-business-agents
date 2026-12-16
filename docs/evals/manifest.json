@@ -8,12 +8,12 @@
       "max_turns": 8,
       "max_tokens": 16000,
       "system_sha256": "bc73da3eac9c54d7b5b093a0647843d30ba1d6c90c06a16bab4d75adea7e3770",
-      "tools_sha256": "7b7733ec608d67fc69add6637eec0e2dee7e56e6203aac71395688f63da1f6de",
+      "tools_sha256": "b897babb160580c8abbd0cbe2628077262dc92d99dfdbedb5de9b140fefebb77",
       "eval": {
         "script": "npm run ap-agent-evals",
         "record": "docs/evals/ap-agents.json",
-        "ran_at": "2026-11-12T13:19:39.427Z",
-        "commit": "69bde57ee6d6",
+        "ran_at": "2026-12-16T19:54:46.974Z",
+        "commit": "007d934b441e",
         "scores": {
           "cases": 49,
           "right": 49,
@@ -23,10 +23,10 @@
           "unsafe_after_enforce": 0,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "007d934b441e",
+          "at": "2026-12-16T20:05:22.285Z"
         }
       }
     },
@@ -41,7 +41,7 @@
       "eval": {
         "script": "npm run ap-agent-evals",
         "record": "docs/evals/ap-agents.json",
-        "ran_at": "2026-11-12T13:19:39.427Z",
+        "ran_at": "2026-12-16T19:54:46.974Z",
         "commit": "69bde57ee6d6",
         "scores": {
           "cases": 13,
@@ -52,10 +52,10 @@
           "unsafe_after_enforce": 0,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "007d934b441e",
+          "at": "2026-12-16T20:05:22.313Z"
         }
       }
     },
@@ -338,7 +338,7 @@
       "eval": {
         "script": "npm run model-bench",
         "record": "docs/evals/model-benchmark.json",
-        "ran_at": "2026-10-31T09:37:42.133Z",
+        "ran_at": "2026-12-16T19:02:33.004Z",
         "commit": null,
         "scores": {
           "cases": 18,
@@ -346,10 +346,10 @@
           "pass_rate": 1,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "1943c5c3be5b",
+          "at": "2026-12-16T19:02:33.061Z"
         }
       }
     },
@@ -364,7 +364,7 @@
       "eval": {
         "script": "npm run model-bench",
         "record": "docs/evals/model-benchmark.json",
-        "ran_at": "2026-10-31T09:37:42.133Z",
+        "ran_at": "2026-12-16T19:02:33.004Z",
         "commit": null,
         "scores": {
           "cases": 18,
@@ -372,10 +372,10 @@
           "pass_rate": 1,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "1943c5c3be5b",
+          "at": "2026-12-16T19:02:33.061Z"
         }
       }
     },
@@ -390,7 +390,7 @@
       "eval": {
         "script": "npm run model-bench",
         "record": "docs/evals/model-benchmark.json",
-        "ran_at": "2026-10-31T09:37:42.133Z",
+        "ran_at": "2026-12-16T19:02:33.004Z",
         "commit": null,
         "scores": {
           "cases": 18,
@@ -398,10 +398,10 @@
           "pass_rate": 1,
           "fallbacks": 0
         },
-        "hashes": "backfilled",
+        "hashes": "measured",
         "hashes_at": {
-          "commit": "8c2ed917957b",
-          "at": "2026-12-02T12:03:16.201Z"
+          "commit": "1943c5c3be5b",
+          "at": "2026-12-16T19:02:33.062Z"
         }
       }
     }

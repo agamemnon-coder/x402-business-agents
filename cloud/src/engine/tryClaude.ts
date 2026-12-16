@@ -6,7 +6,7 @@
 import { readSwitches } from "../try/switches.js";
 import { tryScopes } from "../try/start.js";
 import type { Sql } from "../store.js";
-import { claudeAccess } from "./claudeAccess.js";
+import { claudeAccess, readerModels } from "./claudeAccess.js";
 import { isPilot, pilotSwitches, withPilotAllowance } from "../pilotReads.js";
 
 export interface TryClaudeEnv { ENGINE_CLAUDE?: string; KIT11_ANTHROPIC_API_KEY?: string }
@@ -17,9 +17,13 @@ export interface TryClaudeEnv { ENGINE_CLAUDE?: string; KIT11_ANTHROPIC_API_KEY?
  * company whose mode cannot be read is not taken for a pilot (the demo's switches apply: fail closed).
  */
 export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): ReturnType<typeof claudeAccess> {
-  const pilot = async () => isPilot(sql, tenantId).catch(() => false);
+  // Whether the company is a pilot, as last read: every reservation reads it (below) before a reader is made, so the
+  // reader's models follow it. Not read yet, or not readable: the demo's fast pair.
+  let known = false;
+  const pilot = async () => (known = await isPilot(sql, tenantId).catch(() => false));
   const access = claudeAccess({
     engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, sql, tenantId,
+    models: () => readerModels(known),
     switches: async (s) => {
       let sw: Record<string, unknown>;
       try { sw = await readSwitches(s); } catch { return {}; }

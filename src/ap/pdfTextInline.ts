@@ -4,7 +4,8 @@
 // thread's own time and memory limits: there the platform's limits on a request apply. The decode budget of pdfText()
 // is checked before this reader is called.
 
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractText, getDocumentProxy, getResolvedPDFJS } from "unpdf";
+import { scanPdfText, type PdfLib } from "./pdfHidden.js";
 import type { PdfReader } from "./pdfText.js";
 
 export const readPdfInline: PdfReader = async (bytes, maxPages) => {
@@ -12,8 +13,9 @@ export const readPdfInline: PdfReader = async (bytes, maxPages) => {
   const pdf = await getDocumentProxy(new Uint8Array(bytes));
   try {
     if (pdf.numPages > maxPages) throw new Error(`the PDF has ${pdf.numPages} pages, more than the ${maxPages} read`);
-    const { text, totalPages } = await extractText(pdf, { mergePages: true });
-    return { text: String(text).split("\u0000").join("").trim(), pages: totalPages };
+    // The text a person sees; text hidden on the page is named and left out (./pdfHidden.ts).
+    const { text, totalPages, hidden, layered } = await scanPdfText({ extractText, getResolvedPDFJS } as unknown as PdfLib, pdf as never);
+    return { text: String(text).split("\u0000").join("").trim(), pages: totalPages, ...(hidden.length ? { hidden } : {}), ...(layered ? { layered: true as const } : {}) };
   } finally {
     await (pdf as { cleanup?: () => Promise<void> }).cleanup?.();
     await (pdf as { destroy?: () => Promise<void> }).destroy?.();

@@ -23,7 +23,8 @@ describe("the Claude budget: $150 ceiling, hard stop at $140", () => {
     expect(BUDGET_BLOCKS).toHaveProperty("chain");
     // 12 November: the Coder evals keep their $4 block, the payables agents' live eval its $8, and the ledger agents
     // their $10 (taken from the jury demo's `try` block).
-    expect(BUDGET_BLOCKS).toMatchObject({ coder: 4, "ap-agents": 8, "ledger-agents": 10, try: 28 });
+    // 16 December (the owner asked for live evals): the evals block is $35, the $10 taken from `try` again ($28 to $18).
+    expect(BUDGET_BLOCKS).toMatchObject({ coder: 4, "ap-agents": 8, "ledger-agents": 10, try: 18, evals: 35 });
     expect(DAILY_CAPS_USD.try).toBe(15);
   });
 

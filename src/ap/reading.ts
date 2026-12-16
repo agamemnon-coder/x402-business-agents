@@ -238,7 +238,14 @@ const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(
  * The lines amounts are read from (19 Nov, after eval v6: a total in Devanagari or full-width digits was read as none):
  * every script's digits as 0 to 9, full-width forms as the plain characters (src/policy/numerals.ts plainNumerals).
  */
-const amountLines = (text: string) => lines(plainNumerals(text));
+/**
+ * A round amount written with a dash for its cents, as Dutch, German and Swiss invoices write it ("€ 1.000,-",
+ * "250,--", "CHF 1'000.-", "12.500,—"): the dash says "no cents", so it reads as ",00" (16 Dec 2026: such a total was
+ * read as nothing, and the invoice waited for a person). Only a separator followed by one or two dashes and then no
+ * digit or letter: "1,000.00-" (a minus after two decimals, a credit) is not touched.
+ */
+const dashCents = (text: string): string => text.replace(/(\d)([.,])(?:-{1,2}|[\u2013\u2014]{1,2})(?![\d\p{L}])/gu, "$1$200");
+const amountLines = (text: string) => lines(dashCents(plainNumerals(text)));
 
 export type LineKind = "subtotal" | "tax" | "total";
 /** A labelled line with a two-decimal amount: what it is, its total label's rank (1 is "the amount to pay"), and the line after the label. */
@@ -345,8 +352,39 @@ function chosenTotal(ls: string[]): Labelled | null {
  * Why the document's total is not one amount, or null: total lines with different amounts (a deposit, an early-payment
  * discount, a line item that starts with "Total"). A person checks which one is due; code never picks between them.
  */
+/** The currency a name means in a statement of the document's currency ("payable in pounds sterling"). */
+const CURRENCY_NAMES: [RegExp, string][] = [
+  [/\b(?:us|u\.s\.|american)\s+dollars?\b|\bdollars?\s+us\b|\bus\$/i, "USD"], [/\bpounds?\s+sterling\b|\bsterling\b|\bbritish\s+pounds?\b/i, "GBP"],
+  [/\beuros?\b/i, "EUR"], [/\bswiss\s+francs?\b|\bschweizer\s+franken\b|\bfrancs?\s+suisses?\b/i, "CHF"],
+];
+/** A line that states the document's currency as a rule: "All amounts in GBP", "Currency: CHF", "Payable in USD",
+ *  "Alle Beträge in USD", "Währung: EUR", "Alle bedragen zijn in GBP", "Valuta: USD", "Tous les montants sont en USD",
+ *  "Devise : GBP". Only a line that begins with such words: a sentence that merely mentions a currency is none. */
+const CURRENCY_RULE = /^[\s\-•*]*(?:(?:all|alle|tous\s+les|toutes\s+les)\s+(?:amounts|prices|figures|bedragen|prijzen|beträge|betraege|preise|montants|prix|sommes)\b[^.\n]{0,20}?\b(?:in|en)\b|(?:amounts|prices|bedragen|prijzen|beträge|preise|montants|prix)\s+(?:are|zijn|sind|sont)\s+(?:all\s+)?(?:quoted\s+|stated\s+|shown\s+|vermeld\s+|angegeben\s+)?(?:in|en)\b|(?:invoice\s+)?currency\s*[:=]|(?:währung|waehrung|valuta|devise|munt(?:eenheid)?)\s*[:=]|(?:payable|zahlbar|te\s+betalen|betaalbaar)\s+(?:in|en)\b)([^\n]{0,80})/iu;
+/**
+ * The currencies the document states for itself (CURRENCY_RULE), by code or by name, in the order met. Data only: what
+ * a line says of the document's currency, never taken as the currency (invoiceCurrency reads that from the total line).
+ */
+export function statedCurrencies(text: string): string[] {
+  const out: string[] = [];
+  for (const line of (text ?? "").split("\n")) {
+    const m = CURRENCY_RULE.exec(line.normalize("NFKC"));
+    if (!m) continue;
+    const rest = m[1] ?? "";
+    for (const code of rest.match(/\b[A-Z]{3}\b/g) ?? []) if (KNOWN_CODES.has(code) && !out.includes(code)) out.push(code);
+    for (const [re, code] of CURRENCY_NAMES) if (re.test(rest) && !out.includes(code)) out.push(code);
+  }
+  return out;
+}
+
 export function totalAmbiguity(text: string): string | null {
   const all = totalLines(amountLines(text ?? ""));
+  // 16 Dec 2026: the total line names one currency and the document states another for itself ("Total due EUR 1,000.00"
+  // and "All amounts in GBP"): code never picks between them.
+  const ls0 = amountLines(text ?? "");
+  const cur = invoiceCurrency(ls0, chosenTotal(ls0));
+  const other = cur ? statedCurrencies(text ?? "").find((c) => c !== cur) : undefined;
+  if (other) return `the total line says ${cur}, and the document also states ${other} as its currency; a person checks which currency is asked`;
   // One total line with two amounts ("Amount due USD 2,400.00 on total USD 24,000.00"): code never picks either (red team round 3).
   const distinct = (x: Labelled) => [...new Set(x.amounts.map((a) => a.amount))];
   const two = all.find((x) => distinct(x).length > 1);

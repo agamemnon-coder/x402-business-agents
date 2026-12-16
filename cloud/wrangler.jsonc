@@ -33,7 +33,13 @@
     // is (cloud/src/engine/client.ts), so every payment runs on the stand-in bank or the shared Airwallex sandbox through
     // AWX_GATEWAY below, under the admin's switch awx_act and its caps and each pilot's own caps (docs/cloud.md, Sandbox
     // mode). DEPLOYMENT=production still refuses the demo and test companies. Unset: the /v1/engine routes answer 404.
-    "ENGINE_MODE": "test_money"
+    "ENGINE_MODE": "test_money",
+    // 16 Dec 2026 (owner: "yes"): Claude reads for the pilots. A capability only: nothing is asked without the secret
+    // KIT11_ANTHROPIC_API_KEY (wrangler secret put, by the owner; never in this file), and only a pilot company reads,
+    // under its own caps and its 100 reads (cloud/src/pilotReads.ts: USD 0.50 an invoice, 25 a company, 50 a day, 250 in
+    // all). Every other company stays on the parser (the demo's switches, off here). With the key, the question box
+    // (cloud/src/ask) and the security triage (GUARD_TRIAGE) ask Claude too.
+    "ENGINE_CLAUDE": "on"
   },
   // The Airwallex sandbox for the pilots' test money (10 Dec 2026): kit11's named entrypoint AwxGateway (worker/src/index.ts),
   // the one holder of the sandbox key, as purser-try binds it. Not an HTTP route; no key in this Worker. Nothing moves there

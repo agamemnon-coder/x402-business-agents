@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { constants, inflateSync } from "node:zlib";
+import { HIDDEN_SCAN_SOURCE, type HiddenText } from "./pdfHidden.js";
 
 export const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
 
@@ -115,6 +116,7 @@ export function checkDecodedSize(bytes: Uint8Array, max: number = PDF_MAX_DECODE
 
 // The worker's code, as plain JavaScript (it runs outside any TypeScript loader): it imports unpdf by its file URL.
 const WORKER = `(async () => {
+  ${HIDDEN_SCAN_SOURCE}
   const { parentPort, workerData } = await import("node:worker_threads");
   const lib = await import(workerData.unpdf);
   parentPort.on("message", async (m) => {
@@ -122,8 +124,8 @@ const WORKER = `(async () => {
       const pdf = await lib.getDocumentProxy(new Uint8Array(m.bytes));
       try {
         if (pdf.numPages > m.maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + m.maxPages + " read");
-        const { text, totalPages } = await lib.extractText(pdf, { mergePages: true });
-        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages });
+        const { text, totalPages, hidden, layered } = await scanPdfText(lib, pdf);
+        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered });
       } finally {
         await pdf.cleanup?.();
         await pdf.destroy?.();
@@ -140,7 +142,10 @@ let unpdfUrl: string | null = null;
 const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.meta.url).resolve("unpdf").replace(/index\.cjs$/, "index.mjs")).href);
 
 /** Reads one PDF's text: what the worker thread does here, and what a runtime without worker threads supplies. */
-export type PdfReader = (bytes: Uint8Array, maxPages: number) => Promise<{ text: string; pages: number }>;
+/** What a PDF's text layer gives: its text as a person sees it, text hidden on a page (named, left out), and whether a
+ *  page is a picture with its text in an invisible layer under it (src/ap/pdfHidden.ts). */
+export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true }
+export type PdfReader = (bytes: Uint8Array, maxPages: number) => Promise<PdfRead>;
 let reader: PdfReader | null = null;
 /**
  * A runtime without worker threads (the engine in a Durable Object) sets its own reader once at start
@@ -161,7 +166,7 @@ let onPurserOs: () => boolean = onPurserOsDefault;
 /** Tests only: what counts as Purser OS (null puts the file check back). */
 export function setPurserOsCheck(f: (() => boolean) | null): void { onPurserOs = f ?? onPurserOsDefault; }
 
-type Reply = { id: number; ok: true; text: string; pages: number } | { id: number; ok: false; error: string };
+type Reply = { id: number; ok: true; text: string; pages: number; hidden?: HiddenText[]; layered?: boolean } | { id: number; ok: false; error: string };
 let worker: Worker | null = null;
 let pending: { id: number; owner: Worker; resolve: (r: Reply) => void; reject: (e: Error) => void } | null = null;
 let nextId = 1;
@@ -185,7 +190,7 @@ function spawn(): Worker {
   return w;
 }
 
-async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<{ text: string; pages: number }> {
+async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<PdfRead> {
   const w = (worker ??= spawn());
   const id = nextId++;
   let timer: NodeJS.Timeout | undefined;
@@ -202,7 +207,7 @@ async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<{ tex
       w.postMessage({ id, bytes: copy, maxPages: PDF_MAX_PAGES }, [copy.buffer]);
     });
     if (!reply.ok) throw new Error(reply.error);
-    return { text: reply.text, pages: reply.pages };
+    return { text: reply.text, pages: reply.pages, ...(reply.hidden?.length ? { hidden: reply.hidden } : {}), ...(reply.layered ? { layered: true as const } : {}) };
   } finally {
     clearTimeout(timer);
   }
@@ -212,7 +217,7 @@ async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<{ tex
  * The PDF's text, pages joined. Throws, with the reason, when the file is not a PDF it can open, decodes to more than
  * the budget, has too many pages, needs too much memory or takes too long; the process itself is never stopped.
  */
-export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<{ text: string; pages: number }> {
+export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<PdfRead> {
   const run = queue.then(() => {
     checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES);
     if (reader) return reader(bytes, PDF_MAX_PAGES);

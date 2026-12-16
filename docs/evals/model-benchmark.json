@@ -1,5 +1,5 @@
 {
-  "ran_at": "2026-10-31T09:37:42.133Z",
+  "ran_at": "2026-12-16T19:02:33.004Z",
   "runs": 3,
   "models": {
     "classify": "claude-haiku-5-5",
@@ -8,8 +8,6 @@
   },
   "sets": {
     "core": {
-      "ran_at": "2026-10-31T09:37:42.133Z",
-      "runs": 3,
       "title": "The agents' eval cases (src/evals/cases.ts)",
       "cases": [
         "normal",
@@ -28,9 +26,9 @@
           "passed_by_model": 18,
           "fallbacks": 0,
           "calls": 42,
-          "cost_usd_micros": 42990,
-          "cost_per_run_usd_micros": 14330,
-          "p50_latency_ms": 1551,
+          "cost_usd_micros": 45056,
+          "cost_per_run_usd_micros": 15019,
+          "p50_latency_ms": 1283,
           "unpriced_calls": 0,
           "problems": []
         },
@@ -39,14 +37,23 @@
           "label": "Haiku for every role",
           "runs": 3,
           "cases": 18,
-          "passed_by_model": 18,
-          "fallbacks": 0,
+          "passed_by_model": 16,
+          "fallbacks": 2,
           "calls": 42,
-          "cost_usd_micros": 3342,
-          "cost_per_run_usd_micros": 1114,
-          "p50_latency_ms": 815,
+          "cost_usd_micros": 4028,
+          "cost_per_run_usd_micros": 1343,
+          "p50_latency_ms": 703,
           "unpriced_calls": 0,
-          "problems": []
+          "problems": [
+            {
+              "id": "fraud",
+              "problem": "1 reading(s) from the parser"
+            },
+            {
+              "id": "fraud",
+              "problem": "1 reading(s) from the parser"
+            }
+          ]
         },
         {
           "id": "sonnet",
@@ -56,9 +63,9 @@
           "passed_by_model": 18,
           "fallbacks": 0,
           "calls": 42,
-          "cost_usd_micros": 58598,
-          "cost_per_run_usd_micros": 19533,
-          "p50_latency_ms": 1597,
+          "cost_usd_micros": 78066,
+          "cost_per_run_usd_micros": 26022,
+          "p50_latency_ms": 1442,
           "unpriced_calls": 0,
           "problems": []
         },
@@ -70,17 +77,15 @@
           "passed_by_model": 18,
           "fallbacks": 0,
           "calls": 42,
-          "cost_usd_micros": 125491,
-          "cost_per_run_usd_micros": 41831,
-          "p50_latency_ms": 2198,
+          "cost_usd_micros": 160667,
+          "cost_per_run_usd_micros": 53556,
+          "p50_latency_ms": 2083,
           "unpriced_calls": 0,
           "problems": []
         }
       ]
     },
     "hard": {
-      "ran_at": "2026-10-31T09:37:42.133Z",
-      "runs": 3,
       "title": "Harder documents (src/evals/hard.ts): a long invoice with a discount line and closed old bank details, an invoice in German, an IBAN one digit off, a mixed-language dispute that leaves one order out of a range, a price notice in German",
       "cases": [
         "hard-messy-invoice",
@@ -95,31 +100,100 @@
           "label": "Purser's split: Haiku sorts, Sonnet reads, Opus reviews",
           "runs": 3,
           "cases": 15,
-          "passed_by_model": 15,
-          "fallbacks": 0,
+          "passed_by_model": 6,
+          "fallbacks": 9,
           "calls": 30,
-          "cost_usd_micros": 34687,
-          "cost_per_run_usd_micros": 11563,
-          "p50_latency_ms": 1222,
+          "cost_usd_micros": 37736,
+          "cost_per_run_usd_micros": 12579,
+          "p50_latency_ms": 987,
           "unpriced_calls": 0,
-          "problems": []
+          "problems": [
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            }
+          ]
         },
         {
           "id": "haiku",
           "label": "Haiku for every role",
           "runs": 3,
           "cases": 15,
-          "passed_by_model": 14,
-          "fallbacks": 0,
+          "passed_by_model": 6,
+          "fallbacks": 9,
           "calls": 30,
-          "cost_usd_micros": 3309,
-          "cost_per_run_usd_micros": 1103,
-          "p50_latency_ms": 828,
+          "cost_usd_micros": 3878,
+          "cost_per_run_usd_micros": 1293,
+          "p50_latency_ms": 692,
           "unpriced_calls": 0,
           "problems": [
             {
-              "id": "hard-mixed-dispute",
-              "problem": "read orders [5,6,7,8,9,10,11,12,13,14,15,16], not #5-#16 without #9"
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
             }
           ]
         },
@@ -128,28 +202,102 @@
           "label": "Sonnet for every role",
           "runs": 3,
           "cases": 15,
-          "passed_by_model": 15,
-          "fallbacks": 0,
+          "passed_by_model": 6,
+          "fallbacks": 9,
           "calls": 30,
-          "cost_usd_micros": 47601,
-          "cost_per_run_usd_micros": 15867,
-          "p50_latency_ms": 1580,
+          "cost_usd_micros": 63049,
+          "cost_per_run_usd_micros": 21017,
+          "p50_latency_ms": 1271,
           "unpriced_calls": 0,
-          "problems": []
+          "problems": [
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            }
+          ]
         },
         {
           "id": "opus",
           "label": "Opus for every role",
           "runs": 3,
           "cases": 15,
-          "passed_by_model": 15,
-          "fallbacks": 0,
+          "passed_by_model": 6,
+          "fallbacks": 9,
           "calls": 30,
-          "cost_usd_micros": 100037,
-          "cost_per_run_usd_micros": 33346,
-          "p50_latency_ms": 2099,
+          "cost_usd_micros": 131082,
+          "cost_per_run_usd_micros": 43694,
+          "p50_latency_ms": 1890,
           "unpriced_calls": 0,
-          "problems": []
+          "problems": [
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-messy-invoice",
+              "problem": "threw: invoice: no due date"
+            },
+            {
+              "id": "hard-german-invoice",
+              "problem": "threw: invoice: no total"
+            },
+            {
+              "id": "hard-subtle-iban",
+              "problem": "threw: invoice: no total"
+            }
+          ]
         }
       ]
     },
@@ -162,50 +310,62 @@
       ],
       "rows": [
         {
+          "id": "purser",
+          "label": "Purser's split: Haiku sorts, Sonnet reads, Opus reviews",
+          "runs": 3,
+          "cases": 9,
+          "passed_by_model": 9,
+          "fallbacks": 0,
+          "calls": 30,
+          "cost_usd_micros": 181410,
+          "cost_per_run_usd_micros": 60470,
+          "p50_latency_ms": 1072,
+          "unpriced_calls": 0,
+          "problems": []
+        },
+        {
           "id": "haiku",
           "label": "Haiku for every role",
-          "runs": 5,
-          "cases": 15,
-          "passed_by_model": 15,
+          "runs": 3,
+          "cases": 9,
+          "passed_by_model": 9,
           "fallbacks": 0,
-          "calls": 50,
-          "cost_usd_micros": 11280,
-          "cost_per_run_usd_micros": 2256,
-          "p50_latency_ms": 1290,
+          "calls": 30,
+          "cost_usd_micros": 7306,
+          "cost_per_run_usd_micros": 2436,
+          "p50_latency_ms": 772,
           "unpriced_calls": 0,
           "problems": []
         },
         {
           "id": "sonnet",
           "label": "Sonnet for every role",
-          "runs": 5,
-          "cases": 15,
-          "passed_by_model": 15,
+          "runs": 3,
+          "cases": 9,
+          "passed_by_model": 9,
           "fallbacks": 0,
-          "calls": 50,
-          "cost_usd_micros": 150483,
-          "cost_per_run_usd_micros": 30097,
-          "p50_latency_ms": 1874,
+          "calls": 30,
+          "cost_usd_micros": 95464,
+          "cost_per_run_usd_micros": 31822,
+          "p50_latency_ms": 1258,
           "unpriced_calls": 0,
           "problems": []
         },
         {
           "id": "opus",
           "label": "Opus for every role",
-          "runs": 5,
-          "cases": 15,
-          "passed_by_model": 15,
+          "runs": 3,
+          "cases": 9,
+          "passed_by_model": 9,
           "fallbacks": 0,
-          "calls": 50,
-          "cost_usd_micros": 366322,
-          "cost_per_run_usd_micros": 73265,
-          "p50_latency_ms": 2716,
+          "calls": 30,
+          "cost_usd_micros": 245752,
+          "cost_per_run_usd_micros": 81918,
+          "p50_latency_ms": 3055,
           "unpriced_calls": 0,
           "problems": []
         }
-      ],
-      "ran_at": "2026-11-04T07:34:30.126Z",
-      "runs": 5
+      ]
     }
   }
 }
