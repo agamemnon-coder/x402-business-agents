@@ -51,11 +51,12 @@ describe("Claude on the pilot cloud", () => {
     expect(PILOT_CLAUDE_CAPS).toEqual({ action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 4 });
   });
 
-  // 16 Dec 2026 (the owner: "rather stronger better model"): a pilot company's invoices are read by Sonnet, and a
-  // reading that does not match the document, a scan's second reading and a payment's review note by Opus. The
-  // hands-on demo keeps the fast pair (Haiku, then Sonnet): a visitor waits on every read.
-  it("a pilot company reads with the stronger pair; the demo keeps the fast one; the second model is always another", async () => {
-    expect(readerModels(true)).toEqual({ act: "claude-sonnet-5-5", review: "claude-opus-5-5" });
+  // 16 Dec 2026, set by that day's live runs (docs/model-benchmark.md; cloud/src/engine/claudeAccess.ts): a pilot
+  // company's invoices are read by Haiku (the same fields right as Sonnet at an eighteenth of the cost), and a reading
+  // that does not match the document, a scan's second reading and a payment's review note by Opus. The hands-on demo
+  // keeps Haiku, then Sonnet: a visitor waits on every read.
+  it("a pilot company reads with the cheap model and steps up to the strongest; the demo steps up to Sonnet; the second model is always another", async () => {
+    expect(readerModels(true)).toEqual({ act: "claude-haiku-5-5", review: "claude-opus-5-5" });
     expect(readerModels(false)).toEqual({ act: "claude-haiku-5-5", review: "claude-sonnet-5-5" });
     for (const p of [true, false]) expect(readerModels(p).act).not.toBe(readerModels(p).review);
     const sql = sqliteSql();

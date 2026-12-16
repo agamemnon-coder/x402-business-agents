@@ -25,13 +25,16 @@ export const READER_MAX_TOKENS = 4_000;
 // waited for one. So review is Sonnet 5.5 (evaluated for every reader role), faster than Opus; act stays Haiku.
 export const READER_MODELS = { act: MODELS.classify, review: "claude-sonnet-5-5" } as const;
 /**
- * 16 Dec 2026 (the owner, for the pilots: "rather stronger better model"): a pilot company is no visitor waiting on a
- * demo. Its invoices are read by Sonnet, and what the stronger role does (a reading that did not match the document,
- * read once more; a scan's independent second reading; a payment's review note) by Opus: the runner's own pair. The
- * two roles stay different models, as a scan's second reading needs. Each call's worst case still has to fit the
- * action's budget (the pilot's USD 0.50 an action); one that does not is not sent, and the parser reads.
+ * 16 Dec 2026, for the pilots (the owner: "rather stronger better model", then "more cost efficient"), set by that
+ * day's live runs. On 34 practice invoices in three languages and three currencies the parser, Haiku and Sonnet each
+ * read every field right; Sonnet cost 18 times Haiku (USD 0.0035 an invoice against 0.0002). On the bench's own cases
+ * Haiku alone had 2 readings of 18 refused by the code check, which the step up now reads again. So a pilot's invoices
+ * are read by Haiku, and what the stronger role does (a reading that did not match the document, read once more; a
+ * scan's independent second reading; a payment's review note) by Opus: the cheap model where the document is plain,
+ * the strongest where a reading was refused or a payment is filed. The two roles stay different models. Each call's
+ * worst case still has to fit the action's budget; one that does not is not sent, and the parser reads.
  */
-export const PILOT_READER_MODELS = { act: MODELS.act, review: MODELS.review } as const;
+export const PILOT_READER_MODELS = { act: MODELS.classify, review: MODELS.review } as const;
 /** The reader's models for a company: a pilot's stronger pair, or the demo's fast one. */
 export const readerModels = (pilot: boolean): { act: string; review: string } => (pilot ? PILOT_READER_MODELS : READER_MODELS);
 
