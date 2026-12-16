@@ -123,9 +123,11 @@ describe("the Cloud's guard: the kill switch and the daily caps", () => {
     expect((await a.caps()).company_used_cents).toBe(3000);
     await expect(a.spend({ key: "r2", kind: "transfer", currency: "EUR", cents: 3001 })).rejects.toThrow(/this company's daily cap for Airwallex actions is 60.00/);
     await b.spend({ key: "r1", kind: "transfer", currency: "EUR", cents: 4000 }); // another company's own r1
-    await expect(b.spend({ key: "r3", kind: "conversion", currency: "USD", cents: 1001 })).rejects.toThrow(/across all companies is 80.00/);
+    await expect(b.spend({ key: "r3", kind: "conversion", currency: "USD", cents: 1001 })).rejects.toThrow(/across all companies is 80.00 and leaves no room today/);
     await a.release("r1");
-    expect((await a.caps()).global_used_cents).toBe(4000);
+    // Freed: the same payment now fits under the cap across companies (whose use no company is told: invariant 4).
+    expect((await a.caps()).company_used_cents).toBe(0);
+    expect(await b.spend({ key: "r3", kind: "conversion", currency: "USD", cents: 1001 })).toBe(true);
   });
 });
 
