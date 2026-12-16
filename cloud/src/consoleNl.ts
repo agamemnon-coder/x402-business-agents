@@ -21,6 +21,7 @@ import { RULES, type RuleId } from "../../src/negotiate/rails.js";
 import RUN from "../../docs/runs/2026-11-20-partner-rails.json" with { type: "json" };
 import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { ROSTER } from "./agentRoster.js";
+import { ASK_WHERE } from "./pilot.js";
 import { connectionsCatalogue } from "./connections.js";
 import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
 
@@ -277,8 +278,25 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
 /** Each agent as a sentence names it ("the sourcing agent's"), with its Dutch name in lower case. */
 const IN_SENTENCE = Object.keys(AGENT_NAMES_NL).map((id) => [id.replace(/_/g, " "), agentNl(id)] as const);
 
+/** Where a pilot asks Purser for more (./pilot.ts ASK_WHERE): as a pattern, and in Dutch. */
+const ASK_RE = ASK_WHERE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen, of de e-mail die bij het introductiegesprek is afgesproken)";
+
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
+  // A pilot's monthly invoice quota and test-money caps (./pilot.ts quotaUsedWords, capRefusedWords): what happened and
+  // what to do, in Dutch too (pilot readiness, 16 Dec 2026). Built from the English constant, so the two stay together.
+  [`^this company's (\\d+) invoices for (\\d{4}-\\d{2}) are used \\(the pilot's fair use\\); nothing was filed\\. The count starts again on (\\d{4}-\\d{2}-\\d{2}); to go on sooner, ask Purser to raise the quota ${ASK_RE}$`,
+    `de $1 facturen van dit bedrijf voor $2 zijn gebruikt (fair use in de pilot); er is niets ingediend. De telling begint opnieuw op $3; om eerder verder te gaan, vraag Purser het maximum te verhogen ${ASK_NL}`],
+  ["^(.+): nothing was filed and nothing is sent\\. What to do: (.+)$", "⟦$1⟧: er is niets ingediend en niets verstuurd. Wat te doen: ⟦$2⟧"],
+  ["^this pilot's cap per payment is EUR (\\S+) of test money and this payment is EUR (\\S+)$", "de limiet per betaling van deze pilot is EUR $1 testgeld en deze betaling is EUR $2"],
+  ["^this pilot's cap a day is EUR (\\S+) of test money; EUR (\\S+) moved today and this payment is EUR (\\S+)$", "de daglimiet van deze pilot is EUR $1 testgeld; vandaag ging er EUR $2 uit en deze betaling is EUR $3"],
+  ["^this pilot's cap a month is EUR (\\S+) of test money; EUR (\\S+) moved this month and this payment is EUR (\\S+)$", "de maandlimiet van deze pilot is EUR $1 testgeld; deze maand ging er EUR $2 uit en deze betaling is EUR $3"],
+  ["^this pilot's balance is EUR (\\S+) of its EUR (\\S+) of test money, and this payment is EUR (\\S+)$", "het saldo van deze pilot is EUR $1 van de EUR $2 testgeld, en deze betaling is EUR $3"],
+  [`^pay a smaller invoice, or ask Purser to raise the cap per payment ${ASK_RE}$`, `betaal een kleinere factuur, of vraag Purser de limiet per betaling te verhogen ${ASK_NL}`],
+  [`^try again after midnight UTC, when the day's cap starts again, or ask Purser to raise it ${ASK_RE}$`, `probeer het opnieuw na middernacht UTC, als de daglimiet opnieuw begint, of vraag Purser hem te verhogen ${ASK_NL}`],
+  [`^the month's cap starts again on (\\d{4}-\\d{2}-\\d{2}); to go on sooner, ask Purser to raise it ${ASK_RE}$`, `de maandlimiet begint opnieuw op $1; om eerder verder te gaan, vraag Purser hem te verhogen ${ASK_NL}`],
+  [`^ask Purser to top up the pilot's test money ${ASK_RE}$`, `vraag Purser het testgeld van de pilot aan te vullen ${ASK_NL}`],
   // The activity feed (cloud/src/dashboard.ts feedLine); a fallback's note stays as written: the page takes it off and says it.
   ["^Paid (\\S+) (\\S+) at (.+) on its own card, within its limit$", "$1 $2 betaald bij $3 met de eigen kaart, binnen de limiet"],
   ["^Airwallex declined (\\S+) (\\S+) at (.+?): (.+)$", "Airwallex weigerde $1 $2 bij $3: ⟦$4⟧"],

@@ -1,0 +1,157 @@
+// The pilot's whole road in Chromium, as the owner walks it (16 Dec 2026, "test the pilot ourselves"): on a cloud set
+// up like the product's own (no samples, a named admin key, the admin's passkey required) the platform admin signs in
+// with a key, makes the passkey in the page's own card, makes a pilot company and gets one invite link; the customer
+// opens that link in a browser of their own, makes a passkey, and lands signed in with the first five minutes in view;
+// then the sandbox, an invoice, a payment and its approval. Virtual authenticators stand in for Face ID.
+// Run: npx tsx test/browser/pilot-journey.check.ts [screenshot dir]
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, type BrowserContext, type Page } from "playwright";
+import { handle, type CloudEnv } from "../../cloud/src/app.js";
+import { newAdminKey } from "../../cloud/src/adminKeys.js";
+import { nodeEngines } from "../../cloud/src/engine/node.js";
+import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+
+const shots = process.argv[2] ?? "";
+if (shots) mkdirSync(shots, { recursive: true });
+const PORT = 8900 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
+const dir = mkdtempSync(join(tmpdir(), "pilot-journey-"));
+let failed = 0;
+const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
+
+const admin = await newAdminKey({ id: "journey", scopes: ["tenants", "read"], days: 30, now: new Date() });
+const env: CloudEnv = {
+  sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "j".repeat(48), adminTokenSha256: "", adminKeys: admin.entry,
+  rpId: "localhost", origin: ORIGIN, mailDomain: "", rate: { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 },
+  // As the Worker sets them for DEPLOYMENT=production (cloud/src/worker.ts): no samples, the admin's passkey required.
+  noSamples: true, adminPasskeys: "required",
+  asset: async (path) => (path === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : path === "/assets/inter.woff2" ? new Response(readFileSync("src/ui/inter.woff2"), { headers: { "content-type": "font/woff2" } }) : null),
+};
+env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
+const server = createServer(async (req, res) => {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  const r = await handle(new Request(`${ORIGIN}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), env);
+  res.writeHead(r.status, Object.fromEntries(r.headers));
+  res.end(Buffer.from(await r.arrayBuffer()));
+});
+await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
+const browser = await chromium.launch();
+
+/** A person's own browser: its own storage and its own passkeys. */
+async function person(): Promise<{ ctx: BrowserContext; page: Page; errors: string[] }> {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1, colorScheme: "dark" });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  return { ctx, page, errors };
+}
+const snap = async (p: Page, name: string) => { if (shots) { await p.waitForTimeout(450); await p.screenshot({ path: join(shots, `${name}.png`) }); } };
+const realErrors = (e: string[]) => e.filter((x) => !/Failed to load resource/.test(x));
+
+try {
+  // --- 1. The platform admin: the key, the passkey in the page's own card, the list ---------------------------------
+  const A = await person();
+  let dialogs = 0;
+  A.page.on("dialog", (d) => { dialogs++; void d.dismiss(); });
+  await A.page.goto(`${ORIGIN}/#/platform`);
+  await A.page.fill("#pf-token", admin.key);
+  await A.page.click("text=Show the companies");
+  await A.page.waitForSelector("#pf-pk-make", { timeout: 15_000 });
+  ok(dialogs === 0, "the admin's first passkey is asked for in the page, not in a browser pop-up");
+  await snap(A.page, "01-admin-passkey-card");
+  await A.page.click("#pf-pk-make");
+  await A.page.waitForSelector(".pfchip", { timeout: 20_000 });
+  ok(await A.page.locator("#pf-pk").count() === 0, "the card is gone once the passkey is made");
+  ok(!!(await env.sql.first("SELECT admin_id FROM platform_admin_passkeys WHERE admin_id = ?", ["journey"])), "the cloud recorded the admin's passkey");
+  await snap(A.page, "02-admin-companies");
+
+  // --- 2. A pilot company and its invite link ----------------------------------------------------------------------
+  const fields = A.page.locator(".card .pfin input");
+  await fields.nth(0).fill("purser-test");
+  await fields.nth(1).fill("Purser Test BV");
+  await fields.nth(2).fill("Max");
+  ok(await A.page.isChecked("#pf-new-pilot"), "a new company is a pilot company unless the admin unticks it");
+  await A.page.click("text=Make the company");
+  await A.page.waitForSelector("#pf-invite-link", { timeout: 20_000 });
+  const link = (await A.page.inputValue("#pf-invite-link").catch(async () => (await A.page.textContent("#pf-invite-link")) ?? "")).trim();
+  ok(/#\/start\?c=purser-test&k=pck_/.test(link), `the admin gets one invite link: ${link.replace(/k=pck_\S+/, "k=pck_…")}`);
+  ok(await A.page.locator("table.pft tbody code.idc", { hasText: "purser-test" }).count() === 1, "the company just made is in the admin's list");
+  await snap(A.page, "03-admin-invite-link");
+  ok(realErrors(A.errors).length === 0, `the admin's pages log no error ${realErrors(A.errors).join(" | ").slice(0, 300)}`);
+
+  // --- 3. The customer: the link, a passkey, signed in ---------------------------------------------------------------
+  const C = await person();
+  await C.page.goto(link.replace(/^https?:\/\/[^/]+/, ORIGIN));
+  await C.page.waitForSelector("#start-name", { timeout: 15_000 });
+  ok(!/k=pck_/.test(C.page.url()), "the key is out of the address bar before the customer does anything");
+  await snap(C.page, "04-customer-start");
+  await C.page.check("#privacy-ok");
+  await C.page.click("text=Make my passkey");
+  await C.page.waitForSelector("#first-5", { timeout: 25_000 });
+  ok(true, "the customer's passkey is made and the first five minutes show");
+  await snap(C.page, "05-customer-first-five");
+  ok(realErrors(C.errors).length === 0, `the customer's first run logs no error ${realErrors(C.errors).join(" | ").slice(0, 300)}`);
+
+  // --- 4. The sandbox: a scenario pack, then the invoices ------------------------------------------------------------
+  const full = async (name: string) => { if (shots) { await C.page.waitForTimeout(600); await C.page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); } };
+  await full("05b-customer-first-five-full");
+  await C.page.click("#first-5 ~ a.btn.primary");
+  await C.page.waitForSelector("text=Generate", { timeout: 15_000 });
+  await full("06-sandbox");
+  await C.page.click("button:has-text('Generate')");
+  await C.page.waitForSelector(".note-ok", { timeout: 120_000 });
+  await full("07-sandbox-generated");
+  await C.page.goto(`${ORIGIN}/#/invoices`);
+  await C.page.waitForTimeout(2500);
+  await full("08-invoices");
+  await C.page.goto(`${ORIGIN}/#/overview`);
+  await C.page.waitForTimeout(2500);
+  await full("09-overview");
+  await C.page.goto(`${ORIGIN}/#/pilot`);
+  await C.page.waitForTimeout(2500);
+  await full("10-pilot");
+  // --- 5. The first payment: the ready invoice, Pay, why Face ID, the approval passkey, approved and paid ---------------
+  await C.page.click("text=Open the invoice");
+  await C.page.waitForSelector("#pay .btn", { timeout: 15_000 });
+  await full("12-invoice-ready");
+  const paying = C.page.waitForResponse((r) => /\/v1\/engine\/invoices\/[^/]+\/pay$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
+  await C.page.click("#pay .btn");
+  const paid = await paying;
+  ok(paid.status() === 200, `the invoice the pilot page offers for the first payment is filed for approval (${paid.status()}${paid.status() === 200 ? "" : ` ${(await paid.text()).slice(0, 200)}`})`);
+  await C.page.waitForSelector("#pay details.why-faceid", { timeout: 30_000 });
+  ok(((await C.page.textContent("#pay dl.facts dt")) ?? "").trim() === "Amount", `the payment's terms read in the page's language (${((await C.page.textContent("#pay dl.facts dt")) ?? "").trim()})`);
+  await C.page.click("#pay details.why-faceid summary");
+  await full("13-proposal-why-faceid");
+  ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Set up approval on this device", "the first approval starts by setting up approval on this device");
+  await C.page.click("#pay .btn");
+  await C.page.waitForSelector("text=Approval is set up on this device.", { timeout: 20_000 });
+  await full("14-approval-set-up");
+  const approving = C.page.waitForResponse((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
+  await C.page.click("#pay .btn");
+  const approved = (await (await approving).json()) as { status: string; message: string; cooldown_until?: string };
+  // The company's own cancel window (Purser Cloud's defaults): approved now, paid when the window closes.
+  ok(approved.status === "approved" && !!approved.cooldown_until, `the passkey over the exact terms approved it; it waits in the cancel window (${approved.message.slice(0, 90)})`);
+  await C.page.waitForSelector("#pay :text('cancel window')", { timeout: 15_000 });
+  await full("15-approved");
+  await C.page.goto(`${ORIGIN}/#/exit`);
+  await C.page.waitForTimeout(2500); await full("16a-exit-raw"); console.log("      exit errors:", realErrors(C.errors).join(" | ").slice(0, 600));
+  await C.page.waitForSelector(".xr-meta", { timeout: 15_000 });
+  ok(true, "the exit report shows what was measured, though the 30-day programme was never started");
+  await full("16-exit");
+  ok(realErrors(C.errors).length === 0, `the sandbox pages log no error ${realErrors(C.errors).join(" | ").slice(0, 400)}`);
+} catch (e) {
+  failed++;
+  console.log(`FAIL  the journey stopped: ${String(e).slice(0, 400)}`);
+} finally {
+  await browser.close(); server.close(); rmSync(dir, { recursive: true, force: true });
+}
+console.log(failed ? `pilot journey: ${failed} failed` : "pilot journey: all passed");
+process.exit(failed ? 1 : 0);

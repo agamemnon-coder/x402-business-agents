@@ -73,7 +73,7 @@ describe("the console's menu", () => {
     expect(html).toContain("const NON_AP_TABS=['receivables','agents','tokenisation'];");
     expect(html).toContain("nonAp=!(ME.pages&&ME.pages.non_ap===false)");
     expect(html).toContain("'/onboarding':onboardingView");
-    expect(html).toContain("const P=await api('/v1/pilot/progress');");
+    expect(html).toContain("const [P,U]=await Promise.all([api('/v1/pilot/progress'),ppUsage()]);");
     // The hidden pages keep their routes in the console too.
     expect(html).toContain("'/receivables':receivablesView");
     expect(html).toContain("'/tokenisation':tokensView");

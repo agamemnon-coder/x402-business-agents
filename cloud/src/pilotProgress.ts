@@ -3,30 +3,42 @@
 // there, "open" when not, and "outside" when no record in Purser Cloud can show it (a request and a call, an agreement
 // signed): those the company and Purser tick off themselves. Only
 // kinds and counts leave here, never who did it.
+//
+// Each step carries a stable id (the console says it in the person's language, en or nl, from src/ui/i18n.ts cs.ob.*)
+// and where in the console it is done (href); `next` is the first step still open, so a busy owner sees one thing to do
+// and a link to it, not a list of record kinds (pilot readiness, 16 Dec 2026). The links only open a page: every step
+// is still done there, by its own route, with its own checks.
 
 import { companyMode, PILOT_KINDS } from "./pilot.js";
 import type { Sql } from "./store.js";
 
 type State = "done" | "open" | "outside";
-export interface ProgressStep { n: number; step: string; state: State; missing: string[]; last_at: string | null }
+export const STEP_IDS = ["request", "agreement", "sandbox", "passkey", "second_approver", "policy", "contacts", "invoices", "payment", "walkthrough"] as const;
+export type StepId = (typeof STEP_IDS)[number];
+export interface ProgressStep { n: number; id: StepId; step: string; state: State; missing: string[]; last_at: string | null; href: string | null }
+/** The first step still open in Purser Cloud, and where it is done; null when every step records here can show is done. */
+export interface NextStep { n: number; id: StepId; href: string | null }
 
 /** The checklist's steps and the records that show each: all `kinds` (each at least once), or none (outside). */
-const STEPS: readonly { n: number; step: string; kinds: readonly string[] | null; people?: number; mode?: true; any?: true; rows?: "intake" | "payments" }[] = [
-  { n: 1, step: "Pilot request and intro call", kinds: null },
-  { n: 2, step: "Pilot agreement signed", kinds: null },
-  { n: 3, step: "Sandbox company created", kinds: [], mode: true },
-  { n: 4, step: "Owner's passkey enrolled, its post-quantum leg bound", kinds: ["approval_key.added", "approval_key.pq_bound"] },
-  { n: 5, step: "A second approver with their own passkey", kinds: ["approval_key.added"], people: 2 },
+const STEPS: readonly { n: number; id: StepId; step: string; kinds: readonly string[] | null; people?: number; mode?: true; any?: true; rows?: "intake" | "payments"; href: string | null }[] = [
+  { n: 1, id: "request", step: "Pilot request and intro call", kinds: null, href: null },
+  { n: 2, id: "agreement", step: "Pilot agreement signed", kinds: null, href: null },
+  // Purser makes the company a sandbox (POST /v1/admin/tenants); the company cannot, so no page does it.
+  { n: 3, id: "sandbox", step: "Sandbox company created", kinds: [], mode: true, href: null },
+  { n: 4, id: "passkey", step: "Owner's passkey enrolled, its post-quantum leg bound", kinds: ["approval_key.added", "approval_key.pq_bound"], href: "#/settings?at=continuity" },
+  { n: 5, id: "second_approver", step: "A second approver with their own passkey", kinds: ["approval_key.added"], people: 2, href: "#/settings?at=people" },
   // The CFO's policy signed with the passkey (policy.signed, ./engine/routes.ts), or a change a key proposed and an owner
   // confirmed (change.confirmed): either one.
-  { n: 6, step: "Policy set and signed", kinds: ["policy.signed", "change.confirmed"], any: true },
-  { n: 7, step: "Supplier contacts for call-backs added", kinds: ["supplier_contact.added"] },
-  { n: 8, step: "First invoices in the inbox", kinds: [], rows: "intake" },
-  { n: 9, step: "First approved payment on the sandbox (the proof download is the company's own check)", kinds: [], rows: "payments" },
-  { n: 10, step: "Walkthrough: a payment cancelled in its window, the emergency stop, a call-back", kinds: ["payment.cancelled", "emergency_stop.on", "callback.recorded"] },
+  { n: 6, id: "policy", step: "Policy set and signed", kinds: ["policy.signed", "change.confirmed"], any: true, href: "#/settings?at=security" },
+  { n: 7, id: "contacts", step: "Supplier contacts for call-backs added", kinds: ["supplier_contact.added"], href: "#/callbacks" },
+  { n: 8, id: "invoices", step: "First invoices in the inbox", kinds: [], rows: "intake", href: "#/sandbox" },
+  { n: 9, id: "payment", step: "First approved payment on the sandbox (the proof download is the company's own check)", kinds: [], rows: "payments", href: "#/pilot" },
+  { n: 10, id: "walkthrough", step: "Walkthrough: a payment cancelled in its window, the emergency stop, a call-back", kinds: ["payment.cancelled", "emergency_stop.on", "callback.recorded"], href: "#/settings?at=estop" },
 ];
+/** The walkthrough's three parts are done in three places: its link goes to the first part still missing. */
+const WALKTHROUGH_HREF: Readonly<Record<string, string>> = { "payment.cancelled": "#/register", "emergency_stop.on": "#/settings?at=estop", "callback.recorded": "#/callbacks" };
 
-export async function pilotProgress(sql: Sql, tenantId: string): Promise<{ steps: ProgressStep[]; done: number; shown_here: number }> {
+export async function pilotProgress(sql: Sql, tenantId: string): Promise<{ steps: ProgressStep[]; done: number; shown_here: number; next: NextStep | null }> {
   const kinds = [...new Set(STEPS.flatMap((s) => s.kinds ?? []))];
   const events = await sql.all<{ kind: string; n: number; last_at: string }>(
     `SELECT kind, COUNT(*) AS n, MAX(at) AS last_at FROM security_events WHERE tenant_id = ? AND kind IN (${kinds.map(() => "?").join(", ")}) GROUP BY kind`,
@@ -48,13 +60,16 @@ export async function pilotProgress(sql: Sql, tenantId: string): Promise<{ steps
     payments: await count(`SELECT COUNT(*) AS n, MAX(at) AS last FROM awx_act_spend WHERE tenant = ? AND kind IN (${PILOT_KINDS.map((k) => `'${k}'`).join(", ")})`),
   };
   const steps = STEPS.map((s): ProgressStep => {
-    if (s.kinds === null) return { n: s.n, step: s.step, state: "outside", missing: [], last_at: null };
-    if (s.mode) return { n: s.n, step: s.step, state: mode?.sandbox ? "done" : "open", missing: mode?.sandbox ? [] : ["company_mode.sandbox"], last_at: mode?.set_at ?? null };
-    if (s.rows) { const r = rows[s.rows]; return { n: s.n, step: s.step, state: r.n > 0 ? "done" : "open", missing: r.n > 0 ? [] : [s.rows === "intake" ? "an invoice taken in" : "a payment on the sandbox"], last_at: r.last }; }
+    const base = { n: s.n, id: s.id, step: s.step, href: s.href };
+    if (s.kinds === null) return { ...base, state: "outside", missing: [], last_at: null };
+    if (s.mode) return { ...base, state: mode?.sandbox ? "done" : "open", missing: mode?.sandbox ? [] : ["company_mode.sandbox"], last_at: mode?.set_at ?? null };
+    if (s.rows) { const r = rows[s.rows]; return { ...base, state: r.n > 0 ? "done" : "open", missing: r.n > 0 ? [] : [s.rows === "intake" ? "an invoice taken in" : "a payment on the sandbox"], last_at: r.last }; }
     const missing = s.any ? (s.kinds.some((k) => seen.has(k)) ? [] : [s.kinds.join(" or ")]) : s.kinds.filter((k) => !seen.has(k));
     if (s.people && persons < s.people) missing.push(`${s.people} people with an approval key`);
     const last = s.kinds.map((k) => seen.get(k)?.last_at ?? "").sort().pop() || null;
-    return { n: s.n, step: s.step, state: missing.length ? "open" : "done", missing, last_at: last };
+    const href = s.id === "walkthrough" ? (missing.map((k) => WALKTHROUGH_HREF[k]).find(Boolean) ?? s.href) : s.href;
+    return { ...base, href, state: missing.length ? "open" : "done", missing, last_at: last };
   });
-  return { steps, done: steps.filter((s) => s.state === "done").length, shown_here: steps.filter((s) => s.state !== "outside").length };
+  const open = steps.find((s) => s.state === "open");
+  return { steps, done: steps.filter((s) => s.state === "done").length, shown_here: steps.filter((s) => s.state !== "outside").length, next: open ? { n: open.n, id: open.id, href: open.href } : null };
 }

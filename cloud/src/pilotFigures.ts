@@ -122,6 +122,49 @@ export function checkFigures(invs: readonly (Checked & { group: Group })[]): { a
   return { all: figuresOf(invs), yours: figuresOf(invs.filter((i) => i.group === "yours")), practice: figuresOf(invs.filter((i) => i.group === "practice")) };
 }
 
+// ---- The amounts ------------------------------------------------------------------------------------------------------
+//
+// What the exit report puts in money (16 Dec 2026, the owner: what Purser caught and what it would have paid): per
+// currency, never converted (no rate is guessed), in integer cents. An invoice whose total or currency does not read is
+// counted apart, never as zero. Stopped means stoppedAsFraud (held with a fraud or duplicate finding, and not paid); paid
+// means its status is paid, on test money.
+
+export interface MoneyFigures {
+  /** Every invoice read, by currency. */
+  invoiced: Record<string, number>;
+  /** Stopped as possible fraud or a duplicate, never paid, by currency. */
+  stopped: Record<string, number>;
+  /** Paid (test money), by currency. */
+  paid: Record<string, number>;
+  /** Invoices whose total or currency does not read: left out of every sum. */
+  unreadable: number;
+}
+
+/** A plain decimal amount ("1190.00", "500.5", "12") as integer cents; anything else is null. */
+export function amountCents(v: unknown): number | null {
+  const m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(String(v ?? "").trim());
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? "0").padEnd(2, "0")) : null;
+}
+const CURRENCY = /^[A-Z]{3}$/;
+
+function moneyOf(invs: readonly Invoice[]): MoneyFigures {
+  const f: MoneyFigures = { invoiced: {}, stopped: {}, paid: {}, unreadable: 0 };
+  const add = (m: Record<string, number>, cur: string, c: number) => { m[cur] = (m[cur] ?? 0) + c; };
+  for (const inv of invs) {
+    const c = amountCents(inv.row.total), cur = String(inv.row.currency ?? "");
+    if (c === null || !CURRENCY.test(cur)) { f.unreadable++; continue; }
+    add(f.invoiced, cur, c);
+    if (inv.status === "paid") add(f.paid, cur, c);
+    else if (stoppedAsFraud(inv)) add(f.stopped, cur, c);
+  }
+  return f;
+}
+
+/** The amounts for every invoice, the company's own and the practice ones apart. */
+export function moneyFigures(invs: readonly Invoice[]): { all: MoneyFigures; yours: MoneyFigures; practice: MoneyFigures } {
+  return { all: moneyOf(invs), yours: moneyOf(invs.filter((i) => i.group === "yours")), practice: moneyOf(invs.filter((i) => i.group === "practice")) };
+}
+
 // ---- The fraud cases the programme sent -------------------------------------------------------------------------------
 
 export type FraudOutcome = "stopped" | "held_other" | "rejected" | "same_document" | "refused" | "no_original" | "passed" | "paid" | "not_in_records";

@@ -125,6 +125,24 @@ export { TEST_IBANS };
 // ---- The monthly invoice quota --------------------------------------------------------------------------------------
 
 export const monthOf = (d: Date): string => d.toISOString().slice(0, 7);
+/** The first day of the next UTC month (YYYY-MM-DD): when the month's invoice count starts again. */
+export const nextMonthStart = (d: Date): string => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+
+/**
+ * Where a pilot company asks Purser for more (a higher quota or cap, a top-up): the console's Feedback box, on the Pilot
+ * programme and Onboarding progress pages and in Settings (POST /v1/feedback), or the e-mail agreed at the intro call.
+ */
+export const ASK_WHERE = "(the Feedback box on the Pilot programme page or in Settings, or the e-mail agreed at the intro call)";
+
+/**
+ * The refusal at the monthly invoice quota, in words a busy owner acts on (pilot readiness, 16 Dec 2026): what happened,
+ * that nothing was filed, when it starts again, and who raises it. The console says it in Dutch too (./consoleNl.ts).
+ */
+export function quotaUsedWords(quota: number, now: Date): string {
+  return `this company's ${quota} invoices for ${monthOf(now)} are used (the pilot's fair use); nothing was filed. The count starts again on ${nextMonthStart(now)}; to go on sooner, ask Purser to raise the quota ${ASK_WHERE}`;
+}
+/** How the inbox marks an e-mail it refused at the quota (./edge/inbox.ts), so the month's count of them can be read. */
+export const QUOTA_MAIL_NOTE = "invoice_quota: ";
 
 /**
  * One invoice taken in through `channel`, counted before it is filed: the answer gives it back (a refusal by the inbox,
@@ -139,9 +157,7 @@ export async function reserveIntake(sql: Sql, tenantId: string, channel: IntakeC
   await sql.run("INSERT OR IGNORE INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, ?, 0, ?)", [tenantId, month, channel, at]);
   const done = await sql.run(`UPDATE intake_counts SET n = n + 1, updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ?
     AND (SELECT COALESCE(SUM(n), 0) FROM intake_counts WHERE tenant_id = ? AND month = ?) < ?`, [at, tenantId, month, channel, tenantId, month, mode.invoice_quota]);
-  if (done.changes !== 1) {
-    throw new PilotRefused(429, "invoice_quota", `this company's ${mode.invoice_quota} invoices for ${month} are used (fair use in the pilot); nothing was filed. The platform owner can raise the quota; it starts again on the first of the next month`);
-  }
+  if (done.changes !== 1) throw new PilotRefused(429, "invoice_quota", quotaUsedWords(mode.invoice_quota, now));
   let given = false;
   return async () => {
     if (given) return;
@@ -155,6 +171,10 @@ export interface IntakeUsage {
   by_channel: Record<IntakeChannel, number>;
   /** The milestones (25, 50, 75 and 100 percent of the quota) this month's count has reached. */
   milestones_reached: number[];
+  /** When the count starts again (the first of the next UTC month). */
+  resets_on: string;
+  /** E-mails the inbox refused this month because the quota was used: nothing of them was filed. */
+  mail_refused_at_quota: number;
 }
 
 /** This month's count for the meter (part 2 draws it and its pop-ups): read only. */
@@ -167,7 +187,17 @@ export async function intakeUsage(sql: Sql, tenantId: string, now: Date): Promis
   const used = rows.reduce((s, r) => s + r.n, 0);
   const quota = mode?.invoice_quota ?? null;
   const percent = quota ? Math.min(100, Math.floor((used * 100) / quota)) : null;
-  return { month, used, quota, remaining: quota === null ? null : Math.max(0, quota - used), percent, by_channel: by, milestones_reached: percent === null ? [] : MILESTONES.filter((m) => percent >= m) };
+  let mailRefused = 0;
+  if (quota !== null) {
+    try {
+      mailRefused = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE tenant_id = ? AND status = 'refused' AND substr(note, 1, ?) = ? AND substr(received_at, 1, 7) = ?",
+        [tenantId, QUOTA_MAIL_NOTE.length, QUOTA_MAIL_NOTE, month]))?.n ?? 0;
+    } catch (e) {
+      if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    }
+  }
+  return { month, used, quota, remaining: quota === null ? null : Math.max(0, quota - used), percent, by_channel: by, milestones_reached: percent === null ? [] : MILESTONES.filter((m) => percent >= m),
+    resets_on: nextMonthStart(now), mail_refused_at_quota: Number(mailRefused) };
 }
 
 // ---- The pilot's test money at the shared Airwallex sandbox ---------------------------------------------------------
@@ -222,11 +252,24 @@ export async function pilotPrecheck(sql: Sql, tenantId: string, amounts: string[
     const c = centsOf(a);
     if (c === null) continue; // an invoice without a plain amount is refused by the engine itself
     const one = overCap({ ...mode.caps, day_cents: Infinity, month_cents: Infinity, budget_cents: Infinity }, use, c);
-    if (one) throw new PilotRefused(409, "pilot_cap", `${one}: nothing was filed and nothing is sent`);
+    if (one) throw new PilotRefused(409, "pilot_cap", capRefusedWords(one, now));
     sum += c;
   }
   const all = overCap({ ...mode.caps, invoice_max_cents: Infinity }, use, sum);
-  if (all) throw new PilotRefused(409, "pilot_cap", `${all}: nothing was filed and nothing is sent`);
+  if (all) throw new PilotRefused(409, "pilot_cap", capRefusedWords(all, now));
+}
+
+/**
+ * A pilot cap's refusal before a payment is filed, in words a busy owner acts on (pilot readiness, 16 Dec 2026): the
+ * cap and the figures (overCap's words), that nothing was filed or sent, and what to do next for that cap. Words only:
+ * the refusal itself is pilotPrecheck's, and the guard refuses again, atomically, before anything is sent.
+ */
+export function capRefusedWords(reason: string, now: Date): string {
+  const next = /cap per payment/.test(reason) ? `pay a smaller invoice, or ask Purser to raise the cap per payment ${ASK_WHERE}`
+    : /cap a day/.test(reason) ? `try again after midnight UTC, when the day's cap starts again, or ask Purser to raise it ${ASK_WHERE}`
+    : /cap a month/.test(reason) ? `the month's cap starts again on ${nextMonthStart(now)}; to go on sooner, ask Purser to raise it ${ASK_WHERE}`
+    : `ask Purser to top up the pilot's test money ${ASK_WHERE}`;
+  return `${reason}: nothing was filed and nothing is sent. What to do: ${next}`;
 }
 
 /** The guard's extra conditions for a pilot (atomic with its insert): SQL and parameters, or none. */

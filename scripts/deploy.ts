@@ -52,10 +52,13 @@ import type { CodeTrust } from "../src/codeTransparency/verify.js";
  * A Worker the deploy ships: its config, its health path, its public address (the GitHub environment's URL), the
  * bundled script's file name (wrangler names it after the config's main) and, for purser-try, its static assets.
  */
-export interface Target { name: string; config: string; health: string; url: string; entry: string; assets?: string }
+export interface Target { name: string; config: string; health: string; url: string; entry: string; assets?: string; d1?: string }
 export const TARGETS: Target[] = [
   { name: "purser-try", config: "cloud/wrangler.try.jsonc", health: "/v1/health", url: "https://purser-try.max-31b.workers.dev", entry: "entry.js", assets: "cloud/public" },
   { name: "kit11", config: "worker/wrangler.jsonc", health: "/health", url: "https://kit11.max-31b.workers.dev", entry: "index.js" },
+  // The product's Purser Cloud on app.purseragent.com (16 Dec 2026, the owner: "put it in the deploy button"), until then
+  // deployed by hand. Third, because it binds kit11's AwxGateway service. Its D1 migrations are applied first (d1).
+  { name: "purser-cloud", config: "cloud/wrangler.jsonc", health: "/v1/health", url: "https://app.purseragent.com", entry: "entry.js", assets: "cloud/public", d1: "purser-cloud" },
 ];
 /** wrangler, the copy pinned in worker/, started through node (node_modules/.bin/wrangler is a sh script Windows cannot start). */
 export const WRANGLER = "worker/node_modules/wrangler/bin/wrangler.js";
@@ -84,7 +87,10 @@ export function deploySteps(t: Target, dir: string, stamp: string[], relayToken?
   // `served`: the static files as deployed (stageServed): the bundle's assets and the code manifest beside them.
   const assets = served ?? (t.assets ? b.assets : undefined);
   const deploy: Step = { cmd: node, args: [WRANGLER, "deploy", join(b.worker, t.entry), "--no-bundle", ...(assets ? ["--assets", assets] : []), "-c", t.config, ...stamp] };
-  if (t.name !== "kit11") return [deploy];
+  // A target with its own D1 (purser-cloud): its pending migrations go first, so the new code never meets an old schema.
+  // Migrations only add (cloud/migrations); one that fails stops the run before the deploy.
+  const migrate: Step[] = t.d1 ? [{ cmd: node, args: [WRANGLER, "d1", "migrations", "apply", t.d1, "--remote", "-c", t.config] }] : [];
+  if (t.name !== "kit11") return [...migrate, deploy];
   if (!relayToken) throw new Error("kit11 needs its relay token (KIT11_RELAY_TOKEN, or CLOUDFLARE_API_TOKEN to derive it)");
   return [deploy, { cmd: node, args: [WRANGLER, "secret", "put", "RELAY_TOKEN", "-c", t.config], input: relayToken }];
 }
@@ -222,7 +228,7 @@ export function selectTargets(argv: string[]): Target[] {
   if (i < 0) return TARGETS;
   const name = argv[i]!.startsWith("--only=") ? argv[i]!.slice("--only=".length) : argv[i + 1];
   const t = TARGETS.find((x) => x.name === name);
-  if (!t) throw new Error(`--only takes ${TARGETS.map((x) => x.name).join(" or ")}`);
+  if (!t) throw new Error(`--only takes ${TARGETS.map((x) => x.name).join(", ")}`);
   return [t];
 }
 

@@ -744,6 +744,12 @@ The owner's one-time setup for the workflow:
    `KIT11_RELAY_TOKEN` in `.env`), set the variable in `.env` first so both sides use the same value.
 4. Nothing else: the deployments are written with the job's own `GITHUB_TOKEN` (`deployments: write`), and the
    attestations with its OIDC token.
+5. Since 16 December the workflow deploys the product's Purser Cloud too (`purser-cloud`, app.purseragent.com), third,
+   after kit11 (it binds kit11's AwxGateway service). Create the environment `purser-cloud` as in step 1 (yourself as
+   required reviewer, `main` only) with the same two secrets; its `CLOUDFLARE_API_TOKEN` also needs **D1: Edit**,
+   because `npm run deploy` applies its pending D1 migrations before the code (they only add tables and columns; take
+   a D1 bookmark first if one could not be undone, see Restore). Without the environment's token the job stops
+   before deploying, rather than run in an environment GitHub made on the fly with no reviewer.
 
 ### Restore
 

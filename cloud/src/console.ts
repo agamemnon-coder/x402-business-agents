@@ -266,6 +266,13 @@ details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-facei
 .pfgate p.fine { margin: 0; }
 .pfchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--ok); }
 .pfchip .dot { color: var(--faint); }
+.pfnew { padding: 18px 22px; display: grid; gap: 12px; } .pfnew .l { display: flex; align-items: center; gap: 8px; font-weight: 600; } .pfnew .pfin { flex-wrap: wrap; } .pfnew .pfin .field { flex: 1 1 200px; width: auto; }
+.pfnew code.idc { overflow-wrap: anywhere; word-break: break-all; } .pfnew p { margin: 0; } .pfnew .row2 { flex-wrap: wrap; }
+.pfpk { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 26px 0 0; padding: 20px 24px; border: 1px solid var(--border); border-radius: 22px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
+.pfpk-pic { flex: 0 0 auto; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--border); color: var(--accent); }
+.pfpk-pic .ic svg { width: 24px; height: 24px; }
+.pfpk-t { flex: 1 1 240px; } .pfpk-t h3 { margin: 0 0 2px; font-size: 18px; font-weight: 600; } .pfpk-t p { margin: 0; color: var(--muted); font-size: 14px; }
+.pfpk-a { display: flex; align-items: center; gap: 16px; }
 button.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 .pft td.pco { display: flex; align-items: center; gap: 10px; }
 .pft td.pay .pv { display: block; }
@@ -723,10 +730,17 @@ function consentBox(b){
 }
 
 // --- A passkey made and enrolled: two prompts, one to make it, one to prove it by signing the enrolment's secret ----
+// The sign-in passkey is P-256 (ES256) and nothing else: the server checks no other key. Some Windows PCs make no such
+// key ("There was a problem saving your passkey", 16 Dec 2026), so after a save that fails the page offers the phone:
+// the same request, with a hint that puts the phone's QR code first. What is asked of the key never changes.
+const pkPhone=(on)=>on?{hints:['hybrid']}:{};
+function phoneRetry(b,o){const ph=el('button','linkish',t('cs.passkey_use_phone'));ph.type='button';ph.onclick=()=>{o.phone=true;b.click()};return el('p','',[ic('scan-face'),' ',ph])}
+// What a failed enrolment shows: its reason, and under a passkey that was not saved the way to the phone.
+function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}
 async function enrolPasskey(o){
   const userId=crypto.getRandomValues(new Uint8Array(16));
   const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:userId,name:o.name,displayName:o.name},challenge:crypto.getRandomValues(new Uint8Array(32)),
-    pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'required'},attestation:'none',timeout:120000}});
+    pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'required'},attestation:'none',timeout:120000,...pkPhone(o.phone)}});
   const spki=new Uint8Array(made.response.getPublicKey());
   // A P-256 key in SPKI ends with 0x04, x (32 bytes), y (32 bytes).
   const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
@@ -735,9 +749,13 @@ async function enrolPasskey(o){
 }
 
 // --- First run: a new company, with the owner key Purser handed over ------------------------------------------------
-function startView(){
+function startView(q){
   title(t('cs.setup'));
   let key='',slug='',info=null,sync=null;
+  // An invite link (16 Dec 2026): the company's address and the starter key in the fragment, never sent to a server. They
+  // leave the address bar and the history at once, as the enrolment link's secret does; the page keeps them in memory.
+  const inv=q&&q.get('c')&&q.get('k')?{c:String(q.get('c')).toLowerCase(),k:String(q.get('k'))}:null;
+  if(inv)history.replaceState(null,'','#/start');
   const box=el('div','card auth start');
   // The three steps in one row: numbered, the current one marked, done ones ticked; the current one's line below.
   const steps=el('ol','stepper');const sub=el('p','stepsub');const status=el('div','');status.setAttribute('role','status');
@@ -779,14 +797,17 @@ function startView(){
     if(info.owner_has_passkey)b.disabled=true;
     if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys_short'),'bad'))}
     stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,consentBox(b),b]);
+    const how={phone:false};
     b.onclick=async()=>{b.disabled=true;try{
-      if(name.value.trim()&&name.value.trim()!==info.tenant.name)await api('/v1/company',{method:'POST',token:key,body:{name:name.value.trim()}});
+      // The company's language becomes the page's (16 Dec 2026): the cloud stores Dutch for a new company, and a payment's
+      // terms are worded in the company's language, so an English page showed them in Dutch. An owner changes it in Settings.
+      await api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});
       status.replaceChildren(note(t('cs.follow_device')));
       const e=await api('/v1/users/'+encodeURIComponent(info.user.id)+'/enrolment',{method:'POST',token:key});
-      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token});
+      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));
       await signIn(slug,status);
-      stage3()}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.message,'bad'));b.disabled=false}};
+      stage3()}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(...passkeyFail(e,b,how))}};
   }
   async function stage3(){
     draw(3);status.replaceChildren();
@@ -794,7 +815,10 @@ function startView(){
     const inbox=m.inbox?el('p','inbox',[ic('mail'),t('cs.mail_to'),el('b','mono',m.inbox)]):note(t('cs.inbox_later'));
     // A sandbox company cannot sync a runner (POST /v1/sync answers sandbox_live_refused): its next step is the Sandbox page.
     if(m.sandbox&&m.sandbox.on){const go=el('a','btn primary',t('cs.sbx.start'));go.href='#/sandbox';
-      stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.sbx.next')]),go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
+      // The first 5 minutes (16 Dec 2026): each step in order, with the page it happens on; nothing here is done for them.
+      const w5link=(n,href)=>{const li=el('li','',t('cs.w5.'+n));if(href){const a=el('a','',' →');a.href=href;li.append(a)}return li};
+      const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[w5link(1,'#/sandbox'),w5link(2,'#/sandbox'),w5link(3,'#/invoices'),w5link(4,'#/invoices'),w5link(5,'#/pilot')])]);w5.id='first-5';
+      stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
     const make=btn(t('cs.make_runner_key'),'primary','key-round');
     const out=el('div','');
     stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),
@@ -808,6 +832,8 @@ function startView(){
   const tm=()=>el('p','tm-chip',[ic('flask'),t('cs.side.status')]);
   box.append(el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),tm(),steps,sub,body,status);
   view().replaceChildren(box);stage1();
+  // From an invite link: both fields filled and checked as if typed; a link that is not well formed fills nothing.
+  if(inv&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)){const s=$('#start-slug'),k=$('#start-key'),b=body.querySelector('button');if(s&&k&&b){s.value=inv.c;k.value=inv.k;b.click()}}
 }
 
 // --- An invited person makes their passkey (the owner shares the link; its secret is in the fragment, never sent) ---
@@ -829,10 +855,11 @@ function enrolView(q){
     who.replaceChildren(t('cs.enrol_added'),el('b','',inv.company),' (',el('span','mono',inv.tenant),')',t('cs.enrol_as'),el('b','',inv.person),t('cs.enrol_no_password'));
     if(hasPasskeys())b.disabled=false;
     consent.replaceChildren(consentBox(b));
+    const how={phone:false};
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k});
+      await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone});
       history.replaceState(null,'','#/sign-in');try{localStorage.setItem('purser.cloud.slug',inv.tenant)}catch(x){}
-      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){status.replaceChildren(note(x.name==='NotAllowedError'?t('cs.passkey_cancelled'):x.message,'bad'));b.disabled=false}};
+      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){b.disabled=false;status.replaceChildren(...passkeyFail(x,b,how))}};
   },(x)=>{who.replaceChildren(note(x.message,'bad'))});
 }
 
@@ -1701,7 +1728,11 @@ async function sandboxView(){
   const sb=await api('/v1/sandbox');
   if(!sb.sandbox){view().replaceChildren(head(t('cs.sbx.h'),t('cs.sbx.not')));return}
   const inv=sb.invoices||{},money=sb.money;
-  const meter=el('p','',t('cs.sbx.used',{used:String(inv.used||0),quota:inv.quota==null?'∞':String(inv.quota)}));
+  const used=(v)=>t('cs.sbx.used',{used:String(v.used||0),quota:v.quota==null?'∞':String(v.quota)});
+  const meter=el('p','',used(inv));
+  // The count again after invoices went in, and the way to them (16 Dec 2026): the page said 0 of 100 after ten.
+  const recount=()=>api('/v1/sandbox').then((s)=>{meter.textContent=used(s.invoices||{})}).catch(()=>{});
+  const seeLink=()=>{const a=el('a','btn',[ic('file-text'),t('cs.sbx.see')]);a.href='#/invoices';return el('div','row2',[a])};
   const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:(money.balance_cents/100).toFixed(2),budget:(money.budget_cents/100).toFixed(2)})):null;
   // The caps before a payment meets one (pilot audit, 11 Dec): per payment, today's and this month's use of theirs.
   const eur=(c)=>(c/100).toLocaleString('en',{minimumFractionDigits:0,maximumFractionDigits:2});
@@ -1716,7 +1747,8 @@ async function sandboxView(){
     try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value,n:Math.max(1,Math.min(25,Number(n.value)||1))}});
       await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
-      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held),seed:r.seed}),'ok'),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
+      recount();
+      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held),seed:r.seed}),'ok'),seeLink(),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
     catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};
   // An invoice typed in: one line, a test IBAN from the list.
   const said=el('div','');said.setAttribute('role','status');
@@ -1731,7 +1763,8 @@ async function sandboxView(){
   send.onclick=async()=>{send.disabled=true;said.replaceChildren();
     try{const r=await api('/v1/sandbox/invoices',{method:'POST',body:{supplier:{name:name.value.trim(),iban:iban.value},invoice_no:no.value.trim(),issue_date:issue.value,due_date:dueIn.value,lines:[{description:desc.value.trim()||'Services',quantity:Math.max(1,Number(qty.value)||1),unit_price:price.value.trim()}],vat_rate:Number(vat.value)}});
       await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
-      said.replaceChildren(note(r.invoice?t('cs.eng.filed',{id:r.invoice.id}):t('cs.eng.filed_other'),'ok'))}
+      recount();
+      said.replaceChildren(note(r.invoice?t('cs.eng.filed',{id:r.invoice.id}):t('cs.eng.filed_other'),'ok'),seeLink())}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{send.disabled=false}};
   // The reset: an owner only; the API asks for the passkey again (step-up).
   const resetSaid=el('div','');resetSaid.setAttribute('role','status');
@@ -2229,15 +2262,22 @@ function platformView(){
   let up=null;
   const adminCall=async(path,body)=>{const h={authorization:'Bearer '+token};if(body)h['content-type']='application/json';if(up&&up.exp>Date.now())h['x-purser-admin-step-up']=up.token;
     const r=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});const j=await r.json().catch(()=>({}));return {r,j}};
+  // The first passkey is asked for in the page's own card (16 Dec 2026), not the browser's pop-up: yes makes it, no
+  // shows nothing. A device that cannot save one (a private window on Windows) is told why, and nothing is registered.
+  const askPasskey=()=>new Promise((res)=>{const mk=btn(t('cs.pf.pk_make'),'primary','scan-face');mk.id='pf-pk-make';const ph=btn(t('cs.passkey_use_phone'),'','');ph.id='pf-pk-phone';const no=el('button','linkish',t('cs.pf.pk_later'));no.type='button';
+    const card=el('div','pfpk',[el('span','pfpk-pic',[ic('scan-face')]),el('div','pfpk-t',[el('h3','',t('cs.pf.pk_h')),el('p','',t('cs.pf.pk_s'))]),el('div','pfpk-a',[mk,ph,no])]);card.id='pf-pk';
+    out.replaceChildren(card);mk.focus();mk.onclick=()=>{mk.disabled=ph.disabled=no.disabled=true;res('here')};
+    ph.onclick=()=>{mk.disabled=ph.disabled=no.disabled=true;res('phone')};no.onclick=()=>{out.replaceChildren();res(false)}});
   async function adminPasskey(register){
-    if(register){if(!confirm(t('cs.pf.passkey_q')))throw new Error(t('cs.pf.passkey_needed'));
+    if(register){const where=await askPasskey();if(!where)throw new Error(t('cs.pf.passkey_needed'));const phone=where==='phone';
       const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'register'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
-      const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'platform admin',displayName:'Purser platform admin'},challenge:crypto.getRandomValues(new Uint8Array(32)),
-        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000}});
+      let made;try{made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'platform admin',displayName:'Purser platform admin'},challenge:crypto.getRandomValues(new Uint8Array(32)),
+        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000,...pkPhone(phone)}})}
+      catch(e){out.replaceChildren();throw new Error(t('cs.pf.passkey_save_failed'))}
       const spki=new Uint8Array(made.response.getPublicKey());const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
       const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
       const reg=await adminCall('/v1/admin/passkey',{challenge_id:ch.challenge_id,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed)});if(!reg.r.ok)throw new Error(reg.j.error||reg.r.statusText);
-      status.replaceChildren(note(t('cs.pf.passkey_done'),'ok'))}
+      out.replaceChildren();status.replaceChildren(note(t('cs.pf.passkey_done'),'ok'))}
     const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'step-up'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
     const c=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
     const s=await adminCall('/v1/admin/step-up',{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:assertionOf(c)});if(!s.r.ok)throw new Error(s.j.error||s.r.statusText);
@@ -2245,9 +2285,14 @@ function platformView(){
   b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();up=null;
     try{let {r,j}=await adminCall('/v1/admin/companies');
       if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/companies'))}
+      // A key the cloud does not know (16 Dec 2026): say what is missing and the next step, not only the API's words.
+      if(r.status===401)throw new Error(/^pck_/.test(token)?t('cs.pf.err_starter'):/^pak_/.test(token)?t('cs.pf.err_unknown'):t('cs.pf.err_shape'));
       if(!r.ok)throw new Error(j.error||r.statusText);
       tok.value='';const so=el('button','linkish',t('cs.pf.sign_out'));so.type='button';so.onclick=signOut;
       gate.replaceChildren(el('span','pfchip',[ic('shield-check'),el('span','',t('cs.pf.admin')),el('span','dot','·'),so]));
+      // The list, drawn again after a company is made (16 Dec 2026: it still said "No companies yet"); made is what the
+      // new-company card says then (the invite link), kept as it was.
+      const draw=(j,made)=>{
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
       const fees=sum(tt.fees);
       const split=el('div','card tile wide',[el('div','l',[ic('shield-check'),t('cs.pf.split')]),segbar([{l:t('cs.pf.s.active'),v:act,t:String(act)},{l:t('cs.pf.s.checking'),v:chk,t:String(chk)},{l:t('cs.pf.s.none'),v:none,t:String(none)}],t('cs.pf.split'))]);
@@ -2274,10 +2319,17 @@ function platformView(){
           if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants',body))}
           if(!r.ok)throw new Error(j.error||r.statusText);
           const key=el('code','idc',j.api_key);const cp=btn(t('cs.pf.new.copy'),'','copy');cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(j.api_key)};
-          nOut.replaceChildren(note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next')))}
+          // The invite link (16 Dec 2026): one click for the owner. The address and the key ride in the fragment, which a
+          // browser never sends; made here from this answer and kept nowhere.
+          const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key);
+          const lk=el('code','idc',link);lk.id='pf-invite-link';const lcp=btn(t('cs.pf.new.copy_link'),'primary','copy');lcp.id='pf-invite-copy';lcp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};
+          const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
+          const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)}
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
-      const make=el('div','card',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
-      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))}
+      const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
+      if(made)nOut.replaceChildren(...made);
+      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))};
+      draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
   view().replaceChildren(el('div','head',[el('div','',[el('h1','',t('cs.pf.title')),el('p','lede',t('cs.pf.lede'))]),el('div','tools',[gate])]),out);
@@ -2314,7 +2366,7 @@ async function route(){
   try{
     if(path==='/enrol')return enrolView(q);
     if(path==='/oidc')return oidcBack(q);
-    if(open[path])return open[path]();
+    if(open[path])return open[path](q);
     // Try as guest from a link (the hands-on demo's last step, 13 Nov): the demo company opens read only, as the sign-in's
     // button does; a session already open is kept.
     if(path==='/guest'){if(S)return go(S.guest?GUEST_LANDING:'#/overview');view().replaceChildren(el('p','lede',t('cs.guest.opening')));return guestIn()}
@@ -2442,6 +2494,8 @@ table thead th, .tbl thead th { background: var(--sunken); color: var(--muted); 
 .btn.ghost:hover { border-color: var(--text); }
 .auth .guest .gsub { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
 .claude ol.steps { margin: 12px 0 4px; padding-left: 22px; color: var(--text); font-size: 14px; }
+.w5 { margin: 14px 0 16px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 14px; } .w5 h3 { margin: 0 0 6px; font-size: 15px; }
+.w5 ol.steps { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; } .w5 ol.steps li { margin: 6px 0; } .w5 ol.steps a { text-decoration: none; font-weight: 600; }
 .claude ol.steps li { margin: 6px 0; }
 .claude .once.url, .claude .once { display: flex; flex-direction: column; gap: 8px; }
 .claude .once b { font-size: 13px; }

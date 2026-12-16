@@ -260,7 +260,7 @@ describe("the Cloud's guard when its switches cannot be read", () => {
     expect(await g.blocked()).toBe("the switches could not be read");
     await expect(g.spend({ key: "r1", kind: "transfer", currency: "EUR", cents: 100 })).rejects.toThrow(ActCapReached);
     await expect(g.spend({ key: "r1", kind: "transfer", currency: "EUR", cents: 100 })).rejects.toThrow("the caps could not be read; nothing is sent");
-    expect(await g.caps()).toMatchObject({ company_cents_day: 0, global_cents_day: 0, company_used_cents: 0, global_used_cents: 0 });
+    expect(await g.caps()).toMatchObject({ company_cents_day: 0, global_cents_day: 0, company_used_cents: 0 });
     d.close();
   });
 

@@ -84,7 +84,7 @@ export interface AwxInvoiceView {
 export interface AwxView {
   /** Whether a new action may use the Airwallex sandbox now, and why not. */
   airwallex: { on: boolean; why: string | null };
-  caps: { company_cents_day: number; global_cents_day: number; company_used_cents: number; global_used_cents: number; currencies: string[] } | null;
+  caps: { company_cents_day: number; global_cents_day: number; company_used_cents: number; currencies: string[] } | null;
   invoices: AwxInvoiceView[];
   deposits: { deposit_id: string; bank: Bank; amount: string; currency: string; outcome: string; received_at: string }[];
   notes: ActNote[];

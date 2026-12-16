@@ -1314,7 +1314,7 @@ export const ROUTES: Route[] = [
     await db(c).apply([db(c).insert("pilot_feedback", { id, by_actor: actor, text: b.text, at: c.now.toISOString() })]);
     return json(201, { received: true, id });
   } },
-  { method: "GET", path: "/v1/pilot/progress", summary: "A pilot company's onboarding progress (docs/pilot/onboarding-checklist.md), from its own records: each step done, open (with the records it lacks) or outside (no record here can show it); kinds and counts only, never who. Any signed-in person or key of the company.", need: "read", run: async (c) =>
+  { method: "GET", path: "/v1/pilot/progress", summary: "A pilot company's onboarding progress (docs/pilot/onboarding-checklist.md), from its own records: each step (n, id, step) done, open (with the records it lacks) or outside (no record here can show it), with href, the console page where it is done; next, the first open step and its href (null when every step shown here is done); kinds and counts only, never who. Any signed-in person or key of the company.", need: "read", run: async (c) =>
     json(200, await pilotProgress(c.env.sql, c.caller!.tenantId)) },
   { method: "GET", path: "/v1/admin/tenants/{id}/pilot/progress", summary: "For the platform operator: one pilot company's onboarding progress, as GET /v1/pilot/progress gives it to the company (kinds and counts, never who).", need: "platform", run: async (c) =>
     json(200, await pilotProgress(c.env.sql, c.params[0]!)) },
@@ -1336,7 +1336,7 @@ export const ROUTES: Route[] = [
     return json(200, { sandbox: true, pilot: mode.pilot, test_money: true, test_ibans: TEST_IBANS, live_routes_refused: [...SANDBOX_LIVE_ROUTES],
       invoices: await intakeUsage(c.env.sql, c.caller!.tenantId, c.now), money: await pilotMoney(c.env.sql, c.caller!.tenantId, c.now), defaults: PILOT_DEFAULTS, set_at: mode.set_at });
   } },
-  { method: "GET", path: "/v1/usage", summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent) }. Every way in counts; a refused or duplicate document is given back. Reads only.", need: "read", run: async (c) =>
+  { method: "GET", path: "/v1/usage", summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent), resets_on (the first of the next month, when the count starts again), mail_refused_at_quota (e-mails the inbox refused this month at the quota; nothing of them was filed) }. Every way in counts; a refused or duplicate document is given back. Reads only.", need: "read", run: async (c) =>
     json(200, await intakeUsage(c.env.sql, c.caller!.tenantId, c.now)) },
   { method: "GET", path: "/v1/me", summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not.", need: "read", run: async (c) => {
     const t = await c.env.sql.first<{ slug: string; name: string; language: string }>("SELECT slug, name, language FROM tenants WHERE id = ?", [c.caller!.tenantId]);

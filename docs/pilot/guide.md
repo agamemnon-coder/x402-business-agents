@@ -22,10 +22,14 @@ sandbox, no real money moves.
 6. **If anything looks wrong:** ask your CFO to pull the emergency stop (Settings; only a signed-in approver can), or
    tell us.
 
-**Limits:** 100 invoices a month; EUR 5,000 per payment, 20,000 a day, 100,000 a month.
+**Limits:** 100 invoices a month; EUR 5,000 per payment, 20,000 a day, 100,000 a month. At a limit nothing is filed
+or sent, and the console says which limit, when it starts again and what to do; the Pilot programme and Onboarding
+progress pages also say how many e-mailed invoices were not filed because the month's invoices were used. To go on
+sooner, ask us to raise it (Feedback, below).
 
-**Feedback:** the Feedback button in the console, or the e-mail you agreed with us at the intro call. Every piece of
+**Feedback:** the Feedback box on the Pilot programme and Onboarding progress pages and in Settings, or the e-mail you
+agreed with us at the intro call. Every piece of
 feedback is read by a person. A security problem: report it privately ([SECURITY.md](../../SECURITY.md)).
 
 **Your progress:** the console's Onboarding progress page (menu → Pilot), or `GET /v1/pilot/progress`, shows which
-onboarding steps your records show done.
+onboarding steps your records show done, and your next step on top with a link to the page where you do it.

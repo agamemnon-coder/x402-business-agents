@@ -37,6 +37,9 @@ async function call(key,path,body){const r=await fetch(path,{method:'POST',heade
 document.getElementById('go').addEventListener('click',async()=>{
   const field=document.getElementById('key');const key=field.value.trim();field.value='';
   if(!key){say('Paste your admin key first.');return}
+  // The two keys look alike (16 Dec 2026): a company owner's starter key is not an admin key, and says so before any call.
+  if(key.startsWith('pck_')){say('That is a starter key (pck_…), for the owner of a company. This page takes your admin key, which starts with pak_.');return}
+  if(!key.startsWith('pak_')){say('An admin key starts with pak_. Make one on the admin key page, then add its entry to ADMIN_KEYS.');return}
   try{
     say('Asking Purser for a challenge…');
     const ch=await call(key,'/v1/admin/passkey/challenge',{purpose:'register'});
@@ -48,7 +51,7 @@ document.getElementById('go').addEventListener('click',async()=>{
     const a=await navigator.credentials.get({publicKey:{rpId,challenge:await signInCh(ch.challenge),allowCredentials:[{type:'public-key',id:cred.rawId}],userVerification:'required',timeout:120000}});
     const done=await call(key,'/v1/admin/passkey',{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:{authenticatorData:b64u(a.response.authenticatorData),clientDataJSON:b64u(a.response.clientDataJSON),signature:b64u(a.response.signature)}});
     say('Registered for admin '+done.admin+'. From now on every platform action asks this passkey (Face ID). Close this page.');
-  }catch(e){say('Not registered: '+(e&&e.message?e.message:String(e)))}
+  }catch(e){const m=e&&e.message?e.message:String(e);say(m==='platform admin only'?'Not registered: Purser Cloud does not know this key yet. Add its entry line to the ADMIN_KEYS secret of purser-cloud and deploy, then try again.':'Not registered: '+m)}
 });`;
 
 export function adminPasskeyPage(n: string, cfg: { rpId: string }): string {
@@ -62,7 +65,7 @@ export function adminPasskeyPage(n: string, cfg: { rpId: string }): string {
 <h1>Register your admin passkey</h1>
 <p class="muted">Once per admin, on the device you will approve platform actions with.</p>
 <ul><li><i></i>Your admin key is used for two calls to this site and is never kept.</li><li><i></i>The passkey is made on this device and never leaves it; Face ID unlocks it.</li><li><i></i>From then on every platform action asks this passkey.</li></ul>
-<label for="key">Admin key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="pck_…">
+<label for="key">Admin key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="pak_…">
 <button id="go" type="button">Register with Face ID</button>
 <p id="out" role="status" aria-live="polite"></p>
 <noscript><p>This page needs JavaScript to make the passkey.</p></noscript>

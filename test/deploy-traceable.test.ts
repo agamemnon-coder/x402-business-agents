@@ -51,8 +51,8 @@ describe("the deploy's rules (scripts/deploy.ts)", () => {
     expect(stampArgs(SHA, new Date("2026-11-20T10:00:00Z"))).toEqual(["--var", `GIT_SHA:${SHA.slice(0, 12)}`, "--var", "BUILT_AT:2026-11-20T10:00:00.000Z"]);
   });
 
-  it("deploys purser-try and kit11, each checked at its own health path", () => {
-    expect(TARGETS.map((t) => [t.name, t.health])).toEqual([["purser-try", "/v1/health"], ["kit11", "/health"]]);
+  it("deploys purser-try, kit11 and purser-cloud, each checked at its own health path", () => {
+    expect(TARGETS.map((t) => [t.name, t.health])).toEqual([["purser-try", "/v1/health"], ["kit11", "/health"], ["purser-cloud", "/v1/health"]]);
   });
 
   it("after deploying, the live health must report the same commit and the baseline headers", () => {
@@ -93,7 +93,7 @@ describe("the deploy on GitHub (scripts/deploy.ts recordDeployments)", () => {
   it("with GITHUB_TOKEN: a deployment per target at the full commit, then a success status with its address and the run's log", async () => {
     const { fetch, calls } = github();
     const env = { GITHUB_TOKEN: TOKEN, GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "agamemnon-coder/x402-business-agents", GITHUB_RUN_ID: "42" };
-    const r = await recordDeployments({ sha: FULL, targets: TARGETS, env, fetch });
+    const r = await recordDeployments({ sha: FULL, targets: TARGETS.filter((t) => t.name !== "purser-cloud"), env, fetch });
     const api = "https://api.github.com/repos/agamemnon-coder/x402-business-agents";
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       `POST ${api}/deployments`, `POST ${api}/deployments/101/statuses`,
@@ -133,13 +133,23 @@ describe("the deploy on GitHub (scripts/deploy.ts recordDeployments)", () => {
 });
 
 describe("the deploy's targets (--only)", () => {
+  it("purser-cloud: its D1 migrations are applied before the deploy, the other targets have none", () => {
+    const cloud = TARGETS.find((t) => t.name === "purser-cloud")!;
+    const steps = deploySteps(cloud, "/b", ["--var", "GIT_SHA:0123456789ab"], undefined, "node");
+    expect(steps.map((x) => x.args.slice(1, 4).join(" "))).toEqual(["d1 migrations apply", "deploy /b/purser-cloud/worker/entry.js --no-bundle"]);
+    expect(steps[0]!.args).toEqual(expect.arrayContaining(["purser-cloud", "--remote", "-c", "cloud/wrangler.jsonc"]));
+    expect(steps[1]!.args).toEqual(expect.arrayContaining(["--assets", "/b/purser-cloud/assets", "-c", "cloud/wrangler.jsonc"]));
+    const tryT = TARGETS.find((t) => t.name === "purser-try")!;
+    expect(deploySteps(tryT, "/b", [], undefined, "node").some((x) => x.args.includes("migrations"))).toBe(false);
+  });
   it("deploys both by default, one with --only, and refuses a name it does not know", () => {
-    expect(selectTargets([]).map((t) => t.name)).toEqual(["purser-try", "kit11"]);
+    expect(selectTargets([]).map((t) => t.name)).toEqual(["purser-try", "kit11", "purser-cloud"]);
+    expect(selectTargets(["--only", "purser-cloud"]).map((t) => t.name)).toEqual(["purser-cloud"]);
     expect(selectTargets(["--only", "kit11"]).map((t) => t.name)).toEqual(["kit11"]);
     expect(selectTargets(["--only=purser-try", "--check-only"]).map((t) => t.name)).toEqual(["purser-try"]);
-    expect(() => selectTargets(["--only", "prod"])).toThrow(/purser-try or kit11/);
-    expect(() => selectTargets(["--only"])).toThrow(/purser-try or kit11/);
-    expect(TARGETS.map((t) => t.url)).toEqual(["https://purser-try.max-31b.workers.dev", "https://kit11.max-31b.workers.dev"]);
+    expect(() => selectTargets(["--only", "prod"])).toThrow(/purser-try, kit11, purser-cloud/);
+    expect(() => selectTargets(["--only"])).toThrow(/purser-try, kit11, purser-cloud/);
+    expect(TARGETS.map((t) => t.url)).toEqual(["https://purser-try.max-31b.workers.dev", "https://kit11.max-31b.workers.dev", "https://app.purseragent.com"]);
   });
 });
 
@@ -201,7 +211,7 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
     const wf = parseYaml(readFileSync(".github/workflows/deploy.yml", "utf8")) as {
       jobs: Record<string, { needs?: string | string[]; if?: string; environment?: { name: string }; permissions: Record<string, string>; steps: (Step & { if?: string })[] }>;
     };
-    expect(Object.keys(wf.jobs)).toEqual(["build", "code-manifest", "purser-try", "kit11"]);
+    expect(Object.keys(wf.jobs)).toEqual(["build", "code-manifest", "purser-try", "kit11", "purser-cloud"]);
     // The build: no environment, no secret, no install scripts; it builds, attests every file and keeps the bundles.
     const build = wf.jobs.build!;
     expect(build.environment).toBeUndefined();
@@ -240,11 +250,13 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
     expect(wf.jobs["purser-try"]!.if).toContain(ran);
     expect(wf.jobs.kit11!.if).toContain(ran);
     expect(wf.jobs.kit11!.if).toContain("needs.purser-try.result == 'success'");
-    for (const job of ["purser-try", "kit11"]) {
+    expect(wf.jobs["purser-cloud"]!.if).toContain(ran);
+    expect(wf.jobs["purser-cloud"]!.if).toContain("needs.kit11.result == 'success'");
+    for (const job of ["purser-try", "kit11", "purser-cloud"]) {
       expect(wf.jobs[job]!.if).toMatch(/^\$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && needs\.build\.result == 'success' && /);
       expect(wf.jobs[job]!.steps.find((s) => s.with?.name === "code-manifests")?.if).toBe("needs.build.outputs.code_transparency == 'enforced'");
     }
-    for (const [job, deps] of [["purser-try", ["build", "code-manifest"]], ["kit11", ["build", "code-manifest", "purser-try"]]] as const) {
+    for (const [job, deps] of [["purser-try", ["build", "code-manifest"]], ["kit11", ["build", "code-manifest", "purser-try"]], ["purser-cloud", ["build", "code-manifest", "kit11"]]] as const) {
       const j = wf.jobs[job]!;
       expect(j.needs).toEqual(deps);
       expect(j.environment?.name).toBe(job);

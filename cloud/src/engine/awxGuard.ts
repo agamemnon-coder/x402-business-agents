@@ -13,6 +13,10 @@
 // A pilot company (10 Dec 2026; ../pilot.ts, docs/pilot/sandbox.md): its own caps on money out to a supplier (the most
 // one payment, a UTC day and a UTC month move, and its whole budget) are checked in that same statement, so over any of
 // them nothing is sent; caps that cannot be read stop the call (fail closed). An ordinary company: as before.
+//
+// What a company is told (invariant 4; security review, 16 Dec 2026): its own use and the caps, never what the other
+// companies moved. The sum across companies decides a payment's fate here and stays here: neither caps() nor a refusal's
+// words carry it (a company polling it would read each other company's payment, its amount and when, as the difference).
 import type { ActGuard, SpendKind } from "../../../src/airwallex/routedRail.js";
 import { ActCapReached } from "../../../src/airwallex/routedRail.js";
 import type { Sql } from "../store.js";
@@ -34,7 +38,7 @@ export interface GuardOpts {
 
 const money = (c: number) => (c / 100).toFixed(2);
 
-export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company_cents_day: number; global_cents_day: number; company_used_cents: number; global_used_cents: number; currencies: string[] }> } {
+export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company_cents_day: number; global_cents_day: number; company_used_cents: number; currencies: string[] }> } {
   const now = o.now ?? (() => new Date());
   let cached: { at: number; s: Switches | null } | null = null;
   const switches = async (): Promise<Switches | null> => {
@@ -50,9 +54,10 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
     ready.add(o.sql);
   };
   const day = () => now().toISOString().slice(0, 10);
-  const used = async (tenant: string | null) => {
+  /** What one company moved at Airwallex today: always named by its tenant (the cap across companies is checked in SQL only). */
+  const used = async (tenant: string) => {
     await table();
-    const r = await o.sql.first<{ c: number | null }>(`SELECT SUM(cents) AS c FROM awx_act_spend WHERE day = ?${tenant ? " AND tenant = ?" : ""}`, tenant ? [day(), tenant] : [day()]);
+    const r = await o.sql.first<{ c: number | null }>("SELECT SUM(cents) AS c FROM awx_act_spend WHERE day = ? AND tenant = ?", [day(), tenant]);
     return Number(r?.c ?? 0);
   };
   const capsOf = (s: Switches) => ({ company: num(s, "awx_act_company_cents_day"), global: num(s, "awx_act_global_cents_day") });
@@ -97,9 +102,10 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
         const why = overCap(pilot, await pilotUse(o.sql, o.tenantId, now()), a.cents);
         if (why) throw new ActCapReached(`${why}: nothing was sent`);
       }
-      const [mine, all] = [await used(o.tenantId), await used(null)];
+      const mine = await used(o.tenantId);
       if (mine + a.cents > c.company) throw new ActCapReached(`this company's daily cap for Airwallex actions is ${money(c.company)}; ${money(mine)} is used today and this needs ${money(a.cents)}`);
-      throw new ActCapReached(`the daily cap for Airwallex actions across all companies is ${money(c.global)}; ${money(all)} is used today and this needs ${money(a.cents)}`);
+      // The other companies' use is not said: only that the cap across all of them leaves no room for this one today.
+      throw new ActCapReached(`the daily cap for Airwallex actions across all companies is ${money(c.global)} and leaves no room today for this ${money(a.cents)}; nothing was sent`);
     },
 
     async release(key: string) {
@@ -110,7 +116,8 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
     async caps() {
       const s = (await switches()) ?? {};
       const c = capsOf(s);
-      return { company_cents_day: c.company, global_cents_day: c.global, company_used_cents: await used(o.tenantId), global_used_cents: await used(null), currencies: ["EUR", "USD", "GBP"] };
+      // This company's use only: never the sum across companies (see the head of this file).
+      return { company_cents_day: c.company, global_cents_day: c.global, company_used_cents: await used(o.tenantId), currencies: ["EUR", "USD", "GBP"] };
     },
   };
 }
