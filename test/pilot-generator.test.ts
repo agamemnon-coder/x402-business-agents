@@ -25,7 +25,9 @@ describe("the generator", () => {
   });
 
   it("covers every scenario, kind, language and VAT case, credit notes, several lines, GBP and USD; every fraud scenario in a fraud week of five", () => {
-    const xs = all("coverage");
+    // Over three seeds since 16 Dec 2026: a mixed week now takes most invoices from the suppliers on file, so one
+    // seed's 150 invoices can miss a new supplier's language by chance; the generator still reaches each of them.
+    const xs = [...all("coverage"), ...all("coverage-2"), ...all("coverage-3")];
     const has = <T>(f: (i: SandboxInvoice) => T) => new Set(xs.map(f));
     for (const s of SCENARIOS) expect(has((i) => i.scenario).has(s), s).toBe(true);
     for (const k of KINDS) expect(SUPPLIERS.some((s) => s.kind === k), k).toBe(true);

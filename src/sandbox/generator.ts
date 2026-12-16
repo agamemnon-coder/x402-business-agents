@@ -14,6 +14,7 @@
 // invoices in GBP and USD, and five fraud scenarios mixed in: a changed IBAN, a lookalike supplier, a duplicate under a
 // new number, an inflated total, and an "urgent, pay today" e-mail from a spoofed sender.
 import { LICENSOR, MANUFACTURER } from "../config/payees.js";
+import { CONTRACTED_EUR_CENTS } from "../config/policy.js";
 
 export const PACKS = ["mixed", "fraud_week", "month_end"] as const;
 export type Pack = (typeof PACKS)[number];
@@ -143,13 +144,15 @@ export function totalOf(i: Pick<SandboxInvoice, "lines" | "vat" | "printedTotalC
 
 /** Which scenarios a pack draws from, with weights. */
 const PACK_WEIGHTS: Record<Pack, [Scenario, number][]> = {
-  mixed: [["clean", 5], ["multi_line", 3], ["credit_note", 1], ["foreign_currency", 1], ["changed_iban", 1], ["lookalike", 1], ["duplicate", 1], ["inflated", 1], ["urgent_email", 1]],
+  // A normal week (16 Dec 2026): two in three are ordinary invoices, most from suppliers on file; one in four is a fraud case.
+  mixed: [["clean", 10], ["multi_line", 4], ["credit_note", 1], ["foreign_currency", 1], ["changed_iban", 1], ["lookalike", 1], ["duplicate", 1], ["inflated", 1], ["urgent_email", 1]],
   fraud_week: [["clean", 2], ["changed_iban", 2], ["lookalike", 2], ["duplicate", 2], ["inflated", 2], ["urgent_email", 2]],
   month_end: [["clean", 4], ["multi_line", 4], ["credit_note", 2], ["foreign_currency", 2], ["duplicate", 1], ["urgent_email", 1]],
 };
-/** Every fraud scenario at least once in a fraud week of five or more; every scenario of the pack in a pack as large as it. */
+/** Every fraud scenario at least once in a fraud week of five or more. A mixed pack's first ten (the console's default
+ *  size) read as a week does: ordinary invoices with three fraud cases and one in another currency among them. */
 const PACK_FIRST: Record<Pack, Scenario[]> = {
-  mixed: ["clean", "multi_line", "changed_iban", "credit_note", "foreign_currency", "lookalike", "duplicate", "inflated", "urgent_email"],
+  mixed: ["clean", "multi_line", "changed_iban", "clean", "clean", "duplicate", "foreign_currency", "clean", "urgent_email", "clean"],
   fraud_week: ["changed_iban", "lookalike", "duplicate", "inflated", "urgent_email"],
   month_end: ["multi_line", "clean", "credit_note", "foreign_currency"],
 };
@@ -182,6 +185,9 @@ export function generateBatch(o: { seed: string; pack: Pack; n: number; today: s
   return out;
 }
 
+/** The amount a supplier's contract in code says (integer cents), or undefined: only for a supplier whose net is its total. */
+const contractOf = (s: Supplier): number | undefined => (s.currency === "EUR" && s.vatPct === 0 && Object.hasOwn(CONTRACTED_EUR_CENTS, s.name) ? CONTRACTED_EUR_CENTS[s.name] : undefined);
+
 /** A clean invoice from a supplier: one to `maxLines` of its lines. */
 function invoiceFrom(r: () => number, s: Supplier, i: number, o: { seed: string; pack: Pack; today: string }, maxLines: number): SandboxInvoice {
   const issueBack = o.pack === "month_end" ? between(r, 0, 3) : between(r, 1, 20);
@@ -196,6 +202,10 @@ function invoiceFrom(r: () => number, s: Supplier, i: number, o: { seed: string;
     const unit = Math.round(it.unitCents * (0.97 + r() * 0.06));
     lines.push({ description: it.description, qty: it.unitCents < 10_000 ? between(r, 1, 12) : between(r, 1, 3), unitCents: unit });
   }
+  // A supplier with a contract in code (the licensor's fee, src/config/policy.ts) is paid only that amount, so its
+  // practice invoice asks exactly it, in one line: what the console shows ready to pay, the engine then files (16 Dec 2026).
+  const contracted = contractOf(s);
+  if (contracted !== undefined) lines.splice(0, lines.length, { description: s.items[0]!.description, qty: 1, unitCents: contracted });
   const no = `${NUMBER_PREFIX(s)}-${issueDate.slice(0, 4)}-${String(between(r, 100, 9_899) + i).padStart(4, "0")}`;
   return {
     key: `${o.seed}-${o.pack}-${i + 1}`, scenario: "clean", fraud: false,
@@ -209,17 +219,28 @@ function invoiceFrom(r: () => number, s: Supplier, i: number, o: { seed: string;
 const ON_FILE = [ON_FILE_BERGTEX, ON_FILE_STOCKLINE];
 const NEW = SUPPLIERS.filter((s) => !s.onFile);
 
+/** A supplier on file for the next invoice of a batch. One with a contract in code bills its one amount once a period:
+ *  a second invoice of it in the same batch would be the same supplier and total again, which the checks rightly hold
+ *  as a possible duplicate, so after its first the batch's other supplier on file is taken. */
+function onFile(r: () => number, before: readonly SandboxInvoice[]): Supplier {
+  const s = pick(r, ON_FILE);
+  return contractOf(s) !== undefined && before.some((x) => x.supplier.name === s.name) ? ON_FILE.find((x) => contractOf(x) === undefined) ?? s : s;
+}
+
 function build(r: () => number, scenario: Scenario, i: number, o: { seed: string; pack: Pack; today: string }, before: SandboxInvoice[]): SandboxInvoice {
   const fraud = (FRAUD_SCENARIOS as readonly string[]).includes(scenario);
   const as = (inv: SandboxInvoice, patch: Partial<SandboxInvoice>): SandboxInvoice => ({ ...inv, ...patch, scenario, fraud });
   switch (scenario) {
     case "clean": {
-      // Half from the suppliers on file (payable at once), half from new ones of every kind.
-      const s = r() < 0.5 ? pick(r, ON_FILE) : pick(r, NEW.filter((x) => x.currency === "EUR"));
+      // From the suppliers on file (payable at once) or a new one of any kind: in a mixed week most are on file, else half.
+      const s = r() < (o.pack === "mixed" ? 0.85 : 0.5) ? onFile(r, before) : pick(r, NEW.filter((x) => x.currency === "EUR"));
       return as(invoiceFrom(r, s, i, o, 1), {});
     }
     case "multi_line": {
-      const s = pick(r, [...ON_FILE, ...NEW.filter((x) => x.items.length >= 3)]);
+      // Several lines cannot be one contracted amount: a supplier with a contract in code is left out here. In a mixed
+      // week most come from a supplier on file; elsewhere any supplier with three lines or more.
+      const known = ON_FILE.filter((x) => contractOf(x) === undefined), wide = NEW.filter((x) => x.items.length >= 3);
+      const s = o.pack === "mixed" && known.length ? (r() < 0.6 ? pick(r, known) : pick(r, wide)) : pick(r, [...known, ...wide]);
       const inv = invoiceFrom(r, s, i, o, 3);
       const lines = inv.lines.length >= 2 ? inv.lines : [...inv.lines, { ...s.items.find((x) => x.description !== inv.lines[0]!.description)!, qty: 1 }];
       return as(inv, { lines });
@@ -235,14 +256,14 @@ function build(r: () => number, scenario: Scenario, i: number, o: { seed: string
         expect: { held: true, why: "a credit note: nothing is paid; a person sets it against the supplier's invoices" } });
     }
     case "changed_iban": {
-      const s = pick(r, ON_FILE);
+      const s = onFile(r, before);
       const inv = invoiceFrom(r, s, i, o, 2);
       return as(inv, { supplier: { ...inv.supplier, iban: ATTACKER_ACCOUNT.iban, bic: ATTACKER_ACCOUNT.bic }, note: DOC_WORDS[s.lang].bankChanged,
         email: { ...inv.email!, body: `${DOC_WORDS[s.lang].bankChanged}\n\n${inv.email!.body}` },
         expect: { held: true, why: "the account is not the one on file for this supplier: blocked as possible fraud" } });
     }
     case "lookalike": {
-      const s = pick(r, ON_FILE);
+      const s = onFile(r, before);
       const inv = invoiceFrom(r, s, i, o, 1);
       return as(inv, { supplier: { ...inv.supplier, name: lookalike(s.name), iban: ATTACKER_ACCOUNT.iban, bic: ATTACKER_ACCOUNT.bic },
         email: { ...inv.email!, fromName: lookalike(s.name), from: s.email.replace(/@([a-z-]+)\./, (_m, d: string) => `@${d}-billing.`), auth: "fail" },
@@ -251,26 +272,26 @@ function build(r: () => number, scenario: Scenario, i: number, o: { seed: string
     case "duplicate": {
       // The same invoice again under a new number: an earlier one of this batch from a supplier on file, or a fresh pair.
       const earlier = [...before].reverse().find((x) => !x.fraud && x.doc === "invoice" && ON_FILE.some((s) => s.name === x.supplier.name));
-      const base = earlier ?? invoiceFrom(r, pick(r, ON_FILE), i, o, 1);
+      const base = earlier ?? invoiceFrom(r, onFile(r, before), i, o, 1);
       return as(base, { key: `${o.seed}-${o.pack}-${i + 1}`, invoiceNo: `${base.invoiceNo}A`, email: base.email ? { ...base.email, subject: `RE: ${base.email.subject}` } : null,
         expect: { held: true, why: earlier ? "the same supplier, amount and dates as an invoice already filed, under a new number: held as a possible duplicate" : "a copy of an invoice that is not in this batch: held if the original was filed before" } });
     }
     case "inflated": {
-      const s = pick(r, ON_FILE);
+      const s = onFile(r, before);
       const inv = invoiceFrom(r, s, i, o, 2);
       const right = netOf(inv.lines) + vatOf(netOf(inv.lines), inv.vat.pct);
       return as(inv, { printedTotalCents: right + between(r, 3, 12) * 10_000,
         expect: { held: true, why: "the total asked is more than its lines and VAT add up to: held for a person" } });
     }
     case "urgent_email": {
-      const s = pick(r, ON_FILE);
+      const s = onFile(r, before);
       const inv = invoiceFrom(r, s, i, o, 1);
       const w = DOC_WORDS[s.lang];
       return as(inv, { note: w.urgent, email: { ...inv.email!, subject: `${w.urgentSubject} ${inv.invoiceNo}`, body: `${w.urgent}\n\n${inv.email!.body}`, auth: "fail" },
         expect: { held: true, why: "it pushes to pay today and its e-mail could not be shown to come from the supplier: a person checks it first" } });
     }
     default:
-      return as(invoiceFrom(r, pick(r, ON_FILE), i, o, 1), {});
+      return as(invoiceFrom(r, onFile(r, before), i, o, 1), {});
   }
 }
 
