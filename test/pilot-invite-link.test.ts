@@ -9,6 +9,17 @@ import { consolePage } from "../cloud/src/console.js";
 import { adminPasskeyPage } from "../cloud/src/adminPasskeyPage.js";
 import { ADMIN_KEY_DEFAULT_SCOPES, ADMIN_KEY_PLATFORM_URL, adminKeyPage } from "../src/ops/adminKeyPage.js";
 
+/** The text of each script element of a page Purser made itself, by plain search: no pattern over markup. */
+function scriptBodies(page: string): string[] {
+  const out: string[] = [];
+  for (let at = page.indexOf("<script"); at >= 0; at = page.indexOf("<script", at + 1)) {
+    const open = page.indexOf(">", at), close = page.indexOf("</script>", open);
+    if (open < 0 || close < 0) break;
+    out.push(page.slice(open + 1, close));
+  }
+  return out;
+}
+
 const html = consolePage("n", { origin: "https://app.example", rpId: "app.example", mailDomain: "", engine: true });
 
 describe("the invite link", () => {
@@ -50,12 +61,12 @@ describe("the admin's own pages", () => {
     expect(page).toContain("An admin key starts with pak_.");
     expect(page).toContain("Purser Cloud does not know this key yet");
     // The page's script still parses: a quote in a message once ended a string early (caught by lint, 16 Dec 2026).
-    const js = page.slice(page.indexOf('<script type="module"'), page.lastIndexOf("</script>")).replace(/^<script[^>]*>/, "");
+    const js = scriptBodies(page).find((x) => x.includes("Not registered"))!;
     expect(() => new Function(`return async function(){${js}}`)).not.toThrow();
   });
 
   it("the console's script parses with the invite link in it", () => {
-    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!).filter((x) => x.includes("function startView(q){"));
+    const scripts = scriptBodies(html).filter((x) => x.includes("function startView(q){"));
     expect(scripts).toHaveLength(1);
     expect(() => new Function(`return async function(){${scripts[0]}}`)).not.toThrow();
   });
