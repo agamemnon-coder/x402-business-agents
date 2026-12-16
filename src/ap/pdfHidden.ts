@@ -40,6 +40,9 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
   interface Run { text: string; x: number; y: number; size: number; color: string | null; alpha: number; mode: number; at: number }
   interface Item { str: string; hasEOL: boolean; transform: number[] }
   const MAX_RUNS = 40, MAX_CHARS = 200, TINY = 2, CONTRAST = 1.12, CLEAR = 0.05, OPAQUE = 0.95;
+  // The most text-against-shape comparisons made for one page: a drawing made to stall the walk (very many shapes times
+  // very many runs of text) is not judged by colour or cover; the checks that need no shape still run.
+  const MAX_COMPARE = 4_000_000;
   const mul = (m: M, n: M): M => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
   const at = (m: M, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const scale = (m: M): number => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
@@ -112,15 +115,22 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
           }
         }
       }
+      const judge = painted.length * runs.length <= MAX_COMPARE;
       const why = (r: Run): HiddenWhy | null => {
         if (r.size > 0 && r.size < TINY) return "tiny";
         // The invisible mode over a picture is a scan's OCR layer: the picture is what a person sees (see the file's head).
         if ((r.mode === 3 || r.mode === 7) && !picture) return "invisible";
         if (r.mode === 3 || r.mode === 7) return null;
         if (r.alpha < CLEAR) return "transparent";
-        const over = [...painted].reverse().find((b) => b.at > r.at && b.alpha >= OPAQUE && b.color !== null && inside(b.box, r.x, r.y));
-        if (over) return "covered";
-        const under = [...painted].reverse().find((b) => b.at < r.at && b.alpha >= OPAQUE && inside(b.box, r.x, r.y));
+        if (!judge) return null;
+        let under: Painted | null = null;
+        for (let k = painted.length - 1; k >= 0; k--) {
+          const b = painted[k]!;
+          if (b.alpha < OPAQUE || !inside(b.box, r.x, r.y)) continue;
+          if (b.at > r.at) { if (b.color !== null) return "covered"; continue; }
+          under = b;
+          break;
+        }
         const back = under ? under.color : "#ffffff";
         if (back === null || r.color === null) return null;
         const c = contrast(r.color, back);
@@ -137,8 +147,14 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
         if (whole) { whole.str = ""; continue; }
         const part = line.find((it) => squeeze(it.str).includes(want));
         if (part) {
-          const cut = want.split("").map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*");
-          part.str = part.str.replace(new RegExp(cut), " ");
+          // The run's characters, in order, with any white space between them: found by walking, never by a pattern
+          // built from the document's own words.
+          const src = part.str;
+          for (let from = 0; from < src.length; from++) {
+            let i = from, k = 0;
+            while (i < src.length && k < want.length) { if (/\s/.test(src[i]!)) { i++; continue; } if (src[i] !== want[k]) break; i++; k++; }
+            if (k === want.length) { part.str = src.slice(0, from) + " " + src.slice(i); break; }
+          }
         }
       }
       pages.push(items.map((it) => it.str + (it.hasEOL ? "\n" : "")).join(""));

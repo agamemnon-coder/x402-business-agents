@@ -11,6 +11,10 @@ import { claudeAccess } from "../cloud/src/engine/claudeAccess.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { PILOT_CLAUDE_CAPS } from "../cloud/src/pilotReads.js";
 
+import { readerModels } from "../cloud/src/engine/claudeAccess.js";
+import { actionBudget } from "../src/engine/budget.js";
+import { openDb } from "../src/db/open.js";
+
 const config = readFileSync("cloud/wrangler.jsonc", "utf8");
 const settings = config.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
 
@@ -45,5 +49,27 @@ describe("Claude on the pilot cloud", () => {
     const pilot = await tryClaudeAccess(env, sql, "t_pilot")!.reserve({ task: "engine.upload:00000000000000ab" });
     expect(pilot.ok, JSON.stringify(pilot)).toBe(true);
     expect(PILOT_CLAUDE_CAPS).toEqual({ action_micros: 500_000, company_micros: 25_000_000, day_micros: 50_000_000, all_micros: 250_000_000, max_inflight: 4 });
+  });
+
+  // 16 Dec 2026 (the owner: "rather stronger better model"): a pilot company's invoices are read by Sonnet, and a
+  // reading that does not match the document, a scan's second reading and a payment's review note by Opus. The
+  // hands-on demo keeps the fast pair (Haiku, then Sonnet): a visitor waits on every read.
+  it("a pilot company reads with the stronger pair; the demo keeps the fast one; the second model is always another", async () => {
+    expect(readerModels(true)).toEqual({ act: "claude-sonnet-5-5", review: "claude-opus-5-5" });
+    expect(readerModels(false)).toEqual({ act: "claude-haiku-5-5", review: "claude-sonnet-5-5" });
+    for (const p of [true, false]) expect(readerModels(p).act).not.toBe(readerModels(p).review);
+    const sql = sqliteSql();
+    await ensureSchema(sql);
+    const mode = (t: string, pilot: number) => sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, pilot, invoice_quota, set_at, set_by) VALUES (?, 'main', 1, ?, 100, ?, 'test')", [t, pilot, "2026-12-16T10:00:00.000Z"]);
+    await mode("t_pilot", 1);
+    const env = { ENGINE_CLAUDE: "on", KIT11_ANTHROPIC_API_KEY: "test-key-not-a-secret" };
+    const access = tryClaudeAccess(env, sql, "t_pilot")!;
+    expect((await access.reserve({ task: "engine.upload:00000000000000ac" })).ok).toBe(true);
+    const models = (r: unknown) => (r as { models: Record<string, string> }).models;
+    expect(models(access.reader(openDb(":memory:"), actionBudget(500_000)))).toEqual(readerModels(true));
+    // A company that is not a pilot (were its switches on) would read with the fast pair.
+    const other = tryClaudeAccess(env, sql, "t_not_pilot")!;
+    await other.reserve({ task: "engine.upload:00000000000000ad" });
+    expect(models(other.reader(openDb(":memory:"), actionBudget(500_000)))).toEqual(readerModels(false));
   });
 });

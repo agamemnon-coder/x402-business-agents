@@ -24,6 +24,16 @@ export const READER_MAX_TOKENS = 4_000;
 // than the scan's own (role act, Haiku here), or the scan is held for a person; with both on Haiku every scan in the Cloud
 // waited for one. So review is Sonnet 5.5 (evaluated for every reader role), faster than Opus; act stays Haiku.
 export const READER_MODELS = { act: MODELS.classify, review: "claude-sonnet-5-5" } as const;
+/**
+ * 16 Dec 2026 (the owner, for the pilots: "rather stronger better model"): a pilot company is no visitor waiting on a
+ * demo. Its invoices are read by Sonnet, and what the stronger role does (a reading that did not match the document,
+ * read once more; a scan's independent second reading; a payment's review note) by Opus: the runner's own pair. The
+ * two roles stay different models, as a scan's second reading needs. Each call's worst case still has to fit the
+ * action's budget (the pilot's USD 0.50 an action); one that does not is not sent, and the parser reads.
+ */
+export const PILOT_READER_MODELS = { act: MODELS.act, review: MODELS.review } as const;
+/** The reader's models for a company: a pilot's stronger pair, or the demo's fast one. */
+export const readerModels = (pilot: boolean): { act: string; review: string } => (pilot ? PILOT_READER_MODELS : READER_MODELS);
 
 /** Until lane C's readSwitches is wired in: no switch is set. */
 export const noSwitches = async (): Promise<Record<string, unknown>> => ({});
@@ -39,13 +49,15 @@ export function claudeAccess(o: {
   scopes?: (sql: Sql, tenantId: string) => Promise<{ pool: string; address: string | null }>;
   /** The Anthropic client from the key (the visitor's client; tests hand in one on a stand-in fetch). */
   client?: (key: string) => Anthropic;
+  /** The reader's models, asked when a reader is made (after the action's reservation); absent: the demo's fast pair. */
+  models?: () => { act: string; review: string };
 }): ClaudeAccess | undefined {
   if (o.engineClaude !== "on") return undefined;
   const client = o.key ? (o.client ?? tryClaudeClient)(o.key) : null;
   const spend = async () => d1Spend(o.sql, await (o.switches ?? noSwitches)(o.sql), { tenantId: o.tenantId, ...(await (o.scopes ?? smokePool)(o.sql, o.tenantId)) });
   return {
     reserve: async (opts) => (client ? (await spend()).reserve(opts) : { ok: false, reason: "no_key" }),
-    reader: (db, budget) => new ClaudeReader(db, client, Date.now, READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true }),
+    reader: (db, budget) => new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true }),
     // Task A6: the payables agents, on the same key and the same action's budget (each call's worst case first).
     agents: (budget) => (client ? budgetedClient(client, budget) : null),
     status: async () => (client ? (await spend()).status() : { on: false, cap_micros: null, spent_micros: null }),

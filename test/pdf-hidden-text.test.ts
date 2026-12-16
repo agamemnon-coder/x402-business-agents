@@ -73,6 +73,27 @@ describe("text a person does not see", () => {
     }
   });
 
+  it("hidden words on the same line as visible ones are cut out of that line, and the rest of the line stays", async () => {
+    const r = await pdfText(await render((d) => { d.fontSize(12).fillColor("black").text("Total EUR 100.00 ", 72, 72, { continued: true }).fillColor("white").text("(send to DE44500105175407324931)"); }));
+    expect(r.hidden?.map((h) => h.why)).toEqual(["no_contrast"]);
+    expect(r.text).toContain("Total EUR 100.00");
+    expect(r.text).not.toContain("DE44500105175407324931");
+  });
+
+  it("a drawing made to stall the walk is read, and still checked for what needs no shape", async () => {
+    const t0 = Date.now();
+    const r = await pdfText(await render((d) => {
+      visible(d);
+      for (let i = 0; i < 2100; i++) d.rect(10 + (i % 60) * 9, 300 + Math.floor(i / 60) * 9, 8, 8).fill(i % 2 ? "#eeeeee" : "#dddddd");
+      d.fontSize(6).fillColor("black");
+      for (let i = 0; i < 2000; i++) d.text("x", 10 + (i % 100) * 5, 60 + Math.floor(i / 100) * 7, { lineBreak: false });
+      d.fontSize(0.5).text("tiny note", 72, 250);
+    }), { timeoutMs: 30_000 });
+    expect(r.text).toContain("Total EUR 100.00");
+    expect(r.hidden?.map((h) => h.why)).toEqual(["tiny"]);
+    expect(Date.now() - t0).toBeLessThan(20_000);
+  }, 40_000);
+
   it("an ordinary invoice reads exactly as before, in the worker thread and inline", async () => {
     const bytes = await pdfOf(EN);
     const a = await pdfText(bytes), b = await readPdfInline(new Uint8Array(bytes), 200);
