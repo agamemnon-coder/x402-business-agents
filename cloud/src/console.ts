@@ -266,6 +266,8 @@ details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-facei
 .pfgate p.fine { margin: 0; }
 .pfchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--ok); }
 .pfchip .dot { color: var(--faint); }
+.pfnew { padding: 18px 22px; display: grid; gap: 12px; } .pfnew .l { display: flex; align-items: center; gap: 8px; font-weight: 600; } .pfnew .pfin { flex-wrap: wrap; } .pfnew .pfin .field { flex: 1 1 200px; width: auto; }
+.pfnew code.idc { overflow-wrap: anywhere; word-break: break-all; } .pfnew p { margin: 0; } .pfnew .row2 { flex-wrap: wrap; }
 .pfpk { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 26px 0 0; padding: 20px 24px; border: 1px solid var(--border); border-radius: 22px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
 .pfpk-pic { flex: 0 0 auto; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--border); color: var(--accent); }
 .pfpk-pic .ic svg { width: 24px; height: 24px; }
@@ -797,7 +799,9 @@ function startView(q){
     stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,consentBox(b),b]);
     const how={phone:false};
     b.onclick=async()=>{b.disabled=true;try{
-      if(name.value.trim()&&name.value.trim()!==info.tenant.name)await api('/v1/company',{method:'POST',token:key,body:{name:name.value.trim()}});
+      // The company's language becomes the page's (16 Dec 2026): the cloud stores Dutch for a new company, and a payment's
+      // terms are worded in the company's language, so an English page showed them in Dutch. An owner changes it in Settings.
+      await api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});
       status.replaceChildren(note(t('cs.follow_device')));
       const e=await api('/v1/users/'+encodeURIComponent(info.user.id)+'/enrolment',{method:'POST',token:key});
       await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});
@@ -814,7 +818,7 @@ function startView(q){
       // The first 5 minutes (16 Dec 2026): each step in order, with the page it happens on; nothing here is done for them.
       const w5link=(n,href)=>{const li=el('li','',t('cs.w5.'+n));if(href){const a=el('a','',' →');a.href=href;li.append(a)}return li};
       const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[w5link(1,'#/sandbox'),w5link(2,'#/sandbox'),w5link(3,'#/invoices'),w5link(4,'#/invoices'),w5link(5,'#/pilot')])]);w5.id='first-5';
-      stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.sbx.next')]),w5,go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
+      stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
     const make=btn(t('cs.make_runner_key'),'primary','key-round');
     const out=el('div','');
     stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),
@@ -1724,7 +1728,11 @@ async function sandboxView(){
   const sb=await api('/v1/sandbox');
   if(!sb.sandbox){view().replaceChildren(head(t('cs.sbx.h'),t('cs.sbx.not')));return}
   const inv=sb.invoices||{},money=sb.money;
-  const meter=el('p','',t('cs.sbx.used',{used:String(inv.used||0),quota:inv.quota==null?'∞':String(inv.quota)}));
+  const used=(v)=>t('cs.sbx.used',{used:String(v.used||0),quota:v.quota==null?'∞':String(v.quota)});
+  const meter=el('p','',used(inv));
+  // The count again after invoices went in, and the way to them (16 Dec 2026): the page said 0 of 100 after ten.
+  const recount=()=>api('/v1/sandbox').then((s)=>{meter.textContent=used(s.invoices||{})}).catch(()=>{});
+  const seeLink=()=>{const a=el('a','btn',[ic('file-text'),t('cs.sbx.see')]);a.href='#/invoices';return el('div','row2',[a])};
   const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:(money.balance_cents/100).toFixed(2),budget:(money.budget_cents/100).toFixed(2)})):null;
   // The caps before a payment meets one (pilot audit, 11 Dec): per payment, today's and this month's use of theirs.
   const eur=(c)=>(c/100).toLocaleString('en',{minimumFractionDigits:0,maximumFractionDigits:2});
@@ -1739,7 +1747,8 @@ async function sandboxView(){
     try{const r=await api('/v1/sandbox/generate',{method:'POST',body:{pack:pack.value,n:Math.max(1,Math.min(25,Number(n.value)||1))}});
       await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
-      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held),seed:r.seed}),'ok'),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
+      recount();
+      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held),seed:r.seed}),'ok'),seeLink(),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
     catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};
   // An invoice typed in: one line, a test IBAN from the list.
   const said=el('div','');said.setAttribute('role','status');
@@ -1754,7 +1763,8 @@ async function sandboxView(){
   send.onclick=async()=>{send.disabled=true;said.replaceChildren();
     try{const r=await api('/v1/sandbox/invoices',{method:'POST',body:{supplier:{name:name.value.trim(),iban:iban.value},invoice_no:no.value.trim(),issue_date:issue.value,due_date:dueIn.value,lines:[{description:desc.value.trim()||'Services',quantity:Math.max(1,Number(qty.value)||1),unit_price:price.value.trim()}],vat_rate:Number(vat.value)}});
       await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
-      said.replaceChildren(note(r.invoice?t('cs.eng.filed',{id:r.invoice.id}):t('cs.eng.filed_other'),'ok'))}
+      recount();
+      said.replaceChildren(note(r.invoice?t('cs.eng.filed',{id:r.invoice.id}):t('cs.eng.filed_other'),'ok'),seeLink())}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{send.disabled=false}};
   // The reset: an owner only; the API asks for the passkey again (step-up).
   const resetSaid=el('div','');resetSaid.setAttribute('role','status');
@@ -2280,6 +2290,9 @@ function platformView(){
       if(!r.ok)throw new Error(j.error||r.statusText);
       tok.value='';const so=el('button','linkish',t('cs.pf.sign_out'));so.type='button';so.onclick=signOut;
       gate.replaceChildren(el('span','pfchip',[ic('shield-check'),el('span','',t('cs.pf.admin')),el('span','dot','·'),so]));
+      // The list, drawn again after a company is made (16 Dec 2026: it still said "No companies yet"); made is what the
+      // new-company card says then (the invite link), kept as it was.
+      const draw=(j,made)=>{
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
       const fees=sum(tt.fees);
       const split=el('div','card tile wide',[el('div','l',[ic('shield-check'),t('cs.pf.split')]),segbar([{l:t('cs.pf.s.active'),v:act,t:String(act)},{l:t('cs.pf.s.checking'),v:chk,t:String(chk)},{l:t('cs.pf.s.none'),v:none,t:String(none)}],t('cs.pf.split'))]);
@@ -2310,10 +2323,13 @@ function platformView(){
           // browser never sends; made here from this answer and kept nowhere.
           const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key);
           const lk=el('code','idc',link);lk.id='pf-invite-link';const lcp=btn(t('cs.pf.new.copy_link'),'primary','copy');lcp.id='pf-invite-copy';lcp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};
-          nOut.replaceChildren(note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))]))}
+          const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
+          const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)}
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
-      const make=el('div','card',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
-      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))}
+      const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
+      if(made)nOut.replaceChildren(...made);
+      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))};
+      draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
   view().replaceChildren(el('div','head',[el('div','',[el('h1','',t('cs.pf.title')),el('p','lede',t('cs.pf.lede'))]),el('div','tools',[gate])]),out);

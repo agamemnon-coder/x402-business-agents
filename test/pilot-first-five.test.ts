@@ -20,6 +20,7 @@ describe("the first 5 minutes", () => {
     const html = consolePage("n", { origin: "https://app.example", rpId: "app.example", mailDomain: "", engine: true });
     expect(html).toContain("w5.id='first-5'");
     expect(html).toMatch(/w5link\(1,'#\/sandbox'\),w5link\(2,'#\/sandbox'\),w5link\(3,'#\/invoices'\),w5link\(4,'#\/invoices'\),w5link\(5,'#\/pilot'\)/);
-    expect(html).toMatch(/el\('p','',\[t\('cs\.sbx\.next'\)\]\),w5,go,/);
+    // Since 16 Dec 2026 the five minutes come right after the passkey line: the paragraph before them is gone.
+    expect(html).toContain("m.inbox?inbox:null,w5,go,");
   });
 });

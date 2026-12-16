@@ -103,7 +103,9 @@ async function pilotView(){
   // Claude: the counter to 100, and whether it reads here at all.
   const R=P.claude.reads;
   const claude=[el('p','pp-big',[el('b','num',String(R.used)),' / '+R.allowance]),ppBar(R.used,R.allowance,t('cs.pp.reads_a11y',{n:R.used,max:R.allowance})),el('p','sub',t('cs.pp.reads_sub'))];
-  if(!P.claude.on)claude.push(note(P.claude.why,'bad'),el('p','sub',t('cs.pp.operator')),el('ul','plain pp-set',P.claude.operator_sets.map((s)=>el('li','',[el('code','idc',s)]))));
+  // What Purser's operator sets to turn Claude on is the operator's business (GET /v1/pilot/program still names it): the
+  // customer reads one plain line (16 Dec 2026).
+  if(!P.claude.on)claude.push(note(t('cs.pp.claude_why')));
   if(R.used>=R.allowance)claude.push(note(t('cs.pp.used_up',{n:R.parser_only}),'warn'));
   // The drip: start it, or where it stands, and the pace.
   const drip=[];
