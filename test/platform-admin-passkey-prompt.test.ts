@@ -14,7 +14,7 @@ describe("the admin's first passkey on the Platform page", () => {
     expect(platform).not.toContain("confirm(t('cs.pf.passkey_q'))");
     expect(platform).toContain("mk.id='pf-pk-make'");
     expect(platform).toContain("card.id='pf-pk'");
-    expect(platform).toContain("if(!(await askPasskey()))throw new Error(t('cs.pf.passkey_needed'));");
+    expect(platform).toContain("const where=await askPasskey();if(!where)throw new Error(t('cs.pf.passkey_needed'));");
   });
 
   it("saying no still shows nothing: the refusal is the same as before", () => {
@@ -35,9 +35,27 @@ describe("the admin's first passkey on the Platform page", () => {
     expect((MESSAGES.en as Record<string, string>)["cs.pf.passkey_save_failed"]).toMatch(/private window/);
   });
 
+  it("offers the phone when this device cannot make the passkey: a P-256 key is asked for, and some Windows PCs make none", () => {
+    // The key stays P-256 (the server checks no other): the phone path changes where it is made, never what is asked.
+    expect(html).toContain("const pkPhone=(on)=>on?{hints:['hybrid']}:{};");
+    expect(platform).toContain("ph.id='pf-pk-phone'");
+    expect(platform).toContain("ph.onclick=()=>{mk.disabled=ph.disabled=no.disabled=true;res('phone')}");
+    const reg = platform.slice(platform.indexOf("async function adminPasskey(register){"), platform.indexOf("b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim()"));
+    expect(reg).toContain("pubKeyCredParams:[{type:'public-key',alg:-7}]");
+    expect(reg).not.toContain("alg:-257");
+    expect(reg).toContain("...pkPhone(phone)");
+    const enrol = html.slice(html.indexOf("async function enrolPasskey(o){"), html.indexOf("function startView(q){"));
+    expect(enrol).toContain("pubKeyCredParams:[{type:'public-key',alg:-7}]");
+    expect(enrol).toContain("...pkPhone(o.phone)");
+    expect(html).toContain("function phoneRetry(b,o){");
+    for (const lang of ["en", "nl"] as const) expect((MESSAGES[lang] as Record<string, string>)["cs.passkey_use_phone"], lang).toBeTruthy();
+  });
+
   it("a new owner or person whose passkey was not saved is told about private windows too", () => {
     const start = html.slice(html.indexOf("function startView(q){"), html.indexOf("function platformView(){"));
-    expect(start.split("e.name==='NotAllowedError'?t('cs.passkey_not_saved')").length - 1 + start.split("x.name==='NotAllowedError'?t('cs.passkey_not_saved')").length - 1).toBe(2);
+    // The owner's first passkey and an invited person's: both show the same reason and the way to the phone.
+    expect(start.split("status.replaceChildren(...passkeyFail(").length - 1).toBe(2);
+    expect(html).toContain("function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}");
     expect((MESSAGES.en as Record<string, string>)["cs.passkey_not_saved"]).toMatch(/private window/);
   });
 });

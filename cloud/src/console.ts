@@ -728,10 +728,17 @@ function consentBox(b){
 }
 
 // --- A passkey made and enrolled: two prompts, one to make it, one to prove it by signing the enrolment's secret ----
+// The sign-in passkey is P-256 (ES256) and nothing else: the server checks no other key. Some Windows PCs make no such
+// key ("There was a problem saving your passkey", 16 Dec 2026), so after a save that fails the page offers the phone:
+// the same request, with a hint that puts the phone's QR code first. What is asked of the key never changes.
+const pkPhone=(on)=>on?{hints:['hybrid']}:{};
+function phoneRetry(b,o){const ph=el('button','linkish',t('cs.passkey_use_phone'));ph.type='button';ph.onclick=()=>{o.phone=true;b.click()};return el('p','',[ic('scan-face'),' ',ph])}
+// What a failed enrolment shows: its reason, and under a passkey that was not saved the way to the phone.
+function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}
 async function enrolPasskey(o){
   const userId=crypto.getRandomValues(new Uint8Array(16));
   const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:userId,name:o.name,displayName:o.name},challenge:crypto.getRandomValues(new Uint8Array(32)),
-    pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'required'},attestation:'none',timeout:120000}});
+    pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'required'},attestation:'none',timeout:120000,...pkPhone(o.phone)}});
   const spki=new Uint8Array(made.response.getPublicKey());
   // A P-256 key in SPKI ends with 0x04, x (32 bytes), y (32 bytes).
   const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
@@ -788,14 +795,15 @@ function startView(q){
     if(info.owner_has_passkey)b.disabled=true;
     if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys_short'),'bad'))}
     stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,consentBox(b),b]);
+    const how={phone:false};
     b.onclick=async()=>{b.disabled=true;try{
       if(name.value.trim()&&name.value.trim()!==info.tenant.name)await api('/v1/company',{method:'POST',token:key,body:{name:name.value.trim()}});
       status.replaceChildren(note(t('cs.follow_device')));
       const e=await api('/v1/users/'+encodeURIComponent(info.user.id)+'/enrolment',{method:'POST',token:key});
-      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token});
+      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));
       await signIn(slug,status);
-      stage3()}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad'));b.disabled=false}};
+      stage3()}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(...passkeyFail(e,b,how))}};
   }
   async function stage3(){
     draw(3);status.replaceChildren();
@@ -843,10 +851,11 @@ function enrolView(q){
     who.replaceChildren(t('cs.enrol_added'),el('b','',inv.company),' (',el('span','mono',inv.tenant),')',t('cs.enrol_as'),el('b','',inv.person),t('cs.enrol_no_password'));
     if(hasPasskeys())b.disabled=false;
     consent.replaceChildren(consentBox(b));
+    const how={phone:false};
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k});
+      await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone});
       history.replaceState(null,'','#/sign-in');try{localStorage.setItem('purser.cloud.slug',inv.tenant)}catch(x){}
-      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){status.replaceChildren(note(x.name==='NotAllowedError'?t('cs.passkey_not_saved'):x.message,'bad'));b.disabled=false}};
+      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){b.disabled=false;status.replaceChildren(...passkeyFail(x,b,how))}};
   },(x)=>{who.replaceChildren(note(x.message,'bad'))});
 }
 
@@ -2245,14 +2254,15 @@ function platformView(){
     const r=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});const j=await r.json().catch(()=>({}));return {r,j}};
   // The first passkey is asked for in the page's own card (16 Dec 2026), not the browser's pop-up: yes makes it, no
   // shows nothing. A device that cannot save one (a private window on Windows) is told why, and nothing is registered.
-  const askPasskey=()=>new Promise((res)=>{const mk=btn(t('cs.pf.pk_make'),'primary','scan-face');mk.id='pf-pk-make';const no=el('button','linkish',t('cs.pf.pk_later'));no.type='button';
-    const card=el('div','pfpk',[el('span','pfpk-pic',[ic('scan-face')]),el('div','pfpk-t',[el('h3','',t('cs.pf.pk_h')),el('p','',t('cs.pf.pk_s'))]),el('div','pfpk-a',[mk,no])]);card.id='pf-pk';
-    out.replaceChildren(card);mk.focus();mk.onclick=()=>{mk.disabled=no.disabled=true;res(true)};no.onclick=()=>{out.replaceChildren();res(false)}});
+  const askPasskey=()=>new Promise((res)=>{const mk=btn(t('cs.pf.pk_make'),'primary','scan-face');mk.id='pf-pk-make';const ph=btn(t('cs.passkey_use_phone'),'','');ph.id='pf-pk-phone';const no=el('button','linkish',t('cs.pf.pk_later'));no.type='button';
+    const card=el('div','pfpk',[el('span','pfpk-pic',[ic('scan-face')]),el('div','pfpk-t',[el('h3','',t('cs.pf.pk_h')),el('p','',t('cs.pf.pk_s'))]),el('div','pfpk-a',[mk,ph,no])]);card.id='pf-pk';
+    out.replaceChildren(card);mk.focus();mk.onclick=()=>{mk.disabled=ph.disabled=no.disabled=true;res('here')};
+    ph.onclick=()=>{mk.disabled=ph.disabled=no.disabled=true;res('phone')};no.onclick=()=>{out.replaceChildren();res(false)}});
   async function adminPasskey(register){
-    if(register){if(!(await askPasskey()))throw new Error(t('cs.pf.passkey_needed'));
+    if(register){const where=await askPasskey();if(!where)throw new Error(t('cs.pf.passkey_needed'));const phone=where==='phone';
       const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'register'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
       let made;try{made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'platform admin',displayName:'Purser platform admin'},challenge:crypto.getRandomValues(new Uint8Array(32)),
-        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000}})}
+        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000,...pkPhone(phone)}})}
       catch(e){out.replaceChildren();throw new Error(t('cs.pf.passkey_save_failed'))}
       const spki=new Uint8Array(made.response.getPublicKey());const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
       const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
