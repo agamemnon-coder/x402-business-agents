@@ -21,7 +21,7 @@ import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
-import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, periodOf, type Invoice } from "./pilotFigures.js";
+import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
 import { claudeReadsUsed, claudeReadsView, PILOT_CLAUDE_READS } from "./pilotReads.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
@@ -308,6 +308,8 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     },
     // The checks' figures (./pilotFigures.ts): held for review, of those stopped as fraud or duplicate, new supplier, other.
     checks,
+    // The amounts (./pilotFigures.ts moneyFigures): invoiced, stopped as fraud or duplicate, paid; per currency, in cents.
+    money: moneyFigures(invoices),
     // Every invoice in the records by its status now (the page's picture of where invoices went).
     statuses: invoices.reduce<Record<string, number>>((m, i) => { const k = /^[a-z_]{1,30}$/.test(i.status) ? i.status : "other"; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
     read_rows: { invoices: invoices.length, partial },

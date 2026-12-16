@@ -794,7 +794,10 @@ function startView(){
     const inbox=m.inbox?el('p','inbox',[ic('mail'),t('cs.mail_to'),el('b','mono',m.inbox)]):note(t('cs.inbox_later'));
     // A sandbox company cannot sync a runner (POST /v1/sync answers sandbox_live_refused): its next step is the Sandbox page.
     if(m.sandbox&&m.sandbox.on){const go=el('a','btn primary',t('cs.sbx.start'));go.href='#/sandbox';
-      stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.sbx.next')]),go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
+      // The first 5 minutes (16 Dec 2026): each step in order, with the page it happens on; nothing here is done for them.
+      const w5link=(n,href)=>{const li=el('li','',t('cs.w5.'+n));if(href){const a=el('a','',' →');a.href=href;li.append(a)}return li};
+      const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[w5link(1,'#/sandbox'),w5link(2,'#/sandbox'),w5link(3,'#/invoices'),w5link(4,'#/invoices'),w5link(5,'#/pilot')])]);w5.id='first-5';
+      stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.sbx.next')]),w5,go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
     const make=btn(t('cs.make_runner_key'),'primary','key-round');
     const out=el('div','');
     stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),
@@ -2442,6 +2445,8 @@ table thead th, .tbl thead th { background: var(--sunken); color: var(--muted); 
 .btn.ghost:hover { border-color: var(--text); }
 .auth .guest .gsub { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
 .claude ol.steps { margin: 12px 0 4px; padding-left: 22px; color: var(--text); font-size: 14px; }
+.w5 { margin: 14px 0 16px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 14px; } .w5 h3 { margin: 0 0 6px; font-size: 15px; }
+.w5 ol.steps { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; } .w5 ol.steps li { margin: 6px 0; } .w5 ol.steps a { text-decoration: none; font-weight: 600; }
 .claude ol.steps li { margin: 6px 0; }
 .claude .once.url, .claude .once { display: flex; flex-direction: column; gap: 8px; }
 .claude .once b { font-size: 13px; }
