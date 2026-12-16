@@ -1,6 +1,7 @@
-// Payables, part 2: reading an invoice. Claude Sonnet through the existing reader (cached system prompt, audit, cost,
-// and the parser as its fallback when there is no key or the call fails); its reading is used only when it passes
-// readingCheck. Otherwise the document's own lines, read by the parser, are used, and the audit log says why.
+// Payables, part 2: reading an invoice. Claude through the existing reader (cached system prompt, audit, cost, and the
+// parser as its fallback when there is no key or the call fails); a reading is used only when it passes readingCheck.
+// One that does not is read once more by the stronger model (16 Dec 2026), under the same check; after that the
+// document's own lines, read by the parser, are used, and the audit log says why.
 
 import { audit } from "../audit/log.js";
 import type { ClaudeReader } from "../claude/reader.js";
@@ -43,14 +44,33 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
   if (read.source !== "claude") return { reading: own, readBy: "parser" };
   const value = tidy(read.value as ApReading);
   const why = readingCheck(value, text);
-  if (why) {
+  const used = (v: ApReading, model: string | null | undefined) => {
+    // AI provenance (docs/security/ai-provenance.md): the reading that is used, signed by the reader agent's key.
+    aiProvenanceHook.record?.(db as never, {
+      step: "reader", agent: "reader", docSha256: docSha, model: model ?? "", template: { id: "ap.read/v1", text: `${READER_SYSTEM}\n\n${instruction}` },
+      promptSha256: createHash("sha256").update(`${instruction}\n\n${document}`).digest("hex"), output: v,
+    }, new Date());
+    return { reading: v, readBy: `claude:${model}` };
+  };
+  if (!why) return used(value, read.model);
+  // One step up before the parser (16 Dec 2026): the stronger model (role review) reads the same document under the
+  // same instruction, once. Nothing of the first reading or of why it was refused is handed to it: those are the
+  // document's and a model's words, which stay data. Its reading is used only when it passes the same check; a second
+  // refusal, or no answer (no budget left, the call failed), leaves the parser's reading, as before.
+  audit(db, "treasury", "ap.reading_escalated", docSha, { reason: why, model: read.model });
+  const again = await reader.ask(
+    { task: `ap.reread:${docSha.slice(0, 16)}`, role: "review", actor: "treasury", schema: ApReadingSchema, instruction, document },
+    () => own,
+  );
+  if (again.source !== "claude") {
     audit(db, "treasury", "ap.reading_not_used", docSha, { reason: why, model: read.model });
     return { reading: own, readBy: "parser" };
   }
-  // AI provenance (docs/security/ai-provenance.md): the reading that is used, signed by the reader agent's key.
-  aiProvenanceHook.record?.(db as never, {
-    step: "reader", agent: "reader", docSha256: docSha, model: read.model ?? "", template: { id: "ap.read/v1", text: `${READER_SYSTEM}\n\n${instruction}` },
-    promptSha256: createHash("sha256").update(`${instruction}\n\n${document}`).digest("hex"), output: value,
-  }, new Date());
-  return { reading: value, readBy: `claude:${read.model}` };
+  const second = tidy(again.value as ApReading);
+  const whyAgain = readingCheck(second, text);
+  if (whyAgain) {
+    audit(db, "treasury", "ap.reading_not_used", docSha, { reason: whyAgain, model: again.model });
+    return { reading: own, readBy: "parser" };
+  }
+  return used(second, again.model);
 }

@@ -1283,6 +1283,7 @@ export const LIVE = {
     "ap.credit_accepted_plain": "You accepted a credit note.",
     "ap.review_note": "A note for the reviewer was added to the invoice.",
     "ap.reading_not_used": "A model's reading did not match the document, so Purser's own reading was used.",
+    "ap.reading_escalated": "A model's reading did not match the document, so a stronger model read it again.",
     "ap.scan_read": "A scanned invoice was read ({pages} pages).",
     "ap.scan_read_plain": "A scanned invoice was read.",
     "ap.sink_failed": "The entry could not be sent to the bookkeeping package.",

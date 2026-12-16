@@ -128,6 +128,60 @@ describe("reading with Claude", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.reading_not_used'").get()).toEqual({ n: 1 });
   });
 
+  // 16 Dec 2026: one step up before the parser. A reading that does not match the document is asked again of the
+  // stronger model (role review), once; code checks that reading exactly as the first, and only a match is used.
+  const BAD = { iban: "GB29NWBK60161331926819" }, GOOD = { vendor: "Zeeland Verpakkingen B.V.", gl_account: "6100" };
+  /** A reader that answers the invoice's reading (task ap.read) and its re-reading (ap.reread) as told; every other task falls back. */
+  function readerOf(first: object | null, second: object | null): { reader: Asker; reads: string[] } {
+    const reads: string[] = [];
+    const reader = { ask: async (a: { task: string; role: string }, fallback: () => unknown) => {
+      const kind = a.task.split(":")[0]!;
+      if (kind !== "ap.read" && kind !== "ap.reread") return { value: fallback(), source: "fallback" };
+      reads.push(`${kind}/${a.role}`);
+      const patch = kind === "ap.read" ? first : second;
+      return patch ? { value: { ...(fallback() as object), ...patch }, source: "claude", model: kind === "ap.read" ? "claude-sonnet-5-5" : "claude-opus-5-5" } : { value: fallback(), source: "fallback" };
+    } } as unknown as Asker;
+    return { reader, reads };
+  }
+  const count = (event: string) => (db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ?").get(event) as { n: number }).n;
+  const notUsedBy = () => (db.prepare("SELECT json_extract(payload_json, '$.model') AS model FROM audit_log WHERE event = 'ap.reading_not_used'").all() as { model: string }[]).map((r) => r.model);
+
+  it("asks the stronger model once when the first reading does not match the document, and uses its reading when that one does", async () => {
+    const r = readerOf(BAD, GOOD);
+    deps.reader = r.reader;
+    await add(NL);
+    expect(r.reads).toEqual(["ap.read/act", "ap.reread/review"]);
+    expect(apInvoice(db, "AP-0001")).toMatchObject({ read_by: "claude:claude-opus-5-5", gl_account: "6100" });
+    expect(count("ap.reading_escalated")).toBe(1);
+    expect(count("ap.reading_not_used")).toBe(0);
+  });
+
+  it("falls to the parser when the stronger model's reading does not match either: two asks, never a third", async () => {
+    const r = readerOf(BAD, BAD);
+    deps.reader = r.reader;
+    await add(NL);
+    expect(r.reads).toEqual(["ap.read/act", "ap.reread/review"]);
+    expect(apInvoice(db, "AP-0001")).toMatchObject({ read_by: "parser" });
+    expect(notUsedBy()).toEqual(["claude-opus-5-5"]);
+  });
+
+  it("asks no second model when Claude was not asked at all (no key, a cap): the parser reads, as before", async () => {
+    const r = readerOf(null, GOOD);
+    deps.reader = r.reader;
+    await add(NL);
+    expect(r.reads).toEqual(["ap.read/act"]);
+    expect(apInvoice(db, "AP-0001")).toMatchObject({ read_by: "parser" });
+    expect(count("ap.reading_escalated") + count("ap.reading_not_used")).toBe(0);
+  });
+
+  it("when the stronger model is not asked after all (the budget), the parser reads and the first refusal is on record", async () => {
+    const r = readerOf(BAD, null);
+    deps.reader = r.reader;
+    await add(NL);
+    expect(apInvoice(db, "AP-0001")).toMatchObject({ read_by: "parser" });
+    expect(notUsedBy()).toEqual(["claude-sonnet-5-5"]);
+  });
+
   it("refuses an expense account that is not in the chart", async () => {
     deps.reader = { ask: async (_a, fallback) => ({ value: { ...(fallback() as object), gl_account: "1200" }, source: "claude", model: "claude-sonnet-5-5" }) } as Asker;
     await add(NL);

@@ -92,6 +92,7 @@ const EVENTS: Record<string, Pick> = {
   "ap.credit_accepted": (p) => money(p.amount),
   "ap.review_note": copy("status"),
   "ap.reading_not_used": copy("model"),
+  "ap.reading_escalated": copy("model"),
   "ap.scan_read": copy("model", "pages", "readings"),
   "ap.sink_failed": NONE,
   "ap.attachment_refused": NONE,
