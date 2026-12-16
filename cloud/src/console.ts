@@ -266,6 +266,11 @@ details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-facei
 .pfgate p.fine { margin: 0; }
 .pfchip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--ok); }
 .pfchip .dot { color: var(--faint); }
+.pfpk { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 26px 0 0; padding: 20px 24px; border: 1px solid var(--border); border-radius: 22px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
+.pfpk-pic { flex: 0 0 auto; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--border); color: var(--accent); }
+.pfpk-pic .ic svg { width: 24px; height: 24px; }
+.pfpk-t { flex: 1 1 240px; } .pfpk-t h3 { margin: 0 0 2px; font-size: 18px; font-weight: 600; } .pfpk-t p { margin: 0; color: var(--muted); font-size: 14px; }
+.pfpk-a { display: flex; align-items: center; gap: 16px; }
 button.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 .pft td.pco { display: flex; align-items: center; gap: 10px; }
 .pft td.pay .pv { display: block; }
@@ -790,7 +795,7 @@ function startView(q){
       await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token});
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));
       await signIn(slug,status);
-      stage3()}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.message,'bad'));b.disabled=false}};
+      stage3()}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad'));b.disabled=false}};
   }
   async function stage3(){
     draw(3);status.replaceChildren();
@@ -841,7 +846,7 @@ function enrolView(q){
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
       await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k});
       history.replaceState(null,'','#/sign-in');try{localStorage.setItem('purser.cloud.slug',inv.tenant)}catch(x){}
-      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){status.replaceChildren(note(x.name==='NotAllowedError'?t('cs.passkey_cancelled'):x.message,'bad'));b.disabled=false}};
+      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){status.replaceChildren(note(x.name==='NotAllowedError'?t('cs.passkey_not_saved'):x.message,'bad'));b.disabled=false}};
   },(x)=>{who.replaceChildren(note(x.message,'bad'))});
 }
 
@@ -2238,15 +2243,21 @@ function platformView(){
   let up=null;
   const adminCall=async(path,body)=>{const h={authorization:'Bearer '+token};if(body)h['content-type']='application/json';if(up&&up.exp>Date.now())h['x-purser-admin-step-up']=up.token;
     const r=await fetch(path,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});const j=await r.json().catch(()=>({}));return {r,j}};
+  // The first passkey is asked for in the page's own card (16 Dec 2026), not the browser's pop-up: yes makes it, no
+  // shows nothing. A device that cannot save one (a private window on Windows) is told why, and nothing is registered.
+  const askPasskey=()=>new Promise((res)=>{const mk=btn(t('cs.pf.pk_make'),'primary','scan-face');mk.id='pf-pk-make';const no=el('button','linkish',t('cs.pf.pk_later'));no.type='button';
+    const card=el('div','pfpk',[el('span','pfpk-pic',[ic('scan-face')]),el('div','pfpk-t',[el('h3','',t('cs.pf.pk_h')),el('p','',t('cs.pf.pk_s'))]),el('div','pfpk-a',[mk,no])]);card.id='pf-pk';
+    out.replaceChildren(card);mk.focus();mk.onclick=()=>{mk.disabled=no.disabled=true;res(true)};no.onclick=()=>{out.replaceChildren();res(false)}});
   async function adminPasskey(register){
-    if(register){if(!confirm(t('cs.pf.passkey_q')))throw new Error(t('cs.pf.passkey_needed'));
+    if(register){if(!(await askPasskey()))throw new Error(t('cs.pf.passkey_needed'));
       const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'register'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
-      const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'platform admin',displayName:'Purser platform admin'},challenge:crypto.getRandomValues(new Uint8Array(32)),
-        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000}});
+      let made;try{made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'platform admin',displayName:'Purser platform admin'},challenge:crypto.getRandomValues(new Uint8Array(32)),
+        pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:120000}})}
+      catch(e){out.replaceChildren();throw new Error(t('cs.pf.passkey_save_failed'))}
       const spki=new Uint8Array(made.response.getPublicKey());const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
       const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
       const reg=await adminCall('/v1/admin/passkey',{challenge_id:ch.challenge_id,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed)});if(!reg.r.ok)throw new Error(reg.j.error||reg.r.statusText);
-      status.replaceChildren(note(t('cs.pf.passkey_done'),'ok'))}
+      out.replaceChildren();status.replaceChildren(note(t('cs.pf.passkey_done'),'ok'))}
     const ch=(await adminCall('/v1/admin/passkey/challenge',{purpose:'step-up'})).j;if(!ch.challenge)throw new Error(ch.error||t('cs.pf.passkey_needed'));
     const c=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
     const s=await adminCall('/v1/admin/step-up',{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:assertionOf(c)});if(!s.r.ok)throw new Error(s.j.error||s.r.statusText);
