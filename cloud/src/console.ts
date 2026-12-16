@@ -735,9 +735,13 @@ async function enrolPasskey(o){
 }
 
 // --- First run: a new company, with the owner key Purser handed over ------------------------------------------------
-function startView(){
+function startView(q){
   title(t('cs.setup'));
   let key='',slug='',info=null,sync=null;
+  // An invite link (16 Dec 2026): the company's address and the starter key in the fragment, never sent to a server. They
+  // leave the address bar and the history at once, as the enrolment link's secret does; the page keeps them in memory.
+  const inv=q&&q.get('c')&&q.get('k')?{c:String(q.get('c')).toLowerCase(),k:String(q.get('k'))}:null;
+  if(inv)history.replaceState(null,'','#/start');
   const box=el('div','card auth start');
   // The three steps in one row: numbered, the current one marked, done ones ticked; the current one's line below.
   const steps=el('ol','stepper');const sub=el('p','stepsub');const status=el('div','');status.setAttribute('role','status');
@@ -811,6 +815,8 @@ function startView(){
   const tm=()=>el('p','tm-chip',[ic('flask'),t('cs.side.status')]);
   box.append(el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),tm(),steps,sub,body,status);
   view().replaceChildren(box);stage1();
+  // From an invite link: both fields filled and checked as if typed; a link that is not well formed fills nothing.
+  if(inv&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)){const s=$('#start-slug'),k=$('#start-key'),b=body.querySelector('button');if(s&&k&&b){s.value=inv.c;k.value=inv.k;b.click()}}
 }
 
 // --- An invited person makes their passkey (the owner shares the link; its secret is in the fragment, never sent) ---
@@ -2248,6 +2254,8 @@ function platformView(){
   b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();up=null;
     try{let {r,j}=await adminCall('/v1/admin/companies');
       if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/companies'))}
+      // A key the cloud does not know (16 Dec 2026): say what is missing and the next step, not only the API's words.
+      if(r.status===401)throw new Error(/^pck_/.test(token)?t('cs.pf.err_starter'):/^pak_/.test(token)?t('cs.pf.err_unknown'):t('cs.pf.err_shape'));
       if(!r.ok)throw new Error(j.error||r.statusText);
       tok.value='';const so=el('button','linkish',t('cs.pf.sign_out'));so.type='button';so.onclick=signOut;
       gate.replaceChildren(el('span','pfchip',[ic('shield-check'),el('span','',t('cs.pf.admin')),el('span','dot','·'),so]));
@@ -2277,7 +2285,11 @@ function platformView(){
           if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants',body))}
           if(!r.ok)throw new Error(j.error||r.statusText);
           const key=el('code','idc',j.api_key);const cp=btn(t('cs.pf.new.copy'),'','copy');cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(j.api_key)};
-          nOut.replaceChildren(note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next')))}
+          // The invite link (16 Dec 2026): one click for the owner. The address and the key ride in the fragment, which a
+          // browser never sends; made here from this answer and kept nowhere.
+          const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key);
+          const lk=el('code','idc',link);lk.id='pf-invite-link';const lcp=btn(t('cs.pf.new.copy_link'),'primary','copy');lcp.id='pf-invite-copy';lcp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};
+          nOut.replaceChildren(note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))]))}
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
       const make=el('div','card',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
       out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))}
@@ -2317,7 +2329,7 @@ async function route(){
   try{
     if(path==='/enrol')return enrolView(q);
     if(path==='/oidc')return oidcBack(q);
-    if(open[path])return open[path]();
+    if(open[path])return open[path](q);
     // Try as guest from a link (the hands-on demo's last step, 13 Nov): the demo company opens read only, as the sign-in's
     // button does; a session already open is kept.
     if(path==='/guest'){if(S)return go(S.guest?GUEST_LANDING:'#/overview');view().replaceChildren(el('p','lede',t('cs.guest.opening')));return guestIn()}

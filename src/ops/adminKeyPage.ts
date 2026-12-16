@@ -12,10 +12,16 @@
 
 import { ADMIN_KEY_MAX_DAYS, ADMIN_SCOPES, adminKeyEntry, adminKeyOf, type AdminScope } from "../../cloud/src/adminKeys.js";
 import { esc, icon, page } from "../redesign/ui.js";
+import { KIT_CSS, heroHtml } from "../redesign/siteKit.js";
 
 export const ADMIN_KEY_PATH = "/tools/admin-key";
 /** The CLI's default life, in days (cloud/scripts/adminKey.ts --days). */
 export const ADMIN_KEY_DEFAULT_DAYS = 30;
+
+/** The scopes ticked when the page opens: what an operator running pilots needs (make a company, see the list). */
+export const ADMIN_KEY_DEFAULT_SCOPES: readonly AdminScope[] = ["tenants", "read"];
+/** Where the key is used next: Purser Cloud's Platform page (it registers the admin's passkey on first use). */
+export const ADMIN_KEY_PLATFORM_URL = "https://app.purseragent.com/#/platform";
 
 /** What each scope lets its key do, word for word as cloud/src/adminKeys.ts and the runbook say it. */
 export const ADMIN_SCOPE_WORDS: Record<AdminScope, string> = {
@@ -27,11 +33,11 @@ export const ADMIN_SCOPE_WORDS: Record<AdminScope, string> = {
 
 /** The Cloudflare dashboard's steps, word for word (each a list item). */
 export const ADMIN_KEY_DASHBOARD_STEPS = [
-  "Open dash.cloudflare.com, then Workers & Pages, then purser-cloud (the product cloud; purser-try is the hands-on deployment, which takes its own entry the same way).",
+  "Open dash.cloudflare.com, then Workers & Pages, then purser-cloud.",
   "Settings, then Variables and Secrets.",
-  "ADMIN_KEYS not there yet: Add, Type Secret, Name ADMIN_KEYS, Value the entry above.",
-  "ADMIN_KEYS already there: edit it. Cloudflare never shows a secret's value, so what you type replaces it: paste every entry that should keep working (from your notes: entries hold no secret, so a note is a fine place for them) and the new one, one per line.",
-  "Deploy. The key works once the new value is live; an entry removed from the list stops its key.",
+  "No ADMIN_KEYS yet: Add, Type Secret, Name ADMIN_KEYS, Value: the line above.",
+  "ADMIN_KEYS already there: Edit, and paste your old lines and the new one, one per line. Cloudflare hides the old value, so keep your lines in a note (they hold no secret).",
+  "Deploy. The key works once the new value is live; a line you leave out stops its key.",
 ] as const;
 
 /**
@@ -44,7 +50,11 @@ export function adminKeyScriptCore(): string {
   return text;
 }
 
-const CSS = `main { padding: 22px 0 28px; }
+const CSS = `${KIT_CSS}
+main.sk.ak { padding-bottom: 72px; }
+main.sk.ak .box { background: rgba(10, 22, 48, .72); backdrop-filter: saturate(140%); }
+main.sk.ak .sk-hero .box { margin: 0; max-width: 460px; width: 100%; }
+main.sk.ak .sk-hero { align-items: center; }
 .intro { max-width: 820px; margin-bottom: 16px; }
 .intro .eyebrow { margin-bottom: 6px; } .intro h1 { margin-bottom: 8px; } .intro .lead { font-size: 19px; font-weight: 650; color: var(--text); }
 .box { max-width: 820px; padding: 18px; display: grid; gap: 14px; margin-bottom: 16px; }
@@ -69,6 +79,12 @@ fieldset legend { font-weight: 650; margin-bottom: 6px; padding: 0; }
 .done { margin: 0; font-weight: 650; color: var(--ok); }
 ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 15.5px; }
 code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
+.box { margin-left: 0; margin-right: auto; max-width: 760px; }
+.box { padding: 22px; border-radius: 18px; }
+.box h2 { display: flex; gap: 10px; align-items: center; } .box h2 .n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: var(--accent-soft); color: var(--accent-ink); }
+#k-make { min-height: 52px; padding: 0 26px; font-size: 17px; }
+details.opts { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; } details.opts summary { cursor: pointer; font-weight: 600; color: var(--muted); } details.opts[open] summary { margin-bottom: 12px; } details.opts > * + * { margin-top: 12px; }
+.next { display: flex; flex-wrap: wrap; gap: 10px; }
 @media (max-width: 640px) { .box { padding: 14px; } .btn { width: 100%; justify-content: center; white-space: normal; height: auto; min-height: 48px; } .row { width: 100%; } }`;
 
 const JS = `
@@ -96,6 +112,11 @@ const JS = `
   if (!window.crypto || !crypto.subtle || !crypto.getRandomValues) { status("k-status", "This browser offers no WebCrypto here (it needs HTTPS), so it cannot make a key.", true); $("k-make").disabled = true; return; }
   $("k-days").addEventListener("input", showLastDay);
   showLastDay();
+  // Defaults that fit a pilot (16 Dec 2026): an id from today's quarter, and the two scopes that make a company and list
+  // them. Both can be changed under Options; nothing is ticked that the holder did not see.
+  var now = new Date(), q = Math.floor(now.getUTCMonth() / 3) + 1;
+  if (!$("k-id").value) $("k-id").value = "admin-" + now.getUTCFullYear() + "q" + q;
+  D.defaults.forEach(function (sc) { if ($("k-scope-" + sc)) $("k-scope-" + sc).checked = true; });
   $("k-make").addEventListener("click", function () {
     wipeKey();
     $("k-entry-box").hidden = true; $("k-done").hidden = true; status("k-status", ""); status("k-key-status", ""); status("k-entry-status", "");
@@ -121,27 +142,25 @@ const JS = `
 /** The page, its links and assets absolute. */
 export function adminKeyPage(): string {
   const scopes = ADMIN_SCOPES.map((s) => `<label class="scope"><input type="checkbox" id="k-scope-${s}" value="${s}"><span><code>${s}</code>: ${esc(ADMIN_SCOPE_WORDS[s])}</span></label>`).join("\n    ");
-  const body = `<main><div class="wrap">
-<section class="intro">
-  <p class="eyebrow">Purser Cloud · for its operators</p>
-  <h1 class="h-sec">Make a platform admin key</h1>
-  <p class="lead">The key is made here, in this browser, on this device. This page sends nothing anywhere.</p>
-  <p class="muted">The same key and the same entry as <code>npm run cloud:admin-key</code>, by the same code. One key per person, named after them, with only the scopes they need, for 1 to ${ADMIN_KEY_MAX_DAYS} days. Purser Cloud keeps only the key's SHA-256.</p>
-</section>
-<section class="card box" aria-labelledby="k-h-make">
-  <h2 id="k-h-make">1. The key's holder, scopes and life</h2>
+  // Step 1 sits beside the title, on the flow background, as the Platform page's form does (16 Dec 2026).
+  const make = `<section class="sk-card box" aria-labelledby="k-h-make">
+  <h2 id="k-h-make"><span class="n">1</span>Make the key</h2>
+  <div><button class="btn primary" type="button" id="k-make">${icon("lock", 18)}Make my admin key</button></div>
+  <p class="status" id="k-status" aria-live="polite"></p>
+  <details class="opts"><summary>Options: who holds it, what it may do, how long</summary>
   <label class="field" for="k-id"><span>Id: who holds it</span><input type="text" id="k-id" placeholder="max-2026q4" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40"><span class="small muted">3 to 40 lowercase letters, digits and dashes: the holder and the quarter, e.g. <code>max-2026q4</code>.</span></label>
   <fieldset><legend>Scopes: what it may do</legend>
     ${scopes}
   </fieldset>
   <label class="field" for="k-days"><span>Days it works</span><input type="number" id="k-days" min="1" max="${ADMIN_KEY_MAX_DAYS}" step="1" value="${ADMIN_KEY_DEFAULT_DAYS}" inputmode="numeric"><span class="small muted" id="k-last"></span></label>
-  <div><button class="btn primary" type="button" id="k-make">${icon("lock", 18)}Make the key</button></div>
-  <p class="status" id="k-status" aria-live="polite"></p>
-</section>
-<section class="card box" aria-labelledby="k-h-out" aria-live="polite">
-  <h2 id="k-h-out">2. The key, then its entry</h2>
+  </details>
+</section>`;
+  const body = `<main class="sk ak"><div class="wrap">
+${heroHtml({ eyebrow: "Purser Cloud · for its operators", h1: "Make your admin key.", lead: "One button. The key is made in this browser; this page sends nothing anywhere. With it you make pilot companies on Purser Cloud's Platform page.", actions: [], side: make })}
+<section class="sk-card box" aria-labelledby="k-h-out" aria-live="polite">
+  <h2 id="k-h-out"><span class="n">2</span>Save the key, copy its line</h2>
   <div class="out secret" id="k-secret" hidden>
-    <p><b>The key, shown once.</b> Put it in your password manager now, as the holder's. Never paste it into chat, a ticket, a doc or a commit, and not into Cloudflare: Cloudflare gets the entry below.</p>
+    <p><b>Your key, shown once.</b> Put it in your password manager now. Never paste it into chat, a ticket, a doc or a commit, and not into Cloudflare: Cloudflare gets the line below.</p>
     <code class="value" id="k-key"></code>
     <div class="row"><button class="btn primary" type="button" id="k-copy-key">${icon("file-text", 18)}Copy the key</button><button class="btn" type="button" id="k-saved">${icon("check", 18)}I saved it: clear it from this page</button></div>
     <p class="status" id="k-key-status"></p>
@@ -149,24 +168,25 @@ export function adminKeyPage(): string {
   </div>
   <p class="done" id="k-done" hidden>The key is cleared from this page.</p>
   <div class="out" id="k-entry-box" hidden>
-    <p><b>Its ADMIN_KEYS entry</b> (the id, the key's SHA-256, the scopes, the last day: no secret in it; good until <span id="k-until"></span>). This is what goes into Cloudflare.</p>
+    <p><b>Its line for Cloudflare</b> (the id, the key's SHA-256, the scopes, the last day: no secret in it; good until <span id="k-until"></span>).</p>
     <code class="value" id="k-entry"></code>
-    <div class="row"><button class="btn" type="button" id="k-copy-entry">${icon("file-text", 18)}Copy the entry</button></div>
+    <div class="row"><button class="btn" type="button" id="k-copy-entry">${icon("file-text", 18)}Copy the line</button></div>
     <p class="status" id="k-entry-status"></p>
   </div>
-  <p class="small muted" id="k-none">Nothing yet? Fill in step 1 and press Make the key.</p>
+  <p class="small muted" id="k-none">Nothing yet? Press Make my admin key.</p>
 </section>
-<section class="card box" aria-labelledby="k-h-cf">
-  <h2 id="k-h-cf">3. Allow it: the Cloudflare dashboard</h2>
+<section class="sk-card box" aria-labelledby="k-h-cf">
+  <h2 id="k-h-cf"><span class="n">3</span>Put the line in Cloudflare, then open Purser Cloud</h2>
   <ol class="steps">${ADMIN_KEY_DASHBOARD_STEPS.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
-  <p class="small muted">Rotate before the last day: make a new key here, add its entry, then remove the old entry and deploy again. An owner recovery takes two keys with the <code>recovery</code> scope, made by two different people, each on their own device.</p>
+  <div class="next"><a class="btn primary" href="${ADMIN_KEY_PLATFORM_URL}">${icon("arrow-right", 18)}Open the Platform page</a></div>
+  <p class="small muted">There you paste your key; the first time it makes your admin passkey (Face ID), then you make a pilot company and get its invite link. Rotate before the last day: make a new key here, add its line, then remove the old line and deploy again. An owner recovery takes two keys with the <code>recovery</code> scope, made by two different people, each on their own device.</p>
 </section>
 <p class="small muted"><a href="/security">${icon("arrow-right", 16)}Security</a></p>
 </div></main>`;
   const html = page({
     title: "Make an admin key", description: "Make a Purser Cloud platform admin key in your own browser with WebCrypto, and the ADMIN_KEYS entry to paste into the Cloudflare dashboard. No server call.",
     tab: null, css: CSS, body, js: JS, stage: false,
-    data: { scopes: ADMIN_SCOPES, maxDays: ADMIN_KEY_MAX_DAYS },
+    data: { scopes: ADMIN_SCOPES, maxDays: ADMIN_KEY_MAX_DAYS, defaults: ADMIN_KEY_DEFAULT_SCOPES },
     source: "Source: src/ops/adminKeyPage.ts (the key and its entry by cloud/src/adminKeys.ts adminKeyOf, the code of npm run cloud:admin-key).",
     real: ["Real: the key is made in your browser with WebCrypto; nothing is sent to any server."],
   });
