@@ -250,6 +250,10 @@ ul.legend li.zero { opacity: .55; }
 @media (max-width: 900px) { .ovtop { grid-template-columns: minmax(0, 1fr); } }
 .panel.due h2 { margin: 0 0 12px; }
 p.fine { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+details.why-faceid { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+details.why-faceid summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 500; }
+details.why-faceid summary .ic svg { width: 14px; height: 14px; }
+details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-faceid li { margin: 4px 0; line-height: 1.45; }
 .waits { margin-top: 18px; }
 .inbox { margin: 14px 0 0; }
 .tile.quiet .v { color: var(--muted); font-size: clamp(18px, 1.8vw, 22px); }
@@ -1339,7 +1343,10 @@ function payCard(o){
     if(mine)act(b,()=>approve(p));
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
     draw([...terms(p),o.ownerApproves?note(t('cs.eng.owner_approves')):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,
-      el('p','fine',t('cs.eng.signs')),mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,el('div','acts',[b,mine?trustedLink(p):null].filter(Boolean)),mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,said,print(p)])}
+      el('p','fine',t('cs.eng.signs')),whyFaceId(),mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,el('div','acts',[b,mine?trustedLink(p):null].filter(Boolean)),mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,said,print(p)])}
+  // "Why Face ID?" (16 Dec 2026): a person who has never approved with a passkey can open, on the card itself, why this
+  // payment waits for them and what the signature covers; closed by default, so the terms stay first.
+  function whyFaceId(){const d=el('details','why-faceid',[el('summary','',[ic('info'),' ',t('cs.eng.why_h')]),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]);d.id='why-faceid';return d}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}

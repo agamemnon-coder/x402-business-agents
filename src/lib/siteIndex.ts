@@ -27,6 +27,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/for-agents",
   // 13 Dec 2026 (the owner: easy for agents to find every public page): the partner page for Airwallex and the pilot's scope.
   "/partners/airwallex", "/pilot-scope", "/press",
+  // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).
+  "/trust",
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
