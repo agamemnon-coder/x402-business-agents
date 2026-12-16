@@ -529,6 +529,8 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
       // 13 Dec 2026, Headless Purser: the CFO app's Stats and brief show the stop and the alarm pause; they let nothing spend.
       "cloud/src/headless/stats.ts": "the CFO app's Stats and Daily brief: shows the stop, and the alarm pause beside it",
       "cloud/src/pilotProgress.ts": "counts the emergency_stop.on security event for the pilot's walkthrough step; reads no stop",
+      // 16 Dec 2026: the words for that walkthrough step ("cs.ob.k.emergency_stop.on"): a dictionary key, no code, reads no stop.
+      "src/ui/i18n.ts": "the label of the pilot walkthrough's emergency-stop step; words only",
     };
     const readers = files.filter((f) => OTHER.test(code(f)) && !Object.hasOwn(SHOWS, f));
     // The card desk's stop (POST /v1/cards/actions and its /sign): it asks the engine's alarm_pause, or the runner's synced one.
