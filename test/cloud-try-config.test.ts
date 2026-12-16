@@ -47,7 +47,6 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       // X-PLAN-072 (10 Dec): the product's custom domain is in its config; /try stays on workers.dev.
       "routes.0.pattern": ["app.purseragent.com", undefined],
       "routes.0.custom_domain": [true, undefined],
-      "vars.ENGINE_CLAUDE": [undefined, "on"],
       // X-PLAN-087 (10 Dec): its own rate-limit counters, never production's (test/deployment-share-nothing.test.ts).
       "ratelimits.0.namespace_id": ["4403", "4405"],
       // Hourly, for the sweep of the visitors' companies; the cloud's own daily job is safe to run every hour.
