@@ -263,6 +263,8 @@ async function start(){
       catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
     act.append(b,el('p','fine',t('av.holder',{name:mine.label})));
+    // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
+    act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
   }
   act.append(status,back());
   kids.push(act);
@@ -308,7 +310,7 @@ h2{font-size:18px;margin:0 0 2px}
 .terms dd.odd{color:var(--warn);font-weight:600}
 .hash{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .hash .k{display:block}
-.act{margin:16px 0 0}
+.act{margin:16px 0 0}details.why{margin:10px 0 0;color:var(--sub);font-size:14px}details.why summary{cursor:pointer;font-weight:500}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
 button.primary{display:block;width:100%;min-height:52px;padding:12px 16px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:700;font-size:17px;cursor:pointer}
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
@@ -319,7 +321,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offs
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled"));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled" || k.startsWith("cs.eng.why_")));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {

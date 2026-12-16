@@ -93,6 +93,8 @@ export interface Pages {
   pilotScope?: string;
   /** /press, the award and the press contact (src/redesign/press.ts); absent in older bundles. */
   press?: string;
+  /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
+  trust?: string;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -147,7 +149,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; pilotScope?: string; press?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; pilotScope?: string; press?: string; trust?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -339,6 +341,7 @@ function routePage(req: Request, pages: Pages, sha: string | null): Response | n
   if (path === "/one-pager" && pages.onePager && pages.csp.onePager) return page(pages.onePager, pages.csp.onePager);
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
+  if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
   if (path === "/books" && pages.books && pages.csp.books) return page(pages.books, pages.csp.books);
