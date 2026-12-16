@@ -436,6 +436,8 @@ export const WHY = {
     unusual_amount: { head: "Flagged: an unusual amount.", rule: `More than ${UNUSUAL_FACTOR} times the median of this supplier's earlier invoices is flagged.` },
     // 30 Nov (security review): an e-mailed invoice whose sender SPF, DKIM or DMARC could not confirm is held for a person.
     sender_unverified: { head: "Held: the e-mail could not be shown to come from the supplier.", rule: "An invoice e-mailed in must pass the sender checks (SPF, DKIM, DMARC); otherwise a person checks with the supplier, on a number already on file." },
+    // 16 Dec 2026: text in the PDF that a person does not see on the page (src/ap/pdfHidden.ts) holds the invoice.
+    hidden_text: { head: "Held: the PDF holds text a person does not see on the page.", rule: "Text in the page's own colour, without opacity, in invisible mode, too small to read or under a shape is not read as part of the invoice, and a person checks why it is there." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.
     bank_change_language: { head: "Held: the invoice asks to be paid to another account.", rule: "A person confirms the account with the supplier on a number already on file; once released, the CFO signs it." },
@@ -1285,6 +1287,7 @@ export const LIVE = {
     "ap.reading_not_used": "A model's reading did not match the document, so Purser's own reading was used.",
     "ap.reading_escalated": "A model's reading did not match the document, so a stronger model read it again.",
     "ap.scan_read": "A scanned invoice was read ({pages} pages).",
+    "ap.hidden_text": "The PDF holds text a person does not see on the page. It was not read, and the invoice waits for a person.",
     "ap.scan_read_plain": "A scanned invoice was read.",
     "ap.sink_failed": "The entry could not be sent to the bookkeeping package.",
     "ap.attachment_refused": "An e-mail attachment was refused and not filed.",

@@ -30,10 +30,11 @@ import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { needsNote, writeReviewNote } from "./review.js";
-import { parseApFallback } from "./reading.js";
+import { cleanText, parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
 import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { isPdf, pdfText } from "./pdfText.js";
+import type { HiddenText } from "./pdfHidden.js";
 import { documentText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
@@ -148,6 +149,19 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
  * cloud/src/mailAuth.ts): `sender_auth` is that verdict in words, kept with the document. Anything but a pass holds the
  * invoice for a person (security review item 6). No `sender_auth` (an upload, a folder, the runner's mailbox): no finding.
  */
+/**
+ * Text in the PDF that a person does not see on the page (src/ap/pdfHidden.ts): in the colour behind it, without
+ * opacity, in invisible mode, too small to read, or under a shape. It is left out of what is read, and the invoice is
+ * held for a person, who sees here what the page hid. The words are the document's: shown as data, cleaned and capped.
+ */
+export function hiddenFinding(hidden: readonly HiddenText[] | undefined): Finding | null {
+  if (!hidden?.length) return null;
+  const how: Record<HiddenText["why"], string> = { no_contrast: "in the colour of the page behind it", transparent: "drawn without opacity", invisible: "in invisible mode", tiny: "too small to read", covered: "under a shape drawn over it" };
+  const shown = hidden.slice(0, 3).map((h) => `"${cleanText(h.text, 80)}" (page ${h.page}, ${how[h.why]})`).join("; ");
+  const more = hidden.length - Math.min(3, hidden.length);
+  return { code: "hidden_text", level: "review", detail: `the PDF holds text a person does not see on the page: ${shown}${more ? `, and ${more} more` : ""}. It was not read as part of the invoice; a person checks why it is there before anything is paid` };
+}
+
 export function senderFinding(senderAuth: string | undefined): Finding | null {
   if (senderAuth === undefined || senderAuth.startsWith("pass")) return null;
   return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
@@ -222,12 +236,14 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   }
 
   let text = "";
+  let hidden: HiddenText[] = [];
   let noText: string | undefined;
   let scan: ScanResult | null = null;
   try {
     // A Peppol invoice's words are its rendering (the XML itself is kept as filed).
-    const read = peppol ? { text: peppol.text, pages: 1 } : await pdfText(bytes);
+    const read: { text: string; pages: number; hidden?: HiddenText[] } = peppol ? { text: peppol.text, pages: 1 } : await pdfText(bytes);
     text = read.text;
+    hidden = read.hidden ?? [];
     if (!text) {
       // A scan (or a photo): read by a model as pages, twice, within the limits; otherwise it waits for a person.
       const why = scanRefusal(db, deps.reader, bytes, read.pages, now);
@@ -269,6 +285,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const readCanary = canaryIn(reading);
   const canary = readCanary ?? canaryInText(checkText ?? "");
   if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
+  // Text hidden on the page (src/ap/pdfHidden.ts): on record with its own words as data, and a hold below.
+  if (hidden.length) audit(db, "system", "ap.hidden_text", sha, { document_sha256: sha, filename: doc.filename.slice(0, 200), runs: hidden.slice(0, 10).map((h) => ({ page: h.page, why: h.why, excerpt: cleanText(h.text, 120) })) }, now);
   const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
@@ -280,6 +298,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     if (scan && readFully) findings.push(scanFinding(scan));
     const sent = senderFinding(meta?.sender_auth);
     if (sent) findings.push(sent);
+    const unseen = hiddenFinding(hidden);
+    if (unseen) findings.push(unseen);
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
     if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
@@ -408,7 +428,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
     let text: string;
     let peppol: { findings: StructuredResult["findings"] } | null = null;
-    try { ({ text, peppol } = doc.text_chars ? await documentText(readDoc(db, doc.path)) : { text: "", peppol: null }); } catch { text = ""; }
+    let hidden: HiddenText[] = [];
+    try { const d = doc.text_chars ? await documentText(readDoc(db, doc.path)) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = ("hidden" in d ? d.hidden : undefined) ?? []; } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
     if (!text && !scanned) { out.push(inv); continue; }
@@ -427,6 +448,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Who sent it does not change on a second look: an unverified sender stays a hold.
       const sent = inv.findings.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);
+      // Text hidden on the page is in the document itself: found again on every check.
+      const unseen = hiddenFinding(hidden);
+      if (unseen) findings.push(unseen);
       if (scanned?.transcription) {
         const signals = ruleSignals(scanned.transcription);
         if (signals.credit_note && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });

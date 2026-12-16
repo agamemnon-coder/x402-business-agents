@@ -94,6 +94,7 @@ const EVENTS: Record<string, Pick> = {
   "ap.reading_not_used": copy("model"),
   "ap.reading_escalated": copy("model"),
   "ap.scan_read": copy("model", "pages", "readings"),
+  "ap.hidden_text": NONE,
   "ap.sink_failed": NONE,
   "ap.attachment_refused": NONE,
   "ap.email_attachments_capped": NONE,
