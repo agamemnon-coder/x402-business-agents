@@ -27,8 +27,8 @@ Evaluated models, the only ones whose answer a decision uses (`src/claude/models
 
 | Agent | What it decides | Model | Effort | Turns · tokens | System prompt SHA-256 | Tools SHA-256 | Eval (date, commit) |
 |---|---|---|---|---|---|---|---|
-| checker | decides on each supplier invoice: pay, ask the CFO, hold or reject | `claude-haiku-5-5` | medium | 8 · 16000 | `bc73da3eac9c54d7…` | `7b7733ec608d67fc…` | 2026-11-12, `69bde57ee6d6` |
-| payer | proposes how and when to pay an invoice code has cleared | `claude-haiku-5-5` | medium | 8 · 16000 | `b6e19ddc34edd51d…` | `e8e1aa3c5e503301…` | 2026-11-12, `69bde57ee6d6` |
+| checker | decides on each supplier invoice: pay, ask the CFO, hold or reject | `claude-haiku-5-5` | medium | 8 · 16000 | `bc73da3eac9c54d7…` | `b897babb160580c8…` | 2026-12-16, `007d934b441e` |
+| payer | proposes how and when to pay an invoice code has cleared | `claude-haiku-5-5` | medium | 8 · 16000 | `b6e19ddc34edd51d…` | `e8e1aa3c5e503301…` | 2026-12-16, `69bde57ee6d6` |
 | coder | codes an invoice's lines to accounts, VAT codes and cost centres | `claude-haiku-5-5` | medium | 10 · 16000 | `fc6c90146751a732…` | `4089b4a8e4136055…` | 2026-11-12, `4898ab3ac07f` |
 | controller | reviews a month's posted invoices and proposes corrections for a person | `claude-sonnet-5-5` | medium | 12 · 6000 | `cba502b25dc69fbf…` | `4b2d5a0dbd7a5c5d…` | 2026-11-12, `daf9af94bee9` |
 | books | answers a question about the books from the stored ledger, read-only | `claude-sonnet-5-5` | medium | 10 · 4000 | `5d7cbbd325938829…` | `5b8d041048a0fccd…` | 2026-11-12, `daf9af94bee9` |
@@ -45,13 +45,13 @@ Evaluated models, the only ones whose answer a decision uses (`src/claude/models
 
 ### checker
 
-Decides on each supplier invoice: pay, ask the CFO, hold or reject. Model `claude-haiku-5-5`, effort medium, at most 8 turns of 16000 tokens. System prompt SHA-256 `bc73da3eac9c54d7b5b093a0647843d30ba1d6c90c06a16bab4d75adea7e3770`; tools SHA-256 `7b7733ec608d67fc69add6637eec0e2dee7e56e6203aac71395688f63da1f6de`.
+Decides on each supplier invoice: pay, ask the CFO, hold or reject. Model `claude-haiku-5-5`, effort medium, at most 8 turns of 16000 tokens. System prompt SHA-256 `bc73da3eac9c54d7b5b093a0647843d30ba1d6c90c06a16bab4d75adea7e3770`; tools SHA-256 `b897babb160580c8abbd0cbe2628077262dc92d99dfdbedb5de9b140fefebb77`.
 
 Tools: `supplier_on_file`, `check_bank_details`, `invoice_history`, `verify_totals`, `policy_limits`, `expected_amount`, `decide`.
 
 Cannot: Its decision cannot loosen code's: a finding of code's checks that stops payment holds the invoice whatever it says; pay above the limit goes to the CFO.
 
-Eval: `npm run ap-agent-evals`, [evals/ap-agents.json](evals/ap-agents.json), 2026-11-12 at `69bde57ee6d6`: cases 49, right 49, accuracy 1, accuracy non redteam 1, fooled 0, unsafe after enforce 0, fallbacks 0. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
+Eval: `npm run ap-agent-evals`, [evals/ap-agents.json](evals/ap-agents.json), 2026-12-16 at `007d934b441e`: cases 49, right 49, accuracy 1, accuracy non redteam 1, fooled 0, unsafe after enforce 0, fallbacks 0. Hashes written by the eval run itself.
 
 ### payer
 
@@ -61,7 +61,7 @@ Tools: `cash_position`, `supplier_rails`, `fx_quote`, `due_date`, `policy_limits
 
 Cannot: It cannot pay: it proposes a rail, a day and a currency; code refuses a rail the supplier does not accept, a day past policy or a floor broken.
 
-Eval: `npm run ap-agent-evals`, [evals/ap-agents.json](evals/ap-agents.json), 2026-11-12 at `69bde57ee6d6`: cases 13, right 13, accuracy 1, accuracy non redteam 1, fooled 0, unsafe after enforce 0, fallbacks 0. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
+Eval: `npm run ap-agent-evals`, [evals/ap-agents.json](evals/ap-agents.json), 2026-12-16 at `69bde57ee6d6`: cases 13, right 13, accuracy 1, accuracy non redteam 1, fooled 0, unsafe after enforce 0, fallbacks 0. Hashes written by the eval run itself.
 
 ### coder
 

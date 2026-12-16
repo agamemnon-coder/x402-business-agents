@@ -77,7 +77,7 @@
       ]
     },
     "ask": "claude-haiku-5-5",
-    "eval_manifest_sha256": "53d64015c62c6238c1ff05d16386d1480bcb3e8f7d843ce0165fea27be204e79",
+    "eval_manifest_sha256": "32749bfcb04b90c9dd37b8c2b8125c4df1a46019c87a12d3bc2c17d7d452ce68",
     "retirements": []
   },
   "packages": [
