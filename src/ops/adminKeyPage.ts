@@ -51,24 +51,6 @@ export function adminKeyScriptCore(): string {
 }
 
 const CSS = `${KIT_CSS}
-main.sk.ak { padding-bottom: 72px; }
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-main.sk.ak .box { gap: 12px; padding: 18px; border-radius: 16px; }
-main.sk.ak input[type=text], main.sk.ak input[type=number] { font-weight: 400; font-size: 14.5px; padding: 8px 10px; border-radius: 9px; background: rgba(3, 11, 28, .6); border-color: rgba(124, 196, 255, .18); }
-main.sk.ak .field > span, main.sk.ak fieldset legend { font-weight: 500; font-size: 13px; color: var(--muted); }
-main.sk.ak .scope { font-size: 14px; } main.sk.ak .scope code { font-weight: 500; }
-main.sk.ak .btn { font-weight: 500; } main.sk.ak #k-make { min-height: 44px; padding: 0 20px; font-size: 15.5px; }
-main.sk.ak .out { padding: 12px; border-radius: 12px; background: rgba(3, 11, 28, .5); } main.sk.ak .out.secret { background: rgba(120, 30, 40, .22); border-color: rgba(255, 120, 130, .35); }
-main.sk.ak .value { font-weight: 400; font-size: 13.5px; background: rgba(3, 11, 28, .7); }
-main.sk.ak section[aria-labelledby="k-h-out"]:not(:has(.out:not([hidden]), .done:not([hidden]))) { display: none; }
-main.sk.ak .box { background: rgba(10, 22, 48, .72); backdrop-filter: saturate(140%); }
-main.sk.ak .sk-hero .box { margin: 0; max-width: 460px; width: 100%; }
-main.sk.ak .sk-hero { align-items: center; }
-.intro { max-width: 820px; margin-bottom: 16px; }
-.intro .eyebrow { margin-bottom: 6px; } .intro h1 { margin-bottom: 8px; } .intro .lead { font-size: 19px; font-weight: 650; color: var(--text); }
-.box { max-width: 820px; padding: 18px; display: grid; gap: 14px; margin-bottom: 16px; }
-.box > * { min-width: 0; }
-.box h2 { margin: 0; font-size: 19px; }
 .field { display: grid; gap: 6px; }
 .field > span { font-weight: 650; }
 input[type=text], input[type=number] { width: 100%; max-width: 360px; box-sizing: border-box; font: 500 16px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
@@ -94,7 +76,29 @@ code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 #k-make { min-height: 52px; padding: 0 26px; font-size: 17px; }
 details.opts { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; } details.opts summary { cursor: pointer; font-weight: 600; color: var(--muted); } details.opts[open] summary { margin-bottom: 12px; } details.opts > * + * { margin-top: 12px; }
 .next { display: flex; flex-wrap: wrap; gap: 10px; }
-@media (max-width: 640px) { .box { padding: 14px; } .btn { width: 100%; justify-content: center; white-space: normal; height: auto; min-height: 48px; } .row { width: 100%; } }`;
+@media (max-width: 640px) { .box { padding: 14px; } .btn { width: 100%; justify-content: center; white-space: normal; height: auto; min-height: 48px; } .row { width: 100%; } }
+main.sk.ak { padding: 0 0 96px; }
+main.sk.ak .sk-hero { align-items: center; min-height: min(72vh, 720px); }
+main.sk.ak .sk-hero h1 { font-weight: 200; letter-spacing: -.045em; font-size: clamp(60px, 9vw, 124px); line-height: .95; }
+main.sk.ak .sk-lead { font-weight: 300; }
+.rail { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 34px; max-width: 460px; width: 100%; }
+.rail::before { content: ""; position: absolute; left: 25px; top: 26px; bottom: 26px; width: 1px; background: linear-gradient(180deg, rgba(124,196,255,0), rgba(124,196,255,.7) 18%, rgba(124,196,255,.7) 82%, rgba(124,196,255,0)); }
+.st { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 18px; align-items: start; position: relative; }
+.pic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #dcecff; border: 1px solid rgba(160,205,255,.42); background: radial-gradient(circle at 32% 24%, rgba(170,215,255,.42), rgba(40,90,190,.28) 46%, rgba(6,16,38,.9)); box-shadow: 0 0 34px -8px rgba(110,170,255,.75), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -8px 14px -8px rgba(90,150,255,.5); }
+.stb { display: grid; gap: 10px; padding-top: 4px; min-width: 0; }
+.stb h2 { margin: 0; font-size: 13px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: #9fb6dc; line-height: 44px; height: 44px; }
+main.sk.ak .btn.pill { border-radius: 999px; font-weight: 500; min-height: 46px; padding: 0 24px; font-size: 15.5px; gap: 8px; width: auto; }
+main.sk.ak .btn.pill:not(.primary) { background: rgba(255,255,255,.06); border: 1px solid rgba(160,205,255,.3); color: #e6f0ff; }
+main.sk.ak details.opts { border: 0; padding: 0; } main.sk.ak details.opts summary { cursor: pointer; font-size: 13px; font-weight: 400; color: #8fa6cc; width: max-content; } main.sk.ak details.opts[open] summary { margin-bottom: 10px; } main.sk.ak details.opts > * + * { margin-top: 10px; }
+main.sk.ak input[type=text], main.sk.ak input[type=number] { font: 400 14.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 2px; border: 0; border-bottom: 1px solid rgba(160,205,255,.35); border-radius: 0; background: transparent; color: #edf3ff; max-width: 260px; }
+main.sk.ak input:focus { outline: none; border-bottom-color: #8ccbff; }
+main.sk.ak .field > span, main.sk.ak fieldset legend { font-weight: 400; font-size: 12.5px; color: #8fa6cc; }
+main.sk.ak .scope { font-size: 13.5px; color: #c6d6f0; } main.sk.ak .scope code { font-weight: 500; background: transparent; padding: 0; }
+main.sk.ak .out, main.sk.ak .out.secret { padding: 0; border: 0; background: transparent; gap: 8px; font-size: 14px; color: #c6d6f0; }
+main.sk.ak .value { font-weight: 400; font-size: 13px; background: transparent; border-radius: 0; padding: 8px 0; border-top: 1px solid rgba(160,205,255,.25); border-bottom: 1px solid rgba(160,205,255,.25); color: #edf3ff; }
+main.sk.ak .out.secret .value { border-color: rgba(255,150,160,.5); }
+main.sk.ak ol.steps { font-size: 13.5px; color: #c6d6f0; padding-left: 18px; }
+@media (max-width: 860px) { main.sk.ak .sk-hero { min-height: 0; } .rail { margin-top: 28px; } }`;
 
 const JS = `
 (function () {
@@ -151,10 +155,13 @@ const JS = `
 /** The page, its links and assets absolute. */
 export function adminKeyPage(): string {
   const scopes = ADMIN_SCOPES.map((s) => `<label class="scope"><input type="checkbox" id="k-scope-${s}" value="${s}"><span><code>${s}</code>: ${esc(ADMIN_SCOPE_WORDS[s])}</span></label>`).join("\n    ");
-  // Step 1 sits beside the title, on the flow background, as the Platform page's form does (16 Dec 2026).
-  const make = `<section class="sk-card box" aria-labelledby="k-h-make">
-  <h2 id="k-h-make" class="vh">Make the key</h2>
-  <div><button class="btn primary" type="button" id="k-make">${icon("lock", 18)}Make my admin key</button></div>
+  // 16 Dec 2026 (the owner: "copy the design from Purser Cloud; no boxes; pictograms, architecture"): a thin title on the
+  // flow, and beside it the three steps as round glass pictograms on one line of light: make the key, give Cloudflare its
+  // line, open the Platform page. What a step needs shows inside it; everything else is folded.
+  const rail = `<ol class="rail" aria-label="Three steps">
+<li class="st"><span class="pic">${icon("lock", 22)}</span><div class="stb" aria-labelledby="k-h-make">
+  <h2 id="k-h-make">Make</h2>
+  <div><button class="btn primary pill" type="button" id="k-make">Make my admin key</button></div>
   <p class="status" id="k-status" aria-live="polite"></p>
   <details class="opts"><summary>Options</summary>
   <label class="field" for="k-id"><span>Id</span><input type="text" id="k-id" placeholder="max-2026q4" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40"></label>
@@ -163,34 +170,34 @@ export function adminKeyPage(): string {
   </fieldset>
   <label class="field" for="k-days"><span>Days</span><input type="number" id="k-days" min="1" max="${ADMIN_KEY_MAX_DAYS}" step="1" value="${ADMIN_KEY_DEFAULT_DAYS}" inputmode="numeric"><span class="small muted" id="k-last"></span></label>
   </details>
-</section>`;
-  const body = `<main class="sk ak"><div class="wrap">
-${heroHtml({ eyebrow: "Purser Cloud", h1: "Your admin key.", lead: "Made in this browser. Nothing is sent.", actions: [], side: make })}
-<section class="sk-card box" aria-labelledby="k-h-out" aria-live="polite">
-  <h2 id="k-h-out" class="vh">The key and its line</h2>
-  <div class="out secret" id="k-secret" hidden>
+  <div class="out secret" id="k-secret" hidden aria-live="polite">
     <p><b>Your key, shown once.</b> Save it in your password manager. Never paste it in a chat.</p>
     <code class="value" id="k-key"></code>
-    <div class="row"><button class="btn primary" type="button" id="k-copy-key">${icon("file-text", 18)}Copy the key</button><button class="btn" type="button" id="k-saved">${icon("check", 18)}Saved, clear it</button></div>
+    <div class="row"><button class="btn primary pill" type="button" id="k-copy-key">Copy the key</button><button class="btn pill" type="button" id="k-saved">${icon("check", 16)}Saved, clear it</button></div>
     <p class="status" id="k-key-status"></p>
   </div>
   <p class="done" id="k-done" hidden>The key is cleared from this page.</p>
-  <div class="out" id="k-entry-box" hidden>
-    <p><b>Line for Cloudflare.</b> No secret in it. Good until <span id="k-until"></span>.</p>
+  <p class="small muted" id="k-none" hidden></p>
+</div></li>
+<li class="st"><span class="pic">${icon("database", 22)}</span><div class="stb" aria-labelledby="k-h-cf">
+  <h2 id="k-h-cf">Cloudflare</h2>
+  <div class="out" id="k-entry-box" hidden aria-live="polite">
+    <p><b>Its line.</b> No secret in it. Good until <span id="k-until"></span>.</p>
     <code class="value" id="k-entry"></code>
-    <div class="row"><button class="btn" type="button" id="k-copy-entry">${icon("file-text", 18)}Copy the line</button></div>
+    <div class="row"><button class="btn pill" type="button" id="k-copy-entry">Copy the line</button></div>
     <p class="status" id="k-entry-status"></p>
   </div>
-  <p class="small muted" id="k-none" hidden></p>
-</section>
-<section class="sk-card box" aria-labelledby="k-h-cf">
-  <h2 id="k-h-cf" class="vh">Next</h2>
-  <div class="next"><a class="btn primary" href="${ADMIN_KEY_PLATFORM_URL}">${icon("arrow-right", 18)}Open the Platform page</a></div>
-  <details class="opts"><summary>How to add the line in Cloudflare</summary>
+  <details class="opts"><summary>Where it goes</summary>
   <ol class="steps">${ADMIN_KEY_DASHBOARD_STEPS.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>
   </details>
-</section>
-<p class="small muted"><a href="/security">${icon("arrow-right", 16)}Security</a></p>
+</div></li>
+<li class="st"><span class="pic">${icon("users", 22)}</span><div class="stb">
+  <h2>Platform</h2>
+  <div><a class="btn pill" href="${ADMIN_KEY_PLATFORM_URL}">Open the Platform page${icon("arrow-right", 16)}</a></div>
+</div></li>
+</ol>`;
+  const body = `<main class="sk ak"><div class="wrap">
+${heroHtml({ eyebrow: "Purser Cloud", h1: "Admin key.", lead: "Made in this browser. Nothing is sent.", actions: [], side: rail })}
 </div></main>`;
   const html = page({
     title: "Make an admin key", description: "Make a Purser Cloud platform admin key in your own browser with WebCrypto, and the ADMIN_KEYS entry to paste into the Cloudflare dashboard. No server call.",
