@@ -9,7 +9,7 @@
 // This file is the manifest's shape and its canonical bytes, with no Node import: the same code runs in the runner, in
 // a Worker, in the PQ Authenticator extension and on the TPM key host (./verify.ts checks it there).
 //
-// A manifest lists, for one deploy target (purser-try or kit11) at one commit:
+// A manifest lists, for one deploy target (purser-try, kit11 or purser-cloud) at one commit:
 // - files: every file of the built bundle (the Worker's modules and the static assets), each with the URL path it is
 //   served at (null for a Worker module, which is run, not served), its SHA-384 (base64, as Subresource Integrity
 //   writes it) and its size;
@@ -55,7 +55,7 @@ export interface ManifestPage { path: string; scripts: PageScript[] }
 export interface CodeManifest {
   schema: typeof MANIFEST_SCHEMA;
   sig_scheme: typeof CODE_SIG_SCHEME;
-  /** The deploy target: purser-try or kit11. */
+  /** The deploy target: purser-try, kit11 or purser-cloud. */
   target: string;
   /** The origin it serves (https://host). */
   origin: string;

@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
+import { TARGETS } from "../scripts/deploy.js";
 import { approvalPages } from "../src/codeTransparency/pages.js";
 import { CODE_MANIFEST_PATH, scriptsOfHtml, sriOf } from "../src/codeTransparency/manifest.js";
 import { APP_START_SCRIPT, appScriptIntegrity, appStartPage } from "../src/pwa/appPage.js";
@@ -39,6 +40,16 @@ describe("the approval pages a manifest lists", () => {
     // The console's CSP still runs only scripts with the response's nonce: the manifest adds to it, it does not replace it.
     expect(consoleCsp("n0nceA")).toContain("'nonce-n0nceA'");
     expect(() => approvalPages("other", "https://x.example")).toThrow(/no approval pages/);
+  }, 120_000);
+
+  // 17 Dec 2026: deploy #27 to #30 failed at the code manifest, because the deploy's third target had no approval pages
+  // here, and kit11 and purser-try were skipped with it. app.purseragent.com serves the same console as purser-try.
+  it("purser-cloud: every deploy target has its approval pages; app.purseragent.com's console and PDF frame", () => {
+    for (const t of TARGETS) expect(() => approvalPages(t.name, t.url), t.name).not.toThrow();
+    const pages = approvalPages("purser-cloud", "https://app.purseragent.com");
+    expect(pages.map((p) => p.path)).toEqual(["/", "/pdfview"]);
+    const cfg = { origin: "https://app.purseragent.com", rpId: "app.purseragent.com", mailDomain: "", engine: true };
+    expect(pages[0]!.scripts.map((s) => s.sha384)).toEqual(scriptsOfHtml(consolePage("n", cfg)).map((t) => sha384(t.text)));
   }, 120_000);
 });
 

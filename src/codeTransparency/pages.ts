@@ -5,7 +5,7 @@
 // kit11: the phone's approve, enrol and policy pages (their one script inline, under a CSP of its hash) and the installed
 // app's start page (one script from /assets/app.js, with its integrity attribute). purser-try: the console at /, where
 // an owner or CFO approves in the browser (its scripts inline under a per-response nonce: the nonce is an attribute,
-// not part of the script's text, so the text's hash is fixed at build), and the PDF frame /pdfview.
+// not part of the script's text, so the text's hash is fixed at build), and the PDF frame /pdfview. purser-cloud: the same.
 
 import { createHash } from "node:crypto";
 import { consolePage, pdfViewPage } from "../../cloud/src/console.js";
@@ -38,7 +38,9 @@ export function approvalPages(target: string, origin: string): ManifestPage[] {
       { path: "/app", scripts: pageScripts(appStartPage(ICON_VERSION), served) },
     ];
   }
-  if (target === "purser-try") {
+  // purser-cloud (app.purseragent.com, in the deploy since 16 Dec 2026) is the same Worker as purser-try under another
+  // origin: the same console and PDF frame.
+  if (target === "purser-try" || target === "purser-cloud") {
     const o = new URL(origin);
     const cfg = { origin: o.origin, rpId: o.hostname, mailDomain: "", engine: true };
     return [
