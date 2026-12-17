@@ -57,6 +57,9 @@ const COLUMNS = {
   pilot_releases: ["seq", "released_at", "scenario", "fraud", "filed", "invoice_id", "status", "payable", "findings", "doc", "ms"],
   claude_reads: ["doc", "reader", "reason", "started_at", "ms"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
+  // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
+  // the company, so a company that turned Claude off keeps it off.
+  company_claude: ["claude", "set_by", "set_at"],
   // Agent passports and Purser's one spend counter for them (12 Dec; src/agentpass/, cloud/src/agentPass.ts). Written
   // only by reserveAgentSpend and the passport routes; never restored into another company (cloud/src/restore.ts).
   agent_passports: ["passport_id", "sha256", "agent_id", "body_json", "company_sig_json", "cfo_sig_json", "issued_at", "issued_by", "revoked_at", "revoked_by"],
