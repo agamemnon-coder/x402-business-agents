@@ -106,6 +106,11 @@ async function pilotView(){
   // What Purser's operator sets to turn Claude on is the operator's business (GET /v1/pilot/program still names it): the
   // customer reads one plain line (16 Dec 2026).
   if(!P.claude.on)claude.push(note(t('cs.pp.claude_why')));
+  // 17 Dec 2026: the company's own say (POST /v1/pilot/program/claude): an owner or the CFO turns Claude's reading off.
+  if(P.claude.company==='off')claude.push(note(t('cs.pp.mine_note'),'info'));
+  if(may){const seg=el('div','ml-seg pp-mine');seg.setAttribute('role','group');seg.setAttribute('aria-label',t('cs.pp.mine'));
+    for(const v of ['on','off']){const b=el('button','',t(v==='on'?'cs.pp.mine_on':'cs.pp.mine_off'));b.type='button';b.setAttribute('aria-pressed',String((P.claude.company||'on')===v));b.onclick=()=>act(b,'/v1/pilot/program/claude',{claude:v});seg.append(b)}
+    claude.push(fld(t('cs.pp.mine'),seg))}
   if(R.used>=R.allowance)claude.push(note(t('cs.pp.used_up',{n:R.parser_only}),'warn'));
   // The drip: start it, or where it stands, and the pace.
   const drip=[];

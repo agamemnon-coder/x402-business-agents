@@ -56,7 +56,9 @@ describe("Claude on the pilot cloud", () => {
   // that does not match the document, a scan's second reading and a payment's review note by Opus. The hands-on demo
   // keeps Haiku, then Sonnet: a visitor waits on every read.
   it("a pilot company reads with the cheap model and steps up to the strongest; the demo steps up to Sonnet; the second model is always another", async () => {
-    expect(readerModels(true)).toEqual({ act: "claude-haiku-5-5", review: "claude-opus-5-5" });
+    // 17 Dec 2026 (the owner: "we dont need opus all the time"): the stronger role is Sonnet, as in the demo. On that
+    // day's live runs Sonnet read 34 of 34 practice invoices right and the Checker eval 49 of 49, at half Opus's price.
+    expect(readerModels(true)).toEqual({ act: "claude-haiku-5-5", review: "claude-sonnet-5-5" });
     expect(readerModels(false)).toEqual({ act: "claude-haiku-5-5", review: "claude-sonnet-5-5" });
     for (const p of [true, false]) expect(readerModels(p).act).not.toBe(readerModels(p).review);
     const sql = sqliteSql();

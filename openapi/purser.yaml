@@ -7662,6 +7662,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/program/claude":
+    post:
+      operationId: setPilotProgramClaude
+      tags:
+        - Company
+      summary: "A pilot company only; a signed-in owner or CFO: { claude: on or off }: the company's own say over Claude. Off: no invoice text of the company goes to Anthropic; Purser's parser and checks read every invoice, each marked as read by the parser with the reason. 403 pilot_role for anyone but a signed-in owner or CFO; nothing else changes (limits, signatures, the checks)."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/pilot/program/assumption":
     post:
       operationId: setPilotProgramAssumption

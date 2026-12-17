@@ -192,7 +192,10 @@ const contractOf = (s: Supplier): number | undefined => (s.currency === "EUR" &&
 function invoiceFrom(r: () => number, s: Supplier, i: number, o: { seed: string; pack: Pack; today: string }, maxLines: number): SandboxInvoice {
   const issueBack = o.pack === "month_end" ? between(r, 0, 3) : between(r, 1, 20);
   const issueDate = addDays(o.today, -issueBack);
-  const dueDate = addDays(issueDate, pick(r, [14, 30, 30, 30, 45]));
+  // Due after the day the invoice is made (17 Dec 2026: one issued up to 20 days back was often due already, and every
+  // practice invoice carried "past its due date"): its term from the issue date, and at least a week from today.
+  const term = addDays(issueDate, pick(r, [14, 30, 30, 30, 45])), soonest = addDays(o.today, 7);
+  const dueDate = term > soonest ? term : soonest;
   const count = Math.min(s.items.length, between(r, 1, maxLines));
   const start = between(r, 0, s.items.length - 1);
   const lines: Line[] = [];
@@ -368,7 +371,7 @@ export function invoiceText(i: SandboxInvoice, billTo: string): string {
   const credit = i.doc === "credit_note";
   const head: Record<Lang, string[]> = {
     nl: [credit ? "Creditnota" : "Factuur", `${credit ? "Creditnotanummer" : "Factuurnummer"}: ${i.invoiceNo}`, `Factuurdatum: ${dateIn(L, i.issueDate)}`, `Vervaldatum: ${dateIn(L, i.dueDate)}`, `Factuur aan: ${billTo}`],
-    de: [credit ? "Gutschrift" : "Rechnung", `${credit ? "Gutschriftsnummer" : "Rechnungsnummer"}: ${i.invoiceNo}`, `Rechnungsdatum: ${dateIn(L, i.issueDate)}`, `Fällig am: ${dateIn(L, i.dueDate)}`, `Rechnungsempfänger: ${billTo}`],
+    de: [credit ? "Gutschrift" : "Rechnung", `${credit ? "Gutschriftsnummer" : "Rechnungsnummer"}: ${i.invoiceNo}`, `Rechnungsdatum: ${dateIn(L, i.issueDate)}`, `Fällig am: ${dateIn(L, i.dueDate)}`, `Kunde: ${billTo}`],
     fr: [credit ? "Facture d'avoir / Credit note" : "Facture / Invoice", `${credit ? "Credit note no" : "Invoice no"}: ${i.invoiceNo}`, `Invoice date: ${dateIn(L, i.issueDate)} (date de facture)`, `Due date: ${dateIn(L, i.dueDate)} (échéance)`, `Client : ${billTo}`],
     en: [credit ? `CREDIT NOTE` : `INVOICE ${i.invoiceNo}`, ...(credit ? [`Credit note no: ${i.invoiceNo}`] : []), `Invoice date: ${dateIn(L, i.issueDate)}`, `Due date: ${dateIn(L, i.dueDate)}`, `Bill to: ${billTo}`],
   };

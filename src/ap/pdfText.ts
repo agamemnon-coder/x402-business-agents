@@ -124,8 +124,8 @@ const WORKER = `(async () => {
       const pdf = await lib.getDocumentProxy(new Uint8Array(m.bytes));
       try {
         if (pdf.numPages > m.maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + m.maxPages + " read");
-        const { text, totalPages, hidden, layered } = await scanPdfText(lib, pdf);
-        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered });
+        const { text, totalPages, hidden, layered, scanned } = await scanPdfText(lib, pdf);
+        parentPort.postMessage({ id: m.id, ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned });
       } finally {
         await pdf.cleanup?.();
         await pdf.destroy?.();
@@ -144,7 +144,8 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 /** Reads one PDF's text: what the worker thread does here, and what a runtime without worker threads supplies. */
 /** What a PDF's text layer gives: its text as a person sees it, text hidden on a page (named, left out), and whether a
  *  page is a picture with its text in an invisible layer under it (src/ap/pdfHidden.ts). */
-export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true }
+/** `unchecked`: the walk for text a person does not see could not follow this PDF (src/ap/pdfHidden.ts). */
+export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true }
 export type PdfReader = (bytes: Uint8Array, maxPages: number) => Promise<PdfRead>;
 let reader: PdfReader | null = null;
 /**
@@ -166,7 +167,7 @@ let onPurserOs: () => boolean = onPurserOsDefault;
 /** Tests only: what counts as Purser OS (null puts the file check back). */
 export function setPurserOsCheck(f: (() => boolean) | null): void { onPurserOs = f ?? onPurserOsDefault; }
 
-type Reply = { id: number; ok: true; text: string; pages: number; hidden?: HiddenText[]; layered?: boolean } | { id: number; ok: false; error: string };
+type Reply = { id: number; ok: true; text: string; pages: number; hidden?: HiddenText[]; layered?: boolean; unchecked?: boolean } | { id: number; ok: false; error: string };
 let worker: Worker | null = null;
 let pending: { id: number; owner: Worker; resolve: (r: Reply) => void; reject: (e: Error) => void } | null = null;
 let nextId = 1;
@@ -207,7 +208,7 @@ async function readInWorker(bytes: Uint8Array, timeoutMs: number): Promise<PdfRe
       w.postMessage({ id, bytes: copy, maxPages: PDF_MAX_PAGES }, [copy.buffer]);
     });
     if (!reply.ok) throw new Error(reply.error);
-    return { text: reply.text, pages: reply.pages, ...(reply.hidden?.length ? { hidden: reply.hidden } : {}), ...(reply.layered ? { layered: true as const } : {}) };
+    return { text: reply.text, pages: reply.pages, ...(reply.hidden?.length ? { hidden: reply.hidden } : {}), ...(reply.layered ? { layered: true as const } : {}), ...(reply.unchecked ? { unchecked: true as const } : {}) };
   } finally {
     clearTimeout(timer);
   }

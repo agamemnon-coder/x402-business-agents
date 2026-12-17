@@ -244,6 +244,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/pilot/program/start": "startPilotProgram",
   "POST /v1/pilot/program/pace": "setPilotProgramPace",
   "POST /v1/pilot/program/assumption": "setPilotProgramAssumption",
+  "POST /v1/pilot/program/claude": "setPilotProgramClaude",
   "GET /v1/sessions": "listSessions",
   "DELETE /v1/sessions/{id}": "endSession",
   "POST /v1/company": "updateCompany",

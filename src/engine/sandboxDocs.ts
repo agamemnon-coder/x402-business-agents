@@ -15,7 +15,9 @@ const INK = "#0b1220", MUTED = "#586174", LINE = "#e3e6ec", ACCENT = "#4382e8", 
 
 /** What every generated document says it is, in its properties and its watermark. */
 export const SANDBOX_MARK = "SANDBOX · TEST MONEY";
-export const SANDBOX_FOOTER = "Purser pilot sandbox: a fictitious supplier, a published test IBAN, test money only. Not a real invoice.";
+// 17 Dec 2026: no word about accounts or payment here: the checks read such a line as talk about a bank, and every
+// practice invoice carried "a line Purser's checks cannot read". The watermark says test money.
+export const SANDBOX_FOOTER = "Purser pilot sandbox. Not a real invoice.";
 
 /** The invoice as a PDF, laid out as a supplier's, watermarked SANDBOX · TEST MONEY. */
 export function sandboxPdf(inv: SandboxInvoice, billTo: string): Promise<Buffer> {
@@ -36,7 +38,9 @@ export function sandboxPdf(inv: SandboxInvoice, billTo: string): Promise<Buffer>
   const ibanAt = lines.findIndex((l) => l.startsWith("IBAN:"));
   for (let k = 4; k < lines.length; k++) {
     const l = lines[k]!;
-    const sum = k < ibanAt && /^(Subtotal|Subtotaal|Nettobetrag|Net amount|VAT|BTW|MwSt|Total due|Totaal te betalen|Gesamtbetrag|Net à payer)/.test(l);
+    // A sum line carries its amount; a VAT note that starts with the same word ("VAT reverse charged: ...") is prose,
+    // laid out at full width so it stays on one line (17 Dec 2026: it broke in two and read as two odd lines).
+    const sum = k < ibanAt && /^(Subtotal|Subtotaal|Nettobetrag|Net amount|VAT|BTW|MwSt|Total due|Totaal te betalen|Gesamtbetrag|Net à payer)/.test(l) && /\d[.,]\d{2}/.test(l);
     const total = /^(Total due|Totaal te betalen|Gesamtbetrag|Net à payer)/.test(l);
     const item = /^\d+ × /.test(l);
     if (k === ibanAt) { doc.moveDown(0.6); doc.moveTo(L, doc.y).lineTo(L + W, doc.y).strokeColor(LINE).lineWidth(1).stroke(); doc.moveDown(0.4); }
