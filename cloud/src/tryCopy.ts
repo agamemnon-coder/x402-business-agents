@@ -439,6 +439,7 @@ export const WHY = {
     // 16 Dec 2026: text in the PDF that a person does not see on the page (src/ap/pdfHidden.ts) holds the invoice.
     hidden_text: { head: "Held: the PDF holds text a person does not see on the page.", rule: "Text in the page's own colour, without opacity, in invisible mode, too small to read or under a shape is not read as part of the invoice, and a person checks why it is there." },
     unusual_for_supplier: { head: "Flagged: not numbered the way this supplier numbers its invoices.", rule: "When a supplier's earlier invoices all share one form of number and a new one is numbered another way, the agent does not pay it alone: the CFO checks it is the supplier's own." },
+    text_not_checked: { head: "Flagged: the page could not be checked for hidden words.", rule: "Its text was read, but a drawing the check does not follow kept Purser from proving a person sees it. The agent never pays it alone: the CFO compares the terms with the page." },
     text_under_picture: { head: "Flagged: the page is a picture with its text in a layer under it.", rule: "What was read is the layer; what a person sees is the picture. The agent never pays it alone: the CFO compares the terms with the page." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.
@@ -1267,7 +1268,7 @@ export const LIVE = {
     pool_day_cap: "today's live budget for Claude is used", company_cap: "this test company's live budget for Claude is used",
     address_cap: "today's live budget for Claude from this address is used", all_time_cap: "the live budget for Claude is used",
     action_budget: "the demo's Claude budget is used up", switch_off: "live Claude is switched off", no_key: "live Claude is not set up",
-    busy: "Claude is busy", pilot_allowance: "Claude's pilot allowance of 100 reads is used",
+    busy: "Claude is busy", pilot_allowance: "Claude's pilot allowance of 100 reads is used", company_off: "your company turned Claude's reading off",
   } as Record<string, string>,
   method: { passkey: "with your passkey" } as Record<string, string>,
   status: {

@@ -70,6 +70,9 @@ describe("text a person does not see", () => {
     for (const inv of generateBatch({ seed: "hidden", pack: "mixed", n: 6, today: "2026-12-10" })) {
       const r = await pdfText(await sandboxPdf(inv, "Test BV"));
       expect(r.hidden ?? [], inv.key).toEqual([]);
+      // and the walk follows every one of them: none is held as text_not_checked.
+      expect(r.unchecked, inv.key).toBeUndefined();
+      expect((await readPdfInline(new Uint8Array(await sandboxPdf(inv, "Test BV")), 200)).unchecked, inv.key).toBeUndefined();
     }
   });
 
@@ -142,7 +145,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
-import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
+import { ingestDocument, recheck, uncheckedFinding, type InboxDeps } from "../src/ap/inbox.js";
+import { scanPdfText } from "../src/ap/pdfHidden.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -198,5 +202,24 @@ describe("an invoice with text a person does not see", () => {
     expect(f).toMatchObject({ level: "warn" });
     expect(f.detail).toMatch(/picture/);
     expect(CFO_FINDINGS.has("text_under_picture")).toBe(true);
+  });
+
+  // 17 Dec 2026: a page the walk could not follow said nothing and read the text as before; now that is said, and the
+  // agent does not pay it alone (finding text_not_checked).
+  it("a PDF the walk could not check is never paid by the agent alone", () => {
+    const f = uncheckedFinding(true)!;
+    expect(f).toMatchObject({ code: "text_not_checked", level: "warn" });
+    expect(f.detail).toMatch(/could not be checked/);
+    expect(uncheckedFinding(false)).toBeNull();
+    expect(CFO_FINDINGS.has("text_not_checked")).toBe(true);
+  });
+});
+
+describe("the walk itself", () => {
+  it("that fails reads the text as before and says it was not checked", async () => {
+    const pdf = { numPages: 1, getPage: async () => ({}) };
+    const lib = { getResolvedPDFJS: async () => { throw new Error("no operator list"); }, extractText: async () => ({ text: "Invoice INV-1 Total EUR 100.00", totalPages: 1 }) };
+    const r = await scanPdfText(lib, pdf);
+    expect(r).toMatchObject({ text: "Invoice INV-1 Total EUR 100.00", scanned: false, hidden: [] });
   });
 });

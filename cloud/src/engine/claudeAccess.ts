@@ -34,7 +34,10 @@ export const READER_MODELS = { act: MODELS.classify, review: "claude-sonnet-5-5"
  * the strongest where a reading was refused or a payment is filed. The two roles stay different models. Each call's
  * worst case still has to fit the action's budget; one that does not is not sent, and the parser reads.
  */
-export const PILOT_READER_MODELS = { act: MODELS.classify, review: MODELS.review } as const;
+// 17 Dec 2026 (the owner: "we dont need opus all the time"): the stronger role is Sonnet, not Opus. On the live runs
+// of 16 Dec Sonnet read 34 of 34 practice invoices right and the Checker eval 49 of 49, at about half Opus's price. Still
+// another model than the reader's, as a scan's second reading needs.
+export const PILOT_READER_MODELS = { act: MODELS.classify, review: MODELS.act } as const;
 /** The reader's models for a company: a pilot's stronger pair, or the demo's fast one. */
 export const readerModels = (pilot: boolean): { act: string; review: string } => (pilot ? PILOT_READER_MODELS : READER_MODELS);
 

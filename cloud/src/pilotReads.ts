@@ -54,6 +54,20 @@ export function pilotSwitches(platform: Record<string, unknown>): Record<string,
   };
 }
 
+export const COMPANY_OFF = "your company turned Claude's reading off: read by Purser's parser and checks only, nothing sent to Anthropic";
+
+/**
+ * 17 Dec 2026: whether the company turned Claude's reading off itself (company_claude, set by a signed-in owner or
+ * CFO: cloud/src/pilotProgram.ts setClaude). A choice that cannot be read counts as off: no invoice text leaves for
+ * Anthropic on a guess.
+ */
+export async function companyClaudeOff(sql: Sql, tenantId: string): Promise<boolean> {
+  try {
+    const r = await sql.first<{ claude: string }>("SELECT claude FROM company_claude WHERE tenant_id = ?", [tenantId]);
+    return r ? r.claude !== "on" : false;
+  } catch { return true; }
+}
+
 export async function isPilot(sql: Sql, tenantId: string): Promise<boolean> {
   return (await companyMode(sql, tenantId))?.pilot ?? false;
 }
@@ -85,9 +99,9 @@ async function giveBack(sql: Sql, tenantId: string, doc: string): Promise<void> 
   await sql.run("DELETE FROM claude_reads WHERE tenant_id = ? AND doc = ? AND reader = 'claude' AND ms IS NULL", [tenantId, doc]);
 }
 
-/** A document filed after the allowance: marked, with the reason in words. */
-async function markParser(sql: Sql, tenantId: string, doc: string, now: Date): Promise<void> {
-  await sql.run("INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms) VALUES (?, ?, 'parser', ?, ?, NULL)", [tenantId, doc, ALLOWANCE_USED, now.toISOString()]);
+/** A document read by the parser alone (after the allowance, or with Claude turned off): marked, with the reason in words. */
+async function markParser(sql: Sql, tenantId: string, doc: string, now: Date, reason: string = ALLOWANCE_USED): Promise<void> {
+  await sql.run("INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms) VALUES (?, ?, 'parser', ?, ?, NULL)", [tenantId, doc, reason, now.toISOString()]);
 }
 
 /**
@@ -103,6 +117,11 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
       try { pilot = await isPilot(sql, tenantId); } catch { return { ok: false, reason: "switch_off" }; }
       if (!pilot) return access.reserve(opts);
       const doc = UPLOAD_TASK.exec(opts?.task ?? "")?.[1] ?? null;
+      // The company said no (companyClaudeOff): Claude is not asked for anything, and a new invoice is marked as the parser's.
+      if (await companyClaudeOff(sql, tenantId)) {
+        if (doc) await markParser(sql, tenantId, doc, now(), COMPANY_OFF);
+        return { ok: false, reason: "company_off" };
+      }
       if (!doc) {
         // Not a read of a new invoice (a payment's review note, a duplicate cleared, the Payer early): never counted,
         // and no more of Claude once the allowance is used.

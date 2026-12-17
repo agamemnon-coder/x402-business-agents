@@ -730,6 +730,10 @@ CREATE TABLE IF NOT EXISTS legal_holds (tenant_id TEXT PRIMARY KEY, reason TEXT 
 -- 100 generated invoices over 30 days (its pace and progress), each one it released, and Claude's reads of a pilot
 -- company's invoices against the pilot's allowance of 100 (reader 'parser': filed after it was used).
 CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT NULL, started_at TEXT, started_by TEXT, pace TEXT NOT NULL DEFAULT 'realtime' CHECK (pace IN ('realtime', '10x', 'now')), clock_ms INTEGER NOT NULL DEFAULT 0, clock_at TEXT, total INTEGER NOT NULL DEFAULT 100 CHECK (total BETWEEN 1 AND 100), released INTEGER NOT NULL DEFAULT 0 CHECK (released >= 0), stopped TEXT, manual_minutes INTEGER NOT NULL DEFAULT 12 CHECK (manual_minutes BETWEEN 1 AND 240), updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+
+-- The company's own say over Claude (17 Dec 2026, 0037_pilot_claude_choice.sql): 'off' keeps every invoice's text from
+-- Anthropic; no row: on.
+CREATE TABLE IF NOT EXISTS company_claude (tenant_id TEXT NOT NULL PRIMARY KEY, claude TEXT NOT NULL CHECK (claude IN ('on', 'off')), set_by TEXT NOT NULL, set_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));
 CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);

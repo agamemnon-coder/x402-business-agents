@@ -54,4 +54,14 @@ describe("the pilot's pages after the owner's own run", () => {
     expect(sb).toContain("seeLink()");
     for (const m of [en, nl]) expect(m["cs.sbx.see"]).toBeTruthy();
   });
+
+  // 17 Dec 2026: the tile counted only the 30-day programme's planted fraud cases, so a scenario pack's stopped fraud
+  // read "0 of 0" while the checks below it had stopped three. With no planted case released, the tile counts what
+  // Purser's checks stopped as fraud or duplicate, and says so; the section points to the checks' table.
+  it("the exit report's fraud tile counts the checks' stops when no planted case was released", () => {
+    expect(html).toContain("F.sent?vxFig(xrw('k_fraud'),F.outcomes.stopped,xrw('k_fraud_s',{sent:F.sent})):vxFig(xrw('k_fraud'),C.all.stopped,xrw('k_fraud_c'))");
+    expect(html).toContain("F.sent?null:el('p','vx-fine',xrw('fraud_none'))");
+    expect(html).toContain('"k_fraud_c":"fraud and duplicates Purser');
+    expect(html).toContain('"fraud_none":"The 30-day programme has released no planted fraud case yet.');
+  });
 });

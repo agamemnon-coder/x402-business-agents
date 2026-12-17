@@ -22,7 +22,7 @@ import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
-import { claudeReadsUsed, claudeReadsView, PILOT_CLAUDE_READS } from "./pilotReads.js";
+import { claudeReadsUsed, claudeReadsView, companyClaudeOff, PILOT_CLAUDE_READS } from "./pilotReads.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { toCents } from "./valueRoutes.js";
@@ -132,6 +132,16 @@ export async function setPace(sql: Sql, tenantId: string, pace: Pace, now: Date)
   // The clock as it stands under the old pace, and from now on at the new one: never back in time.
   const clock = pilotClock(p, now);
   await sql.run("UPDATE pilot_program SET pace = ?, clock_ms = ?, clock_at = ?, updated_at = ? WHERE tenant_id = ? AND id = 'main' AND started_at IS NOT NULL", [pace, Math.round(clock), now.toISOString(), now.toISOString(), tenantId]);
+}
+
+/**
+ * 17 Dec 2026: the company's own say over Claude. Off: no invoice text of the company goes to Anthropic; the parser and
+ * Purser's checks read every invoice (cloud/src/pilotReads.ts withPilotAllowance refuses each reservation, company_off).
+ * Only a signed-in owner or CFO of a pilot company sets it (the route checks the person); on again is the same call.
+ */
+export async function setClaude(sql: Sql, tenantId: string, by: string, claude: "on" | "off", now: Date): Promise<void> {
+  await requirePilot(sql, tenantId);
+  await sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT (tenant_id) DO UPDATE SET claude = excluded.claude, set_by = excluded.set_by, set_at = excluded.set_at", [tenantId, claude, by, now.toISOString()]);
 }
 
 export async function setAssumption(sql: Sql, tenantId: string, minutes: number, now: Date): Promise<void> {
@@ -293,7 +303,7 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     period: p?.started_at ? periodOf(p.started_at, now, pilotDay ?? 1, PILOT_DAYS, p.pace) : null,
     stopped: p?.stopped ?? null, stopped_words: p?.stopped ? STOPPED_WORDS[p.stopped] ?? p.stopped : null,
     timeline,
-    claude: { ...claudeState(d.claude, !!d.switchOff), reads },
+    claude: { ...claudeState(d.claude, !!d.switchOff), company: (await companyClaudeOff(d.sql, tenantId)) ? "off" : "on", reads },
     time_saved: {
       invoices_handled: handled.all,
       measured: { ...measured.all, how: "Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked" },
@@ -345,6 +355,7 @@ export interface PilotRoute<C extends PilotCtx> { method: "GET" | "POST"; path: 
 
 export const Start = z.object({ pace: z.enum(["realtime", "10x"]).optional() }).strict();
 export const PaceBody = z.object({ pace: z.enum(PACES) }).strict();
+export const ClaudeChoice = z.object({ claude: z.enum(["on", "off"]) }).strict();
 export const Assumption = z.object({ manual_minutes: z.number().int().min(1).max(240) }).strict();
 
 export function pilotProgramRoutes<C extends PilotCtx>(kit: PilotKit<C>): PilotRoute<C>[] {
@@ -370,6 +381,12 @@ export function pilotProgramRoutes<C extends PilotCtx>(kit: PilotKit<C>): PilotR
       const b = await kit.body(c, PaceBody, 500);
       await setPace(c.env.sql, c.caller!.tenantId, b.pace, c.now);
       await releaseDue(drip(c), c.caller!.tenantId, c.now, RELEASE_IN_REQUEST);
+      return kit.json(200, await view(c));
+    } },
+    { method: "POST", path: "/v1/pilot/program/claude", summary: "A pilot company only; a signed-in owner or CFO: { claude: on or off }: the company's own say over Claude. Off: no invoice text of the company goes to Anthropic; Purser's parser and checks read every invoice, each marked as read by the parser with the reason. 403 pilot_role for anyone but a signed-in owner or CFO; nothing else changes (limits, signatures, the checks).", need: "read", run: async (c) => {
+      const by = person(c);
+      const b = await kit.body(c, ClaudeChoice, 100);
+      await setClaude(c.env.sql, c.caller!.tenantId, by, b.claude, c.now);
       return kit.json(200, await view(c));
     } },
     { method: "POST", path: "/v1/pilot/program/assumption", summary: "A pilot company only; a signed-in owner or CFO: { manual_minutes (1 to 240) }: the manual baseline the time saved is reckoned against, minutes a person takes per invoice by hand. An assumption, shown as one; 403 pilot_role for anyone but a signed-in owner or CFO.", need: "read", run: async (c) => {

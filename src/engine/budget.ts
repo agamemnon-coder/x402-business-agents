@@ -24,8 +24,9 @@ export function actionBudget(micros: number): Budget {
 }
 
 /** Why Claude was not asked: the words claude.capped carries (src/engine/events.ts holds the same list). */
+/** company_off: the company turned Claude off itself (cloud/src/pilotReads.ts); the parser and the checks read. */
 /** pilot_allowance: a pilot company's 100 Claude reads are used (cloud/src/pilotReads.ts); the parser and the checks read on. */
-export type CappedReason = "switch_off" | "no_key" | "action_budget" | "company_cap" | "pool_day_cap" | "address_cap" | "all_time_cap" | "busy" | "pilot_allowance";
+export type CappedReason = "switch_off" | "no_key" | "action_budget" | "company_cap" | "pool_day_cap" | "address_cap" | "all_time_cap" | "busy" | "pilot_allowance" | "company_off";
 
 /** An action's reservation: its ceiling, and how it is settled to what the action really cost. */
 export interface Reservation { micros: number; settle(actualMicros: number): Promise<void> }

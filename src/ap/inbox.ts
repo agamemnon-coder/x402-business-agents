@@ -171,6 +171,15 @@ export function layeredFinding(layered: boolean | undefined): Finding | null {
   return layered ? { code: "text_under_picture", level: "warn", detail: "the page is a picture with its text in an invisible layer under it (as a scanner writes it): what was read is the layer, what a person sees is the picture. The agent never pays it alone; the CFO compares the payee, the account and the amount with the page" } : null;
 }
 
+/**
+ * 17 Dec 2026: a PDF whose drawing the walk for hidden text could not follow (src/ap/pdfHidden.ts, `scanned: false`).
+ * Its text was read as before, but nothing checked that a person sees it. Before, that was silent; now the agent never
+ * pays it alone (src/ap/checkerCore.ts codeRequires) and the CFO compares the terms with the page.
+ */
+export function uncheckedFinding(unchecked: boolean | undefined): Finding | null {
+  return unchecked ? { code: "text_not_checked", level: "warn", detail: "the PDF's text could not be checked for words a person does not see on the page (a drawing the check does not follow). The agent never pays it alone; the CFO compares the payee, the account and the amount with the page" } : null;
+}
+
 export function senderFinding(senderAuth: string | undefined): Finding | null {
   if (senderAuth === undefined || senderAuth.startsWith("pass")) return null;
   return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
@@ -247,6 +256,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   let text = "";
   let hidden: HiddenText[] = [];
   let layered = false;
+  let unchecked = false;
   let noText: string | undefined;
   let scan: ScanResult | null = null;
   try {
@@ -255,6 +265,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     text = read.text;
     hidden = read.hidden ?? [];
     layered = read.layered === true;
+    unchecked = read.unchecked === true && !!text;
     if (!text) {
       // A scan (or a photo): read by a model as pages, twice, within the limits; otherwise it waits for a person.
       const why = scanRefusal(db, deps.reader, bytes, read.pages, now);
@@ -313,6 +324,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     if (unseen) findings.push(unseen);
     const under = layeredFinding(layered);
     if (under) findings.push(under);
+    const blind = uncheckedFinding(unchecked);
+    if (blind) findings.push(blind);
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
     if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
@@ -442,8 +455,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     let text: string;
     let peppol: { findings: StructuredResult["findings"] } | null = null;
     let hidden: HiddenText[] = [];
-    let layered = false;
-    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path)) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; } catch { text = ""; }
+    let layered = false, unchecked = false;
+    try { const d: Awaited<ReturnType<typeof documentText>> = doc.text_chars ? await documentText(readDoc(db, doc.path)) : { text: "", peppol: null }; text = d.text; peppol = d.peppol; hidden = d.hidden ?? []; layered = d.layered === true; unchecked = d.unchecked === true && !!d.text; } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);
     if (!text && !scanned) { out.push(inv); continue; }
@@ -467,6 +480,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       if (unseen) findings.push(unseen);
       const under = layeredFinding(layered);
       if (under) findings.push(under);
+      const blind = uncheckedFinding(unchecked);
+      if (blind) findings.push(blind);
       if (scanned?.transcription) {
         const signals = ruleSignals(scanned.transcription);
         if (signals.credit_note && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });
