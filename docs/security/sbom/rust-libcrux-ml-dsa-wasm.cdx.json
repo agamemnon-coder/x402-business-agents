@@ -25,7 +25,7 @@
    },
    {
     "name": "purser:lockfile-sha256",
-    "value": "12fc63d4982bfd825bf8a992620cac45c0d9674e10a052bc72cafb8ef416c7b9"
+    "value": "e5c5bcae38fcb27d8c22ec495ecd162dbf8edb2fa7b3066679558b79846ec705"
    }
   ]
  },
@@ -564,14 +564,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/libcrux-intrinsics@0.0.10",
+   "bom-ref": "pkg:cargo/libcrux-intrinsics@0.0.11",
    "name": "libcrux-intrinsics",
-   "version": "0.0.10",
-   "purl": "pkg:cargo/libcrux-intrinsics@0.0.10",
+   "version": "0.0.11",
+   "purl": "pkg:cargo/libcrux-intrinsics@0.0.11",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "93e52c8c9f6647d6a288272a4384d1c0163a81df32d248e9be84ac65dee8246b"
+     "content": "8030d9236ae55f63ae88d52cbe528b36bd654918e9fcbe5fcf357395a410c0ab"
     }
    ],
    "externalReferences": [
@@ -583,14 +583,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/libcrux-macros@0.0.4",
+   "bom-ref": "pkg:cargo/libcrux-macros@0.0.5",
    "name": "libcrux-macros",
-   "version": "0.0.4",
-   "purl": "pkg:cargo/libcrux-macros@0.0.4",
+   "version": "0.0.5",
+   "purl": "pkg:cargo/libcrux-macros@0.0.5",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "2afdd4da30d6e23f76bd6f3ad61be5c773720349eef3e791f8b79cfea3fe1436"
+     "content": "53ad01308a93d9ba66b6b77b596766a6dd1a38a62eecdfc5337bc0d320a13a2e"
     }
    ],
    "externalReferences": [
@@ -602,14 +602,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/libcrux-ml-dsa@0.0.12",
+   "bom-ref": "pkg:cargo/libcrux-ml-dsa@0.0.13",
    "name": "libcrux-ml-dsa",
-   "version": "0.0.12",
-   "purl": "pkg:cargo/libcrux-ml-dsa@0.0.12",
+   "version": "0.0.13",
+   "purl": "pkg:cargo/libcrux-ml-dsa@0.0.13",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "dd80cac96e7f4a231afcb3369332c3f0718dfba76cf03312506f4388c9de91fa"
+     "content": "2b00332309ea847bf528a0676c6115b506711fa755a9546949d72291d849b1c5"
     }
    ],
    "externalReferences": [
@@ -621,14 +621,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/libcrux-platform@0.0.4",
+   "bom-ref": "pkg:cargo/libcrux-platform@0.0.5",
    "name": "libcrux-platform",
-   "version": "0.0.4",
-   "purl": "pkg:cargo/libcrux-platform@0.0.4",
+   "version": "0.0.5",
+   "purl": "pkg:cargo/libcrux-platform@0.0.5",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "8bf8bee8c35d34867a3762d6ee7b74e8523a882855c3cfce30484e9554342206"
+     "content": "8b8e5a6facac729a89a4a665a4ed2b007fbe6994d82106deb637d5b4cfdec4e7"
     }
    ],
    "externalReferences": [
@@ -640,14 +640,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/libcrux-secrets@0.0.8",
+   "bom-ref": "pkg:cargo/libcrux-secrets@0.0.9",
    "name": "libcrux-secrets",
-   "version": "0.0.8",
-   "purl": "pkg:cargo/libcrux-secrets@0.0.8",
+   "version": "0.0.9",
+   "purl": "pkg:cargo/libcrux-secrets@0.0.9",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "38ae376c1514520cad255b2b199f9163c1825822df7d42efb9c835b0332af546"
+     "content": "620d7c4946a6bca70c07923417489b61a0b81f3cb299614b47ea4dd245b591af"
     }
    ],
    "externalReferences": [
@@ -659,14 +659,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/libcrux-sha3@0.0.12",
+   "bom-ref": "pkg:cargo/libcrux-sha3@0.0.13",
    "name": "libcrux-sha3",
-   "version": "0.0.12",
-   "purl": "pkg:cargo/libcrux-sha3@0.0.12",
+   "version": "0.0.13",
+   "purl": "pkg:cargo/libcrux-sha3@0.0.13",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "90b0cf80f6519037036d7a6ccfb9e0e38364584f185c03ee53a09f593578fa32"
+     "content": "820f37a6e9c7ced5eeb3e8b48217ec0a23a950ca0ffadecfa0e55c837af36734"
     }
    ],
    "externalReferences": [
@@ -678,14 +678,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/libcrux-traits@0.0.10",
+   "bom-ref": "pkg:cargo/libcrux-traits@0.0.11",
    "name": "libcrux-traits",
-   "version": "0.0.10",
-   "purl": "pkg:cargo/libcrux-traits@0.0.10",
+   "version": "0.0.11",
+   "purl": "pkg:cargo/libcrux-traits@0.0.11",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "14512aa663bde41efb5ec4a709f768530441ec25b7159d3bb8fe4145081c6b3d"
+     "content": "14202d9a914ad4658ebbc78472a761819535f9915d32ff73f65af1d2097067fa"
     }
    ],
    "externalReferences": [
@@ -1666,57 +1666,58 @@
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/libcrux-intrinsics@0.0.10",
+   "ref": "pkg:cargo/libcrux-intrinsics@0.0.11",
    "dependsOn": [
     "pkg:cargo/core-models@0.0.7",
-    "pkg:cargo/hax-lib@0.4.2"
+    "pkg:cargo/hax-lib@0.4.2",
+    "pkg:cargo/libcrux-secrets@0.0.9"
    ]
   },
   {
-   "ref": "pkg:cargo/libcrux-macros@0.0.4",
+   "ref": "pkg:cargo/libcrux-macros@0.0.5",
    "dependsOn": [
     "pkg:cargo/quote@1.0.47",
     "pkg:cargo/syn@3.0.10"
    ]
   },
   {
-   "ref": "pkg:cargo/libcrux-ml-dsa@0.0.12",
+   "ref": "pkg:cargo/libcrux-ml-dsa@0.0.13",
    "dependsOn": [
     "pkg:cargo/core-models@0.0.7",
     "pkg:cargo/hax-lib@0.4.2",
-    "pkg:cargo/libcrux-intrinsics@0.0.10",
-    "pkg:cargo/libcrux-macros@0.0.4",
-    "pkg:cargo/libcrux-platform@0.0.4",
-    "pkg:cargo/libcrux-secrets@0.0.8",
-    "pkg:cargo/libcrux-sha3@0.0.12"
+    "pkg:cargo/libcrux-intrinsics@0.0.11",
+    "pkg:cargo/libcrux-macros@0.0.5",
+    "pkg:cargo/libcrux-platform@0.0.5",
+    "pkg:cargo/libcrux-secrets@0.0.9",
+    "pkg:cargo/libcrux-sha3@0.0.13"
    ]
   },
   {
-   "ref": "pkg:cargo/libcrux-platform@0.0.4",
+   "ref": "pkg:cargo/libcrux-platform@0.0.5",
    "dependsOn": [
     "pkg:cargo/libc@0.2.191"
    ]
   },
   {
-   "ref": "pkg:cargo/libcrux-secrets@0.0.8",
+   "ref": "pkg:cargo/libcrux-secrets@0.0.9",
    "dependsOn": [
     "pkg:cargo/crabgrind@0.4.0",
     "pkg:cargo/hax-lib@0.4.2"
    ]
   },
   {
-   "ref": "pkg:cargo/libcrux-sha3@0.0.12",
+   "ref": "pkg:cargo/libcrux-sha3@0.0.13",
    "dependsOn": [
     "pkg:cargo/hax-lib@0.4.2",
-    "pkg:cargo/libcrux-intrinsics@0.0.10",
-    "pkg:cargo/libcrux-platform@0.0.4",
-    "pkg:cargo/libcrux-traits@0.0.10"
+    "pkg:cargo/libcrux-intrinsics@0.0.11",
+    "pkg:cargo/libcrux-secrets@0.0.9",
+    "pkg:cargo/libcrux-traits@0.0.11"
    ]
   },
   {
-   "ref": "pkg:cargo/libcrux-traits@0.0.10",
+   "ref": "pkg:cargo/libcrux-traits@0.0.11",
    "dependsOn": [
-    "pkg:cargo/libcrux-secrets@0.0.8",
+    "pkg:cargo/libcrux-secrets@0.0.9",
     "pkg:cargo/rand@0.10.4"
    ]
   },
@@ -1809,7 +1810,7 @@
   {
    "ref": "pkg:cargo/purser-libcrux-ml-dsa@0.1.0",
    "dependsOn": [
-    "pkg:cargo/libcrux-ml-dsa@0.0.12"
+    "pkg:cargo/libcrux-ml-dsa@0.0.13"
    ]
   },
   {
@@ -1971,5 +1972,5 @@
    "dependsOn": []
   }
  ],
- "serialNumber": "urn:uuid:fac938bb-408e-8965-bfed-05aa15515e81"
+ "serialNumber": "urn:uuid:0f15ceba-2fb5-82a3-8062-fb0414c04b91"
 }

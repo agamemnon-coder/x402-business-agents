@@ -25,21 +25,21 @@
    },
    {
     "name": "purser:lockfile-sha256",
-    "value": "bc388aa5ad1229a43aba816ba1862b9faaea6a3a5188ff1abec6dc1d4f25d1d5"
+    "value": "b6e95f965548854cbf7c31b78beef1438835680d4e68df4807c703e423a06f67"
    }
   ]
  },
  "components": [
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/block-buffer@0.10.4",
+   "bom-ref": "pkg:cargo/block-buffer@0.12.2",
    "name": "block-buffer",
-   "version": "0.10.4",
-   "purl": "pkg:cargo/block-buffer@0.10.4",
+   "version": "0.12.2",
+   "purl": "pkg:cargo/block-buffer@0.12.2",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
+     "content": "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
     }
    ],
    "externalReferences": [
@@ -70,14 +70,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cpufeatures@0.2.17",
+   "bom-ref": "pkg:cargo/cpufeatures@0.3.2",
    "name": "cpufeatures",
-   "version": "0.2.17",
-   "purl": "pkg:cargo/cpufeatures@0.2.17",
+   "version": "0.3.2",
+   "purl": "pkg:cargo/cpufeatures@0.3.2",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+     "content": "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
     }
    ],
    "externalReferences": [
@@ -89,14 +89,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/crypto-common@0.1.7",
+   "bom-ref": "pkg:cargo/crypto-common@0.2.2",
    "name": "crypto-common",
-   "version": "0.1.7",
-   "purl": "pkg:cargo/crypto-common@0.1.7",
+   "version": "0.2.2",
+   "purl": "pkg:cargo/crypto-common@0.2.2",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
+     "content": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
     }
    ],
    "externalReferences": [
@@ -108,14 +108,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/digest@0.10.7",
+   "bom-ref": "pkg:cargo/digest@0.11.3",
    "name": "digest",
-   "version": "0.10.7",
-   "purl": "pkg:cargo/digest@0.10.7",
+   "version": "0.11.3",
+   "purl": "pkg:cargo/digest@0.11.3",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+     "content": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
     }
    ],
    "externalReferences": [
@@ -127,14 +127,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/generic-array@0.14.7",
-   "name": "generic-array",
-   "version": "0.14.7",
-   "purl": "pkg:cargo/generic-array@0.14.7",
+   "bom-ref": "pkg:cargo/hybrid-array@0.4.16",
+   "name": "hybrid-array",
+   "version": "0.4.16",
+   "purl": "pkg:cargo/hybrid-array@0.4.16",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
+     "content": "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
     }
    ],
    "externalReferences": [
@@ -254,25 +254,6 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/ryu@1.0.23",
-   "name": "ryu",
-   "version": "1.0.23",
-   "purl": "pkg:cargo/ryu@1.0.23",
-   "hashes": [
-    {
-     "alg": "SHA-256",
-     "content": "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
-    }
-   ],
-   "externalReferences": [
-    {
-     "type": "distribution",
-     "url": "https://github.com/rust-lang/crates.io-index"
-    }
-   ]
-  },
-  {
-   "type": "library",
    "bom-ref": "pkg:cargo/serde@1.0.229",
    "name": "serde",
    "version": "1.0.229",
@@ -330,14 +311,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/serde_json@1.0.145",
+   "bom-ref": "pkg:cargo/serde_json@1.0.157",
    "name": "serde_json",
-   "version": "1.0.145",
-   "purl": "pkg:cargo/serde_json@1.0.145",
+   "version": "1.0.157",
+   "purl": "pkg:cargo/serde_json@1.0.157",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "402a6f66d8c709116cf22f558eab210f5a50187f702eb4d7e5ef38d9a7f1c79c"
+     "content": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
     }
    ],
    "externalReferences": [
@@ -349,14 +330,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/sha2@0.10.9",
+   "bom-ref": "pkg:cargo/sha2@0.11.3",
    "name": "sha2",
-   "version": "0.10.9",
-   "purl": "pkg:cargo/sha2@0.10.9",
+   "version": "0.11.3",
+   "purl": "pkg:cargo/sha2@0.11.3",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+     "content": "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
     }
    ],
    "externalReferences": [
@@ -425,14 +406,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/version_check@0.9.5",
-   "name": "version_check",
-   "version": "0.9.5",
-   "purl": "pkg:cargo/version_check@0.9.5",
+   "bom-ref": "pkg:cargo/zmij@1.0.23",
+   "name": "zmij",
+   "version": "1.0.23",
+   "purl": "pkg:cargo/zmij@1.0.23",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+     "content": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
     }
    ],
    "externalReferences": [
@@ -445,9 +426,9 @@
  ],
  "dependencies": [
   {
-   "ref": "pkg:cargo/block-buffer@0.10.4",
+   "ref": "pkg:cargo/block-buffer@0.12.2",
    "dependsOn": [
-    "pkg:cargo/generic-array@0.14.7"
+    "pkg:cargo/hybrid-array@0.4.16"
    ]
   },
   {
@@ -455,30 +436,28 @@
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/cpufeatures@0.2.17",
+   "ref": "pkg:cargo/cpufeatures@0.3.2",
    "dependsOn": [
     "pkg:cargo/libc@0.2.191"
    ]
   },
   {
-   "ref": "pkg:cargo/crypto-common@0.1.7",
+   "ref": "pkg:cargo/crypto-common@0.2.2",
    "dependsOn": [
-    "pkg:cargo/generic-array@0.14.7",
+    "pkg:cargo/hybrid-array@0.4.16"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/digest@0.11.3",
+   "dependsOn": [
+    "pkg:cargo/block-buffer@0.12.2",
+    "pkg:cargo/crypto-common@0.2.2"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/hybrid-array@0.4.16",
+   "dependsOn": [
     "pkg:cargo/typenum@1.20.1"
-   ]
-  },
-  {
-   "ref": "pkg:cargo/digest@0.10.7",
-   "dependsOn": [
-    "pkg:cargo/block-buffer@0.10.4",
-    "pkg:cargo/crypto-common@0.1.7"
-   ]
-  },
-  {
-   "ref": "pkg:cargo/generic-array@0.14.7",
-   "dependsOn": [
-    "pkg:cargo/typenum@1.20.1",
-    "pkg:cargo/version_check@0.9.5"
    ]
   },
   {
@@ -502,8 +481,8 @@
   {
    "ref": "pkg:cargo/purser-guard-core@0.1.0",
    "dependsOn": [
-    "pkg:cargo/serde_json@1.0.145",
-    "pkg:cargo/sha2@0.10.9"
+    "pkg:cargo/serde_json@1.0.157",
+    "pkg:cargo/sha2@0.11.3"
    ]
   },
   {
@@ -511,10 +490,6 @@
    "dependsOn": [
     "pkg:cargo/proc-macro2@1.0.107"
    ]
-  },
-  {
-   "ref": "pkg:cargo/ryu@1.0.23",
-   "dependsOn": []
   },
   {
    "ref": "pkg:cargo/serde@1.0.229",
@@ -537,21 +512,21 @@
    ]
   },
   {
-   "ref": "pkg:cargo/serde_json@1.0.145",
+   "ref": "pkg:cargo/serde_json@1.0.157",
    "dependsOn": [
     "pkg:cargo/itoa@1.0.19",
     "pkg:cargo/memchr@2.8.3",
-    "pkg:cargo/ryu@1.0.23",
     "pkg:cargo/serde@1.0.229",
-    "pkg:cargo/serde_core@1.0.229"
+    "pkg:cargo/serde_core@1.0.229",
+    "pkg:cargo/zmij@1.0.23"
    ]
   },
   {
-   "ref": "pkg:cargo/sha2@0.10.9",
+   "ref": "pkg:cargo/sha2@0.11.3",
    "dependsOn": [
     "pkg:cargo/cfg-if@1.0.5",
-    "pkg:cargo/cpufeatures@0.2.17",
-    "pkg:cargo/digest@0.10.7"
+    "pkg:cargo/cpufeatures@0.3.2",
+    "pkg:cargo/digest@0.11.3"
    ]
   },
   {
@@ -571,9 +546,9 @@
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/version_check@0.9.5",
+   "ref": "pkg:cargo/zmij@1.0.23",
    "dependsOn": []
   }
  ],
- "serialNumber": "urn:uuid:091a7dda-0e6d-8ba4-946c-31cd26f13d99"
+ "serialNumber": "urn:uuid:1da66a83-512f-8092-a33c-b7df08b7dd2a"
 }

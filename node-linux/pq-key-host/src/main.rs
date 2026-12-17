@@ -182,13 +182,13 @@ impl Session<'_> {
         }
         let pin = self.ask_new_pin(rp_id)?;
         let mut id_bytes = [0u8; 16];
-        getrandom::getrandom(&mut id_bytes).map_err(|e| refuse("internal", e.to_string()))?;
+        getrandom::fill(&mut id_bytes).map_err(|e| refuse("internal", e.to_string()))?;
         let credential_id = b64u(&id_bytes);
         let mut tpm = tpm::Tpm::open(&self.cfg.tcti).map_err(tpm_refusal)?;
         let (second, second_secret) = match &self.cfg.second_factor {
             Some(sf) => {
                 let mut salt = [0u8; 32];
-                getrandom::getrandom(&mut salt).map_err(|e| refuse("internal", e.to_string()))?;
+                getrandom::fill(&mut salt).map_err(|e| refuse("internal", e.to_string()))?;
                 let salt = b64u(&salt);
                 let (handle, secret) = second_factor::enrol(&sf.program, rp_id, &credential_id, &salt).map_err(|e| refuse("second_factor_failed", e))?;
                 (Some(StoredSecondFactor { salt, handle }), Some(secret))

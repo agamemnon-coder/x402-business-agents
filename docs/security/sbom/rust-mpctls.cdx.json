@@ -25,7 +25,7 @@
    },
    {
     "name": "purser:lockfile-sha256",
-    "value": "fdb5110743bad4fdf3cba535fecb13cd0c3174790c827aae49524efa42de6bcb"
+    "value": "74fae72a04e449e22f9b885c2046a64018574ba64995488bd3ba00367d80997e"
    }
   ]
  },
@@ -306,6 +306,25 @@
     {
      "alg": "SHA-256",
      "content": "4c7f02d4ea65f2c1853089ffd8d2787bdbc63de2f0d29dedbcf8ccdfa0ccd4cf"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/base16ct@1.0.0",
+   "name": "base16ct",
+   "version": "1.0.0",
+   "purl": "pkg:cargo/base16ct@1.0.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fd307490d624467aa6f74b0eabb77633d1f758a7b25f12bceb0b22e08d9726f6"
     }
    ],
    "externalReferences": [
@@ -786,14 +805,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/core-foundation@0.9.4",
+   "bom-ref": "pkg:cargo/core-foundation@0.10.1",
    "name": "core-foundation",
-   "version": "0.9.4",
-   "purl": "pkg:cargo/core-foundation@0.9.4",
+   "version": "0.10.1",
+   "purl": "pkg:cargo/core-foundation@0.10.1",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f"
+     "content": "b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6"
     }
    ],
    "externalReferences": [
@@ -1451,6 +1470,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/ecdsa@0.17.1",
+   "name": "ecdsa",
+   "version": "0.17.1",
+   "purl": "pkg:cargo/ecdsa@0.17.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/either@1.15.0",
    "name": "either",
    "version": "1.15.0",
@@ -1489,6 +1527,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/elliptic-curve@0.14.3",
+   "name": "elliptic-curve",
+   "version": "0.14.3",
+   "purl": "pkg:cargo/elliptic-curve@0.14.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/equivalent@1.0.2",
    "name": "equivalent",
    "version": "1.0.2",
@@ -1516,6 +1573,25 @@
     {
      "alg": "SHA-256",
      "content": "c0b50bfb653653f9ca9095b427bed08ab8d75a137839d9ad64eb11810d5b6393"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/ff@0.14.0",
+   "name": "ff",
+   "version": "0.14.0",
+   "purl": "pkg:cargo/ff@0.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a1f686ab92a9fb0eaf188f6c6c87b89490baa6fdb0db4544ba4dc47f7942489f"
     }
    ],
    "externalReferences": [
@@ -1641,14 +1717,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures@0.3.32",
+   "bom-ref": "pkg:cargo/futures@0.3.34",
    "name": "futures",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "8b147ee9d1f6d097cef9ce628cd2ee62288d963e16fb287bd9286455b241382d"
+     "content": "9a31d2a3fbaaeb2af2368bbdd904aa8e812d3c04a1ee10d3171f52d556e5d0a3"
     }
    ],
    "externalReferences": [
@@ -1660,14 +1736,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-channel@0.3.32",
+   "bom-ref": "pkg:cargo/futures-channel@0.3.34",
    "name": "futures-channel",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-channel@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-channel@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "07bbe89c50d7a535e539b8c17bc0b49bdb77747034daa8087407d655f3f7cc1d"
+     "content": "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
     }
    ],
    "externalReferences": [
@@ -1679,14 +1755,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-core@0.3.32",
+   "bom-ref": "pkg:cargo/futures-core@0.3.34",
    "name": "futures-core",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-core@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-core@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "7e3450815272ef58cec6d564423f6e755e25379b217b0bc688e295ba24df6b1d"
+     "content": "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
     }
    ],
    "externalReferences": [
@@ -1698,14 +1774,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-executor@0.3.32",
+   "bom-ref": "pkg:cargo/futures-executor@0.3.34",
    "name": "futures-executor",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-executor@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-executor@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "baf29c38818342a3b26b5b923639e7b1f4a61fc5e76102d4b1981c6dc7a7579d"
+     "content": "031b47cf1a3c6cc8bc2fc76cd437f521619387907d469316e7c0bc278f1f5432"
     }
    ],
    "externalReferences": [
@@ -1717,14 +1793,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-io@0.3.32",
+   "bom-ref": "pkg:cargo/futures-io@0.3.34",
    "name": "futures-io",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-io@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-io@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "cecba35d7ad927e23624b22ad55235f2239cfa44fd10428eecbeba6d6a717718"
+     "content": "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
     }
    ],
    "externalReferences": [
@@ -1736,14 +1812,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-macro@0.3.32",
+   "bom-ref": "pkg:cargo/futures-macro@0.3.34",
    "name": "futures-macro",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-macro@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-macro@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "e835b70203e41293343137df5c0664546da5745f82ec9b84d40be8336958447b"
+     "content": "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
     }
    ],
    "externalReferences": [
@@ -1768,14 +1844,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-sink@0.3.32",
+   "bom-ref": "pkg:cargo/futures-sink@0.3.34",
    "name": "futures-sink",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-sink@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-sink@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "c39754e157331b013978ec91992bde1ac089843443c49cbc7f46150b0fad0893"
+     "content": "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
     }
    ],
    "externalReferences": [
@@ -1787,14 +1863,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-task@0.3.32",
+   "bom-ref": "pkg:cargo/futures-task@0.3.34",
    "name": "futures-task",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-task@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-task@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "037711b3d59c33004d3856fbdc83b99d4ff37a24768fa1be9ce3538a1cde4393"
+     "content": "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
     }
    ],
    "externalReferences": [
@@ -1806,14 +1882,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/futures-util@0.3.32",
+   "bom-ref": "pkg:cargo/futures-util@0.3.34",
    "name": "futures-util",
-   "version": "0.3.32",
-   "purl": "pkg:cargo/futures-util@0.3.32",
+   "version": "0.3.34",
+   "purl": "pkg:cargo/futures-util@0.3.34",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "389ca41296e6190b48053de0321d02a77f32f8a5d2461dd38762c0593805c6d6"
+     "content": "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
     }
    ],
    "externalReferences": [
@@ -1928,6 +2004,25 @@
     {
      "alg": "SHA-256",
      "content": "f0f9ef7462f7c099f518d754361858f86d8a07af53ba9af0fe635bbccb151a63"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/group@0.14.0",
+   "name": "group",
+   "version": "0.14.0",
+   "purl": "pkg:cargo/group@0.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "7fd1a1c7a5206c5b7a3f5a0d7ccd3ff85d0c8f5133d62a02680255b0004af5f4"
     }
    ],
    "externalReferences": [
@@ -2072,6 +2167,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/hmac@0.13.0",
+   "name": "hmac",
+   "version": "0.13.0",
+   "purl": "pkg:cargo/hmac@0.13.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/http@1.4.0",
    "name": "http",
    "version": "1.4.0",
@@ -2186,14 +2300,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/hyper@1.13.0",
+   "bom-ref": "pkg:cargo/hyper@1.13.1",
    "name": "hyper",
-   "version": "1.13.0",
-   "purl": "pkg:cargo/hyper@1.13.0",
+   "version": "1.13.1",
+   "purl": "pkg:cargo/hyper@1.13.1",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "229c6ff5584df4c6becbfe00567128bac768c8cd32ebc8a8366bd81ed072e8f3"
+     "content": "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
     }
    ],
    "externalReferences": [
@@ -2205,14 +2319,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/hyper-util@0.1.21",
+   "bom-ref": "pkg:cargo/hyper-util@0.1.22",
    "name": "hyper-util",
-   "version": "0.1.21",
-   "purl": "pkg:cargo/hyper-util@0.1.21",
+   "version": "0.1.22",
+   "purl": "pkg:cargo/hyper-util@0.1.22",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
+     "content": "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
     }
    ],
    "externalReferences": [
@@ -2928,6 +3042,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/p256@0.14.0",
+   "name": "p256",
+   "version": "0.14.0",
+   "purl": "pkg:cargo/p256@0.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d2c9239b2dbc807adbbe147e8cf72ea7450c3a0aabe62cb8e75ff4ec22e1f72a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/parking_lot@0.12.5",
    "name": "parking_lot",
    "version": "0.12.5",
@@ -2974,6 +3107,25 @@
     {
      "alg": "SHA-256",
      "content": "88b39c9bfcfc231068454382784bb460aae594343fb030d46e9f50a645418412"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/pem-rfc7468@1.0.0",
+   "name": "pem-rfc7468",
+   "version": "1.0.0",
+   "purl": "pkg:cargo/pem-rfc7468@1.0.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a6305423e0e7738146434843d1694d621cce767262b2a86910beab705e4493d9"
     }
    ],
    "externalReferences": [
@@ -3156,6 +3308,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/pkcs8@0.11.0",
+   "name": "pkcs8",
+   "version": "0.11.0",
+   "purl": "pkg:cargo/pkcs8@0.11.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "451913da69c775a56034ea8d9003d27ee8948e12443eae7c038ba100a4f21cb7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/pollster@0.4.0",
    "name": "pollster",
    "version": "0.4.0",
@@ -3251,6 +3422,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/primefield@0.14.0",
+   "name": "primefield",
+   "version": "0.14.0",
+   "purl": "pkg:cargo/primefield@0.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "c555a6e4eb7d4e158fcb028c835c3b8642206ddc279b5c6b202ef9a8bdb592f4"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/primeorder@0.13.6",
    "name": "primeorder",
    "version": "0.13.6",
@@ -3259,6 +3449,25 @@
     {
      "alg": "SHA-256",
      "content": "353e1ca18966c16d9deb1c69278edbc5f194139612772bd9537af60ac231e1e6"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/primeorder@0.14.0",
+   "name": "primeorder",
+   "version": "0.14.0",
+   "purl": "pkg:cargo/primeorder@0.14.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5c9f42978c78a00e3d68f69fc03e57a234debae69da4020a4fb588fcdcd07b06"
     }
    ],
    "externalReferences": [
@@ -3619,6 +3828,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/rfc6979@0.6.0",
+   "name": "rfc6979",
+   "version": "0.6.0",
+   "purl": "pkg:cargo/rfc6979@0.6.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "b4a459cddafb3fe76b31fd8f1108007566c40301feb64dc7b54656eb7388172b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/ring@0.17.14",
    "name": "ring",
    "version": "0.17.14",
@@ -3822,6 +4050,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/sec1@0.8.1",
+   "name": "sec1",
+   "version": "0.8.1",
+   "purl": "pkg:cargo/sec1@0.8.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "d56d437c2f19203ce5f7122e507831de96f3d2d4d3be5af44a0b0a09d8a80e4d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/semver@1.0.28",
    "name": "semver",
    "version": "1.0.28",
@@ -3917,14 +4164,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/serde_json@1.0.154",
+   "bom-ref": "pkg:cargo/serde_json@1.0.157",
    "name": "serde_json",
-   "version": "1.0.154",
-   "purl": "pkg:cargo/serde_json@1.0.154",
+   "version": "1.0.157",
+   "purl": "pkg:cargo/serde_json@1.0.157",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+     "content": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
     }
    ],
    "externalReferences": [
@@ -3944,6 +4191,25 @@
     {
      "alg": "SHA-256",
      "content": "a84f14a19e9a014bb9f4512488d9829a68e04ecabffb0f9904cd1ace94598177"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/serdect@0.4.3",
+   "name": "serdect",
+   "version": "0.4.3",
+   "purl": "pkg:cargo/serdect@0.4.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "66cf8fedced2fcf12406bcb34223dffb92eaf34908ede12fed414c82b7f00b3e"
     }
    ],
    "externalReferences": [
@@ -3993,6 +4259,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/sha2@0.11.3",
+   "name": "sha2",
+   "version": "0.11.3",
+   "purl": "pkg:cargo/sha2@0.11.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/shlex@1.3.0",
    "name": "shlex",
    "version": "1.3.0",
@@ -4020,6 +4305,25 @@
     {
      "alg": "SHA-256",
      "content": "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/signature@3.0.0",
+   "name": "signature",
+   "version": "3.0.0",
+   "purl": "pkg:cargo/signature@3.0.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
     }
    ],
    "externalReferences": [
@@ -4253,14 +4557,52 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/system-configuration@0.7.0",
-   "name": "system-configuration",
-   "version": "0.7.0",
-   "purl": "pkg:cargo/system-configuration@0.7.0",
+   "bom-ref": "pkg:cargo/syn@3.0.10",
+   "name": "syn",
+   "version": "3.0.10",
+   "purl": "pkg:cargo/syn@3.0.10",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "a13f3d0daba03132c0aa9767f98351b3488edc2c100cda2d2ec2b04f3d8d3c8b"
+     "content": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/sync_wrapper@1.0.3",
+   "name": "sync_wrapper",
+   "version": "1.0.3",
+   "purl": "pkg:cargo/sync_wrapper@1.0.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/system-configuration@0.8.0",
+   "name": "system-configuration",
+   "version": "0.8.0",
+   "purl": "pkg:cargo/system-configuration@0.8.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "501336eb7ba9e417300a6a0fa985721065467aa83a6dcf0422a8e43e4c0328fa"
     }
    ],
    "externalReferences": [
@@ -4548,14 +4890,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/tokio@1.54.1",
+   "bom-ref": "pkg:cargo/tokio@1.54.2",
    "name": "tokio",
-   "version": "1.54.1",
-   "purl": "pkg:cargo/tokio@1.54.1",
+   "version": "1.54.2",
+   "purl": "pkg:cargo/tokio@1.54.2",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+     "content": "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
     }
    ],
    "externalReferences": [
@@ -5574,6 +5916,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/wnaf@0.14.1",
+   "name": "wnaf",
+   "version": "0.14.1",
+   "purl": "pkg:cargo/wnaf@0.14.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "795ca18b3fdb5e62bf982199278341ddcf7ebf7d32e25e212ad05d496e95f6fa"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/wyz@0.5.1",
    "name": "wyz",
    "version": "0.5.1",
@@ -5777,6 +6138,10 @@
    "dependsOn": []
   },
   {
+   "ref": "pkg:cargo/base16ct@1.0.0",
+   "dependsOn": []
+  },
+  {
    "ref": "pkg:cargo/base64@0.21.7",
    "dependsOn": []
   },
@@ -5924,7 +6289,7 @@
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/core-foundation@0.9.4",
+   "ref": "pkg:cargo/core-foundation@0.10.1",
    "dependsOn": [
     "pkg:cargo/core-foundation-sys@0.8.7",
     "pkg:cargo/libc@0.2.186"
@@ -5985,9 +6350,12 @@
    "dependsOn": [
     "pkg:cargo/cpubits@0.1.1",
     "pkg:cargo/ctutils@0.4.8",
+    "pkg:cargo/getrandom@0.4.2",
     "pkg:cargo/hybrid-array@0.4.15",
     "pkg:cargo/num-traits@0.2.19",
-    "pkg:cargo/rand_core@0.10.1"
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
    ]
   },
   {
@@ -6000,6 +6368,7 @@
   {
    "ref": "pkg:cargo/crypto-common@0.2.1",
    "dependsOn": [
+    "pkg:cargo/getrandom@0.4.2",
     "pkg:cargo/hybrid-array@0.4.15",
     "pkg:cargo/rand_core@0.10.1"
    ]
@@ -6019,7 +6388,8 @@
   {
    "ref": "pkg:cargo/ctutils@0.4.8",
    "dependsOn": [
-    "pkg:cargo/cmov@0.5.4"
+    "pkg:cargo/cmov@0.5.4",
+    "pkg:cargo/subtle@2.6.1"
    ]
   },
   {
@@ -6109,6 +6479,7 @@
    "ref": "pkg:cargo/der@0.8.0",
    "dependsOn": [
     "pkg:cargo/const-oid@0.10.2",
+    "pkg:cargo/pem-rfc7468@1.0.0",
     "pkg:cargo/zeroize@1.8.2"
    ]
   },
@@ -6169,7 +6540,9 @@
    "ref": "pkg:cargo/digest@0.11.3",
    "dependsOn": [
     "pkg:cargo/block-buffer@0.12.1",
-    "pkg:cargo/crypto-common@0.2.1"
+    "pkg:cargo/const-oid@0.10.2",
+    "pkg:cargo/crypto-common@0.2.1",
+    "pkg:cargo/ctutils@0.4.8"
    ]
   },
   {
@@ -6182,6 +6555,18 @@
     "pkg:cargo/serdect@0.2.0",
     "pkg:cargo/signature@2.2.0",
     "pkg:cargo/spki@0.7.3"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ecdsa@0.17.1",
+   "dependsOn": [
+    "pkg:cargo/der@0.8.0",
+    "pkg:cargo/digest@0.11.3",
+    "pkg:cargo/elliptic-curve@0.14.3",
+    "pkg:cargo/rfc6979@0.6.0",
+    "pkg:cargo/signature@3.0.0",
+    "pkg:cargo/spki@0.8.0",
+    "pkg:cargo/zeroize@1.8.2"
    ]
   },
   {
@@ -6208,6 +6593,24 @@
    ]
   },
   {
+   "ref": "pkg:cargo/elliptic-curve@0.14.3",
+   "dependsOn": [
+    "pkg:cargo/base16ct@1.0.0",
+    "pkg:cargo/crypto-bigint@0.7.11",
+    "pkg:cargo/crypto-common@0.2.1",
+    "pkg:cargo/digest@0.11.3",
+    "pkg:cargo/ff@0.14.0",
+    "pkg:cargo/group@0.14.0",
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/pem-rfc7468@1.0.0",
+    "pkg:cargo/pkcs8@0.11.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/sec1@0.8.1",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
    "ref": "pkg:cargo/equivalent@1.0.2",
    "dependsOn": []
   },
@@ -6215,6 +6618,13 @@
    "ref": "pkg:cargo/ff@0.13.1",
    "dependsOn": [
     "pkg:cargo/rand_core@0.6.4",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/ff@0.14.0",
+   "dependsOn": [
+    "pkg:cargo/rand_core@0.10.1",
     "pkg:cargo/subtle@2.6.1"
    ]
   },
@@ -6243,71 +6653,71 @@
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/futures@0.3.32",
+   "ref": "pkg:cargo/futures@0.3.34",
    "dependsOn": [
-    "pkg:cargo/futures-channel@0.3.32",
-    "pkg:cargo/futures-core@0.3.32",
-    "pkg:cargo/futures-executor@0.3.32",
-    "pkg:cargo/futures-io@0.3.32",
-    "pkg:cargo/futures-sink@0.3.32",
-    "pkg:cargo/futures-task@0.3.32",
-    "pkg:cargo/futures-util@0.3.32"
+    "pkg:cargo/futures-channel@0.3.34",
+    "pkg:cargo/futures-core@0.3.34",
+    "pkg:cargo/futures-executor@0.3.34",
+    "pkg:cargo/futures-io@0.3.34",
+    "pkg:cargo/futures-sink@0.3.34",
+    "pkg:cargo/futures-task@0.3.34",
+    "pkg:cargo/futures-util@0.3.34"
    ]
   },
   {
-   "ref": "pkg:cargo/futures-channel@0.3.32",
+   "ref": "pkg:cargo/futures-channel@0.3.34",
    "dependsOn": [
-    "pkg:cargo/futures-core@0.3.32",
-    "pkg:cargo/futures-sink@0.3.32"
+    "pkg:cargo/futures-core@0.3.34",
+    "pkg:cargo/futures-sink@0.3.34"
    ]
   },
   {
-   "ref": "pkg:cargo/futures-core@0.3.32",
+   "ref": "pkg:cargo/futures-core@0.3.34",
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/futures-executor@0.3.32",
+   "ref": "pkg:cargo/futures-executor@0.3.34",
    "dependsOn": [
-    "pkg:cargo/futures-core@0.3.32",
-    "pkg:cargo/futures-task@0.3.32",
-    "pkg:cargo/futures-util@0.3.32"
+    "pkg:cargo/futures-core@0.3.34",
+    "pkg:cargo/futures-task@0.3.34",
+    "pkg:cargo/futures-util@0.3.34"
    ]
   },
   {
-   "ref": "pkg:cargo/futures-io@0.3.32",
+   "ref": "pkg:cargo/futures-io@0.3.34",
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/futures-macro@0.3.32",
+   "ref": "pkg:cargo/futures-macro@0.3.34",
    "dependsOn": [
     "pkg:cargo/proc-macro2@1.0.106",
     "pkg:cargo/quote@1.0.45",
-    "pkg:cargo/syn@2.0.117"
+    "pkg:cargo/syn@3.0.10"
    ]
   },
   {
    "ref": "pkg:cargo/futures-plex@0.1.0",
    "dependsOn": [
-    "pkg:cargo/futures@0.3.32"
+    "pkg:cargo/futures@0.3.34"
    ]
   },
   {
-   "ref": "pkg:cargo/futures-sink@0.3.32",
+   "ref": "pkg:cargo/futures-sink@0.3.34",
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/futures-task@0.3.32",
+   "ref": "pkg:cargo/futures-task@0.3.34",
    "dependsOn": []
   },
   {
-   "ref": "pkg:cargo/futures-util@0.3.32",
+   "ref": "pkg:cargo/futures-util@0.3.34",
    "dependsOn": [
-    "pkg:cargo/futures-channel@0.3.32",
-    "pkg:cargo/futures-core@0.3.32",
-    "pkg:cargo/futures-io@0.3.32",
-    "pkg:cargo/futures-macro@0.3.32",
-    "pkg:cargo/futures-sink@0.3.32",
-    "pkg:cargo/futures-task@0.3.32",
+    "pkg:cargo/futures-channel@0.3.34",
+    "pkg:cargo/futures-core@0.3.34",
+    "pkg:cargo/futures-io@0.3.34",
+    "pkg:cargo/futures-macro@0.3.34",
+    "pkg:cargo/futures-sink@0.3.34",
+    "pkg:cargo/futures-task@0.3.34",
     "pkg:cargo/memchr@2.8.0",
     "pkg:cargo/pin-project-lite@0.2.17",
     "pkg:cargo/slab@0.4.12"
@@ -6365,18 +6775,26 @@
    ]
   },
   {
+   "ref": "pkg:cargo/group@0.14.0",
+   "dependsOn": [
+    "pkg:cargo/ff@0.14.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
    "ref": "pkg:cargo/h2@0.4.21",
    "dependsOn": [
     "pkg:cargo/atomic-waker@1.1.2",
     "pkg:cargo/bytes@1.11.1",
     "pkg:cargo/fnv@1.0.7",
-    "pkg:cargo/futures-core@0.3.32",
-    "pkg:cargo/futures-sink@0.3.32",
+    "pkg:cargo/futures-core@0.3.34",
+    "pkg:cargo/futures-sink@0.3.34",
     "pkg:cargo/http@1.4.0",
     "pkg:cargo/indexmap@2.14.0",
     "pkg:cargo/slab@0.4.12",
     "pkg:cargo/tokio-util@0.7.20",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/tracing@0.1.44"
    ]
   },
@@ -6415,6 +6833,12 @@
    ]
   },
   {
+   "ref": "pkg:cargo/hmac@0.13.0",
+   "dependsOn": [
+    "pkg:cargo/digest@0.11.3"
+   ]
+  },
+  {
    "ref": "pkg:cargo/http@1.4.0",
    "dependsOn": [
     "pkg:cargo/bytes@1.11.1",
@@ -6432,7 +6856,7 @@
    "ref": "pkg:cargo/http-body-util@0.1.5",
    "dependsOn": [
     "pkg:cargo/bytes@1.11.1",
-    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-core@0.3.34",
     "pkg:cargo/http-body@1.0.1",
     "pkg:cargo/http@1.4.0",
     "pkg:cargo/pin-project-lite@0.2.17"
@@ -6450,16 +6874,18 @@
    "ref": "pkg:cargo/hybrid-array@0.4.15",
    "dependsOn": [
     "pkg:cargo/serde@1.0.228",
-    "pkg:cargo/typenum@1.20.0"
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/typenum@1.20.0",
+    "pkg:cargo/zeroize@1.8.2"
    ]
   },
   {
-   "ref": "pkg:cargo/hyper@1.13.0",
+   "ref": "pkg:cargo/hyper@1.13.1",
    "dependsOn": [
     "pkg:cargo/atomic-waker@1.1.2",
     "pkg:cargo/bytes@1.11.1",
-    "pkg:cargo/futures-channel@0.3.32",
-    "pkg:cargo/futures-core@0.3.32",
+    "pkg:cargo/futures-channel@0.3.34",
+    "pkg:cargo/futures-core@0.3.34",
     "pkg:cargo/h2@0.4.21",
     "pkg:cargo/http-body@1.0.1",
     "pkg:cargo/http@1.4.0",
@@ -6468,28 +6894,30 @@
     "pkg:cargo/itoa@1.0.18",
     "pkg:cargo/pin-project-lite@0.2.17",
     "pkg:cargo/smallvec@1.15.1",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/want@0.3.2"
    ]
   },
   {
-   "ref": "pkg:cargo/hyper-util@0.1.21",
+   "ref": "pkg:cargo/hyper-util@0.1.22",
    "dependsOn": [
     "pkg:cargo/base64@0.23.1",
     "pkg:cargo/bytes@1.11.1",
-    "pkg:cargo/futures-channel@0.3.32",
-    "pkg:cargo/futures-util@0.3.32",
+    "pkg:cargo/futures-channel@0.3.34",
+    "pkg:cargo/futures-util@0.3.34",
     "pkg:cargo/http-body@1.0.1",
     "pkg:cargo/http@1.4.0",
     "pkg:cargo/httparse@1.10.1",
-    "pkg:cargo/hyper@1.13.0",
+    "pkg:cargo/hyper@1.13.1",
     "pkg:cargo/ipnet@2.12.0",
     "pkg:cargo/libc@0.2.186",
     "pkg:cargo/percent-encoding@2.3.2",
     "pkg:cargo/pin-project-lite@0.2.17",
+    "pkg:cargo/slab@0.4.12",
     "pkg:cargo/socket2@0.6.3",
-    "pkg:cargo/system-configuration@0.7.0",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/sync_wrapper@1.0.3",
+    "pkg:cargo/system-configuration@0.8.0",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/tower-layer@0.3.3",
     "pkg:cargo/tower-service@0.3.3",
     "pkg:cargo/tracing@0.1.44",
@@ -6547,7 +6975,7 @@
    "ref": "pkg:cargo/js-sys@0.3.97",
    "dependsOn": [
     "pkg:cargo/cfg-if@1.0.4",
-    "pkg:cargo/futures-util@0.3.32",
+    "pkg:cargo/futures-util@0.3.34",
     "pkg:cargo/once_cell@1.21.4",
     "pkg:cargo/wasm-bindgen@0.2.120"
    ]
@@ -6644,14 +7072,14 @@
     "pkg:cargo/bytes@1.11.1",
     "pkg:cargo/crossbeam-deque@0.8.6",
     "pkg:cargo/crossbeam-utils@0.8.21",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/pin-project-lite@0.2.17",
     "pkg:cargo/pollster@0.4.0",
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/serio@0.2.1",
     "pkg:cargo/thiserror@2.0.18",
     "pkg:cargo/tokio-util@0.7.20",
-    "pkg:cargo/tokio@1.54.1"
+    "pkg:cargo/tokio@1.54.2"
    ]
   },
   {
@@ -6698,7 +7126,7 @@
    "dependsOn": [
     "pkg:cargo/async-trait@0.1.89",
     "pkg:cargo/derive_builder@0.20.2",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/hashbrown@0.17.0",
     "pkg:cargo/mpz-circuits@0.1.0-beta.1",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
@@ -6713,7 +7141,7 @@
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/serio@0.2.1",
     "pkg:cargo/thiserror@2.0.18",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/tracing@0.1.44"
    ]
   },
@@ -6742,7 +7170,7 @@
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/serde_arrays@0.2.0",
     "pkg:cargo/thiserror@2.0.18",
-    "pkg:cargo/tokio@1.54.1"
+    "pkg:cargo/tokio@1.54.2"
    ]
   },
   {
@@ -6760,7 +7188,7 @@
    "ref": "pkg:cargo/mpz-ideal-vm@0.1.0-beta.1",
    "dependsOn": [
     "pkg:cargo/async-trait@0.1.89",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
     "pkg:cargo/mpz-core@0.1.0-beta.1",
     "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
@@ -6775,7 +7203,7 @@
    "ref": "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
    "dependsOn": [
     "pkg:cargo/blake3@1.8.5",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/itybity@0.3.2",
     "pkg:cargo/mpz-core@0.1.0-beta.1",
     "pkg:cargo/rand@0.10.3",
@@ -6788,7 +7216,7 @@
    "ref": "pkg:cargo/mpz-ole@0.1.0-beta.1",
    "dependsOn": [
     "pkg:cargo/async-trait@0.1.89",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/itybity@0.3.2",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
     "pkg:cargo/mpz-core@0.1.0-beta.1",
@@ -6818,7 +7246,7 @@
    "dependsOn": [
     "pkg:cargo/async-trait@0.1.89",
     "pkg:cargo/cfg-if@1.0.4",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/itybity@0.3.2",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
     "pkg:cargo/mpz-core@0.1.0-beta.1",
@@ -6829,7 +7257,7 @@
     "pkg:cargo/rand_core@0.10.1",
     "pkg:cargo/serio@0.2.1",
     "pkg:cargo/thiserror@2.0.18",
-    "pkg:cargo/tokio@1.54.1"
+    "pkg:cargo/tokio@1.54.2"
    ]
   },
   {
@@ -6842,7 +7270,7 @@
     "pkg:cargo/clmul@0.1.0-beta.1",
     "pkg:cargo/curve25519-dalek@5.1.0",
     "pkg:cargo/derive_builder@0.20.2",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/itybity@0.3.2",
     "pkg:cargo/matrix-transpose@0.1.0-beta.1",
     "pkg:cargo/mpz-cointoss-core@0.1.0-beta.1",
@@ -6856,7 +7284,7 @@
     "pkg:cargo/rayon@1.12.0",
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/thiserror@2.0.18",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/zerocopy@0.8.48"
    ]
   },
@@ -6890,7 +7318,7 @@
    "ref": "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
    "dependsOn": [
     "pkg:cargo/async-trait@0.1.89",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/mpz-circuits@0.1.0-beta.1",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
     "pkg:cargo/mpz-memory-core@0.1.0-beta.1",
@@ -6903,7 +7331,7 @@
     "pkg:cargo/async-trait@0.1.89",
     "pkg:cargo/blake3@1.8.5",
     "pkg:cargo/derive_builder@0.20.2",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
     "pkg:cargo/mpz-core@0.1.0-beta.1",
     "pkg:cargo/mpz-ot@0.1.0-beta.1",
@@ -6959,6 +7387,16 @@
    ]
   },
   {
+   "ref": "pkg:cargo/p256@0.14.0",
+   "dependsOn": [
+    "pkg:cargo/ecdsa@0.17.1",
+    "pkg:cargo/elliptic-curve@0.14.3",
+    "pkg:cargo/primefield@0.14.0",
+    "pkg:cargo/primeorder@0.14.0",
+    "pkg:cargo/sha2@0.11.3"
+   ]
+  },
+  {
    "ref": "pkg:cargo/parking_lot@0.12.5",
    "dependsOn": [
     "pkg:cargo/lock_api@0.4.14",
@@ -6977,6 +7415,12 @@
   },
   {
    "ref": "pkg:cargo/pem-rfc7468@0.7.0",
+   "dependsOn": [
+    "pkg:cargo/base64ct@1.8.3"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/pem-rfc7468@1.0.0",
    "dependsOn": [
     "pkg:cargo/base64ct@1.8.3"
    ]
@@ -7042,6 +7486,13 @@
    ]
   },
   {
+   "ref": "pkg:cargo/pkcs8@0.11.0",
+   "dependsOn": [
+    "pkg:cargo/der@0.8.0",
+    "pkg:cargo/spki@0.8.0"
+   ]
+  },
+  {
    "ref": "pkg:cargo/pollster@0.4.0",
    "dependsOn": []
   },
@@ -7077,10 +7528,31 @@
    ]
   },
   {
+   "ref": "pkg:cargo/primefield@0.14.0",
+   "dependsOn": [
+    "pkg:cargo/crypto-bigint@0.7.11",
+    "pkg:cargo/crypto-common@0.2.1",
+    "pkg:cargo/ff@0.14.0",
+    "pkg:cargo/rand_core@0.10.1",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
    "ref": "pkg:cargo/primeorder@0.13.6",
    "dependsOn": [
     "pkg:cargo/elliptic-curve@0.13.8",
     "pkg:cargo/serdect@0.2.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/primeorder@0.14.0",
+   "dependsOn": [
+    "pkg:cargo/elliptic-curve@0.14.3",
+    "pkg:cargo/once_cell@1.21.4",
+    "pkg:cargo/primefield@0.14.0",
+    "pkg:cargo/serdect@0.4.3",
+    "pkg:cargo/wnaf@0.14.1"
    ]
   },
   {
@@ -7094,17 +7566,17 @@
    "dependsOn": [
     "pkg:cargo/anyhow@1.0.105",
     "pkg:cargo/bincode@1.3.3",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/hex@0.4.3",
     "pkg:cargo/http-body-util@0.1.5",
-    "pkg:cargo/hyper-util@0.1.21",
-    "pkg:cargo/hyper@1.13.0",
-    "pkg:cargo/p256@0.13.2",
-    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/hyper-util@0.1.22",
+    "pkg:cargo/hyper@1.13.1",
+    "pkg:cargo/p256@0.14.0",
+    "pkg:cargo/serde_json@1.0.157",
     "pkg:cargo/tlsn-formats@0.1.0-beta.1",
     "pkg:cargo/tlsn@0.1.0-beta.1",
     "pkg:cargo/tokio-util@0.7.20",
-    "pkg:cargo/tokio@1.54.1"
+    "pkg:cargo/tokio@1.54.2"
    ]
   },
   {
@@ -7112,7 +7584,7 @@
    "dependsOn": [
     "pkg:cargo/bincode@1.3.3",
     "pkg:cargo/getrandom@0.2.17",
-    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/serde_json@1.0.157",
     "pkg:cargo/tlsn-attestation@0.1.0-beta.1",
     "pkg:cargo/tlsn-core@0.1.0-beta.1"
    ]
@@ -7218,6 +7690,13 @@
    ]
   },
   {
+   "ref": "pkg:cargo/rfc6979@0.6.0",
+   "dependsOn": [
+    "pkg:cargo/crypto-bigint@0.7.11",
+    "pkg:cargo/hmac@0.13.0"
+   ]
+  },
+  {
    "ref": "pkg:cargo/ring@0.17.14",
    "dependsOn": [
     "pkg:cargo/cc@1.2.61",
@@ -7300,6 +7779,17 @@
    ]
   },
   {
+   "ref": "pkg:cargo/sec1@0.8.1",
+   "dependsOn": [
+    "pkg:cargo/base16ct@1.0.0",
+    "pkg:cargo/ctutils@0.4.8",
+    "pkg:cargo/der@0.8.0",
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/subtle@2.6.1",
+    "pkg:cargo/zeroize@1.8.2"
+   ]
+  },
+  {
    "ref": "pkg:cargo/semver@1.0.28",
    "dependsOn": [
     "pkg:cargo/serde@1.0.228",
@@ -7334,7 +7824,7 @@
    ]
   },
   {
-   "ref": "pkg:cargo/serde_json@1.0.154",
+   "ref": "pkg:cargo/serde_json@1.0.157",
    "dependsOn": [
     "pkg:cargo/itoa@1.0.18",
     "pkg:cargo/memchr@2.8.0",
@@ -7351,15 +7841,22 @@
    ]
   },
   {
+   "ref": "pkg:cargo/serdect@0.4.3",
+   "dependsOn": [
+    "pkg:cargo/base16ct@1.0.0",
+    "pkg:cargo/serde@1.0.228"
+   ]
+  },
+  {
    "ref": "pkg:cargo/serio@0.2.1",
    "dependsOn": [
     "pkg:cargo/bincode@1.3.3",
     "pkg:cargo/bytes@1.11.1",
-    "pkg:cargo/futures-channel@0.3.32",
-    "pkg:cargo/futures-core@0.3.32",
-    "pkg:cargo/futures-io@0.3.32",
-    "pkg:cargo/futures-sink@0.3.32",
-    "pkg:cargo/futures-util@0.3.32",
+    "pkg:cargo/futures-channel@0.3.34",
+    "pkg:cargo/futures-core@0.3.34",
+    "pkg:cargo/futures-io@0.3.34",
+    "pkg:cargo/futures-sink@0.3.34",
+    "pkg:cargo/futures-util@0.3.34",
     "pkg:cargo/pin-project-lite@0.2.17",
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/tokio-util@0.7.20"
@@ -7374,6 +7871,14 @@
    ]
   },
   {
+   "ref": "pkg:cargo/sha2@0.11.3",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.4",
+    "pkg:cargo/cpufeatures@0.3.0",
+    "pkg:cargo/digest@0.11.3"
+   ]
+  },
+  {
    "ref": "pkg:cargo/shlex@1.3.0",
    "dependsOn": []
   },
@@ -7382,6 +7887,13 @@
    "dependsOn": [
     "pkg:cargo/digest@0.10.7",
     "pkg:cargo/rand_core@0.6.4"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/signature@3.0.0",
+   "dependsOn": [
+    "pkg:cargo/digest@0.11.3",
+    "pkg:cargo/rand_core@0.10.1"
    ]
   },
   {
@@ -7457,10 +7969,22 @@
    ]
   },
   {
-   "ref": "pkg:cargo/system-configuration@0.7.0",
+   "ref": "pkg:cargo/syn@3.0.10",
+   "dependsOn": [
+    "pkg:cargo/proc-macro2@1.0.106",
+    "pkg:cargo/quote@1.0.45",
+    "pkg:cargo/unicode-ident@1.0.24"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/sync_wrapper@1.0.3",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/system-configuration@0.8.0",
    "dependsOn": [
     "pkg:cargo/bitflags@2.11.1",
-    "pkg:cargo/core-foundation@0.9.4",
+    "pkg:cargo/core-foundation@0.10.1",
     "pkg:cargo/system-configuration-sys@0.6.0"
    ]
   },
@@ -7515,7 +8039,7 @@
     "pkg:cargo/aes@0.8.4",
     "pkg:cargo/ctr@0.9.2",
     "pkg:cargo/futures-plex@0.1.0",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/ghash@0.5.1",
     "pkg:cargo/mpz-circuits@0.1.0-beta.1",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
@@ -7549,7 +8073,7 @@
     "pkg:cargo/tlsn-mpc-tls@0.1.0-beta.1",
     "pkg:cargo/tlsn-mux@0.1.0",
     "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/tracing@0.1.44",
     "pkg:cargo/web-time@0.2.4",
     "pkg:cargo/webpki-roots@1.0.12"
@@ -7613,7 +8137,7 @@
    "ref": "pkg:cargo/tlsn-deap@0.1.0-beta.1",
    "dependsOn": [
     "pkg:cargo/async-trait@0.1.89",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
     "pkg:cargo/mpz-core@0.1.0-beta.1",
     "pkg:cargo/mpz-vm-core@0.1.0-beta.1",
@@ -7621,7 +8145,7 @@
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/serio@0.2.1",
     "pkg:cargo/thiserror@1.0.69",
-    "pkg:cargo/tokio@1.54.1"
+    "pkg:cargo/tokio@1.54.2"
    ]
   },
   {
@@ -7662,7 +8186,7 @@
     "pkg:cargo/rand@0.10.3",
     "pkg:cargo/serio@0.2.1",
     "pkg:cargo/thiserror@1.0.69",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/tracing@0.1.44"
    ]
   },
@@ -7672,7 +8196,7 @@
     "pkg:cargo/aes-gcm@0.9.2",
     "pkg:cargo/async-trait@0.1.89",
     "pkg:cargo/derive_builder@0.12.0",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/mpz-common@0.1.0-beta.1",
     "pkg:cargo/mpz-core@0.1.0-beta.1",
     "pkg:cargo/mpz-fields@0.1.0-beta.1",
@@ -7693,7 +8217,7 @@
     "pkg:cargo/tlsn-hmac-sha256@0.1.0-beta.1",
     "pkg:cargo/tlsn-key-exchange@0.1.0-beta.1",
     "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
-    "pkg:cargo/tokio@1.54.1",
+    "pkg:cargo/tokio@1.54.2",
     "pkg:cargo/tracing@0.1.44",
     "pkg:cargo/web-time@0.2.4"
    ]
@@ -7702,7 +8226,7 @@
    "ref": "pkg:cargo/tlsn-mux@0.1.0",
    "dependsOn": [
     "pkg:cargo/blake3@1.8.5",
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/log@0.4.29",
     "pkg:cargo/nohash-hasher@0.2.0",
     "pkg:cargo/parking_lot@0.12.5",
@@ -7715,7 +8239,7 @@
   {
    "ref": "pkg:cargo/tlsn-tls-core@0.1.0-beta.1",
    "dependsOn": [
-    "pkg:cargo/futures@0.3.32",
+    "pkg:cargo/futures@0.3.34",
     "pkg:cargo/hmac@0.12.1",
     "pkg:cargo/rand@0.10.3",
     "pkg:cargo/ring@0.17.14",
@@ -7731,7 +8255,7 @@
    ]
   },
   {
-   "ref": "pkg:cargo/tokio@1.54.1",
+   "ref": "pkg:cargo/tokio@1.54.2",
    "dependsOn": [
     "pkg:cargo/bytes@1.11.1",
     "pkg:cargo/libc@0.2.186",
@@ -7754,12 +8278,12 @@
    "ref": "pkg:cargo/tokio-util@0.7.20",
    "dependsOn": [
     "pkg:cargo/bytes@1.11.1",
-    "pkg:cargo/futures-core@0.3.32",
-    "pkg:cargo/futures-io@0.3.32",
-    "pkg:cargo/futures-sink@0.3.32",
+    "pkg:cargo/futures-core@0.3.34",
+    "pkg:cargo/futures-io@0.3.34",
+    "pkg:cargo/futures-sink@0.3.34",
     "pkg:cargo/libc@0.2.186",
     "pkg:cargo/pin-project-lite@0.2.17",
-    "pkg:cargo/tokio@1.54.1"
+    "pkg:cargo/tokio@1.54.2"
    ]
   },
   {
@@ -8073,7 +8597,7 @@
     "pkg:cargo/log@0.4.29",
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/serde_derive@1.0.228",
-    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/serde_json@1.0.157",
     "pkg:cargo/wasm-encoder@0.244.0",
     "pkg:cargo/wasm-metadata@0.244.0",
     "pkg:cargo/wasmparser@0.244.0",
@@ -8090,9 +8614,18 @@
     "pkg:cargo/semver@1.0.28",
     "pkg:cargo/serde@1.0.228",
     "pkg:cargo/serde_derive@1.0.228",
-    "pkg:cargo/serde_json@1.0.154",
+    "pkg:cargo/serde_json@1.0.157",
     "pkg:cargo/unicode-xid@0.2.6",
     "pkg:cargo/wasmparser@0.244.0"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/wnaf@0.14.1",
+   "dependsOn": [
+    "pkg:cargo/ff@0.14.0",
+    "pkg:cargo/group@0.14.0",
+    "pkg:cargo/hybrid-array@0.4.15",
+    "pkg:cargo/primefield@0.14.0"
    ]
   },
   {
@@ -8134,5 +8667,5 @@
    "dependsOn": []
   }
  ],
- "serialNumber": "urn:uuid:6739ee81-43eb-8a92-bb87-6d9bbc4dbb7a"
+ "serialNumber": "urn:uuid:fcd92482-086d-8b0c-a264-85f101f514f8"
 }

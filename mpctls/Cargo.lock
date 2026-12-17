@@ -189,12 +189,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bincode"
-version = "3.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd6a120d2e16b3e1b4a24bd70f23b12d3e16b81f113364a26935f8db7245452d"
-
-[[package]]
 name = "bitflags"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1368,7 +1362,7 @@ name = "mpz-circuits-core"
 version = "0.1.0-beta.1"
 source = "git+https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "itybity 0.3.2",
  "once_cell",
  "rand",
@@ -1383,7 +1377,7 @@ name = "mpz-circuits-data"
 version = "0.1.0-beta.1"
 source = "git+https://github.com/tlsnotary/mpz2?rev=23e2cc08ed11ae86d71f72fb968f1273d70c9e88#23e2cc08ed11ae86d71f72fb968f1273d70c9e88"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "mpz-circuits-core",
  "once_cell",
 ]
@@ -2016,7 +2010,7 @@ name = "purser-mpctls-demo"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "bincode 3.0.0",
+ "bincode",
  "futures",
  "hex",
  "http-body-util",
@@ -2034,7 +2028,7 @@ dependencies = [
 name = "purser-mpctls-verify"
 version = "0.1.0"
 dependencies = [
- "bincode 3.0.0",
+ "bincode",
  "getrandom 0.2.17",
  "serde_json",
  "tlsn-attestation",
@@ -2409,7 +2403,7 @@ version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96005f01d74e0866a7c27bc47e6051e286339df96c5ab10dd0ee833043a0fbd5"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "futures-channel",
  "futures-core",

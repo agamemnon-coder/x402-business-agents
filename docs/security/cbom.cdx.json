@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5c6fbe97-16a8-5961-96c9-9b258049d2fe",
+  "serialNumber": "urn:uuid:5a2167f3-12d9-5442-a236-d7242c5c906e",
   "version": 1,
   "metadata": {
     "component": {
@@ -29,7 +29,7 @@
       },
       {
         "name": "purser:pq-library",
-        "value": "@noble/post-quantum 0.7.1"
+        "value": "@noble/post-quantum 0.8.0"
       }
     ]
   },

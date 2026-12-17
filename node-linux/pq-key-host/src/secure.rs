@@ -72,6 +72,6 @@ pub fn scrub_stack() {
 /// 32 bytes from the OS (getrandom(2)).
 pub fn os_random32() -> Result<Locked<32>, String> {
     let mut l = Locked::<32>::new();
-    getrandom::getrandom(l.bytes_mut()).map_err(|e| format!("getrandom: {e}"))?;
+    getrandom::fill(l.bytes_mut()).map_err(|e| format!("getrandom: {e}"))?;
     Ok(l)
 }
