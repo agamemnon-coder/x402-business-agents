@@ -1,19 +1,19 @@
 {
   "schema": "purser.dependency-provenance/v1",
-  "as_of": "2026-12-17",
+  "as_of": "2026-12-12",
   "source": "registry.npmjs.org (public metadata)",
   "young_days": 5,
   "rows": [
     {
       "name": "@anthropic-ai/sdk",
-      "version": "1.20.0",
+      "version": "1.14.0",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-10T18:18:07.822Z",
+      "published_at": "2026-11-24T21:07:30.509Z",
       "maintainers": 15,
       "provenance": true,
       "repository": "git+https://github.com/anthropics/anthropic-sdk-typescript.git",
-      "previous": "1.19.0",
+      "previous": "1.13.0",
       "signals": []
     },
     {
@@ -100,80 +100,80 @@
     },
     {
       "name": "@noble/post-quantum",
-      "version": "0.8.0",
+      "version": "0.7.1",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-08T17:15:57.096Z",
+      "published_at": "2026-08-27T15:55:03.167Z",
       "maintainers": 1,
       "provenance": true,
       "repository": "git+https://github.com/paulmillr/noble-post-quantum.git",
-      "previous": "0.7.1",
+      "previous": "0.7.0",
       "signals": [
         "single_maintainer"
       ]
     },
     {
       "name": "@simplewebauthn/server",
-      "version": "14.2.0",
+      "version": "14.1.0",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-08T20:56:04.507Z",
+      "published_at": "2026-11-06T20:23:38.684Z",
       "maintainers": 1,
       "provenance": true,
       "repository": "git+https://github.com/MasterKale/SimpleWebAuthn.git",
-      "previous": "14.1.0",
+      "previous": "14.0.3",
       "signals": [
         "single_maintainer"
       ]
     },
     {
       "name": "@webpqc/hqc",
-      "version": "0.2.0",
+      "version": "0.1.0",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-11T15:30:43.674Z",
+      "published_at": "2026-12-03T20:21:44.638Z",
       "maintainers": 1,
       "provenance": true,
       "repository": "git+https://github.com/dajiaji/webpqc.git",
-      "previous": "0.1.0",
+      "previous": "0.0.1",
       "signals": [
         "single_maintainer"
       ]
     },
     {
       "name": "@x402/core",
-      "version": "2.34.0",
+      "version": "2.32.0",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-10T21:01:29.126Z",
-      "maintainers": 5,
+      "published_at": "2026-11-20T18:33:27.430Z",
+      "maintainers": 3,
       "provenance": true,
       "repository": "https://github.com/x402-foundation/x402",
-      "previous": "2.33.0",
+      "previous": "2.31.0",
       "signals": []
     },
     {
       "name": "@x402/express",
-      "version": "2.34.0",
+      "version": "2.32.0",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-10T21:08:20.479Z",
-      "maintainers": 5,
+      "published_at": "2026-11-20T18:44:46.528Z",
+      "maintainers": 3,
       "provenance": true,
       "repository": "https://github.com/x402-foundation/x402",
-      "previous": "2.33.0",
+      "previous": "2.31.0",
       "signals": []
     },
     {
       "name": "@x402/fetch",
-      "version": "2.34.0",
+      "version": "2.32.0",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-10T21:09:26.593Z",
-      "maintainers": 5,
+      "published_at": "2026-11-20T18:44:20.178Z",
+      "maintainers": 3,
       "provenance": true,
       "repository": "https://github.com/x402-foundation/x402",
-      "previous": "2.33.0",
+      "previous": "2.31.0",
       "signals": []
     },
     {
@@ -204,26 +204,26 @@
     },
     {
       "name": "express-rate-limit",
-      "version": "8.7.6",
+      "version": "8.7.5",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-10T09:50:56.257Z",
+      "published_at": "2026-11-18T23:02:52.085Z",
       "maintainers": 2,
       "provenance": true,
       "repository": "git+https://github.com/express-rate-limit/express-rate-limit.git",
-      "previous": "8.7.5",
+      "previous": "8.7.4",
       "signals": []
     },
     {
       "name": "http-message-sig",
-      "version": "0.4.0",
+      "version": "0.3.0",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-09T14:47:55.164Z",
+      "published_at": "2026-08-31T13:58:02.473Z",
       "maintainers": 1,
       "provenance": true,
       "repository": "git+https://github.com/cloudflare/web-bot-auth.git",
-      "previous": "0.3.0",
+      "previous": "0.2.0",
       "signals": [
         "single_maintainer"
       ]
@@ -270,14 +270,14 @@
     },
     {
       "name": "viem",
-      "version": "2.58.13",
+      "version": "2.58.8",
       "kind": "runtime",
       "published_by": "github actions",
-      "published_at": "2026-12-11T06:04:33.538Z",
+      "published_at": "2026-11-26T23:58:36.425Z",
       "maintainers": 2,
       "provenance": true,
       "repository": "https://github.com/wevm/viem.git",
-      "previous": "2.58.12",
+      "previous": "2.58.7",
       "signals": []
     },
     {
@@ -384,14 +384,14 @@
     },
     {
       "name": "@types/node",
-      "version": "26.6.12",
+      "version": "26.6.11",
       "kind": "dev",
       "published_by": "types",
-      "published_at": "2026-12-10T11:38:42.682Z",
+      "published_at": "2026-11-26T00:49:59.710Z",
       "maintainers": 1,
       "provenance": false,
       "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
-      "previous": "22.20.8",
+      "previous": "24.19.4",
       "signals": [
         "single_maintainer"
       ]
@@ -464,14 +464,14 @@
     },
     {
       "name": "eslint",
-      "version": "10.17.0",
+      "version": "10.16.0",
       "kind": "dev",
       "published_by": "eslintbot",
-      "published_at": "2026-12-11T19:40:36.107Z",
+      "published_at": "2026-11-27T16:23:21.440Z",
       "maintainers": 2,
       "provenance": false,
       "repository": "git+https://github.com/eslint/eslint.git",
-      "previous": "10.16.0",
+      "previous": "10.15.0",
       "signals": []
     },
     {
@@ -502,42 +502,42 @@
     },
     {
       "name": "knip",
-      "version": "6.55.0",
+      "version": "6.49.0",
       "kind": "dev",
       "published_by": "webpro",
-      "published_at": "2026-12-09T14:42:41.901Z",
+      "published_at": "2026-11-27T20:21:35.059Z",
       "maintainers": 1,
       "provenance": false,
       "repository": "git+https://github.com/webpro-nl/knip.git",
-      "previous": "6.54.0",
+      "previous": "6.48.0",
       "signals": [
         "single_maintainer"
       ]
     },
     {
       "name": "node-seal",
-      "version": "7.1.0",
+      "version": "7.0.0",
       "kind": "dev",
-      "published_by": "github actions",
-      "published_at": "2026-12-05T23:33:31.428Z",
+      "published_by": "s0l0ist",
+      "published_at": "2025-11-08T22:07:23.821Z",
       "maintainers": 1,
       "provenance": true,
       "repository": "git+https://github.com/s0l0ist/node-seal.git",
-      "previous": "7.0.0",
+      "previous": "6.0.3",
       "signals": [
         "single_maintainer"
       ]
     },
     {
       "name": "playwright",
-      "version": "1.66.0",
+      "version": "1.65.1",
       "kind": "dev",
       "published_by": "github actions",
-      "published_at": "2026-12-10T19:53:14.919Z",
+      "published_at": "2026-11-13T21:15:10.738Z",
       "maintainers": 5,
       "provenance": true,
       "repository": "git+https://github.com/microsoft/playwright.git",
-      "previous": "1.65.2",
+      "previous": "1.65.0",
       "signals": []
     },
     {
@@ -594,14 +594,14 @@
     },
     {
       "name": "typescript-eslint",
-      "version": "8.75.0",
+      "version": "8.74.0",
       "kind": "dev",
       "published_by": "github actions",
-      "published_at": "2026-12-07T17:06:21.725Z",
+      "published_at": "2026-11-23T17:06:58.945Z",
       "maintainers": 2,
       "provenance": true,
       "repository": "https://github.com/typescript-eslint/typescript-eslint.git",
-      "previous": "8.74.0",
+      "previous": "8.73.0",
       "signals": []
     },
     {

@@ -12,7 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 # Pinned exactly; Cargo.lock pins the whole tree with checksums. Portable code only (no SIMD on wasm32).
-libcrux-ml-dsa = { version = "=0.0.13", default-features = false, features = ["mldsa44", "mldsa65", "mldsa87"] }
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["mldsa44", "mldsa65", "mldsa87"] }
 
 [profile.release]
 opt-level = "s"

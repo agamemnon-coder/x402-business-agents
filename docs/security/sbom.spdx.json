@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "x402-business-agents@2.0.0",
-  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-2.0.0-d1ff9179-47a2-4f58-b35c-582962960ec5",
+  "documentNamespace": "http://spdx.org/spdxdocs/x402-business-agents-2.0.0-4e6a5a81-f8dc-49a0-b21a-8d8242aae415",
   "creationInfo": {
-    "created": "2026-12-17T06:40:13.548Z",
+    "created": "2026-12-12T19:41:11.639Z",
     "creators": [
       "Tool: npm/cli-10.9.9"
     ]
@@ -59,11 +59,11 @@
     },
     {
       "name": "@anthropic-ai/sdk",
-      "SPDXID": "SPDXRef-Package-anthropic-ai.sdk-1.20.0",
-      "versionInfo": "1.20.0",
+      "SPDXID": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
+      "versionInfo": "1.14.0",
       "packageFileName": "node_modules/@anthropic-ai/sdk",
       "description": "The official TypeScript library for the Anthropic API",
-      "downloadLocation": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.20.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.14.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/anthropics/anthropic-sdk-typescript#readme",
       "licenseDeclared": "Apache-2.0",
@@ -71,13 +71,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40anthropic-ai/sdk@1.20.0"
+          "referenceLocator": "pkg:npm/%40anthropic-ai/sdk@1.14.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "f8f570489d975d61b9df0aaaab45aaaf6b38e6ddcf937bea005bc72ee00425b8f2c34902670c0972f05967c4064545affb90f6ca7dd3f4ddab0940539e858448"
+          "checksumValue": "9c00d85d47797e7f59830da71e2d622b2b7f91bd5452dd5c37745b771108e978d30d3c5bc782cb1b81a732bc56c92f468174259453b200a4a214cde3a0334af4"
         }
       ]
     },
@@ -395,11 +395,11 @@
     },
     {
       "name": "@noble/post-quantum",
-      "SPDXID": "SPDXRef-Package-noble.post-quantum-0.8.0",
-      "versionInfo": "0.8.0",
+      "SPDXID": "SPDXRef-Package-noble.post-quantum-0.7.1",
+      "versionInfo": "0.7.1",
       "packageFileName": "node_modules/@noble/post-quantum",
       "description": "Auditable & minimal JS implementation of post-quantum cryptography: FIPS 203, 204, 205, Falcon",
-      "downloadLocation": "https://registry.npmjs.org/@noble/post-quantum/-/post-quantum-0.8.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@noble/post-quantum/-/post-quantum-0.7.1.tgz",
       "filesAnalyzed": false,
       "homepage": "https://paulmillr.com/noble/",
       "licenseDeclared": "MIT",
@@ -407,23 +407,47 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40noble/post-quantum@0.8.0"
+          "referenceLocator": "pkg:npm/%40noble/post-quantum@0.7.1"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "f5c7bb7c975eda222dc96ef3512e061f7777c613ac8662ecf7e6bb2efd672b23442ee2ecd3296af7ec13e804ae1111a369cd301f432a68d94c702009443600b7"
+          "checksumValue": "f8ff7df35222027561fab99cb9ba33cd5c2b132dd7b0dfed3214e7bec8d5f550da6293a7342a96a8aa3614b5b16eef766077e3188944e579d6d7be542be967f9"
+        }
+      ]
+    },
+    {
+      "name": "@noble/ciphers",
+      "SPDXID": "SPDXRef-Package-noble.ciphers-2.4.0",
+      "versionInfo": "2.4.0",
+      "packageFileName": "node_modules/@noble/post-quantum/node_modules/@noble/ciphers",
+      "description": "Audited & minimal JS implementation of Salsa20, ChaCha and AES",
+      "downloadLocation": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://paulmillr.com/noble/",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40noble/ciphers@2.4.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "0278c59f426ff7695a024bccae0865159ab8a9008837fe03c4557f7a8a2ab42d984e307b90178b312d93f4a257e039fe6555cb3b02b495282a0edc7d82fc6d8b"
         }
       ]
     },
     {
       "name": "@noble/curves",
-      "SPDXID": "SPDXRef-Package-noble.curves-2.5.0",
-      "versionInfo": "2.5.0",
+      "SPDXID": "SPDXRef-Package-noble.curves-2.4.0",
+      "versionInfo": "2.4.0",
       "packageFileName": "node_modules/@noble/post-quantum/node_modules/@noble/curves",
       "description": "Audited & minimal JS implementation of elliptic curve cryptography",
-      "downloadLocation": "https://registry.npmjs.org/@noble/curves/-/curves-2.5.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@noble/curves/-/curves-2.4.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://paulmillr.com/noble/",
       "licenseDeclared": "MIT",
@@ -431,23 +455,23 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40noble/curves@2.5.0"
+          "referenceLocator": "pkg:npm/%40noble/curves@2.4.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "e4f9af3e5f9362d28800d5fda066cbc66c23448d8b0f03b88edbb929d1d9c66fa354aa5172cf011a5063de466320f9189d53321331337525c7b6cba170cba275"
+          "checksumValue": "3f8ffadb3ae07c7df70a7784dc39f85a1255036d98514d1e479d702886a7e0d551bf0b00d189cf4f0586a4d6e9b9a712ba399214bbf2ce9cae477d3e7dbab613"
         }
       ]
     },
     {
       "name": "@noble/hashes",
-      "SPDXID": "SPDXRef-Package-noble.hashes-2.5.0",
-      "versionInfo": "2.5.0",
+      "SPDXID": "SPDXRef-Package-noble.hashes-2.4.0",
+      "versionInfo": "2.4.0",
       "packageFileName": "node_modules/@noble/post-quantum/node_modules/@noble/hashes",
       "description": "Audited & minimal 0-dependency JS implementation of SHA, RIPEMD, BLAKE, HMAC, HKDF, PBKDF & Scrypt",
-      "downloadLocation": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://paulmillr.com/noble/",
       "licenseDeclared": "MIT",
@@ -455,13 +479,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40noble/hashes@2.5.0"
+          "referenceLocator": "pkg:npm/%40noble/hashes@2.4.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "48957c74ac875dd497dd8bdeba917d2c6a0fe5fcc2655b01d2e0bd9b7d337346f7fcaeb212542ae152806829f0d3acabdbfb339e813b16b04115156d8948bb9c"
+          "checksumValue": "5f95da5566480424fb1c76469b923b6505c3c0b1be6c65ee4ab310016fbb66f97cee1d6499cd5907555244972951fa14ac6429e05928c66e6467e32cf9a5be78"
         }
       ]
     },
@@ -947,11 +971,11 @@
     },
     {
       "name": "@simplewebauthn/server",
-      "SPDXID": "SPDXRef-Package-simplewebauthn.server-14.2.0",
-      "versionInfo": "14.2.0",
+      "SPDXID": "SPDXRef-Package-simplewebauthn.server-14.1.0",
+      "versionInfo": "14.1.0",
       "packageFileName": "node_modules/@simplewebauthn/server",
       "description": "SimpleWebAuthn for Servers",
-      "downloadLocation": "https://registry.npmjs.org/@simplewebauthn/server/-/server-14.2.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@simplewebauthn/server/-/server-14.1.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/server#readme",
       "licenseDeclared": "MIT",
@@ -959,13 +983,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40simplewebauthn/server@14.2.0"
+          "referenceLocator": "pkg:npm/%40simplewebauthn/server@14.1.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "3f1752804b55102afc515b8f32e1f987c75f6f2c2b77cbb0f9d694feaf26c7f028c6bd9d2e677f3c822e5e67fdb7880a04a9439fa857e037ec053b15174dc08d"
+          "checksumValue": "1cf451051e15cebe39f9156f6e67fa26e09f19d618712b383e79e7a7d61263620005ae092a71bec31c9b733a01eeb99d2c238c4bf99b05ad992ff05ccf9f1494"
         }
       ]
     },
@@ -995,11 +1019,11 @@
     },
     {
       "name": "@webpqc/hqc",
-      "SPDXID": "SPDXRef-Package-webpqc.hqc-0.2.0",
-      "versionInfo": "0.2.0",
+      "SPDXID": "SPDXRef-Package-webpqc.hqc-0.1.0",
+      "versionInfo": "0.1.0",
       "packageFileName": "node_modules/@webpqc/hqc",
       "description": "An HQC (Hamming Quasi-Cyclic) implementation written in TypeScript for various JavaScript runtimes",
-      "downloadLocation": "https://registry.npmjs.org/@webpqc/hqc/-/hqc-0.2.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@webpqc/hqc/-/hqc-0.1.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/dajiaji/webpqc/tree/main/packages/hqc#readme",
       "licenseDeclared": "MIT",
@@ -1007,23 +1031,23 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40webpqc/hqc@0.2.0"
+          "referenceLocator": "pkg:npm/%40webpqc/hqc@0.1.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "91b6bce6e8b040484a80feea7a6f82a22f5b8d45c802577849dcf169e07e1369e0eee4254db7ce04a61895468a8ed59784eba325dee17c34f21cf6f157ac1d84"
+          "checksumValue": "c539dbab4a54ce86c5be42d798c3fd85a92d33f3b0c32bef44ed260446c5203f9d45bc8399ee3fa94f7025c1f6f6c5caa57ee5bd2a33ba2b6891be09f3f8f820"
         }
       ]
     },
     {
       "name": "@x402/core",
-      "SPDXID": "SPDXRef-Package-x402.core-2.34.0",
-      "versionInfo": "2.34.0",
+      "SPDXID": "SPDXRef-Package-x402.core-2.32.0",
+      "versionInfo": "2.32.0",
       "packageFileName": "node_modules/@x402/core",
       "description": "x402 Payment Protocol",
-      "downloadLocation": "https://registry.npmjs.org/@x402/core/-/core-2.34.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@x402/core/-/core-2.32.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/x402-foundation/x402#readme",
       "licenseDeclared": "Apache-2.0",
@@ -1031,13 +1055,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40x402/core@2.34.0"
+          "referenceLocator": "pkg:npm/%40x402/core@2.32.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "e1c3afdcd7e634ea622d5318e47f0460f14e23a39729db340cc64d9495f98ca9243bedf9d84a198f2521b3132a4c4d335dae4042c1616f2fdadfba3980525bb6"
+          "checksumValue": "1f24bcbdb691dd73fbf442004ca18cb7c78bd10978eb2adf543aedbf52279a5c78a89978354eb570999387fa5218e08921e6fb113361591fc64385ec59971020"
         }
       ]
     },
@@ -1067,11 +1091,11 @@
     },
     {
       "name": "@x402/express",
-      "SPDXID": "SPDXRef-Package-x402.express-2.34.0",
-      "versionInfo": "2.34.0",
+      "SPDXID": "SPDXRef-Package-x402.express-2.32.0",
+      "versionInfo": "2.32.0",
       "packageFileName": "node_modules/@x402/express",
       "description": "x402 Payment Protocol",
-      "downloadLocation": "https://registry.npmjs.org/@x402/express/-/express-2.34.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@x402/express/-/express-2.32.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/x402-foundation/x402#readme",
       "licenseDeclared": "Apache-2.0",
@@ -1079,23 +1103,23 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40x402/express@2.34.0"
+          "referenceLocator": "pkg:npm/%40x402/express@2.32.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "bc2f37ea9ca9957d4514691bde335e347c7779ba32e528756f0d39e531840774f0bce8c3adff5a88a0808545c01d83cc85464d0d63d588b9b2f450338e07c883"
+          "checksumValue": "68f643703b12200cba773e5899cba8b28051cb8b765540b0cde646fd2e5bc44ef165fc68bb245b9b733e9a550d1f29808f2e19fe536a2ba8ee9a645eefbd001b"
         }
       ]
     },
     {
       "name": "@x402/extensions",
-      "SPDXID": "SPDXRef-Package-x402.extensions-2.34.0",
-      "versionInfo": "2.34.0",
+      "SPDXID": "SPDXRef-Package-x402.extensions-2.32.0",
+      "versionInfo": "2.32.0",
       "packageFileName": "node_modules/@x402/extensions",
       "description": "x402 Payment Protocol Extensions",
-      "downloadLocation": "https://registry.npmjs.org/@x402/extensions/-/extensions-2.34.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@x402/extensions/-/extensions-2.32.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/x402-foundation/x402#readme",
       "licenseDeclared": "Apache-2.0",
@@ -1103,13 +1127,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40x402/extensions@2.34.0"
+          "referenceLocator": "pkg:npm/%40x402/extensions@2.32.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "a4d458a7d05866d61b957a4528f45d9372b8cd5de3a0d4ffe302365d54af26c6be795bfd4d7b4cc3bf96c0ae8f93521ea98c75d10ab11e7e35077c5fbbbd82ce"
+          "checksumValue": "6ef86a36a0a39942e48c2a633357c9bc37e82fcb73a7520570c4d737b4094f0a8cdb6b9c35ef01e1479f29e40e0a98c9dedb8811ba7c93d0347d1d02898b63ad"
         }
       ]
     },
@@ -1139,11 +1163,11 @@
     },
     {
       "name": "@x402/fetch",
-      "SPDXID": "SPDXRef-Package-x402.fetch-2.34.0",
-      "versionInfo": "2.34.0",
+      "SPDXID": "SPDXRef-Package-x402.fetch-2.32.0",
+      "versionInfo": "2.32.0",
       "packageFileName": "node_modules/@x402/fetch",
       "description": "x402 Payment Protocol Fetch Extension",
-      "downloadLocation": "https://registry.npmjs.org/@x402/fetch/-/fetch-2.34.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@x402/fetch/-/fetch-2.32.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/x402-foundation/x402#readme",
       "licenseDeclared": "Apache-2.0",
@@ -1151,13 +1175,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40x402/fetch@2.34.0"
+          "referenceLocator": "pkg:npm/%40x402/fetch@2.32.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "2b568284a8cab2c8fc661bf72ea1fbb0447606261270779c777aab4913843b96d70563ced79ebabc6739f399fa43e1bf9ef5e1baa2361a056402e037a2785491"
+          "checksumValue": "3310ea981c50cfa239356515bbdd1c4355d165ac808bca03a469650f0af08a1c5f00796813b7aa5e436e142f3421113705b3308fc87ae5a04468e6a2ab710151"
         }
       ]
     },
@@ -2123,11 +2147,11 @@
     },
     {
       "name": "express-rate-limit",
-      "SPDXID": "SPDXRef-Package-express-rate-limit-8.7.6",
-      "versionInfo": "8.7.6",
+      "SPDXID": "SPDXRef-Package-express-rate-limit-8.7.5",
+      "versionInfo": "8.7.5",
       "packageFileName": "node_modules/express-rate-limit",
       "description": "Basic IP rate-limiting middleware for Express. Use to limit repeated requests to public APIs and/or endpoints such as password reset.",
-      "downloadLocation": "https://registry.npmjs.org/express-rate-limit/-/express-rate-limit-8.7.6.tgz",
+      "downloadLocation": "https://registry.npmjs.org/express-rate-limit/-/express-rate-limit-8.7.5.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/express-rate-limit/express-rate-limit",
       "licenseDeclared": "MIT",
@@ -2135,13 +2159,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/express-rate-limit@8.7.6"
+          "referenceLocator": "pkg:npm/express-rate-limit@8.7.5"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "74984e115abae69906743bccd6cc3fc3c15b6530becef6df2b9dec5bfef05cb9c868dc3aa7d943f51e63cfced3d5703238aaf153c2020e589b5bd56f959f69e1"
+          "checksumValue": "c22fafdfc731d84a83d099e113f7bbe28e6d16a29650e00f149220c848aa27cbf630da68380037908da15d8388f9833e1c4e72a9b740955c66d86a8e21e60e80"
         }
       ]
     },
@@ -2530,11 +2554,11 @@
     },
     {
       "name": "http-message-sig",
-      "SPDXID": "SPDXRef-Package-http-message-sig-0.4.0",
-      "versionInfo": "0.4.0",
+      "SPDXID": "SPDXRef-Package-http-message-sig-0.3.0",
+      "versionInfo": "0.3.0",
       "packageFileName": "node_modules/http-message-sig",
       "description": "HTTP Message Signatures defined by RFC 9421",
-      "downloadLocation": "https://registry.npmjs.org/http-message-sig/-/http-message-sig-0.4.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/http-message-sig/-/http-message-sig-0.3.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/cloudflare/web-bot-auth#readme",
       "licenseDeclared": "Apache-2.0",
@@ -2542,13 +2566,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/http-message-sig@0.4.0"
+          "referenceLocator": "pkg:npm/http-message-sig@0.3.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "09d84297562e1ab8a6a807e135426c2e13bf17448eaeeef424ec084c09343cce5612fb953ae2cbeb5382d56ca9329648cb294db0feef1090ca6e65de1bf8bf75"
+          "checksumValue": "a2cb17e590c30910fe62d333af2a7780283ee70a8b15eb354550a110598413d0736dde3d4ecd88208bc59d3b2dfe6616c748afaf1ad34cfb0820a289d3bb3bfb"
         }
       ]
     },
@@ -3106,11 +3130,11 @@
     },
     {
       "name": "ox",
-      "SPDXID": "SPDXRef-Package-ox-0.16.4",
-      "versionInfo": "0.16.4",
+      "SPDXID": "SPDXRef-Package-ox-0.14.67",
+      "versionInfo": "0.14.67",
       "packageFileName": "node_modules/ox",
       "description": "Ethereum Standard Library",
-      "downloadLocation": "https://registry.npmjs.org/ox/-/ox-0.16.4.tgz",
+      "downloadLocation": "https://registry.npmjs.org/ox/-/ox-0.14.67.tgz",
       "filesAnalyzed": false,
       "homepage": "https://wevm.dev",
       "licenseDeclared": "MIT",
@@ -3118,13 +3142,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/ox@0.16.4"
+          "referenceLocator": "pkg:npm/ox@0.14.67"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "cea43564cdee01ee68270be4735e1efb4fbe1d4e20670736b2f4c4aac1f156e052945f4f40155ce9d22fba469cd0269e07b48f68ec230ed98c00ee6282af203f"
+          "checksumValue": "eafe9497082c9a2c93ba3669d1a543b8df2e20102d97f41969d0400c5459db3a75f8233d4ea0f377eacf289e4f62f58f942bf3f09be83bd753af8dbed4f84184"
         }
       ]
     },
@@ -3149,30 +3173,6 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "935d72671660fadfa05af05b22cc16d32a0996ef1c1ce0bb761ba7c0ece8587fe65c6062632478618ea10042bfdc452ce14a41f256b545f751a5e1ac147916b0"
-        }
-      ]
-    },
-    {
-      "name": "@noble/post-quantum",
-      "SPDXID": "SPDXRef-Package-noble.post-quantum-0.4.1",
-      "versionInfo": "0.4.1",
-      "packageFileName": "node_modules/ox/node_modules/@noble/post-quantum",
-      "description": "Auditable & minimal JS implementation of post-quantum public-key cryptography: FIPS 203, 204, 205",
-      "downloadLocation": "https://registry.npmjs.org/@noble/post-quantum/-/post-quantum-0.4.1.tgz",
-      "filesAnalyzed": false,
-      "homepage": "https://paulmillr.com/noble/",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40noble/post-quantum@0.4.1"
-        }
-      ],
-      "checksums": [
-        {
-          "algorithm": "SHA512",
-          "checksumValue": "4d15e3be763d8c014d59bc4ec7ea4ab76d4136c08458a16331b20ac1dc7d0905c1b9d0da9e9636d047ce728a15ec322c452ffe31ff03f2eb6950f8df1ab43c7c"
         }
       ]
     },
@@ -3994,11 +3994,11 @@
     },
     {
       "name": "structured-headers",
-      "SPDXID": "SPDXRef-Package-structured-headers-2.1.1",
-      "versionInfo": "2.1.1",
+      "SPDXID": "SPDXRef-Package-structured-headers-2.0.3",
+      "versionInfo": "2.0.3",
       "packageFileName": "node_modules/structured-headers",
       "description": "Implementation of Structured Field Values for HTTP (RFC9651, RFC8941)",
-      "downloadLocation": "https://registry.npmjs.org/structured-headers/-/structured-headers-2.1.1.tgz",
+      "downloadLocation": "https://registry.npmjs.org/structured-headers/-/structured-headers-2.0.3.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/evert/structured-header#readme",
       "licenseDeclared": "MIT",
@@ -4006,13 +4006,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/structured-headers@2.1.1"
+          "referenceLocator": "pkg:npm/structured-headers@2.0.3"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "51bf66a56ee6b73502ef233b56b97e0b0bc7bd76b85a129644e50cf582a690eb08e7974c4a0dab86203b439bf0462c509359dd4369bc62233a6213be1899fd2d"
+          "checksumValue": "e20e72c61943302951c0271f29f2de4bb67cc8055d396183003c26f343e8875891794d8a54a2c6065ab0a47589daaa2fab4f9921fd5ab4010ed5eb9ada8f5182"
         }
       ]
     },
@@ -4330,11 +4330,11 @@
     },
     {
       "name": "viem",
-      "SPDXID": "SPDXRef-Package-viem-2.58.13",
-      "versionInfo": "2.58.13",
+      "SPDXID": "SPDXRef-Package-viem-2.58.8",
+      "versionInfo": "2.58.8",
       "packageFileName": "node_modules/viem",
       "description": "TypeScript Interface for Ethereum",
-      "downloadLocation": "https://registry.npmjs.org/viem/-/viem-2.58.13.tgz",
+      "downloadLocation": "https://registry.npmjs.org/viem/-/viem-2.58.8.tgz",
       "filesAnalyzed": false,
       "homepage": "https://viem.sh",
       "licenseDeclared": "MIT",
@@ -4342,13 +4342,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/viem@2.58.13"
+          "referenceLocator": "pkg:npm/viem@2.58.8"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "13202adb224d05d5c7ee98b7926a73c04ab470049c35b023eb962a01f17dffc62f7240eba2a540698250c38d7599822232adfb128e983081363c45b63388aa1c"
+          "checksumValue": "91004ff63da090bd63f9e088577aacf9c7d2d8dbe5b65357d81709d82d6a2a50888cfea26eabc895948937c389f8247c8ffa49a545281bdef5efdba939b730de"
         }
       ]
     },
@@ -4672,7 +4672,7 @@
       "relationshipType": "DESCRIBES"
     },
     {
-      "spdxElementId": "SPDXRef-Package-anthropic-ai.sdk-1.20.0",
+      "spdxElementId": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4707,32 +4707,32 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-noble.post-quantum-0.8.0",
+      "spdxElementId": "SPDXRef-Package-noble.post-quantum-0.7.1",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "spdxElementId": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-webpqc.hqc-0.2.0",
+      "spdxElementId": "SPDXRef-Package-webpqc.hqc-0.1.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.express-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.express-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.fetch-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.fetch-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4747,12 +4747,12 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-express-rate-limit-8.7.6",
+      "spdxElementId": "SPDXRef-Package-express-rate-limit-8.7.5",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-http-message-sig-0.4.0",
+      "spdxElementId": "SPDXRef-Package-http-message-sig-0.3.0",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4772,18 +4772,18 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
       "relatedSpdxElement": "SPDXRef-Package-x402-business-agents-2.0.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-standardwebhooks-1.1.1",
-      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.20.0",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-json-schema-to-ts-3.1.1",
-      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.20.0",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-1.14.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -4807,17 +4807,17 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-agent-0.3.3",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-agent-0.3.3",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-pay-0.3.3",
       "relationshipType": "PREREQUISITE_FOR"
     },
@@ -4827,12 +4827,12 @@
       "relationshipType": "PREREQUISITE_FOR"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.fetch-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.fetch-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-pay-0.3.3",
       "relationshipType": "PREREQUISITE_FOR"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-pay-0.3.3",
       "relationshipType": "PREREQUISITE_FOR"
     },
@@ -4877,7 +4877,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-express-rate-limit-8.7.6",
+      "spdxElementId": "SPDXRef-Package-express-rate-limit-8.7.5",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.1",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4912,7 +4912,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-pay-0.3.4",
       "relationshipType": "PREREQUISITE_FOR"
     },
@@ -4922,12 +4922,12 @@
       "relationshipType": "PREREQUISITE_FOR"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.fetch-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.fetch-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-pay-0.3.4",
       "relationshipType": "PREREQUISITE_FOR"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-pay-0.3.4",
       "relationshipType": "PREREQUISITE_FOR"
     },
@@ -4937,7 +4937,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
       "relatedSpdxElement": "SPDXRef-Package-metalntwx.metal-ts-0.3.2",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4977,7 +4977,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-express-rate-limit-8.7.6",
+      "spdxElementId": "SPDXRef-Package-express-rate-limit-8.7.5",
       "relatedSpdxElement": "SPDXRef-Package-modelcontextprotocol.sdk-1.32.2",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -5017,18 +5017,23 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-noble.curves-2.5.0",
-      "relatedSpdxElement": "SPDXRef-Package-noble.post-quantum-0.8.0",
+      "spdxElementId": "SPDXRef-Package-noble.ciphers-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-noble.post-quantum-0.7.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-noble.hashes-2.5.0",
-      "relatedSpdxElement": "SPDXRef-Package-noble.post-quantum-0.8.0",
+      "spdxElementId": "SPDXRef-Package-noble.curves-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-noble.post-quantum-0.7.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-noble.hashes-2.5.0",
-      "relatedSpdxElement": "SPDXRef-Package-noble.curves-2.5.0",
+      "spdxElementId": "SPDXRef-Package-noble.hashes-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-noble.post-quantum-0.7.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-noble.hashes-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-noble.curves-2.4.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -5412,7 +5417,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
       "relatedSpdxElement": "SPDXRef-Package-signinwithethereum.siwe-4.2.1",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -5433,117 +5438,117 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-hexagon.base64-1.1.28",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-levischuck.tiny-cbor-0.2.11",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-peculiar.asn1-android-2.11.1",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-peculiar.asn1-ecc-2.11.1",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-peculiar.asn1-rsa-2.11.1",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-peculiar.asn1-schema-2.11.1",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-peculiar.asn1-x509-2.11.1",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-peculiar.asn1-x509-post-quantum-2.11.1",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-peculiar.x509-2.2.0",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-reflect-metadata-0.2.2",
-      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-simplewebauthn.server-14.1.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
       "relatedSpdxElement": "SPDXRef-Package-x402.evm-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
       "relatedSpdxElement": "SPDXRef-Package-x402.evm-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-express-5.3.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402.express-2.34.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.express-2.32.0",
       "relationshipType": "PREREQUISITE_FOR"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402.express-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.extensions-2.32.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.express-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.extensions-2.34.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402.express-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.express-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.curves-1.9.7",
-      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.34.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-scure.base-1.2.6",
-      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.34.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-signinwithethereum.siwe-4.2.1",
-      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.34.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-jose-5.10.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.34.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-tweetnacl-1.0.3",
-      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.34.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-viem-2.58.13",
-      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.34.0",
+      "spdxElementId": "SPDXRef-Package-viem-2.58.8",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.extensions-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-x402.core-2.34.0",
-      "relatedSpdxElement": "SPDXRef-Package-x402.fetch-2.34.0",
+      "spdxElementId": "SPDXRef-Package-x402.core-2.32.0",
+      "relatedSpdxElement": "SPDXRef-Package-x402.fetch-2.32.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -5838,12 +5843,12 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-express-5.3.0",
-      "relatedSpdxElement": "SPDXRef-Package-express-rate-limit-8.7.6",
+      "relatedSpdxElement": "SPDXRef-Package-express-rate-limit-8.7.5",
       "relationshipType": "PREREQUISITE_FOR"
     },
     {
       "spdxElementId": "SPDXRef-Package-ip-address-10.7.5",
-      "relatedSpdxElement": "SPDXRef-Package-express-rate-limit-8.7.6",
+      "relatedSpdxElement": "SPDXRef-Package-express-rate-limit-8.7.5",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -5992,8 +5997,8 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-structured-headers-2.1.1",
-      "relatedSpdxElement": "SPDXRef-Package-http-message-sig-0.4.0",
+      "spdxElementId": "SPDXRef-Package-structured-headers-2.0.3",
+      "relatedSpdxElement": "SPDXRef-Package-http-message-sig-0.3.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -6043,52 +6048,42 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-adraffy.ens-normalize-1.11.1",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.ciphers-1.3.0",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.curves-1.9.1",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.hashes-1.8.0",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-noble.post-quantum-0.4.1",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-scure.bip32-1.7.0",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-scure.bip39-1.6.0",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-abitype-1.2.3",
-      "relatedSpdxElement": "SPDXRef-Package-ox-0.16.4",
+      "relatedSpdxElement": "SPDXRef-Package-ox-0.14.67",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.hashes-1.8.0",
       "relatedSpdxElement": "SPDXRef-Package-noble.curves-1.9.1",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-noble.hashes-1.8.0",
-      "relatedSpdxElement": "SPDXRef-Package-noble.post-quantum-0.4.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -6413,42 +6408,42 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.curves-1.9.1",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-noble.hashes-1.8.0",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-scure.bip32-1.7.0",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-scure.bip39-1.6.0",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-abitype-1.2.3",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-isows-1.0.7",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-ox-0.16.4",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "spdxElementId": "SPDXRef-Package-ox-0.14.67",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-ws-8.23.0",
-      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.13",
+      "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },
     {

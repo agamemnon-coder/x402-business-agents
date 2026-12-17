@@ -25,7 +25,7 @@
    },
    {
     "name": "purser:lockfile-sha256",
-    "value": "c6ffa8bbf27af2c12f5e9fee4dc7aac81de306b6e734f3f23e888b71297ae314"
+    "value": "a1eff9bc61623e25f3127c993239db7247c324fa1d10074335d6bc7356b3162e"
    }
   ]
  },
@@ -2420,6 +2420,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/ryu@1.0.23",
+   "name": "ryu",
+   "version": "1.0.23",
+   "purl": "pkg:cargo/ryu@1.0.23",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/semver@1.0.28",
    "name": "semver",
    "version": "1.0.28",
@@ -2496,14 +2515,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/serde_json@1.0.157",
+   "bom-ref": "pkg:cargo/serde_json@1.0.145",
    "name": "serde_json",
-   "version": "1.0.157",
-   "purl": "pkg:cargo/serde_json@1.0.157",
+   "version": "1.0.145",
+   "purl": "pkg:cargo/serde_json@1.0.145",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+     "content": "402a6f66d8c709116cf22f558eab210f5a50187f702eb4d7e5ef38d9a7f1c79c"
     }
    ],
    "externalReferences": [
@@ -3150,25 +3169,6 @@
     {
      "alg": "SHA-256",
      "content": "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
-    }
-   ],
-   "externalReferences": [
-    {
-     "type": "distribution",
-     "url": "https://github.com/rust-lang/crates.io-index"
-    }
-   ]
-  },
-  {
-   "type": "library",
-   "bom-ref": "pkg:cargo/zmij@1.0.23",
-   "name": "zmij",
-   "version": "1.0.23",
-   "purl": "pkg:cargo/zmij@1.0.23",
-   "hashes": [
-    {
-     "alg": "SHA-256",
-     "content": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
     }
    ],
    "externalReferences": [
@@ -3855,7 +3855,7 @@
    "dependsOn": [
     "pkg:cargo/bincode@1.3.3",
     "pkg:cargo/risc0-zkvm@3.1.0",
-    "pkg:cargo/serde_json@1.0.157"
+    "pkg:cargo/serde_json@1.0.145"
    ]
   },
   {
@@ -4103,6 +4103,10 @@
    "dependsOn": []
   },
   {
+   "ref": "pkg:cargo/ryu@1.0.23",
+   "dependsOn": []
+  },
+  {
    "ref": "pkg:cargo/semver@1.0.28",
    "dependsOn": [
     "pkg:cargo/serde@1.0.229",
@@ -4131,13 +4135,13 @@
    ]
   },
   {
-   "ref": "pkg:cargo/serde_json@1.0.157",
+   "ref": "pkg:cargo/serde_json@1.0.145",
    "dependsOn": [
     "pkg:cargo/itoa@1.0.19",
     "pkg:cargo/memchr@2.8.3",
+    "pkg:cargo/ryu@1.0.23",
     "pkg:cargo/serde@1.0.229",
-    "pkg:cargo/serde_core@1.0.229",
-    "pkg:cargo/zmij@1.0.23"
+    "pkg:cargo/serde_core@1.0.229"
    ]
   },
   {
@@ -4355,11 +4359,7 @@
     "pkg:cargo/quote@1.0.47",
     "pkg:cargo/syn@2.0.119"
    ]
-  },
-  {
-   "ref": "pkg:cargo/zmij@1.0.23",
-   "dependsOn": []
   }
  ],
- "serialNumber": "urn:uuid:632a1baa-ecb2-834a-bb39-f958077b5882"
+ "serialNumber": "urn:uuid:87b0767b-c1bc-8668-8f8b-8747dc41b897"
 }
