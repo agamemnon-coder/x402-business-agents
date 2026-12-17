@@ -48,7 +48,7 @@
   ".github/workflows/windows.yml": "16ea049f981833594f8ecc2b6b25a9b3416d4faabc91872129bc4ec5c617d508",
   ".github/workflows/workstation-image.yml": "5955a0cb862c39eb04c80c49fc1c95a80798731caa4070ca572171bb0a77403e",
   ".github/CODEOWNERS": "654b964313467f240dfc91a3180f991cbc1a4109e394d98b7e0a7890fc273888",
-  ".github/dependabot.yml": "6516ba9bac0ebfe8a1d79fa18b341ac37337e6f1a4870efc48564c354fcbf779",
+  ".github/dependabot.yml": "1c61f9fe54ff9a6104f285a089fde684c6678c905388080c227e5d6e6f4c7bf0",
   ".semgrep/purser.yml": "c00d3ddbc9d4017f2d49762e58a78b52fae8944e0203a3af0b30d423b9207594",
   "src/config/policy.ts": "24a5cf0e177461759010f4b6d7d7538afde3dfbe2e51edd88071222731a71595",
   "src/config/cryptoAgility.ts": "034adf69cab9ec6ea6929efc0c5540f3e3c8ca2afe560b4991e321bbfd34962e",

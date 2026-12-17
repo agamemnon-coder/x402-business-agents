@@ -210,6 +210,11 @@ updates:
     groups:
       mpc-tls:
         patterns: ["*"]
+    ignore:
+      # bincode 3.0.0 is a tombstone release that refuses to compile (16 Dec 2026); stay on 1.x.
+      - dependency-name: bincode
+        versions: [">=3.0.0"]
+
   - package-ecosystem: cargo
     directory: /verified/guard-core
     schedule:
@@ -240,6 +245,11 @@ updates:
     groups:
       zk-host:
         patterns: ["*"]
+    ignore:
+      # bincode 3.0.0 is a tombstone release that refuses to compile (16 Dec 2026); stay on 1.x.
+      - dependency-name: bincode
+        versions: [">=3.0.0"]
+
   - package-ecosystem: cargo
     directory: /verified/zk/methods/guest
     schedule:
@@ -270,3 +280,7 @@ updates:
     groups:
       zk-verify-wasm:
         patterns: ["*"]
+    ignore:
+      # bincode 3.0.0 is a tombstone release that refuses to compile (16 Dec 2026); stay on 1.x.
+      - dependency-name: bincode
+        versions: [">=3.0.0"]
