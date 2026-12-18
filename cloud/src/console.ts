@@ -626,6 +626,8 @@ function shell(){
   const dm=$('#demo');if(dm){const on=!!(S&&(ME?ME.demo:S.guest));dm.hidden=!on;document.body.classList.toggle('demo',on);footLine()}
   // A pilot company's menu (pilotNav): set again on every paint, since the body's class was just set anew.
   pilotNav(!!(S&&ME&&ME.sandbox&&ME.sandbox.on&&ME.sandbox.pilot));
+  // The tester portal (cloud/src/consoleCompany.ts feedbackFab): a pilot company's Feedback button on every page.
+  feedbackFab();
   // An invoice's page lights the Invoices tab (14 Nov: Invoices and Books are two tabs again).
   const tab=(location.hash.split('/')[1]||'').split('?')[0];
   for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.tab===tab){a.setAttribute('aria-current','page');if(a.parentElement.scrollWidth>a.parentElement.clientWidth)a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current');
@@ -2292,7 +2294,7 @@ function platformView(){
       gate.replaceChildren(el('span','pfchip',[ic('shield-check'),el('span','',t('cs.pf.admin')),el('span','dot','·'),so]));
       // The list, drawn again after a company is made (16 Dec 2026: it still said "No companies yet"); made is what the
       // new-company card says then (the invite link), kept as it was.
-      const draw=(j,made)=>{
+      const draw=async(j,made)=>{
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
       const fees=sum(tt.fees);
       const split=el('div','card tile wide',[el('div','l',[ic('shield-check'),t('cs.pf.split')]),segbar([{l:t('cs.pf.s.active'),v:act,t:String(act)},{l:t('cs.pf.s.checking'),v:chk,t:String(chk)},{l:t('cs.pf.s.none'),v:none,t:String(none)}],t('cs.pf.split'))]);
@@ -2328,7 +2330,9 @@ function platformView(){
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
       const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
       if(made)nOut.replaceChildren(...made);
-      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]))};
+      // The testers' notes (18 Dec 2026, the tester portal): the operator reads them here, by company name.
+      let fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok)fb=el('section','section',[feedbackList(f.j.items)])}catch(e){}
+      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]),fb||'')};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};

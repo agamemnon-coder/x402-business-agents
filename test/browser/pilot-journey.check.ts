@@ -118,6 +118,25 @@ try {
   await C.page.goto(`${ORIGIN}/#/pilot`);
   await C.page.waitForTimeout(2500);
   await full("10-pilot");
+  // --- The pilot desk (18 Dec 2026): the button on every pilot page; report, ask Purser, my reports --------------------
+  await C.page.click("#fbfab");
+  await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
+  await snap(C.page, "10a-desk-report");
+  await C.page.fill("#fbx-text", "The pilot page is clear, but I missed a back button.");
+  const sentNote = C.page.waitForResponse((r) => r.url().endsWith("/v1/feedback") && r.request().method() === "POST", { timeout: 15_000 });
+  await C.page.click("#fbx-send");
+  const noteRes = await sentNote;
+  ok(noteRes.status() === 201 && JSON.parse(noteRes.request().postData() ?? "{}").page === "#/pilot", `the desk files a note with its kind and page (${noteRes.status()} ${noteRes.request().postData()})`);
+  await C.page.waitForSelector("#fbpanel .note-ok", { timeout: 10_000 });
+  await snap(C.page, "10b-desk-sent");
+  await C.page.click("#fbpanel [role=tab][data-k=ask]");
+  await snap(C.page, "10c-desk-ask");
+  await C.page.click("#fbpanel [role=tab][data-k=mine]");
+  await C.page.waitForSelector("#fbpanel .pffb-t", { timeout: 10_000 });
+  ok(((await C.page.textContent("#fbpanel .pffb-t")) ?? "").includes("missed a back button"), "My reports shows the note just sent");
+  await snap(C.page, "10d-desk-mine");
+  await C.page.keyboard.press("Escape");
+  ok(!(await C.page.$("#fbpanel")), "Escape closes the desk");
   // --- 5. The first payment: the ready invoice, Pay, why Face ID, the approval passkey, approved and paid ---------------
   await C.page.click("text=Open the invoice");
   await C.page.waitForSelector("#pay .btn", { timeout: 15_000 });
