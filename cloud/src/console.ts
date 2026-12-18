@@ -369,10 +369,10 @@ ul.files .fd { display: block; color: var(--muted); font-size: 12.5px; overflow-
 .auth .note-ok, .auth .note-bad, .auth .note-info { font-weight: 500; line-height: 1.5; margin: 12px 0 0; }
 .auth .stage > .note-ok:first-child { margin: 0 0 4px; }
 .auth .stage > p { margin: 16px 0 0; }
-ol.stepper { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; counter-reset: none; }
+ol.stepper { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 8px; counter-reset: none; }
 ol.stepper li { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 13.5px; font-weight: 600; }
 ol.stepper li .n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; line-height: 1; background: var(--sunken); color: var(--muted); font-size: 12.5px; font-weight: 700; }
-ol.stepper li .sl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ol.stepper li .sl { white-space: nowrap; }
 ol.stepper li.now { color: var(--text); }
 ol.stepper li.now .n { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
 ol.stepper li.done .n { background: var(--ok-soft); color: var(--ok); }
@@ -994,7 +994,7 @@ function mailPop(e){const box=document.getElementById('mailpops')||document.body
 // page's engine requests is under way (engineCall) and for 10 s after the last one ended; never while the page is hidden,
 // after the session ended, or once its view is gone.
 const lineOf=eventLineOf(L.m,ma);
-const WORK={token:null,seq:0,lines:[],busy:0,until:0,timer:null,polling:null,box:null,ui:null,caught:false,onEvents:null};
+const WORK={token:null,seq:0,lines:[],busy:0,until:0,timer:null,polling:null,box:null,ui:null,caught:false,onEvents:null,only:null};
 const WORK_SHOWN=6,WORK_KEPT=200,WORK_EVERY=800,WORK_AFTER=10000;
 function workStop(){clearTimeout(WORK.timer);WORK.timer=null;WORK.box=null;WORK.ui=null;WORK.onEvents=null}
 const workOn=()=>!!(S&&WORK.box&&WORK.box.isConnected&&document.visibilityState!=='hidden');
@@ -1009,7 +1009,7 @@ function workPoll(){
     catch(e){/* an ended session has gone to sign-in; anything else is asked again on the next tick */}
     finally{WORK.polling=null}
     if(WORK.token!==token)return;
-    if(fresh.length){const add=fresh.map((e)=>({n:Number(e.seq)||0,ts:e.ts,l:awxLine(lineOf(e))}));WORK.lines=WORK.lines.concat(add).slice(-WORK_KEPT);workAdd(add);if(WORK.caught&&WORK.onEvents)WORK.onEvents(fresh)}
+    if(fresh.length){const add=fresh.map((e)=>({n:Number(e.seq)||0,ts:e.ts,l:awxLine(lineOf(e)),s:e.subject||null}));WORK.lines=WORK.lines.concat(add).slice(-WORK_KEPT);workAdd(add);if(WORK.caught&&WORK.onEvents)WORK.onEvents(fresh)}
     WORK.caught=true})();
   return WORK.polling}
 const workItem=(x)=>{const d=new Date(x.ts);const tm=el('time','',isNaN(d)?'':d.toLocaleTimeString(NL?'nl-NL':'en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}));tm.dateTime=String(x.ts||'');tm.title=stamp(x.ts);
@@ -1018,11 +1018,13 @@ const workItem=(x)=>{const d=new Date(x.ts);const tm=el('time','',isNaN(d)?'':d.
 // A step with no words of its own (the neutral line) goes straight into the fold: in view, every line says something.
 const foldIn=(older,li)=>{const n=Number(li.dataset.n);let at=older.firstElementChild;while(at&&Number(at.dataset.n)>n)at=at.nextElementSibling;older.insertBefore(li,at)};
 function workAdd(add){const u=WORK.ui;if(!u)return;
-  for(const x of add){if(x.l.text===L.m['cs.eng.step']){foldIn(u.older,workItem(x));continue}
+  for(const x of add){if(WORK.only&&/^AP-\d+$/.test(String(x.s||''))&&x.s!==WORK.only)continue;if(x.l.text===L.m['cs.eng.step']){foldIn(u.older,workItem(x));continue}
     u.live.prepend(workItem(x));if(u.live.children.length>WORK_SHOWN)foldIn(u.older,u.live.lastElementChild)}
   const n=u.older.children.length;u.empty.hidden=!!u.live.children.length;u.live.hidden=!u.live.children.length;u.fold.hidden=!n;u.sum.textContent=t('cs.eng.work_earlier',{n})}
-function workPanel(){
-  const box=el('section','card panel work');box.id='work';
+// 18 Dec 2026 (role review: an AP clerk on AP-0008 read other invoices' events): on an invoice's page the panel shows that
+// invoice's own steps and the payment and system steps, never another invoice's.
+function workPanel(only){
+  const box=el('section','card panel work');box.id='work';WORK.only=only||null;
   if(!S)return box;
   if(WORK.token!==S.token){clearTimeout(WORK.timer);WORK.timer=null;WORK.token=S.token;WORK.seq=0;WORK.lines=[];WORK.busy=0;WORK.until=0}
   const live=el('ol','');live.setAttribute('aria-live','polite');const older=el('ol','');const sum=el('summary','');const fold=el('details','',[sum,older]);const empty=el('p','we',t('cs.eng.work_empty'));
@@ -2298,8 +2300,12 @@ function platformView(){
   const lab=(td,l)=>{td.dataset.l=l;return td};
   // The token lives in this closure only: never in storage, gone when the page is left or the person signs out here.
   let token='';
-  const gate=el('div','pfgate',[el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status]);
-  function signOut(){token='';tok.value='';out.replaceChildren();gate.replaceChildren(el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status);tok.focus()}
+  // 18 Dec 2026 (the owner: "I am getting tired of this admin key stuff"): Face ID first. The admin key is pasted once,
+  // to set up the admin's passkey; after that the passkey alone signs in (POST /v1/admin/signin, cloud/src/adminPasskeys.ts).
+  const face=btn(t('cs.pf.face'),'primary','scan-face');face.id='pf-face';let faceIn=false;
+  const gateKids=()=>[el('div','pfin',[face]),el('p','fine',t('cs.pf.face_or')),el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status];
+  const gate=el('div','pfgate',gateKids());
+  function signOut(){token='';tok.value='';up=null;out.replaceChildren();gate.replaceChildren(...gateKids());face.focus()}
   // Each named admin's own passkey (cloud/src/adminPasskeys.ts): registered once, then a fresh step-up with it for this
   // key, kept in this closure only, like the key. A 403 that asks for one starts its ceremony, once, then asks again.
   let up=null;
@@ -2325,7 +2331,14 @@ function platformView(){
     const c=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
     const s=await adminCall('/v1/admin/step-up',{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:assertionOf(c)});if(!s.r.ok)throw new Error(s.j.error||s.r.statusText);
     up={token:s.j.step_up,exp:Date.now()+s.j.expires_in*1000-5000}}
-  b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();up=null;
+  face.onclick=async()=>{face.disabled=true;status.replaceChildren();
+    try{const cr0=await fetch('/v1/admin/signin/challenge',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});const ch=await cr0.json().catch(()=>({}));if(!cr0.ok||!ch.challenge)throw new Error(ch.error||cr0.statusText);
+      const cr=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
+      const r=await fetch('/v1/admin/signin',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({challenge_id:ch.challenge_id,credential_id:b64u(cr.rawId),assertion:assertionOf(cr)})});const j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.code==='admin_passkey_unknown'?t('cs.pf.face_unknown'):(j.error||r.statusText));
+      token=j.session;up={token:j.step_up,exp:Date.now()+j.expires_in*1000-5000};faceIn=true;await b.onclick()}
+    catch(e){status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{face.disabled=false}};
+  b.onclick=async()=>{b.disabled=true;status.replaceChildren();if(faceIn)faceIn=false;else{token=tok.value.trim();up=null}
     try{let {r,j}=await adminCall('/v1/admin/companies');
       if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/companies'))}
       // A key the cloud does not know (16 Dec 2026): say what is missing and the next step, not only the API's words.

@@ -185,8 +185,12 @@ async function spendConsentToken(sql: Sql, secret: string, ask: AuthorizeAsk, to
   return spent.changes === 1;
 }
 
-/** Hosts whose sign-in callbacks Purser recognises: Claude's, ChatGPT's, and this machine (a desktop or CLI client). */
-export const KNOWN_REDIRECT_HOSTS = ["claude.ai", "claude.com", "chatgpt.com"] as const;
+/**
+ * Hosts whose sign-in callbacks Purser recognises: Claude's, ChatGPT's, VS Code's (vscode.dev/redirect), Microsoft Copilot
+ * Studio's (global.consent.azure-apim.net, 18 Dec 2026), and this machine (a desktop or CLI client). Recognising a host
+ * only changes the consent page's words; any https callback a client registered may be used, with the host shown.
+ */
+export const KNOWN_REDIRECT_HOSTS = ["claude.ai", "claude.com", "chatgpt.com", "vscode.dev", "consent.azure-apim.net"] as const;
 /** Where the browser goes back to after consent, and whether Purser knows that host (code review, 13 Nov: a client names itself). */
 export function redirectHost(redirectUri: string): { host: string; known: boolean; loopback: boolean } {
   const u = new URL(redirectUri);

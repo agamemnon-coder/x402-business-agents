@@ -40,8 +40,8 @@ import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
 import type { IntegrityKeys } from "./integrityKeys.js";
 import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.js";
-import { platformAdmin } from "./adminKeys.js";
-import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
+import { liveAdminKeySha, platformAdmin } from "./adminKeys.js";
+import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminSignIn, adminSignInChallenge, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
 import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
@@ -1021,6 +1021,22 @@ export const ROUTES: Route[] = [
       const up = await adminStepUp(c.env.sql, c.env.sessionSecret, { adminId: c.audit.admin!, authorization: c.req.headers.get("authorization"), challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
       return json(200, { step_up: up.token, expires_at: up.expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
     } catch (e) { return adminRefusal(e); }
+  } },
+  { method: "POST", path: "/v1/admin/signin/challenge", summary: "A platform admin signs in with their passkey alone (18 Dec 2026): a challenge no admin owns yet, five minutes, used once. The admin key is needed once, to register the passkey; never here.", need: "public", run: async (c) => {
+    try { return json(200, await adminSignInChallenge(c.env.sql, c.now)); } catch (e) { return adminRefusal(e); }
+  } },
+  { method: "POST", path: "/v1/admin/signin", summary: "The passkey's answer to a sign-in challenge: { challenge_id, credential_id, assertion }. The passkey names its admin, whose admin key must still be live in ADMIN_KEYS. Answers { admin, session (send it as the bearer, eight hours, ended at once if that key is removed, replaced or expires), step_up (five minutes, as x-purser-admin-step-up), header }.", need: "public", run: async (c) => {
+    const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
+      assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
+    try {
+      const r = await adminSignIn(c.env.sql, c.env.sessionSecret, { challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now,
+        entry: (id) => liveAdminKeySha(c.env, id, c.now) });
+      logEvent("info", "admin.signed_in", { admin: r.admin, with: "passkey" }, c.now);
+      return json(200, { admin: r.admin, session: r.session, session_expires_at: r.session_expires_at, step_up: r.step_up, expires_at: r.step_up_expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
+    } catch (e) {
+      if (e instanceof AdminPasskeyRefused) logEvent("warn", "admin.sign_in_refused", { code: e.code }, c.now);
+      return adminRefusal(e);
+    }
   } },
   { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number).", need: "platform", run: async (c) => json(200, await platformCompanies(c.env.sql, c.now)) },
   { method: "GET", path: "/v1/admin/security-log", summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks only; never a secret.", need: "platform", run: async (c) => {
