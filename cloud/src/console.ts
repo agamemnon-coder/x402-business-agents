@@ -369,7 +369,7 @@ ul.files .fd { display: block; color: var(--muted); font-size: 12.5px; overflow-
 .auth .note-ok, .auth .note-bad, .auth .note-info { font-weight: 500; line-height: 1.5; margin: 12px 0 0; }
 .auth .stage > .note-ok:first-child { margin: 0 0 4px; }
 .auth .stage > p { margin: 16px 0 0; }
-ol.stepper { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; counter-reset: none; }
+ol.stepper { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 8px; counter-reset: none; }
 ol.stepper li { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 13.5px; font-weight: 600; }
 ol.stepper li .n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; line-height: 1; background: var(--sunken); color: var(--muted); font-size: 12.5px; font-weight: 700; }
 ol.stepper li .sl { white-space: nowrap; }
