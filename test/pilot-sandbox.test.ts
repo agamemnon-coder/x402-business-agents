@@ -120,6 +120,14 @@ describe("a sandbox company", () => {
     const ubl = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "export.xml", mime: "application/xml", base64: readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml").toString("base64") } });
     expect(ubl.status, JSON.stringify(ubl.json)).toBe(200);
     expect(ubl.json).toMatchObject({ kind: "invoice", invoice: { invoice_no: "BTX-2026-PE-001" } });
+    // Red team, 18 Dec 2026: an XML bomb (billion laughs) and an external entity (XXE) are refused unread, nothing filed.
+    const bomb = `<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;"><!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">]><Invoice>&lol3;</Invoice>`;
+    const xxe = `<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>&e;</ID></Invoice>`;
+    for (const [name, xml] of [["bomb.xml", bomb], ["xxe.xml", xxe]] as const) {
+      const r = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: name, mime: "application/xml", base64: Buffer.from(xml).toString("base64") } });
+      expect(r.status, `${name}: ${JSON.stringify(r.json)}`).toBe(400);
+      expect(JSON.stringify(r.json)).not.toContain("root:");
+    }
     // A new supplier with a real account is never added in a sandbox.
     const add = await c.env.engine!(S.id).addSupplier(inv.id, { by: "Owner", how: "Called the supplier's finance desk on the number in our contract file", address: { street: "Weg 1", city: "Utrecht", postcode: "3511 AA" } });
     expect(add.ok).toBe(false);
