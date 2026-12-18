@@ -695,12 +695,12 @@ async function engineUpload(E: EnginePass) {
   await p.goto(`${E.origin}/#/invoices`);
   await p.waitForSelector("#work");
   await p.waitForSelector("#eng-file", { state: "attached" });
-  // 26 Nov (Max: "remove the engine test money pill"): no pill in the header; the company switcher's workspace line says
-  // it, with what it means in its title (cloud/src/consoleCompany.ts companyBlock), and the footer says it on every page.
-  await p.waitForFunction(() => (document.querySelector("#co .aw .aww")?.textContent ?? "").trim() === "Engine: test money");
+  // 18 Dec 2026 (Max: "remove that Engine: test money line"): no pill in the header and no line under the company's
+  // name; the name's hover title says it (cloud/src/consoleCompany.ts companyBlock), and the footer says it on every page.
+  await p.waitForFunction(() => /Engine: test money/.test(document.querySelector("#co")?.getAttribute("title") ?? ""));
   ok(await p.locator("header.top #testchip").count() === 0 && !(await p.isVisible("#testchip")), "engine pass: no test-money pill in the header or the bar");
-  ok(await p.isVisible("#co .aw"), "engine pass: the company switcher's workspace line reads \"Engine: test money\", visible");
-  ok(/stand-in bank.*no real money.*nothing is sent to Airwallex/.test((await p.getAttribute("#co .aw", "title")) ?? ""), "engine pass: its title says the stand-in bank, no real money, nothing sent to Airwallex");
+  ok(await p.locator("#co .aw").count() === 0, "engine pass: no \"Engine: test money\" line under the company's name");
+  ok(/stand-in bank.*no real money.*nothing is sent to Airwallex/.test((await p.getAttribute("#co", "title")) ?? ""), "engine pass: the company name's title says the stand-in bank, no real money, nothing sent to Airwallex");
   ok(/stand-in bank.*Nothing is sent to Airwallex/.test((await p.textContent("#foot")) ?? ""), "engine pass: the footer says the engine pays on a stand-in bank and nothing goes to Airwallex");
 
   await p.setInputFiles("#eng-file", { name: "bergtex-BTX-2026-21.pdf", mimeType: "application/pdf", buffer: E.pdf });
@@ -747,7 +747,7 @@ async function engineUpload(E: EnginePass) {
   ok(during.every((e) => /400 \(Bad Request\)/.test(e)), `engine pass: the refused upload logs nothing but its 400 (${during.join(" | ")})`);
   // Refused in the page before anything is sent: a file of another kind.
   await p.setInputFiles("#eng-file", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("just some words") });
-  await p.waitForSelector("text=Only a PDF, JPEG or PNG can be uploaded");
+  await p.waitForSelector("text=Only a PDF, JPEG, PNG or UBL/XML invoice can be uploaded");
   ok(true, "engine pass: a file of another kind is refused in the page, in words, before sending");
 
   // The same file again: already filed, with a link to its invoice.
@@ -761,6 +761,21 @@ async function engineUpload(E: EnginePass) {
   await p.waitForSelector(".card.paper") /* 14 Nov: the invoice reads as a document; was "What Purser read" */;
   await p.frameLocator("iframe.pdfframe").locator("canvas").first().waitFor({ timeout: 20_000 });
   ok((await p.textContent("main"))!.includes("Bergtex Textil GmbH"), "engine pass: the uploaded invoice's page opens, its PDF drawn");
+  await E.settle();
+
+  // 18 Dec: a company's own invoices come in many at once, a UBL/XML export among them; one summary says what happened.
+  await p.goto(`${E.origin}/#/invoices`);
+  await p.waitForSelector("#eng-file", { state: "attached" });
+  const ubl = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml");
+  await p.setInputFiles("#eng-file", [
+    { name: "bergtex-PE-001.xml", mimeType: "application/xml", buffer: ubl },
+    { name: "bergtex-again-2.pdf", mimeType: "application/pdf", buffer: E.pdf },
+  ]);
+  await p.waitForSelector("text=1 filed · 1 already there · 0 not filed", { timeout: 30_000 });
+  ok(true, "engine pass: two files at once, a UBL/XML among them, end in one summary (1 filed, 1 already there)");
+  await E.settle();
+  await p.goto(`${E.origin}/#/invoices/${id}`);
+  await p.waitForSelector(".card.paper");
   await E.settle();
 }
 

@@ -17,7 +17,8 @@ import { cashCheck, type CashView } from "../ap/cashCheck.js";
 import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
 import { toCents } from "../lib/money.js";
-import { limitRule, payableAccount } from "../ap/checkerCore.js";
+import { limitRule, payableAccount, statusOf } from "../ap/checkerCore.js";
+import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
@@ -317,6 +318,14 @@ export interface InvoiceView {
    * when the agents and code's checks say pay (src/ap/pay.ts payAlone).
    */
   alone_limit?: { currency: string; amount: string; within: boolean } | null;
+  /**
+   * 18 Dec 2026 (the owner: a pilot company must see Purser on its own invoices): a sandbox company's own invoice that is
+   * blocked only because its bank account is a real one (finding sandbox_real_iban) carries what Purser would do with it
+   * if it were live: pay it alone (within the limit, nothing for the CFO), ask the CFO, hold it for a person, wait for
+   * the supplier, or block it, with the finding that decides. It is a reading of the same checks, never an action:
+   * the invoice stays blocked and nothing is proposed, signed or paid.
+   */
+  would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
 }
 
 /** What a negotiation agreed, as the hands-on demo's route hands it to the engine (EngineHost.negotiated). */
@@ -800,7 +809,22 @@ export class EngineHost {
       doc_sha256: inv.doc_sha256,
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
+      ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
     };
+  }
+
+  /** What Purser would do with a sandbox company's real-IBAN invoice if it were live (InvoiceView.would): words only. */
+  private wouldOf(inv: ApInvoiceRow): NonNullable<InvoiceView["would"]> {
+    const rest = inv.findings.filter((f) => f.code !== "sandbox_real_iban");
+    const status = statusOf(rest);
+    const first = (level: string) => rest.find((f) => f.level === level) ?? null;
+    if (status === "blocked") { const f = first("block"); return { route: "block", code: f?.code ?? null, reason: f?.detail ?? null }; }
+    if (status === "needs_review") { const f = first("review"); return { route: "hold", code: f?.code ?? null, reason: f?.detail ?? null }; }
+    if (status === "needs_vendor") { const f = first("wait"); return { route: "wait", code: f?.code ?? null, reason: f?.detail ?? null }; }
+    const cfo = rest.find((f) => CFO_FINDINGS.has(f.code));
+    if (cfo) return { route: "ask_cfo", code: cfo.code, reason: cfo.detail };
+    const lim = this.aloneLimitOf(inv);
+    return lim && lim.within ? { route: "pay_alone", code: null, reason: null } : { route: "ask_cfo", code: null, reason: null };
   }
 
   private aloneLimitOf(inv: ApInvoiceRow): { currency: string; amount: string; within: boolean } | null {

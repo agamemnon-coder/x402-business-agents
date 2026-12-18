@@ -49,7 +49,7 @@ describe("the company and the session", () => {
     expect(html).not.toContain("placeTest");
     // 18 Dec 2026 (the owner): no "Engine: test money" line under the company's name; the sandbox bar and the footer say
     // test money on every page, and the name's hover says it too.
-    expect(fn("companyBlock")).toContain("ENG_ON?null:aw?");
+    expect(fn("companyBlock")).toContain("ENG_ON?'':aw?");
     expect(fn("companyBlock")).toContain("(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')");
     expect(html).toContain("function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine()}");
   });

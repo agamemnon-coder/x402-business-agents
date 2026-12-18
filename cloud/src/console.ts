@@ -1016,19 +1016,24 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 // An upload: PDF, JPEG or PNG, one file, at most 15 MB, refused here in words before anything is sent.
 const ENG_MAX=15*1024*1024;
-const ENG_TYPES={'application/pdf':/\.pdf$/i,'image/jpeg':/\.jpe?g$/i,'image/png':/\.png$/i};
+// 18 Dec 2026: a UBL / Peppol invoice too (the XML an accounting package exports; the engine reads it as structured data).
+const ENG_TYPES={'application/pdf':/\.pdf$/i,'image/jpeg':/\.jpe?g$/i,'image/png':/\.png$/i,'application/xml':/\.xml$/i,'text/xml':/\.xml$/i};
+const ENG_BATCH=20;
 const fileType=(f)=>{if(f.type)return ENG_TYPES[f.type]?f.type:'';for(const k in ENG_TYPES)if(ENG_TYPES[k].test(f.name||''))return k;return ''};
 const readBase64=(f)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const s=String(r.result||'');ok(s.slice(s.indexOf(',')+1))};r.onerror=()=>no(r.error);r.readAsDataURL(f)});
 function uploadRow(o){
   const said=el('div','');said.setAttribute('role','status');
-  const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png';file.tabIndex=-1;file.setAttribute('aria-hidden','true');
+  const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml';file.multiple=true;file.tabIndex=-1;file.setAttribute('aria-hidden','true');
   const up=btn(t('cs.eng.upload'),'primary');
   const drop=el('div','drop eng',[ic('file-text'),el('span','sub',t('cs.eng.upload_sub')),up,file]);
   const busy=(on)=>{up.disabled=on;up.textContent=on?t('cs.eng.uploading'):t('cs.eng.upload')};
   async function send(fs){
     if(!fs.length||up.disabled)return;
-    const f=fs[0],mime=fs.length===1?fileType(f):'';
-    const no=fs.length>1?t('cs.eng.one_file'):!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):!f.size?t('cs.eng.unreadable'):'';
+    if(fs.length>ENG_BATCH){said.replaceChildren(note(t('cs.eng.one_file'),'bad'));return}
+    // 18 Dec 2026: several files at once (a month of invoices, or an accounting package's export), one after the other.
+    if(fs.length>1)return sendMany(fs);
+    const f=fs[0],mime=fileType(f);
+    const no=!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):!f.size?t('cs.eng.unreadable'):'';
     if(no){said.replaceChildren(note(no,'bad'));return}
     busy(true);said.replaceChildren();
     try{
@@ -1043,6 +1048,19 @@ function uploadRow(o){
       await o.filed();
       said.replaceChildren(note(inv?t('cs.eng.filed',{id:inv.id}):t('cs.eng.filed_other'),'ok'));
       if(s&&s.error)said.append(note(s.error,'bad'));
+    }catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}
+    finally{busy(false)}
+  }
+  async function sendMany(fs){
+    busy(true);said.replaceChildren();let filed=0,dup=0;const bad=[];
+    try{
+      for(const [n,f] of fs.entries()){up.textContent=t('cs.eng.batch_busy',{n:n+1,of:fs.length});
+        const name=String(f.name||'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,200)||'upload',mime=fileType(f);
+        if(!mime||f.size>ENG_MAX||!f.size){bad.push(name+': '+(!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):t('cs.eng.unreadable')));continue}
+        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else filed++}
+        catch(e){if(e instanceof Expired)throw e;bad.push(name+': '+(e&&e.message?e.message:''))}}
+      if(filed){const s=await engineCall('/v1/engine/sync',{method:'POST'});engineStale();await o.filed();if(s&&s.error)bad.push(s.error)}
+      said.replaceChildren(note(t('cs.eng.batch_done',{n:filed,d:dup,b:bad.length}),filed?'ok':'info'),...bad.slice(0,10).map((x)=>note(x,'bad')));
     }catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}
     finally{busy(false)}
   }

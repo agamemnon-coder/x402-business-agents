@@ -275,6 +275,13 @@ function invoiceDoc(i,entries){
 function whyCard(i){const why=i.rationale;if(!why||!why.funding||!why.rail||!why.rule)return null;const ww=rationaleWords(why),W=WHY_LABELS[L.lang==='nl'?'nl':'en'];
   return el('div','card panel why',[el('h2','',[W.why,' ',el('span','pill',W[why.outcome==='executed'?'executed':why.outcome==='failed'?'failed':'stopped'])]),dl([[W.funding,ww.funding],[W.rail,ww.rail],
     [W.rule,cap(ww.rule)+(why.rule.policy_version!=null?' · '+W.policy+why.rule.policy_version:'')],[W.approval,why.approval?cap(ww.approval)+' · '+stamp(why.approval.at):W.none],[W.replaced,cap(ww.replacement)],[W.refused,cap(ww.refused)]])])}
+// What Purser would do (18 Dec 2026): a pilot company's own invoice, blocked only because its bank account is real (the
+// sandbox pays test accounts only), says what Purser would do with it if it were live. Words only: nothing is filed,
+// signed or paid from here, and the reason is the finding's own words, shown as text.
+const WOULD_IC={pay_alone:'circle-check',ask_cfo:'scan-face',hold:'triangle-alert',wait:'clock',block:'octagon-x'};
+function wouldCard(v){const w=v&&v.would;if(!w)return null;
+  return el('div','card panel would would-'+w.route,[el('div','would-h',[el('span','would-ic',[ic(WOULD_IC[w.route]||'info')]),el('div','',[el('span','would-eye',t('cs.would.h')),el('b','',t('cs.would.'+w.route))])]),
+    w.reason?el('p','would-why',String(w.reason)):null,el('p','fine',t('cs.would.sandbox'))])}
 async function invoiceView(id){
   title(t('cs.invoice'));
   // With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's.
@@ -309,7 +316,7 @@ async function invoiceView(id){
   const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),pages]);
   // The payment card where the person acts, or the proof once paid, first; then the checks, the entries it produced; the
   // panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
-  stack=el('div','stack'+(pay||proof?'':' later'),[pay,proof,eng?awxCard(id):null,whyCard(i),checks,jr,pay||proof?workPanel():note(t('cs.approved_on_phone'))]);
+  stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine),pay,proof,eng?awxCard(id):null,whyCard(i),checks,jr,pay||proof?workPanel():note(t('cs.approved_on_phone'))]);
   view().replaceChildren(back,top,trail,el('div','split inv',[el('div','docs',[paper,doc]),stack]));
   readJournal();
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
@@ -379,6 +386,14 @@ async function tokensView(){
 `;
 
 export const UI_CSS = `
+/* What Purser would do (18 Dec 2026): one calm card on top of a pilot company's own blocked invoice. */
+.would { border-left: 3px solid rgba(240, 179, 84, .7) !important; }
+.would.would-pay_alone { border-left-color: rgba(52, 211, 153, .8) !important; } .would.would-block { border-left-color: rgba(255, 138, 122, .8) !important; }
+.would-h { display: flex; align-items: center; gap: 12px; } .would-h b { display: block; font-weight: 500; font-size: 15px; margin-top: 2px; }
+.would-eye { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.would-ic { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; border: 1px solid rgba(240, 179, 84, .4); color: #f0b354; flex: none; }
+.would-pay_alone .would-ic { border-color: rgba(52, 211, 153, .5); color: #34d399; } .would-block .would-ic { border-color: rgba(255, 138, 122, .5); color: #ff8a7a; }
+.would-why { margin: 10px 0 0; } .would .fine { margin: 8px 0 0; }
 .t0close { border-left: 4px solid var(--ok, #067647); display: grid; gap: 6px; margin-bottom: 16px; }
 .t0close.bad { border-left-color: var(--bad, #b42318); }
 .t0close h2 { display: flex; align-items: center; gap: 8px; }

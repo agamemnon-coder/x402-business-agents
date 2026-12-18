@@ -118,6 +118,9 @@ try {
   await C.page.goto(`${ORIGIN}/#/pilot`);
   await C.page.waitForTimeout(2500);
   await full("10-pilot");
+  // 18 Dec 2026: the pilot's window (30 days, 100 own invoices) on top; the company block never says "null".
+  ok(/Day 1 of 30|Dag 1 van 30/.test((await C.page.textContent(".pp-window")) ?? ""), "the pilot page shows the window: day 1 of 30");
+  ok(!/\bnull\b/.test((await C.page.textContent("#co")) ?? ""), "the company block holds no 'null'");
   // --- The pilot desk (18 Dec 2026): the button on every pilot page; report, ask Purser, my reports --------------------
   await C.page.click("#fbfab");
   await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
@@ -184,6 +187,12 @@ try {
     await C.page.click("details.pp-more summary"); await C.page.locator("details.pp-more").scrollIntoViewIfNeeded(); await snap(C.page, `19-${lang}-more`);
     const more = await C.page.$$eval(".pp-more-t", (as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
     ok(more.length === 4, `${lang}: four tiles (${more.join(" ")})`);
+    const arch = await C.page.$$eval(".pp-arch a.ar-n", (as) => as.map((a) => a.getAttribute("href") ?? ""));
+    ok(arch.length === 7 && arch.every((h) => /^#\/[a-z]+$/.test(h)), `${lang}: the architecture has 7 blocks, each a link (${arch.join(" ")})`);
+    // 18 Dec 2026 (the owner: "no letters, clear visuals"): each block is a drawing with a title, no text on the page.
+    const blocks = await C.page.$$eval(".pp-arch a.ar-n", (as) => as.map((a) => ({ icon: !!a.querySelector(".ar-i path, .ar-i rect"), title: a.querySelector("title")?.textContent ?? "", text: a.querySelectorAll("text").length })));
+    ok(blocks.every((b) => b.icon && b.title.length > 1 && b.text === 0), `${lang}: every block is a drawing with a title and no words (${blocks.map((b) => b.title).join(", ")})`);
+    ok(await C.page.$$eval(".pp-arch animateMotion", (m) => m.length) === 6, `${lang}: six dots move along the lines`);
     for (const h of more) { await C.page.goto(`${ORIGIN}/${h}`); await C.page.waitForTimeout(1800); ok(!(await C.page.$("text=/This page did not load|Deze pagina laadde niet/")), `${lang}: ${h} opens`); }
     await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { timeout: 15_000 });
     await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
