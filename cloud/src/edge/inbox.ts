@@ -60,6 +60,9 @@ export async function requeueWaitingMail(sql: Sql, queue: MailQueue, now: Date, 
 export type Filed = { outcome: "filed" | "refused" | "skipped"; note: string } | { outcome: "retry"; note: string };
 
 /** One queued e-mail into the company's engine; the answer says whether the queue should try it again. */
+/** The most attachments one e-mail files (src/ap/inbox.ts MAX_EMAIL_ATTACHMENTS; test/pilot-sandbox.test.ts keeps them equal). */
+export const MAIL_ATTACHMENTS_FILED = 20;
+
 export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi }, body: unknown, attempts: number): Promise<Filed> {
   const job = body as Partial<MailJob> | null;
   if (!job || typeof job.tenant_id !== "string" || typeof job.mail_id !== "string" || !ID.test(job.tenant_id) || !ID.test(job.mail_id)) return { outcome: "skipped", note: "not a message of this queue" };
@@ -86,15 +89,31 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       return { outcome: "refused", note: q.message };
     }
     let out: { kind: string; invoice: unknown };
+    const auth = senderAuthOf(bytes);
     try {
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
-      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(senderAuthOf(bytes)) });
+      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
     } catch (x) {
       await intake().catch(() => undefined);
       throw x;
     }
     // Nothing new filed (the same file again, or an e-mail whose PDFs were all filed before): given back to the quota.
     if (out.kind === "duplicate_document" || !out.invoice) await intake().catch(() => undefined);
+    // 18 Dec 2026 (security review): an e-mail whose sender failed the checks (a trusted server said SPF, DKIM or DMARC
+    // failed) is still filed and shown, held for a person: a spoofed invoice is what Purser is there to catch. It does not
+    // count against the company's invoices, so nobody can use up a pilot by mailing junk to its address; the daily mail
+    // quota (../mail.ts) still bounds how many come in.
+    else if (auth.verdict === "fail") await intake().catch(() => undefined);
+    // 18 Dec 2026 (red team: one e-mail with 20 invoice PDFs counted as one, so a pilot's 100 became 2,000 by mail):
+    // each further invoice the e-mail filed takes its own count. They are filed already; at the limit the rest are not
+    // counted past it, and from then on nothing new is taken in (../pilotWindow.ts), so one e-mail overshoots by its
+    // attachments at most (20).
+    else {
+      const more = Math.max(0, Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS_FILED) - 1);
+      for (let i = 0; i < more; i++) {
+        try { await reserveIntake(env.sql, job.tenant_id, "mail", new Date()); } catch (q) { if (q instanceof PilotRefused) break; throw q; }
+      }
+    }
     const note = `filed by the cloud's engine (${out.kind})`;
     await mark("done", note);
     return { outcome: "filed", note };

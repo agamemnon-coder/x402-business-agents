@@ -100,4 +100,27 @@ describe("the pilot's window: 30 days and 100 of its own invoices", () => {
     const after = (await platformCompanies(sql, at(40))).companies.find((x) => x.id === "t_pilot_w");
     expect(after?.pilot).toMatchObject({ ended: "days", used: 0, invoice_limit: 100 });
   });
+
+  // Red team, 18 Dec 2026: a burst of uploads at once must never pass the limit (the count and the check are one
+  // statement), and a burst after the end must all be refused.
+  it("attack: 200 own invoices at once take exactly 100; after the end 50 at once take none", async () => {
+    const sql = await pilotDb();
+    await pilotWindow(sql, "t_pilot_w", START);
+    const tries = await Promise.all(Array.from({ length: 200 }, (_, i) => code(reserveIntake(sql, "t_pilot_w", (["upload", "mail", "manual", "ai"] as const)[i % 4]!, at(1)))));
+    expect(tries.filter((x) => x === "ok")).toHaveLength(100);
+    expect(tries.filter((x) => x !== "ok").every((x) => x === "pilot_ended")).toBe(true);
+    expect((await pilotWindow(sql, "t_pilot_w", at(1)))!.used).toBe(100);
+    const late = await pilotDb();
+    await pilotWindow(late, "t_pilot_w", START);
+    const after = await Promise.all(Array.from({ length: 50 }, () => code(reserveIntake(late, "t_pilot_w", "upload", at(31)))));
+    expect(after.every((x) => x === "pilot_ended")).toBe(true);
+  });
+
+  it("attack: a window cannot be widened by a company: the extension route is the platform's alone, and no company route writes pilot_window", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("cloud/src/app.ts", "utf8") + readFileSync("cloud/src/pilotProgram.ts", "utf8") + readFileSync("cloud/src/console.ts", "utf8");
+    const writers = [...src.matchAll(/(UPDATE|INSERT[^;]*INTO)\s+pilot_window/g)];
+    expect(writers).toHaveLength(0);
+    for (const r of ROUTES.filter((x) => /pilot\/window/.test(x.path))) expect(r.need, r.path).toBe("platform");
+  });
 });

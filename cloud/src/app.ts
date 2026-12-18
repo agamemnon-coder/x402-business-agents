@@ -1032,6 +1032,8 @@ export const ROUTES: Route[] = [
       const r = await adminSignIn(c.env.sql, c.env.sessionSecret, { challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now,
         entry: (id) => liveAdminKeySha(c.env, id, c.now) });
       logEvent("info", "admin.signed_in", { admin: r.admin, with: "passkey" }, c.now);
+      const ping = adminSignInPing(c, r.admin);
+      if (ping) { if (c.env.waitUntil) c.env.waitUntil(ping); else await ping; }
       return json(200, { admin: r.admin, session: r.session, session_expires_at: r.session_expires_at, step_up: r.step_up, expires_at: r.step_up_expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
     } catch (e) {
       if (e instanceof AdminPasskeyRefused) logEvent("warn", "admin.sign_in_refused", { code: e.code }, c.now);
@@ -2402,6 +2404,19 @@ export const FEEDBACK_KINDS = ["bug", "idea", "question"] as const;
  * The operator's ping for a tester's note (18 Dec 2026): the company's address and the kind only, so no tester's words
  * leave for ntfy; a topic that is not a public https address is never called. Failing quietly: the note is stored.
  */
+/**
+ * 18 Dec 2026 (security review): every platform admin sign-in with a passkey pings the operator's topic, so a sign-in
+ * nobody expected is seen at once. The admin's id and the time only; never a token, an address or a device.
+ */
+function adminSignInPing(c: Ctx, admin: string): Promise<void> | null {
+  const topic = c.env.operatorNtfy, out = c.env.outbound;
+  if (!topic?.url || !out || !egressAllowed(topic.url)) return null;
+  const headers: Record<string, string> = { "content-type": "text/plain; charset=utf-8", title: "Purser: admin sign-in", tags: "key", priority: "high" };
+  if (topic.token) headers.authorization = `Bearer ${topic.token}`;
+  return out(topic.url, { method: "POST", redirect: "manual", headers, body: `Admin ${admin.slice(0, 60)} signed in to Purser Cloud with a passkey at ${c.now.toISOString().slice(0, 16).replace("T", " ")} UTC. Not you? Remove that key from ADMIN_KEYS at once.` })
+    .then(() => undefined, () => undefined);
+}
+
 function operatorPing(c: Ctx, kind: string): Promise<void> | null {
   const topic = c.env.operatorNtfy, out = c.env.outbound;
   if (!topic?.url || !out || !egressAllowed(topic.url)) return null;

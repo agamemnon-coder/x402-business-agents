@@ -233,6 +233,8 @@ export interface ResumeReport {
 /** What an upload, a sample or a composed invoice answers. */
 export interface UploadResult {
   kind: string; sha256: string; invoice: InvoiceView | null;
+  /** How many invoices the upload filed (an e-mail's attachments each); absent on an older engine: one at most. */
+  filed?: number;
   /**
    * 17 Nov: an invoice ready to pay inside the agent's limit: its financial context and code's cash check (src/ap/cashCheck.ts),
    * read from the company's ledger and bank now. outcome hold: the agent does not pay it alone, and nothing is sent.
@@ -714,7 +716,9 @@ export class EngineHost {
     // Read again: a note written after the checks is on the row, not on what the inbox returned.
     const view = inv ? this.invoice(inv.id) : null;
     const cash = view ? await this.cashOf(view) : null;
-    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, ...(cash ? { cash } : {}) };
+    // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
+    // counts invoices counts each of them, not the e-mail once.
+    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, ...(cash ? { cash } : {}) };
   }
 
   /**

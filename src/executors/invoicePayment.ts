@@ -34,7 +34,7 @@ import { negotiationOf, otherPayoutForBill, snapshot, treasuryState, type Invoic
 import { ibanSha } from "../agents/invoice.js";
 import { eurInFlightCents } from "../policy/available.js";
 import { exclusive, heldPayoutCents, holdPayout, releasePayout } from "../policy/payoutLock.js";
-import { checkpoint, step } from "../policy/saga.js";
+import { checkpoint, closedIfRefusedBeforeAnyStep, step } from "../policy/saga.js";
 import { authorize } from "../policy/principals.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
@@ -86,7 +86,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
   // the supplier payments (src/policy/payoutLock.ts): a payment executed at the same time, by either executor, counts it.
   const terms = await exclusive(async () => {
     const pre = treasuryState(db, await snapshot(db, rail, `pre-exec:${proposalId}`));
-    return beginExecution<InvoicePaymentTerms>(db, proposalId, (t) => {
+    return closedIfRefusedBeforeAnyStep(db, proposalId, () => beginExecution<InvoicePaymentTerms>(db, proposalId, (t) => {
       // Its own kind only (zero-trust matrix, 12 November): this executor sends euros, so another kind's signed terms
       // (a supplier payment in lira, started here after its own first try failed) would leave as the same number of euros.
       if (t.kind !== "invoice_payment") throw new Error(`${proposalId} is not an invoice payment`);
@@ -127,7 +127,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       // what the conversion brings in, until the conversion is recorded and the payout row is written.
       if (t.conversion) holdPayout(db, proposalId, t.conversion.request_id, "USD", toCents(t.conversion.sell_amount));
       holdPayout(db, proposalId, t.transfer_request_id, "EUR", outCents(t) - (t.conversion ? toCents(t.conversion.buy_amount) : 0));
-    }, now());
+    }, now()), now());
   });
 
   let conversionId: string | null = null;

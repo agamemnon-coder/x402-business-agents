@@ -10,6 +10,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS } from "../cloud/src/adminPasskeys.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 import { ADMIN_TOKEN, signInAssertion, testCloud, type TestCloud } from "./support/cloud.js";
 
 type Pk = { pk: ReturnType<typeof softPasskey>; credential_id: string };
@@ -236,5 +237,38 @@ describe("signing in with the admin's passkey alone", () => {
     expect([busy.status, busy.json.code]).toEqual([429, "admin_signin_busy"]);
     c.clock.now = new Date(c.clock.now.getTime() + 6 * 60 * 1000);
     expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
+  });
+
+  it("pings the operator's topic on each sign-in, with the admin's id and never a token", async () => {
+    const sent: { url: string; body: string; title: string | null }[] = [];
+    c.env.operatorNtfy = { url: "https://ntfy.sh/purser-test-topic" };
+    c.env.outbound = async (url, init) => { sent.push({ url, body: String(init.body), title: new Headers(init.headers).get("title") }); return new Response("ok"); };
+    const key = await admin("max-2026q4c");
+    const p = newPasskey();
+    await register(key, p);
+    const r = await signIn(p);
+    expect(r.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.title).toBe("Purser: admin sign-in");
+    expect(sent[0]!.body).toMatch(/Admin max-2026q4c signed in .* Not you\?/);
+    expect(sent[0]!.body).not.toContain(r.json.session as string);
+    expect(sent[0]!.body).not.toMatch(/pak_|pas\./);
+  });
+
+  // Red team, 18 Dec 2026.
+  it("attack: ten sign-ins racing on one challenge get one session; a passkey signed for another site (phishing) is refused", async () => {
+    const key = await admin("max-2026q4c");
+    const p = newPasskey();
+    await register(key, p);
+    const ch = await c.req("POST", "/v1/admin/signin/challenge", {});
+    const body = { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) };
+    const all = await Promise.all(Array.from({ length: 10 }, () => c.req("POST", "/v1/admin/signin", { body })));
+    expect(all.filter((r) => r.status === 200)).toHaveLength(1);
+    // Phishing: the same passkey's assertion, made on another origin and rpId.
+    const ch2 = await c.req("POST", "/v1/admin/signin/challenge", {});
+    const a = p.pk.assert("0x00", { challenge: signInChallengeFor(ch2.json.challenge as string), origin: "https://purser-login.evil.example", rpId: "evil.example" });
+    const b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
+    const phished = await c.req("POST", "/v1/admin/signin", { body: { challenge_id: ch2.json.challenge_id, credential_id: p.credential_id, assertion: { authenticatorData: b64(a.authenticatorData), clientDataJSON: b64(a.clientDataJSON), signature: b64(a.signature) } } });
+    expect([phished.status, phished.json.code]).toEqual([401, "admin_passkey_failed"]);
   });
 });
