@@ -166,6 +166,25 @@ try {
   ok(true, "the exit report shows what was measured, though the 30-day programme was never started");
   await full("16-exit");
   ok(realErrors(C.errors).length === 0, `the sandbox pages log no error ${realErrors(C.errors).join(" | ").slice(0, 400)}`);
+  // --- No dead zones, in English and Dutch (18 Dec 2026): every step tile opens its page, every desk tab answers -------
+  for (const lang of ["en", "nl"] as const) {
+    await C.page.evaluate((l) => { try { localStorage.setItem("purser.cloud.language", l); } catch { /* private window */ } }, lang);
+    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.reload(); await C.page.waitForSelector(".pp-trail .pp-tile", { timeout: 20_000 });
+    await snap(C.page, `17-${lang}-pilot`);
+    const hrefs = await C.page.$$eval(".pp-trail .pp-tile", (as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
+    ok(hrefs.length === 5 && hrefs.every((h) => h.startsWith("#/")), `${lang}: five step tiles, each a link (${hrefs.join(" ")})`);
+    for (const h of hrefs) {
+      await C.page.goto(`${ORIGIN}/${h}`); await C.page.waitForTimeout(1800);
+      const dead = await C.page.$("text=/This page did not load|Deze pagina laadde niet|did not load/");
+      ok(!dead, `${lang}: ${h} opens`);
+    }
+    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { timeout: 15_000 });
+    await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
+    for (const k of ["report", "ask", "mine"]) { await C.page.click(`#fbpanel [role=tab][data-k=${k}]`); await C.page.waitForTimeout(500); ok(!!(await C.page.$("#fbpanel .fb-pane")), `${lang}: desk tab ${k} shows`); }
+    await snap(C.page, `18-${lang}-desk`);
+    await C.page.keyboard.press("Escape");
+  }
+  ok(realErrors(C.errors).length === 0, `English and Dutch log no error ${realErrors(C.errors).join(" | ").slice(0, 400)}`);
 } catch (e) {
   failed++;
   console.log(`FAIL  the journey stopped: ${String(e).slice(0, 400)}`);

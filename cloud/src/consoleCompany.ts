@@ -55,7 +55,7 @@ export const CO_WORDS = {
     alerts_h: "Notifications", alerts_sub: "Who hears when a payment waits for the CFO.", alerts_set: "{n} alert targets", alerts_none: "No alert target yet",
     alerts_go: "Set up alerts", access_h: "API and MCP access", access_sub: "How software reads this company.",
     mcp_addr: "MCP address", rest_addr: "REST API", your_scopes: "This session may", keys_owner: "Keys are made by an owner, under People and keys below.",
-    fbx_open: "Pilot desk", fbx_eye: "Purser pilot", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_sub: "Ask about your own invoices, payments and checks. Purser's agent reads your company's records only; it never pays or approves.", fbx_ask_ph: "e.g. Which invoices are waiting for me?", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "Answers are written by AI (Claude) from your records; check what matters on the page itself.", fbx_ask_s1: "What needs my attention today?", fbx_ask_s2: "Why was an invoice held?", fbx_ask_s3: "How much is waiting for my approval?", fbx_mine_sub: "What your company sent, newest first. The Purser team reads every note.", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_sub: "Something wrong, an idea or a question? It goes straight to the Purser team, with the page you are on.", fbx_k_bug: "Something is wrong", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What did you see, and what did you expect?", fbx_page: "Page: {page}", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
+    fbx_open: "Pilot desk", fbx_h: "Pilot desk", fbx_t_report: "Report", fbx_t_ask: "Ask Purser", fbx_t_mine: "My reports", fbx_ask_ph: "Ask about your invoices…", fbx_ask_send: "Ask", fbx_ask_wait: "Reading your records…", fbx_ask_off: "Ask Purser is not available right now. Use Report instead; the Purser team answers.", fbx_ask_fine: "AI · reads only your records · never pays", fbx_ask_s1: "What needs me today?", fbx_ask_s2: "Why was one held?", fbx_ask_s3: "What waits for approval?", fbx_mine_none: "Nothing sent yet.", fbx_loading: "Loading…", fbx_k_bug: "Bug", fbx_k_idea: "Idea", fbx_k_question: "Question", fbx_ph: "What happened?", fbx_page: "Page: {page}", fbx_send: "Send", fbx_close: "Close", fbx_thanks: "Thank you, received. The Purser team reads every note.", fbx_fail: "Not sent: ", pf_fb_h: "Feedback from testers", pf_fb_sub: "Newest first. Each note says its kind and the page it came from.", pf_fb_none: "No feedback yet.", 
     fb_h: "Feedback", fb_sub: "Tell us what works and what does not. The Purser team reads it; at most 2,000 characters.", fb_send: "Send", fb_thanks: "Thank you: received.", fb_fail: "Not sent: ",
     danger_h: "Danger zone", danger_sub: "Sign out of this browser. Your session ends at once.", danger_guest: "Leave the demo company. Nothing you saw is kept.",
   },
@@ -90,7 +90,7 @@ export const CO_WORDS = {
     alerts_h: "Meldingen", alerts_sub: "Wie het hoort als een betaling op de CFO wacht.", alerts_set: "{n} meldingsadressen", alerts_none: "Nog geen meldingsadres",
     alerts_go: "Meldingen instellen", access_h: "API- en MCP-toegang", access_sub: "Hoe software dit bedrijf leest.",
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Sleutels maakt een eigenaar, onder Mensen en sleutels hieronder.",
-    fbx_open: "Pilotdesk", fbx_eye: "Purser-pilot", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_sub: "Vraag naar je eigen facturen, betalingen en controles. De agent van Purser leest alleen de gegevens van jouw bedrijf; hij betaalt of keurt nooit iets goed.", fbx_ask_ph: "bijv. Welke facturen wachten op mij?", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "Antwoorden worden door AI (Claude) geschreven uit jouw gegevens; controleer wat ertoe doet op de pagina zelf.", fbx_ask_s1: "Wat vraagt vandaag mijn aandacht?", fbx_ask_s2: "Waarom werd een factuur vastgehouden?", fbx_ask_s3: "Hoeveel wacht er op mijn goedkeuring?", fbx_mine_sub: "Wat jullie stuurden, nieuwste eerst. Het Purser-team leest elke melding.", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_sub: "Klopt er iets niet, een idee of een vraag? Het gaat direct naar het Purser-team, met de pagina waar je bent.", fbx_k_bug: "Er klopt iets niet", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat zag je, en wat verwachtte je?", fbx_page: "Pagina: {page}", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
+    fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom vastgehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er?", fbx_page: "Pagina: {page}", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
     danger_h: "Gevarenzone", danger_sub: "Afmelden in deze browser. Je sessie stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
@@ -268,7 +268,7 @@ function feedbackCard(m){
 // The tester portal (18 Dec 2026): a Feedback button on every page of a pilot company, not the demo. It opens a small
 // panel: what kind of note, the text, and the page it is on, sent as POST /v1/feedback { text, kind, page }; the Purser
 // team reads it on the Companies page (#/platform) and gets a ping without the text.
-const FB_KINDS=['bug','idea','question'];
+const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sparkles',question:'info'};
 function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&ME.sandbox&&ME.sandbox.pilot);
   if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
   if(b){b.hidden=false;return}
@@ -278,7 +278,7 @@ function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('tex
   const page=fbPage();
   // Three tabs: report something, ask Purser's agent about this company's own records, and the notes sent so far.
   const tabs=el('div','fb-tabs');tabs.setAttribute('role','tablist');const body=el('div','fb-body');
-  const panel=el('div','fbpanel',[el('div','fb-top',[el('div','',[el('span','fb-eye',cw('fbx_eye')),el('h3','',cw('fbx_h'))]),(()=>{const x=el('button','fb-x',[ic('x')]);x.type='button';x.setAttribute('aria-label',cw('fbx_close'));x.onclick=()=>closeFb();return x})()]),tabs,body]);
+  const panel=el('div','fbpanel',[el('div','fb-top',[el('h3','',[ic('mail'),cw('fbx_h')]),(()=>{const x=el('button','fb-x',[ic('x')]);x.type='button';x.setAttribute('aria-label',cw('fbx_close'));x.onclick=()=>closeFb();return x})()]),tabs,body]);
   panel.id='fbpanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label',cw('fbx_h'));
   panel.addEventListener('keydown',(e)=>{if(e.key==='Escape')closeFb()});
   const views={report:fbReport(page),ask:fbAsk(),mine:fbMine()};
@@ -288,19 +288,19 @@ function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('tex
 function closeFb(){const p=$('#fbpanel');if(p)p.remove();const b=$('#fbfab');if(b)b.focus()}
 function fbReport(page){
   let kind='bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cw('fbx_t_report'));
-  for(const k of FB_KINDS){const x=el('button','',cw('fbx_k_'+k));x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
+  for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cw('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
   const ta=el('textarea','');ta.id='fbx-text';ta.maxLength=2000;ta.rows=4;ta.placeholder=cw('fbx_ph');ta.setAttribute('aria-label',cw('fbx_t_report'));
   const out=el('div','');out.setAttribute('role','status');const send=btn(cw('fbx_send'),'primary','check');send.id='fbx-send';
   send.onclick=async()=>{const text=ta.value.trim();if(!text){ta.focus();return}send.disabled=true;out.replaceChildren();
     try{await api('/v1/feedback',{method:'POST',body:{text,kind,page}});ta.value='';out.replaceChildren(note(cw('fbx_thanks'),'ok'))}
     catch(e){if(e instanceof Expired)throw e;out.replaceChildren(note(cw('fbx_fail')+(e&&e.message?e.message:''),'bad'))}finally{send.disabled=false}};
-  return {node:el('div','fb-pane',[el('p','sub',cw('fbx_sub')),seg,ta,el('p','fine fb-page',[ic('link-2'),cw('fbx_page',{page})]),el('div','row2',[send]),out]),open:()=>ta.focus()}}
+  return {node:el('div','fb-pane',[seg,ta,el('div','fb-foot',[el('span','fb-page',[ic('link-2'),page]),send]),out]),open:()=>ta.focus()}}
 // Ask Purser about this company (POST /v1/ask/company): an agent with read-only tools over this company's records only,
 // streamed as lines of JSON; the answer is shown as text, never as HTML. It pays nothing, approves nothing.
 function fbAsk(){
   const log=el('div','fb-log');log.setAttribute('aria-live','polite');const hist=[];
-  const q=el('textarea','');q.id='fbx-ask';q.rows=2;q.maxLength=1000;q.placeholder=cw('fbx_ask_ph');q.setAttribute('aria-label',cw('fbx_t_ask'));
-  const go=btn(cw('fbx_ask_send'),'primary','sparkles');go.id='fbx-ask-send';
+  const q=el('textarea','');q.id='fbx-ask';q.rows=1;q.maxLength=1000;q.placeholder=cw('fbx_ask_ph');q.setAttribute('aria-label',cw('fbx_t_ask'));
+  const go=btn('','primary','arrow-right');go.setAttribute('aria-label',cw('fbx_ask_send'));go.classList.add('fb-go');go.id='fbx-ask-send';
   const bubble=(who,text)=>{const b=el('div','fb-msg '+who,text);log.append(b);log.scrollTop=log.scrollHeight;return b};
   const tips=el('div','fb-tips',['fbx_ask_s1','fbx_ask_s2','fbx_ask_s3'].map((k)=>{const b=el('button','',cw(k));b.type='button';b.onclick=()=>{q.value=cw(k);go.click()};return b}));
   q.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();go.click()}});
@@ -316,12 +316,13 @@ function fbAsk(){
         log.scrollTop=log.scrollHeight}
       hist.push({role:'user',text:question.slice(0,1000)},{role:'assistant',text:said.slice(0,4000)})}
     catch(e){a.textContent=cw('fbx_ask_off');a.classList.add('bad')}finally{go.disabled=false;q.focus()}};
-  return {node:el('div','fb-pane',[el('p','sub',cw('fbx_ask_sub')),log,tips,q,el('div','row2',[go]),el('p','fine',cw('fbx_ask_fine'))]),open:()=>q.focus()}}
+  return {node:el('div','fb-pane',[log,tips,el('div','fb-askrow',[q,go]),el('p','fb-ai',[ic('bot'),cw('fbx_ask_fine')])]),open:()=>q.focus()}}
 // The notes this company sent (GET /v1/feedback): newest first, its own only.
 function fbMine(){const list=el('div','fb-mine');
-  return {node:el('div','fb-pane',[el('p','sub',cw('fbx_mine_sub')),list]),open:async()=>{list.replaceChildren(el('p','sub',cw('fbx_loading')));
+  return {node:el('div','fb-pane',[list]),open:async()=>{list.replaceChildren(el('p','sub',cw('fbx_loading')));
     try{const j=await api('/v1/feedback');const items=j.items||[];
-      list.replaceChildren(items.length?el('ul','pffb-l',items.map((f)=>el('li','pffb-i',[el('span','sub',String(f.at||'').slice(0,16).replace('T',' ')),el('p','pffb-t',String(f.text||''))]))):el('p','sub',cw('fbx_mine_none')))}
+      list.replaceChildren(items.length?el('ul','fb-ml',items.map((f)=>{const m=/^\[(bug|idea|question)(?: · ([^\]]*))?\] ([\s\S]*)$/.exec(String(f.text||''));const k=m?m[1]:null;
+      return el('li','fb-mi',[el('div','fb-mh',[k?el('span','fb-kind k-'+k,[ic(FB_ICONS[k]),cw('fbx_k_'+k)]):null,el('span','sub',String(f.at||'').slice(0,16).replace('T',' '))]),el('p','pffb-t',m?m[3]:String(f.text||''))])})):el('p','sub fb-empty',cw('fbx_mine_none')))}
     catch(e){if(e instanceof Expired)throw e;list.replaceChildren(note(e&&e.message?e.message:'','bad'))}}}}
 // The testers' notes for the operator (GET /v1/admin/feedback), on the Companies page: newest first, the company, when,
 // and the note as text (never as HTML: a tester's words are data).
@@ -357,6 +358,17 @@ export const COMPANY_CSS = `
 .fb-kinds button[aria-pressed="true"] { border-color: #f0b354; color: #f0b354; }
 .fb-tips button:hover, .fb-kinds button:hover { border-color: rgba(240, 179, 84, .6); }
 .fb-page { display: flex; align-items: center; gap: 6px; color: rgba(222, 228, 240, .55); }
+.fb-top h3 { display: flex; align-items: center; gap: 8px; } .fb-top h3 .ic { color: #f0b354; }
+.fb-kinds button { display: inline-flex; align-items: center; gap: 6px; } .fb-kinds button .ic { opacity: .8; }
+.fb-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fb-page { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: rgba(222, 228, 240, .5); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.fb-askrow { display: flex; gap: 8px; align-items: flex-end; } .fb-askrow textarea { flex: 1; min-height: 42px; resize: none; } .fb-go { flex: none; width: 42px; height: 42px; padding: 0 !important; justify-content: center; }
+.fb-ai { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: rgba(222, 228, 240, .45); letter-spacing: .02em; }
+.fb-ml { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .fb-mi { border: 1px solid rgba(186, 198, 220, .12); border-radius: 10px; padding: 10px 12px; }
+.fb-mh { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .fb-mh .sub { font-size: 11px; }
+.fb-kind { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(186, 198, 220, .2); }
+.fb-kind.k-bug { color: #ffb4a8; border-color: rgba(255, 180, 168, .35); } .fb-kind.k-idea { color: #f0b354; border-color: rgba(240, 179, 84, .35); } .fb-kind.k-question { color: #9cc3ff; border-color: rgba(156, 195, 255, .35); }
+.fb-empty { text-align: center; padding: 18px 0; }
 .fb-log { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
 .fb-log:empty { display: none; }
 .fb-msg { padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }

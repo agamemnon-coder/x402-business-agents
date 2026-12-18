@@ -77,7 +77,7 @@ describe("pilot feedback", () => {
     expect(page).toContain("fetch('/v1/ask/company'");
     expect(page).toContain("a.textContent=said");
     expect(page).toContain("adminCall('/v1/admin/feedback')");
-    expect(page).toMatch(/fbx_k_bug: "Er klopt iets niet"|"fbx_k_bug":"Er klopt iets niet"/);
+    expect(page).toMatch(/fbx_k_bug: "Fout"|"fbx_k_bug":"Fout"/);
     // Only a pilot company that is not the demo: the button checks both before it shows.
     expect(page).toContain("const on=!!(S&&ME&&!ME.demo&&ME.sandbox&&ME.sandbox.pilot)");
     // A tester's words are text on the operator's page, never HTML.
