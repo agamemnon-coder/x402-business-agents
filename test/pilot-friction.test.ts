@@ -7,6 +7,7 @@
 //   - The Feedback box is on the pilot's own pages, not only at the end of Settings.
 // Breaks if a step loses its words or its link, if a link leaves the console, if another company's records move this
 // company's next step or count, if a refusal stops refusing, or if the Dutch page shows the refusal in English.
+import { COMPANY_JS } from "../cloud/src/consoleCompany.js";
 import { describe, expect, it } from "vitest";
 import { sqliteSql } from "../cloud/src/node.js";
 import { ensureSchema } from "../cloud/src/app.js";
@@ -147,7 +148,10 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     expect(onboarding).toMatch(/feedbackCard\(m\)/);
     const pilot = PILOT_JS.slice(PILOT_JS.indexOf("async function pilotView"), PILOT_JS.indexOf("// --- Onboarding progress"));
     expect(pilot).toMatch(/ppQuota\(U\)/);
-    expect(pilot).toMatch(/feedbackCard\(who\)/);
+    // 18 Dec 2026: the pilot page's feedback is the pilot desk (the corner button on every pilot page, consoleCompany.ts
+    // feedbackFab); the page itself ends with Discover more.
+    expect(pilot).toMatch(/ppMore\(\)/);
+    expect(COMPANY_JS).toContain("function feedbackFab(){");
     // The view never shows a raw record kind as the thing to do: the step's words, then the link.
     expect(onboarding).not.toMatch(/s\.missing\.join/);
   });

@@ -178,6 +178,13 @@ try {
       const dead = await C.page.$("text=/This page did not load|Deze pagina laadde niet|did not load/");
       ok(!dead, `${lang}: ${h} opens`);
     }
+    // Discover more: closed at first; opened, four tiles, each opens its page.
+    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("details.pp-more", { timeout: 15_000 });
+    ok(!(await C.page.$eval("details.pp-more", (d) => (d as HTMLDetailsElement).open)), `${lang}: Discover more starts closed`);
+    await C.page.click("details.pp-more summary"); await C.page.locator("details.pp-more").scrollIntoViewIfNeeded(); await snap(C.page, `19-${lang}-more`);
+    const more = await C.page.$$eval(".pp-more-t", (as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
+    ok(more.length === 4, `${lang}: four tiles (${more.join(" ")})`);
+    for (const h of more) { await C.page.goto(`${ORIGIN}/${h}`); await C.page.waitForTimeout(1800); ok(!(await C.page.$("text=/This page did not load|Deze pagina laadde niet/")), `${lang}: ${h} opens`); }
     await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { timeout: 15_000 });
     await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
     for (const k of ["report", "ask", "mine"]) { await C.page.click(`#fbpanel [role=tab][data-k=${k}]`); await C.page.waitForTimeout(500); ok(!!(await C.page.$("#fbpanel .fb-pane")), `${lang}: desk tab ${k} shows`); }
