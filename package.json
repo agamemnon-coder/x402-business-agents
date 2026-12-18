@@ -382,7 +382,8 @@
     "scorecard": "tsx src/cli/scorecard.ts",
     "voice-takes": "tsx src/cli/voiceTakes.ts",
     "social:github": "tsx scripts/social-github.ts",
-    "ct-watch": "tsx src/ops/ctWatch.ts"
+    "ct-watch": "tsx src/ops/ctWatch.ts",
+    "cloud:mail-route": "tsx scripts/cloud-mail-route.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",

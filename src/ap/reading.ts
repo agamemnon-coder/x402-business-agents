@@ -164,6 +164,8 @@ const CURRENCY_WORDS: ReadonlySet<string> = new Set(["kr", "kn", "zł", "zl", "k
 const FILLER = new Set([
   "total", "due", "amount", "payable", "to", "pay", "now", "balance", "incl", "including", "inclusive", "excl", "excluding", "inkl", "exkl", "of", "on", "in",
   "vat", "btw", "mwst", "ust", "tax", "gross", "net", "brutto", "netto", "te", "betalen", "zu", "zahlen", "cr", "sum",
+  // 18 Dec 2026 (live bench: "TE BETALEN: € 95,38 binnen 14 dagen"): a payment term after the amount, never a currency.
+  "within", "days", "binnen", "dagen", "innerhalb", "tagen",
 ]);
 
 /**
@@ -254,6 +256,8 @@ export interface Labelled { kind: LineKind; tier: number; amount: string; line: 
 const NOT_LETTER = "(?![\\p{L}])";
 const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|totaal\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
 const TAX = new RegExp(`^(?:vat|btw|mwst\\.?|ust\\.?|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
+/** The tax label after a subtotal on the same line ("subtotaal € 87,50 · btw 9% € 7,88"), as a word of its own. */
+const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)${NOT_LETTER}`, "iu");
 /**
  * 19 Nov (after eval v6, v6-limit-saigon-vietnamese-format and v6-limit-yamato-fullwidth-total: "Tổng cộng: 1.050,00 €"
  * and "合計 EUR 1,200.00" were read as no total): the same three ranks in the other languages suppliers write in, longer
@@ -293,7 +297,15 @@ export function labelled(l: string): Labelled | null {
   const amount = amounts.at(-1)?.amount ?? "";
   if (!amount) return null;
   const sub = SUBTOTAL.exec(l);
-  if (sub) return { kind: "subtotal", tier: 0, amount, line: l, rest: l.slice(sub[0].length), amounts };
+  if (sub) {
+    // 18 Dec 2026 (live bench: "subtotaal € 87,50 · btw 9% € 7,88"): a line that holds the subtotal and then the tax
+    // gives the subtotal as the last amount before the tax label, never the tax's amount.
+    const after = sub.index + sub[0].length, tax = TAX_INSIDE.exec(l.slice(after));
+    // A tax word before any amount ("Subtotal (excl. VAT) EUR 1,000.00") is the subtotal's own label.
+    const before = tax ? amounts.filter((a) => a.start >= after && a.end <= after + tax.index) : [];
+    if (tax && before.length) return { kind: "subtotal", tier: 0, amount: before.at(-1)!.amount, line: l, rest: l.slice(after, after + tax.index), amounts: before };
+    return { kind: "subtotal", tier: 0, amount, line: l, rest: l.slice(after), amounts };
+  }
   const tax = TAX.exec(l);
   if (tax) return { kind: "tax", tier: 0, amount, line: l, rest: l.slice(tax[0].length), amounts };
   for (const [i, re] of TOTAL_TIERS.entries()) {
@@ -495,7 +507,9 @@ export function parseApFallback(text: string): ApReading {
   // "TŁ-2026-0151" was not read): Latin letters with marks (Ł, Ș, Ç) are a number's letters too, other alphabets' are not.
   const invoiceNo =
     firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuurnummer|factuurnr\.?|rechnungsnummer|rechnungs-?nr\.?|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
-    firstMatch(text, /\b(?:invoice|factuur|rechnung)\s+#?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
+    firstMatch(text, /\b(?:invoice|factuur|rechnung)\s+#?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
+    // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
+    firstMatch(text, /^\s*(?:nr|no|nummer)\.?\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
   const due = labelledDate(text, "due\\s+date|payment\\s+due|due|vervaldatum|uiterste\\s+betaaldatum|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel");
   const issued = labelledDate(text, "invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|rechnungsdatum|datum|date");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",

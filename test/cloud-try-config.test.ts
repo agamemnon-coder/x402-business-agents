@@ -49,6 +49,16 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "routes.0.custom_domain": [true, undefined],
       // X-PLAN-087 (10 Dec): its own rate-limit counters, never production's (test/deployment-share-nothing.test.ts).
       "ratelimits.0.namespace_id": ["4403", "4405"],
+      // 18 Dec 2026: invoices by e-mail are the product's (in.purseragent.com and its queues); /try takes no mail.
+      "vars.MAIL_DOMAIN": ["in.purseragent.com", undefined],
+      "vars.MAIL_ZONE_ID": ["d0236fa7e8a6918d1ea0d2a88d02304a", undefined],
+      "queues.producers.0.queue": ["purser-cloud-inbox", undefined],
+      "queues.producers.0.binding": ["INBOX_QUEUE", undefined],
+      "queues.consumers.0.queue": ["purser-cloud-inbox", undefined],
+      "queues.consumers.0.max_batch_size": [5, undefined],
+      "queues.consumers.0.max_batch_timeout": [5, undefined],
+      "queues.consumers.0.max_retries": [8, undefined],
+      "queues.consumers.0.dead_letter_queue": ["purser-cloud-inbox-dlq", undefined],
       // Hourly, for the sweep of the visitors' companies; the cloud's own daily job is safe to run every hour.
       "triggers.crons.0": [base.get("triggers.crons.0"), "17 * * * *"],
       // Sentinel Guard's pass every five minutes (4 Dec, cloud/src/guard.ts GUARD_CRON) is the cloud's: the try deployment

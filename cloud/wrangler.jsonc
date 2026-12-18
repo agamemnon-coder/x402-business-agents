@@ -28,7 +28,13 @@
     "ORIGIN": "https://app.purseragent.com",
     // ASVS V14.2.2: the product carries no samples: no demo company, guest sign-in or demo key, no test companies.
     "DEPLOYMENT": "production",
-    // MAIL_DOMAIN: set once a domain's Email Routing sends <slug>@<domain> to this Worker.
+    // 18 Dec 2026 (owner: "set up mail-in"): invoices by e-mail. Cloudflare Email Routing on the subdomain
+    // in.purseragent.com (its own MX and SPF; the apex's own rules and catch-all are untouched) sends
+    // <slug>@in.purseragent.com to this Worker, one literal rule per company (npm run cloud:mail-route -- <slug>).
+    "MAIL_DOMAIN": "in.purseragent.com",
+    // The zone that holds it (an id, not a secret): with the secret MAIL_ROUTE_TOKEN, a new company's address is routed
+    // here when it is made (cloud/src/mailRoute.ts).
+    "MAIL_ZONE_ID": "d0236fa7e8a6918d1ea0d2a88d02304a",
     // 10 Dec 2026 (owner, the pilot programme): the engine is on, on test money only: "test_money" is the only mode there
     // is (cloud/src/engine/client.ts), so every payment runs on the stand-in bank or the shared Airwallex sandbox through
     // AWX_GATEWAY below, under the admin's switch awx_act and its caps and each pilot's own caps (docs/cloud.md, Sandbox
@@ -78,15 +84,14 @@
   // Daily: purge closed companies past their 7-year retention; clear spent challenges and old rate windows; then the
   // nightly autopilot (cloud/src/edge/autopilot.ts: each company's engine synced, its digest written; never a payment).
   // Every five minutes: Sentinel Guard (cloud/src/guard.ts), which only tightens (docs/security/sentinel-guard.md).
-  "triggers": { "crons": ["17 3 * * *", "*/5 * * * *"] }
+  "triggers": { "crons": ["17 3 * * *", "*/5 * * * *"] },
   // AUTOPILOT=off or STATS=off (a var) switches the nightly autopilot or the daily counters off; both are on unset.
   //
-  // Inbound e-mail filed into the company's engine through a Cloudflare Queue (cloud/src/edge/inbox.ts). Off until a
-  // mail domain routes here (MAIL_DOMAIN) and the queues exist: a deploy that binds a queue that was not created fails.
-  // To switch it on: npx wrangler queues create purser-cloud-inbox && npx wrangler queues create purser-cloud-inbox-dlq, then
-  // put this block in the configuration (as a key of the object above):
-  //   "queues": {
-  //     "producers": [{ "queue": "purser-cloud-inbox", "binding": "INBOX_QUEUE" }],
-  //     "consumers": [{ "queue": "purser-cloud-inbox", "max_batch_size": 5, "max_batch_timeout": 5, "max_retries": 8, "dead_letter_queue": "purser-cloud-inbox-dlq" }]
-  //   }
+  // Inbound e-mail filed into the company's engine through a Cloudflare Queue (cloud/src/edge/inbox.ts). The queues were
+  // created on 18 Dec 2026 (wrangler queues create purser-cloud-inbox, purser-cloud-inbox-dlq): a deploy that binds a
+  // queue that does not exist fails.
+  "queues": {
+    "producers": [{ "queue": "purser-cloud-inbox", "binding": "INBOX_QUEUE" }],
+    "consumers": [{ "queue": "purser-cloud-inbox", "max_batch_size": 5, "max_batch_timeout": 5, "max_retries": 8, "dead_letter_queue": "purser-cloud-inbox-dlq" }]
+  }
 }

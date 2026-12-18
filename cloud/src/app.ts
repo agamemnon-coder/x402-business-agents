@@ -114,6 +114,8 @@ import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
+import { extendPilotWindow } from "./pilotWindow.js";
+import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
 
@@ -268,6 +270,8 @@ export interface CloudEnv {
    * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.
    */
   operatorNtfy?: { url: string; token?: string };
+  /** 18 Dec 2026: a new company's mail address made on Cloudflare (./mailRoute.ts), from the Worker secret MAIL_ROUTE_TOKEN. */
+  mailRoute?: MailRouteCfg;
   /**
    * Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registered.
    * Absent, or a provider missing: its routes answer 404 and the console shows no button for it.
@@ -1018,7 +1022,7 @@ export const ROUTES: Route[] = [
       return json(200, { step_up: up.token, expires_at: up.expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
     } catch (e) { return adminRefusal(e); }
   } },
-  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number).", need: "platform", run: async (c) => json(200, await platformCompanies(c.env.sql)) },
+  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number).", need: "platform", run: async (c) => json(200, await platformCompanies(c.env.sql, c.now)) },
   { method: "GET", path: "/v1/admin/security-log", summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks only; never a secret.", need: "platform", run: async (c) => {
     const since = c.url.searchParams.get("since");
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");
@@ -1052,7 +1056,10 @@ export const ROUTES: Route[] = [
     // Every new company requires the runner's post-quantum sync proof (./syncChannel.ts, 4 Dec 2026).
     await setSyncPqRequired(c.env.sql, id, true, "platform", c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
     const key = await firstApiKey(t, { name: "starter (first owner's passkey only)", scopes: ["read", "admin"], createdBy: ownerId, createdByUser: ownerId, expiresInDays: STARTER_KEY_DAYS, purpose: "first-owner", now: c.now });
-    return json(201, { tenant: { id, slug: b.slug, name: b.name, ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
+    // 18 Dec 2026: its mail address, <slug>@<MAIL_DOMAIN>, routed to this Worker (./mailRoute.ts); a failure is said, not fatal.
+    const mail = c.env.mailDomain && c.env.outbound ? await routeMailFor(c.env.outbound, c.env.mailRoute, b.slug) : null;
+    if (mail && !mail.routed) logEvent("warn", "mail_route_not_made", { tenant: id, why: mail.why }, c.now);
+    return json(201, { tenant: { id, slug: b.slug, name: b.name, ...(mode ? { sandbox: mode.sandbox, pilot: mode.pilot } : {}) }, ...(mail ? { mail } : {}), owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
   } },
   { method: "POST", path: "/v1/admin/tenants/{id}/legal-hold", summary: "For the platform operator: put a company's records on legal hold (P15-017): { reason } (the order or request, never personal data). While it holds, the retention purge passes the company by and no person's data is erased.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ reason: z.string().trim().min(3).max(500) }).strict(), 2_000);
@@ -1094,6 +1101,29 @@ export const ROUTES: Route[] = [
     await tellEveryOwner(c.env, tenantId, { kind: "pilot.settings_changed", actor: `platform:${c.audit.admin ?? "legacy"}`, hook: "pilot.settings_changed",
       detail: { sandbox: "yes", pilot: mode.pilot ? "yes" : "no", invoice_quota: mode.invoice_quota === null ? "none" : String(mode.invoice_quota), ...Object.fromEntries(Object.entries(mode.caps ?? {}).map(([k, v]) => [k, String(v)])) } }, c.now);
     return json(200, { mode });
+  } },
+
+  { method: "POST", path: "/v1/admin/tenants/{id}/mail-route", summary: "For the platform owner: makes (or confirms) a company's mail address, <slug>@<MAIL_DOMAIN> routed to this Worker by a literal Cloudflare Email Routing rule; it is made when the company is made, and this asks again. Answers { mail: { address, routed, created } or { address, routed: false, why } }. It only adds a rule for this address; it never changes or deletes one.", need: "platform", run: async (c) => {
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
+    const tenant = await c.env.sql.first<{ slug: string; closed_at: string | null }>("SELECT slug, closed_at FROM tenants WHERE id = ?", [tenantId]);
+    if (!tenant || tenant.closed_at) return notFound("company");
+    if (!c.env.mailDomain || !c.env.outbound) return err(409, "this cloud takes no mail (MAIL_DOMAIN)");
+    const mail = await routeMailFor(c.env.outbound, c.env.mailRoute, tenant.slug);
+    logEvent(mail.routed ? "info" : "warn", mail.routed ? "mail_route_made" : "mail_route_not_made", { tenant: tenantId, ...(mail.routed ? { created: mail.created } : { why: mail.why }) }, c.now);
+    return json(200, { mail });
+  } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/pilot/window", summary: "For the platform owner, after a pilot company asked to go on: extends its window (a pilot runs 30 days and 100 of its own invoices, then stays readable with nothing new taken in, released or paid): { days (0 to 365: added from now, or from its end if that is later), invoices (0 to 10,000: added to its limit) }. Answers { window }; every owner of the company is told. 404 for a company that is not a pilot.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ days: z.number().int().min(0).max(365), invoices: z.number().int().min(0).max(10_000) }).strict(), 500);
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
+    const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
+    if (!tenant || tenant.closed_at || !(await companyMode(c.env.sql, tenantId))?.pilot) return notFound("company");
+    const by = `platform:${c.audit.admin ?? "legacy"}`;
+    const window = await extendPilotWindow(c.env.sql, tenantId, b, by, c.now);
+    await tellEveryOwner(c.env, tenantId, { kind: "pilot.settings_changed", actor: by, hook: "pilot.settings_changed",
+      detail: { pilot_ends: window.ends_at.slice(0, 10), invoice_limit: String(window.invoice_limit), days_added: String(b.days), invoices_added: String(b.invoices) } }, c.now);
+    return json(200, { window });
   } },
 
   { method: "POST", path: "/v1/admin/tenants/{id}/recovery", summary: "An owner lost their passkey. The first of two platform admins, after checking out of band who asks: { owner_id, check } (check: video_call, in_person or phone_callback). Answers 202 with the request (a day long, one open per owner); no key is issued until a second, different named admin key approves it. The legacy admin token takes no part. The company's webhook and security events record it.", need: "platform", run: async (c) => {

@@ -734,6 +734,8 @@ CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT N
 -- The company's own say over Claude (17 Dec 2026, 0037_pilot_claude_choice.sql): 'off' keeps every invoice's text from
 -- Anthropic; no row: on.
 CREATE TABLE IF NOT EXISTS company_claude (tenant_id TEXT NOT NULL PRIMARY KEY, claude TEXT NOT NULL CHECK (claude IN ('on', 'off')), set_by TEXT NOT NULL, set_at TEXT NOT NULL);
+-- The pilot's window (18 Dec 2026, 0038_pilot_window.sql): 30 days and 100 own invoices, then read only until extended.
+CREATE TABLE IF NOT EXISTS pilot_window (tenant_id TEXT NOT NULL PRIMARY KEY, started_at TEXT NOT NULL, ends_at TEXT NOT NULL, invoice_limit INTEGER NOT NULL CHECK (invoice_limit >= 0), extended_at TEXT, extended_by TEXT);
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));
 CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);

@@ -72,6 +72,10 @@ export interface Bindings {
   SECURITY_ALARMS?: string;
   /** The operator's ntfy topic for testers' feedback (cloud/src/app.ts operatorPing): Worker secrets, never in config. */
   OPERATOR_NTFY_URL?: string;
+  /** 18 Dec 2026: a Cloudflare token that may edit the Email Routing rules of MAIL_ZONE_ID (./mailRoute.ts); a secret. */
+  MAIL_ROUTE_TOKEN?: string;
+  /** The zone that holds MAIL_DOMAIN (an id, not a secret). */
+  MAIL_ZONE_ID?: string;
   OPERATOR_NTFY_TOKEN?: string;
   /**
    * Cloudflare's rate limiting binding (ASVS V11.1.4; wrangler "ratelimits"): counted by Cloudflare per address before
@@ -300,7 +304,7 @@ function envOf(b: Bindings): CloudEnv {
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
   return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
-    version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
+    version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The console's font comes from the site Worker (the same file it serves); everything else from this Worker's assets.
       if (path === "/assets/inter.woff2" && b.SITE) return b.SITE.fetch(new Request(new URL(path, "https://kit11.site")));

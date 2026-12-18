@@ -13,6 +13,9 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
+import { fileMail } from "../../cloud/src/edge/inbox.js";
+import { generateBatch } from "../../src/sandbox/generator.js";
+import { sandboxEml, sandboxPdf } from "../../src/engine/sandboxDocs.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 
 const shots = process.argv[2] ?? "";
@@ -118,6 +121,23 @@ try {
   await C.page.goto(`${ORIGIN}/#/pilot`);
   await C.page.waitForTimeout(2500);
   await full("10-pilot");
+  // 18 Dec 2026: the pilot's window (30 days, 100 own invoices) on top; the company block never says "null".
+  ok(/Day 1 of 30|Dag 1 van 30/.test((await C.page.textContent(".pp-window")) ?? ""), "the pilot page shows the window: day 1 of 30");
+  ok(!/\bnull\b/.test((await C.page.textContent("#co")) ?? ""), "the company block holds no 'null'");
+  // 18 Dec 2026 (the owner: "send something to the e-mail and it pops up"): an invoice mailed to the company is filed
+  // and pops up on the open page, a card that opens it.
+  {
+    const tid = (await env.sql.first<{ tenant_id: string }>("SELECT tenant_id FROM company_modes WHERE pilot = 1 LIMIT 1"))!.tenant_id;
+    const [inv] = generateBatch({ seed: "journey-mail", pack: "mixed", n: 1, today: new Date().toISOString().slice(0, 10) });
+    const bytes = sandboxEml(inv!, await sandboxPdf(inv!, "Pilot Co"), "pilot@in.example", "mailed.pdf");
+    await env.blobs.put(`t/${tid}/mail/m_journey.eml`, bytes);
+    await env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_journey', ?, 'm_journey', ?, ?, 'queued')", [tid, `t/${tid}/mail/m_journey.eml`, bytes.length, new Date().toISOString()]);
+    const filed = await fileMail({ sql: env.sql, blobs: env.blobs, engine: env.engine! }, { tenant_id: tid, mail_id: "m_journey" }, 1);
+    ok(filed.outcome === "filed", `a mailed invoice is filed (${filed.outcome})`);
+    const pop = await C.page.waitForSelector(".mailpop", { timeout: 35_000 }).then(() => true, () => false);
+    ok(pop, "the mailed invoice pops up on the open page");
+    if (pop) { await full("10m-mail-pop"); ok(/^#\/invoices\/AP-\d+$/.test((await C.page.getAttribute(".mailpop", "href")) ?? ""), "the pop-up opens the invoice"); }
+  }
   // --- The pilot desk (18 Dec 2026): the button on every pilot page; report, ask Purser, my reports --------------------
   await C.page.click("#fbfab");
   await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
@@ -178,6 +198,19 @@ try {
       const dead = await C.page.$("text=/This page did not load|Deze pagina laadde niet|did not load/");
       ok(!dead, `${lang}: ${h} opens`);
     }
+    // Discover more: closed at first; opened, four tiles, each opens its page.
+    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("details.pp-more", { timeout: 15_000 });
+    ok(!(await C.page.$eval("details.pp-more", (d) => (d as HTMLDetailsElement).open)), `${lang}: Discover more starts closed`);
+    await C.page.click("details.pp-more summary"); await C.page.locator("details.pp-more").scrollIntoViewIfNeeded(); await snap(C.page, `19-${lang}-more`);
+    const more = await C.page.$$eval(".pp-more-t", (as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href") ?? ""));
+    ok(more.length === 4, `${lang}: four tiles (${more.join(" ")})`);
+    const arch = await C.page.$$eval(".pp-arch a.ar-n", (as) => as.map((a) => a.getAttribute("href") ?? ""));
+    ok(arch.length === 7 && arch.every((h) => /^#\/[a-z]+$/.test(h)), `${lang}: the architecture has 7 blocks, each a link (${arch.join(" ")})`);
+    // 18 Dec 2026 (the owner: "no letters, clear visuals"): each block is a drawing with a title, no text on the page.
+    const blocks = await C.page.$$eval(".pp-arch a.ar-n", (as) => as.map((a) => ({ icon: !!a.querySelector(".ar-i path, .ar-i rect"), title: a.querySelector("title")?.textContent ?? "", text: a.querySelectorAll("text").length })));
+    ok(blocks.every((b) => b.icon && b.title.length > 1 && b.text === 0), `${lang}: every block is a drawing with a title and no words (${blocks.map((b) => b.title).join(", ")})`);
+    ok(await C.page.$$eval(".pp-arch animateMotion", (m) => m.length) === 6, `${lang}: six dots move along the lines`);
+    for (const h of more) { await C.page.goto(`${ORIGIN}/${h}`); await C.page.waitForTimeout(1800); ok(!(await C.page.$("text=/This page did not load|Deze pagina laadde niet/")), `${lang}: ${h} opens`); }
     await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { timeout: 15_000 });
     await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
     for (const k of ["report", "ask", "mine"]) { await C.page.click(`#fbpanel [role=tab][data-k=${k}]`); await C.page.waitForTimeout(500); ok(!!(await C.page.$("#fbpanel .fb-pane")), `${lang}: desk tab ${k} shows`); }

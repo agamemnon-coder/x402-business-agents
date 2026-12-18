@@ -256,6 +256,13 @@ details.why-faceid summary .ic svg { width: 14px; height: 14px; }
 details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-faceid li { margin: 4px 0; line-height: 1.45; }
 .waits { margin-top: 18px; }
 .inbox { margin: 14px 0 0; }
+.mailpops { position: fixed; top: 76px; right: max(16px, env(safe-area-inset-right)); z-index: 60; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); }
+.mailpop { display: grid; grid-template-columns: 40px 1fr 20px; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #0e1830; border: 1px solid rgba(240, 179, 84, .55); color: #e8edf6; text-decoration: none; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); animation: mpIn .45s cubic-bezier(.2, .8, .2, 1); }
+.mailpop .mp-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgba(240, 179, 84, .14); color: #f0b354; animation: mpRing 1.6s ease-in-out 2; }
+.mailpop .mp-t { display: grid; gap: 2px; } .mailpop .mp-t .sub { color: rgba(214, 222, 236, .7); font-size: 12.5px; }
+@keyframes mpIn { from { opacity: 0; transform: translateY(-10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes mpRing { 0%, 100% { transform: none; } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .mailpop, .mailpop .mp-ic { animation: none; } }
 .tile.quiet .v { color: var(--muted); font-size: clamp(18px, 1.8vw, 22px); }
 .tiles.pf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 1.1fr) minmax(0, 1fr); }
 @media (max-width: 900px) { .tiles.pf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.pf .tile.wide { grid-column: 1 / -1; } }
@@ -963,7 +970,23 @@ const engineStale=()=>{ENG.p=null};
 // 13 Nov), else the console's.
 var ENG_ON=false;
 function footLine(){$('#foot').textContent=ENG_ON?t('cs.eng.foot'):document.body.classList.contains('demo')?t('cs.demo.line'):t('cs.foot')}
-function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine()}
+function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine();if(ENG_ON)mailWatch()}
+// 18 Dec 2026 (the owner: "send something to the e-mail and it pops up"): an invoice that comes in by e-mail pops up on
+// whatever page is open, a card with its amount that opens it. A quiet look at the engine's events every 20 s while the
+// page is visible and signed in; the first look only notes where the events stand, so nothing old pops up.
+const MAILW={seq:null,timer:null};
+function mailWatch(){if(MAILW.timer)return;
+  const look=async()=>{let seq=MAILW.seq??0;const fresh=[];
+    for(let i=0;i<20;i++){const r=await api('/v1/engine/events?after='+seq+'&limit=200',{bg:true});const items=r.items||[];const next=Number(r.next)||0;fresh.push(...items);const moved=next>seq;if(moved)seq=next;if(items.length<200||!moved)break}
+    const first=MAILW.seq===null;MAILW.seq=seq;if(first)return;
+    for(const e of fresh)if(e.event==='ap.received'&&e.fields&&e.fields.source==='email'&&/^AP-\d{1,8}$/.test(String(e.subject||'')))mailPop(e)};
+  const tick=async()=>{MAILW.timer=setTimeout(tick,20000);if(!S||!ENG_ON||document.visibilityState==='hidden')return;try{await look()}catch(e){/* asked again on the next tick */}};
+  MAILW.timer=setTimeout(tick,1500)}
+function mailPop(e){const box=document.getElementById('mailpops')||document.body.appendChild(Object.assign(el('div','mailpops'),{id:'mailpops'}));
+  const f=e.fields||{};const amt=f.amount&&f.currency?String(f.currency)+' '+String(f.amount):'';
+  const a=el('a','mailpop',[el('span','mp-ic',[ic('mail')]),el('span','mp-t',[el('b','',t('cs.mailpop.h')),el('span','sub',[String(e.subject),amt?' · '+amt:''])]),el('span','mp-go',[ic('arrow-right')])]);
+  a.href='#/invoices/'+encodeURIComponent(String(e.subject));a.setAttribute('role','status');a.onclick=()=>a.remove();
+  box.prepend(a);while(box.children.length>3)box.lastElementChild.remove();setTimeout(()=>a.remove(),15000)}
 
 // The panel "At work": the engine's events as lines (src/ui/engineEvents.ts), newest first, six in view and the rest
 // folded. Its state belongs to the page, not to a view, so any view can mount it (workPanel()): the seq read up to, the
@@ -1016,19 +1039,24 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 // An upload: PDF, JPEG or PNG, one file, at most 15 MB, refused here in words before anything is sent.
 const ENG_MAX=15*1024*1024;
-const ENG_TYPES={'application/pdf':/\.pdf$/i,'image/jpeg':/\.jpe?g$/i,'image/png':/\.png$/i};
+// 18 Dec 2026: a UBL / Peppol invoice too (the XML an accounting package exports; the engine reads it as structured data).
+const ENG_TYPES={'application/pdf':/\.pdf$/i,'image/jpeg':/\.jpe?g$/i,'image/png':/\.png$/i,'application/xml':/\.xml$/i,'text/xml':/\.xml$/i};
+const ENG_BATCH=20;
 const fileType=(f)=>{if(f.type)return ENG_TYPES[f.type]?f.type:'';for(const k in ENG_TYPES)if(ENG_TYPES[k].test(f.name||''))return k;return ''};
 const readBase64=(f)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const s=String(r.result||'');ok(s.slice(s.indexOf(',')+1))};r.onerror=()=>no(r.error);r.readAsDataURL(f)});
 function uploadRow(o){
   const said=el('div','');said.setAttribute('role','status');
-  const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png';file.tabIndex=-1;file.setAttribute('aria-hidden','true');
+  const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml';file.multiple=true;file.tabIndex=-1;file.setAttribute('aria-hidden','true');
   const up=btn(t('cs.eng.upload'),'primary');
   const drop=el('div','drop eng',[ic('file-text'),el('span','sub',t('cs.eng.upload_sub')),up,file]);
   const busy=(on)=>{up.disabled=on;up.textContent=on?t('cs.eng.uploading'):t('cs.eng.upload')};
   async function send(fs){
     if(!fs.length||up.disabled)return;
-    const f=fs[0],mime=fs.length===1?fileType(f):'';
-    const no=fs.length>1?t('cs.eng.one_file'):!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):!f.size?t('cs.eng.unreadable'):'';
+    if(fs.length>ENG_BATCH){said.replaceChildren(note(t('cs.eng.one_file'),'bad'));return}
+    // 18 Dec 2026: several files at once (a month of invoices, or an accounting package's export), one after the other.
+    if(fs.length>1)return sendMany(fs);
+    const f=fs[0],mime=fileType(f);
+    const no=!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):!f.size?t('cs.eng.unreadable'):'';
     if(no){said.replaceChildren(note(no,'bad'));return}
     busy(true);said.replaceChildren();
     try{
@@ -1043,6 +1071,19 @@ function uploadRow(o){
       await o.filed();
       said.replaceChildren(note(inv?t('cs.eng.filed',{id:inv.id}):t('cs.eng.filed_other'),'ok'));
       if(s&&s.error)said.append(note(s.error,'bad'));
+    }catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}
+    finally{busy(false)}
+  }
+  async function sendMany(fs){
+    busy(true);said.replaceChildren();let filed=0,dup=0;const bad=[];
+    try{
+      for(const [n,f] of fs.entries()){up.textContent=t('cs.eng.batch_busy',{n:n+1,of:fs.length});
+        const name=String(f.name||'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,200)||'upload',mime=fileType(f);
+        if(!mime||f.size>ENG_MAX||!f.size){bad.push(name+': '+(!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):t('cs.eng.unreadable')));continue}
+        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else filed++}
+        catch(e){if(e instanceof Expired)throw e;bad.push(name+': '+(e&&e.message?e.message:''))}}
+      if(filed){const s=await engineCall('/v1/engine/sync',{method:'POST'});engineStale();await o.filed();if(s&&s.error)bad.push(s.error)}
+      said.replaceChildren(note(t('cs.eng.batch_done',{n:filed,d:dup,b:bad.length}),filed?'ok':'info'),...bad.slice(0,10).map((x)=>note(x,'bad')));
     }catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}
     finally{busy(false)}
   }
@@ -2294,6 +2335,15 @@ function platformView(){
       gate.replaceChildren(el('span','pfchip',[ic('shield-check'),el('span','',t('cs.pf.admin')),el('span','dot','·'),so]));
       // The list, drawn again after a company is made (16 Dec 2026: it still said "No companies yet"); made is what the
       // new-company card says then (the invite link), kept as it was.
+      // 18 Dec 2026: a pilot's window (30 days, 100 own invoices) and, once it ends or nears it, the owner extends it
+      // (POST /v1/admin/tenants/{id}/pilot/window, 30 more days and 100 more invoices) with the same passkey step-up.
+      const pilotCell=(c)=>{const P=c.pilot;const w=el('span','sub pfpilot',[t(P.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(P.ends_at).slice(0,10),u:P.used,l:P.invoice_limit})]);
+        const x=el('button','btn sm',t('cs.pf.pilot_extend'));x.type='button';
+        x.onclick=async()=>{x.disabled=true;try{const body={days:30,invoices:100};let {r,j}=await adminCall('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',body);
+          if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',body))}
+          if(!r.ok)throw new Error(j.error||r.statusText);w.replaceChildren(t('cs.pf.pilot_runs',{end:String(j.window.ends_at).slice(0,10),u:j.window.used,l:j.window.invoice_limit}))}
+          catch(e){w.replaceChildren(note(e.message,'bad'))}finally{x.disabled=false}};
+        return el('span','pfpilot-w',[w,x])};
       const draw=async(j,made)=>{
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
       const fees=sum(tt.fees);
@@ -2303,7 +2353,7 @@ function platformView(){
       const mainCur=Object.entries(tt.payouts||{}).sort((x,y)=>toCents(y[1])-toCents(x[1]))[0];const maxP=mainCur?Math.max(...cs.map(c=>toCents((c.payouts.totals||{})[mainCur[0]]))):0;
       const tbl=el('table','table pft',[el('thead','',[el('tr','',[el('th','',t('cs.pf.company')),el('th','',t('cs.pf.account')),el('th','',t('cs.pf.payouts')),el('th','r',t('cs.pf.fees')),el('th','',t('cs.pf.last_push'))])])]);const tb=el('tbody','');
       for(const c of cs){const aw=c.airwallex;const pc=mainCur?toCents((c.payouts.totals||{})[mainCur[0]]):0;
-        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):''])])]),
+        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?pilotCell(c):null])]),
           el('td','',aw?[el('span','pill '+(aw.status==='active'?'ok':['refused','closed'].includes(aw.status)?'bad':'warn'),tk('cs.awx.status.'+aw.status,aw.status)),aw.account_id?el('span','sub',[el('code','idc',aw.account_id)]):null]:el('span','pill',t('cs.awx.none'))),
           lab(el('td','pay',[el('span','pv',[el('b','num',sum(c.payouts.totals)||'–'),el('span','sub',[t('cs.pf.paid',{n:c.payouts.count}),c.waiting?' · '+t('cs.pf.waiting',{n:c.waiting}):''])]),mainCur?meter(pc,maxP):null]),t('cs.pf.payouts')),
           lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]))}
@@ -2325,7 +2375,7 @@ function platformView(){
           // browser never sends; made here from this answer and kept nowhere.
           const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key);
           const lk=el('code','idc',link);lk.id='pf-invite-link';const lcp=btn(t('cs.pf.new.copy_link'),'primary','copy');lcp.id='pf-invite-copy';lcp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};
-          const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
+          const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),j.mail?(j.mail.routed?note([ic('mail'),' ',t('cs.pf.new.mail_ok'),' ',el('b','mono',j.mail.address)],'ok'):note(t('cs.pf.new.mail_no',{why:j.mail.why}),'warn')):null,el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
           const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)}
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
       const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);

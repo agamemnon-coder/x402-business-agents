@@ -26,6 +26,7 @@
 // Every query names the company (tenant_id or tenant), as every Purser Cloud query does.
 import { isTestIban, plainIban, REAL_IBAN_REFUSED, TEST_IBANS } from "../../src/config/testIbans.js";
 import type { Sql } from "./store.js";
+import { OWN_CHANNELS, pilotWindow, requireOpenPilot } from "./pilotWindow.js";
 
 /** A pilot company's defaults; the platform owner sets others per company (POST /v1/admin/tenants/{id}/pilot). */
 export const PILOT_DEFAULTS = {
@@ -51,7 +52,7 @@ export interface CompanyMode { sandbox: boolean; pilot: boolean; invoice_quota: 
 
 /** A refusal of the sandbox or the pilot, with its own status and stable code (cloud/src/app.ts answers it as { error, code }). */
 export class PilotRefused extends Error {
-  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "not_sandbox" | "not_pilot" | "pilot_role" | "pilot_started" | "pilot_not_started", message: string) { super(message); this.name = "PilotRefused"; }
+  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "pilot_role" | "pilot_started" | "pilot_not_started", message: string) { super(message); this.name = "PilotRefused"; }
 }
 
 type ModeRow = { sandbox: number; pilot: number; invoice_quota: number | null; invoice_max_cents: number | null; day_cents: number | null; month_cents: number | null; budget_cents: number | null; set_at: string; set_by: string };
@@ -152,12 +153,22 @@ export const QUOTA_MAIL_NOTE = "invoice_quota: ";
  */
 export async function reserveIntake(sql: Sql, tenantId: string, channel: IntakeChannel, now: Date): Promise<() => Promise<void>> {
   const mode = await companyMode(sql, tenantId);
+  // 18 Dec 2026: a pilot's window (./pilotWindow.ts): after its 30 days nothing new is taken in; at its invoice limit none
+  // of the company's own. The count below checks the limit again in the same statement, so two at once cannot pass it.
+  const own = channel !== "generated";
+  const win = mode?.pilot ? await pilotWindow(sql, tenantId, now) : null;
+  if (win) await requireOpenPilot(sql, tenantId, now, own ? "intake" : "practice");
   if (!mode || mode.invoice_quota === null) return async () => {};
   const month = monthOf(now), at = now.toISOString();
   await sql.run("INSERT OR IGNORE INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, ?, 0, ?)", [tenantId, month, channel, at]);
+  const windowSql = win && own ? ` AND (SELECT COALESCE(SUM(n), 0) FROM intake_counts WHERE tenant_id = ? AND month >= ? AND channel IN (${OWN_CHANNELS.map(() => "?").join(", ")})) < ?` : "";
+  const windowParams = win && own ? [tenantId, win.started_at.slice(0, 7), ...OWN_CHANNELS, win.invoice_limit] : [];
   const done = await sql.run(`UPDATE intake_counts SET n = n + 1, updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ?
-    AND (SELECT COALESCE(SUM(n), 0) FROM intake_counts WHERE tenant_id = ? AND month = ?) < ?`, [at, tenantId, month, channel, tenantId, month, mode.invoice_quota]);
-  if (done.changes !== 1) throw new PilotRefused(429, "invoice_quota", quotaUsedWords(mode.invoice_quota, now));
+    AND (SELECT COALESCE(SUM(n), 0) FROM intake_counts WHERE tenant_id = ? AND month = ?) < ?${windowSql}`, [at, tenantId, month, channel, tenantId, month, mode.invoice_quota, ...windowParams]);
+  if (done.changes !== 1) {
+    if (win && own) await requireOpenPilot(sql, tenantId, now, "intake");
+    throw new PilotRefused(429, "invoice_quota", quotaUsedWords(mode.invoice_quota, now));
+  }
   let given = false;
   return async () => {
     if (given) return;
@@ -246,6 +257,8 @@ export function centsOf(amount: string): number | null {
 export async function pilotPrecheck(sql: Sql, tenantId: string, amounts: string[], now: Date): Promise<void> {
   const mode = await companyMode(sql, tenantId);
   if (!mode?.caps) return;
+  // 18 Dec 2026: after a pilot's 30 days no payment is filed (./pilotWindow.ts).
+  if (mode.pilot) await requireOpenPilot(sql, tenantId, now, "pay");
   const use = await pilotUse(sql, tenantId, now);
   let sum = 0;
   for (const a of amounts) {

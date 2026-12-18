@@ -17,7 +17,8 @@ import { cashCheck, type CashView } from "../ap/cashCheck.js";
 import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
 import { toCents } from "../lib/money.js";
-import { limitRule, payableAccount } from "../ap/checkerCore.js";
+import { limitRule, payableAccount, statusOf } from "../ap/checkerCore.js";
+import { CFO_FINDINGS } from "../policy/simulate.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
@@ -317,6 +318,14 @@ export interface InvoiceView {
    * when the agents and code's checks say pay (src/ap/pay.ts payAlone).
    */
   alone_limit?: { currency: string; amount: string; within: boolean } | null;
+  /**
+   * 18 Dec 2026 (the owner: a pilot company must see Purser on its own invoices): a sandbox company's own invoice that is
+   * blocked only because its bank account is a real one (finding sandbox_real_iban) carries what Purser would do with it
+   * if it were live: pay it alone (within the limit, nothing for the CFO), ask the CFO, hold it for a person, wait for
+   * the supplier, or block it, with the finding that decides. It is a reading of the same checks, never an action:
+   * the invoice stays blocked and nothing is proposed, signed or paid.
+   */
+  would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
 }
 
 /** What a negotiation agreed, as the hands-on demo's route hands it to the engine (EngineHost.negotiated). */
@@ -683,6 +692,7 @@ export class EngineHost {
   }
 
   /** The inbox, inside the queue: filed, read (within the Claude caps when they are on) and checked, within the company's document cap. */
+  // 18 Dec 2026: an e-mail (the cloud's inbox files each one as an .eml) is filed as source "email", so its event says so.
   private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
@@ -690,7 +700,7 @@ export class EngineHost {
     this.roomFor(sha256(bytes));
     const out = await this.withClaude(`engine.upload:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -800,7 +810,22 @@ export class EngineHost {
       doc_sha256: inv.doc_sha256,
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
+      ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
     };
+  }
+
+  /** What Purser would do with a sandbox company's real-IBAN invoice if it were live (InvoiceView.would): words only. */
+  private wouldOf(inv: ApInvoiceRow): NonNullable<InvoiceView["would"]> {
+    const rest = inv.findings.filter((f) => f.code !== "sandbox_real_iban");
+    const status = statusOf(rest);
+    const first = (level: string) => rest.find((f) => f.level === level) ?? null;
+    if (status === "blocked") { const f = first("block"); return { route: "block", code: f?.code ?? null, reason: f?.detail ?? null }; }
+    if (status === "needs_review") { const f = first("review"); return { route: "hold", code: f?.code ?? null, reason: f?.detail ?? null }; }
+    if (status === "needs_vendor") { const f = first("wait"); return { route: "wait", code: f?.code ?? null, reason: f?.detail ?? null }; }
+    const cfo = rest.find((f) => CFO_FINDINGS.has(f.code));
+    if (cfo) return { route: "ask_cfo", code: cfo.code, reason: cfo.detail };
+    const lim = this.aloneLimitOf(inv);
+    return lim && lim.within ? { route: "pay_alone", code: null, reason: null } : { route: "ask_cfo", code: null, reason: null };
   }
 
   private aloneLimitOf(inv: ApInvoiceRow): { currency: string; amount: string; within: boolean } | null {

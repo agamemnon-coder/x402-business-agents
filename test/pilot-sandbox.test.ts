@@ -1,6 +1,7 @@
 // The pilot sandbox (10 Dec 2026; cloud/src/pilot.ts, docs/pilot/sandbox.md), part 1: a sandbox company set at its
 // creation, test IBANs only, never a live account or key, the monthly invoice quota, and an ordinary company unchanged,
 // also on a production deployment (no samples).
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ibanValid } from "../src/ap/reading.js";
 import { isTestIban, TEST_IBANS } from "../src/config/testIbans.js";
@@ -100,11 +101,25 @@ describe("a sandbox company", () => {
     expect(inv.findings).toContainEqual(expect.objectContaining({ code: "sandbox_real_iban", level: "block" }));
     const pay = await c.req("POST", `/v1/engine/invoices/${inv.id}/pay`, { key: S.session, body: {} });
     expect(pay.status).toBe(409);
+    // 18 Dec 2026: the company sees what Purser would do with its own invoice if it were live, and it stays blocked:
+    // the verdict is words, the pay route still refuses, and no proposal exists.
+    const would = (inv as unknown as { would?: { route: string; code: string | null } }).would;
+    expect(would && ["pay_alone", "ask_cfo", "hold", "wait", "block"]).toContain(would!.route);
+    expect(would!.code).not.toBe("sandbox_real_iban");
+    const listed = ((await c.req("GET", "/v1/engine/invoices", { key: S.session })).json.items as { id: string; status: string; would?: unknown; proposal: unknown }[]).find((x) => x.id === inv.id)!;
+    expect(listed).toMatchObject({ status: "blocked", proposal: null });
+    expect(listed.would).toEqual(would);
     const ok = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "ok.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-902", "DE89370400440532013000"))) } });
     expect((ok.json.invoice as { findings: { code: string }[] }).findings.map((f) => f.code)).not.toContain("sandbox_real_iban");
+    // A test-IBAN invoice is the real flow, so it carries no verdict.
+    expect((ok.json.invoice as { would?: unknown }).would).toBeUndefined();
     // The same real IBAN in an ordinary company: no sandbox finding (its own checks decide, as before).
     const o = await c.req("POST", "/v1/engine/documents", { key: O.session, body: { filename: "real.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-901", "NL02ABNA0123456789"))) } });
     expect((o.json.invoice as { findings: { code: string }[] }).findings.map((f) => f.code)).not.toContain("sandbox_real_iban");
+    // 18 Dec 2026: an accounting package's UBL export goes in through the same upload, and is read as structured data.
+    const ubl = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "export.xml", mime: "application/xml", base64: readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml").toString("base64") } });
+    expect(ubl.status, JSON.stringify(ubl.json)).toBe(200);
+    expect(ubl.json).toMatchObject({ kind: "invoice", invoice: { invoice_no: "BTX-2026-PE-001" } });
     // A new supplier with a real account is never added in a sandbox.
     const add = await c.env.engine!(S.id).addSupplier(inv.id, { by: "Owner", how: "Called the supplier's finance desk on the number in our contract file", address: { street: "Weg 1", city: "Utrecht", postcode: "3511 AA" } });
     expect(add.ok).toBe(false);
@@ -117,7 +132,7 @@ describe("a sandbox company", () => {
     const dup = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "again.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-902", "DE89370400440532013000"))) } });
     expect(dup.json.kind).toBe("duplicate_document");
     expect((await intakeUsage(c.env.sql, S.id, c.clock.now)).used).toBe(before.used);
-    expect(before.by_channel.upload).toBe(2);
+    expect(before.by_channel.upload).toBe(3); // two PDFs and, since 18 Dec 2026, one UBL export
     // The rest of the month's 100, taken in by other ways (generated, manual, AI) as their routes do.
     for (let i = before.used; i < 100; i++) await reserveIntake(c.env.sql, S.id, (["generated", "manual", "ai"] as const)[i % 3]!, c.clock.now);
     const full = await c.req("GET", "/v1/usage", { key: S.key });

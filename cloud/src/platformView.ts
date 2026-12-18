@@ -3,9 +3,14 @@
 // waiting, and Purser's platform fees that were taken. Everything comes from the rows the companies' runners pushed
 // (the transactions register) and the awx_accounts table; nothing is estimated. Never a key, never an account number.
 import type { Sql } from "./store.js";
+import { pilotWindow } from "./pilotWindow.js";
 
 type Totals = Record<string, string>;
 export interface CompanyRow {
+  /** The company's id (18 Dec 2026: the platform owner extends a pilot by it). */
+  id: string;
+  /** A pilot company's window (./pilotWindow.ts) once it started; null otherwise. */
+  pilot: { ends_at: string; used: number; invoice_limit: number; ended: "days" | "invoices" | null } | null;
   slug: string; name: string; created_at: string; closed: boolean;
   airwallex: { account_id: string | null; status: string } | null;
   payouts: { count: number; totals: Totals };
@@ -19,7 +24,7 @@ const fmt = (c: number): string => `${c < 0 ? "-" : ""}${Math.floor(Math.abs(c) 
 const add = (m: Map<string, number>, cur: string, c: number) => m.set(cur, (m.get(cur) ?? 0) + c);
 const out = (m: Map<string, number>): Totals => Object.fromEntries([...m].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, fmt(v)]));
 
-export async function platformCompanies(sql: Sql): Promise<{ companies: CompanyRow[]; totals: { companies: number; active_accounts: number; payouts: Totals; fees: Totals } }> {
+export async function platformCompanies(sql: Sql, now: Date = new Date()): Promise<{ companies: CompanyRow[]; totals: { companies: number; active_accounts: number; payouts: Totals; fees: Totals } }> {
   const tenants = await sql.all<{ id: string; slug: string; name: string; created_at: string; closed_at: string | null }>("SELECT id, slug, name, created_at, closed_at FROM tenants ORDER BY name, slug");
   const accounts = new Map((await sql.all<{ tenant_id: string; account_id: string | null; status: string }>("SELECT tenant_id, account_id, status FROM awx_accounts WHERE id = 'main'")).map((a) => [a.tenant_id, a]));
   const pushes = new Map((await sql.all<{ tenant_id: string; at: string }>("SELECT tenant_id, MAX(at) AS at FROM push_log GROUP BY tenant_id")).map((p) => [p.tenant_id, p.at]));
@@ -36,9 +41,14 @@ export async function platformCompanies(sql: Sql): Promise<{ companies: CompanyR
     if (r.id.startsWith("platform_fee:")) { if (r.moved) { add(p.fees, r.currency, c); add(all.fees, r.currency, c); } continue; }
     if (r.moved) { p.count++; add(p.payouts, r.currency, c); add(all.payouts, r.currency, c); } else p.waiting++;
   }
+  const windows = new Map<string, CompanyRow["pilot"]>();
+  for (const t of tenants) {
+    const w = await pilotWindow(sql, t.id, now, { open: false });
+    windows.set(t.id, w ? { ends_at: w.ends_at, used: w.used, invoice_limit: w.invoice_limit, ended: w.ended } : null);
+  }
   const companies = tenants.map((t): CompanyRow => {
     const a = accounts.get(t.id); const p = per.get(t.id);
-    return { slug: t.slug, name: t.name, created_at: t.created_at, closed: !!t.closed_at,
+    return { id: t.id, pilot: windows.get(t.id) ?? null, slug: t.slug, name: t.name, created_at: t.created_at, closed: !!t.closed_at,
       airwallex: a ? { account_id: a.account_id, status: a.status } : null,
       payouts: { count: p?.count ?? 0, totals: p ? out(p.payouts) : {} }, waiting: p?.waiting ?? 0, fees: p ? out(p.fees) : {}, last_push: pushes.get(t.id) ?? null };
   });

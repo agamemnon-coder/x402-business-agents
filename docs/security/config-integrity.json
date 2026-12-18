@@ -1,7 +1,7 @@
 {
  "note": "npm run config-integrity -- --write (scripts/config-integrity.ts)",
  "files": {
-  "cloud/wrangler.jsonc": "5f14d91924ed10b7d737b2d08256e3601dd37ff15b329e0182c684f3cd3675b6",
+  "cloud/wrangler.jsonc": "314df80cac1f74b482848d4f92be16d5feaa4e33c56db4cb90c7c350ee1c317d",
   "cloud/wrangler.try.jsonc": "70f45fc40756f96f7adc61468c65af684cc8411e029eb8f9a7eae69a44cdc001",
   "worker/wrangler.jsonc": "2bf19ed210651004be92b5129167b871537336a347e07fe96ac7aa659432c790",
   "cloud/public/_headers": "ce01464a54ac39ed9add320d506bfb742359448fb85e059ed425f97c6c6aea1d",

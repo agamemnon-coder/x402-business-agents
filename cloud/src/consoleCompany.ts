@@ -128,8 +128,10 @@ function companyBlock(){
   const co=$('#co'),more=$('#co-more'),menu=$('#co-menu');if(!co||!S)return;
   const c=ME&&ME.tenant?ME.tenant.name:'';co.href='#/company';co.replaceChildren();
   if(c){const aw=ME.airwallex;co.append(el('span','av',coName(c).charAt(0).toUpperCase()),el('span','cn',[coName(c),c!==coName(c)?el('span','cx',' '+c.slice(coName(c).length).trim()):null]),
-    ME.demo?el('span','aw demo',[el('i',''),el('span','aww',t('cs.demo.chip'))]):ENG_ON?Object.assign(el('span','aw demo',[el('i',''),el('span','aww',t('cs.eng.chip'))]),{title:t('cs.eng.chip_title')}):aw?el('span','aw '+String(aw.status).replace(/[^a-z_]/g,''),[el('i',''),el('span','aww',[el('span','awl','Airwallex · '),tk('cs.awx.status.'+aw.status,aw.status)])]):el('span','aw none',[el('i',''),el('span','aww',t('cs.awx.none'))]));
-    co.title=cw('open_page')+': '+c}
+    ME.demo?el('span','aw demo',[el('i',''),el('span','aww',t('cs.demo.chip'))]):ENG_ON?'':aw?el('span','aw '+String(aw.status).replace(/[^a-z_]/g,''),[el('i',''),el('span','aww',[el('span','awl','Airwallex · '),tk('cs.awx.status.'+aw.status,aw.status)])]):el('span','aw none',[el('i',''),el('span','aww',t('cs.awx.none'))]));
+    // 18 Dec 2026 (the owner): no "Engine: test money" line under the name; the sandbox bar on top and the footer say
+    // test money on every page, and the name's hover still does.
+    co.title=cw('open_page')+': '+c+(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')}
   if(more){more.hidden=!c;more.setAttribute('aria-label',cw('switch'));more.title=cw('switch')}
   if(menu&&!menu.hidden)drawCoMenu()}
 function drawCoMenu(){
