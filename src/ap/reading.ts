@@ -287,6 +287,8 @@ const TOTAL_LABELS = label([
 /** Total labels by rank: the amount to pay first, a document total next, a bare "Total" last. */
 const TOTAL_TIERS = [
   new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|totaal\\s+te\\s+betalen|te\\s+betalen|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
+  // 18 Dec 2026 (the accountant's credit notes): the amount a credit note credits, its own label in three languages.
+  new RegExp(`^(?:gutschrifts?betrag|gutschrift(?:s)?summe|creditbedrag|total\\s+credit(?:ed)?|credit\\s+(?:note\\s+)?total|amount\\s+credited)${NOT_LETTER}`, "iu"),
   new RegExp(`^(?:total\\s+amount|invoice\\s+total|grand\\s+total|total\\s+(?:incl\\.?|including|inclusive|inkl\\.?)\\s*(?:of\\s+)?(?:vat|tax|btw|mwst\\.?|ust\\.?)?|totaal\\s+incl\\.?\\s*(?:btw)?|totaalbedrag|factuurbedrag|gesamtbetrag|gesamtsumme|rechnungsbetrag|bruttobetrag|endbetrag|endsumme|total\\s+ttc|montant\\s+ttc|${TOTAL_LABELS})${NOT_LETTER}`, "iu"),
   new RegExp(`^(?:total|totaal|summe|gesamt|toplam|jumlah|कुल|รวม)${NOT_LETTER}`, "iu"),
 ];

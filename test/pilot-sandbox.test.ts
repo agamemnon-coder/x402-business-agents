@@ -168,6 +168,26 @@ describe("mail and the quota", () => {
       expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(1);
     } finally { c.close(); }
   }, 60_000);
+
+  // 18 Dec 2026 (security review): junk mailed to a pilot's address must not use up its 100 own invoices.
+  it("an e-mail whose sender failed the checks is filed and held, and not counted; one that passed is counted", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const P = await c.tenant("mail-spoof", { pilot: true });
+      const mail = async (id: string, seed: string, auth: string) => {
+        const [inv] = generateBatch({ seed, pack: "mixed", n: 1, today: "2026-11-08" });
+        const eml = sandboxEml(inv!, await sandboxPdf(inv!, "Pilot Co"), "mail-spoof@in.example", "a.pdf");
+        const bytes = Buffer.concat([Buffer.from(`Authentication-Results: mx.cloudflare.net; ${auth}\r\n`), eml]);
+        await c.env.blobs.put(`t/${P.id}/mail/${id}.eml`, bytes);
+        await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, id, `t/${P.id}/mail/${id}.eml`, id, bytes.length, c.clock.now.toISOString()]);
+        return fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: P.id, mail_id: id }, 1);
+      };
+      expect((await mail("m_spoof", "spoof-1", "spf=fail smtp.mailfrom=evil.example; dkim=none; dmarc=fail header.from=bergtex.example")).outcome).toBe("filed");
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(0);
+      expect((await mail("m_real", "real-1", "spf=pass smtp.mailfrom=bergtex.example; dkim=pass header.d=bergtex.example; dmarc=pass header.from=bergtex.example")).outcome).toBe("filed");
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(1);
+    } finally { c.close(); }
+  }, 60_000);
 });
 
 describe("on a production deployment (no samples)", () => {

@@ -7,7 +7,7 @@ import { audit } from "../audit/log.js";
 import type { ClaudeReader } from "../claude/reader.js";
 import { CHART } from "../config/gl.js";
 import type { DB } from "../db/open.js";
-import { apInstruction, ApReadingSchema, cleanText, parseApFallback, readingCheck, type ApReading } from "./reading.js";
+import { apInstruction, ApReadingSchema, cleanText, parseApFallback, readingCheck, totalIsNegative, type ApReading } from "./reading.js";
 import { createHash } from "node:crypto";
 import { READER_SYSTEM } from "../claude/invoiceReading.js";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
@@ -33,6 +33,18 @@ const tidy = (r: ApReading): ApReading => ({
 /** The most text sent to a model per call: a huge text layer is never a huge prompt (review, 8 November). */
 export const MODEL_TEXT_LIMIT = 50_000;
 
+/**
+ * 18 Dec 2026 (the accountant's credit notes): a model writes a credit note's total as "-238.00". Where the document's own
+ * total line is written as a credit (totalIsNegative), the amounts are read without the sign: the credit note is one by
+ * its kind (the credit_note finding; nothing is ever paid on it), and every check reads amounts as plain numbers. A minus
+ * the document does not show is left as it is, so the check refuses it.
+ */
+const unsigned = (r: ApReading, text: string): ApReading => {
+  if (!/^-\d/.test(r.total) || !totalIsNegative(text)) return r;
+  const abs = (x: string) => x.replace(/^-(?=\d)/, "");
+  return { ...r, total: abs(r.total), subtotal: abs(r.subtotal), tax: abs(r.tax) };
+};
+
 export async function readDocument(db: DB, reader: Asker, text: string, docSha: string): Promise<{ reading: ApReading; readBy: string }> {
   const own = parseApFallback(text);
   if (!text.trim()) return { reading: own, readBy: "parser" };
@@ -42,7 +54,7 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
     () => own,
   );
   if (read.source !== "claude") return { reading: own, readBy: "parser" };
-  const value = tidy(read.value as ApReading);
+  const value = unsigned(tidy(read.value as ApReading), text);
   const why = readingCheck(value, text);
   const used = (v: ApReading, model: string | null | undefined) => {
     // AI provenance (docs/security/ai-provenance.md): the reading that is used, signed by the reader agent's key.
@@ -66,7 +78,7 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
     audit(db, "treasury", "ap.reading_not_used", docSha, { reason: why, model: read.model });
     return { reading: own, readBy: "parser" };
   }
-  const second = tidy(again.value as ApReading);
+  const second = unsigned(tidy(again.value as ApReading), text);
   const whyAgain = readingCheck(second, text);
   if (whyAgain) {
     audit(db, "treasury", "ap.reading_not_used", docSha, { reason: whyAgain, model: again.model });

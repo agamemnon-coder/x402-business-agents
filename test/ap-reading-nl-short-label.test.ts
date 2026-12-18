@@ -54,3 +54,22 @@ describe("a subtotal line that names the tax (18 Dec)", () => {
     expect(parseApFallback("Acme GmbH\nRechnungsnummer: A-3\nGesamtbetrag: 50,00 EUR innerhalb 14 Tagen").currency).toBe("EUR");
   });
 });
+
+describe("credit notes (18 Dec): their total is read, the minus only where the document shows one", () => {
+  const DE = "Lagerhaus Nord GmbH\nGutschrift\nGutschriftnummer: GS-2026-12\nDatum: 08.11.2026\nGutschriftbetrag -238,00 EUR (inkl. 19% MwSt.)\nWird mit der nächsten Rechnung verrechnet.\nIBAN: DE75 5121 0800 1245 1261 99";
+  const NL = "Zeeland Verpakkingen B.V.\nCreditnota\nCreditnotanummer: CN-77\nCreditbedrag € -121,00\nIBAN: NL91 ABNA 0417 1643 00";
+  it("the parser reads a German and a Dutch credit note's amount and currency", () => {
+    expect([parseApFallback(DE).total, parseApFallback(DE).currency]).toEqual(["238.00", "EUR"]);
+    expect([parseApFallback(NL).total, parseApFallback(NL).currency]).toEqual(["121.00", "EUR"]);
+  });
+  it("a model's '-238.00' passes once unsigned; a minus on an ordinary invoice is refused", async () => {
+    const { readDocument } = await import("../src/ap/read.js");
+    const { openDb } = await import("../src/db/open.js");
+    const reading = (total: string, vendor = "Lagerhaus Nord GmbH", no = "GS-2026-12"): ApReading => ({ ...CLAUDE, vendor, invoice_no: no, total, subtotal: "", tax: "", currency: "EUR", iban: "DE75512108001245126199", reference: "", vat_id: "" });
+    const asker = (r: ApReading) => ({ ask: async () => ({ value: r, source: "claude", model: "claude-test" }) }) as never;
+    const db = openDb(":memory:");
+    expect((await readDocument(db, asker(reading("-238.00")), DE, "a".repeat(64))).readBy).toBe("claude:claude-test");
+    const plain = "Lagerhaus Nord GmbH\nRechnungsnummer: LN-1\nGesamtbetrag 238,00 EUR\nIBAN: DE75 5121 0800 1245 1261 99";
+    expect((await readDocument(db, asker(reading("-238.00", "Lagerhaus Nord GmbH", "LN-1")), plain, "b".repeat(64))).readBy).toBe("parser");
+  });
+});

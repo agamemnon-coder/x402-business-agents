@@ -86,15 +86,21 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       return { outcome: "refused", note: q.message };
     }
     let out: { kind: string; invoice: unknown };
+    const auth = senderAuthOf(bytes);
     try {
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
-      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(senderAuthOf(bytes)) });
+      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
     } catch (x) {
       await intake().catch(() => undefined);
       throw x;
     }
     // Nothing new filed (the same file again, or an e-mail whose PDFs were all filed before): given back to the quota.
     if (out.kind === "duplicate_document" || !out.invoice) await intake().catch(() => undefined);
+    // 18 Dec 2026 (security review): an e-mail whose sender failed the checks (a trusted server said SPF, DKIM or DMARC
+    // failed) is still filed and shown, held for a person: a spoofed invoice is what Purser is there to catch. It does not
+    // count against the company's invoices, so nobody can use up a pilot by mailing junk to its address; the daily mail
+    // quota (../mail.ts) still bounds how many come in.
+    else if (auth.verdict === "fail") await intake().catch(() => undefined);
     const note = `filed by the cloud's engine (${out.kind})`;
     await mark("done", note);
     return { outcome: "filed", note };
