@@ -133,6 +133,36 @@ Windsurf's MCP documentation now lives in Devin's docs. In `~/.config/devin/mcp_
 { "mcpServers": { "purser": { "serverUrl": "https://purser-try.max-31b.workers.dev/mcp", "headers": { "Authorization": "Bearer ${env:PURSER_CONNECTOR_TOKEN}" } } } }
 ```
 
+## Microsoft Copilot (Copilot Studio)
+
+An agent in Copilot Studio uses Purser as a tool, and the agent is published to Microsoft 365 Copilot and Teams
+(18 December 2026, from Microsoft's documentation; not yet tried live):
+
+1. The agent's **Tools**, **Add a tool**, **New tool**, **Model Context Protocol**.
+2. Server name `Purser`, a description (what it reads; it never approves or pays), Server URL `https://app.purseragent.com/mcp`.
+3. Authentication **OAuth 2.0**, type **Dynamic discovery**, **Create**: Copilot Studio registers itself at `/oauth/register`.
+4. **Create a new connection**: Purser's sign-in page opens; paste a connector token or choose the demo company.
+5. Publish; under **Channels**, Teams and Microsoft 365 Copilot.
+
+Without OAuth: **API key**, type **Header**, name `Authorization`, and the value `Bearer <connector token>`.
+
+## GitHub Copilot (cloud agent and CLI)
+
+The cloud agent takes no OAuth servers: a repository's **Settings**, **Copilot**, **MCP servers**, with the token in an
+Agents secret `COPILOT_MCP_PURSER_AUTH` whose value is `Bearer <connector token>`:
+
+```json
+{ "mcpServers": { "purser": { "type": "http", "url": "https://app.purseragent.com/mcp", "tools": ["*"], "headers": { "Authorization": "$COPILOT_MCP_PURSER_AUTH" } } } }
+```
+
+The Copilot CLI reads the same shape from `~/.copilot/mcp-config.json`. In VS Code, see the VS Code section.
+
+## Mistral Le Chat
+
+An administrator: **Connectors**, **+ Add Connector**, **Custom MCP Connector**, name `purser`, Server URL
+`https://app.purseragent.com/mcp`, **Connect**. Le Chat finds Purser's OAuth 2.1 sign-in (dynamic client registration)
+by itself. Its custom connectors use tools; resources and prompts are not supported there yet.
+
 ## Which clients were verified, and how
 
 | Client | How it was checked (13 Nov 2026) |
@@ -146,16 +176,19 @@ Windsurf's MCP documentation now lives in Devin's docs. In `~/.config/devin/mcp_
 | VS Code / Copilot | From VS Code's MCP configuration reference and its install-link guide |
 | Gemini CLI | From the Gemini CLI MCP docs (`httpUrl`, `gemini mcp add`) |
 | Windsurf / Devin | From Devin's docs (Cascade MCP, `serverUrl`) |
+| Microsoft Copilot Studio | From Microsoft Learn (MCP onboarding wizard, OAuth 2.0 dynamic discovery), 18 Dec 2026 |
+| GitHub Copilot cloud agent and CLI | From GitHub's docs (repository MCP configuration, `COPILOT_MCP_` secrets), 18 Dec 2026 |
+| Mistral Le Chat | From Mistral's docs (Custom MCP Connector, OAuth 2.1 with DCR), 18 Dec 2026 |
 
 ```mermaid
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#10b981"}}}%%
 pie showData
   title How each client was checked
-  "From its own documentation" : 6
+  "From its own documentation" : 9
   "Run" : 3
 ```
 
-<sub>Record: [the table above](connect-claude.md#which-clients-were-verified-and-how), counted by `test/docs-charts.test.ts`: 9 clients; 3 run (one of them, the Claude iOS app, against a deployed cloud), 6 from their own documentation.</sub>
+<sub>Record: [the table above](connect-claude.md#which-clients-were-verified-and-how), counted by `test/docs-charts.test.ts`: 12 clients; 3 run (one of them, the Claude iOS app, against a deployed cloud), 9 from their own documentation.</sub>
 
 The protocol itself, both eras, is checked in `test/mcp-upgrade.test.ts` against the 2026-07-28 specification.
 

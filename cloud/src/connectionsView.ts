@@ -21,7 +21,7 @@ export const CONNECTIONS_VIEW_JS = String.raw`
 // hub); the console sorts the cards into these by id, and a card whose id is not listed goes under API, data and export.
 const CX_SECTIONS=[['rails',['airwallex','alta','visa-airi']],
   ['books',['xero','xero-runner','xero-csv','quickbooks','quickbooks-csv','exact','exact-csv','moneybird','bc-odoo','t0','peppol-ubl','peppol-network']],
-  ['ai',['claude','mcp','chatgpt','cursor','vscode','gemini','windsurf','awx-codemode','agent-api','a2a']],
+  ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode','agent-api','a2a']],
   ['msg',['slack-teams','alerts','inbox']],
   ['data',['rest','webhook','sdks','zapier-make','n8n','export','iso20022']],
   ['work',['sign-in','workplace']]];

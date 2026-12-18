@@ -248,6 +248,9 @@ its `/connect-ai` page.
 | VS Code | built, not tested live | The *Add to VS Code* link on `/connect-ai`, or *MCP: Add Server*, *HTTP*. | [connect-claude.md](../connect-claude.md#vs-code-github-copilot-agent-mode) |
 | Gemini CLI | built, not tested live | `gemini mcp add --transport http purser <address>/mcp` | [connect-claude.md](../connect-claude.md#gemini-cli) |
 | Windsurf | built, not tested live | `serverUrl` and `headers` in its `mcp_config.json`. | [connect-claude.md](../connect-claude.md#windsurf-now-devin-desktop) |
+| Microsoft Copilot (Copilot Studio) | built, not tested live | An agent's *Tools*, *Model Context Protocol*, URL `<address>/mcp`, OAuth 2.0 *Dynamic discovery*; published to Microsoft 365 Copilot and Teams. | [connect-claude.md](../connect-claude.md#microsoft-copilot-copilot-studio) |
+| GitHub Copilot (cloud agent and CLI) | built, not tested live | A repository's *Copilot*, *MCP servers* configuration with the Agents secret `COPILOT_MCP_PURSER_AUTH`, or `~/.copilot/mcp-config.json`. | [connect-claude.md](../connect-claude.md#github-copilot-cloud-agent-and-cli) |
+| Mistral Le Chat | built, not tested live | *Connectors*, *+ Add Connector*, *Custom MCP Connector*, URL `<address>/mcp`; OAuth 2.1 sign-in. | [connect-claude.md](../connect-claude.md#mistral-le-chat) |
 | Airwallex sandbox, read only (Code Mode MCP) | built, not tested live | The same connector token at `https://<your-purser-cloud>/mcp/airwallex`: two tools, `search` and `execute`, GET reads of the Airwallex sandbox only. Tested against a stand-in gateway; no live read on record yet. | [codemode.md](../codemode.md) |
 | Agent API on the runner (local MCP) | sandbox | `npm run -s mcp` on stdio, with `KIT11_AGENT` naming the outside agent; it asks for a company card, and each card and each raise waits for the CFO's Face ID. | [agent-api.md](../agent-api.md) |
 
