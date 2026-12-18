@@ -42,7 +42,7 @@ describe("the pilot's pages after the owner's own run", () => {
   it("the Platform page shows the company just made in its list, and says once that it is made", () => {
     const pf = html.slice(html.indexOf("function platformView(){"));
     expect(pf).toContain("const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)");
-    expect(pf).toContain("const draw=(j,made)=>{");
+    expect(pf).toContain("const draw=async(j,made)=>{");
     expect(en["cs.pf.new.done"]).toBe("{slug} is made.");
     expect(nl["cs.pf.new.done"]).toBe("{slug} is gemaakt.");
   });

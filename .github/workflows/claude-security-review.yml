@@ -34,14 +34,16 @@
 name: claude-security-review
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # Not on a draft (18 Dec 2026, the owner: bring the runs down): it runs when the pull request is marked ready, and on
+    # every push after. Wait for it before merging.
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions: {}
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   review:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

@@ -222,8 +222,9 @@ describe(".github/workflows/agents-nightly.yml", () => {
   type Job = { permissions?: unknown; if?: string; needs?: unknown; steps: Step[] };
   const wf = parseYaml(text) as { on: { schedule?: { cron: string }[]; workflow_dispatch?: unknown }; permissions: unknown; jobs: Record<string, Job> };
 
-  it("runs every night and on demand, with no permission at the top and each job's least", () => {
-    expect(wf.on.schedule?.[0]?.cron).toMatch(/^\d+ \d+ \* \* \*$/);
+  // 18 Dec 2026 (the owner: "bring the runs down", the API budget is for the pilots): once a week, Mondays, not nightly.
+  it("runs once a week and on demand, with no permission at the top and each job's least", () => {
+    expect(wf.on.schedule?.[0]?.cron).toMatch(/^\d+ \d+ \* \* 1$/);
     expect(wf.on).toHaveProperty("workflow_dispatch");
     expect(Object.keys(wf.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
     expect(wf.permissions).toEqual({});
