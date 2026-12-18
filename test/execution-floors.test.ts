@@ -231,7 +231,7 @@ describe("EUR reserve floor, at execution: a balance that drops between the FX q
     awx.bal.EUR.availableCents = 0;
     awx.bal.USD.availableCents = 0;
     await resumeInterrupted(db, async (d, pid) => { await executeInvoicePayment(d, awx, awx, pid); });
-    expect(statusOf(db, id)).not.toBe("NEEDS_REAPPROVAL");
+    expect(statusOf(db, id)).toBe("EXECUTING");
   });
 
   it("the same death with a step already started is never closed as not run: the step is resolved first", async () => {

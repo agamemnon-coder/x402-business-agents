@@ -21,7 +21,7 @@ import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { ASK_COPY } from "../../cloud/src/ask/core.js";
 import type { AskModel, Block } from "../../cloud/src/ask/model.js";
-import { ASK_ACTIONS, ASK_CONNECTIONS, ASK_PAGE_COPY as C, ASK_SKILLS } from "../../cloud/src/ask/page.js";
+import { ASK_ACTIONS, ASK_PAGE_COPY as C, ASK_SKILLS } from "../../cloud/src/ask/page.js";
 
 const shots = process.argv[2] ?? "";
 if (shots) mkdirSync(shots, { recursive: true });
@@ -258,13 +258,14 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   await dialog.waitFor({ timeout: 5_000 });
   ok((await fab.getAttribute("aria-expanded")) === "true", "the button says the dialog is open");
   const frame = page.frameLocator("#pask-panel iframe");
-  // Signed out, the panel opens on the agent's skills (26 Nov, Max: "a real agent: skills, integrations, the logos of
-  // its connections"): each skill one of its read-only tools, as tiles (no bullets), and what it reads from in its header.
-  await frame.getByRole("heading", { name: C.juryHead }).waitFor({ timeout: 10_000 });
-  ok(await frame.locator("#hello .skills button.sk").count() === ASK_SKILLS.length && (await frame.locator("#hello .acts.ctx button").count()) === 0, "the panel's empty state: the agent's skills, no page actions");
-  ok(await frame.locator("#hello .skills li").first().evaluate((li) => getComputedStyle(li.parentElement!).listStyleType === "none" && getComputedStyle(li.querySelector("button")!).borderRadius !== "0px"), "its skills are tiles, without bullets");
-  ok(await frame.locator("ul.cx li[title]").count() === ASK_CONNECTIONS.length, "the header names what the agent reads from, each with its status");
-  await frame.locator('#hello button.sk[data-tool="search_docs"]').click();
+  // 13 Dec (Max: the panel liquid and small, "no welcome, no tiles"): the panel opens on its composer alone; the skills
+  // stay in the page for /ask and screen readers' landmarks, hidden in the panel (cloud/src/ask/extras.ts).
+  const ask = frame.getByLabel(C.label, { exact: true });
+  await ask.waitFor({ timeout: 10_000 });
+  ok(await frame.locator("#hello").evaluate((h) => getComputedStyle(h).display === "none") && (await frame.locator("#hello .acts.ctx button").count()) === 0, "the panel's empty state: the composer only, no welcome, no tiles, no page actions");
+  ok(await frame.locator("#hello .skills button.sk").count() === ASK_SKILLS.length, "the agent's skills are still in its page, hidden in the panel");
+  await ask.fill("Is this test money?");
+  await ask.press("Enter");
   await frame.locator(".msg.bot:not([aria-busy]) .meta").waitFor({ timeout: 15_000 });
   ok((await frame.locator(".msg.bot").innerText()).includes("test money"), "a question asked inside the dialog is answered");
   await sane(page, "console with the dialog");
@@ -318,27 +319,30 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   ok(await page.evaluate(() => [document.body.dataset.askKind, document.body.dataset.askId, document.body.dataset.askDemo].join(" ")) === `invoice ${id} 1`, `the console says which page and record the guest views (invoice ${id}, demo)`);
   await page.locator("#pask-fab").click();
   const frame = page.frameLocator("#pask-panel iframe");
-  await frame.locator("#ctxbar:not([hidden])").waitFor({ timeout: 10_000 });
-  ok((await frame.locator("#ctxl").innerText()) === `Invoice ${id}` && (await frame.locator("#ctxd").innerText()).includes("demo data"), "the panel says which invoice, in the demo company (demo data), on one line");
-  const labels = await frame.locator("#sugctx button[data-q]").allInnerTexts();
-  ok(JSON.stringify(labels) === JSON.stringify(["Check invoice status", "View transactions", "Explain a decision"]), `three quick actions (${JSON.stringify(labels)})`);
-  ok(await frame.locator("#ctxbar .qa-go").count() === 1, "and the page where the CFO approves, to open");
+  // 13 Dec (Max: the panel small, no tiles): the context line and its quick actions stay in the page, hidden in the
+  // panel; a question typed there still carries this page, and only this page.
+  const q = frame.getByLabel(C.label, { exact: true });
+  await q.waitFor({ timeout: 10_000 });
+  await page.waitForFunction(() => {
+    const d = (document.querySelector("#pask-panel iframe") as HTMLIFrameElement | null)?.contentDocument;
+    return !!d && !d.getElementById("ctxbar")?.hidden;
+  }, undefined, { timeout: 10_000 });
+  ok((await frame.locator("#ctxl").textContent()) === `Invoice ${id}` && ((await frame.locator("#ctxd").textContent()) ?? "").includes("demo data"), "the panel knows which invoice, in the demo company (demo data)");
+  ok(await frame.locator("#ctxbar").evaluate((b) => getComputedStyle(b).display === "none"), "and keeps the line out of sight in the small panel");
   await shot(page, "5b-console-1440-dark-context");
-  await frame.getByRole("button", { name: "Check invoice status" }).click();
+  await q.fill("What is this invoice waiting for?");
+  await q.press("Enter");
   await frame.locator(".msg.bot:not([aria-busy]) .meta").waitFor({ timeout: 15_000 });
   const body = sent.at(-1) as { question?: string; context?: Record<string, unknown> } | undefined;
-  ok(!!body && body.question === `What is the status of invoice ${id}, and what is it waiting for?` && JSON.stringify(body.context) === JSON.stringify({ kind: "invoice", id, demo: true }), `the quick action asks about this invoice and sends only its page, its id and demo (${JSON.stringify(body?.context)})`);
+  ok(!!body && body.question === "What is this invoice waiting for?" && JSON.stringify(body.context) === JSON.stringify({ kind: "invoice", id, demo: true }), `a question in the panel sends only its page, its record and that it is the demo (${JSON.stringify(body?.context)})`);
   await sane(page, "console in context");
-  // The overview: the panel follows the page, and its link opens what waits for the CFO.
+  // The overview: the panel follows the page.
   await page.keyboard.press("Escape");
   await page.evaluate(() => { location.hash = "#/overview"; });
   await page.waitForFunction(() => document.body.dataset.askKind === "overview", undefined, { timeout: 15_000 });
   await page.locator("#pask-fab").click();
   await page.waitForTimeout(300);
-  ok((await frame.locator("#ctxl").innerText()) === "Overview", "the panel follows the page the person moved to");
-  await frame.locator("#ctxbar .qa-go").click();
-  await page.waitForTimeout(400);
-  ok(await page.evaluate(() => location.hash) === "#/invoices?f=waiting_cfo" && !(await page.locator("#pask-panel").isVisible()), "\"Open where the CFO approves\" opens what waits for the CFO's Face ID and closes the panel");
+  ok((await frame.locator("#ctxl").textContent()) === "Overview", "the panel follows the page the person moved to");
   await ctx.close();
 }
 
