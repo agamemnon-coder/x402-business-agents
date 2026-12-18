@@ -51,6 +51,7 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "ratelimits.0.namespace_id": ["4403", "4405"],
       // 18 Dec 2026: invoices by e-mail are the product's (in.purseragent.com and its queues); /try takes no mail.
       "vars.MAIL_DOMAIN": ["in.purseragent.com", undefined],
+      "vars.MAIL_ZONE_ID": ["d0236fa7e8a6918d1ea0d2a88d02304a", undefined],
       "queues.producers.0.queue": ["purser-cloud-inbox", undefined],
       "queues.producers.0.binding": ["INBOX_QUEUE", undefined],
       "queues.consumers.0.queue": ["purser-cloud-inbox", undefined],

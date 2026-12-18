@@ -1724,6 +1724,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tenants/{id}/mail-route":
+    post:
+      operationId: postV1AdminTenantsByIdMailRoute
+      tags:
+        - Platform
+      summary: "For the platform owner: makes (or confirms) a company's mail address, <slug>@<MAIL_DOMAIN> routed to this Worker by a literal Cloudflare Email Routing rule; it is made when the company is made, and this asks again. Answers { mail: { address, routed, created } or { address, routed: false, why } }. It only adds a rule for this address; it never changes or deletes one."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/admin/tenants/{id}/pilot/window":
     post:
       operationId: postV1AdminTenantsByIdPilotWindow

@@ -2375,7 +2375,7 @@ function platformView(){
           // browser never sends; made here from this answer and kept nowhere.
           const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key);
           const lk=el('code','idc',link);lk.id='pf-invite-link';const lcp=btn(t('cs.pf.new.copy_link'),'primary','copy');lcp.id='pf-invite-copy';lcp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};
-          const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
+          const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),j.mail?(j.mail.routed?note([ic('mail'),' ',t('cs.pf.new.mail_ok'),' ',el('b','mono',j.mail.address)],'ok'):note(t('cs.pf.new.mail_no',{why:j.mail.why}),'warn')):null,el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
           const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)}
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
       const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);

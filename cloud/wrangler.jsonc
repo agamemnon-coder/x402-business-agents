@@ -32,6 +32,9 @@
     // in.purseragent.com (its own MX and SPF; the apex's own rules and catch-all are untouched) sends
     // <slug>@in.purseragent.com to this Worker, one literal rule per company (npm run cloud:mail-route -- <slug>).
     "MAIL_DOMAIN": "in.purseragent.com",
+    // The zone that holds it (an id, not a secret): with the secret MAIL_ROUTE_TOKEN, a new company's address is routed
+    // here when it is made (cloud/src/mailRoute.ts).
+    "MAIL_ZONE_ID": "d0236fa7e8a6918d1ea0d2a88d02304a",
     // 10 Dec 2026 (owner, the pilot programme): the engine is on, on test money only: "test_money" is the only mode there
     // is (cloud/src/engine/client.ts), so every payment runs on the stand-in bank or the shared Airwallex sandbox through
     // AWX_GATEWAY below, under the admin's switch awx_act and its caps and each pilot's own caps (docs/cloud.md, Sandbox

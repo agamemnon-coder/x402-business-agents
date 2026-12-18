@@ -1429,6 +1429,7 @@ const EN = {
   "cs.state.err_h": "This page did not load", "cs.state.retry": "Try again", "cs.state.home": "Back to the overview",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.pf.pilot_runs": "Pilot until {end} · {u} of {l} invoices", "cs.pf.pilot_ended": "Pilot ended · {end} · {u} of {l} invoices", "cs.pf.pilot_extend": "Extend 30 days",
+  "cs.pf.new.mail_ok": "Invoices by e-mail:", "cs.pf.new.mail_no": "No mail address made yet: {why}.",
   "cs.mailpop.h": "New invoice by e-mail",
   "cs.would.h": "What Purser would do, live",
   "cs.would.pay_alone": "Pay it alone: within your limit, every check passed",
@@ -3888,6 +3889,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.state.err_h": "Deze pagina laadde niet", "cs.state.retry": "Opnieuw", "cs.state.home": "Terug naar het overzicht",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.pf.pilot_runs": "Pilot tot {end} · {u} van {l} facturen", "cs.pf.pilot_ended": "Pilot afgelopen · {end} · {u} van {l} facturen", "cs.pf.pilot_extend": "30 dagen verlengen",
+  "cs.pf.new.mail_ok": "Facturen per e-mail:", "cs.pf.new.mail_no": "Nog geen mailadres gemaakt: {why}.",
   "cs.mailpop.h": "Nieuwe factuur per e-mail",
   "cs.would.h": "Wat Purser zou doen, live",
   "cs.would.pay_alone": "Zelf betalen: binnen je limiet, alle controles goed",
