@@ -27,7 +27,7 @@ import { corridorRefusalOf, counterpartyAllowed, paused } from "../policy/rules.
 import { closeHeldRow, haltWords } from "../policy/emergencyStop.js";
 import { HeldBeforeCreate } from "../airwallex/routedRail.js";
 import { exclusive, holdPayout, releasePayout } from "../policy/payoutLock.js";
-import { step } from "../policy/saga.js";
+import { closedIfRefusedBeforeAnyStep, step } from "../policy/saga.js";
 import { stopped } from "../policy/velocity.js";
 import { originJson } from "../provenance/origin.js";
 import { freeCents, type PlatformFields, type SupplierPaymentTerms } from "../payouts/plan.js";
@@ -66,7 +66,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
   // The balances are read and judged, and what this payment speaks for is held, before any other payment can read them.
   const terms = await exclusive(async () => {
     const pre = await rail.balancesAll();
-    return beginExecution<SupplierPaymentTerms>(db, proposalId, (t) => {
+    return closedIfRefusedBeforeAnyStep(db, proposalId, () => beginExecution<SupplierPaymentTerms>(db, proposalId, (t) => {
       if (t.kind !== "supplier_payment") throw new Error(`${proposalId} is not a supplier payment`);
       // P13-006: the payout and its conversion are exact amounts of their currencies (ISO 4217 minor units).
       const conv = t.conversion;
@@ -101,7 +101,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       // Spoken for in the same transaction as the check: a payment executed at the same time counts it.
       if (c && pending) hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
       hold(db, proposalId, t.transfer_request_id, t.currency, payoutCents(t) - incoming);
-    }, now());
+    }, now()), now());
   });
 
   let conversionId: string | null = null;

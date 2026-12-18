@@ -15,7 +15,7 @@
 import { originJson } from "../provenance/origin.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { resuming } from "./approvals.js";
+import { closeAsStale, resuming } from "./approvals.js";
 import { BLOCKED_STATUS, blockedApprovals } from "./blocked.js";
 
 export type MoneyState = "proposed" | "approved" | "blocked" | "executing" | "settled" | "failed" | "cancelled";
@@ -60,6 +60,29 @@ export async function step<T>(db: DB, actionId: string, n: number, name: string,
   if (final(out)) finishStep(db, actionId, name, out, now());
   await checkpoint(`${name}:after`);
   return out;
+}
+
+/**
+ * A restart's resume whose executor refused before any money step started (chaos R2446, 18 Dec): the process died
+ * after the payment went EXECUTING and before its first step, and on the restart its preconditions no longer hold (the
+ * EUR floor, an expired quote, a hold). Nothing was sent: every outside call is a step, STARTED before the call. Before
+ * this it stayed EXECUTING with no alarm, refused again at each start. Now it is closed as NEEDS_REAPPROVAL (a new
+ * proposal and a new signature are needed), with the reason, and what it held is freed. Only on a resume, only while
+ * still EXECUTING, and never once any step exists for it (a STARTED one may have reached the bank: it is resolved, not
+ * closed). The refusal is thrown on unchanged. Returns `begin`'s value.
+ */
+export function closedIfRefusedBeforeAnyStep<T>(db: DB, proposalId: string, begin: () => T, now = new Date()): T {
+  try {
+    return begin();
+  } catch (e) {
+    if (resuming.has(db, proposalId) && !db.prepare("SELECT 1 FROM money_steps WHERE action_id = ? LIMIT 1").get(proposalId)) {
+      db.transaction(() => {
+        if (!closeAsStale(db, proposalId, { error: (e as Error).message, stopped: "on resume, before any money step" }, { resuming: true }, now)) return;
+        db.prepare("UPDATE payout_reservations SET status = 'RELEASED', updated_at = ? WHERE proposal_id = ? AND status = 'HELD'").run(now.toISOString(), proposalId);
+      }).immediate();
+    }
+    throw e;
+  }
 }
 
 const STATE: Record<string, MoneyState> = {
