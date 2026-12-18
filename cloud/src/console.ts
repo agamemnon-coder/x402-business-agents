@@ -256,6 +256,13 @@ details.why-faceid summary .ic svg { width: 14px; height: 14px; }
 details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-faceid li { margin: 4px 0; line-height: 1.45; }
 .waits { margin-top: 18px; }
 .inbox { margin: 14px 0 0; }
+.mailpops { position: fixed; top: 76px; right: max(16px, env(safe-area-inset-right)); z-index: 60; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); }
+.mailpop { display: grid; grid-template-columns: 40px 1fr 20px; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #0e1830; border: 1px solid rgba(240, 179, 84, .55); color: #e8edf6; text-decoration: none; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); animation: mpIn .45s cubic-bezier(.2, .8, .2, 1); }
+.mailpop .mp-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgba(240, 179, 84, .14); color: #f0b354; animation: mpRing 1.6s ease-in-out 2; }
+.mailpop .mp-t { display: grid; gap: 2px; } .mailpop .mp-t .sub { color: rgba(214, 222, 236, .7); font-size: 12.5px; }
+@keyframes mpIn { from { opacity: 0; transform: translateY(-10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes mpRing { 0%, 100% { transform: none; } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .mailpop, .mailpop .mp-ic { animation: none; } }
 .tile.quiet .v { color: var(--muted); font-size: clamp(18px, 1.8vw, 22px); }
 .tiles.pf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 1.1fr) minmax(0, 1fr); }
 @media (max-width: 900px) { .tiles.pf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles.pf .tile.wide { grid-column: 1 / -1; } }
@@ -963,7 +970,23 @@ const engineStale=()=>{ENG.p=null};
 // 13 Nov), else the console's.
 var ENG_ON=false;
 function footLine(){$('#foot').textContent=ENG_ON?t('cs.eng.foot'):document.body.classList.contains('demo')?t('cs.demo.line'):t('cs.foot')}
-function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine()}
+function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine();if(ENG_ON)mailWatch()}
+// 18 Dec 2026 (the owner: "send something to the e-mail and it pops up"): an invoice that comes in by e-mail pops up on
+// whatever page is open, a card with its amount that opens it. A quiet look at the engine's events every 20 s while the
+// page is visible and signed in; the first look only notes where the events stand, so nothing old pops up.
+const MAILW={seq:null,timer:null};
+function mailWatch(){if(MAILW.timer)return;
+  const look=async()=>{let seq=MAILW.seq??0;const fresh=[];
+    for(let i=0;i<20;i++){const r=await api('/v1/engine/events?after='+seq+'&limit=200',{bg:true});const items=r.items||[];const next=Number(r.next)||0;fresh.push(...items);const moved=next>seq;if(moved)seq=next;if(items.length<200||!moved)break}
+    const first=MAILW.seq===null;MAILW.seq=seq;if(first)return;
+    for(const e of fresh)if(e.event==='ap.received'&&e.fields&&e.fields.source==='email'&&/^AP-\d{1,8}$/.test(String(e.subject||'')))mailPop(e)};
+  const tick=async()=>{MAILW.timer=setTimeout(tick,20000);if(!S||!ENG_ON||document.visibilityState==='hidden')return;try{await look()}catch(e){/* asked again on the next tick */}};
+  MAILW.timer=setTimeout(tick,1500)}
+function mailPop(e){const box=document.getElementById('mailpops')||document.body.appendChild(Object.assign(el('div','mailpops'),{id:'mailpops'}));
+  const f=e.fields||{};const amt=f.amount&&f.currency?String(f.currency)+' '+String(f.amount):'';
+  const a=el('a','mailpop',[el('span','mp-ic',[ic('mail')]),el('span','mp-t',[el('b','',t('cs.mailpop.h')),el('span','sub',[String(e.subject),amt?' · '+amt:''])]),el('span','mp-go',[ic('arrow-right')])]);
+  a.href='#/invoices/'+encodeURIComponent(String(e.subject));a.setAttribute('role','status');a.onclick=()=>a.remove();
+  box.prepend(a);while(box.children.length>3)box.lastElementChild.remove();setTimeout(()=>a.remove(),15000)}
 
 // The panel "At work": the engine's events as lines (src/ui/engineEvents.ts), newest first, six in view and the rest
 // folded. Its state belongs to the page, not to a view, so any view can mount it (workPanel()): the seq read up to, the

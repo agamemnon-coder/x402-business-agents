@@ -685,9 +685,11 @@ Nothing here needs to be in git; every secret goes through `wrangler secret put`
    (`ADMIN_KEYS`, made with `npm run cloud:admin-key`; docs/runbook.md, "Platform admin keys"), then deleted.
 3. **An address:** a domain on Cloudflare (for example `cloud.<domain>`) as the Worker's route; set `RP_ID` and `ORIGIN`
    in `cloud/wrangler.jsonc` to it (passkeys are bound to it).
-4. **E-mail:** in the Cloudflare dashboard, Email Routing for a mail domain (for example `in.<domain>`), a catch-all
-   rule "Send to a Worker: purser-cloud", and `MAIL_DOMAIN` set to that domain. Each company is then reached at
-   `<its-slug>@in.<domain>`.
+4. **E-mail** (live since 18 December 2026): Email Routing on the subdomain `in.purseragent.com` (its own MX and SPF;
+   the apex's rules and catch-all are untouched, and a subdomain takes no catch-all), `MAIL_DOMAIN` set to it, and the
+   queues `purser-cloud-inbox` and `purser-cloud-inbox-dlq`. Each company is reached at `<its-slug>@in.purseragent.com`
+   once its own rule exists: `npm run cloud:mail-route -- <slug>` (and `-- <slug> --remove`), with a token that may edit
+   the zone's Email Routing rules.
 5. **Deploy** (on Max's word): `npm run cloud:pdfjs` (copies pdf.js into `cloud/public`, the Worker's static assets, so the console can draw an invoice; without it the console offers the download only), then `npx wrangler deploy -c cloud/wrangler.jsonc`.
    Since the engine was merged, `cloud/wrangler.jsonc` adds the `CompanyEngine` class and its migration `v1`, which cannot
    be rolled back once deployed: it goes out only after 15 November 2026, or earlier on Max's own word.

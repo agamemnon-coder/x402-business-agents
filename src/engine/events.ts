@@ -85,7 +85,8 @@ const fee: Pick = (p) => money(p.fee);
 
 const EVENTS: Record<string, Pick> = {
   // Payables (src/ap): a document comes in, is read and checked, and its invoice moves from status to status.
-  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings) }),
+  // 18 Dec 2026: where it came from (upload, email, api…), one word, so the console can say "new invoice by mail".
+  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), source: typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
   "ap.duplicate_document": copy("invoice_id"),
   "ap.duplicate_cleared": NONE,

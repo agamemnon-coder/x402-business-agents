@@ -13,6 +13,9 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { newAdminKey } from "../../cloud/src/adminKeys.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
+import { fileMail } from "../../cloud/src/edge/inbox.js";
+import { generateBatch } from "../../src/sandbox/generator.js";
+import { sandboxEml, sandboxPdf } from "../../src/engine/sandboxDocs.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 
 const shots = process.argv[2] ?? "";
@@ -121,6 +124,20 @@ try {
   // 18 Dec 2026: the pilot's window (30 days, 100 own invoices) on top; the company block never says "null".
   ok(/Day 1 of 30|Dag 1 van 30/.test((await C.page.textContent(".pp-window")) ?? ""), "the pilot page shows the window: day 1 of 30");
   ok(!/\bnull\b/.test((await C.page.textContent("#co")) ?? ""), "the company block holds no 'null'");
+  // 18 Dec 2026 (the owner: "send something to the e-mail and it pops up"): an invoice mailed to the company is filed
+  // and pops up on the open page, a card that opens it.
+  {
+    const tid = (await env.sql.first<{ tenant_id: string }>("SELECT tenant_id FROM company_modes WHERE pilot = 1 LIMIT 1"))!.tenant_id;
+    const [inv] = generateBatch({ seed: "journey-mail", pack: "mixed", n: 1, today: new Date().toISOString().slice(0, 10) });
+    const bytes = sandboxEml(inv!, await sandboxPdf(inv!, "Pilot Co"), "pilot@in.example", "mailed.pdf");
+    await env.blobs.put(`t/${tid}/mail/m_journey.eml`, bytes);
+    await env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_journey', ?, 'm_journey', ?, ?, 'queued')", [tid, `t/${tid}/mail/m_journey.eml`, bytes.length, new Date().toISOString()]);
+    const filed = await fileMail({ sql: env.sql, blobs: env.blobs, engine: env.engine! }, { tenant_id: tid, mail_id: "m_journey" }, 1);
+    ok(filed.outcome === "filed", `a mailed invoice is filed (${filed.outcome})`);
+    const pop = await C.page.waitForSelector(".mailpop", { timeout: 35_000 }).then(() => true, () => false);
+    ok(pop, "the mailed invoice pops up on the open page");
+    if (pop) { await full("10m-mail-pop"); ok(/^#\/invoices\/AP-\d+$/.test((await C.page.getAttribute(".mailpop", "href")) ?? ""), "the pop-up opens the invoice"); }
+  }
   // --- The pilot desk (18 Dec 2026): the button on every pilot page; report, ask Purser, my reports --------------------
   await C.page.click("#fbfab");
   await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
