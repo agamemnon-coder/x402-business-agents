@@ -200,6 +200,40 @@ describe("EUR reserve floor, at execution: a balance that drops between the FX q
     await expect(executeInvoicePayment(db, awx, awx, id)).rejects.toThrow(/NEEDS_REAPPROVAL, not approved/);
   });
 
+  /** Dies on the ledger-behind lookup, as R2446: EXECUTING committed, no money step started. */
+  async function diedBeforeAnyStep(db: DB, awx: FakeAirwallex, id: string): Promise<void> {
+    const lookup = awx.findTransferByRequestIdStrict.bind(awx);
+    awx.findTransferByRequestIdStrict = () => new Promise(() => {});
+    void executeInvoicePayment(db, awx, awx, id);
+    await new Promise((r) => setTimeout(r, 20));
+    awx.findTransferByRequestIdStrict = lookup;
+    expect(statusOf(db, id)).toBe("EXECUTING");
+  }
+
+  it("a line of a batch already at Airwallex is never closed by a resume: it stays EXECUTING for its batch to settle (money-path review)", async () => {
+    const { db, awx } = await world();
+    const { id } = await approved(db, awx, "BTX-2026-11");
+    await diedBeforeAnyStep(db, awx, id);
+    // As airwallexBatch.ts leaves it: the line in a batch submitted to Airwallex, with no money_steps row of its own.
+    db.prepare("INSERT INTO awx_batches (batch_id, request_id, awx_batch_id, status, batch_sha256, detail_json, updated_at) VALUES ('P-9000', 'rq-batch', 'awx-b1', 'SUBMITTED', 'x', NULL, ?)").run(new Date().toISOString());
+    db.prepare("INSERT INTO batch_lines (batch_id, proposal_id, position, terms_sha256) VALUES ('P-9000', ?, 0, 'x')").run(id);
+    const out = await resumeInterrupted(db, async (d, pid) => { await executeInvoicePayment(d, awx, awx, pid); });
+    expect(out).toEqual([{ id, outcome: expect.stringMatching(/^error: .* is a line of P-9000/) }]);
+    expect(statusOf(db, id)).toBe("EXECUTING");
+  });
+
+  it("a payment whose payout row is written is never closed by a resume, even with no step row", async () => {
+    const { db, awx } = await world();
+    const { id, terms } = await approved(db, awx, "BTX-2026-11");
+    await diedBeforeAnyStep(db, awx, id);
+    db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES (?, ?, ?, 'EUR', 'SWIFT', ?, 'SUBMITTING', ?, ?)")
+      .run(terms.transfer_request_id, terms.invoice_no, terms.amount, terms.fee_max, "x", new Date().toISOString());
+    awx.bal.EUR.availableCents = 0;
+    awx.bal.USD.availableCents = 0;
+    await resumeInterrupted(db, async (d, pid) => { await executeInvoicePayment(d, awx, awx, pid); });
+    expect(statusOf(db, id)).not.toBe("NEEDS_REAPPROVAL");
+  });
+
   it("the same death with a step already started is never closed as not run: the step is resolved first", async () => {
     const { db, awx } = await world();
     const { id } = await approved(db, awx, "BTX-2026-11");
