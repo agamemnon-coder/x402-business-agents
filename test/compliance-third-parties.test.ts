@@ -33,6 +33,9 @@ const NOT_CALLED: Record<string, string> = {
   "developer.moneybird.com": "a link to Moneybird's documentation",
   "developers.cloudflare.com": "links to Cloudflare's documentation and pricing",
   "learn.microsoft.com": "links to Microsoft's documentation",
+  // 18 Dec 2026: the connect page links each vendor's own steps for people to read; the code never calls them.
+  "docs.github.com": "links to GitHub's documentation (the Copilot MCP steps on /connect-ai)",
+  "docs.mistral.ai": "links to Mistral's documentation (the Le Chat connector steps on /connect-ai)",
   "mail.google.com": "the Gmail OAuth scope's name, not a host called",
   "platform.claude.com": "a link to Anthropic's pricing page",
   "claude.ai": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
