@@ -169,6 +169,29 @@ describe("mail and the quota", () => {
     } finally { c.close(); }
   }, 60_000);
 
+  // Red team, 18 Dec 2026: one e-mail with several invoice PDFs counted once, so a pilot's 100 became 2,000 by mail.
+  it("attack: one e-mail with three invoice PDFs counts three against the pilot", async () => {
+    const { MAIL_ATTACHMENTS_FILED } = await import("../cloud/src/edge/inbox.js");
+    const { MAX_EMAIL_ATTACHMENTS } = await import("../src/ap/inbox.js");
+    expect(MAIL_ATTACHMENTS_FILED).toBe(MAX_EMAIL_ATTACHMENTS);
+    const c = testCloud({ engine: true });
+    try {
+      const P = await c.tenant("mail-many", { pilot: true });
+      const invs = generateBatch({ seed: "many", pack: "mixed", n: 3, today: "2026-11-08" });
+      const parts: string[] = [];
+      for (const [i, inv] of invs.entries()) {
+        const pdf = await sandboxPdf(inv, "Pilot Co");
+        parts.push(`--b1\r\nContent-Type: application/pdf; name="inv${i}.pdf"\r\nContent-Disposition: attachment; filename="inv${i}.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n${pdf.toString("base64").replace(/.{76}/g, "$&\r\n")}\r\n`);
+      }
+      const bytes = Buffer.from(`From: Supplier <ap@supplier.example>\r\nTo: <mail-many@in.example>\r\nSubject: three invoices\r\nDate: Sun, 08 Nov 2026 10:00:00 +0000\r\nMessage-ID: <three@supplier.example>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b1"\r\n\r\n--b1\r\nContent-Type: text/plain\r\n\r\nThree invoices attached.\r\n${parts.join("")}--b1--\r\n`);
+      await c.env.blobs.put(`t/${P.id}/mail/m_three.eml`, bytes);
+      await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, "m_three", `t/${P.id}/mail/m_three.eml`, "m_three", bytes.length, c.clock.now.toISOString()]);
+      const r = await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: P.id, mail_id: "m_three" }, 1);
+      expect(r.outcome, r.note).toBe("filed");
+      expect((await intakeUsage(c.env.sql, P.id, new Date())).by_channel.mail).toBe(3);
+    } finally { c.close(); }
+  }, 90_000);
+
   // 18 Dec 2026 (security review): junk mailed to a pilot's address must not use up its 100 own invoices.
   it("an e-mail whose sender failed the checks is filed and held, and not counted; one that passed is counted", async () => {
     const c = testCloud({ engine: true });
