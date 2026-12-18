@@ -1023,8 +1023,7 @@ export const ROUTES: Route[] = [
     } catch (e) { return adminRefusal(e); }
   } },
   { method: "POST", path: "/v1/admin/signin/challenge", summary: "A platform admin signs in with their passkey alone (18 Dec 2026): a challenge no admin owns yet, five minutes, used once. The admin key is needed once, to register the passkey; never here.", need: "public", run: async (c) => {
-    const ch = await adminSignInChallenge(c.env.sql, c.now);
-    return json(200, ch);
+    try { return json(200, await adminSignInChallenge(c.env.sql, c.now)); } catch (e) { return adminRefusal(e); }
   } },
   { method: "POST", path: "/v1/admin/signin", summary: "The passkey's answer to a sign-in challenge: { challenge_id, credential_id, assertion }. The passkey names its admin, whose admin key must still be live in ADMIN_KEYS. Answers { admin, session (send it as the bearer, eight hours, ended at once if that key is removed, replaced or expires), step_up (five minutes, as x-purser-admin-step-up), header }.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),

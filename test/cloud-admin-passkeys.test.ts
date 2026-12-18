@@ -229,4 +229,12 @@ describe("signing in with the admin's passkey alone", () => {
     c.clock.now = new Date(c.clock.now.getTime() + 8 * 60 * 60 * 1000 + 1000);
     expect((await asSession(fresh.json.session as string)).status).toBe(401);
   });
+
+  it("refused past 500 open sign-in challenges; expired ones are cleared, so it opens again", async () => {
+    for (let i = 0; i < 500; i++) expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
+    const busy = await c.req("POST", "/v1/admin/signin/challenge", {});
+    expect([busy.status, busy.json.code]).toEqual([429, "admin_signin_busy"]);
+    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60 * 1000);
+    expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
+  });
 });

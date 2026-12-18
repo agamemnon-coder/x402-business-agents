@@ -37,7 +37,7 @@ export const ADMIN_PASSKEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/admi
 const SIGN_IN_ADMIN = "*";
 
 export class AdminPasskeyRefused extends Error {
-  constructor(readonly status: 401 | 403 | 409, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: 401 | 403 | 409 | 429, readonly code: string, message: string) { super(message); }
 }
 
 const ready = new WeakMap<Sql, Promise<void>>();
@@ -113,8 +113,14 @@ async function stepUpToken(secret: string, adminId: string, authorization: strin
 // (five minutes), and the sign-in itself gives the first one.
 
 /** A sign-in challenge, owned by no admin until a passkey answers it. Used once, five minutes. */
+/** The most sign-in challenges open at once: the route needs no key, so its rows are bounded and the expired ones cleared. */
+export const MAX_OPEN_SIGN_IN_CHALLENGES = 500;
+
 export async function adminSignInChallenge(sql: Sql, now: Date): Promise<{ challenge_id: string; challenge: string; expires_at: string }> {
   await tables(sql);
+  await sql.run("DELETE FROM platform_admin_challenges WHERE expires_at < ?", [now.toISOString()]);
+  const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM platform_admin_challenges WHERE admin_id = ? AND used_at IS NULL", [SIGN_IN_ADMIN]))?.n ?? 0;
+  if (Number(open) >= MAX_OPEN_SIGN_IN_CHALLENGES) throw new AdminPasskeyRefused(429, "admin_signin_busy", "too many sign-ins are open right now; try again in a few minutes");
   const id = `a${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
   const challenge = toB64u(crypto.getRandomValues(new Uint8Array(32)));
   const expires_at = new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString();
