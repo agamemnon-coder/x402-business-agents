@@ -27,7 +27,9 @@ describe("the AI security review", () => {
   it("runs on pull requests only, never pull_request_target, and never on a fork's", () => {
     expect(Object.keys(wf.on)).toEqual(["pull_request"]);
     expect(text).not.toContain("pull_request_target");
-    expect(job.if).toBe("github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'");
+    // 18 Dec 2026 (the owner: "bring the runs down"): not on a draft; once it is marked ready, and on each push after.
+    expect(job.if).toBe("github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.draft == false");
+    expect((wf.on.pull_request as { types: string[] }).types).toEqual(["opened", "synchronize", "reopened", "ready_for_review"]);
     expect(claude.with?.allow_fork_prs).toBe("false");
   });
 

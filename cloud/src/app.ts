@@ -42,6 +42,7 @@ import type { IntegrityKeys } from "./integrityKeys.js";
 import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.js";
 import { platformAdmin } from "./adminKeys.js";
 import { ADMIN_STEP_UP_HEADER, ADMIN_STEP_UP_TTL_MS, AdminPasskeyRefused, adminChallenge, adminPasskeyGate, adminStepUp, registerAdminPasskey } from "./adminPasskeys.js";
+import { egressAllowed } from "./egress.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
@@ -262,6 +263,11 @@ export interface CloudEnv {
    * Worker var. Unset: the defaults.
    */
   securityAlarms?: string;
+  /**
+   * The platform operator's own ntfy topic (Worker secrets OPERATOR_NTFY_URL and OPERATOR_NTFY_TOKEN, 18 Dec 2026): a
+   * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.
+   */
+  operatorNtfy?: { url: string; token?: string };
   /**
    * Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registered.
    * Absent, or a provider missing: its routes answer 404 and the console shows no button for it.
@@ -1305,21 +1311,27 @@ export const ROUTES: Route[] = [
 
   // The signed-in person's active sessions, to see and end one by one (./sessions.ts; ASVS V3.3.4).
   { method: "POST", path: "/v1/feedback", summary: "A pilot user's feedback (X-591-074): { text } of at most 2,000 characters, for this company; any signed-in person or key. Only the platform operator reads it; no other company. At most 20 a day per person or key (429).", need: "read", run: async (c) => {
-    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000) }).strict(), 4_000);
+    // 18 Dec 2026 (the tester portal): what kind of note, and the console page it was sent from, filed in front of the text.
+    const b = await body(c, z.object({ text: z.string().trim().min(1).max(2000), kind: z.enum(FEEDBACK_KINDS).optional(), page: z.string().regex(/^#\/[a-z0-9/_-]{0,60}$/i).optional() }).strict(), 4_000);
     const actor = c.caller!.principal;
     const since = new Date(c.now.getTime() - 86_400_000).toISOString();
     const n = await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? AND at > ?", [c.caller!.tenantId, actor, since]);
     if ((n?.n ?? 0) >= 20) return err(429, "at most 20 notes a day from one person or key; thank you, the next is welcome tomorrow");
     const id = `fb_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
-    await db(c).apply([db(c).insert("pilot_feedback", { id, by_actor: actor, text: b.text, at: c.now.toISOString() })]);
+    const tag = b.kind ? `[${b.kind}${b.page ? ` · ${b.page}` : ""}] ` : "";
+    await db(c).apply([db(c).insert("pilot_feedback", { id, by_actor: actor, text: tag + b.text, at: c.now.toISOString() })]);
+    const ping = operatorPing(c, b.kind ?? "note");
+    if (ping) { if (c.env.waitUntil) c.env.waitUntil(ping); else await ping; }
     return json(201, { received: true, id });
   } },
   { method: "GET", path: "/v1/pilot/progress", summary: "A pilot company's onboarding progress (docs/pilot/onboarding-checklist.md), from its own records: each step (n, id, step) done, open (with the records it lacks) or outside (no record here can show it), with href, the console page where it is done; next, the first open step and its href (null when every step shown here is done); kinds and counts only, never who. Any signed-in person or key of the company.", need: "read", run: async (c) =>
     json(200, await pilotProgress(c.env.sql, c.caller!.tenantId)) },
   { method: "GET", path: "/v1/admin/tenants/{id}/pilot/progress", summary: "For the platform operator: one pilot company's onboarding progress, as GET /v1/pilot/progress gives it to the company (kinds and counts, never who).", need: "platform", run: async (c) =>
     json(200, await pilotProgress(c.env.sql, c.params[0]!)) },
-  { method: "GET", path: "/v1/admin/feedback", summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company, who sent it (an id), the text and when.", need: "platform", run: async (c) =>
-    json(200, { items: await c.env.sql.all<{ tenant_id: string; id: string; by_actor: string; text: string; at: string }>("SELECT tenant_id, id, by_actor, text, at FROM pilot_feedback ORDER BY at DESC LIMIT 200") }) },
+  { method: "GET", path: "/v1/feedback", summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50: id, the text (its kind and page in front) and when. This company's only.", need: "read", run: async (c) =>
+    json(200, { items: await c.env.sql.all<{ id: string; text: string; at: string }>("SELECT id, text, at FROM pilot_feedback WHERE tenant_id = ? ORDER BY at DESC LIMIT 50", [c.caller!.tenantId]) }) },
+  { method: "GET", path: "/v1/admin/feedback", summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company (its id and name), who sent it (an id), the text and when.", need: "platform", run: async (c) =>
+    json(200, { items: await c.env.sql.all<{ tenant_id: string; company: string | null; id: string; by_actor: string; text: string; at: string }>("SELECT f.tenant_id, t.name AS company, f.id, f.by_actor, f.text, f.at FROM pilot_feedback f LEFT JOIN tenants t ON t.id = f.tenant_id ORDER BY f.at DESC LIMIT 200") }) },
   { method: "GET", path: "/v1/sessions", summary: "The signed-in person's active sessions: when each began, until when, the browser and the network it signed in from; the current one marked. Never a token.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session") return err(403, "sessions are a signed-in person's; a key has none");
     return json(200, { items: await listSessions(c.env.sql, c.caller!.tenantId, c.caller!.principal, c.now, c.caller!.sessionId ?? null) });
@@ -2336,3 +2348,23 @@ export function openApi(origin: string, o: { readOnly?: boolean; publicOnly?: bo
     paths,
   };
 }
+
+/** The kinds of note a tester sends from the feedback button (POST /v1/feedback). */
+export const FEEDBACK_KINDS = ["bug", "idea", "question"] as const;
+
+/**
+ * The operator's ping for a tester's note (18 Dec 2026): the company's address and the kind only, so no tester's words
+ * leave for ntfy; a topic that is not a public https address is never called. Failing quietly: the note is stored.
+ */
+function operatorPing(c: Ctx, kind: string): Promise<void> | null {
+  const topic = c.env.operatorNtfy, out = c.env.outbound;
+  if (!topic?.url || !out || !egressAllowed(topic.url)) return null;
+  return (async () => {
+    const t = await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [c.caller!.tenantId]).catch(() => null);
+    const who = t?.slug ?? "a company";
+    const headers: Record<string, string> = { "content-type": "text/plain; charset=utf-8", title: "Purser: tester feedback", tags: "speech_balloon" };
+    if (topic.token) headers.authorization = `Bearer ${topic.token}`;
+    try { await out(topic.url, { method: "POST", redirect: "manual", headers, body: `${who}: a new ${kind} in Purser Cloud. Read it on the Companies page (#/platform).` }); } catch { /* the note is stored all the same */ }
+  })();
+}
+

@@ -18,6 +18,8 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const PILOT_WORDS = {
   en: {
+    f_h: "how each invoice goes", f_aria: "How each invoice goes through Purser", f_inbox: "INBOX", f_read: "READ", f_checks: "CHECKS", f_cfo: "CFO PASSKEY", f_paid: "PAID", f_books: "BOOKS · VAT", f_cash: "CASH · FX", fs_inbox: "invoices", fs_read: "by Claude · rest by the parser", fs_checks: "held for review", fs_cfo: "ready or waiting", fs_paid: "test money", fs_books: "journal entries", fs_cash: "forecast", f_wk: "{n} wk", f_stopped: "STOPPED AS FRAUD OR DUPLICATE · {n} · never paid", art_csv: "CSV", art_pdf: "PDF", art_inbox: "INBOX", art_iban: "IBAN", art_amount: "AMOUNT · VAT", art_dup: "DUPLICATE", art_new: "NEW SUPPLIER", art_terms: "TERMS", art_signed: "SIGNED", art_caught: "CAUGHT", art_paid: "PAID", art_time: "TIME", art_amt: "€ 1,250", 
+    v1: "Suppliers", v1_s: "{f} on file", v1_todo: "Import a list", v2: "Invoices", v2_s: "{y} yours · {p} practice", v2_todo: "Upload or mail", v3: "Checked", v3_todo: "As they come in", v4: "Signed with Face ID", v4_s: "By the CFO", v4_todo: "The CFO signs one", v5: "Report", v5_s: "What it caught", sign_done_s: "{n} signed by the CFO",
     steps_h: "The pilot, step by step", next: "Next", done: "Done", open: "Open",
     s1: "Bring your suppliers", s1_done: "{n} on your list · {f} on file", s1_todo: "Import your supplier list (CSV) so Purser knows who you pay.",
     s2: "Send invoices (upload or mail)", s2_done: "{y} of yours · {p} practice", s2_todo: "Upload your own invoices or mail them to your Purser address. The practice invoices come by themselves.",
@@ -36,18 +38,20 @@ export const PILOT_WORDS = {
     flow_from: "From this company's {n} invoices as they stand now; above the limit nothing is paid without the CFO's passkey over the exact terms.",
   },
   nl: {
+    f_h: "zo gaat elke factuur", f_aria: "Zo gaat elke factuur door Purser", f_inbox: "INBOX", f_read: "GELEZEN", f_checks: "CONTROLES", f_cfo: "PASSKEY CFO", f_paid: "BETAALD", f_books: "BOEKEN · BTW", f_cash: "KAS · FX", fs_inbox: "facturen", fs_read: "door Claude · de rest door de parser", fs_checks: "vastgehouden ter controle", fs_cfo: "klaar of wachtend", fs_paid: "testgeld", fs_books: "journaalposten", fs_cash: "prognose", f_wk: "{n} wk", f_stopped: "GESTOPT ALS FRAUDE OF DUBBEL · {n} · nooit betaald", art_csv: "CSV", art_pdf: "PDF", art_inbox: "INBOX", art_iban: "IBAN", art_amount: "BEDRAG · BTW", art_dup: "DUBBEL", art_new: "NIEUWE LEV.", art_terms: "EXACT", art_signed: "GETEKEND", art_caught: "GESTOPT", art_paid: "BETAALD", art_time: "TIJD", art_amt: "€ 1.250", 
+    v1: "Leveranciers", v1_s: "{f} bekend", v1_todo: "Lijst importeren", v2: "Facturen", v2_s: "{y} eigen · {p} oefen", v2_todo: "Upload of mail", v3: "Gecontroleerd", v3_todo: "Zodra ze binnenkomen", v4: "Getekend met Face ID", v4_s: "Door de CFO", v4_todo: "De CFO tekent er één", v5: "Rapport", v5_s: "Wat het ving", sign_done_s: "{n} getekend door de CFO",
     steps_h: "De pilot, stap voor stap", next: "Volgende", done: "Klaar", open: "Open",
-    s1: "Breng uw leveranciers mee", s1_done: "{n} op uw lijst · {f} bekend", s1_todo: "Importeer uw leverancierslijst (CSV) zodat Purser weet wie u betaalt.",
-    s2: "Stuur facturen (upload of mail)", s2_done: "{y} van u · {p} oefen", s2_todo: "Upload uw eigen facturen of mail ze naar uw Purser-adres. De oefenfacturen komen vanzelf.",
+    s1: "Breng je leveranciers mee", s1_done: "{n} op je lijst · {f} bekend", s1_todo: "Importeer je leverancierslijst (CSV) zodat Purser weet wie je betaalt.",
+    s2: "Stuur facturen (upload of mail)", s2_done: "{y} eigen · {p} oefen", s2_todo: "Upload je eigen facturen of mail ze naar je Purser-adres. De oefenfacturen komen vanzelf.",
     s3: "Purser controleert", s3_done: "{n} facturen · {h} tegengehouden ter controle · {s} tegengehouden als fraude of dubbel", s3_todo: "Elke factuur wordt bij binnenkomst gelezen en gecontroleerd.",
     s4: "CFO tekent er één met een passkey", s4_done: "{n} getekend met de passkey van de CFO", s4_todo: "De CFO tekent de exacte voorwaarden van één betaling met Face ID of een beveiligingssleutel.",
-    s5: "Rapport", s5_s: "Wat de pilot heeft gemeten, uit uw eigen gegevens.",
-    sign_h: "Teken uw eerste betaling", sign_wait: "{inv} van {vendor}, {amt}, wacht op de handtekening van de CFO. Open hem: de CFO tekent de exacte voorwaarden met de passkey op die pagina.",
+    s5: "Rapport", s5_s: "Wat de pilot heeft gemeten, uit je eigen gegevens.",
+    sign_h: "Teken je eerste betaling", sign_wait: "{inv} van {vendor}, {amt}, wacht op de handtekening van de CFO. Open hem: de CFO tekent de exacte voorwaarden met de passkey op die pagina.",
     sign_file: "{inv} van {vendor}, {amt}, kwam door de controles van Purser. Open hem, dien hem in ter goedkeuring, daarna tekent de CFO de exacte voorwaarden met de passkey.",
     sign_none: "Nog geen factuur klaar om te tekenen: er verschijnt er hier een zodra een factuur door de controles komt.", sign_go: "Open de factuur",
-    sign_cfo: "U bent de CFO: u tekent hem.", sign_ask: "Vraag uw CFO hem te tekenen: alleen de passkey van de CFO keurt goed.",
+    sign_cfo: "Jij bent de CFO: jij tekent hem.", sign_ask: "Vraag je CFO hem te tekenen: alleen de passkey van de CFO keurt goed.",
     sign_rule: "Testgeld op de sandbox-engine. De passkey over de exacte voorwaarden is de enige manier om goed te keuren: er is geen kortere weg, hier of elders.",
-    sign_done: "De CFO tekende er {n} met de passkey: elk staat in het register van goedkeuringen.", reg: "Register goedkeuringen", practice_tag: "oefenfactuur", yours_tag: "uw factuur",
+    sign_done: "De CFO tekende er {n} met de passkey: elk staat in het register van goedkeuringen.", reg: "Register goedkeuringen", practice_tag: "oefenfactuur", yours_tag: "je eigen factuur",
     checks_h: "De controles van Purser", checks_sub: "Dezelfde cijfers als in de schaduwmodus en het pilotrapport.",
     t_yours: "Uw facturen", t_practice: "Oefenfacturen", t_measured: "mediaan {m} · {n} gemeten", t_unmeasured: "tijd nog niet gemeten",
     t_saved: "Tijd bespaard", t_saved_s: "{min} minuten bij {a} minuten per factuur met de hand (aanname)", t_saved_none: "nog geen gemeten factuur",
@@ -73,24 +77,31 @@ const ppSecs=(ms)=>ms==null?'–':ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s';
 const PPW=` + json(PILOT_WORDS) + String.raw`;
 const ppw=(k,v)=>vxw(PPW,k,v);
 // The pilot's steps for a real company, each with where it stands and a link; the first one not done is the next.
-function ppSteps(P,who){const S=P.steps,go=(href,label)=>{const a=el('a','btn',[label||ppw('open')]);a.href=href;return a};
+// The pilot, step by step (18 Dec 2026, the owner: "less text, visuals that move"): five tiles, each a small line drawing
+// that moves, one number and a few words, joined by a line that flows from one step to the next. Each tile is a link.
+// Each drawing as data, built with createElementNS (no HTML string: the page's Trusted Types policy lets only plain
+// icons through, and these carry text); labels are textContent.
+const PP_ART={"sup":["svg",{"viewBox":"0 0 160 100","fill":"none","stroke":"currentColor","stroke-width":"1.4","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"},[["rect",{"class":"m","x":"8","y":"14","width":"44","height":"64","rx":"5"}],["path",{"class":"m","d":"M8 28h44M8 42h44M8 56h44M27 14v64"}],["text",{"class":"lbl","x":"30","y":"10","text-anchor":"middle"},"@art_csv"],["path",{"class":"a-flow","d":"M56 46h22"}],["g",{"class":"a-card c1"},[["rect",{"x":"84","y":"10","width":"68","height":"22","rx":"6"}],["circle",{"cx":"96","cy":"21","r":"5"}],["path",{"class":"m","d":"M106 18h26M106 24h18"}],["path",{"class":"g","d":"M140 18l3 3 6-6"}]]],["g",{"class":"a-card c2"},[["rect",{"x":"84","y":"39","width":"68","height":"22","rx":"6"}],["circle",{"cx":"96","cy":"50","r":"5"}],["path",{"class":"m","d":"M106 47h30M106 53h14"}],["path",{"class":"g","d":"M140 47l3 3 6-6"}]]],["g",{"class":"a-card c3"},[["rect",{"x":"84","y":"68","width":"68","height":"22","rx":"6"}],["circle",{"cx":"96","cy":"79","r":"5"}],["path",{"class":"m","d":"M106 76h22M106 82h20"}],["path",{"class":"m","d":"M141 79h7"}]]]]],"inv":["svg",{"viewBox":"0 0 160 100","fill":"none","stroke":"currentColor","stroke-width":"1.4","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"},[["g",{"class":"a-fly f1"},[["rect",{"x":"10","y":"8","width":"34","height":"24","rx":"3"}],["path",{"d":"M10 10l17 12 17-12"}]]],["g",{"class":"a-fly f2"},[["path",{"d":"M14 46h18l8 8v26H14z"}],["path",{"d":"M32 46v8h8"}],["text",{"class":"lbl","x":"27","y":"72","text-anchor":"middle"},"@art_pdf"]]],["path",{"class":"a-flow","d":"M50 30q20 0 34 18M48 66q22 0 36-12"}],["path",{"d":"M84 52h18l6 10h22l6-10h18v34H84z"}],["g",{"class":"a-drop"},[["rect",{"x":"106","y":"14","width":"26","height":"32","rx":"3"}],["path",{"class":"m","d":"M111 22h16M111 28h16M111 34h10"}],["text",{"class":"lbl","x":"119","y":"43","text-anchor":"middle"},"€"]]],["text",{"class":"lbl n","x":"122","y":"78","text-anchor":"middle"},"@art_inbox"]]],"chk":["svg",{"viewBox":"0 0 160 100","fill":"none","stroke":"currentColor","stroke-width":"1.4","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"},[["rect",{"x":"10","y":"8","width":"52","height":"84","rx":"5"}],["path",{"class":"m","d":"M18 20h30M18 30h36M18 40h22M18 66h36M18 76h26"}],["rect",{"class":"hi","x":"16","y":"48","width":"40","height":"10","rx":"2"}],["path",{"class":"a-scan2","d":"M6 20h60"}],["g",{"class":"row r1"},[["path",{"class":"g","d":"M76 18l4 4 8-8"}],["path",{"class":"m","d":"M96 18h48"}],["text",{"class":"lbl","x":"96","y":"12"},"@art_iban"]]],["g",{"class":"row r2"},[["path",{"class":"g","d":"M76 44l4 4 8-8"}],["path",{"class":"m","d":"M96 44h40"}],["text",{"class":"lbl","x":"96","y":"38"},"@art_amount"]]],["g",{"class":"row r3"},[["path",{"class":"r","d":"M76 64l10 10M86 64l-10 10"}],["path",{"class":"m","d":"M96 70h44"}],["text",{"class":"lbl r","x":"96","y":"63"},"@art_dup"]]],["g",{"class":"row r4"},[["path",{"class":"w","d":"M81 84v6M81 94v.5"}],["path",{"class":"m","d":"M96 92h36"}],["text",{"class":"lbl w","x":"96","y":"86"},"@art_new"]]]]],"key":["svg",{"viewBox":"0 0 160 100","fill":"none","stroke":"currentColor","stroke-width":"1.4","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"},[["rect",{"x":"56","y":"4","width":"48","height":"92","rx":"10"}],["path",{"class":"m","d":"M72 9h16"}],["path",{"d":"M66 24v-5a3 3 0 0 1 3-3h5M86 16h5a3 3 0 0 1 3 3v5M94 38v5a3 3 0 0 1-3 3h-5M74 46h-5a3 3 0 0 1-3-3v-5"}],["path",{"d":"M74 25v3M86 25v3M80 26v7h-2M74 37c3 3 9 3 12 0"}],["rect",{"class":"a-ring","x":"62","y":"12","width":"36","height":"38","rx":"8"}],["text",{"class":"lbl n","x":"80","y":"64","text-anchor":"middle"},"@art_amt"],["path",{"class":"m","d":"M66 70h28M66 76h20"}],["rect",{"class":"a-ok","x":"64","y":"82","width":"32","height":"8","rx":"4"}],["path",{"class":"m","d":"M10 40h36M10 50h28M10 60h34"}],["text",{"class":"lbl","x":"10","y":"32"},"@art_terms"],["path",{"class":"a-flow","d":"M46 50h8"}],["g",{"class":"a-lock"},[["rect",{"x":"122","y":"44","width":"26","height":"20","rx":"4"}],["path",{"d":"M127 44v-6a8 8 0 0 1 16 0v6"}],["path",{"class":"g","d":"M130 54l4 4 7-7"}]]],["text",{"class":"lbl","x":"135","y":"78","text-anchor":"middle"},"@art_signed"]]],"rep":["svg",{"viewBox":"0 0 160 100","fill":"none","stroke":"currentColor","stroke-width":"1.4","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"},[["rect",{"x":"8","y":"8","width":"144","height":"84","rx":"8"}],["path",{"class":"m","d":"M8 24h144"}],["circle",{"class":"m","cx":"17","cy":"16","r":"2"}],["circle",{"class":"m","cx":"24","cy":"16","r":"2"}],["path",{"class":"m","d":"M20 82h70"}],["rect",{"class":"a-bar b1","x":"24","y":"58","width":"12","height":"24","rx":"2"}],["rect",{"class":"a-bar b2","x":"44","y":"46","width":"12","height":"36","rx":"2"}],["rect",{"class":"a-bar b3","x":"64","y":"34","width":"12","height":"48","rx":"2"}],["g",{"class":"row r1"},[["circle",{"class":"r","cx":"108","cy":"40","r":"5"}],["text",{"class":"lbl","x":"118","y":"43"},"@art_caught"]]],["g",{"class":"row r2"},[["circle",{"class":"g","cx":"108","cy":"58","r":"5"}],["text",{"class":"lbl","x":"118","y":"61"},"@art_paid"]]],["g",{"class":"row r3"},[["circle",{"cx":"108","cy":"76","r":"5"}],["path",{"d":"M108 73v3l2 2"}],["text",{"class":"lbl","x":"118","y":"79"},"@art_time"]]]]]};
+function ppSvg(n){const [tag,attrs,kids]=n;const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs||{}))e.setAttribute(k,v);
+  if(typeof kids==='string')e.textContent=kids[0]==='@'?ppw(kids.slice(1)):kids;else if(Array.isArray(kids))for(const c of kids)e.append(ppSvg(c));return e}
+function ppSteps(P,who){const S=P.steps;
+  const inv=(S.invoices.yours||0)+(S.invoices.practice||0);
   const steps=[
-    [ppw('s1'),S.suppliers.listed>0,S.suppliers.listed>0?ppw('s1_done',{n:S.suppliers.listed,f:S.suppliers.on_file}):ppw('s1_todo'),'#/suppliers'],
-    [ppw('s2'),S.invoices.yours>0,S.invoices.yours>0||S.invoices.practice>0?ppw('s2_done',{y:S.invoices.yours,p:S.invoices.practice}):ppw('s2_todo'),'#/invoices'],
-    [ppw('s3'),S.checks.checked>0,S.checks.checked>0?ppw('s3_done',{n:S.checks.checked,h:S.checks.held_for_review,s:S.checks.stopped}):ppw('s3_todo'),'#/shadow'],
-    [ppw('s4'),S.sign.signed>0,S.sign.signed>0?ppw('s4_done',{n:S.sign.signed}):ppw('s4_todo'),S.sign.next?'#/invoices/'+encodeURIComponent(S.sign.next.invoice_id):'#/register'],
-    [ppw('s5'),false,ppw('s5_s'),'#/exit']];
-  const next=steps.findIndex((x)=>!x[1]);
-  const ol=el('ol','pp-steps',steps.map(([h,done,sub,href],i)=>{const li=el('li',done?'done':i===next?'next':'',[el('span','pp-n',done?'✓':String(i+1)),el('div','',[el('b','',h),el('span','pp-s',sub)]),go(href)]);
-    if(i===next)li.setAttribute('aria-current','step');return li}));
-  // Step four, guided: the invoice waiting for the CFO (or ready to file for the CFO), a link to its own page; nothing approves here.
+    ['sup',ppw('v1'),S.suppliers.listed>0,String(S.suppliers.listed||0),S.suppliers.listed>0?ppw('v1_s',{f:S.suppliers.on_file}):ppw('v1_todo'),'#/suppliers'],
+    ['inv',ppw('v2'),inv>0,String(inv),inv>0?ppw('v2_s',{y:S.invoices.yours,p:S.invoices.practice}):ppw('v2_todo'),'#/invoices'],
+    ['chk',ppw('v3'),S.checks.checked>0,String(S.checks.checked||0),S.checks.checked>0?ppw('s3_done',{n:S.checks.checked,h:S.checks.held_for_review,s:S.checks.stopped}):ppw('v3_todo'),'#/shadow'],
+    ['key',ppw('v4'),S.sign.signed>0,String(S.sign.signed||0),S.sign.signed>0?ppw('v4_s'):ppw('v4_todo'),S.sign.next?'#/invoices/'+encodeURIComponent(S.sign.next.invoice_id):'#/register'],
+    ['rep',ppw('v5'),false,'→',ppw('v5_s'),'#/exit']];
+  const next=steps.findIndex((x)=>!x[2]);
+  const ol=el('ol','pp-trail',steps.map(([art,label,done,num,sub,href],i)=>{
+    const pic=el('span','pp-art',[ppSvg(PP_ART[art])]);
+    const a=el('a','pp-tile',[el('span','pp-st',done?'✓':String(i+1)),pic,el('b','pp-num num',num),el('span','pp-lab',label),el('span','pp-sub',sub)]);a.href=href;
+    const li=el('li',done?'done':i===next?'next':'',[a]);if(i===next)li.setAttribute('aria-current','step');return li}));
+  // The first payment to sign: one line and the way to it; the CFO's passkey on that page is the only way to approve.
   const N=S.sign.next,amt=N&&N.total_cents!=null?vxMoney(N.currency,N.total_cents):'';
-  const sign=el('div','pp-sign',[el('h3','',ppw('sign_h')),
-    S.sign.signed>0?el('p','',ppw('sign_done',{n:S.sign.signed})):null,
-    N?el('p','',[ppw(N.step==='sign'?'sign_wait':'sign_file',{inv:N.invoice_no||N.invoice_id,vendor:N.vendor,amt}),' ',vxPill(ppw(N.group==='practice'?'practice_tag':'yours_tag'),'')]):el('p','sub',ppw('sign_none')),
-    N?el('p','sub',who&&who.role==='cfo'?ppw('sign_cfo'):ppw('sign_ask')):null,
-    el('div','pp-links',[N?(()=>{const a=el('a','btn primary',[ic('scan-face'),ppw('sign_go')]);a.href='#/invoices/'+encodeURIComponent(N.invoice_id);return a})():null,go('#/register',ppw('reg'))]),
-    el('p','fine',ppw('sign_rule'))]);
+  const sign=N?el('div','pp-sign',[el('span','pp-sign-ic',[ic('scan-face')]),el('div','pp-sign-t',[el('b','',ppw('sign_h')),el('span','',[(N.invoice_no||N.invoice_id)+' · '+(N.vendor||'')+(amt?' · '+amt:''),' ',vxPill(ppw(N.group==='practice'?'practice_tag':'yours_tag'),'')])]),
+    (()=>{const a=el('a','btn primary',[ic('scan-face'),ppw('sign_go')]);a.href='#/invoices/'+encodeURIComponent(N.invoice_id);return a})()]):
+    S.sign.signed>0?el('p','sub pp-signed',[ic('circle-check'),ppw('sign_done_s',{n:S.sign.signed})]):null;
   return el('section','card dcard rise pp-stepcard',[el('div','dh',[el('h2','',ppw('steps_h'))]),ol,sign])}
 async function pilotView(){
   title(t('cs.pp.h'));
@@ -154,16 +165,16 @@ async function pilotView(){
   const flow=(()=>{const NS='http://www.w3.org/2000/svg',S2=(n,a,txt)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,String(a[k]));if(txt!=null)e.textContent=txt;return e};
     // From the records as they stand now (every invoice, yours and practice), the checks' figures as on every page.
     const st=P.statuses||{},C=P.checks.all,ready=(st.ready||0)+(st.waiting_cfo||0)+(st.approved||0),paid=st.paid||0;
-    const N=[['INBOX',String(C.invoices),'invoices'],['READ',String(R.used),'by Claude · rest by the parser'],['CHECKS',String(C.held_for_review),'held for review'],['CFO PASSKEY',String(ready),'ready or waiting'],['PAID',String(paid),'test money'],['BOOKS · VAT',String(paid),'journal entries'],['CASH · FX','13 wk','forecast']];
-    const W=1200,H=230,y=86,x0=70,dx=(W-140)/(N.length-1),svg=S2('svg',{viewBox:'0 0 '+W+' '+H,class:'pp-flow',role:'img','aria-label':'How each invoice goes through Purser'});
+    const N=[['inbox',String(C.invoices)],['read',String(R.used)],['checks',String(C.held_for_review)],['cfo',String(ready)],['paid',String(paid)],['books',String(paid)],['cash',ppw('f_wk',{n:13})]].map(([k,v])=>[ppw('f_'+k),v,ppw('fs_'+k)]);
+    const W=1200,H=230,y=86,x0=70,dx=(W-140)/(N.length-1),svg=S2('svg',{viewBox:'0 0 '+W+' '+H,class:'pp-flow',role:'img','aria-label':ppw('f_aria')});
     const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
     const line=(d,cls,dur,n)=>{svg.append(S2('path',{d:d,class:cls}));if(still)return;for(let i=0;i<n;i++){const c=S2('circle',{r:2.2,class:'pp-dot'});const m=S2('animateMotion',{dur:dur+'s',repeatCount:'indefinite',path:d,begin:(i*dur/n).toFixed(2)+'s'});c.append(m);svg.append(c)}};
     for(let i=0;i<N.length-1;i++)line('M'+(x0+i*dx+26)+' '+y+' L'+(x0+(i+1)*dx-26)+' '+y,'pp-edge',2.4,2);
     const hx=x0+2*dx;line('M'+hx+' '+(y+26)+' C'+hx+' '+(y+70)+' '+(hx+40)+' '+(y+92)+' '+(hx+dx*0.9)+' '+(y+100),'pp-edge held',3.2,1);
     N.forEach((n,i)=>{const x=x0+i*dx;svg.append(S2('circle',{cx:x,cy:y,r:22,class:'pp-node'+(i===3?' key':'')}));svg.append(S2('circle',{cx:x,cy:y,r:3,class:'pp-core'}));
       svg.append(S2('text',{x:x,y:y-38,class:'pp-k','text-anchor':'middle'},n[0]));svg.append(S2('text',{x:x,y:y+52,class:'pp-v','text-anchor':'middle'},n[1]));svg.append(S2('text',{x:x,y:y+70,class:'pp-s','text-anchor':'middle'},n[2]))});
-    svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},'STOPPED AS FRAUD OR DUPLICATE · '+C.stopped+' · never paid'));
-    return el('section','card pp-flowcard',[el('h2','',t('cs.pp.h')+' · how each invoice goes'),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
+    svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},ppw('f_stopped',{n:C.stopped})));
+    return el('section','card pp-flowcard',[el('h2','',t('cs.pp.h')+' · '+ppw('f_h')),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
   })();
   view().replaceChildren(...[head(t('cs.pp.h'),t('cs.pp.lede')),said,ppQuota(U),ppSteps(P,who),flow,
     el('div','pp-grid',[dcard('pp-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),el('div','',claude)),dcard('pp-drip',t('cs.pp.drip_h'),t('cs.pp.drip_sub'),el('div','',drip))]),
@@ -220,14 +231,45 @@ async function menuPagesCard(){
 `;
 
 export const PILOT_CSS = `
-.pp-steps { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-.pp-steps li { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; gap: 6px 10px; padding: 12px; border: 1px solid rgba(186, 198, 220, .14); border-radius: 10px; }
-.pp-steps li > .btn { grid-column: 2; justify-self: start; }
-.pp-steps li b { display: block; font-weight: 500; font-size: 13.5px; } .pp-steps .pp-s { display: block; font-size: 12px; color: rgba(214, 222, 236, .6); margin-top: 3px; }
-.pp-steps .pp-n { width: 24px; height: 24px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 12px; border: 1px solid rgba(186, 198, 220, .3); color: rgba(222, 228, 240, .8); }
-.pp-steps li.done .pp-n { border-color: rgba(52, 211, 153, .6); color: #34d399; } .pp-steps li.next { border-color: rgba(243, 237, 224, .55); }
-.pp-sign .pp-links .btn.primary { background: #f3ede0 !important; color: #0b1220 !important; border-color: #f3ede0 !important; } .pp-sign .pp-links .btn.primary svg { opacity: 1; }
-.pp-sign { border-top: 1px solid rgba(186, 198, 220, .12); padding-top: 12px; } .pp-sign h3 { margin: 0 0 6px; font-weight: 500; font-size: 14px; }
+/* The pilot, step by step (18 Dec 2026): five tiles that move, one line flowing through them. */
+.pp-trail { position: relative; list-style: none; margin: 6px 0 16px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.pp-trail::before { content: ""; position: absolute; left: 6%; right: 6%; top: 74px; height: 1px; background: repeating-linear-gradient(90deg, rgba(240, 179, 84, .55) 0 6px, transparent 6px 14px); background-size: 28px 1px; animation: ppTrail 1.6s linear infinite; z-index: 0; }
+@keyframes ppTrail { to { background-position: 28px 0; } }
+.pp-trail li { position: relative; z-index: 1; }
+.pp-tile { display: grid; justify-items: center; text-align: center; gap: 3px; padding: 18px 12px 14px; border-radius: 14px; border: 1px solid rgba(186, 198, 220, .14); background: #0a1122; color: #e8edf6; text-decoration: none; height: 100%; box-sizing: border-box; transition: border-color .15s ease, transform .15s ease; }
+.pp-tile:hover { border-color: rgba(240, 179, 84, .55); transform: translateY(-2px); }
+.pp-trail li.next .pp-tile { border-color: rgba(243, 237, 224, .55); box-shadow: 0 0 0 4px rgba(243, 237, 224, .05); }
+.pp-trail li.done .pp-tile { border-color: rgba(52, 211, 153, .35); }
+.pp-st { position: absolute; top: 10px; left: 10px; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; font-size: 11px; border: 1px solid rgba(186, 198, 220, .3); color: rgba(222, 228, 240, .7); }
+.pp-trail li.done .pp-st { border-color: rgba(52, 211, 153, .6); color: #34d399; }
+.pp-art { width: 100%; max-width: 168px; aspect-ratio: 160 / 100; color: #f0b354; display: block; margin: 6px auto 2px; } .pp-art svg { width: 100%; height: 100%; overflow: visible; }
+.pp-trail li.done .pp-art { color: #7ee0b5; }
+.pp-art .m { opacity: .38; } .pp-art .g { stroke: #34d399; } .pp-art .r { stroke: #ff8a7a; fill: none; } .pp-art .w { stroke: #f0b354; }
+.pp-art .lbl { fill: currentColor; stroke: none; font: 600 7px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; opacity: .7; } .pp-art .lbl.r { fill: #ff8a7a; } .pp-art .lbl.w { fill: #f0b354; } .pp-art .lbl.n { opacity: .9; font-size: 8px; }
+.pp-art .hi { fill: rgba(240, 179, 84, .12); stroke: none; }
+.pp-num { font-size: 26px; font-weight: 300; letter-spacing: -0.01em; line-height: 1.1; margin-top: 2px; }
+.pp-lab { font-size: 13px; font-weight: 500; } .pp-sub { font-size: 11.5px; color: rgba(214, 222, 236, .55); }
+.pp-art .a-flow { stroke-dasharray: 3 4; animation: ppDash 1.2s linear infinite; } @keyframes ppDash { to { stroke-dashoffset: -14; } }
+.pp-art .a-card { opacity: 0; animation: ppIn 4.2s ease-out infinite; } .pp-art .c2 { animation-delay: .5s; } .pp-art .c3 { animation-delay: 1s; }
+@keyframes ppIn { 0% { opacity: 0; transform: translateX(-10px); } 15%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.pp-art .a-fly { animation: ppFly 3.6s ease-in-out infinite; } .pp-art .f2 { animation-delay: .9s; }
+@keyframes ppFly { 0% { transform: translateX(0); opacity: 1; } 55% { transform: translateX(18px); opacity: .2; } 56% { transform: translateX(-6px); opacity: 0; } 100% { transform: translateX(0); opacity: 1; } }
+.pp-art .a-drop { animation: ppDrop 3.6s ease-in-out infinite; } @keyframes ppDrop { 0% { transform: translateY(-8px); opacity: 0; } 25% { opacity: 1; } 60%, 100% { transform: translateY(14px); opacity: 1; } }
+.pp-art .a-scan2 { stroke: #f0b354; opacity: .8; animation: ppScan2 2.8s ease-in-out infinite; } @keyframes ppScan2 { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(66px); } }
+.pp-art .row { opacity: 0; animation: ppRow 5s ease-out infinite; } .pp-art .r2 { animation-delay: .6s; } .pp-art .r3 { animation-delay: 1.2s; } .pp-art .r4 { animation-delay: 1.8s; }
+@keyframes ppRow { 0% { opacity: 0; transform: translateX(6px); } 12%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.pp-art .a-ring { opacity: 0; animation: ppRing 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; } @keyframes ppRing { 0% { opacity: .6; transform: scale(.9); } 70%, 100% { opacity: 0; transform: scale(1.06); } }
+.pp-art .a-ok { fill: rgba(52, 211, 153, .18); stroke: #34d399; animation: ppOk 2.4s ease-in-out infinite; } @keyframes ppOk { 0%, 40% { fill: rgba(52, 211, 153, 0); } 60%, 100% { fill: rgba(52, 211, 153, .25); } }
+.pp-art .a-lock { animation: ppLock 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; } @keyframes ppLock { 0%, 50% { transform: scale(.94); opacity: .5; } 70%, 100% { transform: scale(1); opacity: 1; } }
+.pp-art .a-bar { transform-box: fill-box; transform-origin: bottom; animation: ppBar 3s ease-in-out infinite; } .pp-art .b2 { animation-delay: .2s; } .pp-art .b3 { animation-delay: .4s; }
+@keyframes ppBar { 0% { transform: scaleY(.15); } 50%, 100% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .pp-trail::before, .pp-art * { animation: none !important; } }
+@media (max-width: 900px) { .pp-trail { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pp-trail::before { display: none; } }
+.pp-sign { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; border-top: 1px solid rgba(186, 198, 220, .12); padding-top: 14px; }
+.pp-sign-ic { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; border: 1px solid rgba(240, 179, 84, .4); color: #f0b354; }
+.pp-sign-t { display: grid; gap: 2px; flex: 1 1 260px; } .pp-sign-t b { font-weight: 500; font-size: 14px; } .pp-sign-t span { font-size: 12.5px; color: rgba(214, 222, 236, .7); }
+.pp-sign .btn.primary { background: #f3ede0 !important; color: #0b1220 !important; border-color: #f3ede0 !important; }
+.pp-signed { display: flex; align-items: center; gap: 6px; border-top: 1px solid rgba(186, 198, 220, .12); padding-top: 12px; margin: 0; }
 .pp-stepcard, .pp-checks { background: rgba(8, 14, 28, .72) !important; border: 1px solid rgba(186, 198, 220, .12) !important; border-radius: 12px !important; box-shadow: none !important; margin-bottom: 16px; }
 .pp-stepcard h2, .pp-checks h2 { font-weight: 400 !important; font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(222, 228, 240, .78) !important; }
 .pp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }

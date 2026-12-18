@@ -239,6 +239,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/auth/step-up": "finishStepUp",
   "POST /v1/auth/logout": "signOut",
   "POST /v1/feedback": "sendFeedback",
+  "GET /v1/feedback": "listFeedback",
   "GET /v1/pilot/progress": "pilotProgress",
   "GET /v1/pilot/program": "getPilotProgram",
   "POST /v1/pilot/program/start": "startPilotProgram",
