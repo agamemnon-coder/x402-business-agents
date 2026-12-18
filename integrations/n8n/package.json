@@ -33,5 +33,5 @@
     "n8n-workflow": "^1.0.0 || ^2.0.0"
   },
   "publishConfig": { "access": "public", "provenance": true },
-  "overrides": { "zod": "4.6.7" }
+  "overrides": { "zod": "4.6.7", "semver": "7.8.6" }
 }
