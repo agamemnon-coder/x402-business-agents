@@ -41,6 +41,7 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
   "POST /v1/admin/step-up": "any",
   "POST /v1/admin/tenants": "tenants",
   "POST /v1/admin/tenants/{id}/pilot": "tenants",
+  "POST /v1/admin/tenants/{id}/pilot/window": "tenants",
   "POST /v1/admin/tenants/{id}/recovery": "recovery",
   "POST /v1/admin/tenants/{id}/recovery/{request}/approve": "recovery",
   "GET /v1/admin/companies": "read",

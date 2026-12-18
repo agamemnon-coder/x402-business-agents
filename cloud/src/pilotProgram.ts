@@ -27,6 +27,7 @@ import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { toCents } from "./valueRoutes.js";
 import { generateBatch, rng, type SandboxInvoice } from "../../src/sandbox/generator.js";
+import { pilotWindow } from "./pilotWindow.js";
 
 export const PILOT_INVOICES = 100;
 export const PILOT_DAYS = 30;
@@ -190,6 +191,8 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
     } catch (e) {
       await unclaim();
       if (e instanceof PilotRefused && e.code === "invoice_quota") { stopped = "invoice_quota"; break; }
+      // 18 Dec 2026: the pilot's 30 days are over (../pilotWindow.ts); nothing is released until it is extended.
+      if (e instanceof PilotRefused && e.code === "pilot_ended") break;
       throw e;
     }
     const t0 = Date.now();
@@ -290,8 +293,10 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
   const releasedFiled = Number((await d.sql.first<{ n: number }>("SELECT COUNT(DISTINCT invoice_id) AS n FROM pilot_releases WHERE tenant_id = ? AND invoice_id IS NOT NULL AND filed <> 'duplicate_document'", [tenantId]))?.n ?? 0);
   const listed = await db.count("supplier_list");
   const onFile = await db.count("vendors");
+  // 18 Dec 2026: the pilot's window (./pilotWindow.ts): 30 days and 100 of the company's own invoices, then read only.
+  const window = pilot ? await pilotWindow(d.sql, tenantId, now) : null;
   return {
-    pilot, test_money: true,
+    pilot, test_money: true, window,
     started: !!p?.started_at, started_at: p?.started_at ?? null, pace: p?.pace ?? null, paces: PACES,
     pace_words: { realtime: "real time: 100 invoices over 30 days", "10x": "10x: over 3 days", now: "now: the rest at once (a few minutes)" },
     total, released,

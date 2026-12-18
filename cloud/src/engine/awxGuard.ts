@@ -22,6 +22,7 @@ import { ActCapReached } from "../../../src/airwallex/routedRail.js";
 import type { Sql } from "../store.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
 import { companyMode, overCap, pilotSpendSql, pilotUse, SPEND_TABLE, type PilotCaps } from "../pilot.js";
+import { endedWords, pilotWindow } from "../pilotWindow.js";
 
 export { SPEND_TABLE };
 const ready = new WeakSet<Sql>();
@@ -82,7 +83,15 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
       await table();
       // The pilot's own caps (../pilot.ts): read on every call, never cached; unreadable, nothing is sent.
       let pilot: PilotCaps | null;
-      try { pilot = (await companyMode(o.sql, o.tenantId))?.caps ?? null; } catch { throw new ActCapReached("the pilot's caps could not be read; nothing is sent"); }
+      let ended: string | null = null;
+      try {
+        const mode = await companyMode(o.sql, o.tenantId);
+        pilot = mode?.caps ?? null;
+        // 18 Dec 2026: after a pilot's 30 days nothing is sent, also a payment approved before its end (../pilotWindow.ts).
+        const w = mode?.pilot ? await pilotWindow(o.sql, o.tenantId, now()) : null;
+        if (w?.ended === "days") ended = endedWords(w, "pay");
+      } catch { throw new ActCapReached("the pilot's caps could not be read; nothing is sent"); }
+      if (ended) throw new ActCapReached(ended);
       const key = `${o.tenantId}:${a.key}`;
       const d = day();
       const at = now().toISOString();

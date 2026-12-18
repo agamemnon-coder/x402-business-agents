@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![361 tables, each once, by protection level](https://img.shields.io/badge/tables-361_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 31 tables](https://img.shields.io/badge/Secret-31_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 210 tables](https://img.shields.io/badge/Restricted-210_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 120 tables](https://img.shields.io/badge/Internal-120_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![362 tables, each once, by protection level](https://img.shields.io/badge/tables-362_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 31 tables](https://img.shields.io/badge/Secret-31_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 210 tables](https://img.shields.io/badge/Restricted-210_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 121 tables](https://img.shields.io/badge/Internal-121_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 210
-  "Internal" : 120
+  "Internal" : 121
   "Secret" : 31
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 361 tables, each named once; Restricted 210, Internal 120, Secret 31; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 362 tables, each named once; Restricted 210, Internal 121, Secret 31; none Public.</sub>
 
 ### Secret
 
@@ -154,6 +154,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `pilot_program` | Restricted | `total` | Since 12 December: a pilot company's programme of 100 generated invoices: pace, clock, how many released, the manual baseline as an assumption, and who started it (an id); `total` is a count of invoices, not money, named because the rule reads columns by name; D1 |
 | `pilot_releases`, `claude_reads` | Internal |  | Since 12 December: each released pilot invoice's place, scenario, filed status and finding codes (made-up suppliers and amounts), and Claude's reads per document hash with the time each took; no personal data; D1 |
 | `company_claude` | Internal |  | Since 17 December: a pilot company's own say over Claude (`on` or `off`), who set it (an id) and when; off keeps every invoice's text from Anthropic (cloud/src/pilotReads.ts, cloud/migrations/0037); no personal data; D1 |
+| `pilot_window` | Internal |  | Since 18 December: a pilot company's window (when it started and ends, its invoice limit, and who extended it, as `platform:<admin key id>`); after it, nothing new is taken in, released or paid (cloud/src/pilotWindow.ts). |
 | `supplier_list` | Restricted | `name`, `iban_last4`, `iban_sha256` | Since 12 December (the pilot for a real company's records): the company's own supplier list a signed-in person imported (POST /v1/suppliers/import): each supplier's name, country, the account's last four and, when a full IBAN was given, the SHA-256 of the account as Purser hashes it everywhere; never the full IBAN. On the list is not on file: it approves no payee and pays nothing; who imported it (an id) and when; D1 |
 | `shadow_marks` | Restricted | `amount_cents` | Since 12 December: what the company did with an invoice in its own process, as a signed-in person marked it (paid, would pay, rejected) or as its payments file shows (invoice number, amount in integer cents, the day paid); who (an id) and when. Shadow mode compares Purser with it; it pays, approves and releases nothing; D1 |
 | `sandbox_generated` | Internal |  | Since 12 December: which invoices the sandbox tools generated (the invoice's id, the generator's scenario, whether it is one of its fraud cases, the document's hash, 16 hex), so a pilot's own invoices and the practice ones are counted apart; made-up suppliers and amounts, no personal data; D1 |
