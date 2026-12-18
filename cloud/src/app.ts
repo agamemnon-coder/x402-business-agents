@@ -1019,7 +1019,7 @@ export const ROUTES: Route[] = [
       return json(200, { step_up: up.token, expires_at: up.expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
     } catch (e) { return adminRefusal(e); }
   } },
-  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number).", need: "platform", run: async (c) => json(200, await platformCompanies(c.env.sql)) },
+  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number).", need: "platform", run: async (c) => json(200, await platformCompanies(c.env.sql, c.now)) },
   { method: "GET", path: "/v1/admin/security-log", summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks only; never a secret.", need: "platform", run: async (c) => {
     const since = c.url.searchParams.get("since");
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");

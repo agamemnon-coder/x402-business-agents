@@ -60,10 +60,13 @@ export async function openPilotWindow(sql: Sql, tenantId: string, now: Date): Pr
 }
 
 /** A pilot company's window (opened on its first read); null for a company that is not a pilot. */
-export async function pilotWindow(sql: Sql, tenantId: string, now: Date): Promise<PilotWindow | null> {
+export async function pilotWindow(sql: Sql, tenantId: string, now: Date, o: { open?: boolean } = {}): Promise<PilotWindow | null> {
   if (!(await isPilot(sql, tenantId))) return null;
-  await openPilotWindow(sql, tenantId, now);
-  const r = (await sql.first<Row>("SELECT started_at, ends_at, invoice_limit, extended_at, extended_by FROM pilot_window WHERE tenant_id = ?", [tenantId]))!;
+  // The platform's list only looks (open: false): looking never starts a company's 30 days.
+  if (o.open !== false) await openPilotWindow(sql, tenantId, now);
+  else await sql.exec(WINDOW_TABLE);
+  const r = await sql.first<Row>("SELECT started_at, ends_at, invoice_limit, extended_at, extended_by FROM pilot_window WHERE tenant_id = ?", [tenantId]);
+  if (!r) return null;
   const used = await ownUsed(sql, tenantId, r.started_at);
   const msLeft = Date.parse(r.ends_at) - now.getTime();
   const ended = msLeft <= 0 ? "days" : used >= r.invoice_limit ? "invoices" : null;

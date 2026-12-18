@@ -11,6 +11,7 @@ import { PilotRefused, pilotPrecheck, reserveIntake, setCompanyMode } from "../c
 import { extendPilotWindow, PILOT_WINDOW, pilotWindow } from "../cloud/src/pilotWindow.js";
 import { ADMIN_ROUTE_SCOPES } from "../cloud/src/adminKeys.js";
 import { ROUTES } from "../cloud/src/app.js";
+import { platformCompanies } from "../cloud/src/platformView.js";
 
 const START = new Date("2026-12-18T09:00:00Z");
 const at = (days: number) => new Date(START.getTime() + days * 86_400_000);
@@ -87,5 +88,16 @@ describe("the pilot's window: 30 days and 100 of its own invoices", () => {
     const route = ROUTES.find((r) => r.method === "POST" && r.path === "/v1/admin/tenants/{id}/pilot/window")!;
     expect(route.need).toBe("platform");
     expect(ADMIN_ROUTE_SCOPES["POST /v1/admin/tenants/{id}/pilot/window"]).toBe("tenants");
+  });
+
+  it("the platform's list shows a started window and never starts one by looking", async () => {
+    const sql = await pilotDb();
+    await sql.run("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_pilot_w', 'pw', 'Pilot W', ?)", [START.toISOString()]).catch(() => undefined);
+    const before = (await platformCompanies(sql, at(5))).companies.find((x) => x.id === "t_pilot_w");
+    expect(before?.pilot ?? null).toBeNull();
+    expect(await sql.first("SELECT 1 FROM pilot_window WHERE tenant_id = 't_pilot_w'")).toBeNull();
+    await pilotWindow(sql, "t_pilot_w", at(5));
+    const after = (await platformCompanies(sql, at(40))).companies.find((x) => x.id === "t_pilot_w");
+    expect(after?.pilot).toMatchObject({ ended: "days", used: 0, invoice_limit: 100 });
   });
 });

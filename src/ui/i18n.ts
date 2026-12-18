@@ -1428,6 +1428,7 @@ const EN = {
   "cs.load_failed": "Could not load this page: {error}",
   "cs.state.err_h": "This page did not load", "cs.state.retry": "Try again", "cs.state.home": "Back to the overview",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
+  "cs.pf.pilot_runs": "Pilot until {end} · {u} of {l} invoices", "cs.pf.pilot_ended": "Pilot ended · {end} · {u} of {l} invoices", "cs.pf.pilot_extend": "Extend 30 days",
   "cs.would.h": "What Purser would do, live",
   "cs.would.pay_alone": "Pay it alone: within your limit, every check passed",
   "cs.would.ask_cfo": "Ask the CFO: Face ID over the exact amount",
@@ -3885,6 +3886,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.load_failed": "Deze pagina kon niet worden geladen: {error}",
   "cs.state.err_h": "Deze pagina laadde niet", "cs.state.retry": "Opnieuw", "cs.state.home": "Terug naar het overzicht",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
+  "cs.pf.pilot_runs": "Pilot tot {end} · {u} van {l} facturen", "cs.pf.pilot_ended": "Pilot afgelopen · {end} · {u} van {l} facturen", "cs.pf.pilot_extend": "30 dagen verlengen",
   "cs.would.h": "Wat Purser zou doen, live",
   "cs.would.pay_alone": "Zelf betalen: binnen je limiet, alle controles goed",
   "cs.would.ask_cfo": "De CFO vragen: Face ID over het exacte bedrag",
