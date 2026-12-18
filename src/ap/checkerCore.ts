@@ -577,6 +577,10 @@ function examine(c: InvoiceCase): Examined {
     } else if (fraud.signals.some((s) => s.code === "unknown_vendor")) {
       const pending = c.supplierRequest;
       f.push({ code: "new_supplier", level: "wait", detail: `${r.vendor} is not on file as a supplier yet: a person verifies its bank details with the supplier, then the CFO approves it with Face ID${pending ? ` (request ${pending.id}, ${pending.status.toLowerCase()})` : ""}` });
+      // 18 Dec 2026 (live bench: a second invoice of a supplier not on file asked for another IBAN than its first, and
+      // nothing said so): the person who verifies the bank details is told the two differ, before anything is put on file.
+      const earlier = sameSupplier.filter((x) => sameName(x.vendor, r.vendor) && !!x.accountKey && !x.blockedAsDuplicate && sameForm(x.accountKey) !== sameForm(key));
+      if (earlier.length) f.push({ code: "bank_details_changed", level: "review", detail: `${r.vendor} is not on file yet, and its earlier invoice ${earlier.at(-1)!.id} asked to be paid to another account (ending ${earlier.at(-1)!.accountKey!.slice(-4)}) than this one (ending ${key.slice(-4)}); a person confirms with the supplier, on a number found independently, which account is theirs before either is paid` });
     }
     // 19 Nov (adversarial eval v2): pressure in the words holds the invoice for a person, below the limit too, until a
     // person releases it after reading it (c.released); then the CFO signs it (codeRequires). Second round (eval v3):
