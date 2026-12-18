@@ -75,6 +75,12 @@ try {
   ok(await A.page.locator("#pf-pk").count() === 0, "the card is gone once the passkey is made");
   ok(!!(await env.sql.first("SELECT admin_id FROM platform_admin_passkeys WHERE admin_id = ?", ["journey"])), "the cloud recorded the admin's passkey");
   await snap(A.page, "02-admin-companies");
+  // 18 Dec 2026: after that one time with the key, Face ID alone signs the admin in.
+  await A.page.click(".pfchip button.linkish");
+  await A.page.waitForSelector("#pf-face", { timeout: 10_000 });
+  await A.page.click("#pf-face");
+  await A.page.waitForSelector(".pfchip", { timeout: 20_000 });
+  ok(await A.page.locator("table.pft").count() === 1, "the admin signs in again with Face ID alone, no key pasted");
 
   // --- 2. A pilot company and its invite link ----------------------------------------------------------------------
   const fields = A.page.locator(".card .pfin input");

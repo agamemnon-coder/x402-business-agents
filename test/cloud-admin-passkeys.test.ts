@@ -161,3 +161,72 @@ describe("where the deployment requires admin passkeys (the production Worker)",
     expect(readFileSync("cloud/src/worker.ts", "utf8")).toContain('b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const }');
   });
 });
+
+// 18 Dec 2026 (the owner: "I am getting tired of this admin key stuff"): after the key registered the passkey once, the
+// admin signs in with the passkey alone. The session is as good as the key it is bound to and no better; the refusals.
+describe("signing in with the admin's passkey alone", () => {
+  const signIn = async (p: Pk, o: { challenge?: string; challengeId?: string } = {}) => {
+    const ch = await c.req("POST", "/v1/admin/signin/challenge", {});
+    expect(ch.status).toBe(200);
+    return c.req("POST", "/v1/admin/signin", { body: { challenge_id: o.challengeId ?? ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, o.challenge ?? (ch.json.challenge as string)) } });
+  };
+  const asSession = (session: string, up?: string) => c.req("GET", "/v1/admin/companies", { key: session, ...(up ? { headers: { [ADMIN_STEP_UP_HEADER]: up } } : {}) });
+
+  it("gives a session and a first step-up; the session alone needs a fresh step-up for an action", async () => {
+    const key = await admin("max-2026q4c");
+    const p = newPasskey();
+    expect((await register(key, p)).status).toBe(201);
+    const r = await signIn(p);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json.admin).toBe("max-2026q4c");
+    const session = r.json.session as string;
+    expect(session).toMatch(/^pas\./);
+    expect((await asSession(session, r.json.step_up as string)).status).toBe(200);
+    const alone = await asSession(session);
+    expect([alone.status, alone.json.code]).toEqual([403, "admin_step_up_required"]);
+    // A step-up made with the session (the console asks Face ID again after five minutes).
+    const up = await stepUp(session, p);
+    expect(up.status, JSON.stringify(up.json)).toBe(200);
+    expect((await asSession(session, up.token ?? undefined)).status).toBe(200);
+  });
+
+  it("refused: a passkey that is no admin's, a reused challenge, an assertion over another challenge", async () => {
+    const key = await admin("max-2026q4c");
+    const p = newPasskey();
+    await register(key, p);
+    expect((await signIn(newPasskey())).json.code).toBe("admin_passkey_unknown");
+    const ch = await c.req("POST", "/v1/admin/signin/challenge", {});
+    const once = await c.req("POST", "/v1/admin/signin", { body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
+    expect(once.status).toBe(200);
+    const again = await c.req("POST", "/v1/admin/signin", { body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
+    expect([again.status, again.json.code]).toEqual([401, "admin_challenge"]);
+    const other = await c.req("POST", "/v1/admin/signin/challenge", {});
+    expect((await signIn(p, { challenge: other.json.challenge as string })).json.code).toBe("admin_passkey_failed");
+  });
+
+  it("refused once the key it is bound to is removed or replaced, when it expires, and when it is altered", async () => {
+    const key = await admin("max-2026q4c");
+    const p = newPasskey();
+    await register(key, p);
+    const r = await signIn(p);
+    const session = r.json.session as string, up = r.json.step_up as string;
+    expect((await asSession(session, up)).status).toBe(200);
+    // Altered: one character of its body.
+    const [t, body, sig] = session.split(".");
+    const altered = `${t}.${body!.slice(0, -2)}${body!.slice(-2) === "AA" ? "AB" : "AA"}.${sig}`;
+    expect((await asSession(altered, up)).status).toBe(401);
+    // Replaced: the same admin id with a new key; the old session ends, and no new sign-in is given without a live key.
+    const saved = c.env.adminKeys;
+    c.env.adminKeys = (await newAdminKey({ id: "max-2026q4c", scopes: ["tenants", "read", "recovery"], days: 30, now: c.clock.now })).entry;
+    expect((await asSession(session, up)).status).toBe(401);
+    // Removed: no entry at all.
+    c.env.adminKeys = "";
+    expect((await asSession(session, up)).status).toBe(401);
+    expect((await signIn(p)).json.code).toBe("admin_key_gone");
+    // Expired: eight hours later, with the key back.
+    c.env.adminKeys = saved;
+    const fresh = await signIn(p);
+    c.clock.now = new Date(c.clock.now.getTime() + 8 * 60 * 60 * 1000 + 1000);
+    expect((await asSession(fresh.json.session as string)).status).toBe(401);
+  });
+});

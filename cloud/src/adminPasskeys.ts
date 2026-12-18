@@ -27,10 +27,14 @@ export const ADMIN_PASSKEYS_SCHEMA = "CREATE TABLE IF NOT EXISTS platform_admin_
 export const ADMIN_CHALLENGES_SCHEMA = "CREATE TABLE IF NOT EXISTS platform_admin_challenges (id TEXT PRIMARY KEY, admin_id TEXT NOT NULL, purpose TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)";
 export const ADMIN_STEP_UP_HEADER = "x-purser-admin-step-up";
 export const ADMIN_STEP_UP_TTL_MS = 5 * 60 * 1000;
+/** 18 Dec 2026: how long a sign-in with the admin's passkey alone lasts (the key is pasted once, to register it). */
+export const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 /** The routes that are the passkey ceremonies themselves: a named key reaches them without a step-up. */
 export const ADMIN_PASSKEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/admin/passkey/challenge", "POST /v1/admin/passkey", "POST /v1/admin/step-up"]);
+/** The challenge row of a sign-in with the passkey alone: no admin is known until the passkey says which. */
+const SIGN_IN_ADMIN = "*";
 
 export class AdminPasskeyRefused extends Error {
   constructor(readonly status: 401 | 403 | 409, readonly code: string, message: string) { super(message); }
@@ -94,6 +98,60 @@ export async function registerAdminPasskey(sql: Sql, a: { adminId: string; chall
   return { admin_id: a.adminId, credential_id: a.credentialId, x: a.x, y: a.y, counter: v.counter, created_at: iso };
 }
 
+async function stepUpToken(secret: string, adminId: string, authorization: string | null, now: Date): Promise<{ token: string; expires_at: string }> {
+  const exp = now.getTime() + ADMIN_STEP_UP_TTL_MS;
+  const body = toB64u(new TextEncoder().encode(JSON.stringify({ a: adminId, k: await keyBinding(authorization), exp })));
+  return { token: `pau.${body}.${await hmacB64u(`admin-step-up:${secret}`, body)}`, expires_at: new Date(exp).toISOString() };
+}
+
+// ---- Sign-in with the passkey alone (18 Dec 2026; the owner: "I am getting tired of this admin key stuff") --------------
+// The admin key is pasted once, to register the admin's passkey. From then on the admin signs in with that passkey alone:
+// a challenge no admin owns yet, the passkey's assertion over it (a discoverable credential: the browser offers it), and
+// the passkey names its admin. The answer is an admin session, eight hours, bound to that admin's ADMIN_KEYS entry (its
+// key's SHA-256): an entry removed, replaced or expired ends the session at once, and the session never outlives the
+// key. It stands in for the key on the platform routes; every action still needs a fresh step-up with the same passkey
+// (five minutes), and the sign-in itself gives the first one.
+
+/** A sign-in challenge, owned by no admin until a passkey answers it. Used once, five minutes. */
+export async function adminSignInChallenge(sql: Sql, now: Date): Promise<{ challenge_id: string; challenge: string; expires_at: string }> {
+  await tables(sql);
+  const id = `a${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+  const challenge = toB64u(crypto.getRandomValues(new Uint8Array(32)));
+  const expires_at = new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString();
+  await sql.run("INSERT INTO platform_admin_challenges (id, admin_id, purpose, challenge, expires_at) VALUES (?, ?, 'signin', ?, ?)", [id, SIGN_IN_ADMIN, challenge, expires_at]);
+  return { challenge_id: id, challenge, expires_at };
+}
+
+/**
+ * The passkey's answer to a sign-in challenge: which admin it is, checked against the admin's live ADMIN_KEYS entry
+ * (`entry`: the key's SHA-256, or null when the admin has no live key), then a session and a first step-up.
+ */
+export async function adminSignIn(sql: Sql, secret: string, a: { challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; now: Date; entry: (adminId: string) => Promise<string | null> }): Promise<{ admin: string; session: string; session_expires_at: string; step_up: string; step_up_expires_at: string }> {
+  await tables(sql);
+  const challenge = await take(sql, SIGN_IN_ADMIN, "signin", a.challengeId, a.now);
+  const pk = await sql.first<AdminPasskey>("SELECT admin_id, credential_id, x, y, counter, created_at FROM platform_admin_passkeys WHERE credential_id = ?", [a.credentialId]);
+  if (!pk) throw new AdminPasskeyRefused(401, "admin_passkey_unknown", "this passkey is not a platform admin's");
+  const v = await verifyAssertion(a.assertion, { x: pk.x, y: pk.y }, { challenge: await signInChallengeOf(challenge), origin: a.origin, rpId: a.rpId, lastCounter: pk.counter });
+  if (!v.ok) throw new AdminPasskeyRefused(401, "admin_passkey_failed", `the passkey check failed (${v.why})`);
+  await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND counter <= ?", [v.counter, pk.admin_id, v.counter]);
+  const keySha = await a.entry(pk.admin_id);
+  if (!keySha) throw new AdminPasskeyRefused(401, "admin_key_gone", `admin ${pk.admin_id} has no live admin key (removed or expired): a new key comes with a new passkey`);
+  const exp = a.now.getTime() + ADMIN_SESSION_TTL_MS;
+  const body = toB64u(new TextEncoder().encode(JSON.stringify({ a: pk.admin_id, h: keySha, exp })));
+  const session = `pas.${body}.${await hmacB64u(`admin-session:${secret}`, body)}`;
+  const up = await stepUpToken(secret, pk.admin_id, `Bearer ${session}`, a.now);
+  return { admin: pk.admin_id, session, session_expires_at: new Date(exp).toISOString(), step_up: up.token, step_up_expires_at: up.expires_at };
+}
+
+/** An admin session's admin and key hash, or null: signed by this cloud, unexpired, not longer than a session lasts. */
+export async function adminSessionOf(secret: string, token: string, now: Date): Promise<{ a: string; h: string } | null> {
+  if (!secret || !token.startsWith("pas.") || token.length > 1000) return null;
+  const p = await signedPayload(`admin-session:${secret}`, "pas", token, Infinity) as { a?: unknown; h?: unknown; exp?: unknown } | null;
+  if (!p || typeof p.a !== "string" || typeof p.h !== "string" || typeof p.exp !== "number") return null;
+  if (p.exp <= now.getTime() || p.exp - now.getTime() > ADMIN_SESSION_TTL_MS) return null;
+  return { a: p.a, h: p.h };
+}
+
 /** A step-up for this admin and this admin key, after its passkey's assertion over a step-up challenge: five minutes. */
 export async function adminStepUp(sql: Sql, secret: string, a: { adminId: string; authorization: string | null; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<{ token: string; expires_at: string }> {
   const pk = await adminPasskeyOf(sql, a.adminId);
@@ -103,9 +161,7 @@ export async function adminStepUp(sql: Sql, secret: string, a: { adminId: string
   const v = await verifyAssertion(a.assertion, { x: pk.x, y: pk.y }, { challenge: await signInChallengeOf(challenge), origin: a.origin, rpId: a.rpId, lastCounter: pk.counter });
   if (!v.ok) throw new AdminPasskeyRefused(401, "admin_passkey_failed", `the passkey check failed (${v.why})`);
   await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND counter <= ?", [v.counter, a.adminId, v.counter]);
-  const exp = a.now.getTime() + ADMIN_STEP_UP_TTL_MS;
-  const body = toB64u(new TextEncoder().encode(JSON.stringify({ a: a.adminId, k: await keyBinding(a.authorization), exp })));
-  return { token: `pau.${body}.${await hmacB64u(`admin-step-up:${secret}`, body)}`, expires_at: new Date(exp).toISOString() };
+  return stepUpToken(secret, a.adminId, a.authorization, a.now);
 }
 
 /** Whether the request carries a live step-up of this admin, made with this very admin key. */

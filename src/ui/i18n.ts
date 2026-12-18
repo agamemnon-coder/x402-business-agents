@@ -1430,6 +1430,7 @@ const EN = {
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.pf.pilot_runs": "Pilot until {end} · {u} of {l} invoices", "cs.pf.pilot_ended": "Pilot ended · {end} · {u} of {l} invoices", "cs.pf.pilot_extend": "Extend 30 days",
   "cs.pf.new.mail_ok": "Invoices by e-mail:", "cs.pf.new.mail_no": "No mail address made yet: {why}.",
+  "cs.pf.face": "Sign in with Face ID", "cs.pf.face_or": "First time on this cloud: paste your admin key once below; it sets up your Face ID. After that, Face ID alone.", "cs.pf.face_unknown": "This passkey is no platform admin's yet: paste your admin key once below to set it up.",
   "cs.mailpop.h": "New invoice by e-mail",
   "cs.would.h": "What Purser would do, live",
   "cs.would.pay_alone": "Pay it alone: within your limit, every check passed",
@@ -3890,6 +3891,7 @@ const NL: { readonly [K in Key]: string } = {
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.pf.pilot_runs": "Pilot tot {end} · {u} van {l} facturen", "cs.pf.pilot_ended": "Pilot afgelopen · {end} · {u} van {l} facturen", "cs.pf.pilot_extend": "30 dagen verlengen",
   "cs.pf.new.mail_ok": "Facturen per e-mail:", "cs.pf.new.mail_no": "Nog geen mailadres gemaakt: {why}.",
+  "cs.pf.face": "Inloggen met Face ID", "cs.pf.face_or": "Eerste keer op deze cloud: plak hieronder één keer je beheerderssleutel; die stelt je Face ID in. Daarna alleen Face ID.", "cs.pf.face_unknown": "Deze passkey hoort nog bij geen platformbeheerder: plak hieronder één keer je beheerderssleutel om hem in te stellen.",
   "cs.mailpop.h": "Nieuwe factuur per e-mail",
   "cs.would.h": "Wat Purser zou doen, live",
   "cs.would.pay_alone": "Zelf betalen: binnen je limiet, alle controles goed",

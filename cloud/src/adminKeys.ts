@@ -27,6 +27,7 @@ import { sameString, sha256Hex } from "./crypto.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
+import { adminSessionOf } from "./adminPasskeys.js";
 
 /** tenants: make a company. recovery: ask for, or approve, an owner's recovery (two different keys: cloud/src/recovery.ts). read: the operator's read-only views. try: the hands-on deployment's controls. */
 export const ADMIN_SCOPES = ["tenants", "recovery", "read", "try"] as const;
@@ -181,20 +182,46 @@ export function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | undefined
   return run;
 }
 
+const removedSinceWords = (day: string) => `this admin key was removed from ADMIN_KEYS on ${day.slice(0, 10)} and does not come back; make a new one (npm run cloud:admin-key)`;
+
+/** A live admin key's SHA-256 for this admin id (in ADMIN_KEYS, unexpired, never removed), or null: what a passkey sign-in binds to. */
+export async function liveAdminKeySha(cfg: { adminKeys?: string | undefined; adminTokenSha256: string; sql?: Sql }, adminId: string, now: Date): Promise<string | null> {
+  const key = parseAdminKeys(cfg.adminKeys).keys.find((k) => k.id === adminId);
+  if (!key || `${key.expires}T00:00:00.000Z` <= now.toISOString()) return null;
+  if (cfg.sql && (await observeAdminKeys(cfg.sql, cfg, now)).get(key.sha256)) return null;
+  return key.sha256;
+}
+
 export type AdminDecision = { ok: true; id: string } | { ok: false; status: 401 | 403; why: string; id: string | null };
 
 /**
  * Whether a request's bearer is a live admin key with the route's scope (or, while it is set, the legacy token). The
  * key named by its id is looked up, then its hash compared in constant time; an unknown id costs the same hash.
  */
-export async function platformAdmin(cfg: { adminKeys?: string | undefined; adminTokenSha256: string; sql?: Sql }, authorization: string | null, route: string, now: Date): Promise<AdminDecision> {
+export async function platformAdmin(cfg: { adminKeys?: string | undefined; adminTokenSha256: string; sql?: Sql; sessionSecret?: string }, authorization: string | null, route: string, now: Date): Promise<AdminDecision> {
   const token = /^Bearer (\S+)$/.exec(authorization ?? "")?.[1];
   if (!token) return { ok: false, status: 401, why: "platform admin only", id: null };
+  // 18 Dec 2026: an admin session from a sign-in with the admin's passkey alone (./adminPasskeys.ts adminSignIn). It is
+  // as good as the key it is bound to, and no better: that key's entry must still be in ADMIN_KEYS, unchanged (the same
+  // SHA-256), unexpired and never removed; its scopes are the key's.
+  if (token.startsWith("pas.")) {
+    const s = cfg.sessionSecret ? await adminSessionOf(cfg.sessionSecret, token, now) : null;
+    if (!s) return { ok: false, status: 401, why: "the admin session is not valid or has ended: sign in again with your passkey", id: null };
+    const key = parseAdminKeys(cfg.adminKeys).keys.find((k) => k.id === s.a);
+    if (!key || !sameString(key.sha256, s.h)) return { ok: false, status: 401, why: "this admin's key changed or was removed: sign in again (a new key comes with a new passkey)", id: s.a };
+    const day = cfg.sql ? (await observeAdminKeys(cfg.sql, cfg, now)).get(key.sha256) ?? null : null;
+    if (day) return { ok: false, status: 401, why: removedSinceWords(day), id: key.id };
+    if (`${key.expires}T00:00:00.000Z` <= now.toISOString()) return { ok: false, status: 401, why: `this admin key expired on ${key.expires}; make a new one (npm run cloud:admin-key)`, id: key.id };
+    const scope = ADMIN_ROUTE_SCOPES[route];
+    const allowed = scope === "any" || (scope ? key.scopes.has(scope) : ADMIN_SCOPES.every((x) => key.scopes.has(x)));
+    if (!allowed) return { ok: false, status: 403, why: `this admin key may not do this (it needs the ${scope ?? "every"} scope)`, id: key.id };
+    return { ok: true, id: key.id };
+  }
   const hash = await sha256Hex(token);
   // A key removed from the configuration earlier stays refused, whatever the configuration lists now. D1 is read only
   // for a token that matches a listed key or the legacy hash: a junk bearer costs no database round trip.
   const gone = async (): Promise<string | null> => (cfg.sql ? (await observeAdminKeys(cfg.sql, cfg, now)).get(hash) ?? null : null);
-  const removedSince = (day: string) => `this admin key was removed from ADMIN_KEYS on ${day.slice(0, 10)} and does not come back; make a new one (npm run cloud:admin-key)`;
+  const removedSince = removedSinceWords;
   const scope = ADMIN_ROUTE_SCOPES[route];
   const m = TOKEN.exec(token);
   if (m) {

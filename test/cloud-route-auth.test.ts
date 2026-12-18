@@ -17,6 +17,10 @@ const NEEDS = new Set(["public", "platform", "read", "sync", "admin", "propose",
 /** The public routes and why each needs no key or session: it is the sign-in itself, checks its own signature, or holds nothing of a company. */
 const PUBLIC: Record<string, string> = {
   "GET /v1/health": "an uptime monitor's: no company's data",
+  // 18 Dec 2026: the admin's sign-in with the passkey alone. A challenge carries nothing; the sign-in gives a session only
+  // to a registered admin passkey's valid assertion whose admin key is still live (test/cloud-admin-passkeys.test.ts).
+  "POST /v1/admin/signin/challenge": "a random challenge for a passkey sign-in: no data, used once, five minutes",
+  "POST /v1/admin/signin": "the sign-in itself: only a registered admin passkey's assertion over that challenge opens it",
   "GET /v1/agents/trust": "a verifier's: a company's agent public keys and CFO passkeys (public keys only), by its address",
   "GET /v1/kya/{company}/{sha256}": "Know Your Agent: the company's signed card for one passport, found only by the passport's SHA-256 the agent showed",
   "GET /v1/agents/receipts": "a receiving agent's: the paying company's signed receipt for one reserved spend, found only by the passport's and the request's SHA-256",

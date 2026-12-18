@@ -2298,8 +2298,12 @@ function platformView(){
   const lab=(td,l)=>{td.dataset.l=l;return td};
   // The token lives in this closure only: never in storage, gone when the page is left or the person signs out here.
   let token='';
-  const gate=el('div','pfgate',[el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status]);
-  function signOut(){token='';tok.value='';out.replaceChildren();gate.replaceChildren(el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status);tok.focus()}
+  // 18 Dec 2026 (the owner: "I am getting tired of this admin key stuff"): Face ID first. The admin key is pasted once,
+  // to set up the admin's passkey; after that the passkey alone signs in (POST /v1/admin/signin, cloud/src/adminPasskeys.ts).
+  const face=btn(t('cs.pf.face'),'primary','scan-face');face.id='pf-face';let faceIn=false;
+  const gateKids=()=>[el('div','pfin',[face]),el('p','fine',t('cs.pf.face_or')),el('div','pfin',[tok,b]),el('p','fine',t('cs.pf.token_note')),status];
+  const gate=el('div','pfgate',gateKids());
+  function signOut(){token='';tok.value='';up=null;out.replaceChildren();gate.replaceChildren(...gateKids());face.focus()}
   // Each named admin's own passkey (cloud/src/adminPasskeys.ts): registered once, then a fresh step-up with it for this
   // key, kept in this closure only, like the key. A 403 that asks for one starts its ceremony, once, then asks again.
   let up=null;
@@ -2325,7 +2329,14 @@ function platformView(){
     const c=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
     const s=await adminCall('/v1/admin/step-up',{challenge_id:ch.challenge_id,credential_id:b64u(c.rawId),assertion:assertionOf(c)});if(!s.r.ok)throw new Error(s.j.error||s.r.statusText);
     up={token:s.j.step_up,exp:Date.now()+s.j.expires_in*1000-5000}}
-  b.onclick=async()=>{b.disabled=true;status.replaceChildren();token=tok.value.trim();up=null;
+  face.onclick=async()=>{face.disabled=true;status.replaceChildren();
+    try{const cr0=await fetch('/v1/admin/signin/challenge',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});const ch=await cr0.json().catch(()=>({}));if(!cr0.ok||!ch.challenge)throw new Error(ch.error||cr0.statusText);
+      const cr=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
+      const r=await fetch('/v1/admin/signin',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({challenge_id:ch.challenge_id,credential_id:b64u(cr.rawId),assertion:assertionOf(cr)})});const j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.code==='admin_passkey_unknown'?t('cs.pf.face_unknown'):(j.error||r.statusText));
+      token=j.session;up={token:j.step_up,exp:Date.now()+j.expires_in*1000-5000};faceIn=true;await b.onclick()}
+    catch(e){status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{face.disabled=false}};
+  b.onclick=async()=>{b.disabled=true;status.replaceChildren();if(faceIn)faceIn=false;else{token=tok.value.trim();up=null}
     try{let {r,j}=await adminCall('/v1/admin/companies');
       if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/companies'))}
       // A key the cloud does not know (16 Dec 2026): say what is missing and the next step, not only the API's words.

@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 210,
+  "network": 212,
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
@@ -1036,7 +1036,7 @@
    "time-literal": 1
   },
   "cloud/src/console.ts": {
-   "network": 3
+   "network": 5
   },
   "cloud/src/consoleCompany.ts": {
    "network": 1
