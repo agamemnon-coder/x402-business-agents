@@ -190,12 +190,14 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     f.setChallenge(c);
     f.fire("input");
     f.fire("submit");
-    for (let i = 0; i < 500 && f.sent.length === 0; i++) await f.settle();
+    // The page hashes 64 tries a step; at 12 bits a random challenge takes about 4,096 tries, now and then many times
+    // that. Wait for the answer, up to a generous time limit, not a fixed count of ticks (flaky on a slow runner).
+    for (const until = Date.now() + 20_000; f.sent.length === 0 && Date.now() < until;) await f.settle();
     expect(f.challenges()).toBe(1);
     const pow = (JSON.parse(f.sent[0]!.init.body) as { pow: string }).pow;
     expect(pow.startsWith(`${c.challenge}:`)).toBe(true);
     expect(await checkPow(key, pow, now)).toMatchObject({ ok: true });
-  });
+  }, 30_000);
 
   it("holds an incomplete form back, and on a failure says so and points to the contact on /privacy", async () => {
     const f = browserForm({ name: "Ada", email: "ada@northwind.example" }, async (n) => (n === 1 ? { ok: false, json: async () => ({ error: "too many requests" }) } : Promise.reject(new Error("offline"))));
