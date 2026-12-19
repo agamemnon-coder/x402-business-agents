@@ -3,7 +3,7 @@
 The Purser Key's authenticator (`purser-key-app`, unchanged apart from a per-board algorithm list) as one more app of
 the Solo 2 firmware, on a **Solo 2 Hacker** (NXP LPC55S69, Cortex-M33, USB-A + NFC). The device has no screen: the
 host shows the terms, and the key's touch button confirms. **A development key, never a CFO's**: read "What this
-loses" first. Test money only. Built here on 4 December 2026; **not run on a key**: the owner runs the checklist below.
+loses" first. Test money only. Built here on 4 December 2026; first flashed on 19 December 2026 (it hung in start-up, fixed below); the owner runs the checklist below.
 
 | File | What it is |
 |---|---|
@@ -101,8 +101,10 @@ signature buffers out of its frames (~7 KB), or an ML-DSA with a smaller working
 
 ## Flash a Hacker key (owner)
 
-**Irreversible risks, read first.** A Hacker key has no usable debug probe: an image that does not boot and enumerate
-bricks it for good. Validate the EVK build first. **A Secure (production, locked) Solo 2 cannot take this firmware**:
+**Risks, read first.** A Hacker has no debug probe over USB. An image that hangs *after* the runner's early start-up
+can still be left: hold all three touch pads while plugging in, for 5 s (`is_bootrom_requested` in the runner), and
+the key is back in the ROM bootloader (no LED). An image that never reaches that point needs SWD (a TC2030-CTX-NL
+cable and a J-Link, per SoloKeys' guide). Validate the EVK build first when you can. **A Secure (production, locked) Solo 2 cannot take this firmware**:
 it accepts only SoloKeys-signed images, and you must not try to unlock it. Flashing replaces the key's firmware:
 its existing FIDO credentials, OATH secrets and PIV keys are no longer reachable (this build has no FIDO, OATH or
 PIV app) and may be erased.
@@ -116,16 +118,34 @@ PIV app) and may be erased.
    all empty, stop and build with `no-encrypted-storage` added to `PURSER_HACKER` in the patched Makefile instead.
 2. Validate on an LPCXpresso55S69-EVK first (J-Link, recoverable): `./build.sh evk`, then
    `JLinkExe -device LPC55S69 -if SWD -speed 4000` with `loadbin build/solo2/runners/lpc55/app-purser-evk.bin 0x0`.
-3. Flash the Hacker through the ROM bootloader:
+3. Back up, then turn secure boot off. A new Hacker ships with `secure_boot_enabled: true` in its CMPA (the
+   factory page; `seal` stays false), and the ROM then refuses this unsigned image. In the bootloader
+   (`solo2 app admin maintenance`, then touch the key):
    ```sh
-   solo2 app admin maintenance                    # reboot into the LPC55 bootloader
-   solo2 bootloader list                          # it is listed
+   lpc55 read-memory 0 524288 -o backup-program.bin   # and the CFPA pages (646656, 647168, 647680) and the
+   lpc55 read-memory 648192 512 -o backup-cmpa.bin    # CMPA, 512 bytes each: the way back
+   lpc55 pfr yaml > pfr.yaml                          # keep only the `factory-settings:` block in a copy, set
+                                                      # secure-boot-enabled: false in it (the key the tool reads)
+   lpc55 configure factory-settings -o cmpa-new.bin pfr-no-secure-boot.yaml   # dry run, to a file
+   ```
+   Compare `cmpa-new.bin` with `backup-cmpa.bin` byte for byte: exactly one byte may differ, offset `0x01F`
+   (`SECURE_BOOT_CFG`, `C0` → `00`). Then write it (the same command without `-o`), read the page back and compare
+   it with `cmpa-new.bin` (0 differences). On Windows, write the YAML with `Out-File -Encoding ascii`, not `>`.
+4. Flash the Hacker through the ROM bootloader, and read it back before the first boot:
+   ```sh
    lpc55 write-flash build/solo2/runners/lpc55/app-purser-hacker.bin
+   lpc55 read-memory 0 <its size> -o check.bin       # byte for byte equal to the image, then:
+   lpc55 reboot
    solo2 list && solo2 app admin version          # it came back
    ```
+   If the key lights but the computer reports an unknown USB device (descriptor request failed), the image hung in
+   start-up with USB attached: leave through the three-pad hold above. The first flashed key did exactly that
+   (19 December 2026): the authenticator read its counter inside RTIC's `init`, where a Trussed syscall never
+   returns; `purser-solo2` now builds it with `Authenticator::new_without_idle`, and an admin-only image
+   (`--no-default-features --features board-solo2,admin-app`) enumerated normally on the same key.
    `solo2 update` is for SoloKeys' published firmware (or `--with` a secure-boot `.sb2` file); this build is a plain
    `.bin`, so it goes through the ROM bootloader as above. `solo2 update` is also the way back to stock firmware.
-4. **After testing, lock it down.** A Hacker is unlocked by design: anyone holding it can flash firmware that reads
+5. **After testing, lock it down.** A Hacker is unlocked by design: anyone holding it can flash firmware that reads
    its storage, PIN counter and keys included. Two ways:
    - **Wipe it** (recommended for a dev key): revoke its legs in Purser first (`revokePqLeg`); then flash a build
      with `format-filesystem` added to the features (the runner's recovery switch: it erases the internal

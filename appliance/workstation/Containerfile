@@ -10,8 +10,9 @@
 #   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
 # PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
 # the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
-# Re-pinned 12 Dec 2026: quay.io prunes the untagged digests of its rolling tag (manifest unknown); this is fedora-silverblue:45 that day.
-ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:7d43e1312044ab98c9768f0ff1d396485fc8d520f23a07a52e875d2dc8eb48ec
+# Re-pinned 19 Dec 2026 (and 12 Dec before it): quay.io prunes the untagged digests of its rolling tag within days
+# (manifest unknown), and Fedora publishes no dated tags; this is fedora-silverblue:45 that day. Re-pin before a publish.
+ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:962549b4542521e44961c3f211fb6cf34c64d659b63946e3848aaf5a38f2aaf8
 ARG PROFILE=full
 FROM ${BASE}
 ARG PROFILE

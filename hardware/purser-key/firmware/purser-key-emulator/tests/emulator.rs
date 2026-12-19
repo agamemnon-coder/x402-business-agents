@@ -555,6 +555,36 @@ fn signs_in_with_a_login_credential_on_the_standard_path() {
     });
 }
 
+/// The Solo 2 builds its authenticator inside RTIC's `init`, where a Trussed syscall never returns; the first
+/// flashed key hung there (19 Dec 2026). `new_without_idle` must neither touch storage nor draw (the idle screen
+/// is what reads the counter), and the device must still answer its first command.
+#[test]
+fn the_start_up_constructor_draws_nothing_and_still_answers() {
+    with_client(None, |client| {
+        let world = Rc::new(RefCell::new(World::default()));
+        let (_tx, rx) = mpsc::channel::<Finger>();
+        let w = world.clone();
+        let sink: Box<dyn FnMut(&Refresh<'_>)> = Box::new(move |r: &Refresh<'_>| {
+            w.borrow_mut().screens.push((r.kind, r.footer, r.reason.map(str::to_string), Vec::new()));
+        });
+        let cfg = Config {
+            algorithms: &[ML_DSA_65, ES256],
+            aaguid: AAGUID,
+            rp_id: RP,
+            origins: &[ORIGIN],
+            press_timeout_ms: 200,
+        };
+        let mut dev: Dev<'_> = Authenticator::new_without_idle(client, EmuPanel::new(EPAPER_213, rx, sink), cfg);
+        assert!(world.borrow().screens.is_empty(), "nothing is drawn (no counter read) while the key starts");
+        let (s, _) = call(&mut dev, GET_INFO, |_| {});
+        assert_eq!(s, OK, "the first command is answered");
+    });
+    // The emulator's own constructor still draws its idle screen at once.
+    device(|_dev, world| {
+        assert!(world.borrow().screens.iter().any(|s| s.1 == Footer::Idle), "Authenticator::new shows the idle screen");
+    });
+}
+
 /// The rendered screen of the sample terms, byte for byte (`PURSER_KEY_UPDATE_SNAPSHOTS=1` rewrites them).
 #[test]
 fn a_board_without_ml_dsa_87_neither_offers_nor_makes_it() {
