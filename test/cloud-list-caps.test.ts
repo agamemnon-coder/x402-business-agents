@@ -13,10 +13,12 @@ const UNCAPPED_BY_DESIGN: Record<string, string> = {
   "/v1/export": "everything the company holds, by design (admin and read); a large company uses the staged export, sent in parts",
 };
 
-const fill = (k: string, i: number): string | number =>
-  k.endsWith("_json") ? "{}"
-    : /(^|_)(at|date|day|from|to|until)$/.test(k) ? `2026-11-${String(1 + (i % 28)).padStart(2, "0")}T00:00:00.000Z`
-      : /total|amount|cents|version|n$|count|seq/.test(k) ? i : `${k}-${String(i).padStart(4, "0")}`;
+/** A column's value in row `i`, as a SQL expression: JSON columns `{}`, dates in November 2026, numbers `i`, text
+ * `<column>-<i, 4 digits>` (column names come from the schema, never from input). */
+const fillSql = (k: string): string =>
+  k.endsWith("_json") ? "'{}'"
+    : /(^|_)(at|date|day|from|to|until)$/.test(k) ? "printf('2026-11-%02dT00:00:00.000Z', 1 + (i % 28))"
+      : /total|amount|cents|version|n$|count|seq/.test(k) ? "i" : `printf('%s-%04d', '${k}', i)`;
 const longest = (v: unknown): number => Array.isArray(v) ? Math.max(v.length, ...v.map(longest)) : v && typeof v === "object" ? Math.max(0, ...Object.values(v).map(longest)) : 0;
 
 describe("list routes: a hard cap on what one answer holds", () => {
@@ -26,8 +28,12 @@ describe("list routes: a hard cap on what one answer holds", () => {
       const A = await c.tenant("alpha");
       const filled: string[] = [];
       for (const [table, cols] of Object.entries(tableColumns())) {
+        // One statement per table, the rows made by SQL itself (fillSql). On local D1 (npm run
+        // test:d1, CI's test-extra) every statement is a round trip through wrangler's proxy, and one per row took this
+        // test past its time limit. A table whose CHECK takes only named values fails whole, as before.
+        const rows = `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${ROWS - 1})`;
         try {
-          for (let i = 0; i < ROWS; i++) await c.env.sql.run(`INSERT INTO ${table} (tenant_id, ${cols.join(", ")}) VALUES (?${", ?".repeat(cols.length)})`, [A.id, ...cols.map((k) => fill(k, i))]);
+          await c.env.sql.run(`INSERT INTO ${table} (tenant_id, ${cols.join(", ")}) ${rows} SELECT ?, ${cols.map(fillSql).join(", ")} FROM n`, [A.id]);
           filled.push(table);
         } catch { /* a table whose CHECK takes only named values: left with what the company has */ }
       }
