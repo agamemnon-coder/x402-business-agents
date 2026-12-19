@@ -1,0 +1,25 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-efi-label (purser-efi-label.service, at start): the firmware's boot entry for this system says "Purser OS",
+# not "Fedora" (the installer's name, shown in the F12 menu). UEFI entries cannot be renamed, so: when an entry named
+# Fedora starts \EFI\fedora\shimx64.efi and none is named Purser OS, one named Purser OS is made for the same loader on
+# the same partition (efibootmgr puts it first), checked, and only then the Fedora one is removed. Anything unexpected:
+# nothing is changed. Windows' entry is never touched. Idempotent: once done, it does nothing.
+set -euo pipefail
+[ -d /sys/firmware/efi ] || exit 0
+command -v efibootmgr >/dev/null || exit 0
+out=$(efibootmgr -v)
+grep -qE '^Boot[0-9A-Fa-f]{4}\*? +Purser OS' <<<"$out" && exit 0
+line=$(grep -E '^Boot[0-9A-Fa-f]{4}\*? +Fedora[[:space:]]' <<<"$out" | grep -i 'shimx64\.efi' | head -n1 || true)
+[ -n "$line" ] || exit 0
+num=$(sed -nE 's/^Boot([0-9A-Fa-f]{4}).*/\1/p' <<<"$line")
+partuuid=$(grep -oiE 'HD\([0-9]+,GPT,[0-9a-f-]{36}' <<<"$line" | sed -E 's/.*,//' | head -n1)
+[ -n "$num" ] && [ -n "$partuuid" ] || { echo "purser-efi-label: could not read the Fedora entry; nothing changed" >&2; exit 0; }
+dev=$(blkid -t "PARTUUID=$partuuid" -o device | head -n1)
+[ -n "$dev" ] || { echo "purser-efi-label: the entry's partition is not here; nothing changed" >&2; exit 0; }
+disk="/dev/$(lsblk -no PKNAME "$dev" | head -n1)"
+part=$(cat "/sys/class/block/$(basename "$dev")/partition")
+efibootmgr --create --disk "$disk" --part "$part" --label "Purser OS" --loader '\EFI\fedora\shimx64.efi' >/dev/null
+efibootmgr | grep -qE '^Boot[0-9A-Fa-f]{4}\*? +Purser OS' || { echo "purser-efi-label: the new entry is not there; Fedora's kept" >&2; exit 1; }
+efibootmgr --bootnum "$num" --delete-bootnum >/dev/null
+echo "purser-efi-label: Boot$num (Fedora) replaced by Purser OS, same loader \\EFI\\fedora\\shimx64.efi on $dev"

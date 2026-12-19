@@ -3,7 +3,8 @@
 // It reads $XDG_RUNTIME_DIR/purser/state.json, which purser-desk (the user's own service) rewrites every 15 seconds,
 // and draws what state.js says: a dot (green only on a live, all-good answer), the number of approvals waiting, a menu
 // with the guard, the vault, the N1 link and approvals, and the companion. It raises a desktop notification for a new
-// approval or a guard incident. It approves nothing and changes nothing: its actions only open Purser's apps.
+// approval or a guard incident. It approves nothing and changes nothing: its actions open Purser's apps, and its power
+// section locks, restarts or shuts down through GNOME's own dialogs (or restarts into Windows once, after a confirm).
 /* global TextDecoder */
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
@@ -15,6 +16,8 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
+import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
+import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
 import { indicatorView, notifications, petView } from "./state.js";
 
 const APPS = { status: "os.purser.Status.desktop",
@@ -29,6 +32,29 @@ function launch(id) {
   const app = Gio.DesktopAppInfo.new(APPS[id]);
   if (app) app.launch([], null);
 }
+
+function spawn(argv) {
+  try { Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE); } catch (e) { logError(e, "purser: could not start " + argv[0]); }
+}
+
+// "Restart into Windows": a confirm first (unsaved work is lost on a restart), then purser-boot-windows.service sets the
+// firmware's BootNext to Windows Boot Manager, once, and restarts (polkit: the purser-desktop group; else the admin's).
+const WindowsDialog = GObject.registerClass(
+  class WindowsDialog extends ModalDialog.ModalDialog {
+    _init() {
+      super._init({ styleClass: "purser-windows-dialog", destroyOnClose: true });
+      this.contentLayout.add_child(new Dialog.MessageDialogContent({
+        title: "Herstarten naar Windows?  ·  Restart into Windows?",
+        description: "De volgende start is Windows, één keer. Daarna start Purser OS weer.\nNiet-opgeslagen werk gaat verloren.\n\nThe next start is Windows, once; after that Purser OS again. Unsaved work is lost.",
+      }));
+      this.addButton({ label: "Annuleren · Cancel", action: () => this.close(), key: Clutter.KEY_Escape });
+      this.addButton({ label: "Herstart naar Windows", isDefault: true, action: () => {
+        this.close();
+        spawn(["systemctl", "start", "--no-block", "purser-boot-windows.service"]);
+      } });
+    }
+  },
+);
 
 const PurserIndicator = GObject.registerClass(
   class PurserIndicator extends PanelMenu.Button {
@@ -66,6 +92,21 @@ const PurserIndicator = GObject.registerClass(
         item.connect("activate", () => launch(id));
         this.menu.addMenuItem(item);
       }
+      this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+      // Power: GNOME's own dialogs for restart and shut down (they ask, and list apps with unsaved work).
+      const power = new PopupMenu.PopupSubMenuMenuItem("Aan/uit  ·  Power", true);
+      power.icon.icon_name = "system-shutdown-symbolic";
+      for (const [label, icon, act] of [
+        ["Vergrendelen  ·  Lock", "system-lock-screen-symbolic", () => Main.screenShield.lock(true)],
+        ["Herstarten  ·  Restart", "system-reboot-symbolic", () => spawn(["gnome-session-quit", "--reboot"])],
+        ["Afsluiten  ·  Shut down", "system-shutdown-symbolic", () => spawn(["gnome-session-quit", "--power-off"])],
+        ["Herstart naar Windows  ·  Restart into Windows", "computer-symbolic", () => new WindowsDialog().open()],
+      ]) {
+        const item = new PopupMenu.PopupImageMenuItem(label, icon);
+        item.connect("activate", act);
+        power.menu.addMenuItem(item);
+      }
+      this.menu.addMenuItem(power);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
       const toggle = new PopupMenu.PopupSwitchMenuItem("Companion", this._settings.get_boolean("companion"));
       toggle.connect("toggled", (_i, on) => this._settings.set_boolean("companion", on));

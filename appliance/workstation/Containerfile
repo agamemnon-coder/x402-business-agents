@@ -23,15 +23,18 @@ ARG IMAGE_VERSION=dev
 # Ptyxis, firewalld, SELinux, Flatpak, Plymouth and bootc; Purser adds what its pieces need. The full profile's login
 # background (/usr/libexec/purser/purser-gdm-background) needs gresource and glib-compile-resources, which Fedora ships
 # in glib2-devel, not in the desktop image; plymouth-scripts (plymouth-set-default-theme) is named so it is never assumed.
+# nodejs24 ships only /usr/bin/node-24; nodejs24-bin is what gives /usr/bin/node, which every Purser unit runs (a weak
+# dependency, so --setopt=install_weak_deps=False left it out: on the first ThinkPad no app, guard or helper started).
 # crypto-policies-scripts (update-crypto-policies) sets the PURSER-PQ subpolicy below; wireguard-tools (wg) lets
 # purser-vpn-pqpsk put the post-quantum pre-shared key on a WireGuard peer (src/vpn.ts). Both are named, never assumed.
+# efibootmgr: "Restart into Windows" (UEFI BootNext, once) and the firmware entry's name (purser-efi-label).
 # (A build behind a TLS-inspecting proxy may pass that proxy's CA as the secret build-ca; CI does not.)
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
-    common="llama-cpp usbguard nodejs24 socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg crypto-policies-scripts wireguard-tools"; \
+    common="llama-cpp usbguard nodejs24 nodejs24-bin socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg crypto-policies-scripts wireguard-tools"; \
     if [ "$PROFILE" = full ]; then \
-      dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel; \
+      dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel efibootmgr; \
       dnf -y remove gnome-tour || true; \
     else \
       dnf -y install $ca --setopt=install_weak_deps=False $common glib2 desktop-file-utils; \
@@ -86,6 +89,7 @@ COPY mkosi.extra/usr/libexec/purser/purser-tpm-lockout /usr/libexec/purser/purse
 COPY mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /usr/lib/systemd/system/purser-tpm-lockout.service
 
 RUN set -eux; \
+    test -x /usr/bin/node || { echo "/usr/bin/node is not in the image: every Purser unit runs it (nodejs24-bin)" >&2; exit 1; }; \
     rm -f /usr/share/gnome-shell/extensions/purser@purser.os/state.d.ts; \
     glib-compile-schemas /usr/share/gnome-shell/extensions/purser@purser.os/schemas; \
     for f in /usr/share/applications/os.purser.*.desktop; do desktop-file-validate "$f"; \
@@ -109,7 +113,8 @@ RUN set -eux; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
-      purser-vpn-killswitch.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service; \
+      purser-vpn-killswitch.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service \
+      purser-efi-label.service; \
     systemctl --global enable purser-desk.socket purser-fetch.socket; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \
@@ -118,6 +123,8 @@ RUN set -eux; \
       systemctl enable purser-vault-prompt.service; \
       dconf update; \
       gtk-update-icon-cache --force --ignore-theme-index /usr/share/icons/hicolor; \
+      for id in org.fedoraproject.MediaWriter yelp org.gnome.Yelp org.gnome.Extensions org.gnome.Tour fedora-welcome org.gnome.Characters org.gnome.Contacts org.gnome.Weather org.gnome.Maps; do \
+        f="/usr/share/applications/$id.desktop"; [ -f "$f" ] && desktop-file-edit --set-key=NoDisplay --set-value=true "$f" || true; done; \
       /usr/libexec/purser/purser-gdm-background; \
       plymouth-set-default-theme purser; \
       kver=$(ls /usr/lib/modules); \

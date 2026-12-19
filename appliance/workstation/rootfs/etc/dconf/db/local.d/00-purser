@@ -62,3 +62,29 @@ palette='purser'
 # refresh lets a 120 Hz (or faster) panel run at its rate; the desk's animations are timed by the clock, not the frame.
 [org/gnome/mutter]
 experimental-features=['scale-monitor-framebuffer', 'variable-refresh-rate', 'xwayland-native-scaling']
+
+# The app grid: four folders, Purser's apps first; GNOME's own tools under System (also by category, so an app Fedora
+# adds later lands there, not loose in the grid). Replaces Fedora's "Utilities" and "System" folders.
+[org/gnome/desktop/app-folders]
+folder-children=['purser-security', 'purser-work', 'purser-build', 'purser-system']
+
+[org/gnome/desktop/app-folders/folders/purser-security]
+name='Security'
+translate=false
+apps=['os.purser.SecurityCenter.desktop', 'os.purser.Status.desktop', 'os.purser.Scan.desktop', 'os.purser.Net.desktop', 'os.purser.Devices.desktop', 'os.purser.Journal.desktop', 'os.purser.Audit.desktop', 'os.purser.VPN.desktop', 'os.purser.Passwords.desktop']
+
+[org/gnome/desktop/app-folders/folders/purser-work]
+name='Work'
+translate=false
+apps=['os.purser.Approvals.desktop', 'os.purser.Cloud.desktop', 'os.purser.CloudBrowser.desktop', 'os.purser.Ask.desktop', 'os.purser.Agents.desktop', 'os.purser.Brain.desktop', 'os.purser.Knowledge.desktop', 'os.purser.Office.desktop', 'os.purser.Docs.desktop', 'os.purser.Sheets.desktop', 'os.purser.Slides.desktop', 'os.purser.Files.desktop', 'os.purser.Print.desktop', 'os.purser.Pilot.desktop', 'os.purser.Meet.desktop']
+
+[org/gnome/desktop/app-folders/folders/purser-build]
+name='Build'
+translate=false
+apps=['os.purser.Stack.desktop', 'os.purser.Releases.desktop', 'os.purser.Forge.desktop', 'os.purser.Socials.desktop', 'os.purser.Vps.desktop', 'os.purser.AI.desktop', 'os.purser.TaskManager.desktop', 'os.purser.Pulse.desktop']
+
+[org/gnome/desktop/app-folders/folders/purser-system]
+name='System'
+translate=false
+apps=['os.purser.Settings.desktop', 'os.purser.Welcome.desktop', 'os.purser.Migrate.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.SystemMonitor.desktop', 'org.gnome.DiskUtility.desktop', 'org.gnome.Software.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.clocks.desktop', 'org.gnome.Calendar.desktop', 'org.gnome.Snapshot.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Loupe.desktop', 'org.gnome.Papers.desktop', 'chromium-browser.desktop']
+categories=['X-GNOME-Utilities', 'X-GNOME-Shell-System', 'System', 'Utility']

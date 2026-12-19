@@ -10,6 +10,20 @@ install -d -m 0755 /var/lib/purser
 systemctl enable --now usbguard.service
 flatpak remote-delete --system --force flathub 2>/dev/null || true
 flatpak remote-add --system --if-not-exists --subset=verified flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+# The image's groups on a machine installed before it (Silverblue first, then bootc switch): /etc/group is the machine's
+# own, so the image's sysusers groups are made here; the people who installed it (wheel, uid >= 1000) join
+# purser-desktop, which Purser's sockets and polkit rules name. Effective from their next login.
+systemd-sysusers
+for u in $(getent group wheel | cut -d: -f4 | tr ',' ' '); do
+  uid=$(id -u "$u" 2>/dev/null || echo 0)
+  [ "$uid" -ge 1000 ] && ! id -nG "$u" | tr ' ' '\n' | grep -qx purser-desktop && gpasswd -a "$u" purser-desktop >/dev/null || true
+done
+# Fedora's preinstalled apps that Purser OS replaces or does not use (the installer put them in /var, out of the image's
+# reach): removed once. Calculator, Calendar, Clocks, Camera, Text Editor and the viewers stay.
+for app in org.fedoraproject.MediaWriter org.gnome.Contacts org.gnome.Weather org.gnome.Maps org.gnome.Characters \
+  org.gnome.Connections org.gnome.font-viewer org.gnome.Extensions org.gnome.Tour org.gnome.Yelp; do
+  flatpak info --system "$app" >/dev/null 2>&1 && flatpak uninstall --system --noninteractive -y "$app" >/dev/null 2>&1 || true
+done
 user=$(getent group purser-desktop | cut -d: -f4 | cut -d, -f1)
 if [ -n "$user" ]; then sed "s/@DESKTOP_USER@/$user/g" /usr/lib/purser/workstation/workstation.nft > /etc/purser/workstation/workstation.nft; systemctl enable --now purser-ws-nft.service; fi
 if [ ! -e /etc/credstore.encrypted/purser-audit-key.cred ]; then
