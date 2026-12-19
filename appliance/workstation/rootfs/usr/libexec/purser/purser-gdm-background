@@ -13,7 +13,7 @@ for t in gresource glib-compile-resources; do
 done
 root="${1:-}"
 res="$root/usr/share/gnome-shell/gnome-shell-theme.gresource"
-img="/usr/share/backgrounds/purser/purser-globe-night.jpg"
+img="/usr/share/backgrounds/purser/purser-login.jpg"
 [ -f "$res" ] || { echo "purser-gdm-background: no $res (GNOME Shell moved its theme): refused" >&2; exit 1; }
 [ -f "$root$img" ] || { echo "purser-gdm-background: no $img in the image" >&2; exit 1; }
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT

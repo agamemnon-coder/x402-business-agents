@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { generateKeyPairSync } from "node:crypto";
-import { globeScript } from "../../../src/ui/globe.js";
+import { netScript } from "../../../src/ui/netGlobe.js";
 import { termsHash, type Terms } from "../../../src/lib/terms.js";
 import { markSvg, PALETTE } from "../../shell/src/brand.js";
 import { createDesk } from "../src/desk.js";
@@ -66,31 +66,33 @@ async function assets(browser: Browser): Promise<void> {
   await ctx.close();
 
   for (const [name, hour] of [["night", 0], ["dawn", 6], ["day", 12], ["dusk", 18]] as const) await wallpaper(browser, join(BG, `purser-globe-${name}.jpg`), Date.UTC(2026, 11, 4, hour, 0, 0));
+  // The login and lock screens: the same ground as a horizon (the Earth rising from the foot, the network over it).
+  await wallpaper(browser, join(BG, "purser-login.jpg"), Date.UTC(2026, 11, 4, 0, 0, 0), "horizon");
 }
 
-/** The wallpaper: the Earth's horizon rising from the bottom (the trust globe, src/ui/globe.ts, in its horizon form, no
- *  labels), a thin rim of light along it, a deep navy sky with soft blue, violet and green glows, and stars; the time
- *  sets day and night on it. 3840 x 2400 (drawn at 1920 x 1200, twice the pixels), so it is sharp on a 4K panel and
- *  cropped, never stretched, on 16:9. A fine grain on top dithers the gradients: the first ThinkPad showed steps
- *  ("banding") in the old wallpaper's smooth navy, which an 8-bit JPEG of a plain gradient cannot avoid. */
-async function wallpaper(browser: Browser, file: string, at: number, size = { w: 1920, h: 1200 }): Promise<void> {
-  const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: size.w, height: size.h }, colorScheme: "dark", reducedMotion: "reduce" });
+/** The wallpaper: the website's ground (src/ui/netGlobe.ts, "hero"): a dotted Earth turning at the right, bleeding off,
+ *  the land bright and the sea faint, and over it Purser's network of parties (an agent, an invoice, a coin, a cloud, a
+ *  bank, a shield, a key, a phone) with straight lines and packets of light running along them, a field of faint points
+ *  and data streams across; soft blue and violet glows behind. 3840 x 2400 (drawn at 1920 x 1200, twice the pixels):
+ *  sharp on a 4K panel. A fine grain on top dithers the gradients (the first ThinkPad showed banding in the old one).
+ *  Four stills, each a different moment of the same motion (GNOME cross-fades them through the day). */
+async function wallpaper(browser: Browser, file: string, at: number, placement: "hero" | "horizon" = "hero", size = { w: 1920, h: 1200 }): Promise<void> {
+  const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: size.w, height: size.h }, colorScheme: "dark" });
   const p = await ctx.newPage();
-  await p.clock.setFixedTime(at);
-  const js = globeScript({ selector: "#g", places: [[4.9, 52.37, "", true], [-0.12, 51.5, "", false], [-74, 40.7, "", false], [103.8, 1.35, "", false]], view: [8, 18, 0], lift: 0.12, labels: false, stars: [560, "#keep"], horizon: [[0, 0.5, 0.66, 1.1, 99999, 0.12]] });
+  await p.clock.install({ time: at });
   // Grain: a fixed pseudo-random pattern (the same every build), at the device's pixels, blended in at a few levels.
   const grain = `(function(){var c=document.getElementById('grain'),d=window.devicePixelRatio||1,W=${size.w}*d,H=${size.h}*d;c.width=W;c.height=H;var x=c.getContext('2d'),im=x.createImageData(W,H),a=im.data,s=7;for(var i=0;i<a.length;i+=4){s=(s*16807)%2147483647;var v=(s/2147483647)*255;a[i]=a[i+1]=a[i+2]=v;a[i+3]=12;}x.putImageData(im,0,0);})();`;
   await p.setContent(`<!doctype html><html><body style="margin:0;width:${size.w}px;height:${size.h}px;overflow:hidden;background:
-    radial-gradient(1500px 300px at 50% 67%, rgba(110,168,255,.30), transparent 70%),
-    radial-gradient(900px 700px at 16% 10%, rgba(139,147,255,.22), transparent 70%),
-    radial-gradient(1100px 800px at 86% 18%, rgba(110,168,255,.24), transparent 70%),
-    radial-gradient(800px 600px at 6% 96%, rgba(52,211,153,.10), transparent 70%),
-    linear-gradient(180deg,#060912,#0a1124 58%,#0d1836)">
-    <div id="keep" style="position:absolute;left:0;top:0;width:1px;height:1px"></div>
-    <canvas id="g" style="position:absolute;left:0;top:0;width:${size.w}px;height:${size.h}px"></canvas>
+    radial-gradient(1200px 900px at 78% 46%, rgba(110,168,255,.16), transparent 70%),
+    radial-gradient(900px 700px at 12% 8%, rgba(139,147,255,.12), transparent 70%),
+    radial-gradient(700px 500px at 4% 96%, rgba(52,211,153,.06), transparent 70%),
+    linear-gradient(180deg,#05070d,#07101f 60%,#0a1428)">
+    <canvas id="n" style="position:absolute;left:0;top:0;width:${size.w}px;height:${size.h}px"></canvas>
     <canvas id="grain" style="position:absolute;left:0;top:0;width:${size.w}px;height:${size.h}px;mix-blend-mode:overlay"></canvas>
-    <script>${js}</script><script>${grain}</script></body></html>`);
-  await p.waitForTimeout(1200);
+    <script>${netScript({ selector: "#n", placement, intensity: 1.25 })}</script><script>${grain}</script></body></html>`);
+  // Let the motion run to a different moment for each still (the packets along the lines, the Earth's turn).
+  await p.clock.runFor(4000 + (at % 86_400_000) / 3600);
+  await p.waitForTimeout(400);
   await p.screenshot({ path: file, type: "jpeg", quality: 90 });
   await ctx.close();
 }

@@ -6,7 +6,7 @@ picture-options='zoom'
 primary-color='#05070d'
 
 [org/gnome/desktop/screensaver]
-picture-uri='file:///usr/share/backgrounds/purser/purser-globe.xml'
+picture-uri='file:///usr/share/backgrounds/purser/purser-login.jpg'
 lock-enabled=true
 lock-delay=uint32 0
 

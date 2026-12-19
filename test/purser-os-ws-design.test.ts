@@ -58,13 +58,20 @@ describe("the wallpaper and the login", () => {
     expect(r).toMatch(/async function wallpaper\([^)]*size = \{ w: 1920, h: 1200 \}/);
     expect(r).toContain("deviceScaleFactor: 2, viewport: { width: size.w, height: size.h }");
     expect(r).toContain('<canvas id="grain"');
-    for (const n of ["night", "dawn", "day", "dusk"]) {
-      const jpg = readFileSync(`${ROOT}/usr/share/backgrounds/purser/purser-globe-${n}.jpg`);
+    for (const n of ["globe-night", "globe-dawn", "globe-day", "globe-dusk", "login"]) {
+      const jpg = readFileSync(`${ROOT}/usr/share/backgrounds/purser/purser-${n}.jpg`);
       // The JPEG's SOF0/SOF2 frame header: height then width, big-endian.
       let i = 2, w = 0, h = 0;
       while (i < jpg.length) { const m = jpg[i + 1]!, len = jpg.readUInt16BE(i + 2); if (m === 0xc0 || m === 0xc2) { h = jpg.readUInt16BE(i + 5); w = jpg.readUInt16BE(i + 7); break; } i += 2 + len; }
       expect([w, h], n).toEqual([3840, 2400]);
     }
+  });
+  it("is the website's ground (netGlobe, hero) on the desktop and its horizon on the login and lock screens", () => {
+    const r = read("appliance/workstation/branding/render.ts");
+    expect(r).toContain("netScript({ selector: \"#n\", placement, intensity: 1.25 })");
+    expect(r).toContain('wallpaper(browser, join(BG, "purser-login.jpg"), Date.UTC(2026, 11, 4, 0, 0, 0), "horizon")');
+    expect(read(`${ROOT}/usr/libexec/purser/purser-gdm-background`)).toContain('img="/usr/share/backgrounds/purser/purser-login.jpg"');
+    expect(read(`${ROOT}/etc/dconf/db/local.d/00-purser`)).toContain("[org/gnome/desktop/screensaver]\npicture-uri='file:///usr/share/backgrounds/purser/purser-login.jpg'");
   });
   it("styles GDM's login dialog in the palette, in the same rebuilt theme resource as the background", () => {
     const g = read(`${ROOT}/usr/libexec/purser/purser-gdm-background`);
