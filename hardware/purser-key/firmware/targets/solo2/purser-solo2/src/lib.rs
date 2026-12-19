@@ -135,7 +135,9 @@ where
 {
     /// The app: `client` has the Purser ML-DSA backend; `ui` is a second client for the button and the clock.
     pub fn new(client: C, ui: U, config: Config<'static>) -> Self {
-        PurserHid { auth: Authenticator::new(client, HostShown::new(ui), config) }
+        // Built inside RTIC's `init`, where a Trussed syscall never returns: no storage access here (the idle
+        // screen's counter read hung the first flashed key with USB attached but unanswered, 19 Dec 2026).
+        PurserHid { auth: Authenticator::new_without_idle(client, HostShown::new(ui), config) }
     }
 }
 

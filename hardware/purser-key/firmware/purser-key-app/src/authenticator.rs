@@ -143,9 +143,17 @@ where
 {
     /// The authenticator, showing its idle screen.
     pub fn new(client: C, panel: P, cfg: Config<'c>) -> Self {
-        let mut a = Authenticator { client, panel, cfg, token: None };
+        let mut a = Self::new_without_idle(client, panel, cfg);
         a.idle();
         a
+    }
+
+    /// The authenticator, without touching storage or the panel. For a runner built at start-up, before its
+    /// Trussed service can answer: on the Solo 2 the service runs in an interrupt that cannot preempt RTIC's
+    /// `init`, so the idle screen's counter read there would wait forever (the key starts with USB attached but
+    /// never answers the host). Nothing is drawn until the first command.
+    pub fn new_without_idle(client: C, panel: P, cfg: Config<'c>) -> Self {
+        Authenticator { client, panel, cfg, token: None }
     }
 
     /// The panel (for the runner).
