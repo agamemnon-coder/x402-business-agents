@@ -331,7 +331,7 @@ describe("the apps' starting screen, its fixes, and the restart policy", () => {
   it("everything from outside is escaped: the title, a command's output, a mark that is not an SVG data URI", async () => {
     const s = await load();
     const p = s.startingPage({ title: "<b>x</b>", seconds: 9, mark: "javascript:alert(1)", output: { title: "doctor", text: "</pre><script>alert(1)</script>", note: "\"q\"" } });
-    expect(p).not.toMatch(/<script|<b>x<\/b>|javascript:/);
+    expect(p).not.toMatch(/<script|<b>x<\/b>|javascript:/i);
     expect(p).toContain("&#60;/pre&#62;&#60;script&#62;");
   });
 
