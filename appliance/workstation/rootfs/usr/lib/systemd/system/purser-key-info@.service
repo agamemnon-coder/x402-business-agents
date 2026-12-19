@@ -1,0 +1,34 @@
+# One getInfo pass over the FIDO keys plugged in (bin/purser-key-info.ts): CTAPHID INIT and authenticatorGetInfo only;
+# the caller's bytes are never read, so no credential is made, no touch asked for and nothing signed. In the trusted
+# prompt's group for the hidraw nodes alone; no network, no home, nothing written.
+[Unit]
+Description=Purser Key info: getInfo from the keys plugged in
+[Service]
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-info.mjs
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+DynamicUser=yes
+SupplementaryGroups=purser-vaultui
+RuntimeMaxSec=6
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077

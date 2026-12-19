@@ -9,5 +9,44 @@
       <default>true</default>
       <summary>Desktop notifications for approvals and guard incidents</summary>
     </key>
+    <key name="launcher" type="as">
+      <default><![CDATA[['<Super>space']]]></default>
+      <summary>Open the Purser launcher (apps, actions, a calculator and search)</summary>
+      <description>Super+Space by default; GNOME's input-source switch moves to the keyboard's own key (dconf 00-purser).</description>
+    </key>
+    <key name="launcher-mode" type="s">
+      <choices>
+        <choice value="palette"/>
+        <choice value="search"/>
+      </choices>
+      <default>'palette'</default>
+      <summary>What the launcher key opens: Purser's palette, or GNOME's overview search</summary>
+    </key>
+    <key name="hide-dash" type="b">
+      <default>true</default>
+      <summary>Hide the dock (the overview's dash); the app grid opens with Super+A, the launcher or Quick Settings</summary>
+    </key>
+    <key name="display-tune" type="b">
+      <default>true</default>
+      <summary>On the first login, set the laptop panel to its fastest refresh rate and a sharp scale</summary>
+    </key>
+    <key name="display-tuned" type="b">
+      <default>false</default>
+      <summary>The first-login display setting has been made (it is not made again by itself)</summary>
+    </key>
+    <key name="display-scale" type="d">
+      <range min="1.0" max="3.0"/>
+      <default>1.75</default>
+      <summary>The scale wanted on a HiDPI laptop panel (1.75 or 2 on the 2880 x 1800 panel)</summary>
+    </key>
+    <key name="meet-hold" type="b">
+      <default>true</default>
+      <summary>Hold the idle lock while a Purser Meet call has the camera switched on</summary>
+    </key>
+    <key name="meet-hold-max-minutes" type="u">
+      <range min="15" max="480"/>
+      <default>180</default>
+      <summary>The longest the idle lock is held for one call, in minutes (then the normal idle lock applies again)</summary>
+    </key>
   </schema>
 </schemalist>

@@ -1,16 +1,24 @@
-// Purser OS Workstation's top-bar indicator and companion (GNOME Shell 49 to 51, ES modules).
+// Purser OS Workstation's shell extension (GNOME Shell 49 to 51, ES modules): the top-bar indicator and companion, the
+// Purser section of Quick Settings, the launcher on Super+Space, the overview without its dock, the idle-lock hold
+// during a Meet call, and the laptop panel at its fastest rate and a sharp scale on the first login.
 //
 // It reads $XDG_RUNTIME_DIR/purser/state.json, which purser-desk (the user's own service) rewrites every 15 seconds,
 // and draws what state.js says: a dot (green only on a live, all-good answer), the number of approvals waiting, a menu
 // with the guard, the vault, the N1 link and approvals, and the companion. It raises a desktop notification for a new
 // approval or a guard incident. It approves nothing and changes nothing: its actions open Purser's apps, and its power
 // section locks, restarts or shuts down through GNOME's own dialogs (or restarts into Windows once, after a confirm).
+//
+// Everything enable() adds, disable() removes (GNOME disables the extension on the lock screen and enables it again on
+// unlock): the indicator, the Quick Settings items, the keybinding, the dash's visibility, the idle inhibitor, timers
+// and signal handlers.
 /* global TextDecoder, console */
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
 import GObject from "gi://GObject";
 import St from "gi://St";
 import Clutter from "gi://Clutter";
+import Meta from "gi://Meta";
+import Shell from "gi://Shell";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js";
@@ -18,19 +26,28 @@ import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
 import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
+import * as QuickSettings from "resource:///org/gnome/shell/ui/quickSettings.js";
 import { indicatorView, notifications, petView } from "./state.js";
+import { POWER, QUICK_APPS, paletteResults } from "./palette.js";
+import { planDisplay } from "./display.js";
 
-const APPS = { status: "os.purser.Status.desktop",
-  security: "os.purser.SecurityCenter.desktop",
-  approvals: "os.purser.Approvals.desktop",
-  ask: "os.purser.Ask.desktop",
-  agents: "os.purser.Agents.desktop",
-};
+const APPS = Object.fromEntries(QUICK_APPS.map((a) => [a.id, a.desktop]));
 const POLL_S = 15;
+const LAUNCHER_KEY = "launcher";
+// org.gnome.SessionManager.Inhibit flags: 8 = idle only. Never 4 (suspend): the lid, suspend and Super+L still lock.
+const INHIBIT_IDLE = 8;
+const DISPLAY_BUS = ["org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig"];
+
+/** Open an app by desktop id, through the shell (it raises a window that is already open). */
+function openApp(desktop) {
+  const app = Shell.AppSystem.get_default().lookup_app(desktop);
+  if (app) { app.activate(); return; }
+  const info = Gio.DesktopAppInfo.new(desktop);
+  if (info) info.launch([], null);
+}
 
 function launch(id) {
-  const app = Gio.DesktopAppInfo.new(APPS[id]);
-  if (app) app.launch([], null);
+  if (APPS[id]) openApp(APPS[id]);
 }
 
 function spawn(argv) {
@@ -56,6 +73,172 @@ const WindowsDialog = GObject.registerClass(
   },
 );
 
+/** Power, in one place (palette.js POWER): GNOME's own dialogs, the screen shield, or Windows behind its confirm. */
+function runPower(run) {
+  switch (run) {
+    case "lock": Main.screenShield.lock(true); break;
+    case "logout": spawn(["gnome-session-quit", "--logout"]); break;
+    case "restart": spawn(["gnome-session-quit", "--reboot"]); break;
+    case "poweroff": spawn(["gnome-session-quit", "--power-off"]); break;
+    case "windows": new WindowsDialog().open(); break;
+    default: break;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The launcher (Super+Space): apps, Purser's actions, a calculator, and "Search everything" (GNOME's overview search).
+const PaletteDialog = GObject.registerClass(
+  class PaletteDialog extends ModalDialog.ModalDialog {
+    _init(ext) {
+      super._init({ styleClass: "purser-palette", destroyOnClose: true });
+      this._ext = ext;
+      this._sel = 0;
+      this._results = [];
+      this._apps = Gio.AppInfo.get_all().filter((a) => a.should_show()).slice(0, 2000);
+      this._byId = new Map(this._apps.map((a) => [a.get_id(), a]));
+      this._appList = this._apps.map((a) => ({ id: a.get_id(), name: a.get_name(), keywords: (a.get_keywords?.() ?? []).join(" ") }));
+      this.buttonLayout.hide();
+      this._entry = new St.Entry({ style_class: "purser-palette-entry", hint_text: "Zoek apps, acties, rekenen…  ·  Search apps, actions, or type a sum", can_focus: true, x_expand: true });
+      this._entry.clutter_text.connect("text-changed", () => { this._sel = 0; this._fill(); });
+      this._entry.clutter_text.connect("activate", () => this._run(this._results[this._sel]));
+      this._entry.clutter_text.connect("key-press-event", (_a, ev) => this._key(ev.get_key_symbol()));
+      this._list = new St.BoxLayout({ style_class: "purser-palette-list", orientation: Clutter.Orientation.VERTICAL, x_expand: true });
+      this._hint = new St.Label({ style_class: "purser-palette-hint", text: "↑ ↓ kiezen · Enter openen · Esc sluiten   ·   ↑ ↓ choose · Enter open · Esc close" });
+      this.contentLayout.add_child(this._entry);
+      this.contentLayout.add_child(this._list);
+      this.contentLayout.add_child(this._hint);
+      this.setInitialKeyFocus(this._entry.clutter_text);
+      this._fill();
+    }
+
+    _key(sym) {
+      if (sym === Clutter.KEY_Escape) { this.close(); return Clutter.EVENT_STOP; }
+      if (sym === Clutter.KEY_Down || sym === Clutter.KEY_Up) {
+        const n = this._results.length;
+        if (n) this._sel = (this._sel + (sym === Clutter.KEY_Down ? 1 : n - 1)) % n;
+        this._mark();
+        return Clutter.EVENT_STOP;
+      }
+      return Clutter.EVENT_PROPAGATE;
+    }
+
+    _fill() {
+      this._results = paletteResults(this._entry.get_text(), this._appList, 9);
+      this._list.destroy_all_children();
+      this._results.forEach((r, i) => {
+        const row = new St.Button({ style_class: "purser-palette-row", can_focus: true, x_expand: true, accessible_name: r.title });
+        const box = new St.BoxLayout({ style_class: "purser-palette-row-box", x_expand: true });
+        const info = r.app ? this._byId.get(r.app) : null;
+        const icon = new St.Icon({ style_class: "purser-palette-icon", icon_size: 24 });
+        if (info?.get_icon()) icon.gicon = info.get_icon(); else icon.icon_name = r.icon ?? "application-x-executable-symbolic";
+        const text = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true, y_align: Clutter.ActorAlign.CENTER });
+        text.add_child(new St.Label({ style_class: "purser-palette-title", text: r.title }));
+        if (r.subtitle) text.add_child(new St.Label({ style_class: "purser-palette-subtitle", text: r.subtitle }));
+        box.add_child(icon);
+        box.add_child(text);
+        row.set_child(box);
+        row.connect("clicked", () => this._run(r));
+        row.connect("notify::hover", () => { if (row.hover) { this._sel = i; this._mark(); } });
+        this._list.add_child(row);
+      });
+      this._mark();
+    }
+
+    _mark() {
+      this._list.get_children().forEach((c, i) => { if (i === this._sel) c.add_style_pseudo_class("selected"); else c.remove_style_pseudo_class("selected"); });
+    }
+
+    _run(r) {
+      if (!r) return;
+      this.close();
+      switch (r.run) {
+        case "app": openApp(r.app); break;
+        case "copy": St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, r.text); break;
+        case "search": Main.overview.focusSearch(); Main.overview.searchEntry.set_text(r.text); break;
+        case "apps": Main.overview.showApps(); break;
+        case "overview": Main.overview.show(); break;
+        case "display": this._ext.tuneDisplay(true); break;
+        default: runPower(r.run); break;
+      }
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Quick Settings: a Purser tile (the guard, the vault, the N1 link and approvals; Purser's apps; the screen; power),
+// the companion's switch, and a top-bar icon while the idle lock is held for a Meet call.
+const PurserQuick = GObject.registerClass(
+  class PurserQuick extends QuickSettings.SystemIndicator {
+    _init(ext) {
+      super._init();
+      this._ext = ext;
+      this._hold = this._addIndicator();
+      this._hold.icon_name = "camera-video-symbolic";
+      this._hold.accessible_name = "Screen lock held: a Meet call is running";
+      this._hold.visible = false;
+      const gicon = Gio.icon_new_for_string(`${ext.path}/icons/purser-symbolic.svg`);
+      this._gicon = gicon;
+
+      const tile = new QuickSettings.QuickMenuToggle({ title: "Purser", subtitle: "Not checked", gicon, toggleMode: false });
+      tile.add_style_class_name("purser-quick");
+      tile.connect("clicked", () => tile.menu.open());
+      tile.menu.setHeader(gicon, "Purser", "Approvals are made on the vault's screen, never here");
+      this._rows = new PopupMenu.PopupMenuSection();
+      tile.menu.addMenuItem(this._rows);
+      tile.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem("Open"));
+      for (const a of QUICK_APPS) {
+        const item = new PopupMenu.PopupImageMenuItem(a.label, a.icon);
+        item.connect("activate", () => { Main.panel.closeQuickSettings(); openApp(a.desktop); });
+        tile.menu.addMenuItem(item);
+      }
+      const apps = new PopupMenu.PopupImageMenuItem("All apps  ·  Super+A", "view-app-grid-symbolic");
+      apps.connect("activate", () => { Main.panel.closeQuickSettings(); Main.overview.showApps(); });
+      tile.menu.addMenuItem(apps);
+      const display = new PopupMenu.PopupImageMenuItem("Sharp screen and highest refresh", "video-display-symbolic");
+      display.connect("activate", () => ext.tuneDisplay(true));
+      tile.menu.addMenuItem(display);
+      tile.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem("Aan/uit  ·  Power"));
+      for (const p of POWER) {
+        const item = new PopupMenu.PopupImageMenuItem(p.label, p.icon);
+        item.connect("activate", () => { Main.panel.closeQuickSettings(); runPower(p.run); });
+        tile.menu.addMenuItem(item);
+      }
+      this._tile = tile;
+
+      const companion = new QuickSettings.QuickToggle({ title: "Companion", subtitle: "In the top bar", iconName: "face-smile-symbolic", toggleMode: true });
+      ext.getSettings().bind("companion", companion, "checked", Gio.SettingsBindFlags.DEFAULT);
+      this._companion = companion;
+      this.quickSettingsItems.push(tile, companion);
+    }
+
+    update(raw) {
+      const v = indicatorView(raw, Date.now());
+      this._tile.subtitle = { ok: "All checks hold", attention: v.badge ? `${v.badge} waiting` : "Something waits", alert: "Needs attention now", unknown: "No live answer" }[v.level];
+      this._tile.checked = v.level === "ok";
+      this._tile.menu.setHeader(this._gicon, "Purser", v.tooltip.replace(/^Purser: /, ""));
+      this._rows.removeAll();
+      for (const r of v.rows) {
+        const item = new PopupMenu.PopupBaseMenuItem({ reactive: false });
+        item.add_child(new St.Label({ text: r.label, style_class: "purser-row-label" }));
+        item.add_child(new St.Label({ text: r.value, style_class: `purser-row-value ${r.level}`, x_expand: true, x_align: Clutter.ActorAlign.END }));
+        this._rows.addMenuItem(item);
+      }
+    }
+
+    setHold(on) {
+      this._hold.visible = on;
+    }
+
+    destroy() {
+      Gio.Settings.unbind(this._companion, "checked");
+      this.quickSettingsItems.forEach((i) => i.destroy());
+      this.quickSettingsItems = [];
+      super.destroy();
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
 const PurserIndicator = GObject.registerClass(
   class PurserIndicator extends PanelMenu.Button {
     _init(ext) {
@@ -87,32 +270,34 @@ const PurserIndicator = GObject.registerClass(
       this._says.label.add_style_class_name("purser-says");
       this.menu.addMenuItem(this._says);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-      for (const [id, label] of [["security", "Open the Security Center"], ["approvals", "Approvals (on the vault's screen)"], ["agents", "Agents hub"], ["ask", "Ask Purser"]]) {
+      for (const [id, label] of [["security", "Open the Security Center"], ["approvals", "Approvals (on the vault's screen)"], ["agents", "Agents hub"], ["ask", "Ask Purser"], ["settings", "Purser Settings"]]) {
         const item = new PopupMenu.PopupMenuItem(label);
         item.connect("activate", () => launch(id));
         this.menu.addMenuItem(item);
       }
+      const launcher = new PopupMenu.PopupMenuItem("Launcher  ·  Super+Space");
+      launcher.connect("activate", () => ext.openLauncher());
+      this.menu.addMenuItem(launcher);
+      const apps = new PopupMenu.PopupMenuItem("All apps  ·  Super+A");
+      apps.connect("activate", () => Main.overview.showApps());
+      this.menu.addMenuItem(apps);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
       // Power: GNOME's own dialogs for restart and shut down (they ask, and list apps with unsaved work).
       const power = new PopupMenu.PopupSubMenuMenuItem("Aan/uit  ·  Power", true);
       power.icon.icon_name = "system-shutdown-symbolic";
-      for (const [label, icon, act] of [
-        ["Vergrendelen  ·  Lock", "system-lock-screen-symbolic", () => Main.screenShield.lock(true)],
-        ["Herstarten  ·  Restart", "system-reboot-symbolic", () => spawn(["gnome-session-quit", "--reboot"])],
-        ["Afsluiten  ·  Shut down", "system-shutdown-symbolic", () => spawn(["gnome-session-quit", "--power-off"])],
-        ["Herstart naar Windows  ·  Restart into Windows", "computer-symbolic", () => new WindowsDialog().open()],
-      ]) {
-        const item = new PopupMenu.PopupImageMenuItem(label, icon);
-        item.connect("activate", act);
+      for (const p of POWER) {
+        const item = new PopupMenu.PopupImageMenuItem(p.label, p.icon);
+        item.connect("activate", () => runPower(p.run));
         power.menu.addMenuItem(item);
       }
       this.menu.addMenuItem(power);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
       const toggle = new PopupMenu.PopupSwitchMenuItem("Companion", this._settings.get_boolean("companion"));
       toggle.connect("toggled", (_i, on) => this._settings.set_boolean("companion", on));
+      this._toggle = toggle;
       this.menu.addMenuItem(toggle);
 
-      this._settingsId = this._settings.connect("changed", () => this._draw());
+      this._settingsId = this._settings.connect("changed::companion", () => { this._toggle.setToggleState(this._settings.get_boolean("companion")); this._draw(); });
       this._animId = St.Settings.get().connect("notify::enable-animations", () => this._draw());
       this._poll = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, POLL_S, () => { this._read(); return GLib.SOURCE_CONTINUE; });
       this._read();
@@ -161,6 +346,7 @@ const PurserIndicator = GObject.registerClass(
         item.add_child(new St.Label({ text: r.value, style_class: `purser-row-value ${r.level}`, x_expand: true, x_align: Clutter.ActorAlign.END }));
         this._rows.addMenuItem(item);
       }
+      this._ext.onState(this._raw);
       const pet = petView(this._raw, now, { enabled: this._settings.get_boolean("companion"), reducedMotion: !St.Settings.get().enable_animations });
       this._pet.visible = pet.visible;
       this._says.label.text = pet.visible ? pet.says : "";
@@ -188,14 +374,166 @@ const PurserIndicator = GObject.registerClass(
   },
 );
 
+// ---------------------------------------------------------------------------------------------------------------
 export default class PurserExtension extends Extension {
   enable() {
+    this._settings = this.getSettings();
+    this._cancel = new Gio.Cancellable();
+    this._quick = new PurserQuick(this);
+    Main.panel.statusArea.quickSettings.addExternalIndicator(this._quick);
     this._indicator = new PurserIndicator(this);
     Main.panel.addToStatusArea(this.uuid, this._indicator, 0, "right");
+
+    // The overview without its dock: hidden and given no height, so no empty strip is left where it was.
+    this._dashHidden = false;
+    this._syncDash();
+    this._dashId = this._settings.connect("changed::hide-dash", () => this._syncDash());
+
+    // Super+Space: the launcher (or GNOME's overview search, by the launcher-mode setting).
+    Main.wm.addKeybinding(LAUNCHER_KEY, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this.openLauncher());
+
+    // A Meet call holds the idle lock: Purser Meet switches the camera on for a call and off when its window closes
+    // (src/meet.ts, org.gnome.desktop.privacy disable-camera), so a switched-on camera is a call that runs.
+    this._privacy = new Gio.Settings({ schema_id: "org.gnome.desktop.privacy" });
+    this._cookie = 0;
+    this._holdTimer = 0;
+    this._holdSpent = false;
+    this._holdGen ??= 0; // kept across disable and enable, so an answer to an older request is never adopted
+    this._privacyId = this._privacy.connect("changed::disable-camera", () => this._syncHold());
+    this._holdSetId = this._settings.connect("changed::meet-hold", () => this._syncHold());
+    this._syncHold();
+
+    this.tuneDisplay(false);
   }
 
   disable() {
+    this._palette?.close();
+    this._palette = null;
+    Main.wm.removeKeybinding(LAUNCHER_KEY);
+    if (this._dashId) this._settings.disconnect(this._dashId);
+    this._dashId = 0;
+    this._showDash();
+    if (this._privacyId) this._privacy.disconnect(this._privacyId);
+    if (this._holdSetId) this._settings.disconnect(this._holdSetId);
+    this._privacyId = this._holdSetId = 0;
+    this._release();
+    this._privacy = null;
+    this._cancel?.cancel();
+    this._cancel = null;
     this._indicator?.destroy();
     this._indicator = null;
+    this._quick?.destroy();
+    this._quick = null;
+    this._settings = null;
+  }
+
+  onState(raw) {
+    this._quick?.update(raw);
+  }
+
+  openLauncher() {
+    if (this._settings.get_string("launcher-mode") === "search") {
+      if (Main.overview.visible) Main.overview.hide(); else Main.overview.focusSearch();
+      return;
+    }
+    if (this._palette) { this._palette.close(); return; }
+    if (Main.overview.visible) Main.overview.hide();
+    this._palette = new PaletteDialog(this);
+    this._palette.connect("closed", () => { this._palette = null; });
+    if (!this._palette.open()) { this._palette.destroy(); this._palette = null; }
+  }
+
+  // ---- the dash -------------------------------------------------------------------------------------------------
+  _syncDash() {
+    if (this._settings.get_boolean("hide-dash")) this._hideDash(); else this._showDash();
+  }
+
+  _hideDash() {
+    const dash = Main.overview.dash;
+    if (!dash || this._dashHidden) return;
+    this._dashHidden = true;
+    dash.hide();
+    dash.height = 0;
+  }
+
+  _showDash() {
+    const dash = Main.overview.dash;
+    if (!dash || !this._dashHidden) return;
+    this._dashHidden = false;
+    dash.show();
+    dash.height = -1;
+    dash.setMaxSize(-1, -1);
+  }
+
+  // ---- the idle-lock hold during a Meet call --------------------------------------------------------------------
+  _syncHold() {
+    const call = this._privacy && !this._privacy.get_boolean("disable-camera");
+    if (!call) this._holdSpent = false;
+    if (call && this._settings.get_boolean("meet-hold") && !this._holdSpent) this._inhibit(); else this._release();
+  }
+
+  _inhibit() {
+    if (this._cookie || this._holdTimer) return;
+    const gen = ++this._holdGen;
+    const max = Math.min(480, Math.max(15, this._settings.get_uint("meet-hold-max-minutes")));
+    // Bounded: a call that never ends (or a camera left on) gets the normal idle lock back after `max` minutes.
+    this._holdTimer = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, max * 60, () => { this._holdTimer = 0; this._holdSpent = true; this._release(); return GLib.SOURCE_REMOVE; });
+    Gio.DBus.session.call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Inhibit",
+      new GLib.Variant("(susu)", ["os.purser.Meet", 0, "A Purser Meet call is running", INHIBIT_IDLE]), new GLib.VariantType("(u)"),
+      Gio.DBusCallFlags.NONE, 5000, null, (conn, res) => {
+        let cookie = 0;
+        try { [cookie] = conn.call_finish(res).deepUnpack(); } catch (e) { console.error(`purser: idle hold refused: ${e}`); }
+        if (!cookie) return;
+        if (gen !== this._holdGen || !this._holdTimer) { this._uninhibit(cookie); return; } // released while on its way
+        this._cookie = cookie;
+        this._quick?.setHold(true);
+      });
+  }
+
+  _release() {
+    this._holdGen = (this._holdGen ?? 0) + 1;
+    if (this._holdTimer) { GLib.source_remove(this._holdTimer); this._holdTimer = 0; }
+    if (this._cookie) { this._uninhibit(this._cookie); this._cookie = 0; }
+    this._quick?.setHold(false);
+  }
+
+  _uninhibit(cookie) {
+    Gio.DBus.session.call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Uninhibit",
+      new GLib.Variant("(u)", [cookie]), null, Gio.DBusCallFlags.NONE, 5000, null, (conn, res) => {
+        try { conn.call_finish(res); } catch (e) { console.error(`purser: idle hold release: ${e}`); }
+      });
+  }
+
+  // ---- the laptop panel: fastest refresh, sharp scale (display.js plans; Mutter applies, persistently) -----------
+  tuneDisplay(force) {
+    const s = this._settings;
+    if (!s || (!force && (!s.get_boolean("display-tune") || s.get_boolean("display-tuned")))) return;
+    const [name, path, iface] = DISPLAY_BUS;
+    const bus = Gio.DBus.session;
+    const cancel = this._cancel;
+    const say = (title, body) => this._indicator?._notify({ title, body, urgency: "normal", open: "devices" });
+    bus.call(name, path, "org.freedesktop.DBus.Properties", "Get", new GLib.Variant("(ss)", [iface, "ApplyMonitorsConfigAllowed"]), null,
+      Gio.DBusCallFlags.NONE, 5000, cancel, (c1, r1) => {
+        let allowed;
+        try { allowed = c1.call_finish(r1).recursiveUnpack()[0] === true; } catch { allowed = false; }
+        if (!allowed) { if (force) say("The screen was left as it is", "This session may not change the display."); return; }
+        bus.call(name, path, iface, "GetCurrentState", null, null, Gio.DBusCallFlags.NONE, 5000, cancel, (c2, r2) => {
+          let plan = null;
+          try { plan = planDisplay(c2.call_finish(r2).recursiveUnpack(), { scale: s.get_double("display-scale") }); } catch (e) { console.error(`purser: display state: ${e}`); }
+          if (!plan) { if (force) say("The screen was left as it is", "Only the laptop panel on its own is set (no external screen attached)."); return; }
+          if (!plan.change) { s.set_boolean("display-tuned", true); if (force) say("The screen is already set", `${plan.refresh} Hz at ${Math.round(plan.scale * 100)} %.`); return; }
+          bus.call(name, path, iface, "ApplyMonitorsConfig", new GLib.Variant("(uua(iiduba(ssa{sv}))a{sv})", [plan.serial, 2, plan.logical, {}]), null,
+            Gio.DBusCallFlags.NONE, 10000, cancel, (c3, r3) => {
+              try {
+                c3.call_finish(r3);
+                s.set_boolean("display-tuned", true);
+                say("Screen set", `${plan.refresh} Hz at ${Math.round(plan.scale * 100)} % (was ${plan.from.refresh} Hz at ${Math.round(plan.from.scale * 100)} %). Change it in Settings, Displays.`);
+              } catch (e) {
+                console.error(`purser: display apply: ${e}`);
+              }
+            });
+        });
+      });
   }
 }
+

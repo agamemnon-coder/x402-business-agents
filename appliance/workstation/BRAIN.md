@@ -13,7 +13,7 @@ to it through the vault's own checks. Test money only.
 | Graph | The default form: every note a point and every link a line, laid out by a force simulation that keeps breathing. Links inside a space pull hard and links across spaces pull gently, so each space gathers into its own cluster. Drag a point, pan, zoom; a click opens the note and lights what it rests on. Under reduced motion the layout is computed once and drawn still | `ui/brain-graph.js` |
 | System | Purser OS joins the graph (`brain.system`): the OS, its apps, the Security Center's defences and keys (a key is its name and state, nothing else), the vault, Sentinel with each detector, the findings it raised; the agents as they are (Reader, Checker, Coder, Payer, Vault, Sentinel, Guard, Defense research, Ask, Knowledge, Release: the data each hands the next, the code each runs on, the tasks each may run, and their runs from the signed audit log, done, refused or failed); the repository's areas and the website's pages (each checked to exist), linked from every note that names them; the notes the agents wrote, the spaces. What happens moves along the lines: Sentinel's sweep in cyan, an agent's recent write in amber with a ring where it lands, a finding's alarm in red climbing from its detector to the OS. The agents' pipeline hands on along its links (invoice fields, a checked proposal, a coded bill, the terms to sign), each audited run flies from its agent to its task in the colour of how it ended, the site reaches its pages and the repository its code. A part that is warned or alarmed breathes a ring. Zoomed out only the big parts are named; point at one and its neighbours are. Click an app to open it | `src/brain/system.ts`, `ui/brain-graph.js` |
 | Panel | Choose what groups and colours the notes, their size (links, words or equal), the time step and the filters (space, status, author, dates, words). The panel also has a list view for keyboards and screen readers | `ui/brain.js` |
-| Picture | A black field: each note a point of light in its space's colour, links bent faintly toward the centre, the frame of the form in hairlines. Between two forms the points travel (not under reduced motion). **Detail** runs from an overview of light to the most linked notes named, the names never on top of each other. **Swap** turns across into down. Pan, zoom, hover a note to light its links, click to open it: what it **rests on** (its links followed three steps) lights up, nearest brightest, and is counted. A time slider with a histogram of the record replays the brain growing. The picture refreshes every 30 s while the page is in view. Tested with 10,000 notes | `ui/brain.js` |
+| Picture | A navy field (the network ground): each note a point of light in its space's colour, links bent faintly toward the centre, the frame of the form in hairlines. Between two forms the points travel (not under reduced motion). **Detail** runs from an overview of light to the most linked notes named, the names never on top of each other. **Swap** turns across into down. Pan, zoom, hover a note to light its links, click to open it: what it **rests on** (its links followed three steps) lights up, nearest brightest, and is counted. A time slider with a histogram of the record replays the brain growing. The picture refreshes every 30 s while the page is in view. Tested with 10,000 notes | `ui/brain.js` |
 | Living file | Shows each line of a note with where it comes from: a Markdown footnote (`[^1]: the source`), a `[[linked note]]`, or the note's own source or author. It also says whether the note is as Purser signed it; a note changed outside Purser reads **invalid**. Notes that share rarer words with this one are offered as links, without a model | `src/brain/living.ts`, `src/brain/related.ts` |
 | Answers | Each drawn as a chart with its question and a sentence that reads it, on the same filters as the picture (`brain.answer`): **stream** (which space rose and fell: "Money led at first, Board by the end."), **clock** (by weekday and month), **calendar** (a year a block, a square a day), **chord** (which spaces lean on which), **lifelines**, **balance**, **ranks**. Beside them: today's digest (learned, superseded, waiting on you) and contradictions (current notes that claim different things about one `subject`) | `src/brain/answers.ts`, `src/brain/memory.ts` |
 
@@ -169,6 +169,53 @@ What a model cannot do through it:
 - take any answer as an instruction: every answer says its notes are data.
 
 The tests are `test/brain-mcp.test.ts`, and the server was also run over real stdio.
+
+## Graph: detail that keeps 120 Hz
+
+The graph (`ui/brain-graph.js`) is drawn on the website's network ground (`src/ui/netGlobe.ts`): navy, a dotted field,
+light-blue links, packets of light along them. Flow and Space use the same ground; Space turns a dotted globe with its
+points.
+
+| What | How |
+| --- | --- |
+| Level of detail | One screen position per node per frame; nodes, links, labels and packets off screen are not drawn. Links go in three paths by weight, points in one path per colour, glows only while few points are on screen (or for the lit ones). Zoomed out, each space is a cluster with its name and count; zoomed in, notes are named, most linked first; a small map frames the part on screen. A meter in the corner says the level, how many points and links of the whole are drawn, the frame rate and the budget |
+| Budget | Frames that run long lower the work (fewer links between unlit points, fewer packets and names); quick frames raise it back. A settled layout steps every other frame; the loop pauses while the page is hidden. Under reduced motion one still frame, redrawn on each action |
+| Weights | A link written both ways weighs 2, and each neighbour both ends share adds to it (up to 3 more): heavier links are thicker and pull closer |
+| Labels | A lit link carries its label: what flows along it (System), or "links to", "linked from", "both ways" and the shared neighbours, with an arrow for the way it was written |
+| Time | Older notes are fainter (by months before the newest note); a note from the last two weeks of the record has a thin bright ring |
+| Marks | A level (warn, bad) breathes; a note written by a model or from outside wears a broken amber ring (read as data) |
+| Find, focus | Find lights every node whose name holds every word; Previous and Next (Enter, Shift+Enter, `n`) bring each to the middle. Focus keeps a node and what lies 1, 2 or 3 links out and dims the rest; All lets them back |
+| Keys | On the graph: `+` `-` zoom, arrows pan, `0` fits, `n` / `N` step through matches, Enter opens, Escape clears |
+
+## Inspect: one note in full detail
+
+Opening a note (`brain.inspect`, `src/brain/inspect.ts`) shows, above its living file:
+
+- every field (space, kind, author, source, date, updated, confirmed, status, confidence, tags, words) with **where it
+  was read**: the frontmatter field, its folder, or "not written" and the default the brain then uses;
+- **freshness** from the latest date the note itself states (date, updated, confirmed), in days; with none written it
+  says the freshness is unknown, never a guess;
+- **confidence as written**; a note that writes none is weighed as medium and the panel says that is a default;
+- its links out and in, each with its weight (both ways, shared neighbours), the links that lead to no note, its reach
+  in one and two steps, its space as a cluster, its timeline;
+- **what the Brain will not do with it**: follow the text of a note a model, the web, mail or an import wrote; send a
+  private note to a model; use a superseded note as a current fact (and what replaced it); give a stale note full
+  weight; invent a field the note leaves out.
+
+Its buttons act: show it on the graph, focus 1 or 2 steps, only its space.
+
+## Sources: where an answer comes from
+
+A question in the search (or the notes an answer of Purser's agent cited) shows `brain.sources`: each note used with
+how it was found, its source, author, latest date and age, and confidence as written; a note written by a model or from
+outside is marked **read as data**. The notes refused are listed with why: a private note is never sent to a model, a
+superseded note is no current fact. The sentence on top is a tally of what the notes say (how many high, medium, low,
+not written; newest and oldest; how many name no source), never a score made up by the page. "Light them on the graph"
+lights the notes used.
+
+The tests are `test/purser-os-ws-brain-ultra.test.ts`: the fields and their origin, unknown freshness, the refusals,
+the sources of a question and of citations, a hostile title kept as a string and drawn as text, no request from the
+Brain page but the desk's own calls, and the graph's culling, search, focus, pause and still frame on a stand-in canvas.
 
 ## History
 

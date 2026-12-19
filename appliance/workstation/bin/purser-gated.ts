@@ -13,6 +13,8 @@ import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "../sr
 import { dispatch } from "../src/releases.js";
 import { confirm, newDraft, publish } from "../src/socials.js";
 import { spawnSync } from "node:child_process";
+import { LOCKDOWN_FILE, lockdownOff, lockdownOn, readLockdown, wifiInUse } from "../src/lockdown.js";
+import { AGENT_CONTROL_FILE, lift, loadControl } from "../src/agentControl.js";
 
 const ETC = "/etc/purser/workstation", VAR = "/var/lib/purser-gate";
 if (process.argv.includes("--new-audit-key")) { process.stdout.write(JSON.stringify(newHybridKeys())); process.exit(0); }
@@ -23,6 +25,7 @@ try { start = readFileSync(logFile, "utf8").split("\n").filter(Boolean); } catch
 const audit = createAudit(keys, { start, write: (l) => appendFileSync(logFile, `${l}\n`, { mode: 0o640 }), secrets: () => [credential("purser-github-dispatch") ?? "", credential("purser-linkedin") ?? ""] });
 const words = readJson<{ phrase?: [string, string, string] }>(`${ETC}/phrase.json`, {}).phrase ?? ["purser", "vault", "phrase"];
 const repo = readJson<{ github?: { repo?: string } }>(`${ETC}/repo.json`, {}).github?.repo ?? "agamemnon-coder/x402-business-agents";
+const lockText = () => { try { return readFileSync(LOCKDOWN_FILE, "utf8"); } catch { return null; } };
 const sys = (args: string[]) => { const r = spawnSync("systemctl", args, { encoding: "utf8", timeout: 60_000 }); if (r.status !== 0) throw new Error(`systemctl ${args[0]} failed`); };
 
 const gated = createGated({
@@ -33,8 +36,22 @@ const gated = createGated({
   audit,
   // X-591-134: off only takes away, so no PIN; /dev/rfkill is the gate's alone (72-purser-rfkill.rules).
   radioOff: (radio) => { const r = spawnSync("rfkill", rfkillArgs(false, radio), { encoding: "utf8", timeout: 10_000 }); if (r.status !== 0) throw new Error("rfkill refused"); },
+  // The agents' kill switch: the gate's file; tighten-only writes on request (gated.ts "agents.control").
+  agents: { read: () => loadControl(AGENT_CONTROL_FILE), write: (st) => writeAtomic(AGENT_CONTROL_FILE, JSON.stringify(st), 0o644) },
+  // Lockdown Mode: on at once (the state first, so a unit that fails still leaves it on), off only through execute below.
+  lockdown: {
+    read: () => readLockdown(lockText()),
+    on: () => {
+      const prev = readLockdown(lockText());
+      const next = lockdownOn(prev, Date.now(), wifiInUse(spawnSync("nmcli", ["-t", "-f", "DEVICE,TYPE,STATE", "device"], { encoding: "utf8", timeout: 10_000 }).stdout ?? ""));
+      if (next !== prev) writeAtomic(LOCKDOWN_FILE, JSON.stringify(next), 0o644);
+      sys(["restart", "purser-lockdown.service"]);
+      return next;
+    },
+  },
   execute: async (a: Outward, content) => {
     switch (a.kind) {
+      case "lockdown.off": writeAtomic(LOCKDOWN_FILE, JSON.stringify(lockdownOff(readLockdown(lockText()), Date.now())), 0o644); sys(["start", "purser-lockdown-off.service"]); return { summary: "Lockdown Mode off" };
       case "release.dispatch": case "release.publish": case "release.publish_dry_run": {
         const t = credential("purser-github-dispatch"); if (!t) throw new Error("no dispatch token is sealed");
         return { summary: await dispatch(proxiedHttp, repo, t, a.kind, a.tag) };
@@ -65,6 +82,8 @@ const gated = createGated({
         sys(["start", "purser-vpn-killswitch-off.service"]); return { summary: "kill switch off" };
       case "vpn.import": return { summary: `confirmed; purser-desk adds the WireGuard connection ${a.name}` };
       case "llm.fetch": sys(["start", "--no-block", `purser-llm-fetch@${a.model}.service`]); return { summary: `fetching ${a.model}: its SHA-256 is checked before it is kept` };
+      // The owner confirmed on this screen: the gate lifts the stop in its own file (agentControl.ts); nothing else can.
+      case "agents.resume": writeAtomic(AGENT_CONTROL_FILE, JSON.stringify(lift(loadControl(AGENT_CONTROL_FILE), a.agent)), 0o644); return { summary: `${a.agent === "all" ? "every agent" : a.agent} resumed` };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
       case "radio.on": {

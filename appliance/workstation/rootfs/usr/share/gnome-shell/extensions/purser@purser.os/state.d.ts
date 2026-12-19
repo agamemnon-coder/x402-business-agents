@@ -11,6 +11,7 @@ export interface Normalised {
   keys: { rotationDue: boolean };
   uptime: { down: { id: string; label: string }[] | null };
   integrity: "ok" | "changed" | "unknown";
+  lockdown: { on: boolean; since: number | null };
 }
 export interface Notice { id: string; title: string; body: string; urgency: "normal" | "critical"; open: "security" | "approvals" | "status" }
 export interface Pet { visible: boolean; mood: "calm" | "alert" | "note" | "nudge" | "sleep" | "off"; animation: "breathe" | "pulse" | "bob" | "wave" | "none"; periodMs: number; says: string; open: "ask" }

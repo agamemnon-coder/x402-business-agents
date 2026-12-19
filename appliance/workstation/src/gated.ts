@@ -15,6 +15,8 @@ import { credentialIdB64u, type OutwardPrompt, OutwardAnswer, verifyTouch } from
 import type { Lockout, Touch } from "../../shell/src/auth.js";
 import { ROLES } from "./config.js";
 import { RadioTarget } from "./radios.js";
+import { lockdownRefusal, type LockdownState } from "./lockdown.js";
+import { ControlState, onlyTightens } from "./agentControl.js";
 
 const GATED_KINDS = (Object.keys(CATALOGUE) as TaskKind[]).filter((k) => CATALOGUE[k].gate === "pin+key");
 
@@ -25,12 +27,16 @@ export const Outward = z.union([
   z.strictObject({ kind: z.literal("role.switch"), role: z.enum(ROLES) }),
   z.strictObject({ kind: z.literal("update.rollback") }),
   z.strictObject({ kind: z.literal("radio.on"), radio: z.enum(["bluetooth", "wlan", "wwan", "all"]) }),
+  // Lifting an agent stop (agentControl.ts, ROADMAP-AGENTS P0 30): one agent by id, or every agent. Pausing needs no gate.
+  z.strictObject({ kind: z.literal("agents.resume"), agent: z.union([z.string().regex(/^agt_[0-9a-f]{12}$/), z.literal("all")]) }),
   z.strictObject({ kind: z.literal("passwords.export"), entries: z.number().int().min(0).max(100_000) }),
   z.strictObject({ kind: z.literal("vpn.killswitch"), on: z.boolean(), endpoints: z.array(z.strictObject({ ip: z.string().max(45), port: z.number().int().min(1).max(65535) })).max(16) }),
   z.strictObject({ kind: z.literal("vpn.import"), name: z.string().regex(/^[A-Za-z0-9_-]{1,15}$/) }),
   z.strictObject({ kind: z.literal("llm.fetch"), model: z.enum(["qwen3-4b", "qwen3-8b", "qwen3-14b", "qwen3-30b-a3b"]) }),
   z.strictObject({ kind: z.literal("vps.power"), instance: z.number().int().positive().max(1e12), action: z.enum(["start", "stop", "restart", "shutdown"]) }),
   z.strictObject({ kind: z.literal("vps.snapshot"), instance: z.number().int().positive().max(1e12), name: z.string().trim().min(1).max(30).regex(/^[\w .-]+$/) }),
+  // Lockdown Mode off gives back what it took (lockdown.ts): the PIN and key, like every outward action.
+  z.strictObject({ kind: z.literal("lockdown.off") }),
 ]);
 export type Outward = z.infer<typeof Outward>;
 
@@ -46,6 +52,13 @@ export const GatedRequest = z.discriminatedUnion("op", [
   // X-591-134: turning a radio OFF only takes away, so the gate does it on request with no PIN; /dev/rfkill is the
   // gate's alone (no uaccess), so no program running as the owner can turn one on, or off, by itself.
   z.strictObject({ op: z.literal("radio.off"), radio: RadioTarget }),
+  // Lockdown Mode ON only takes away: done on request, no PIN (lockdown.ts). Its state is the gate's file, so no
+  // program running as the owner can turn it off by itself.
+  z.strictObject({ op: z.literal("lockdown.on") }),
+  z.strictObject({ op: z.literal("lockdown.status") }),
+  // The agents' kill switch (agentControl.ts): a new state, written only when it keeps every stop the current one has.
+  // Lifting a stop is "agents.resume", an outward action (PIN and key), which the gate writes itself.
+  z.strictObject({ op: z.literal("agents.control"), state: z.unknown() }),
 ]);
 
 /** What the secure screen shows for an action. A secret's value is never shown or logged: only its name. */
@@ -60,6 +73,8 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "llm.fetch") return { title: "Fetch a local model's weights from Hugging Face", rows: [["model", a.model], ["from", "huggingface.co, pinned commit and SHA-256"]], params: a };
   if (a.kind === "vps.power") return { title: `${a.action[0]!.toUpperCase()}${a.action.slice(1)} the server at Contabo`, rows: [["server", String(a.instance)], ["action", a.action]], params: a };
   if (a.kind === "vps.snapshot") return { title: "Take a snapshot of the server at Contabo", rows: [["server", String(a.instance)], ["name", a.name]], params: a };
+  if (a.kind === "lockdown.off") return { title: "Turn Lockdown Mode off", rows: [["effect", "new USB devices follow the policy again; outward actions may be confirmed; traffic leaves again"], ["radios", "stay off: each comes back only with your PIN and key"]], params: a };
+  if (a.kind === "agents.resume") return { title: a.agent === "all" ? "Resume every agent" : "Resume one agent", rows: [["agent", a.agent], ["effect", "it may start runs again, within its registry entry and budget"]], params: a };
   if (a.kind === "radio.on") return { title: a.radio === "all" ? "Leave airplane mode: turn every radio on" : `Turn ${a.radio === "wlan" ? "Wi-Fi" : a.radio === "wwan" ? "mobile data" : "Bluetooth"} on`, rows: [["radio", a.radio], ["effect", "the machine is reachable over the air again"]], params: a };
   const c = CATALOGUE[a.kind];
   return { title: c.label, rows: [["does", c.does.slice(0, 150)], ...Object.entries(a).filter(([k]) => k !== "kind").map(([k, v]): [string, string] => [k, String(v).slice(0, 150)])], params: a };
@@ -77,6 +92,10 @@ export interface GatedDeps {
   requestId?: () => string;
   /** Turns a radio (or every radio) off: rfkill block, as the gate (X-591-134). Absent: refused. */
   radioOff?: (radio: string) => void;
+  /** Lockdown Mode (lockdown.ts): its state, and turning it on (the state written, the root unit started). Absent: off. */
+  lockdown?: { read: () => LockdownState; on: () => LockdownState };
+  /** The agents' kill switch, in the gate's directory (agentControl.ts). Absent: refused. */
+  agents?: { read: () => ControlState; write: (s: ControlState) => void };
 }
 
 export function createGated(d: GatedDeps) {
@@ -92,6 +111,8 @@ export function createGated(d: GatedDeps) {
     const a = Outward.safeParse(raw);
     if (!a.success) { d.audit.append({ role: "system", action: "gate.refused", params: null, gate: "pin+key", outcome: "refused", detail: "not an outward action gated knows" }); return { ok: false, code: "not_outward", reason: "not an action the gate confirms" }; }
     if (a.data.kind === "social.publish" && !content) return { ok: false, code: "no_content", reason: "a post is confirmed with its exact text" };
+    const locked = d.lockdown ? lockdownRefusal(d.lockdown.read(), a.data.kind) : null;
+    if (locked) { d.audit.append({ role: role(), action: a.data.kind, params: describe(a.data, content).params, gate: "pin+key", outcome: "refused", detail: locked.reason }); return { ok: false, ...locked }; }
     const st = d.state();
     const view = describe(a.data, content);
     if (!st.key || !st.pinRecord) return { ok: false, code: "no_operator", reason: "no operator PIN and key are enrolled" };
@@ -120,6 +141,9 @@ export function createGated(d: GatedDeps) {
     const a = Outward.safeParse(raw);
     if (!a.success) return { ok: false, code: "not_outward", reason: "not an action the gate confirms" };
     const view = describe(a.data, content);
+    // A grant given just before Lockdown Mode came on runs nothing either.
+    const locked = d.lockdown ? lockdownRefusal(d.lockdown.read(), a.data.kind) : null;
+    if (locked) { d.audit.append({ role: role(), action: a.data.kind, params: view.params, gate: "pin+key", outcome: "refused", detail: locked.reason }); return { ok: false, ...locked }; }
     if (!grants.redeem(grant, bound(a.data, content))) {
       d.audit.append({ role: role(), action: a.data.kind, params: view.params, gate: "pin+key", outcome: "refused", detail: "no valid grant for exactly this action" });
       return { ok: false, code: "no_grant", reason: "no valid grant for exactly this action (each is for one action, once, within a minute)" };
@@ -144,6 +168,30 @@ export function createGated(d: GatedDeps) {
       case "execute": return execute(r.data.action, r.data.grant, r.data.content);
       case "audit": d.audit.append({ role: r.data.role, action: r.data.action, params: r.data.params ?? null, gate: "none", outcome: r.data.outcome, detail: r.data.detail }); return { ok: true };
       case "audit.read": return { ok: true, lines: d.audit.lines().slice(-500) };
+      case "lockdown.status": return { ok: true, state: d.lockdown ? d.lockdown.read() : null };
+      case "agents.control": {
+        if (!d.agents) return { ok: false, code: "unavailable", reason: "this gate keeps no agent kill switch" };
+        const next = ControlState.safeParse(r.data.state);
+        if (!next.success) return { ok: false, code: "bad_state", reason: "not a kill switch state" };
+        if (!onlyTightens(d.agents.read(), next.data)) {
+          d.audit.append({ role: "operator", action: "agents.control", params: null, gate: "none", outcome: "refused", detail: "a state that lifts a stop: only agents.resume, with the PIN and key, does that" });
+          return { ok: false, code: "loosens", reason: "lifting a stop needs your PIN and key (agents.resume)" };
+        }
+        d.agents.write(next.data);
+        d.audit.append({ role: "operator", action: "agents.control", params: { global: !!next.data.global, paused: Object.keys(next.data.paused).length }, gate: "none", outcome: "done", detail: "kill switch tightened" });
+        return { ok: true, state: next.data };
+      }
+      case "lockdown.on": {
+        if (!d.lockdown) return { ok: false, code: "unavailable", reason: "this gate has no Lockdown Mode" };
+        try {
+          const st = d.lockdown.on();
+          d.audit.append({ role: "operator", action: "lockdown.on", params: { wifi: st.wifi }, gate: "none", outcome: "done", detail: st.wifi ? `Lockdown Mode on; Wi-Fi ${st.wifi} kept` : "Lockdown Mode on; every radio off" });
+          return { ok: true, state: st };
+        } catch (e) {
+          d.audit.append({ role: "operator", action: "lockdown.on", params: null, gate: "none", outcome: "failed", detail: (e as Error).message.slice(0, 200) });
+          return { ok: false, code: "failed", reason: (e as Error).message.slice(0, 200) };
+        }
+      }
       case "radio.off": {
         if (!d.radioOff) return { ok: false, code: "unavailable", reason: "this gate turns no radio off" };
         try { d.radioOff(r.data.radio); } catch (e) {

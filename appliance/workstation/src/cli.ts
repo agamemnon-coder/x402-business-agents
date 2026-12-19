@@ -2,12 +2,14 @@
 // audit as the apps; an outward action still asks for the PIN and key on the secure screen, never in the terminal).
 //
 //   purser status                     the guard, the vault, the N1 link, approvals, the image
+//   purser doctor [--json] [--save]   every Purser unit, socket, credential and file, with the fix (purser-doctor)
 //   purser guard [--findings]         run a guard pass (catalogue: guard.pass), or list the findings
 //   purser update [--check|--stage]   the signed image: booted, staged, rollback; check or stage
 //   purser vault                      ask the vault for its status (vsock API)
 //   purser release --dry-run <tag>    the local dry run (catalogue: release.dry_run); --notes for the draft notes
 //   purser kb <words> | kb open <path> search the knowledge base, or print a note with its backlinks
 //   purser prompt-segment             one short line for the shell prompt, from the state file (no network, fast)
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
@@ -112,8 +114,10 @@ export async function main(argv = process.argv.slice(2), out = (s: string) => pr
       for (const h of r.data as { path: string; title: string; snippet: string }[]) out(`${p("info", h.path)}  ${h.title}\n  ${p("dim", h.snippet)}`);
       return 0;
     }
+    // `purser doctor`: the checks of every unit, socket, credential and file (purser-doctor, src/doctor.ts), its own program.
+    case "doctor": { const r = spawnSync("/usr/bin/purser-doctor", rest, { stdio: "inherit" }); return r.status ?? 1; }
     default:
-      out("purser status | guard [--findings] | update [--check|--stage] | vault | release --dry-run vX.Y.Z [--notes] | kb <words> | kb open <path> | prompt-segment");
+      out("purser status | doctor [--json] [--save] | guard [--findings] | update [--check|--stage] | vault | release --dry-run vX.Y.Z [--notes] | kb <words> | kb open <path> | prompt-segment");
       return 2;
   }
 }

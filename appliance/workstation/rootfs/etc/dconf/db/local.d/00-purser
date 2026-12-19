@@ -33,6 +33,12 @@ enable-hot-corners=false
 [org/gnome/desktop/wm/preferences]
 titlebar-font='Inter Semi-Bold 11'
 
+# Super+Space opens Purser's launcher (the extension's "launcher" key): GNOME's input-source switch, which held it,
+# moves to the keyboard's own key and Shift with it. Super+L still locks (GNOME's default, not changed here).
+[org/gnome/desktop/wm/keybindings]
+switch-input-source=['XF86Keyboard']
+switch-input-source-backward=['<Shift>XF86Keyboard']
+
 [org/gnome/desktop/privacy]
 # Camera and microphone off for every app until a meeting starts in Purser Meet (src/meet.ts), off again when it ends.
 disable-camera=true

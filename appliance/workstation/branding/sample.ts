@@ -23,6 +23,7 @@ import { draftNotes, dryRun, type ReleaseView } from "../src/releases.js";
 import { newDraft, type Draft } from "../src/socials.js";
 import { TARGETS } from "../../research-sandbox/host/defense.js";
 import { posture } from "../src/posture.js";
+import { sampleDoctor, sampleLock } from "./sampleDoctor.js";
 import { brainService } from "../src/brain/service.js";
 import { runAgent } from "../src/brain/agent.js";
 import { agentFlow } from "../src/brain/flow.js";
@@ -33,6 +34,8 @@ import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "../src/f
 import { sampleNet } from "../src/net.js";
 import { sampleJournal } from "../src/journal.js";
 import { sampleDevices } from "../src/devices.js";
+import { enrolPlan, sampleKey } from "../src/purserKey.js";
+import { samplePqc } from "../src/pqcStatus.js";
 import { sampleFirewall } from "../src/firewall.js";
 import { scanner } from "../src/scan.js";
 import { readGithub } from "../src/stack/github.js";
@@ -47,8 +50,12 @@ import { fileVault } from "../src/files/vault.js";
 import { explorer } from "../src/files/explorer.js";
 import { sampleHome } from "./sampleHome.js";
 import { randomBytes } from "node:crypto";
+import { agentOps, sampleLedger } from "../src/agentOps.js";
+import { type ControlState, OPEN as OPEN_CONTROL } from "../src/agentControl.js";
 import { LABS } from "../src/labs.js";
 import { parseRadios, RadioTarget } from "../src/radios.js";
+import { lockdownOn, lockdownTile, offState } from "../src/lockdown.js";
+import { parseRedteam, sentinelView } from "../src/sentinel.js";
 import { rdpFile, type Server } from "../src/vps.js";
 import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
@@ -73,6 +80,10 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   const currentRole: Role = role;
   const keys = newHybridKeys();
   const audit = createAudit(keys, { now: () => new Date(now) });
+  // The agent army (agentOps.ts): runs made by the real runner on the sample's clock; a resume needs the secure screen,
+  // which the sample has not, so it is refused with the gate's word, as the live desk refuses it without the operator.
+  let agentControl: ControlState = OPEN_CONTROL;
+  const agentsDesk = agentOps({ ledger: sampleLedger(new Date(now)), control: { get: () => agentControl, set: (st) => { agentControl = st; } }, authorize: () => ({ ok: false, code: "gate", reason: "the operator's PIN and key are needed on the secure screen (sample: there is none)" }), audit, role: () => role, now: () => new Date(now), sample: true });
   const incident = variant === "incident";
   const state = { at: iso(0), guard: { state: incident ? "incident" : "ok", incidents: incident ? 1 : 0, proposals: incident ? 1 : 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 2 }, update: { due: false }, keys: { rotation_due: false } };
   const notes = loadVault(SAMPLE_KB, join(ROOT, "docs"));
@@ -165,6 +176,13 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   const hasId = (b: unknown) => typeof b === "object" && b !== null && "id" in b;
   const fullSampleScan = async () => { const st = sampleScans.start(); for (const c of st.checks) await sampleScans.step({ id: st.id, check: c.id }); return sampleScans.finish({ id: st.id }); };
   let radioOn: Record<string, boolean> = { bluetooth: true, wlan: true };
+  // Lockdown Mode (sample): on for real in this backend; off needs the operator's touch, which the sample never gives.
+  let lockdown = offState();
+  // The Sentinel console's guard state (sample, labelled): a few passes of the real detectors' kinds.
+  const sampleGuard = () => ({ at: iso(1), findings: [{ id: "usb-burst-s1", kind: "usb-burst", severity: "high", at: iso(3), summary: "6 USB devices blocked in 10 minutes (sample)" }, { id: "journal-integrity-s2", kind: "journal-integrity", severity: "critical", at: iso(190), summary: "journalctl --verify fails on 1 journal file(s) that verified clean before: system@0006.journal (sample)" }, { id: "config-drift-s3", kind: "config-drift", severity: "high", at: iso(600), summary: "1 managed file(s) differ from what Settings writes: /etc/chrony.conf (sample)" }],
+    actions: [{ id: "lock_screen-usb-burst-s1", action: "lock_screen", finding: "usb-burst-s1", reason: "a burst of unknown USB devices", at: iso(3), status: "done" }, { id: "lock_screen-journal-integrity-s2", action: "lock_screen", finding: "journal-integrity-s2", reason: "the evidence may have been changed", at: iso(190), status: "done" }],
+    proposals: [{ id: "block_usb-usb-burst-s1", action: "block_usb", finding: "usb-burst-s1", reason: "reject every new USB device until reboot", at: iso(3) }] });
+  const redteamFiles = () => { try { const d = join(ROOT, "docs/redteam"); return readdirSync(d).filter((f) => f.endsWith(".json")).map((name) => ({ name, text: readFileSync(join(d, name), "utf8") })); } catch { return []; } };
   const radios = () => parseRadios(JSON.stringify({ rfkilldevices: [{ type: "bluetooth", soft: radioOn.bluetooth ? "unblocked" : "blocked", hard: "unblocked" }, { type: "wlan", soft: radioOn.wlan ? "unblocked" : "blocked", hard: "unblocked" }] }));
   const sampleServers: Server[] = [
     { id: 202612001, name: "Purser N1 (sample)", region: "EU · Nuremberg", product: "Cloud VPS 20", status: "running", os: "Windows", cpu: 6, ramGb: 12, diskGb: 100, ip: "203.0.113.25", user: "Administrator", created: "2026-11-02", windows: true },
@@ -201,7 +219,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           usbguard: "active", auditd: "active", selinux: "Enforcing",
           integrity: { schema: "purser.integrity/v1", at: iso(300), state: "ok", aide: { added: [], removed: [], changed: [], expected: 3 }, ostree: { at: iso(3 * 24 * 60), ok: true, detail: "every object's hash holds" } },
           seal: { state: "ok", changed: [] }, unlockKeys: 1,
-        }, now) };
+        }, now), doctor: sampleDoctor(now) };
       },
       security: async () => ({
         state, overall: incident ? "alert" : "attention",
@@ -215,6 +233,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           { name: "Apps", value: "Flathub, verified only", detail: "14 apps, all verified", level: "ok" },
           { name: "Browser", value: "Firefox, hardened", detail: "enterprise policies, no telemetry", level: "ok" },
           { name: "Updates", value: "Automatic, signed", detail: "bootc, every 6 h, cosign-verified", level: "ok" },
+          lockdownTile(lockdown),
         ],
         guard: { last: `${hhmm(1)} today`, findings: incident ? [{ at: iso(3), kind: "usb-burst", severity: "high", summary: "6 USB devices blocked in 40 s on port 2 (USBGuard)" }, { at: iso(80), kind: "selftest-regression", severity: "medium", summary: "firewalld zone changed outside Purser; restored" }] : [{ at: iso(80), kind: "selftest-regression", severity: "medium", summary: "firewalld zone changed outside Purser; restored" }] },
         defense: { targets: TARGETS.map((t) => [t, TARGET_LABELS[t] ?? t]), findings: [{ severity: "medium", target: "repo", title: "A workflow pins an action by tag, not SHA (sample)" }, { severity: "low", target: "appliance-config", title: "journald retention below 30 days (sample)" }] },
@@ -264,9 +283,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
           { key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: true, sealed: true },
           { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: false, sealed: false },
         ],
-        egress: egressRules(settings), companion: settings.companion, labs: LABS,
+        egress: egressRules(settings), companion: settings.companion, labs: LABS, lock: sampleLock(),
       }),
-      welcome: async () => ({ steps: [
+      welcome: async () => ({ doctor: sampleDoctor(now), steps: [
         { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: true },
         { title: "Enrol your keys", detail: "The operator key with purser-gated; the CFO's security key in the vault", action: "open.security", done: true },
         { title: "Set up the vault", detail: "Measure its image, seal its keys to the TPM, choose your three words", action: "open.approvals", done: true },
@@ -337,6 +356,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "net.read": async () => ok(sampleNet(new Date(now))),
       "journal.read": async () => ok(sampleJournal(now)),
       "devices.read": async () => ok(sampleDevices(now)),
+      "key.read": async () => ok(sampleKey()),
+      "key.enrol": async (b) => { const plan = enrolPlan(b, "owner", true); return plan.ok ? ok(null, `Sample machine: no terminal opened (it would run ${plan.argv.join(" ")})`) : { ok: false, code: plan.code, message: plan.message }; },
+      "pqc.read": async () => ok(samplePqc(new Date(now).toISOString())),
       // Purser Stack on the sample machine: the same readers over canned answers (GitHub, Cloudflare); the schema is the
       // repository's own migrations when the sample runs from a checkout.
       "stack.github": async () => ok({ ...(await readGithub(sampleHttp(SAMPLE_GH), "agamemnon-coder/x402-business-agents", "sample")), sample: true }),
@@ -370,6 +392,10 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "scan.get": async (b) => ok(sampleScans.get(hasId(b) ? b : { id: (sampleScans.list()[0] ?? await fullSampleScan()).id })),
       "firewall.read": async () => ok(sampleFirewall(now)),
       "panic.now": async () => ok(null, "Sample: radios off, screen locked"),
+      ...agentsDesk.calls,
+      "lockdown.on": async () => { lockdown = lockdownOn(lockdown, now, "wlp0s20f3"); return ok(lockdown, "Lockdown Mode on (sample)"); },
+      "lockdown.off": async () => gated("Turn Lockdown Mode off"),
+      "sentinel.read": async () => ok(sentinelView({ guard: sampleGuard(), lockdown, redteam: parseRedteam(redteamFiles()), now, sample: true })),
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
       "passwords.code": async (b) => ok(pwVault.code({ id: pwVault.list()[0]!.id, ...((b ?? {}) as object) })),
@@ -409,6 +435,8 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
         const security = await backend.reads.security(), audit = await backend.reads.audit();
         return ok(brain.command({ security, audit, tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")), flow: agentFlow({ agents: await backend.reads.agents(), audit, security }), clusters: brain.space({}).clusters.length }));
       },
+      "brain.inspect": async (b) => ok(brain.inspect(b)),
+      "brain.sources": async (b) => ok(brain.sources(b)),
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
       "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents(), audit: await backend.reads.audit(), security: await backend.reads.security() })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security(), audit: await backend.reads.audit(), tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) })),

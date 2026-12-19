@@ -49,7 +49,8 @@
 .list-search-result-title { color: #f3f6fc; font-weight: 600; }
 .list-search-result-description { color: #a3aec4; }
 
-/* The dock: a floating navy glass bar with a hairline rim; hover and the running dot in Purser blue. */
+/* The dock is hidden by the extension (hide-dash, given no height: no empty strip); these rules style it when the owner
+ * turns it back on. A floating navy glass bar with a hairline rim; hover and the running dot in Purser blue. */
 .dash-background { background-color: rgba(10, 16, 32, 0.86); border: 1px solid rgba(157, 184, 255, 0.14); border-radius: 26px; box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.50); }
 #dash .dash-separator { background-color: rgba(157, 184, 255, 0.18); width: 1px; }
 .dash-item-container .overview-tile:hover .overview-icon, .dash-item-container .overview-tile:focus .overview-icon,
@@ -57,12 +58,24 @@
 .dash-item-container .app-grid-running-dot, .app-grid-running-dot { background-color: #6ea8ff; width: 6px; height: 4px; border-radius: 2px; }
 .dash-label { background-color: rgba(10, 16, 32, 0.96); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.16); border-radius: 10px; padding: 6px 12px; font-weight: 600; }
 
-/* The app grid and its folders. */
-.icon-grid .overview-tile, .app-folder { border-radius: 22px; }
-.icon-grid .overview-tile:hover, .icon-grid .overview-tile:focus, .app-folder:hover, .app-folder:focus { background-color: rgba(110, 168, 255, 0.14); }
-.icon-grid .overview-tile:active, .app-folder:active { background-color: rgba(110, 168, 255, 0.24); }
-.app-folder { background-color: rgba(18, 26, 46, 0.72); border: 1px solid rgba(157, 184, 255, 0.10); }
-.overview-tile .overview-label, .app-well-app .overview-label { color: #f3f6fc; font-weight: 500; }
+/* The app grid and its folders: glass cards on the navy, a hairline drawn inside (an inset shadow, so no tile grows or
+ * shrinks), larger and bolder labels, Purser's four folders as raised cards. No blurred outer shadow on a tile: the grid
+ * redraws at the panel's rate (120 Hz) and at 4K, so its tiles stay cheap to paint; transitions are short. */
+.icon-grid .overview-tile, .app-folder { border-radius: 24px; transition-duration: 120ms; }
+.icon-grid .overview-tile { background-color: rgba(18, 26, 46, 0.34); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.07); }
+.icon-grid .overview-tile:hover, .icon-grid .overview-tile:focus, .app-folder:hover, .app-folder:focus { background-color: rgba(110, 168, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(110, 168, 255, 0.40); }
+.icon-grid .overview-tile:active, .app-folder:active { background-color: rgba(110, 168, 255, 0.26); }
+.icon-grid .overview-tile:drop, .icon-grid .overview-tile:selected { background-color: rgba(110, 168, 255, 0.22); box-shadow: inset 0 0 0 2px #6ea8ff; }
+.app-folder { background-color: rgba(24, 34, 58, 0.78); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.16), inset 0 1px 0 0 rgba(243, 246, 252, 0.06); }
+.app-folder .overview-icon .icon-grid .overview-icon, .app-folder .app-folder-icon { border-radius: 10px; }
+.overview-tile .overview-label, .app-well-app .overview-label { color: #f3f6fc; font-weight: 600; font-size: 1.08em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+.app-folder .overview-label { color: #ffffff; font-weight: 700; letter-spacing: 0.01em; }
+.app-folder-dialog .overview-tile { background-color: rgba(24, 34, 58, 0.55); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.08); }
+.app-folder-dialog .overview-tile:hover, .app-folder-dialog .overview-tile:focus { background-color: rgba(110, 168, 255, 0.18); }
+.app-folder-dialog .icon-button, .app-folder-dialog .page-navigation-arrow { color: #f3f6fc; }
+.app-folder-dialog .icon-button:hover, .app-folder-dialog .page-navigation-arrow:hover { background-color: rgba(110, 168, 255, 0.18); }
+.system-action-icon { background-color: rgba(110, 168, 255, 0.16); color: #6ea8ff; }
+.page-navigation-hint.dnd { background: rgba(110, 168, 255, 0.10); }
 .app-folder-dialog { background-color: rgba(10, 16, 32, 0.97); border: 1px solid rgba(157, 184, 255, 0.16); border-radius: 30px; box-shadow: 0 18px 60px 0 rgba(0, 0, 0, 0.6); }
 .app-folder-dialog .folder-name-label, .app-folder-dialog .folder-name-entry { color: #f3f6fc; font-weight: 700; }
 .page-indicator .page-indicator-icon { background-color: rgba(163, 174, 196, 0.45); }
@@ -97,7 +110,7 @@
 .datemenu-popover .calendar, .datemenu-popover .datemenu-today-button, .datemenu-popover .events-button, .datemenu-popover .weather-button, .datemenu-popover .world-clocks-button { border-radius: 16px; }
 .calendar-day:selected, .calendar-today:selected { background-color: #6ea8ff; color: #05070d; }
 .calendar-today { color: #6ea8ff; font-weight: 800; }
-.message, .notification-banner { background-color: rgba(15, 23, 41, 0.97); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.14); border-radius: 18px; }
+.message, .notification-banner { background-color: rgba(15, 23, 41, 0.97); color: #f3f6fc; box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.14); border-radius: 18px; }
 .message:hover, .message:focus { background-color: rgba(24, 34, 58, 1); }
 .message .message-title { color: #f3f6fc; font-weight: 700; }
 .message .message-body { color: #a3aec4; }
@@ -120,3 +133,28 @@
 .unlock-dialog .unlock-dialog-clock-date { color: #a3aec4; font-weight: 600; }
 .unlock-dialog .login-dialog-prompt-entry, .unlock-dialog StPasswordEntry { background-color: rgba(18, 26, 46, 0.92); border: 1px solid rgba(157, 184, 255, 0.18); border-radius: 14px; color: #f3f6fc; }
 .unlock-dialog .login-dialog-prompt-entry:focus { border-color: #6ea8ff; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Purser's own parts of the shell: the Quick Settings tile, the Meet hold, and the launcher (Super+Space).
+ * The launcher's rows are its own buttons, sized here at 44 px at least (a comfortable target, by mouse and touch).
+ * ------------------------------------------------------------------------------------------------------------- */
+.purser-quick:checked .quick-toggle, .quick-toggle.purser-quick:checked { background-color: #34d399; color: #05070d; }
+.purser-quick .quick-toggle-subtitle { font-weight: 600; }
+
+.purser-palette { width: 640px; padding: 14px; border-radius: 26px; }
+.purser-palette .modal-dialog-content-box { spacing: 10px; padding: 0; }
+.purser-palette-entry {
+  font-size: 1.3em; padding: 12px 16px; border-radius: 16px; color: #f3f6fc; background-color: rgba(18, 26, 46, 0.95);
+  border: 1px solid rgba(157, 184, 255, 0.18); caret-color: #6ea8ff; selection-background-color: rgba(110, 168, 255, 0.40);
+}
+.purser-palette-entry:focus { border-color: #6ea8ff; box-shadow: inset 0 0 0 1px #6ea8ff; }
+.purser-palette-list { spacing: 2px; }
+.purser-palette-row { min-height: 44px; padding: 6px 12px; border-radius: 12px; color: #f3f6fc; transition-duration: 80ms; }
+.purser-palette-row:hover, .purser-palette-row:focus, .purser-palette-row:selected { background-color: rgba(110, 168, 255, 0.18); }
+.purser-palette-row:selected { box-shadow: inset 3px 0 0 0 #6ea8ff; }
+.purser-palette-row:active { background-color: rgba(110, 168, 255, 0.28); }
+.purser-palette-row-box { spacing: 12px; }
+.purser-palette-icon { color: #a3aec4; }
+.purser-palette-title { font-weight: 600; }
+.purser-palette-subtitle { color: #a3aec4; font-size: 0.88em; }
+.purser-palette-hint { color: rgba(163, 174, 196, 0.75); font-size: 0.85em; padding: 2px 6px 0; }

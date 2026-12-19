@@ -1,0 +1,81 @@
+/* Purser OS Workstation's look, over desk.css (ui/look.js): the network ground and the grain behind every page, the
+   Security Center's one verdict, its defence tiles, and the Approvals app's "Waiting for Face ID" state. Every value
+   comes from the design tokens in desk.css (:root). Motion moves transform and opacity only, from the motion tokens;
+   reduced motion stops it (the tokens go to 0 and the animations are removed). Nothing here ever takes a click that is
+   not a button's. */
+
+/* ---- The ground and the grain ---------------------------------------------------------------------------------- */
+.desk-ground, .desk-grain { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; pointer-events: none; user-select: none; }
+.desk-ground { z-index: 0; opacity: var(--ground-opacity); }
+/* Above the page's gradients and aurora, below the apps (same z-index as .app, earlier in the page). */
+.desk-grain { z-index: 1; opacity: var(--grain-opacity); }
+/* The opening screen draws its own network: the ground is hidden there, and so paused (it is off screen). */
+body:has(#overlay.home-on:not([hidden])) .desk-ground { display: none; }
+@media print { .desk-ground, .desk-grain { display: none; } }
+
+/* ---- The Security Center's verdict ------------------------------------------------------------------------------ */
+.lk-verdict {
+  --tone: var(--off); position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(260px, 420px); gap: var(--sp-5); align-items: center;
+  padding: var(--sp-5) var(--sp-8) var(--sp-5) var(--sp-6); border-radius: var(--r-xl); border: 1px solid color-mix(in srgb, var(--tone) 38%, transparent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 14%, var(--c-surface)), var(--c-surface) 55%); box-shadow: var(--elev-3); overflow: hidden; isolation: isolate;
+}
+.lk-verdict::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(520px 160px at 0% 0%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 70%); opacity: .9; }
+.lk-verdict.ok { --tone: var(--ok); } .lk-verdict.warn { --tone: var(--warn); } .lk-verdict.bad { --tone: var(--bad); } .lk-verdict.info { --tone: var(--info); } .lk-verdict.off { --tone: var(--off); }
+.lk-orb { position: relative; width: 64px; height: 64px; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); }
+.lk-orb svg.i { width: 30px; height: 30px; stroke-width: 1.6; }
+.lk-orb::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 1.5px solid var(--tone); opacity: 0; pointer-events: none; }
+.lk-verdict.ok .lk-orb::after, .lk-verdict.bad .lk-orb::after { animation: lk-halo 2.6s var(--ease-out) infinite; }
+.lk-verdict.bad .lk-orb::after { animation-duration: 1.3s; }
+@keyframes lk-halo { 0% { opacity: .7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.55); } }
+.lk-vk { font: 600 var(--fs-xs) var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+.lk-vt { font-size: var(--fs-3xl); line-height: var(--lh-tight); font-weight: var(--fw-bold); letter-spacing: -.025em; color: var(--tone); margin: var(--sp-1) 0 var(--sp-1); }
+.lk-verdict.off .lk-vt { color: var(--ink); }
+.lk-vl { color: var(--muted); font-size: var(--fs-md); max-width: 62ch; }
+.lk-reasons { display: flex; flex-direction: column; gap: var(--sp-2); align-items: stretch; }
+.lk-verdict .lk-reasons:not(:has(.lk-reason)) { flex-direction: row; justify-content: flex-end; flex-wrap: wrap; }
+.lk-reason { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; width: 100%; text-align: left; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--c-edge); background: var(--c-surface-hi); color: var(--ink); font: var(--fw-medium) var(--fs-sm) Inter, system-ui, sans-serif; }
+button.lk-reason { cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+.lk-reason.act { border-color: color-mix(in srgb, var(--bad) 40%, transparent); } .lk-reason.attention { border-color: color-mix(in srgb, var(--warn) 34%, transparent); }
+.lk-rt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-go { color: var(--faint); transition: transform var(--dur-base) var(--ease-out); }
+button.lk-reason::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--c-brand) 10%, transparent), transparent 70%); opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+button.lk-reason:hover { transform: translateX(2px); } button.lk-reason:hover::after { opacity: 1; } button.lk-reason:hover .lk-go { transform: translateX(3px); }
+button.lk-reason:active { transform: scale(.99); }
+button.lk-reason:focus-visible, button.lk-tile:focus-visible { outline: 2px solid var(--c-brand-2); outline-offset: 2px; border-color: var(--c-edge-hi); }
+.lk-more { font-size: var(--fs-xs); padding-left: var(--sp-3); }
+
+/* ---- The defence tiles ------------------------------------------------------------------------------------------ */
+.lk-tile { display: flex; flex-direction: column; gap: 2px; text-align: left; color: var(--ink); font: inherit; width: 100%; min-height: 118px; padding: var(--sp-4); }
+button.lk-tile { cursor: pointer; transition: transform var(--dur-slow) var(--ease-spring); }
+button.lk-tile:hover { transform: translateY(-2px); }
+button.lk-tile:active { transform: translateY(0) scale(.995); }
+.lk-tk { font: 600 var(--fs-xs) var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+.lk-tv { font-size: var(--fs-lg); font-weight: var(--fw-medium); margin-top: var(--sp-1); letter-spacing: -.01em; }
+.lk-tv.ok-t { color: var(--ink); }
+.lk-ts { color: var(--faint); font-size: var(--fs-sm); }
+.lk-tgo { margin-top: auto; padding-top: var(--sp-2); font: 600 var(--fs-xs) var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--c-brand); opacity: 0; transform: translateY(3px); transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); }
+button.lk-tile:hover .lk-tgo, button.lk-tile:focus-visible .lk-tgo { opacity: 1; transform: none; }
+
+/* ---- Approvals: waiting for Face ID ------------------------------------------------------------------------------ */
+.lk-appr-acts { display: flex; flex-direction: column; gap: var(--sp-2); align-items: stretch; }
+.lk-wait-slot { grid-column: 1 / -1; }
+.lk-wait-slot:empty { display: none; }
+.lk-wait { --tone: var(--info); display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--sp-5); align-items: center; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--tone) 34%, transparent); background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 10%, var(--c-surface)), var(--c-surface)); box-shadow: var(--elev-1); }
+.lk-wait.warn { --tone: var(--warn); } .lk-wait.bad { --tone: var(--bad); } .lk-wait.off { --tone: var(--off); } .lk-wait.info { --tone: var(--info); }
+.lk-wait .lk-vt { font-size: var(--fs-xl); }
+.lk-wait .hash { margin-top: var(--sp-2); }
+.lk-wait-dev { position: relative; width: 76px; height: 76px; display: grid; place-items: center; }
+.lk-phone { width: 34px; height: 54px; fill: color-mix(in srgb, var(--tone) 12%, transparent); stroke: var(--tone); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; position: relative; z-index: 1; }
+.lk-phone .lk-face { fill: none; stroke-width: 1.8; }
+.lk-wait.on .lk-phone .lk-face { animation: lk-scan 1.8s ease-in-out infinite; }
+@keyframes lk-scan { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.lk-ring { position: absolute; inset: 6px; border-radius: var(--r-pill); border: 1.5px solid var(--tone); opacity: 0; animation: lk-halo 2.4s var(--ease-out) infinite; }
+.lk-ring.r2 { animation-delay: 1.2s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-orb::after, .lk-ring, .lk-wait.on .lk-phone .lk-face { animation: none !important; }
+  .lk-ring { opacity: .35; }
+  button.lk-reason, button.lk-tile, .lk-go, .lk-tgo { transition: none !important; }
+  button.lk-reason:hover, button.lk-tile:hover { transform: none; }
+}
+@media (max-width: 1100px) { .lk-verdict { grid-template-columns: auto minmax(0, 1fr); } .lk-verdict > .lk-reasons { grid-column: 1 / -1; } }

@@ -202,6 +202,19 @@ Written and tested here, not booted on the ThinkPad yet. Each app's files: [appl
 - **Stack and Claude Code** (`src/stack/`, `rootfs/usr/bin/purser-claude`): GitHub and Cloudflare with read-only tokens;
   `api.cloudflare.com` is reached only while that token is on. Claude Code is pinned in the image and gets the sealed
   Claude key for its own process only; nothing is written or printed.
+- **Lockdown Mode** (`src/lockdown.ts`, `bin/purser-lockdown.ts`, since 19 December): one switch in the Security
+  Center's Sentinel tab. ON is instant and asks nothing (purser-gated `lockdown.on`): new USB devices rejected, every
+  radio off but the Wi-Fi in use, the gate confirms no outward action but turning it off, and an nftables table of its
+  own drops everything leaving but the vault's relay to N1. It survives restarts (`purser-lockdown.service`). OFF is an
+  outward action: the PIN and the key on the secure screen. Its state is the gate's file; one that cannot be read counts
+  as on. The indicator shows it; the guard's `lockdown-breach` detector turns radios off or locks if it is undone.
+- **Sentinel console** (`src/sentinel.ts`, `ui/sentinel.js`): the guard's findings, actions and proposals on one
+  timeline (tamper evidence marked), 24 hourly bars, what each detector watches and may do, "Run a guard pass", and the
+  red team's committed records (`docs/redteam/*.json`) read-only.
+- **The journal's seal, no false alarm** (19 December): a fresh install's uncleanly closed journal files fail
+  `journalctl --verify` from the first minute; the guard locked the screen every minute for it. Now the first pass
+  takes a per-file baseline, and only a file that verified clean before and fails now is `journal-integrity` (critical,
+  locks), once, when it turns (`test/purser-os-ws-sentinel.test.ts`).
 
 ### Agents hub: the catalogue, and nothing else
 

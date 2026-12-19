@@ -29,12 +29,14 @@ export const COMMANDS: Readonly<Record<GuardAction, readonly (readonly string[])
 export const RADIO_GRANT = "/var/lib/purser-gate/radio-grant.json";
 /** A radio that came on within this long of the gate's grant is the owner's; any other is not. */
 export const GRANT_WINDOW_MS = 10 * 60_000;
+/** The workstation's Lockdown Mode (purser-gated "lockdown.on", workstation/src/lockdown.ts): its state, the gate's. */
+export const LOCKDOWN_STATE = "/var/lib/purser-gate/lockdown.json";
 export const STATE = "/var/lib/purser/guard/state.json";
 export const DEFENSE_FINDINGS = "/var/lib/purser-sandbox/defense/findings.jsonl";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 const RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
-export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read", "recovery-record", "security-version", "config-drift", "radio-unblocked"] as const;
+export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding", "honeyfile-read", "recovery-record", "security-version", "config-drift", "radio-unblocked", "lockdown-breach"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Signals {
@@ -43,6 +45,8 @@ export interface Signals {
   pin_failures: number;
   pin_locked: boolean;
   journal_ok: boolean | null;
+  /** Each journal file's own `journalctl --verify` verdict (PASS true, FAIL false); null when the output named none. */
+  journal_files?: Record<string, boolean> | null;
   selftest: Record<string, boolean> | null;
   fw_drops: number;
   link: string;
@@ -59,6 +63,10 @@ export interface Signals {
   radios?: string[] | null;
   /** When the gate last turned a radio on (ms since the epoch), from RADIO_GRANT; null when never or unknown. */
   radio_grant_at?: number | null;
+  /** Lockdown Mode: on, and whether the Wi-Fi in use was kept; null when off or unknown. */
+  lockdown?: { on: boolean; wifi: boolean } | null;
+  /** USB devices USBGuard allowed in the last ten minutes (an allow while Lockdown Mode rejects every new device). */
+  usb_allowed?: number;
 }
 export const DefenseFinding = z.strictObject({
   schema: z.literal("purser.defense-finding/v1"),
@@ -80,9 +88,16 @@ export interface State {
   findings: Finding[];
   actions: (Planned & { at: string; status: "done" | "failed" })[];
   proposals: (Planned & { at: string })[];
-  last: { selftest: Record<string, boolean> | null; link: string; fw_baseline: number; defense_seen: string[]; radios?: string[] | null };
+  last: {
+    selftest: Record<string, boolean> | null; link: string; fw_baseline: number; defense_seen: string[]; radios?: string[] | null;
+    /** The journal files that verified clean (the baseline): only one of these that now fails is a regression. null:
+     *  no pass has read the files yet (a fresh install, or a state written before this field). */
+    journal_clean?: string[] | null;
+    /** The whole journal's last verdict, for when the per-file lines cannot be read. */
+    journal_ok?: boolean | null;
+  };
 }
-export const emptyState = (): State => ({ at: "", findings: [], actions: [], proposals: [], last: { selftest: null, link: "", fw_baseline: 0, defense_seen: [], radios: null } });
+export const emptyState = (): State => ({ at: "", findings: [], actions: [], proposals: [], last: { selftest: null, link: "", fw_baseline: 0, defense_seen: [], radios: null, journal_clean: null, journal_ok: null } });
 
 const BOOT_CHAIN = new Set(["secure_boot", "pcr11_policy", "boot_integrity", "lockdown"]);
 
@@ -94,7 +109,15 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
   else if (s.usb_blocked >= 1) f("usb-burst", "low", `${s.usb_blocked} USB device(s) blocked`);
   if (s.pin_locked) f("pin-burst", "critical", "the settings PIN is locked out after wrong tries");
   else if (s.pin_failures >= 3) f("pin-burst", "high", `${s.pin_failures} wrong settings PINs in 10 minutes`);
-  if (s.journal_ok === false) f("journal-integrity", "critical", "journalctl --verify fails: the sealed journal was changed or damaged");
+  // The journal's seal. A fresh install often holds files that were never closed cleanly (a power cut, the installer's
+  // own reboot): `journalctl --verify` fails on them from the first minute, and that is no attack. So the first pass
+  // only takes a baseline, and only a file that verified clean before and fails now is a finding (once, when it turns).
+  // Without per-file lines, the same rule for the whole journal: clean before, failing now.
+  if (s.journal_files) {
+    const clean = last.journal_clean;
+    const regressed = clean ? Object.keys(s.journal_files).filter((p) => s.journal_files![p] === false && clean.includes(p)).sort() : [];
+    if (regressed.length) f("journal-integrity", "critical", `journalctl --verify fails on ${regressed.length} journal file(s) that verified clean before: ${regressed.slice(0, 3).map((p) => p.slice(p.lastIndexOf("/") + 1)).join(", ")}`);
+  } else if (s.journal_ok === false && last.journal_ok === true) f("journal-integrity", "critical", "journalctl --verify fails: the sealed journal was changed or damaged since it last verified clean");
   if (s.selftest && last.selftest) {
     const regressed = Object.keys(s.selftest).filter((k) => last.selftest![k] === true && s.selftest![k] === false);
     if (regressed.length) f("selftest-regression", regressed.some((k) => BOOT_CHAIN.has(k)) ? "critical" : "high", `self-test regressed: ${regressed.join(", ")}`);
@@ -116,6 +139,13 @@ export function detect(s: Signals, last: State["last"]): Finding[] {
     const came = s.radios.filter((t) => !last.radios!.includes(t)), granted = s.radio_grant_at != null && Date.parse(s.at) - s.radio_grant_at <= GRANT_WINDOW_MS && Date.parse(s.at) >= s.radio_grant_at;
     if (came.length && !granted) f("radio-unblocked", "high", `${came.join(", ")} turned on without the owner's PIN and key`);
   }
+  // Lockdown Mode holds while it is on: no radio but the Wi-Fi it kept, no USB device let in. Either one breaking is
+  // someone undoing it outside the gate; the guard turns the radios off and locks the screen.
+  if (s.lockdown?.on) {
+    const extra = (s.radios ?? []).filter((t) => !(t === "wlan" && s.lockdown!.wifi));
+    if (extra.length) f("lockdown-breach", "high", `Lockdown Mode is on, yet ${extra.join(", ")} is on`, "radio");
+    if ((s.usb_allowed ?? 0) > 0) f("lockdown-breach", "critical", `Lockdown Mode is on, yet USBGuard let ${s.usb_allowed} device(s) in`, "usb");
+  }
   return out;
 }
 
@@ -135,12 +165,27 @@ export function plan(findings: readonly Finding[]): { auto: Planned[]; proposals
     if (f.kind === "firewall-spike" && f.severity === "high") add(proposals, "drop_link", f, "a flood of refused traffic");
     if (f.kind === "honeyfile-read") { add(auto, "lock_screen", f, "someone read a decoy credential"); add(proposals, "drop_link", f, "stop co-signing until the machine is checked"); }
     if (f.kind === "radio-unblocked") add(auto, "block_radios", f, "a radio came on outside the gate: every radio off until the owner turns one on with PIN and key");
+    if (f.kind === "lockdown-breach") { add(auto, f.id.startsWith("lockdown-breach-radio") ? "block_radios" : "lock_screen", f, "Lockdown Mode was undone outside the gate"); if (f.severity === "critical") add(proposals, "block_usb", f, "reject every new USB device until reboot"); }
     if (f.kind === "recovery-record" || f.kind === "security-version") { add(auto, "lock_screen", f, f.kind === "recovery-record" ? "the recovery record was edited" : "an older release is running"); add(proposals, "drop_link", f, "stop co-signing until the machine is checked"); }
   }
   return { auto, proposals };
 }
 
-export interface GuardEnv { root: string; run: (cmd: string[]) => { status: number | null; stdout: string }; now: () => number; log: (e: Record<string, unknown>) => void }
+export interface GuardEnv { root: string; run: (cmd: string[]) => { status: number | null; stdout: string; stderr?: string }; now: () => number; log: (e: Record<string, unknown>) => void }
+
+/** `journalctl --verify`'s verdict per file: its "PASS: <path>" and "FAIL: <path> (why)" lines (stderr, in systemd's own
+ *  words), for files under the journal's directories only. null when it named none (an old journalctl, no output). */
+export function parseJournalVerify(out: string): Record<string, boolean> | null {
+  const files: Record<string, boolean> = Object.create(null) as Record<string, boolean>;
+  let n = 0;
+  for (const l of out.split("\n")) {
+    const m = /^(PASS|FAIL): (\/(?:var|run)\/log\/journal\/[A-Za-z0-9@._~:/-]{1,240}\.journal~?)(?:\s|$)/.exec(l.trim());
+    if (!m || m[2]!.includes("/../")) continue;
+    if (!(m[2]! in files)) { if (++n > 2000) break; files[m[2]!] = true; }
+    if (m[1] === "FAIL") files[m[2]!] = false;
+  }
+  return n ? { ...files } : null;
+}
 
 /** Run one action's commands. Anything outside GUARD_ACTIONS is refused: the guard has no other verbs. */
 export function execute(env: GuardEnv, action: string): { ok: boolean; detail: string } {
@@ -156,12 +201,15 @@ const Rfkill = z.object({ rfkilldevices: z.array(z.object({ type: z.string().reg
 export function collect(env: GuardEnv): Signals {
   const at = new Date(env.now()).toISOString();
   const j = (args: string[]) => lines(env.run(["journalctl", "-o", "json", "--no-pager", "--since=-10min", ...args]).stdout).map((l) => { try { return JSON.parse(l) as Record<string, unknown>; } catch { return null; } }).filter((x): x is Record<string, unknown> => !!x);
-  const usb = j(["-u", "usbguard.service"]).filter((e) => /\b(block|reject)\b/i.test(String(e.MESSAGE ?? ""))).length;
+  const usbEvents = j(["-u", "usbguard.service"]).map((e) => String(e.MESSAGE ?? ""));
+  const usb = usbEvents.filter((m) => /\b(block|reject)\b/i.test(m)).length;
+  const usbAllowed = usbEvents.filter((m) => /\btarget=allow\b|\bdevice.*\ballow(ed)?\b/i.test(m) && !/\b(block|reject)\b/i.test(m)).length;
   const settingsEvents = j(["-u", "purser-settingsd.service"]).map((e) => String(e.MESSAGE ?? ""));
   const pin = settingsEvents.filter((m) => m.includes('"reason":"pin_wrong"')).length;
   let pinLocked = false;
   try { pinLocked = (JSON.parse(readFileSync(join(env.root, "/var/lib/purser/settings/lockout.json"), "utf8")) as { locked_until?: number }).locked_until! > env.now(); } catch { /* none */ }
-  const verify = env.run(["journalctl", "--verify", "--quiet"]);
+  const verify = env.run(["journalctl", "--verify"]);
+  const journalFiles = parseJournalVerify(`${verify.stdout}\n${verify.stderr ?? ""}`);
   const fw = j(["-k"]).filter((e) => /purser-nft-(in|out|fwd)-drop/.test(String(e.MESSAGE ?? ""))).length;
   let selftest: Record<string, boolean> | null = null;
   try { selftest = Object.fromEntries((JSON.parse(env.run(["/usr/bin/purser-status", "--self-test", "--json"]).stdout) as { id: string; ok: boolean }[]).map((c) => [String(c.id).slice(0, 40), !!c.ok])); } catch { /* no answer */ }
@@ -187,7 +235,15 @@ export function collect(env: GuardEnv): Signals {
   if (rf.status === 0) { const p = Rfkill.safeParse((() => { try { return JSON.parse(rf.stdout) as unknown; } catch { return null; } })()); if (p.success) radios = [...new Set(p.data.rfkilldevices.filter((d) => d.soft === "unblocked" && d.hard === "unblocked").map((d) => d.type))].sort(); }
   let grantAt: number | null = null;
   try { const g = z.object({ at: z.number().int().positive() }).safeParse(JSON.parse(readFileSync(join(env.root, RADIO_GRANT), "utf8"))); if (g.success) grantAt = g.data.at; } catch { /* never granted */ }
-  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads, recovery_ok: recoveryOk, svn_ok: svnOk, drift, radios, radio_grant_at: grantAt };
+  let lockdown: Signals["lockdown"] = null;
+  let lockText: string | null = null;
+  try { lockText = readFileSync(join(env.root, LOCKDOWN_STATE), "utf8"); } catch { /* never turned on */ }
+  if (lockText !== null) {
+    const l = z.object({ on: z.boolean(), wifi: z.string().nullable() }).passthrough().safeParse((() => { try { return JSON.parse(lockText) as unknown; } catch { return null; } })());
+    // A state file that is there but unreadable counts as on (it only tightens), keeping no Wi-Fi.
+    lockdown = l.success ? (l.data.on ? { on: true, wifi: l.data.wifi !== null } : null) : { on: true, wifi: false };
+  }
+  return { at, usb_blocked: usb, usb_allowed: usbAllowed, lockdown, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, journal_files: journalFiles, selftest, fw_drops: fw, link, defense, honey_reads: honeyReads, recovery_ok: recoveryOk, svn_ok: svnOk, drift, radios, radio_grant_at: grantAt };
 }
 
 export function loadState(root: string): State {
@@ -221,6 +277,10 @@ export function guardPass(env: GuardEnv, signals = collect(env)): State {
     defense_seen: [...new Set([...st.last.defense_seen, ...signals.defense.map((d) => d.id)])].slice(-500),
     // After turning them off, the radios that stay remembered are none: the next minute compares with that.
     radios: signals.radios === undefined || signals.radios === null ? st.last.radios ?? null : auto.some((p) => p.action === "block_radios") ? [] : signals.radios,
+    // The baseline moves with the files: a clean file stays in it, a failing one leaves it (found once, above), a file
+    // journald rotated away is dropped, and a new file joins once it verifies clean.
+    journal_clean: signals.journal_files ? Object.keys(signals.journal_files).filter((p) => signals.journal_files![p]).sort().slice(0, 2000) : st.last.journal_clean ?? null,
+    journal_ok: signals.journal_ok ?? st.last.journal_ok ?? null,
   };
   saveState(env.root, st);
   return st;

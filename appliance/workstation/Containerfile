@@ -90,8 +90,8 @@ COPY mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /usr/lib/syst
 
 RUN set -eux; \
     test -x /usr/bin/node || { echo "/usr/bin/node is not in the image: every Purser unit runs it (nodejs24-bin)" >&2; exit 1; }; \
-    rm -f /usr/share/gnome-shell/extensions/purser@purser.os/state.d.ts; \
-    glib-compile-schemas /usr/share/gnome-shell/extensions/purser@purser.os/schemas; \
+    rm -f /usr/share/gnome-shell/extensions/purser@purser.os/*.d.ts; \
+    glib-compile-schemas --strict /usr/share/gnome-shell/extensions/purser@purser.os/schemas; \
     for f in /usr/share/applications/os.purser.*.desktop; do desktop-file-validate "$f"; \
       i=$(sed -n 's/^Icon=//p' "$f" | head -n1); [ -f "/usr/share/icons/hicolor/scalable/apps/$i.svg" ] || { echo "$f names icon $i, which is not in the image" >&2; exit 1; }; done; \
     if [ -n "$EXTENSION_ID" ]; then sed "s/@EXTENSION_ID@/$EXTENSION_ID/" /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in > /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json; fi; \
@@ -113,8 +113,8 @@ RUN set -eux; \
     systemctl enable purser-vault-broker.socket purser-gated.socket purser-vault-seed.service purser-vault.service \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
-      purser-vpn-killswitch.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service \
-      purser-efi-label.service; \
+      purser-vpn-killswitch.service purser-lockdown.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service \
+      purser-efi-label.service purser-key-info.socket; \
     systemctl --global enable purser-desk.socket purser-fetch.socket; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \

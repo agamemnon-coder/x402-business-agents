@@ -45,7 +45,7 @@
 
     var question = h("p", { cls: "bp-q" }), sentence = h("p", { cls: "bp-a", role: "status" });
     var detailIn = h("input", { type: "range", min: "0", max: "100", value: String(Math.round(detail * 100)), "aria-label": "Detail: overview to named notes", on: { input: function () { detail = Number(detailIn.value) / 100; paint(); } } });
-    var q = h("input", { cls: "bp-search", type: "search", placeholder: "Ask or search the notes", "aria-label": "Search the notes", on: { keydown: function (e) { if (e.key === "Enter") { filt.q = q.value || undefined; load(); } } } });
+    var q = h("input", { cls: "bp-search", type: "search", placeholder: "Ask or search the notes", "aria-label": "Search the notes", on: { keydown: function (e) { if (e.key === "Enter") { filt.q = q.value || undefined; load(); if (q.value.trim()) loadSources({ q: q.value.trim() }, "Where the answer to \u201c" + q.value.trim().slice(0, 80) + "\u201d comes from"); else sourcesBox.hidden = true; } } } });
     var dFrom = h("input", { cls: "bp-select", type: "date", "aria-label": "From", on: { change: function () { filt.from = dFrom.value || undefined; load(); } } });
     var dTo = h("input", { cls: "bp-select", type: "date", "aria-label": "To", on: { change: function () { filt.to = dTo.value || undefined; load(); } } });
     var legend = h("div", { cls: "bp-legend" });
@@ -66,7 +66,7 @@
 
     // ---- the stage ----------------------------------------------------------------------------------------------
     var canvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain: every note as a point of light" });
-    var gcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The living graph: notes and Purser OS, with what moves between them", hidden: true });
+    var gcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The living graph: notes and Purser OS, with what moves between them. Keys: plus and minus zoom, arrows pan, 0 fits, n steps through matches, Enter opens, Escape clears", tabindex: "0", hidden: true });
     var scanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The brain's vector space: every note embedded here, in 3-D, with its clusters and nearest notes", hidden: true });
     var ccanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "The command centre: the threat level and its reasons, a radar of the weak spots by sector, the counts, the pulse, the gates and the feed", hidden: true });
     var fcanvas = h("canvas", { cls: "bs-canvas", role: "img", "aria-label": "Which AI agent does what: the lanes, the hand-offs, the money path's gates, and what they did", hidden: true });
@@ -77,6 +77,26 @@
       ui("pick", "Walk an invoice through", function () { if (flowEngine) flowEngine.journey("pay"); }),
       ui("pick", "Change one cent after the signature", function () { if (flowEngine) flowEngine.journey("tamper"); }),
       ui("pick", "Overview", function () { if (flowEngine) flowEngine.overview(); }));
+    // The graph's own controls: find (every word in a name), step through the matches, zoom, fit, focus a node with its
+    // neighbours one to three steps out, and the layers (clusters, names, link labels, time, the small map). Each one acts.
+    var gLayers = { clusters: true, labels: true, edgeLabels: true, time: true, minimap: true, hud: true }, gPicked = null;
+    var gCount = h("span", { cls: "bg-count", role: "status", "aria-live": "polite" });
+    var gFind = h("input", { cls: "bp-select bg-find", type: "search", placeholder: "Find in the graph", "aria-label": "Find a node in the graph", on: { input: function () { gFound(); }, keydown: function (e) { if (e.key === "Enter") { e.preventDefault(); gStep(e.shiftKey ? -1 : 1); } } } });
+    function gFound() { var n = engine ? engine.search(gFind.value) : 0; gCount.textContent = gFind.value.trim() ? (n ? n + " found" : "Nothing by that name") : ""; return n; }
+    function gStep(dir) { if (!engine) return; if (gFind.value.trim() && !engine.stats().matches) gFound(); var id = engine.next(dir); if (!id) return; var st = engine.stats(); gPicked = id; var nd = view && view.notes[id]; gCount.textContent = st.matches + " found · " + (nd ? nd.title : id.replace(/^sys:/, "")); }
+    function gFocus(depth) { if (!engine) return; if (!depth) { engine.focusDepth(null, 0); gCount.textContent = ""; return; } var id = selected || gPicked; if (!id) { gCount.textContent = "Pick a node first"; return; } var k = engine.focusDepth(id, depth); gCount.textContent = depth ? k + " within " + depth + " step" + (depth === 1 ? "" : "s") : ""; }
+    function gToggle(name, label) { var b = ui("pick", label, function () { gLayers[name] = !gLayers[name]; b.setAttribute("aria-pressed", String(gLayers[name])); if (engine) engine.layer(name, gLayers[name]); }, { "aria-pressed": "true", title: "Show or hide: " + label }); return b; }
+    var graphBar = h("div", { cls: "bg-bar", hidden: true },
+      h("div", { cls: "bg-row" }, gFind,
+        ui("pick", "Previous", function () { gStep(-1); }, { title: "The previous match (Shift+Enter)" }),
+        ui("pick", "Next", function () { gStep(1); }, { title: "The next match (Enter, or n on the graph)" }),
+        gCount),
+      h("div", { cls: "bg-row" },
+        ui("pick", "Zoom in", function () { if (engine) engine.zoomBy(1.4); }), ui("pick", "Zoom out", function () { if (engine) engine.zoomBy(1 / 1.4); }), ui("pick", "Fit", function () { if (engine) engine.fit(); }),
+        h("span", { cls: "bg-sep", text: "Focus" }),
+        ui("pick", "1 step", function () { gFocus(1); }), ui("pick", "2 steps", function () { gFocus(2); }), ui("pick", "3 steps", function () { gFocus(3); }), ui("pick", "All", function () { gFocus(0); }),
+        h("span", { cls: "bg-sep", text: "Layers" }),
+        gToggle("clusters", "Clusters"), gToggle("labels", "Names"), gToggle("edgeLabels", "Link labels"), gToggle("time", "Time"), gToggle("minimap", "Map"), gToggle("hud", "Detail meter")));
     var tip = h("div", { cls: "bs-tip", hidden: true });
     var list = h("div", { cls: "bs-list", hidden: true });
     var status = h("div", { cls: "bs-status", role: "status" });
@@ -91,7 +111,7 @@
     });
     if (reduced) play.disabled = true;
     slider.addEventListener("input", onSlide);
-    var stage = h("div", { cls: "bs" }, canvas, gcanvas, ccanvas, fcanvas, scanvas, flowBar, flowCaption, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
+    var stage = h("div", { cls: "bs" }, canvas, gcanvas, ccanvas, fcanvas, scanvas, flowBar, graphBar, flowCaption, tip, list, status, h("div", { cls: "bs-foot" }, play, slider, hist));
 
     // ---- the drawer: living file, then the summary ------------------------------------------------------------------
     var living = h("div", { cls: "bd-living" }, h("h2", { text: "Living file" }), h("p", { cls: "faint", text: "Reading where each line comes from. Click a note." }));
@@ -102,7 +122,9 @@
     var agentBox = h("section", { cls: "bd-card bd-agent" }, h("h3", { text: "Purser's agent" }), h("p", { cls: "faint", text: "It reads this machine, the brain and the records; it changes nothing. What it proposes, you do." }), agentIn, agentBtn || h("span"), agentOut);
     // ---- weak spots and dead zones -------------------------------------------------------------------------------------
     var healthBox = h("section", { cls: "bd-card bd-health" });
-    var drawer = h("aside", { cls: "bd" }, agentBox, healthBox, living);
+    // ---- where an answer comes from: the notes used, as they state themselves, and the notes refused -------------------
+    var sourcesBox = h("section", { cls: "bd-card bd-sources", hidden: true, "aria-live": "polite" });
+    var drawer = h("aside", { cls: "bd" }, agentBox, sourcesBox, healthBox, living);
 
     box.classList.add("brain-page");
     box.appendChild(h("div", { cls: "brain" }, panel, stage, drawer));
@@ -242,8 +264,8 @@
     /** The living graph's data: the notes with their links, and with System on, Purser OS beside them. */
     function feed() {
       if (!view || opt.form !== "graph") return;
-      if (!engine) engine = window.PurserBrainGraph.create(gcanvas, { reduced: reduced, onPick: graphPick, onHover: graphHover });
-      var nodes = view.points.map(function (p) { return { id: p.id, label: view.notes[p.id].title, colour: colourOf(p.colour), group: view.notes[p.id].space }; });
+      if (!engine) engine = window.PurserBrainGraph.create(gcanvas, { reduced: reduced, onPick: graphPick, onHover: graphHover, onStep: function (n) { gPicked = n.id; } });
+      var nodes = view.points.map(function (p) { var nt = view.notes[p.id]; return { id: p.id, label: nt.title, colour: colourOf(p.colour), group: nt.space, date: nt.date, status: nt.status, untrusted: nt.untrusted }; });
       var edges = view.edges.slice();
       if (sys) {
         sys.nodes.forEach(function (n) { nodes.push({ id: n.id, label: n.label, kind: n.kind, level: n.level, colour: n.kind === "space" && opt.colour === "space" ? colourOf(n.label) : undefined }); });
@@ -277,6 +299,13 @@
       selInfo.appendChild(h("span", { text: " " + (KINDS[n.kind] || n.kind) + (n.level !== "ok" ? ", " + n.level : "") }));
       if (n.kind === "app" && n.label !== "brain") selInfo.appendChild(ui("pick", "Open " + n.label, function () { window.location.hash = "#" + n.label; }));
       if (n.kind === "space") selInfo.appendChild(ui("pick", "Only this space", function () { filt.space = n.label; load(); }));
+      gPicked = n.id;
+      var nbs = engine.neighbours(n.id);
+      if (nbs.length) {
+        var nl = h("ul", { cls: "plain bg-nb" });
+        nbs.slice(0, 12).forEach(function (x) { nl.appendChild(h("li", null, h("span", { cls: "bd-sim", style: "width:" + Math.min(60, x.w * 12) + "px" }), ui("note", (x.out ? "→ " : "← ") + x.label, function () { if (x.kind === "note") openNote(x.id); else engine.focus(x.id); }))); });
+        selInfo.appendChild(h("span", { cls: "faint", text: nbs.length + " links, heaviest first" })); selInfo.appendChild(nl);
+      }
       selInfo.appendChild(ui("close", "Clear", clearSel));
     }
     var SEV = { critical: "#ff5c7a", high: "#ff8a5c", medium: "#f0b45a", low: "#8ab4ff" };
@@ -322,6 +351,7 @@
         if (a.steps.length) agentOut.appendChild(steps);
         a.text.split(/\n\n+/).forEach(function (para) { agentOut.appendChild(h("p", { cls: a.ok ? "bd-a" : "sig sig-bad", text: para })); });
         a.citations.forEach(function (c) { agentOut.appendChild(ui("note", "[[" + c + "]]", function () { openNote(c); })); });
+        if (a.citations.length) loadSources({ ids: a.citations.slice(0, 32) }, "Where the agent's answer comes from");
         a.proposals.forEach(function (p) {
           agentOut.appendChild(h("div", { cls: "bd-prop" }, h("span", { cls: "faint", text: p.why }), ui("pick", "Go to: " + p.label, function () {
             window.location.hash = "#" + p.app;
@@ -401,6 +431,7 @@
       if (engine) { if (g && !listMode) engine.start(); else engine.stop(); }
       if (cmdEngine) { if (cm && !listMode) { cmdEngine.start(); cmdEngine.redraw(); } else cmdEngine.stop(); }
       if (flowEngine) { if (fl && !listMode) { flowEngine.redraw(); flowEngine.start(); } else flowEngine.stop(); }
+      graphBar.hidden = !g || listMode;
       if (listMode) return drawList();
       status.hidden = false;
       if (g) { if (engine) engine.redraw(); return; }
@@ -636,6 +667,73 @@
       if (rows.length > 2000) list.appendChild(h("p", { cls: "faint", text: "The first 2,000 of " + rows.length + " are listed; narrow the filter for the rest." }));
     }
 
+    var WHO = { model: "a model", web: "the web", mail: "mail", "import": "an import" };
+    /** The detail of one note (brain.inspect): every field with where it was read, freshness, confidence as written,
+     *  its links both ways with their weight, what leads nowhere, its cluster, its timeline, and what the Brain refuses. */
+    function renderInspect(box2, d) {
+      box2.textContent = "";
+      var badges = h("div", { cls: "bi-badges" });
+      [[d.status, d.status === "current" ? "ok" : "warn"], [d.signals.untrusted ? "written by " + (WHO[d.signals.untrusted] || d.signals.untrusted) + ": read as data" : null, "warn"], [d.signals.private ? "private: never to a model" : null, "info"], [d.signals.readOnly ? "the repository's docs, read-only" : null, "info"]]
+        .forEach(function (b) { if (b[0]) badges.appendChild(h("span", { cls: "bi-badge bi-" + b[1], text: b[0] })); });
+      box2.appendChild(badges);
+      box2.appendChild(h("p", { cls: "bi-fresh", text: d.freshness.says + " " + d.confidence.says }));
+      var dl = h("dl", { cls: "bi-facts" });
+      d.facts.forEach(function (f) { dl.appendChild(h("dt", { text: f.field })); dl.appendChild(h("dd", null, h("span", { cls: f.value === null ? "faint" : "", text: f.value === null ? "—" : f.value }), h("span", { cls: "bi-from", text: f.from }))); });
+      box2.appendChild(dl);
+      if (d.refused.length) {
+        box2.appendChild(h("h3", { text: "What the Brain will not do with it" }));
+        var rl = h("ul", { cls: "plain bi-refused" });
+        d.refused.forEach(function (x) { rl.appendChild(h("li", null, h("b", { text: x.what }), h("span", { text: " " + x.why }))); });
+        box2.appendChild(rl);
+      }
+      function rels(title, list) {
+        if (!list.length) return;
+        box2.appendChild(h("h3", { text: title + " · " + list.length }));
+        var ul = h("ul", { cls: "plain bi-rels" });
+        list.slice(0, 16).forEach(function (x) { ul.appendChild(h("li", null, h("span", { cls: "bd-sim", style: "width:" + Math.min(60, x.weight * 12) + "px", title: "weight " + x.weight }), ui("note", x.title, function () { openNote(x.id); }), h("span", { cls: "faint", text: (x.mutual ? "both ways" : "") + (x.shared ? (x.mutual ? " · " : "") + x.shared + " shared" : "") + (x.status !== "current" ? " · " + x.status : "") }))); });
+        box2.appendChild(ul);
+      }
+      rels("Links out", d.out); rels("Links in", d.in);
+      if (d.dangling.length) box2.appendChild(h("p", { cls: "faint", text: "Links to no note yet: " + d.dangling.join(", ") }));
+      box2.appendChild(h("p", { cls: "faint", text: "Reach: " + d.reach.one + " in one step, " + d.reach.two + " more in two · " + d.cluster.space + ": " + d.cluster.notes + " notes, " + Math.round(d.cluster.share * 100) + "% of the record" }));
+      if (d.timeline.length) { var tl = h("ol", { cls: "bi-time" }); d.timeline.forEach(function (x) { tl.appendChild(h("li", null, h("span", { cls: "bi-at", text: x.at }), h("span", { text: " " + x.what }))); }); box2.appendChild(tl); }
+      box2.appendChild(h("div", { cls: "bi-acts" },
+        ui("pick", "On the graph", function () { toGraph(function () { engine.focus(d.id); }); }),
+        ui("pick", "Focus 1 step", function () { toGraph(function () { selected = d.id; engine.focusDepth(d.id, 1); }); }),
+        ui("pick", "Focus 2 steps", function () { toGraph(function () { selected = d.id; engine.focusDepth(d.id, 2); }); }),
+        ui("pick", "Only " + d.space, function () { filt.space = d.space; load(); })));
+    }
+    /** Switch to the graph (if not there) and act on it once it holds the notes. */
+    function toGraph(fn) {
+      if (opt.form === "graph" && engine && engine.size()) { fn(); return; }
+      opt.form = "graph"; answerKind = "quiet"; answer = null; load();
+      var tries = 0, wait = setInterval(function () { if (engine && engine.size()) { clearInterval(wait); fn(); } else if (++tries > 40) clearInterval(wait); }, 100);
+    }
+    /** Where an answer comes from (brain.sources): the notes used with source, author, age and confidence as written,
+     *  those read as data, and those refused with why. Nothing here is scored by the page; it says what the notes say. */
+    function loadSources(body, title) {
+      call("brain.sources", body, function (r) {
+        sourcesBox.textContent = ""; sourcesBox.hidden = false;
+        sourcesBox.appendChild(h("div", { cls: "bd-head" }, h("h3", { text: title }), ui("close", "×", function () { sourcesBox.hidden = true; if (engine) engine.select(selected, trail); })));
+        if (!r || !r.ok) { sourcesBox.appendChild(h("p", { cls: "faint", text: (r && r.message) || "The brain did not answer" })); return; }
+        var d = r.data;
+        sourcesBox.appendChild(h("p", { cls: "bi-fresh", text: d.says }));
+        var ul = h("ul", { cls: "plain bi-used" });
+        d.used.forEach(function (u) {
+          var meta = [u.by === "cited" ? "cited" : "found by its words" + (u.score !== null ? " " + u.score : ""), u.source ? "source: " + u.source : "no source written", "by " + u.author,
+            u.latest ? u.latest + (u.days !== null ? ", " + u.days + " days" : "") : "undated", "confidence " + (u.confidenceStated ? u.confidence : "not written"), u.status !== "current" ? u.status : ""].filter(Boolean).join(" · ");
+          ul.appendChild(h("li", { cls: u.as === "data" ? "bi-data" : "" }, ui("note", u.title, function () { openNote(u.path); }), u.as === "data" ? h("span", { cls: "bi-badge bi-warn", text: "written by " + (WHO[u.untrusted] || u.untrusted) + ": read as data" }) : h("span"), h("span", { cls: "bi-from", text: meta })));
+        });
+        if (d.used.length) sourcesBox.appendChild(ul);
+        if (d.refused.length) {
+          sourcesBox.appendChild(h("h3", { text: "Refused · " + d.refused.length }));
+          var rl = h("ul", { cls: "plain bi-refused" });
+          d.refused.forEach(function (x) { rl.appendChild(h("li", null, h("b", { text: x.title }), h("span", { text: " " + x.why }))); });
+          sourcesBox.appendChild(rl);
+        }
+        if (d.used.length) sourcesBox.appendChild(h("div", { cls: "bi-acts" }, ui("pick", "Light them on the graph", function () { var lit = {}; d.used.forEach(function (u, i) { lit[u.path] = i + 1; }); toGraph(function () { engine.select(null, lit); engine.focus(d.used[0].path); }); })));
+      });
+    }
     function openNote(id) {
       selected = id; trail = {};
       call("brain.living", { path: id }, function (r) {
@@ -653,6 +751,8 @@
         var SIG = { valid: ["sig-ok", "Signed: as Purser wrote it"], invalid: ["sig-bad", "Changed outside Purser: read it as untrusted"], unsigned: ["sig-none", "Not signed"], "read-only": ["sig-none", "The repository's docs, read-only"] };
         var sg = SIG[d.signature] || SIG.unsigned;
         living.appendChild(h("p", { cls: "sig " + sg[0], role: "note", text: sg[1] }));
+        var inspectBox = h("div", { cls: "bd-inspect" }); living.appendChild(inspectBox);
+        call("brain.inspect", { path: d.path }, function (ir) { if (ir && ir.ok && ir.data && selected === d.path) renderInspect(inspectBox, ir.data); });
         living.appendChild(h("p", { cls: "faint", text: Math.round(d.sourced * 100) + "% of its lines name a source · " + d.backlinks.length + " notes link here · rests on " + (d.rests_on || []).length }));
         var ol = h("ol", { cls: "bd-lines" });
         d.lines.slice(0, 400).forEach(function (l) { ol.appendChild(h("li", { cls: "from-" + l.from }, h("span", { cls: "line", text: l.text.replace(/^#+\s*/, "") }), h("span", { cls: "src", text: l.sources.length ? l.sources.join(" · ") : "no source" }))); });

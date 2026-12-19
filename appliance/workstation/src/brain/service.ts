@@ -22,6 +22,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { confirm, contradictions, digest, link, merge, recall, remember } from "./memory.js";
 import { brainNotes, type BrainNote } from "./model.js";
+import { answerSources, inspectNote } from "./inspect.js";
 
 export const FORMS = ["wheel", "spheres", "clusters", "bars", "grid", "stream"] as const satisfies readonly Form[];
 /** The answers the page draws as charts, each with its sentence where it has one. */
@@ -112,6 +113,16 @@ export function brainService(o: BrainServiceOptions) {
       if (spaceCache?.key !== key) spaceCache = { key, value: space(docs) };
       const s = spaceCache.value, byId = new Map(notes.map((n) => [n.id, n]));
       return { ...s, notes: Object.fromEntries(s.points.map((p) => { const n = byId.get(p.id)!; return [p.id, { title: n.title, space: n.space, date: n.date, status: n.status, untrusted: n.untrusted }]; })) };
+    },
+    /** One note in full detail (./inspect.ts): each field with where it was read, freshness, links both ways, refusals. */
+    inspect(body: unknown) {
+      const raw = load();
+      return inspectNote(raw, brainNotes(raw, o.now()), body, o.now());
+    },
+    /** Where an answer comes from (./inspect.ts): the notes used, as they state themselves, and the notes refused. */
+    sources(body: unknown) {
+      const raw = load();
+      return answerSources(raw, brainNotes(raw, o.now()), body, o.now());
     },
     /** The notes closest in meaning to one note, by the same embeddings. */
     closest(body: unknown) {

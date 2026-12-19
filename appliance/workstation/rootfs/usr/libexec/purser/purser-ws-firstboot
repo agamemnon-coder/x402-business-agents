@@ -31,4 +31,7 @@ if [ ! -e /etc/credstore.encrypted/purser-audit-key.cred ]; then
   node /usr/lib/purser/workstation/purser-gated.mjs --new-audit-key | systemd-creds encrypt --with-key=host+tpm2 --name=purser-audit-key - /etc/credstore.encrypted/purser-audit-key.cred
 fi
 [ -e /var/lib/purser/integrity/aide.db.gz ] || node /usr/lib/purser/workstation/purser-integrity.mjs init || echo "purser-integrity: no baseline yet (run0 purser-integrity init)" >&2
+# The first-boot self-test (ROADMAP P0 17): purser doctor once, its result kept for Welcome and Status
+# (/var/lib/purser/doctor.json, names and states only); a red line never stops the first boot.
+node /usr/lib/purser/workstation/purser-doctor.mjs --firstboot --save --json >/dev/null || echo "purser-doctor: something needs attention (purser doctor)" >&2
 touch /var/lib/purser/firstboot.done

@@ -79,13 +79,13 @@
       if (!flow) return;
       var r = canvas.getBoundingClientRect(); if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { layout(); if (!picked && !walk) overview(true); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#020814"; ctx.fillRect(0, 0, W, H); // the network ground: navy (src/ui/netGlobe.ts)
       // depth: a starfield that moves less than the world, and a soft light that follows the pointer
       stars.forEach(function (s) {
         var px = (s.x * W - (cam.x - W / 2) * s.z * 0.25 - (mouse[0] - W / 2) * s.z * 0.02 + W * 4) % W, py = (s.y * H - (cam.y - H / 2) * s.z * 0.25 - (mouse[1] - H / 2) * s.z * 0.02 + H * 4) % H;
-        ctx.fillStyle = "rgba(180,190,230," + (0.08 + 0.25 * s.z) + ")"; ctx.fillRect(px, py, s.z * 1.4, s.z * 1.4);
+        ctx.fillStyle = "rgba(124,196,255," + (0.08 + 0.25 * s.z) + ")"; ctx.fillRect(px, py, s.z * 1.4, s.z * 1.4);
       });
-      var bg = ctx.createRadialGradient(mouse[0] || W * 0.55, mouse[1] || H * 0.35, 0, mouse[0] || W * 0.55, mouse[1] || H * 0.35, Math.max(W, H) * 0.7); bg.addColorStop(0, "rgba(46,40,96,.22)"); bg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      var bg = ctx.createRadialGradient(mouse[0] || W * 0.55, mouse[1] || H * 0.35, 0, mouse[0] || W * 0.55, mouse[1] || H * 0.35, Math.max(W, H) * 0.7); bg.addColorStop(0, "rgba(79,166,255,.14)"); bg.addColorStop(1, "rgba(2,8,20,0)"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
       // the world, through the camera
       ctx.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * (W / 2 - cam.x * cam.k), dpr * (H / 2 - cam.y * cam.k));

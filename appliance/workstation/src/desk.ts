@@ -7,6 +7,7 @@
 // The API: GET /api/actions (the registry, for the caller's role), GET /api/read/<what>, POST /api/call {id, body,
 // pin?}, POST /api/task {task, pin?}. Only from its own page (Host, Origin, the X-Purser-Desk header, JSON); every body
 // parsed with zod; the handlers decide again. A role that may not take an action is refused here and in the handler.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -16,6 +17,8 @@ import { markSvg } from "../../shell/src/brand.js";
 import { globeScript } from "../../../src/ui/globe.js";
 import { netScript } from "../../../src/ui/netGlobe.js";
 import { type Action, actionById, actionsFor, CALL_IDS, type CallId } from "./actions.js";
+import { checkPrograms, checkUi, type BundleCheck } from "./bundleCheck.js";
+import { type Backend, healthz, imageVersion } from "./health.js";
 import type { Role } from "./config.js";
 import type { TaskResult } from "./hub.js";
 
@@ -29,7 +32,10 @@ export const PORT = 8470;
 const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]];
 export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 240, live: "#globe", console: "#globe" })}};\n`
   // The opening screen's ground: the site's network over a dotted Earth (src/ui/netGlobe.ts), the same look as purseragent.com.
-  + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "hero", intensity: 1 })}};\n`;
+  + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "hero", intensity: 1 })}};\n`
+  // Every page's ground (ui/look.js mounts it on #desk-ground): the same network, fainter, fixed behind the page; it
+  // pauses off screen and in a hidden window, one still frame under reduced motion, and the canvas never takes a click.
+  + `window.__purserPageNet = function () {${netScript({ selector: "#desk-ground", placement: "page", intensity: 0.7 })}};\n`;
 export { CSP };
 /** The calls that take a file, and how large a request for them may be (a 25 MB file, as base64, in JSON). */
 export const UPLOAD_CALLS = ["files.add", "office.import"] as const;
@@ -56,7 +62,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "scan.js", "stack.js", "ai.js", "taskman.js", "vpn.js", "meet.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
+  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "key.js", "pqc.js", "sentinel.js", "scan.js", "stack.js", "ai.js", "agents-board.js", "taskman.js", "vpn.js", "meet.js", "look.js", "look.css"]) { let body: Buffer; try { body = readFileSync(join(uiDir, f)); } catch { continue; /* named by checkUi (./bundleCheck.ts) on / and in /healthz, not a crash at start */ } m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body }); }
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
   return m;
@@ -65,12 +71,25 @@ export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { t
 const CallBody = z.strictObject({ id: z.enum(CALL_IDS), body: z.unknown().optional(), pin: z.string().max(64).optional() });
 const TaskBody = z.strictObject({ task: z.unknown(), pin: z.string().max(64).optional() });
 
-export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: number; globeJs?: Buffer }): Server {
+/** The page / shows when the apps' own files are not all installed: each missing file by name, in Dutch and English,
+ *  with its fix. No script; its one inline style is allowed by its hash alone. */
+export function missingFilesPage(missing: string[]): { html: string; csp: string } {
+  const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const style = "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#05070d;color:#e6ebf5;font:15px/1.5 Inter,system-ui,sans-serif}main{max-width:640px;padding:32px}h1{font-size:24px;margin:0 0 4px}.en{color:#8b95aa}code{font:13px 'JetBrains Mono',monospace;color:#f5b544}li{margin:4px 0}";
+  const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Purser</title><style>${style}</style></head><body><main><h1>Er ontbreken bestanden van Purser</h1><p class="en">Purser's app files are missing</p><ul>${missing.slice(0, 40).map((f) => `<li><code>${esc(f)}</code></li>`).join("")}</ul><p>Herstel / fix: <code>purser doctor</code>, then <code>run0 bootc rollback</code> or install the next image (<code>purser update --stage</code>).</p></main></body></html>`;
+  return { html, csp: `default-src 'none'; style-src 'sha256-${createHash("sha256").update(style).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` };
+}
+
+export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: number; globeJs?: Buffer; distDir?: string; backends?: () => Backend[]; osRelease?: () => string | null }): Server {
   o = { ...o, globeJs: o.globeJs ?? Buffer.from(DESK_GLOBE_JS) };
   const port = o.port ?? PORT;
   const host = `127.0.0.1:${port}`;
   const origin = `http://${host}`;
   const assets = loadDeskAssets(o.uiDir, o.globeJs);
+  // The bundle, checked once at start (ROADMAP P0 14): a missing file is named on / and in /healthz.
+  const ui = checkUi(o.uiDir), programs: BundleCheck = o.distDir ? checkPrograms(o.distDir) : { ok: true, missing: [], notes: [] };
+  const startedAt = Date.now(), image = imageVersion((o.osRelease ?? (() => { try { return readFileSync("/usr/lib/os-release", "utf8"); } catch { return null; } }))());
+  if (!ui.ok || !programs.ok) console.error(`purser-desk: bundle incomplete: ${[...ui.missing, ...programs.missing, ...programs.notes].join("; ")}`);
   const send = (res: ServerResponse, code: number, type: string, body: string | Buffer) => { res.writeHead(code, { ...SECURITY_HEADERS, "Content-Type": type, "Content-Length": Buffer.byteLength(body) }); res.end(body); };
   const json = (res: ServerResponse, code: number, v: unknown) => send(res, code, "application/json; charset=utf-8", JSON.stringify(v));
   // Over 64 KiB the body is refused at once with 413 (red team, 11 Dec 2026: destroying the request left the reader's
@@ -89,6 +108,9 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
   return createServer({ maxHeaderSize: 8192, requestTimeout: 130_000 }, async (req, res) => {
     if (req.headers.host !== host) return json(res, 421, { ok: false, code: "wrong_host", message: "Not this host." });
     const url = new URL(req.url ?? "/", origin);
+    // GET /healthz: versions, the bundle and which back ends listen; no secret (./health.ts). Same host check as all.
+    if (req.method === "GET" && url.pathname === "/healthz") return json(res, 200, healthz({ ui, programs, backends: o.backends ? o.backends() : [], image, startedAt, now: Date.now() }));
+    if (req.method === "GET" && url.pathname === "/" && !ui.ok) { const p = missingFilesPage(ui.missing); res.writeHead(503, { ...SECURITY_HEADERS, "Content-Security-Policy": p.csp, "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(p.html) }); res.end(p.html); return; }
     if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
       const a = assets.get(url.pathname);
       return a ? send(res, 200, a.type, a.body) : json(res, 404, { ok: false, code: "not_found", message: "No such page." });

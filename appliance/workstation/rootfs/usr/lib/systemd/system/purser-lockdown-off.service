@@ -1,0 +1,14 @@
+# Turns Lockdown Mode off (purser-gated, after the owner's PIN and key): the USB policy back, its nftables table gone.
+# Radios stay off; each comes back only through the gate.
+[Unit]
+Description=Purser Lockdown Mode: off
+Conflicts=purser-lockdown.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-lockdown.mjs off
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/run/purser
+CapabilityBoundingSet=CAP_NET_ADMIN

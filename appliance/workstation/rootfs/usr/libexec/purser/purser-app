@@ -5,12 +5,15 @@
 //   - navigation outside that origin is refused; a link to the Purser Cloud host opens in the confined Cloud profile
 //     (purser-cloud-browser), any other https link in the default browser (Firefox);
 //   - no developer tools, no permission (camera, microphone, location, notifications) is ever granted, no file chooser;
-//   - the page's own Content Security Policy is purser-desk's (the Purser OS shell's, byte for byte).
+//   - the page's own Content Security Policy is purser-desk's (the Purser OS shell's, byte for byte);
+//   - while purser-desk does not answer, a local "starting" screen (no network, no script) retries and offers fixes.
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import Gtk from "gi://Gtk?version=4.0";
 import Adw from "gi://Adw?version=1";
 import WebKit from "gi://WebKit?version=6.0";
+// The "starting" screen and its fixes (ROADMAP P0 12, 13): shared with the tests, no gi imports in it.
+import { FIXES, LOAD_TIMEOUT_MS, backoffMs, fixFor, startingPage } from "file:///usr/share/purser/app/starting.js";
 
 const ORIGIN = "http://127.0.0.1:8470";
 const APPS = { security: "SecurityCenter", status: "Status", approvals: "Approvals", cloud: "Cloud", ask: "Ask", agents: "Agents", releases: "Releases", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "Vps", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", ai: "AI", taskman: "TaskManager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Migrate", audit: "Audit" };
@@ -45,6 +48,10 @@ application.connect("activate", () => {
   view.connect("decide-policy", (_v, decision, type) => {
     if (type === WebKit.PolicyDecisionType.NAVIGATION_ACTION || type === WebKit.PolicyDecisionType.NEW_WINDOW_ACTION) {
       const uri = decision.get_navigation_action().get_request().get_uri();
+      // The starting screen's own links: one of FIXES by name, or nothing. Its page itself (about:blank, from
+      // load_html) is allowed only while purser-app is the one showing it.
+      if (uri.startsWith("purser-fix:")) { decision.ignore(); const f = fixFor(uri); if (f) runFix(f); return true; }
+      if (uri === "about:blank" && local) { decision.use(); return true; }
       if (type === WebKit.PolicyDecisionType.NAVIGATION_ACTION && uri.startsWith(`${ORIGIN}/`)) { decision.use(); return true; }
       decision.ignore();
       openOutside(uri);
@@ -62,7 +69,62 @@ application.connect("activate", () => {
   box.append(view);
   win.set_content(box);
   // ?window=<app>: the page shows that app alone, without the rail of every app (it is its own window in the OS).
-  view.load_uri(`${ORIGIN}/?window=${app}#${app}`);
+  const target = `${ORIGIN}/?window=${app}#${app}`;
+  // While purser-desk does not answer: the local starting screen, a retry with backoff (0.5 s up to 8 s), and after a
+  // few seconds the fixes. A load that hangs is stopped after LOAD_TIMEOUT_MS and counts as no answer.
+  let local = false, attempt = 0, since = 0, retryId = 0, loadTimer = 0, timedOut = false, output = null;
+  const markUri = (() => { try { const [, b] = GLib.file_get_contents("/usr/share/icons/hicolor/scalable/apps/purser-logo.svg"); return `data:image/svg+xml;base64,${GLib.base64_encode(b)}`; } catch { return null; } })();
+  const clearTimers = () => { if (retryId) GLib.source_remove(retryId); if (loadTimer) GLib.source_remove(loadTimer); retryId = 0; loadTimer = 0; };
+  const showStarting = () => { local = true; view.load_html(startingPage({ title: TITLES[app], seconds: since ? Math.round((GLib.get_monotonic_time() - since) / 1e6) : 0, mark: markUri, output }), "about:blank"); };
+  const tryLoad = () => {
+    clearTimers(); local = false; timedOut = false;
+    loadTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, LOAD_TIMEOUT_MS, () => { loadTimer = 0; timedOut = true; view.stop_loading(); return GLib.SOURCE_REMOVE; });
+    view.load_uri(target);
+  };
+  const noAnswer = () => {
+    if (!since) since = GLib.get_monotonic_time();
+    clearTimers();
+    retryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, backoffMs(attempt++), () => { retryId = 0; tryLoad(); return GLib.SOURCE_REMOVE; });
+    showStarting();
+  };
+  view.connect("load-failed", (_v, _event, uri, error) => {
+    if (local || !uri.startsWith(`${ORIGIN}/`)) return false;
+    // A load the page itself cancelled (a click during a load) is not "no answer"; one purser-app stopped is.
+    if (!timedOut && error.matches(WebKit.NetworkError, WebKit.NetworkError.CANCELLED)) return false;
+    noAnswer();
+    return true;
+  });
+  view.connect("load-changed", (_v, event) => {
+    if (event === WebKit.LoadEvent.FINISHED && !local && (view.get_uri() ?? "").startsWith(`${ORIGIN}/`)) { clearTimers(); attempt = 0; since = 0; output = null; }
+  });
+  view.connect("web-process-terminated", () => { if (!local) noAnswer(); });
+  // Each step is an argv from FIXES (starting.js), never text from a page; their output is shown escaped.
+  const runSteps = (steps, done, acc = "") => {
+    if (!steps.length) { done(acc); return; }
+    let p;
+    try { p = Gio.Subprocess.new(steps[0], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE); } catch (e) { done(`${acc}${steps[0][0]}: ${e.message}\n`); return; }
+    p.communicate_utf8_async(null, null, (proc, res) => {
+      let out = "";
+      try { [, out] = proc.communicate_utf8_finish(res); } catch (e) { out = e.message; }
+      runSteps(steps.slice(1), done, `${acc}${out ?? ""}`);
+    });
+  };
+  function runFix(name) {
+    if (name === "retry") { output = null; tryLoad(); return; }
+    if (name === "logs") { try { Gio.Subprocess.new(FIXES.logs.steps[0], Gio.SubprocessFlags.NONE); } catch { /* shown below */ } return; }
+    if (name === "copy") {
+      runSteps(FIXES.copy.steps, (text) => { win.get_clipboard().set(text); output = { title: "purser doctor --json", text, note: "Gekopieerd · Copied: names and states only, never a key or a token." }; showStarting(); });
+      return;
+    }
+    output = { title: FIXES[name].label, text: "…", note: null };
+    showStarting();
+    runSteps(FIXES[name].steps, (text) => {
+      output = { title: FIXES[name].label, text: text || "(no output)", note: name === "restart" ? "Herstart · Restarted: trying again." : null };
+      if (name === "restart") { attempt = 0; showStarting(); clearTimers(); retryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 800, () => { retryId = 0; tryLoad(); return GLib.SOURCE_REMOVE; }); }
+      else showStarting();
+    });
+  }
+  tryLoad();
   win.present();
 });
 application.run([]);
