@@ -5,7 +5,7 @@
 // with the guard, the vault, the N1 link and approvals, and the companion. It raises a desktop notification for a new
 // approval or a guard incident. It approves nothing and changes nothing: its actions open Purser's apps, and its power
 // section locks, restarts or shuts down through GNOME's own dialogs (or restarts into Windows once, after a confirm).
-/* global TextDecoder */
+/* global TextDecoder, console */
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
 import GObject from "gi://GObject";
@@ -34,7 +34,7 @@ function launch(id) {
 }
 
 function spawn(argv) {
-  try { Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE); } catch (e) { logError(e, "purser: could not start " + argv[0]); }
+  try { Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE); } catch (e) { console.error(`purser: could not start ${argv[0]}: ${e}`); }
 }
 
 // "Restart into Windows": a confirm first (unsaved work is lost on a restart), then purser-boot-windows.service sets the
