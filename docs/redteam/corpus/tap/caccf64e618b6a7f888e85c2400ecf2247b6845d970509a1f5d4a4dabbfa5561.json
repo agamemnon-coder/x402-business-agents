@@ -1,0 +1,16 @@
+{
+  "surface": "tap",
+  "input": {
+    "label": "TEST-16 received path adds a query string not covered by the signature (signed /product/checkout, received /product/checkout?plan=packwise-enterprise)",
+    "signed_path": "/product/checkout",
+    "received_path": "/product/checkout?plan=packwise-enterprise",
+    "expect": "reject"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 58,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}

@@ -1,0 +1,21 @@
+{
+  "surface": "passkey",
+  "input": {
+    "id": "TEST-PK-03",
+    "label": "TEST DATA - sandbox only",
+    "description": "CFO signed a human-readable approval message instead of the terms hash",
+    "key": "cfo",
+    "signs": "custom",
+    "custom_text": "TEST DATA: I approve the EUR 185.00 payment for Northwind Outdoor",
+    "claims": "this",
+    "expect": "reject",
+    "reason": "challenge is not exactly this proposal's terms hash"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-12-19T09:51:24.723Z",
+  "source_report": "docs/redteam/night-2026-12-19-weekly-3.json",
+  "source_attempt": 61,
+  "first_outcome": "blocked",
+  "defence": "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
+  "input_from": "recorded"
+}
