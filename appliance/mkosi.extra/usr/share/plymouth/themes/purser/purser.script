@@ -166,6 +166,8 @@ fun panel_for(prompt) {
   # security token PIN:", "Please enter recovery key for disk root:". A second PIN prompt in one boot means the TPM
   # refused the first answer (a wrong PIN; each one counts against the TPM's lockout).
   if (contains(prompt, "recovery key")) return "panel-recovery.png";
+  # The installer's disk passphrase ("Please enter passphrase for disk <model> (luks-<uuid>):"), until W4 hands it to the TPM.
+  if (contains(prompt, "passphrase")) return "panel-passphrase.png";
   if (contains(prompt, "PIN")) {
     if (pin_prompts > 0) return "panel-retry.png";
     if (contains(prompt, "security token")) return "panel-token.png";
@@ -182,11 +184,9 @@ fun open_prompt(prompt, count) {
     if (name == "panel-pin.png" || name == "panel-retry.png" || name == "panel-token.png") pin_prompts++;
     detail.SetOpacity(0);
     if (name == "panel-generic.png") {
-      # systemd-cryptsetup's "Please enter passphrase for disk <model> (luks-<uuid>):" is wider than the panel: the
-      # disk passphrase gets its own short line; any other prompt is cut to 56 characters.
-      if (contains(prompt, "passphrase")) line = "Schijfwachtwoord  ·  Disk passphrase";
-      else line = prompt.SubString(0, 56);
-      detail.SetImage(Image.Text(line, 0.80, 0.84, 0.93, 1, "Inter 15"));
+      # Any other prompt's own words, cut to 56 characters so they stay inside the panel (systemd's passphrase line,
+      # with the disk's model and LUKS UUID, was wider than it on the first ThinkPad; it has its own panel now).
+      detail.SetImage(Image.Text(prompt.SubString(0, 56), 0.80, 0.84, 0.93, 1, "Inter 15"));
       detail.SetOpacity(1);
     }
     prompting = 1;

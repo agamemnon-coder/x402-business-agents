@@ -124,10 +124,11 @@ describe("the firmware entry says Purser OS", () => {
 
 describe("the disk passphrase prompt on the ThinkPad", () => {
   const s = read("appliance/mkosi.extra/usr/share/plymouth/themes/purser/purser.script");
-  it("never shows systemd's long passphrase line (disk model and LUKS UUID): a short bilingual line instead", () => {
-    expect(s).toContain('if (contains(prompt, "passphrase")) line = "Schijfwachtwoord  ·  Disk passphrase";');
-    expect(s).toContain("else line = prompt.SubString(0, 56);");
+  it("never shows systemd's long passphrase line (disk model and LUKS UUID): its own bilingual panel instead", () => {
+    expect(s).toContain('if (contains(prompt, "passphrase")) return "panel-passphrase.png";');
+    expect(s).toContain("Image.Text(prompt.SubString(0, 56)");
     expect(s).not.toMatch(/prompt\.SubString\(0, 96\)/);
+    expect(read("appliance/scripts/check-components.sh")).toContain("panel-passphrase.png");
   });
   it("lays out again, centred, when the screen changes size (the GPU driver taking over from the firmware's)", () => {
     expect(s).toMatch(/fun relayout\(\) \{\s*measure\(\);\s*load_mark\(\);/);

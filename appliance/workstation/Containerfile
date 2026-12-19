@@ -123,6 +123,7 @@ RUN set -eux; \
       systemctl enable purser-vault-prompt.service; \
       dconf update; \
       gtk-update-icon-cache --force --ignore-theme-index /usr/share/icons/hicolor; \
+      gtk-update-icon-cache --force /usr/share/icons/Purser; \
       for id in org.fedoraproject.MediaWriter yelp org.gnome.Yelp org.gnome.Extensions org.gnome.Tour fedora-welcome org.gnome.Characters org.gnome.Contacts org.gnome.Weather org.gnome.Maps; do \
         f="/usr/share/applications/$id.desktop"; [ -f "$f" ] && desktop-file-edit --set-key=NoDisplay --set-value=true "$f" || true; done; \
       /usr/libexec/purser/purser-gdm-background; \

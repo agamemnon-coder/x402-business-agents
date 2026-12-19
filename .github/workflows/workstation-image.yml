@@ -91,6 +91,18 @@ jobs:
             case $r in fedora) p=releases/45/Everything/x86_64/os ;; updates) p=updates/45/Everything/x86_64 ;; esac
             printf '[%s]\nname=%s\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/%s/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=0\ngpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary\n' "$r" "$r" "$p" > "$RUNNER_TEMP/repos/$r.repo"
           done
+      # quay.io's CDN has cut the 6 GB base off mid-blob ("unexpected EOF") on 2 of 4 runs on 19 Dec 2026: the pinned
+      # base is pulled first, up to 4 times; the build then uses it from local storage (the digest is the same pin).
+      - name: Pull the pinned base (retried)
+        run: |
+          base=$(sed -n 's/^ARG BASE=//p' appliance/workstation/Containerfile)
+          test -n "$base"
+          for i in 1 2 3 4; do
+            podman pull "$base" && exit 0
+            echo "::warning::pull $i of 4 failed; again in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          exit 1
       - name: Build the image (podman, the full profile)
         env:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('45.{0}', github.run_number) }}

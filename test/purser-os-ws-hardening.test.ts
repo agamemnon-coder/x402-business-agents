@@ -278,7 +278,7 @@ describe("more hardening, each a file in the image", () => {
   it("the screen locks by itself and cannot be turned off; removing the key locks; unlocking needs the key once enrolled", () => {
     const dconf = R("etc/dconf/db/local.d/00-purser"), locks = R("etc/dconf/db/local.d/locks/purser");
     expect(dconf).toMatch(/\[org\/gnome\/desktop\/screensaver\][^[]*lock-enabled=true[^[]*lock-delay=uint32 0/);
-    expect(dconf).toMatch(/\[org\/gnome\/desktop\/session\]\nidle-delay=uint32 300/);
+    expect(dconf).toMatch(/\[org\/gnome\/desktop\/session\]\nidle-delay=uint32 600/);
     for (const k of ["/org/gnome/desktop/screensaver/lock-enabled", "/org/gnome/desktop/screensaver/lock-delay", "/org/gnome/desktop/session/idle-delay", "/org/gnome/desktop/lockdown/disable-lock-screen"]) expect(locks).toContain(k);
     expect(R("usr/lib/udev/rules.d/90-purser-lock-on-key-removal.rules")).toMatch(/^ACTION=="remove", SUBSYSTEM=="hidraw", ENV\{ID_SECURITY_TOKEN\}=="1", RUN\+="\/usr\/bin\/loginctl lock-sessions"$/m);
     const cf = readFileSync(join(WS, "Containerfile"), "utf8");
