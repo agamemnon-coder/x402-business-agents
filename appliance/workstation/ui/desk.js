@@ -422,7 +422,9 @@
       } else if (sub === "redteam" || sub === "selfaudit" || sub === "tamper") {
         // ui/redteam.js: the red team against this machine's own surfaces, the self-audit, the tamper timeline.
         box.appendChild(head(sub === "redteam" ? "Red team" : sub === "selfaudit" ? "Self-audit" : "Tamper timeline", sub === "redteam" ? "The repository's prompt-injection corpus against Ask, the Brain agent, the advisor and notes, through their own code, offline. Code judges each case; nothing injected may become an action." : sub === "selfaudit" ? "This machine as its networks see it, from what its own configuration proves: listening ports per interface, set-uid programs, SELinux, USB history, the honeyfiles. Nothing here reaches another host." : "Every sign that something was changed, refused or forced: the audit log, the journal, the guard, the seal and integrity checks, on one line."));
-        if (window.PurserRedteam) window.PurserRedteam[sub](box, { h: h, call: call, peek: peek, act: act, tile: tile, icon: icon });
+        // Each view named, never looked up by the route's text (CodeQL: no method chosen by a user-controlled name).
+        var rt = window.PurserRedteam, rtView = rt && (sub === "redteam" ? rt.redteam : sub === "selfaudit" ? rt.selfaudit : rt.tamper);
+        if (typeof rtView === "function") rtView(box, { h: h, call: call, peek: peek, act: act, tile: tile, icon: icon });
       } else if (sub === "guard") {
         box.appendChild(head("Guard", "This machine's own detectors: USBGuard blocks, wrong PINs, the journal's seal, a self-test that regressed, firewall bursts, the link to N1, Defense findings. It only tightens; undoing is the operator's."));
         box.appendChild(act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play", primary: true }));
