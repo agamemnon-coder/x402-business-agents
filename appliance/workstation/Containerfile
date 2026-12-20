@@ -51,6 +51,7 @@ RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca
       if rpm -q ptyxis >/dev/null 2>&1; then echo "ptyxis is still in the image" >&2; exit 1; fi; \
       dnf -y swap $ca --setopt=install_weak_deps=False fedora-logos generic-logos || echo "fedora-logos kept: the swap to generic-logos did not resolve (purser-nofedora-check warns)" >&2; \
       for p in firefox firefox-langpacks; do if rpm -q "$p" >/dev/null 2>&1; then dnf -y remove "$p"; fi; done; \
+      rm -rf /usr/lib64/firefox /usr/lib/firefox /etc/firefox; \
       if rpm -q firefox >/dev/null 2>&1 || [ -e /usr/bin/firefox ]; then echo "Firefox is still in the image: Purser Browser is the browser" >&2; exit 1; fi; \
       rpm -q chromium bubblewrap; test -x /usr/bin/bwrap; \
     else \

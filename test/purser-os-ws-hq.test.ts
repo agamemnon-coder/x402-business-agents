@@ -110,6 +110,18 @@ function page(first: unknown, o: { reduced?: boolean; actions?: Set<string>; aft
 const agent = (over: Record<string, unknown>) => ({ id: "agt_0123456789ab", slug: "reader", name: "Reader", role: "reader", model: "none", tools: [], status: "idle", last_run: null, budget: { tokens: 0, tool_calls: 4, wall_ms: 60_000, model_cost_cents: 0 }, ...over });
 const run = (over: Record<string, unknown>) => ({ outcome: "done", reason: null, proposals: [], tools_refused: [], tools_called: [], ...over });
 const inRect = (p: number[], r: number[], m = 0) => p[0]! > r[0]! - m && p[0]! < r[2]! + m && p[1]! > r[1]! - m && p[1]! < r[3]! + m;
+/** Whether a segment enters a rectangle's open interior (Liang-Barsky clip): exact, where sampling every 2 cm was slow. */
+const segHitsRect = (u0: number, v0: number, u1: number, v1: number, r: number[]): boolean => {
+  let t0 = 0, t1 = 1;
+  const du = u1 - u0, dv = v1 - v0;
+  for (const [pp, q] of [[-du, u0 - r[0]!], [du, r[2]! - u0], [-dv, v0 - r[1]!], [dv, r[3]! - v0]] as const) {
+    if (pp === 0) { if (q <= 0) return false; continue; }
+    const t = q / pp;
+    if (pp < 0) { if (t > t0) t0 = t; } else if (t < t1) t1 = t;
+    if (t0 >= t1) return false;
+  }
+  return t1 - t0 > 1e-9;
+};
 
 describe("every run state has its place in the office", () => {
   const { hq } = page({ agents: [], totals: { stopped: false }, runs: [], connectors: [] });
@@ -179,15 +191,15 @@ describe("cubicles by team: every known agent has its team's desk; one the offic
 
 describe("a walk goes around the furniture: never through a desk, a wall or a piece of furniture", () => {
   const { hq } = page({ agents: [], totals: { stopped: false }, runs: [], connectors: [] });
-  it("from every desk to every room, sampled every 2 cm, the path stays out of every obstacle and ends where it was sent", () => {
+  it("from every desk to every room, every segment of the path stays out of every obstacle (exact clip) and ends where it was sent", () => {
     const goals = [...hq.SPOTS.door!, ...hq.SPOTS.mail!, ...hq.SPOTS.break!.filter((_, i) => i % 3 === 0), ...hq.SPOTS.visitor!, hq.SEATS[0]!, hq.SEATS[hq.SEATS.length - 1]!];
     let paths = 0;
     for (const a of hq.SEATS) for (const g of goals) {
       const p = hq.pathOf(a[0]!, a[1]!, g[0]!, g[1]!); paths++;
       expect(p[p.length - 1]![0]).toBeCloseTo(g[0]!, 3); expect(p[p.length - 1]![1]).toBeCloseTo(g[1]!, 3);
       for (let i = 1; i < p.length; i++) {
-        const [u0, v0] = p[i - 1]!, [u1, v1] = p[i]!, n = Math.max(1, Math.ceil(Math.hypot(u1 - u0, v1 - v0) / 0.02));
-        for (let s = 0; s <= n; s++) { const q = [u0 + ((u1 - u0) * s) / n, v0 + ((v1 - v0) * s) / n]; for (const r of hq.OBSTACLES) if (inRect(q, r)) expect.fail(`${JSON.stringify(a)} → ${JSON.stringify(g)} crosses ${JSON.stringify(r)} at ${q.map((x) => x.toFixed(2)).join(",")}`); }
+        const [u0, v0] = p[i - 1]!, [u1, v1] = p[i]!;
+        for (const r of hq.OBSTACLES) if (segHitsRect(u0!, v0!, u1!, v1!, r)) expect.fail(`${JSON.stringify(a)} → ${JSON.stringify(g)} crosses ${JSON.stringify(r)} between ${[u0, v0, u1, v1].map((x) => x!.toFixed(2)).join(",")}`);
       }
     }
     expect(paths).toBeGreaterThan(500);

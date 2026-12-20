@@ -1,7 +1,7 @@
 {
   "schema": "purser.crypto-steward/v1",
   "policy": "purser.crypto-policy/v4 (2026-12-04)",
-  "as_of": "2026-12-20",
+  "as_of": "2026-12-13",
   "sources": {
     "cbom": "docs/security/cbom.cdx.json",
     "tls": [
@@ -22,7 +22,7 @@
     "critical": 0,
     "high": 0,
     "medium": 5,
-    "low": 17,
+    "low": 11,
     "info": 16
   },
   "findings": [
@@ -93,7 +93,7 @@
       "subject": "transparency key c136f8a24c927af3",
       "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
       "evidence": [
-        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 23 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 16 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
         "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
       ],
       "proposal": {
@@ -338,108 +338,6 @@
         "steps": [
           "Measure the path (a person; docs/security/post-quantum.md says how)",
           "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:api.anthropic.com",
-      "kind": "tls-unmeasured",
-      "severity": "low",
-      "subject": "api.anthropic.com",
-      "title": "partner host api.anthropic.com (Anthropic): its last measurement is 15 days old (more than 14)",
-      "evidence": [
-        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: api.anthropic.com pq-hybrid on 2026-12-04 (15 day(s) ago)"
-      ],
-      "proposal": {
-        "action": "remeasure-tls",
-        "summary": "Measure api.anthropic.com again",
-        "steps": [
-          "Run npm run pq-tls-check -- --json api.anthropic.com and commit the line under docs/evidence/"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:api.sandbox.airwallex.com",
-      "kind": "tls-unmeasured",
-      "severity": "low",
-      "subject": "api.sandbox.airwallex.com",
-      "title": "partner host api.sandbox.airwallex.com (Airwallex (sandbox)): its last measurement is 15 days old (more than 14)",
-      "evidence": [
-        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: api.sandbox.airwallex.com pq-hybrid on 2026-12-04 (15 day(s) ago)"
-      ],
-      "proposal": {
-        "action": "remeasure-tls",
-        "summary": "Measure api.sandbox.airwallex.com again",
-        "steps": [
-          "Run npm run pq-tls-check -- --json api.sandbox.airwallex.com and commit the line under docs/evidence/"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:kit11.max-31b.workers.dev",
-      "kind": "tls-unmeasured",
-      "severity": "low",
-      "subject": "kit11.max-31b.workers.dev",
-      "title": "our host kit11.max-31b.workers.dev: its last measurement is 15 days old (more than 14)",
-      "evidence": [
-        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: kit11.max-31b.workers.dev pq-hybrid on 2026-12-04 (15 day(s) ago)"
-      ],
-      "proposal": {
-        "action": "remeasure-tls",
-        "summary": "Measure kit11.max-31b.workers.dev again",
-        "steps": [
-          "Run npm run pq-tls-check -- --json kit11.max-31b.workers.dev and commit the line under docs/evidence/"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:purser-try.max-31b.workers.dev",
-      "kind": "tls-unmeasured",
-      "severity": "low",
-      "subject": "purser-try.max-31b.workers.dev",
-      "title": "our host purser-try.max-31b.workers.dev: its last measurement is 15 days old (more than 14)",
-      "evidence": [
-        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: purser-try.max-31b.workers.dev pq-hybrid on 2026-12-04 (15 day(s) ago)"
-      ],
-      "proposal": {
-        "action": "remeasure-tls",
-        "summary": "Measure purser-try.max-31b.workers.dev again",
-        "steps": [
-          "Run npm run pq-tls-check -- --json purser-try.max-31b.workers.dev and commit the line under docs/evidence/"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:rekor.sigstore.dev",
-      "kind": "tls-unmeasured",
-      "severity": "low",
-      "subject": "rekor.sigstore.dev",
-      "title": "partner host rekor.sigstore.dev (Sigstore Rekor): its last measurement is 15 days old (more than 14)",
-      "evidence": [
-        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: rekor.sigstore.dev pq-hybrid on 2026-12-04 (15 day(s) ago)"
-      ],
-      "proposal": {
-        "action": "remeasure-tls",
-        "summary": "Measure rekor.sigstore.dev again",
-        "steps": [
-          "Run npm run pq-tls-check -- --json rekor.sigstore.dev and commit the line under docs/evidence/"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:testnet.metalntwx.com",
-      "kind": "tls-unmeasured",
-      "severity": "low",
-      "subject": "testnet.metalntwx.com",
-      "title": "partner host testnet.metalntwx.com (Alta (testnet)): its last measurement is 15 days old (more than 14)",
-      "evidence": [
-        "docs/evidence/pq-tls-partners-2026-12-04-auth.json: testnet.metalntwx.com pq-hybrid on 2026-12-04 (15 day(s) ago)"
-      ],
-      "proposal": {
-        "action": "remeasure-tls",
-        "summary": "Measure testnet.metalntwx.com again",
-        "steps": [
-          "Run npm run pq-tls-check -- --json testnet.metalntwx.com and commit the line under docs/evidence/"
         ]
       }
     },

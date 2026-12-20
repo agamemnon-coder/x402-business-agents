@@ -26,6 +26,7 @@ describe("Firefox is not in the image; Chromium is, and its own launcher is hidd
   it("the full profile installs chromium, removes firefox and firefox-langpacks, and fails the build if Firefox is still there", () => {
     expect(cf.split("\n").find((l) => /dnf -y install .*\$common chromium /.test(l))).toBeTruthy();
     expect(cf).toContain(`for p in firefox firefox-langpacks; do if rpm -q "$p" >/dev/null 2>&1; then dnf -y remove "$p"; fi; done; \\`);
+    expect(cf).toContain("rm -rf /usr/lib64/firefox /usr/lib/firefox /etc/firefox;"); // what the package leaves behind (the build found /usr/lib64/firefox after dnf remove)
     expect(cf).toContain(`if rpm -q firefox >/dev/null 2>&1 || [ -e /usr/bin/firefox ]; then echo "Firefox is still in the image: Purser Browser is the browser" >&2; exit 1; fi; \\`);
     expect(cf).not.toMatch(/dnf[^\n]* install [^\n]*\bfirefox\b/);
     // Removed in the full profile only (the smoke profile has no desktop): after the install, before the profile's else.
