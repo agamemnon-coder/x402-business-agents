@@ -53,7 +53,8 @@ for f in "$R/etc/issue" "$R/etc/issue.net" "$R/etc/motd" "$R"/etc/motd.d/* "$R"/
 
 # 4. The desktop's and GDM's defaults (dconf keyfiles; comments are not shown). GDM must name its own logo.
 for f in "$R"/etc/dconf/db/*.d/*; do lines "$f"; done
-if [ -d "$R/etc/dconf/db/gdm.d" ] && ! cat "$R"/etc/dconf/db/gdm.d/* 2>/dev/null | grep -qE "^logo='[^']+'"; then hit "$R/etc/dconf/db/gdm.d" "no logo= of its own (GDM would show the distribution's)"; fi
+# (grep -r over the folder: it holds a locks/ folder in the image, which cat refuses, and pipefail took that for no logo.)
+if [ -d "$R/etc/dconf/db/gdm.d" ] && ! grep -rqsE "^logo='[^']+'" "$R/etc/dconf/db/gdm.d"; then hit "$R/etc/dconf/db/gdm.d" "no logo= of its own (GDM would show the distribution's)"; fi
 
 # 5. Purser's own units: their Description is what the boot and `systemctl status` show.
 for f in "$R"/usr/lib/systemd/system/purser* "$R"/usr/lib/systemd/user/purser*; do

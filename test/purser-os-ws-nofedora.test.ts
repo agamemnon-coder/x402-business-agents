@@ -37,6 +37,14 @@ describe("purser-nofedora-check: the visible-name check", () => {
     expect(check(cleanRoot()).status).toBe(0);
   });
 
+  it("passes on the image's shape: GDM's dconf folder with its locks folder, and Purser's bookmarks where the browser reads them", () => {
+    const r = cleanRoot();
+    put(r, "etc/dconf/db/gdm.d/locks/00-purser", "/org/gnome/login-screen/logo\n");
+    put(r, "usr/share/bookmarks/default-bookmarks.html", read(`${ROOT}/usr/share/purser/brand/default-bookmarks.html`));
+    const out = check(r);
+    expect(out.status, out.stderr).toBe(0);
+  });
+
   it("allows only internal IDs: org.fedoraproject.* and the \\EFI\\fedora loader path; ID=fedora and REDHAT_* are not read", () => {
     const s = read(`${LIBEXEC}/purser-nofedora-check`);
     expect(s).toContain("ALLOW='org\\.fedoraproject\\.[A-Za-z0-9._-]+|\\\\EFI\\\\fedora\\\\?'");
