@@ -13,3 +13,148 @@
 .purser-row-value.bad { color: #f87171; }
 .purser-row-value.off { color: #94a3b8; }
 .purser-says { color: #a3aec4; font-style: italic; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * The Purser shell theme (GNOME Shell 49 to 51). An extension's stylesheet is loaded after the shell's own, so these
+ * rules restyle the shell in the user's session and on its lock screen (the login screen is GDM's: purser-gdm-background).
+ * Colours only from the Purser palette (appliance/shell/src/brand.ts): deep navy surfaces, a hairline blue-white rim,
+ * one blue accent (#6ea8ff), status colours for status only. Sizes and layout stay GNOME's: no rule here moves a hit
+ * target or shrinks one, so nothing becomes a dead zone; only surfaces, rims, radii and type change.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/* The top bar: near-black, a hairline under it, white type, the clock in tabular figures. */
+#panel { background-color: rgba(5, 7, 13, 0.92); border-bottom: 1px solid rgba(157, 184, 255, 0.10); font-weight: 600; }
+#panel .panel-button { color: #f3f6fc; border-radius: 10px; -natural-hpadding: 12px; -minimum-hpadding: 8px; }
+#panel .panel-button:hover, #panel .panel-button:focus { background-color: rgba(110, 168, 255, 0.14); }
+#panel .panel-button:active, #panel .panel-button:checked { background-color: rgba(110, 168, 255, 0.24); }
+#panel .clock-display { font-feature-settings: "tnum"; letter-spacing: 0.01em; }
+#panel .workspace-dot { background-color: #a3aec4; }
+#panel .workspace-dot.active { background-color: #f3f6fc; }
+
+/* The overview: the navy of the wallpaper, not GNOME's grey. */
+#overviewGroup { background-color: #05070d; }
+.workspace-background { border-radius: 22px; box-shadow: 0 8px 36px 0 rgba(0, 0, 0, 0.55); }
+.workspace-thumbnail { border-radius: 10px; }
+.workspace-thumbnail-indicator { border: 2px solid #6ea8ff; border-radius: 12px; }
+
+/* The search field: a glass pill with a blue focus ring. */
+.search-entry, #searchEntry {
+  background-color: rgba(18, 26, 46, 0.92); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.16);
+  border-radius: 14px; padding: 9px 14px; caret-color: #6ea8ff; selection-background-color: rgba(110, 168, 255, 0.40);
+}
+.search-entry:focus, #searchEntry:focus { border-color: #6ea8ff; box-shadow: inset 0 0 0 1px #6ea8ff; background-color: rgba(18, 26, 46, 1); }
+.search-entry .search-entry-icon { color: #a3aec4; }
+.search-section-content { background-color: rgba(15, 23, 41, 0.92); border: 1px solid rgba(157, 184, 255, 0.10); border-radius: 18px; }
+.list-search-result:focus, .list-search-result:hover, .grid-search-result:focus, .grid-search-result:hover { background-color: rgba(110, 168, 255, 0.16); border-radius: 12px; }
+.list-search-result-title { color: #f3f6fc; font-weight: 600; }
+.list-search-result-description { color: #a3aec4; }
+
+/* The dock is hidden by the extension (hide-dash, given no height: no empty strip); these rules style it when the owner
+ * turns it back on. A floating navy glass bar with a hairline rim; hover and the running dot in Purser blue. */
+.dash-background { background-color: rgba(10, 16, 32, 0.86); border: 1px solid rgba(157, 184, 255, 0.14); border-radius: 26px; box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.50); }
+#dash .dash-separator { background-color: rgba(157, 184, 255, 0.18); width: 1px; }
+.dash-item-container .overview-tile:hover .overview-icon, .dash-item-container .overview-tile:focus .overview-icon,
+.dash-item-container .show-apps:hover .overview-icon, .dash-item-container .show-apps:focus .overview-icon { background-color: rgba(110, 168, 255, 0.16); border-radius: 16px; }
+.dash-item-container .app-grid-running-dot, .app-grid-running-dot { background-color: #6ea8ff; width: 6px; height: 4px; border-radius: 2px; }
+.dash-label { background-color: rgba(10, 16, 32, 0.96); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.16); border-radius: 10px; padding: 6px 12px; font-weight: 600; }
+
+/* The app grid and its folders: glass cards on the navy, a hairline drawn inside (an inset shadow, so no tile grows or
+ * shrinks), larger and bolder labels, Purser's four folders as raised cards. No blurred outer shadow on a tile: the grid
+ * redraws at the panel's rate (120 Hz) and at 4K, so its tiles stay cheap to paint; transitions are short. */
+.icon-grid .overview-tile, .app-folder { border-radius: 24px; transition-duration: 120ms; }
+.icon-grid .overview-tile { background-color: rgba(18, 26, 46, 0.34); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.07); }
+.icon-grid .overview-tile:hover, .icon-grid .overview-tile:focus, .app-folder:hover, .app-folder:focus { background-color: rgba(110, 168, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(110, 168, 255, 0.40); }
+.icon-grid .overview-tile:active, .app-folder:active { background-color: rgba(110, 168, 255, 0.26); }
+.icon-grid .overview-tile:drop, .icon-grid .overview-tile:selected { background-color: rgba(110, 168, 255, 0.22); box-shadow: inset 0 0 0 2px #6ea8ff; }
+.app-folder { background-color: rgba(24, 34, 58, 0.78); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.16), inset 0 1px 0 0 rgba(243, 246, 252, 0.06); }
+.app-folder .overview-icon .icon-grid .overview-icon, .app-folder .app-folder-icon { border-radius: 10px; }
+.overview-tile .overview-label, .app-well-app .overview-label { color: #f3f6fc; font-weight: 600; font-size: 1.08em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+.app-folder .overview-label { color: #ffffff; font-weight: 700; letter-spacing: 0.01em; }
+.app-folder-dialog .overview-tile { background-color: rgba(24, 34, 58, 0.55); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.08); }
+.app-folder-dialog .overview-tile:hover, .app-folder-dialog .overview-tile:focus { background-color: rgba(110, 168, 255, 0.18); }
+.app-folder-dialog .icon-button, .app-folder-dialog .page-navigation-arrow { color: #f3f6fc; }
+.app-folder-dialog .icon-button:hover, .app-folder-dialog .page-navigation-arrow:hover { background-color: rgba(110, 168, 255, 0.18); }
+.system-action-icon { background-color: rgba(110, 168, 255, 0.16); color: #6ea8ff; }
+.page-navigation-hint.dnd { background: rgba(110, 168, 255, 0.10); }
+.app-folder-dialog { background-color: rgba(10, 16, 32, 0.97); border: 1px solid rgba(157, 184, 255, 0.16); border-radius: 30px; box-shadow: 0 18px 60px 0 rgba(0, 0, 0, 0.6); }
+.app-folder-dialog .folder-name-label, .app-folder-dialog .folder-name-entry { color: #f3f6fc; font-weight: 700; }
+.page-indicator .page-indicator-icon { background-color: rgba(163, 174, 196, 0.45); }
+.page-indicator:checked .page-indicator-icon { background-color: #f3f6fc; }
+
+/* Menus (the Purser menu, the clock, right-click on the dock): navy cards, blue hover, white type. */
+.popup-menu-content, .candidate-popup-content {
+  background-color: rgba(10, 16, 32, 0.97); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.16);
+  border-radius: 18px; box-shadow: 0 14px 44px 0 rgba(0, 0, 0, 0.55); padding: 8px;
+}
+.popup-menu-item { border-radius: 10px; color: #f3f6fc; }
+.popup-menu-item:hover, .popup-menu-item:focus, .popup-menu-item:selected { background-color: rgba(110, 168, 255, 0.16); color: #ffffff; }
+.popup-menu-item:active { background-color: rgba(110, 168, 255, 0.26); }
+.popup-menu-item:insensitive { color: rgba(163, 174, 196, 0.6); }
+.popup-separator-menu-item .popup-separator-menu-item-separator { background-color: rgba(157, 184, 255, 0.12); }
+.popup-sub-menu { background-color: rgba(18, 26, 46, 0.9); border-radius: 12px; }
+.toggle-switch { color: #6ea8ff; }
+
+/* Quick settings: navy tiles, a checked toggle in Purser blue with navy type. */
+.quick-settings { background-color: rgba(10, 16, 32, 0.97); border: 1px solid rgba(157, 184, 255, 0.16); border-radius: 26px; padding: 14px; }
+.quick-toggle, .quick-menu-toggle .quick-toggle { background-color: rgba(24, 34, 58, 0.95); color: #f3f6fc; border-radius: 16px; }
+.quick-toggle:hover { background-color: rgba(36, 50, 84, 1); }
+.quick-toggle:checked, .quick-menu-toggle .quick-toggle:checked { background-color: #6ea8ff; color: #05070d; }
+.quick-toggle:checked:hover { background-color: #8bb9ff; }
+.quick-menu-toggle .quick-toggle-arrow { background-color: rgba(36, 50, 84, 1); border-radius: 0 16px 16px 0; }
+.quick-menu-toggle .quick-toggle-arrow:checked { background-color: #5a95f0; color: #05070d; }
+.quick-slider .slider { -barlevel-active-background-color: #6ea8ff; -barlevel-background-color: rgba(157, 184, 255, 0.18); -slider-handle-border-color: #6ea8ff; }
+.quick-settings-system-item .icon-button, .quick-settings .icon-button { background-color: rgba(24, 34, 58, 0.95); border-radius: 999px; }
+.quick-settings-system-item .icon-button:hover, .quick-settings .icon-button:hover { background-color: rgba(110, 168, 255, 0.22); }
+
+/* The clock's menu, notifications and their banners. */
+.datemenu-popover .calendar, .datemenu-popover .datemenu-today-button, .datemenu-popover .events-button, .datemenu-popover .weather-button, .datemenu-popover .world-clocks-button { border-radius: 16px; }
+.calendar-day:selected, .calendar-today:selected { background-color: #6ea8ff; color: #05070d; }
+.calendar-today { color: #6ea8ff; font-weight: 800; }
+.message, .notification-banner { background-color: rgba(15, 23, 41, 0.97); color: #f3f6fc; box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.14); border-radius: 18px; }
+.message:hover, .message:focus { background-color: rgba(24, 34, 58, 1); }
+.message .message-title { color: #f3f6fc; font-weight: 700; }
+.message .message-body { color: #a3aec4; }
+
+/* Dialogs (the shell's own, and "Restart into Windows"), on-screen display, the window switcher. */
+.modal-dialog { background-color: rgba(10, 16, 32, 0.98); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.18); border-radius: 26px; box-shadow: 0 20px 70px 0 rgba(0, 0, 0, 0.65); }
+.modal-dialog .message-dialog-title { color: #f3f6fc; font-weight: 800; }
+.modal-dialog .message-dialog-description { color: #a3aec4; }
+.modal-dialog-button-box .modal-dialog-button { background-color: rgba(24, 34, 58, 1); color: #f3f6fc; border-radius: 14px; }
+.modal-dialog-button-box .modal-dialog-button:hover, .modal-dialog-button-box .modal-dialog-button:focus { background-color: rgba(36, 50, 84, 1); }
+.modal-dialog-button-box .modal-dialog-button:default { background-color: #6ea8ff; color: #05070d; font-weight: 700; }
+.modal-dialog-button-box .modal-dialog-button:default:hover { background-color: #8bb9ff; }
+.osd-window { background-color: rgba(10, 16, 32, 0.94); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.14); border-radius: 22px; }
+.osd-window .level { -barlevel-active-background-color: #6ea8ff; -barlevel-background-color: rgba(157, 184, 255, 0.18); }
+.switcher-popup .switcher-list, .switcher-list { background-color: rgba(10, 16, 32, 0.96); border: 1px solid rgba(157, 184, 255, 0.14); border-radius: 24px; }
+.switcher-list .item-box:selected { background-color: rgba(110, 168, 255, 0.22); border-radius: 16px; }
+
+/* The lock screen inside the session: the clock and the prompt on the globe. */
+.unlock-dialog .unlock-dialog-clock-time { font-weight: 800; color: #f3f6fc; font-feature-settings: "tnum"; }
+.unlock-dialog .unlock-dialog-clock-date { color: #a3aec4; font-weight: 600; }
+.unlock-dialog .login-dialog-prompt-entry, .unlock-dialog StPasswordEntry { background-color: rgba(18, 26, 46, 0.92); border: 1px solid rgba(157, 184, 255, 0.18); border-radius: 14px; color: #f3f6fc; }
+.unlock-dialog .login-dialog-prompt-entry:focus { border-color: #6ea8ff; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Purser's own parts of the shell: the Quick Settings tile, the Meet hold, and the launcher (Super+Space).
+ * The launcher's rows are its own buttons, sized here at 44 px at least (a comfortable target, by mouse and touch).
+ * ------------------------------------------------------------------------------------------------------------- */
+.purser-quick:checked .quick-toggle, .quick-toggle.purser-quick:checked { background-color: #34d399; color: #05070d; }
+.purser-quick .quick-toggle-subtitle { font-weight: 600; }
+
+.purser-palette { width: 640px; padding: 14px; border-radius: 26px; }
+.purser-palette .modal-dialog-content-box { spacing: 10px; padding: 0; }
+.purser-palette-entry {
+  font-size: 1.3em; padding: 12px 16px; border-radius: 16px; color: #f3f6fc; background-color: rgba(18, 26, 46, 0.95);
+  border: 1px solid rgba(157, 184, 255, 0.18); caret-color: #6ea8ff; selection-background-color: rgba(110, 168, 255, 0.40);
+}
+.purser-palette-entry:focus { border-color: #6ea8ff; box-shadow: inset 0 0 0 1px #6ea8ff; }
+.purser-palette-list { spacing: 2px; }
+.purser-palette-row { min-height: 44px; padding: 6px 12px; border-radius: 12px; color: #f3f6fc; transition-duration: 80ms; }
+.purser-palette-row:hover, .purser-palette-row:focus, .purser-palette-row:selected { background-color: rgba(110, 168, 255, 0.18); }
+.purser-palette-row:selected { box-shadow: inset 3px 0 0 0 #6ea8ff; }
+.purser-palette-row:active { background-color: rgba(110, 168, 255, 0.28); }
+.purser-palette-row-box { spacing: 12px; }
+.purser-palette-icon { color: #a3aec4; }
+.purser-palette-title { font-weight: 600; }
+.purser-palette-subtitle { color: #a3aec4; font-size: 0.88em; }
+.purser-palette-hint { color: rgba(163, 174, 196, 0.75); font-size: 0.85em; padding: 2px 6px 0; }

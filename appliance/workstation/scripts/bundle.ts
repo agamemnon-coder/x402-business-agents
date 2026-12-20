@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { defaults, renderNft, renderUptimeEgressConf, type Settings } from "../src/config.js";
 
 const HERE = join(import.meta.dirname, "..");
-export const PROGRAMS = ["purser-killswitch", "purser-llm", "purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch", "purser-uptime", "purser-uptime-egress", "purser-integrity", "purser-brain-mcp", "purser-desk-test", "purser-vpn-pqpsk"] as const;
+export const PROGRAMS = ["purser-killswitch", "purser-llm", "purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch", "purser-uptime", "purser-uptime-egress", "purser-integrity", "purser-brain-mcp", "purser-desk-test", "purser-vpn-pqpsk", "purser-doctor", "purser-lockdown", "purser-key-info"] as const;
 
 export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
   rmSync(out, { recursive: true, force: true });
@@ -31,6 +31,10 @@ export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
   // purser-uptime-egress's fixed allowlist (the two public hosts the monitor probes).
   writeFileSync(join(out, "uptime-egress.conf"), renderUptimeEgressConf());
   files.push(join(out, "uptime-egress.conf"));
+  // The manifest purser-desk and `purser doctor` check the installed bundle against (../src/bundleCheck.ts): names only.
+  const manifest = { v: 1, programs: [...PROGRAMS], files: ["notary-n2.mjs", "workstation.nft", "uptime-egress.conf"] };
+  writeFileSync(join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  files.push(join(out, "manifest.json"));
   return files;
 }
 

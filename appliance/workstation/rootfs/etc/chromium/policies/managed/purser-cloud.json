@@ -1,6 +1,7 @@
 {
   "ProxySettings": { "ProxyMode": "fixed_servers", "ProxyServer": "127.0.0.1:8452", "ProxyBypassList": "<-loopback>" },
   "DnsOverHttpsMode": "off",
+  "PostQuantumKeyAgreementEnabled": true,
   "ExtensionInstallBlocklist": ["*"],
   "NativeMessagingBlocklist": ["*"],
   "NativeMessagingAllowlist": ["com.purser.pq_key_host"],

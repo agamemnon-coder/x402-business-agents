@@ -377,7 +377,8 @@
     sub = sub || "home";
     return read("security").then(function (r) {
       var box = h("div", { cls: "stack" });
-      box.appendChild(tabs([["home", "Home"], ["guard", "Guard"], ["defense", "Defense"], ["updates", "Updates"], ["keys", "Keys"], ["activity", "Activity"]], sub, function (x) { go("security", x); }));
+      add(box, verdictBand(r.ok ? r.data : null));
+      box.appendChild(tabs([["home", "Home"], ["guard", "Guard"], ["sentinel", "Sentinel"], ["defense", "Defense"], ["updates", "Updates"], ["keys", "Keys"], ["activity", "Activity"]], sub, function (x) { go("security", x); }));
       if (!r.ok) { box.appendChild(fail(r)); return box; }
       var d = r.data;
       if (sub === "home") {
@@ -395,7 +396,12 @@
           globeC);
         box.appendChild(hero);
         var defs = h("div", { cls: "grid g4" });
-        d.defences.forEach(function (x) { defs.appendChild(h("div", { cls: "card low" }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.name }), h("span", { cls: "dot " + lvl(x.level) })), h("div", { style: "font-weight:400;font-size:15px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
+        // Each defence a tile that opens where its own command reports it (Status), or the Updates tab.
+        d.defences.forEach(function (x) {
+          var lv = lvl(x.level), upd = /^updates?$/i.test(String(x.name)), can = upd || !!ACTIONS["open.status"];
+          var body = [h("div", { cls: "row between" }, h("span", { cls: "lk-tk", text: x.name }), h("span", { cls: "dot " + lv })), h("div", { cls: "lk-tv " + lv + "-t", text: x.value }), h("div", { cls: "lk-ts", text: x.detail }), can ? h("span", { cls: "lk-tgo", text: upd ? "Updates →" : "Status →" }) : null];
+          defs.appendChild(can ? ui("nav", body, function () { if (upd) go("security", "updates"); else go("status", "security"); }, { cls: "card low lk-tile " + lv, title: upd ? "Open Updates" : "Open Status: every protection as its own command reports it" }) : h("div", { cls: "card low lk-tile " + lv }, body));
+        });
         box.appendChild(defs);
         box.appendChild(h("div", { cls: "grid g2" },
           h("div", { cls: "card" }, h("h2", { text: "Guard" }), kv([["Open incidents", String(st.guard.incidents), st.guard.incidents ? "bad" : "ok"], ["Proposals", String(st.guard.proposals), st.guard.proposals ? "warn" : ""], ["Last pass", d.guard.last || "never"]]), h("div", { cls: "row", style: "margin-top:12px" }, act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play" }))),
@@ -408,6 +414,9 @@
           peek("net.read", {}, function (n) { peek("firewall.read", {}, function (f) { var o = orbitOf(n, f); globeC.setAttribute("data-orbit", JSON.stringify(o)); globeC.setAttribute("aria-label", "Trust network: this ThinkPad and N1. " + o.note); }); });
         }
         orbit();
+      } else if (sub === "sentinel") {
+        box.appendChild(head("Sentinel", "The guard over time: what it found, did and proposed, the tamper evidence, what each detector watches, Lockdown Mode, and the red team's committed results. It only tightens."));
+        if (window.PurserSentinel) window.PurserSentinel.mount(box, { h: h, call: call, act: act, task: task, tile: tile, icon: icon });
       } else if (sub === "guard") {
         box.appendChild(head("Guard", "This machine's own detectors: USBGuard blocks, wrong PINs, the journal's seal, a self-test that regressed, firewall bursts, the link to N1, Defense findings. It only tightens; undoing is the operator's."));
         box.appendChild(act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play", primary: true }));
@@ -446,6 +455,22 @@
       return box;
     });
   }
+  /** The Security Center's one verdict (ui/look.js verdict(): all good only on a live answer where every check holds;
+   *  a sample is never green). Each reason opens where to act; with none, a guard pass and a fresh read. */
+  function verdictBand(d) {
+    var L = window.__purserLook; if (!L || typeof L.verdict !== "function") return null;
+    var v = L.verdict(d, { live: !SAMPLE }), list = h("div", { cls: "lk-reasons" });
+    v.reasons.slice(0, 6).forEach(function (x) {
+      var label = [h("span", { cls: "dot " + (x.level === "act" ? "bad" : "warn") }), h("span", { cls: "lk-rt", text: x.text })];
+      list.appendChild(ACTIONS["open." + x.app] ? ui("nav", label.concat(h("span", { cls: "lk-go", text: "→" })), function () { go(x.app, x.sub); }, { cls: "lk-reason " + x.level }) : h("div", { cls: "lk-reason " + x.level }, label));
+    });
+    if (v.reasons.length > 6) list.appendChild(h("div", { cls: "lk-more faint", text: "+" + (v.reasons.length - 6) + " more in the tabs below" }));
+    var side = v.reasons.length ? list : h("div", { cls: "lk-reasons" }, act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play" }), ui("nav", "Read again", function () { route(); }, { cls: "btn" }));
+    return h("section", { cls: "lk-verdict " + v.tone, role: "status", "aria-live": "polite", "data-verdict": v.level },
+      h("div", { cls: "lk-orb", "aria-hidden": "true" }, icon("security")),
+      h("div", { cls: "lk-vcopy" }, h("div", { cls: "lk-vk", text: "Security verdict · " + (SAMPLE ? "sample data" : "live") }), h("div", { cls: "lk-vt", text: v.title }), h("div", { cls: "lk-vl", text: v.line })),
+      side);
+  }
   function tile(k, v, sub, level) { return h("div", { cls: "tile" }, h("div", { cls: "row between" }, h("div", { cls: "k", text: k }), h("span", { cls: "dot " + level })), h("div", { cls: "v " + level + "-t", text: v }), h("div", { cls: "s", text: sub })); }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -454,6 +479,26 @@
   function stateLevel(x) { return x === "up" ? "ok" : x === "degraded" ? "warn" : x === "down" ? "bad" : "off"; }
   function pctText(x) { return x === null || x === undefined ? "—" : (Math.round(x * 100) / 100).toFixed(2) + " %"; }
   function msText(x) { return x === null || x === undefined ? "—" : Math.round(x) + " ms"; }
+  // purser doctor's last result (first boot's, or the last `purser doctor --save`): the problems first, each with its fix.
+  function doctorCard(doc, compact) {
+    if (!doc) return h("div", { cls: "card low", "data-doctor": "none" }, h("h2", { style: "margin:0", text: "Self-check (purser doctor)" }), h("p", { cls: "muted", style: "margin:6px 0 0", text: "No result yet. Run purser doctor --save in a terminal; first boot runs it once by itself." }));
+    var lv = function (x) { return x === "bad" ? "bad" : x === "warn" ? "warn" : "ok"; };
+    var title = { ok: "Everything checks out", warn: "Works, with something to look at", bad: "Something is broken" }[doc.overall] || "Not known";
+    var list = h("ul", { cls: "plain" }, doc.problems.slice(0, compact ? 5 : 30).map(function (x) { return h("li", { style: "margin:8px 0", "data-check": x.id }, pill(lv(x.level), x.label), h("div", { cls: "muted", style: "font-size:13px;margin-top:2px", text: x.detail }), x.fix ? h("div", { cls: "mono faint", style: "font-size:12px;margin-top:2px", text: "fix: " + x.fix }) : null); }));
+    return h("div", { cls: "card", "data-doctor": doc.overall }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Self-check (purser doctor)" }), pill(lv(doc.overall), title)),
+      h("p", { cls: "faint", style: "margin:6px 0 0;font-size:12px", text: doc.summary.ok + " fine · " + doc.summary.warn + " to look at · " + doc.summary.bad + " broken · " + (doc.as === "root" ? "first boot" : "your session") + " · " + String(doc.at).slice(0, 16).replace("T", " ") + " UTC · run again: purser doctor --save" }),
+      doc.problems.length ? list : null);
+  }
+  // Settings, Privacy and lock: the lock's timers now, which ones Purser's policy locks and why (read-only).
+  function lockCard(l) {
+    var c = h("div", { cls: "card stack", "data-card": "lock" }, h("h2", { style: "margin:0", text: "Privacy and lock" }), h("p", { cls: "muted", style: "margin:0", text: "The screen lock as GNOME has it now. Locked by policy means Purser OS sets it, for the reason beside it. Read-only here." }));
+    if (!l) { c.appendChild(h("p", { cls: "faint", text: "Not known on this machine." })); return c; }
+    var t = h("table", null, h("tr", null, h("th", { text: "Setting" }), h("th", { text: "Now" }), h("th", { text: "Policy" })));
+    l.rows.forEach(function (r) { t.appendChild(h("tr", { "data-lock": r.id }, h("td", null, h("b", { text: r.label }), r.why ? h("div", { cls: "faint", style: "font-size:12px", text: r.why }) : null), h("td", { cls: "mono", text: r.value }), h("td", null, r.locked === null ? pill("off", "not known") : r.locked ? pill("info", "locked by policy") : pill("ok", "yours to change")))); });
+    c.appendChild(t);
+    c.appendChild(h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Always at once: " + l.instant.join(", ") + ". " + l.policy }));
+    return c;
+  }
   function viewStatus(sub) {
     sub = sub === "uptime" ? "uptime" : "security";
     return read("status").then(function (r) {
@@ -468,6 +513,7 @@
         var grid = h("div", { cls: "grid g4" });
         p.rows.forEach(function (x) { grid.appendChild(h("div", { cls: "card low", "data-row": x.id }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.label }), h("span", { cls: "dot " + x.level })), h("div", { cls: x.level + "-t", style: "font-weight:650;font-size:16px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
         box.appendChild(grid);
+        box.appendChild(doctorCard(d.doctor, false));
       } else {
         var u = d.uptime;
         box.appendChild(head("Uptime", "Purser's public hosts, the notary link, N2, the witness and the vault, probed every minute from this laptop: the owner's own vantage point, independent of any cloud-side monitor. Down after two failed rounds in a row; a notification when something goes down and when it recovers."));
@@ -494,15 +540,41 @@
       box.appendChild(h("div", { cls: "banner" }, h("span", { cls: "dot " + lvl(d.vault.vault) }), h("div", null, h("b", { text: "Vault " + d.vault.vault + ". " }), "Key host " + d.vault.key_host + " · security key " + d.vault.fido2 + " · N2 " + d.vault.n2 + " · " + d.vault.pending + " on its screen now. The strongest setup is still N2 on separate hardware.")));
       if (!d.waiting.length) box.appendChild(empty("No approvals waiting."));
       d.waiting.forEach(function (p) {
+        // P2 483: wait for the CFO's Face ID (approvals.wait follows the entry in Purser Cloud's queue); display only.
+        var slot = h("div", { cls: "lk-wait-slot" });
+        var startWait = function (btn) {
+          if (btn) btn.disabled = true;
+          slot.textContent = ""; slot.appendChild(waitPanel("waiting", p, null));
+          call("approvals.wait", { proposal_id: p.proposal_id }, function (r2) {
+            if (btn) btn.disabled = false;
+            var out = r2 && r2.ok && r2.data && typeof r2.data.outcome === "string" ? r2.data.outcome : "failed";
+            slot.textContent = ""; slot.appendChild(waitPanel(out, p, act("call.approvals.wait", function (b) { startWait(b); }, { label: "Wait again", icon: "key" })));
+          });
+        };
         box.appendChild(h("div", { cls: "card appr" },
           h("div", null, h("div", { cls: "row" }, h("span", { cls: "tag warn", text: "Waiting" }), h("span", { cls: "faint mono", text: p.proposal_id + (p.expires_at ? " · expires " + p.expires_at.slice(11, 16) + " UTC" : p.due ? " · due " + p.due : p.filed_at ? " · filed " + p.filed_at.slice(0, 16).replace("T", " ") + " UTC" : "") })),
             h("div", { cls: "row", style: "margin-top:8px;align-items:baseline" }, p.amount ? h("div", { cls: "amount", text: (p.currency || "") + " " + p.amount }) : h("div", { cls: "muted", text: "Amount: in Purser Cloud" }), p.payee ? h("div", { style: "font-size:16px;font-weight:600", text: "to " + p.payee }) : null),
             h("div", { cls: "muted", style: "margin-top:2px", text: p.memo }),
             h("div", { cls: "hash", style: "margin-top:8px", text: p.terms_sha256 ? "terms SHA-256 " + p.terms_sha256.slice(0, 16) + "… (the vault recomputes it)" : "terms SHA-256: computed from the exact terms when the CFO signs" })),
-          act("call.approvals.send_to_vault", function () { call("approvals.send_to_vault", { proposal_id: p.proposal_id, kind: p.kind || "invoice" }); }, { primary: true, icon: "lock" })));
+          h("div", { cls: "lk-appr-acts" },
+            act("call.approvals.send_to_vault", function () { call("approvals.send_to_vault", { proposal_id: p.proposal_id, kind: p.kind || "invoice" }); }, { primary: true, icon: "lock" }),
+            act("call.approvals.wait", function (b) { startWait(b); }, { icon: "key" })),
+          slot));
       });
       return box;
     });
+  }
+
+  /** What the Approvals app shows while a payment waits on the CFO, and after (ui/look.js waitView: no outcome is ever
+   *  green, this machine cannot verify an approval). The amount, payee and terms hash are the ones shown, as data. */
+  function waitPanel(key, p, again) {
+    var L = window.__purserLook, w = L && typeof L.waitView === "function" ? L.waitView(key) : { key: "failed", tone: "warn", title: "Waiting", line: "This window cannot approve.", again: false };
+    var phone = s("svg", { viewBox: "0 0 40 64", class: "lk-phone", "aria-hidden": "true" }, s("rect", { x: "3", y: "2", width: "34", height: "60", rx: "8" }), s("path", { d: "M12 28v-4h4M24 24h4v4M28 36v4h-4M16 40h-4v-4M17 29v2M23 29v2M17 35q3 2 6 0", class: "lk-face" }));
+    return h("div", { cls: "lk-wait " + w.tone + (w.key === "waiting" ? " on" : ""), role: "status", "aria-live": "polite", "data-wait": w.key },
+      h("div", { cls: "lk-wait-dev" }, w.key === "waiting" ? [h("i", { cls: "lk-ring" }), h("i", { cls: "lk-ring r2" })] : null, phone),
+      h("div", { cls: "lk-wait-copy" }, h("div", { cls: "lk-vk", text: "Display only · this machine cannot approve" }), h("div", { cls: "lk-vt", text: w.title }), h("div", { cls: "lk-vl", text: w.line }),
+        h("div", { cls: "hash", text: ((p.currency || "") + " " + (p.amount || "amount in Purser Cloud")).trim() + (p.payee ? " to " + p.payee : "") + (p.terms_sha256 ? " · terms " + String(p.terms_sha256).slice(0, 12) + "…" : "") })),
+      w.again ? again : null);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -562,6 +634,8 @@
       else side.appendChild(h("p", { cls: "faint", text: n.id === "vault" ? "No task: approvals happen on the vault's own screen (Approvals)." : "No task from here: it runs inside Purser Cloud's engine." }));
       if (n.id === "vault") side.appendChild(act("open.approvals", function () { go("approvals"); }));
       side.appendChild(h("div", null, h("div", { cls: "faint", style: "font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px", text: "Log" }), h("div", { cls: "log", text: n.log.join("\n") || "Nothing yet." })));
+      // The agent army: the registry's cards, the run ledger with filters, the kill switch (agents-board.js).
+      if (window.PurserAgentsBoard) window.PurserAgentsBoard.mount(box, { h: h, ui: ui, act: act, call: call, peek: peek });
       return box;
     });
   }
@@ -671,8 +745,14 @@
   }
   function viewDevices() {
     var box = h("div", { cls: "stack" });
-    box.appendChild(h("div", null, h("h1", { text: "Devices" }), h("p", { cls: "lede", style: "margin:0", text: "What is plugged in and what USBGuard said about it, the battery's health, how long the boot took. Read only." })));
-    window.PurserDevices.mount(box, { h: h, call: call, icon: icon });
+    box.appendChild(h("div", null, h("h1", { text: "Devices" }), h("p", { cls: "lede", style: "margin:0", text: "What is plugged in and what USBGuard said about it, the battery's health, how long the boot took; your Purser Key; what on this machine is post-quantum. Read only." })));
+    // Three pages in one app: the machine, the Purser Key (ui/key.js), post-quantum (ui/pqc.js). Each mounts afresh.
+    var pane = h("div", { cls: "stack" }), tabs = h("div", { cls: "dv-tabs", role: "tablist" }), kit = { h: h, ui: ui, call: call, icon: icon };
+    var pages = [["Machine", "PurserDevices"], ["Purser Key", "PurserKey"], ["Post-quantum", "PurserPqc"]];
+    // A fresh element per visit: the page left behind is detached, so its timers stop (they check isConnected).
+    var show = function (n) { pane.textContent = ""; Array.prototype.forEach.call(tabs.children, function (b, i) { b.setAttribute("aria-selected", String(i === n)); }); var sub = h("div", { cls: "stack" }); pane.appendChild(sub); window[pages[n][1]].mount(sub, kit); };
+    pages.forEach(function (p, n) { tabs.appendChild(ui("tab", p[0], function () { show(n); }, { role: "tab" })); });
+    box.appendChild(tabs); box.appendChild(pane); show(/key/.test(location.hash) ? 1 : /pq/.test(location.hash) ? 2 : 0);
     return Promise.resolve(box);
   }
   function viewScan() {
@@ -866,6 +946,7 @@
       box.appendChild(h("div", { cls: "grid g2" },
         h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Companion" }), h("p", { cls: "muted", style: "margin:0", text: "The small shield in the top bar: calm when all is green, alert on a guard incident, a note when approvals wait, a nudge when an update or a key rotation is due. Two frames, a few redraws a minute; still under reduced motion." }), act("call.settings.set", function () { set({ companion: { enabled: !d.companion.enabled } }); }, { label: d.companion.enabled ? "Turn the companion off" : "Turn the companion on" })),
         radiosCard(),
+        lockCard(d.lock),
         h("div", { cls: "card stack labs" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Labs" }), pill("warn", (d.labs || []).length + " in beta")),
           h("p", { cls: "muted", style: "margin:0", text: "What is new and still in beta. The test environment runs the same apps with every beta on, on a home of its own, at 127.0.0.1:8471: no key, no network beyond this machine, no way to the gate or the vault, nothing from your notes, Office or keys." }),
           h("ul", { cls: "plain labs-list" }, (d.labs || []).map(function (l) { return h("li", null, pill(l.stage === "beta" ? "warn" : "off", l.stage), h("b", { text: " " + l.label }), h("span", { cls: "muted", text: " · " + l.what })); })),
@@ -886,6 +967,7 @@
         box.appendChild(h("div", { cls: "card row" }, h("div", { style: "width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:" + (st.done ? "rgba(52,211,153,.15)" : "rgba(110,168,255,.12)") + ";color:" + (st.done ? "#34d399" : "#a8c6ff"), text: st.done ? "✓" : String(i + 1) }),
           h("div", { style: "flex:1" }, h("div", { style: "font-weight:640", text: st.title }), h("div", { cls: "muted", style: "font-size:13px", text: st.detail })), act(st.action, function () { go(ACTIONS[st.action].app); }, { label: st.done ? "Review" : "Start" })));
       });
+      if (r.data.doctor !== undefined) box.appendChild(doctorCard(r.data.doctor, true));
       box.appendChild(h("div", { cls: "row" }, act("call.welcome.done", function () { call("welcome.done", null, function () { go("security"); }); }, { primary: true })));
       return box;
     });

@@ -1,0 +1,5 @@
+[Unit]
+Description=Restart into Windows (once, through the firmware's own boot entry)
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-boot-windows

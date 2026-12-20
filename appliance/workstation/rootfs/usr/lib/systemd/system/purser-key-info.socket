@@ -1,0 +1,14 @@
+# The Purser Key page's door (src/purserKey.ts): the desktop user asks what the security keys plugged in say about
+# themselves (CTAP 2 getInfo). The desktop user cannot open a key itself (72-purser-security-keys.rules); this socket
+# reaches a one-shot service that can, and that runs only getInfo, whatever is sent to it.
+[Unit]
+Description=Purser Key info (getInfo only, read only)
+[Socket]
+ListenStream=/run/purser-key-info/info.sock
+SocketUser=root
+SocketGroup=purser-desktop
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+[Install]
+WantedBy=sockets.target

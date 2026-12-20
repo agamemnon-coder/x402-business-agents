@@ -14,7 +14,7 @@
 
   function create(canvas, o) {
     var ctx = canvas.getContext("2d"), W = 0, H = 0, dpr = 1, data = null, byId = {}, nb = {}, proj = [], raf = 0, running = false, last = 0;
-    var seen = false, yaw = 0.6, pitch = -0.35, dist = 3.1, tdist = 3.1, hover = null, picked = null, drag = null, auto = !o.reduced, sprites = {};
+    var seen = false, yaw = 0.6, pitch = -0.35, dist = 3.1, tdist = 3.1, hover = null, picked = null, drag = null, auto = !o.reduced, sprites = {}, globe = null;
 
     function set(d) {
       data = d; byId = {}; nb = {};
@@ -36,10 +36,17 @@
     function draw() {
       if (!data) return; size();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-      var bg = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7); bg.addColorStop(0, "rgba(30,26,64,.35)"); bg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      // The website's network ground (src/ui/netGlobe.ts): navy, light blue from above, a dotted globe that turns with the space.
+      ctx.fillStyle = "#020814"; ctx.fillRect(0, 0, W, H);
+      var bg = ctx.createRadialGradient(W * 0.7, H * 0.1, 0, W * 0.7, H * 0.1, Math.max(W, H) * 0.8); bg.addColorStop(0, "rgba(79,166,255,.16)"); bg.addColorStop(1, "rgba(2,8,20,0)"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      if (!globe) { globe = []; for (var gi = 0; gi < 720; gi++) { var gy = 1 - (gi + 0.5) * 2 / 720, gr = Math.sqrt(1 - gy * gy), ga = gi * 2.39996; globe.push([Math.cos(ga) * gr * 1.35, gy * 1.35, Math.sin(ga) * gr * 1.35]); } }
+      [["rgba(124,196,255,.10)", true], ["rgba(124,196,255,.30)", false]].forEach(function (pass) {
+        ctx.fillStyle = pass[0]; ctx.beginPath();
+        globe.forEach(function (g) { var q = project(g[0], g[1], g[2]); if ((q[2] > 0) === pass[1]) ctx.rect(q[0] - 0.7, q[1] - 0.7, 1.4, 1.4); });
+        ctx.fill();
+      });
       // the frame: a unit cube's edges, very faint, so the turning reads as space
-      ctx.strokeStyle = "rgba(140,150,200,.07)"; ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(124,196,255,.07)"; ctx.lineWidth = 1;
       var C = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], E = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
       var cp = C.map(function (c) { return project(c[0], c[1], c[2]); });
       ctx.beginPath(); E.forEach(function (e) { ctx.moveTo(cp[e[0]][0], cp[e[0]][1]); ctx.lineTo(cp[e[1]][0], cp[e[1]][1]); }); ctx.stroke();
@@ -54,7 +61,7 @@
       // neighbour lines
       ctx.lineWidth = 0.6;
       var faint = Math.max(0.03, Math.min(0.12, 400 / Math.max(1, data.neighbours.length)));
-      ctx.beginPath(); ctx.strokeStyle = "rgba(170,180,240," + faint + ")";
+      ctx.beginPath(); ctx.strokeStyle = "rgba(124,196,255," + faint + ")";
       data.neighbours.forEach(function (e) { var a = at[e[0]], b = at[e[1]]; if (a && b) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); } }); ctx.stroke();
       if (lit && at[lit]) { (nb[lit] || []).forEach(function (n) { var b = at[n[0]], a = at[lit]; if (!b) return; ctx.strokeStyle = "rgba(236,226,255," + (0.3 + n[1] * 0.7) + ")"; ctx.lineWidth = 1 + n[1] * 2; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }); }
       proj.forEach(function (q) {

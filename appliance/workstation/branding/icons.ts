@@ -20,9 +20,37 @@ export const GLYPHS: Record<string, string[]> = {
 };
 const TINT: Record<string, string> = { SecurityCenter: PALETTE.ok, Approvals: PALETTE.warn, Cloud: PALETTE.info, Ask: "#a8c6ff", Agents: PALETTE.violet, Releases: PALETTE.warn, Knowledge: "#a8c6ff", Socials: PALETTE.info, Settings: PALETTE.muted, Welcome: PALETTE.ok, Migrate: PALETTE.info, Audit: PALETTE.ok };
 
-/** An app icon: the Purser tile (deep navy, the mark's gradient on the rim), the app's glyph in white, a tint glow. */
-export function appIcon(cls: string): string {
-  const g = GLYPHS[cls]!, tint = TINT[cls] ?? PALETTE.info, id = `g${cls}`;
+/** The system apps GNOME and Fedora bring, drawn as Purser tiles (the "Purser" icon theme, which inherits Adwaita for
+ *  everything else): the app grid and the dock show one family of icons, no stock ones. Keyed by the icon name the
+ *  app's .desktop file asks for; the same glyph style (Lucide, 24 x 24) as the apps' rail. */
+export const SYSTEM_ICONS: Record<string, { glyph: string[]; tint: string }> = {
+  "org.gnome.Settings": { glyph: GLYPHS.Settings!, tint: PALETTE.info },
+  "org.gnome.Nautilus": { glyph: ["M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"], tint: PALETTE.info },
+  "org.gnome.Ptyxis": { glyph: ["m4 17 6-6-6-6", "M12 19h8"], tint: PALETTE.ok },
+  "org.gnome.Calculator": { glyph: ["M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M8 6h8", "M16 14v4", "M16 10h.01", "M12 10h.01", "M8 10h.01", "M12 14h.01", "M8 14h.01", "M12 18h.01", "M8 18h.01"], tint: PALETTE.violet },
+  "org.gnome.Calendar": { glyph: ["M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 10h18", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01"], tint: PALETTE.bad },
+  "org.gnome.clocks": { glyph: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 6v6l4 2"], tint: PALETTE.warn },
+  "org.gnome.Snapshot": { glyph: ["M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z", "M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"], tint: PALETTE.violet },
+  "org.gnome.TextEditor": { glyph: ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"], tint: "#a8c6ff" },
+  "org.gnome.Loupe": { glyph: ["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M9 7.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z", "m21 15-5-5L5 21"], tint: PALETTE.ok },
+  "org.gnome.Papers": { glyph: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5"], tint: PALETTE.bad },
+  "org.gnome.SystemMonitor": { glyph: ["M3 3v18h18", "m7 14 4-4 3 3 5-6"], tint: PALETTE.ok },
+  "org.gnome.DiskUtility": { glyph: ["M22 12H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z", "M6 16h.01", "M10 16h.01"], tint: PALETTE.muted },
+  "org.gnome.Software": { glyph: ["M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z", "M3 6h18", "M16 10a4 4 0 0 1-8 0"], tint: PALETTE.info },
+  "org.gnome.Logs": { glyph: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 12h2", "M8 16h6"], tint: PALETTE.muted },
+  "org.gnome.baobab": { glyph: ["M21.21 15.89A10 10 0 1 1 8 2.83", "M22 12A10 10 0 0 0 12 2v10z"], tint: PALETTE.warn },
+  "org.mozilla.firefox": { glyph: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"], tint: PALETTE.warn },
+  "chromium-browser": { glyph: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"], tint: PALETTE.info },
+};
+/** Other names the same apps answer to (an older or a Flatpak .desktop file). */
+export const SYSTEM_ALIASES: Record<string, string> = {
+  firefox: "org.mozilla.firefox", "org.gnome.Evince": "org.gnome.Papers", "org.gnome.Console": "org.gnome.Ptyxis",
+  "org.gnome.Terminal": "org.gnome.Ptyxis", "gnome-control-center": "org.gnome.Settings", "system-file-manager": "org.gnome.Nautilus",
+  "org.gnome.Ptyxis.Devel": "org.gnome.Ptyxis", chromium: "chromium-browser",
+};
+
+/** A Purser tile: deep navy, the mark's gradient on the rim, a tint glow, the glyph in white. */
+export function tileIcon(g: readonly string[], tint: string, id: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">` +
     `<defs><linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GRADIENT[0]}"/><stop offset=".55" stop-color="${GRADIENT[1]}"/><stop offset="1" stop-color="${GRADIENT[2]}"/></linearGradient>` +
     `<linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16213b"/><stop offset="1" stop-color="#0a1020"/></linearGradient>` +
@@ -30,6 +58,44 @@ export function appIcon(cls: string): string {
     `<rect x="8" y="8" width="112" height="112" rx="30" fill="url(#${id}b)"/><rect x="8" y="8" width="112" height="112" rx="30" fill="url(#${id}t)"/>` +
     `<rect x="9" y="9" width="110" height="110" rx="29" fill="none" stroke="url(#${id}r)" stroke-width="2" opacity=".8"/>` +
     `<g transform="translate(34 34) scale(2.5)" fill="none" stroke="#f3f6fc" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${g.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`;
+}
+
+/** A Purser app's icon (os.purser.<cls>). */
+export function appIcon(cls: string): string {
+  return tileIcon(GLYPHS[cls]!, TINT[cls] ?? PALETTE.info, `g${cls}`);
+}
+
+/** The four families of Purser OS's tiles (ui/desk.js FAMILY, the same colours): each the tile's two colours, its
+ *  hairline, and its glyph's two colours. */
+export const FAMILY = {
+  red: { bg: ["#22102a", "#070614"], edge: "#ff6b70", glyph: ["#ffd3d5", "#ff6b70"] },
+  navy: { bg: ["#14315f", "#050c1c"], edge: "#7cc4ff", glyph: ["#f3f8ff", "#7cc4ff"] },
+  black: { bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"] },
+  white: { bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"] },
+} as const;
+const SYSTEM_FAMILY: Record<string, keyof typeof FAMILY> = {
+  "org.gnome.Settings": "white", "org.gnome.SystemMonitor": "white", "org.gnome.DiskUtility": "white", "org.gnome.Software": "white",
+  "org.gnome.Logs": "white", "org.gnome.baobab": "white", "org.gnome.Ptyxis": "navy", "org.mozilla.firefox": "navy", "chromium-browser": "navy",
+};
+
+/** A tile in the shape and light of the apps' own icons (the squircle, a gloss from the top left, a hairline that fades
+ *  down, the glyph in a two-colour gradient), so a system app sits in the grid as one of the family. The glyph's
+ *  gradient is in the glyph's own 24 x 24 space (userSpaceOnUse): per path, a straight line has a bounding box of zero
+ *  height or width and an objectBoundingBox gradient would paint nothing (a calendar's rings, a terminal's cursor). */
+export function familyTile(g: readonly string[], fam: keyof typeof FAMILY, id: string): string {
+  const f = FAMILY[fam], sq = "M64 8C101 8 120 27 120 64S101 120 64 120S8 101 8 64S27 8 64 8Z";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><defs>` +
+    `<linearGradient id="${id}b" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${f.bg[0]}"/><stop offset="1" stop-color="${f.bg[1]}"/></linearGradient>` +
+    `<radialGradient id="${id}r" cx=".3" cy="0" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+    `<linearGradient id="${id}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${f.edge}" stop-opacity=".55"/><stop offset=".45" stop-color="${f.edge}" stop-opacity=".06"/><stop offset="1" stop-color="${f.edge}" stop-opacity=".18"/></linearGradient>` +
+    `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24"><stop offset="0" stop-color="${f.glyph[0]}"/><stop offset="1" stop-color="${f.glyph[1]}"/></linearGradient></defs>` +
+    `<path d="${sq}" fill="url(#${id}b)"/><path d="${sq}" fill="url(#${id}r)"/><path d="${sq}" fill="none" stroke="url(#${id}e)" stroke-width="2"/>` +
+    `<g transform="translate(34 34) scale(2.5)" fill="none" stroke="url(#${id}g)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${g.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`;
+}
+
+/** A system app's icon in the Purser theme. */
+export function systemIcon(name: string): string {
+  return familyTile(SYSTEM_ICONS[name]!.glyph, SYSTEM_FAMILY[name] ?? "black", `p${name.replace(/[^A-Za-z0-9]/g, "")}`);
 }
 
 /** The top bar's mark (symbolic: one colour, GNOME tints it). */

@@ -46,7 +46,7 @@
   ".github/workflows/threat-model.yml": "bd78752c85fac22eebe96c8cf323ac806fc35144dc57a178cedf99bb50548ad2",
   ".github/workflows/uptime-probe.yml": "b8d1ea6c47702fcb03723b5f4f45eb8fdebb8dca61e525199487479cceba4f80",
   ".github/workflows/windows.yml": "16ea049f981833594f8ecc2b6b25a9b3416d4faabc91872129bc4ec5c617d508",
-  ".github/workflows/workstation-image.yml": "5955a0cb862c39eb04c80c49fc1c95a80798731caa4070ca572171bb0a77403e",
+  ".github/workflows/workstation-image.yml": "a06733c0d3279dd7d0b7a0cad928a53e1504c6fb6b7e8d4ef6ba9e2d202599ef",
   ".github/CODEOWNERS": "654b964313467f240dfc91a3180f991cbc1a4109e394d98b7e0a7890fc273888",
   ".github/dependabot.yml": "1c61f9fe54ff9a6104f285a089fde684c6678c905388080c227e5d6e6f4c7bf0",
   ".semgrep/purser.yml": "c00d3ddbc9d4017f2d49762e58a78b52fae8944e0203a3af0b30d423b9207594",

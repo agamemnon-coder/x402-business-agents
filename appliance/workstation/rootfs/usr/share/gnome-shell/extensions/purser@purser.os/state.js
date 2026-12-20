@@ -32,6 +32,8 @@ export function normalise(raw) {
   const at = typeof r.at === "string" ? Date.parse(r.at) : NaN;
   const up = r.uptime && typeof r.uptime === "object" ? r.uptime : {};
   const ig = r.integrity && typeof r.integrity === "object" ? r.integrity : {};
+  const ld = r.lockdown && typeof r.lockdown === "object" ? r.lockdown : {};
+  const ldSince = typeof ld.since === "string" ? Date.parse(ld.since) : NaN;
   const down = Array.isArray(up.down) ? up.down.filter((d) => d && typeof d.id === "string" && /^[a-z0-9:-]{3,40}$/.test(d.id)).slice(0, 16).map((d) => ({ id: d.id, label: typeof d.label === "string" ? d.label.slice(0, 60) : d.id })) : null;
   return {
     at: Number.isFinite(at) ? at : null,
@@ -43,6 +45,8 @@ export function normalise(raw) {
     keys: { rotationDue: k.rotation_due === true },
     uptime: { down },
     integrity: pick(ig.state, ["ok", "changed", "unknown"]),
+    // Purser Lockdown Mode (src/lockdown.ts): on only when the file says exactly true.
+    lockdown: { on: ld.on === true, since: Number.isFinite(ldSince) ? ldSince : null },
   };
 }
 
@@ -62,6 +66,7 @@ export function indicatorView(raw, nowMs) {
   if (s.update.due) rows.push({ id: "update", label: "Update", value: s.update.version ? `${s.update.version} ready` : "Ready to install", level: "warn" });
   if (s.keys.rotationDue) rows.push({ id: "keys", label: "Keys", value: "Rotation due", level: "warn" });
   if (s.uptime.down !== null) rows.push({ id: "uptime", label: "Uptime", value: s.uptime.down.length ? `${s.uptime.down.length} down: ${s.uptime.down.map((d) => d.label).join(", ").slice(0, 60)}` : "All up", level: s.uptime.down.length ? "bad" : "ok" });
+  if (s.lockdown.on) rows.push({ id: "lockdown", label: "Lockdown Mode", value: s.lockdown.since ? `On since ${new Date(s.lockdown.since).toISOString().slice(11, 16)}` : "On", level: "ok" });
   if (s.integrity === "changed") rows.push({ id: "integrity", label: "Integrity", value: "A file or the seal changed", level: "bad" });
   const alert = s.guard.state === "incident" || s.vault.state === "degraded" || s.vault.state === "down" || s.n1 === "down" || (s.uptime.down?.length ?? 0) > 0 || s.integrity === "changed";
   const green = s.guard.state === "ok" && s.vault.state === "ready" && s.n1 === "authenticated";

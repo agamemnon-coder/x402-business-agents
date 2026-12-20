@@ -1,0 +1,8 @@
+[Unit]
+Description=The firmware's boot entry says Purser OS (not Fedora)
+After=local-fs.target
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-efi-label
+[Install]
+WantedBy=multi-user.target

@@ -13,11 +13,20 @@
 Window.SetBackgroundTopColor(0.020, 0.027, 0.051);
 Window.SetBackgroundBottomColor(0.039, 0.063, 0.125);
 
-W = Window.GetWidth();
-H = Window.GetHeight();
-k = H / 2400;
-if (W / 3840 < k) k = W / 3840;
-if (k < 0.3) k = 0.3;
+# The screen can change under the splash: the firmware's framebuffer first, then the GPU driver's native mode (on the
+# first ThinkPad, 1920 x 1200 then 2880 x 1800). measure() reads it again; relayout() puts everything back in the middle.
+# (Plymouth's script: a name first assigned inside a function is that function's own; global. keeps these shared.)
+fun measure() {
+  global.W = Window.GetWidth();
+  global.H = Window.GetHeight();
+  global.X0 = Window.GetX();
+  global.Y0 = Window.GetY();
+  global.k = global.H / 2400;
+  if (global.W / 3840 < global.k) global.k = global.W / 3840;
+  if (global.k < 0.3) global.k = 0.3;
+  global.cx = global.X0 + global.W / 2;
+}
+measure();
 
 fun load(name) {
   img = Image(name);
@@ -32,25 +41,29 @@ fun center(sprite, x, y) {
 # The mark, its ring and glow: at 42 % of the height while booting, at 27 % while a prompt is open.
 CY_SPLASH = 0.42;
 CY_PROMPT = 0.27;
-X0 = Window.GetX();
-Y0 = Window.GetY();
-cx = X0 + W / 2;
 cy = Y0 + H * CY_SPLASH;
-RING_R = 130 * 2 * k;
-
 # The glow is drawn at half resolution (it is only light): twice the scale of the others.
 glow_image = Image("glow.png");
-glow = Sprite(glow_image.Scale(glow_image.GetWidth() * 2 * k, glow_image.GetHeight() * 2 * k));
+glow = Sprite();
 glow.SetZ(1);
 glow.SetOpacity(0.55);
-ring = Sprite(load("ring.png"));
+ring = Sprite();
 ring.SetZ(2);
-comet = Sprite(load("comet.png"));
+comet = Sprite();
 comet.SetZ(4);
-mark = Sprite(load("mark.png"));
+mark = Sprite();
 mark.SetZ(3);
-word = Sprite(load("wordmark.png"));
+word = Sprite();
 word.SetZ(3);
+fun load_mark() {
+  global.RING_R = 130 * 2 * k;
+  glow.SetImage(glow_image.Scale(glow_image.GetWidth() * 2 * k, glow_image.GetHeight() * 2 * k));
+  ring.SetImage(load("ring.png"));
+  comet.SetImage(load("comet.png"));
+  mark.SetImage(load("mark.png"));
+  word.SetImage(load("wordmark.png"));
+}
+load_mark();
 
 fun place_mark(y) {
   cy = y;
@@ -127,6 +140,9 @@ panel.SetOpacity(0);
 detail = Sprite();
 detail.SetZ(11);
 bullet_image = load("bullet.png");
+last_prompt = "";
+last_count = 0;
+panel_name = "panel-generic.png";
 for (i = 0; i < 32; i++) {
   bullets[i] = Sprite(bullet_image);
   bullets[i].SetZ(12);
@@ -150,6 +166,8 @@ fun panel_for(prompt) {
   # security token PIN:", "Please enter recovery key for disk root:". A second PIN prompt in one boot means the TPM
   # refused the first answer (a wrong PIN; each one counts against the TPM's lockout).
   if (contains(prompt, "recovery key")) return "panel-recovery.png";
+  # The installer's disk passphrase ("Please enter passphrase for disk <model> (luks-<uuid>):"), until W4 hands it to the TPM.
+  if (contains(prompt, "passphrase")) return "panel-passphrase.png";
   if (contains(prompt, "PIN")) {
     if (pin_prompts > 0) return "panel-retry.png";
     if (contains(prompt, "security token")) return "panel-token.png";
@@ -161,15 +179,20 @@ fun panel_for(prompt) {
 fun open_prompt(prompt, count) {
   if (!prompting) {
     name = panel_for(prompt);
+    global.panel_name = name;
     panel.SetImage(load(name));
     if (name == "panel-pin.png" || name == "panel-retry.png" || name == "panel-token.png") pin_prompts++;
     detail.SetOpacity(0);
     if (name == "panel-generic.png") {
-      detail.SetImage(Image.Text(prompt.SubString(0, 96), 0.64, 0.68, 0.77, 1, "Inter 13"));
+      # Any other prompt's own words, cut to 56 characters so they stay inside the panel (systemd's passphrase line,
+      # with the disk's model and LUKS UUID, was wider than it on the first ThinkPad; it has its own panel now).
+      detail.SetImage(Image.Text(prompt.SubString(0, 56), 0.80, 0.84, 0.93, 1, "Inter 15"));
       detail.SetOpacity(1);
     }
     prompting = 1;
   }
+  global.last_prompt = prompt;
+  global.last_count = count;
   place_mark(Y0 + H * CY_PROMPT);
   word.SetOpacity(0);
   hide_status();
@@ -216,8 +239,25 @@ if (mode == "reboot") show_status(load(STATE["reboot"]));
 # The motion: one light round the ring (a lap in 2.4 s), the glow breathing (6 s). Under 30 frames a second of work at
 # most: the comet is 32 px, the glow's opacity is set every third frame.
 frame = 0;
+fun relayout() {
+  measure();
+  load_mark();
+  global.bullet_image = load("bullet.png");
+  for (i = 0; i < 32; i++) bullets[i].SetImage(bullet_image);
+  global.FIELD_DY = 256 * 2 * k;
+  global.BULLET_STEP = 26 * 2 * k;
+  if (prompting) {
+    panel.SetImage(load(panel_name));
+    open_prompt(last_prompt, last_count);
+  } else {
+    place_mark(Y0 + H * CY_SPLASH);
+    if (status.GetOpacity() > 0) center(status, cx, Y0 + H - 120 * 2 * k);
+  }
+}
 fun refresh() {
   frame++;
+  # Twice a second: has the screen changed size (the GPU driver took over)? Then lay out again, in the middle.
+  if (frame % 25 == 0 && (Window.GetWidth() != W || Window.GetHeight() != H || Window.GetX() != X0 || Window.GetY() != Y0)) relayout();
   t = frame / 50;
   a = t * 2 * 3.14159265 / 2.4;
   center(comet, cx + RING_R * Math.Sin(a), cy - RING_R * Math.Cos(a));

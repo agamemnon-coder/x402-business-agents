@@ -1,8 +1,15 @@
 [Unit]
 Description=Purser apps' service, and the indicator's state
 Requires=purser-desk.socket
+# Restart on failure, at most 5 starts in 2 minutes (ROADMAP P0 18); the socket stays listening, so the next click on an
+# app starts it again. After the limit: systemctl --user reset-failed purser-desk.service purser-desk.socket (the apps'
+# starting screen has a button for it, and purser doctor says so).
+StartLimitIntervalSec=120
+StartLimitBurst=5
 [Service]
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-desk.mjs
+Restart=on-failure
+RestartSec=2
 # ImportCredential= (not LoadCredentialEncrypted= with a path): a key not sealed yet is skipped, not a failed start; on
 # a fresh machine none is, and they are sealed from this very service (Settings). Found in ~/.config/credstore.encrypted.
 ImportCredential=purser-claude

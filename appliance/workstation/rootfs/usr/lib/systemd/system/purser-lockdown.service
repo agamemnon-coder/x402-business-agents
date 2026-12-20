@@ -1,0 +1,20 @@
+# Purser Lockdown Mode (bin/purser-lockdown.ts, src/lockdown.ts): no new USB, radios off but the Wi-Fi in use, nothing
+# leaves but the vault's link. Started by purser-gated when the owner turns it on (no PIN: it only takes away), and at
+# every boot while the gate's state file says on, so it survives a restart until turned off with the PIN and key.
+[Unit]
+Description=Purser Lockdown Mode
+ConditionPathExists=/var/lib/purser-gate/lockdown.json
+After=usbguard.service network-pre.target
+Before=network.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-lockdown.mjs on
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ReadWritePaths=/run/purser
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+[Install]
+WantedBy=multi-user.target

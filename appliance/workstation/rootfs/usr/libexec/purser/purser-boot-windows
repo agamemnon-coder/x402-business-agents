@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-boot-windows (purser-boot-windows.service, from the Purser menu's "Restart into Windows"): the next start, once,
+# goes to Windows Boot Manager, then the machine restarts. The firmware starts Windows itself (UEFI BootNext), not GRUB:
+# BitLocker measures the same boot chain as a plain Windows start, so it asks no recovery key. The start after that is
+# Purser OS again (BootNext is used once). It changes nothing else: no boot order, no entry.
+set -euo pipefail
+[ -d /sys/firmware/efi ] || { echo "purser-boot-windows: not a UEFI start" >&2; exit 1; }
+n=$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*? +Windows Boot Manager.*/\1/p' | head -n1)
+[ -n "$n" ] || { echo "purser-boot-windows: no Windows Boot Manager entry in the firmware" >&2; exit 1; }
+efibootmgr --bootnext "$n" >/dev/null
+echo "purser-boot-windows: next start Boot$n (Windows Boot Manager), once"
+systemctl reboot

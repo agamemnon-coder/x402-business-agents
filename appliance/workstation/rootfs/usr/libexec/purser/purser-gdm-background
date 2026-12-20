@@ -13,7 +13,7 @@ for t in gresource glib-compile-resources; do
 done
 root="${1:-}"
 res="$root/usr/share/gnome-shell/gnome-shell-theme.gresource"
-img="/usr/share/backgrounds/purser/purser-globe-night.jpg"
+img="/usr/share/backgrounds/purser/purser-login.jpg"
 [ -f "$res" ] || { echo "purser-gdm-background: no $res (GNOME Shell moved its theme): refused" >&2; exit 1; }
 [ -f "$root$img" ] || { echo "purser-gdm-background: no $img in the image" >&2; exit 1; }
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
@@ -26,7 +26,21 @@ for f in "${files[@]}"; do
   case "$f" in
     *.css)
       css=$((css + 1))
-      printf '\n/* Purser OS: the login background */\n#lockDialogGroup { background: #05070d url("file://%s"); background-size: cover; background-position: center; }\n' "$img" >> "$out" ;;
+      printf '\n/* Purser OS: the login background */\n#lockDialogGroup { background: #05070d url("file://%s"); background-size: cover; background-position: center; }\n' "$img" >> "$out"
+      # The login itself in the Purser palette: the user card and the password field as navy glass, one blue accent.
+      cat >> "$out" <<'CSS'
+/* Purser OS: the login dialog */
+.login-dialog .user-widget-label, .login-dialog .login-dialog-username { color: #f3f6fc; font-weight: 700; }
+.login-dialog .login-dialog-user-list-item { border-radius: 16px; }
+.login-dialog .login-dialog-user-list-item:hover, .login-dialog .login-dialog-user-list-item:focus { background-color: rgba(110, 168, 255, 0.16); }
+.login-dialog .login-dialog-prompt-entry { background-color: rgba(18, 26, 46, 0.92); color: #f3f6fc; border: 1px solid rgba(157, 184, 255, 0.18); border-radius: 14px; caret-color: #6ea8ff; }
+.login-dialog .login-dialog-prompt-entry:focus { border-color: #6ea8ff; box-shadow: inset 0 0 0 1px #6ea8ff; }
+.login-dialog .login-dialog-button.default, .login-dialog .login-dialog-button:default { background-color: #6ea8ff; color: #05070d; font-weight: 700; border-radius: 14px; }
+.login-dialog .login-dialog-not-listed-label, .login-dialog .login-dialog-not-listed-button { color: #a3aec4; }
+.login-dialog .login-dialog-message-warning { color: #f5b544; }
+.login-dialog .login-dialog-message-hint { color: #a3aec4; }
+CSS
+      ;;
   esac
 done
 [ "$css" -gt 0 ] || { echo "purser-gdm-background: no stylesheet in $res: refused" >&2; exit 1; }

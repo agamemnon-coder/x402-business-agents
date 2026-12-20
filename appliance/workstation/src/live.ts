@@ -23,7 +23,7 @@ function lockSession() {
   return /^[\w-]{1,32}$/.test(id) ? spawnSync("loginctl", ["lock-session", id], { timeout: 5000 }) : { status: 1 };
 }
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -58,8 +58,13 @@ import { generate, passwordVault } from "./passwords/vault.js";
 import { pulseSampler } from "./pulse.js";
 import { cidr, encode, hash, jwt, pqSign, pqVerify, time, uuids } from "./forge.js";
 import { netReader } from "./net.js";
+import { agentOps } from "./agentOps.js";
+import { AGENT_CONTROL_FILE, loadControl } from "./agentControl.js";
+import { createRunLedger } from "./agentRuns.js";
 import { readJournal } from "./journal.js";
 import { devicesReader } from "./devices.js";
+import { enrolPlan, INFO_SOCKET, keyReader } from "./purserKey.js";
+import { pqcReader } from "./pqcStatus.js";
 import { readFirewall } from "./firewall.js";
 import { scanner } from "./scan.js";
 import { cloudWaiting as mapCloudWaiting } from "./approvalsView.js";
@@ -72,12 +77,16 @@ import { fileVault } from "./files/vault.js";
 import { explorer } from "./files/explorer.js";
 import { LABS, TEST_PORT, TEST_UNIT } from "./labs.js";
 import { allRadiosOff, parseRadios, RadioTarget } from "./radios.js";
+import { LOCKDOWN_FILE, lockdownIndicator, lockdownTile, readLockdown } from "./lockdown.js";
+import { parseRedteam, sentinelView } from "./sentinel.js";
 import { contabo, Creds as ContaboCreds, InstanceId, rdpFile } from "./vps.js";
 import { actionsFor } from "./actions.js";
 import { noteTaskResult } from "./brain/agentNotes.js";
 import { notesForModel } from "./brain/forModel.js";
 import { commitBrainWrite, gitRunner } from "./brain/history.js";
 import { STATUS_FILE as UPTIME_FILE, StatusFile } from "./uptime.js";
+import { doctorView, lastDoctor } from "./doctor.js";
+import { lockView } from "./lockView.js";
 
 const HOME = homedir();
 const P = {
@@ -117,6 +126,8 @@ function modelCall(): ReturnType<typeof takeModelCall> {
   return g;
 }
 const rid = () => `d-${randomBytes(6).toString("hex")}`;
+/** Lockdown Mode's state file (the gate's; readable, never writable, by the desktop user). */
+const lockText = () => { try { return readFileSync(LOCKDOWN_FILE, "utf8"); } catch { return null; } };
 const ok = (data?: unknown, message?: string, open?: string): Reply => ({ ok: true, data, message, open });
 const no = (code: string, message: string): Reply => ({ ok: false, code, message: message.slice(0, 200) });
 const run = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 60_000 }); return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; };
@@ -180,6 +191,7 @@ export async function deskState(cloudWaiting: number | null): Promise<Record<str
     approvals: { waiting: cloudWaiting },
     update: { due: !!upd?.available, version: upd?.available ?? null },
     keys: { rotation_due: keyRows().some((k) => k.due) },
+    lockdown: lockdownIndicator(readLockdown(lockText())),
     ...monitorState(),
   };
 }
@@ -242,6 +254,16 @@ export function liveBackend(): DeskBackend {
   const claudeKey = () => { const k = credential(CREDENTIAL); if (!k) throw new Error("no Claude key is sealed (Settings, Claude)"); return k; };
   const model = () => { const m = settings().claude.model; if (!m) throw new Error("choose your model in Settings, Claude"); return m; };
   const gated = (action: unknown, content?: unknown) => askSocket(P.gate, { op: "authorize", action, ...(content ? { content } : {}) }) as Promise<{ ok: boolean; grant?: string; code?: string; reason?: string }>;
+  // The agent army (agentOps.ts): the run ledger in the desktop user's state; the kill switch in the gate's directory
+  // (read here, written only by the gate: a pause through "agents.control", which takes only a tighter state, and a
+  // resume by the gate itself after it confirmed exactly that resume on the secure screen with the PIN and key).
+  const agentRunsFile = join(HOME, ".local/state/purser/agent-runs.jsonl");
+  const agentsDesk = agentOps({
+    ledger: createRunLedger({ start: (() => { try { return readFileSync(agentRunsFile, "utf8").split("\n").filter(Boolean); } catch { return []; } })(), write: (line) => { mkdirSync(join(HOME, ".local/state/purser"), { recursive: true }); appendFileSync(agentRunsFile, `${line}\n`, { mode: 0o600 }); } }),
+    control: { get: () => loadControl(AGENT_CONTROL_FILE), set: (st) => { void askSocket(P.gate, { op: "agents.control", state: st }).catch(() => undefined); } },
+    authorize: async (action) => { const g = await gated(action).catch(() => ({ ok: false, reason: "the gate did not answer" }) as { ok: boolean; grant?: string; code?: string; reason?: string }); if (!g.ok) return { ok: false, code: g.code ?? "gate", reason: g.reason ?? "refused" }; const r = (await askSocket(P.gate, { op: "execute", action, grant: g.grant })) as { ok: boolean; reason?: string }; return r.ok ? { ok: true } : { ok: false, code: "refused", reason: r.reason ?? "the gate refused" }; },
+    audit: gatedAudit, role,
+  });
   const grants = new Map<string, string>();
   const viaGate = async (action: unknown, content?: unknown): Promise<{ summary: string; data?: unknown }> => {
     const key = JSON.stringify(action);
@@ -270,6 +292,8 @@ export function liveBackend(): DeskBackend {
   // Files' explorer (./files/explorer.ts): the home and the user's own drives; lsblk only for the drives' labels and sizes.
   const files = explorer({ home: HOME, user: (() => { try { return userInfo().username; } catch { return String(process.getuid?.() ?? ""); } })(), lsblk: () => { const r = run("lsblk", ["-J", "-b", "-o", "NAME,LABEL,SIZE,RM"]); return r.status === 0 ? r.stdout : null; } });
   const pulse = pulseSampler(), net = netReader(), devices = devicesReader(), tasks = processTable(), vpn = vpnControl(), meet = meetControl(join(HOME, ".local/share/purser/meet-profile"));
+  // The Purser Key page and the post-quantum page (./purserKey.ts, ./pqcStatus.ts): getInfo only through purser-key-info.socket (the desktop user cannot open a key); every PQ line from config read now.
+  const keyPage = keyReader({ ask: () => askSocket(INFO_SOCKET, { op: "info" }, 7000) }), pqc = pqcReader({ scansDir: P.scans, vpnPq: () => withPq(vpn.list(), (f) => readJson<unknown>(f, null), Date.now()).pq, keys: async () => (await keyPage.read()).keys, verify: pqVerify });
   /** Forge's signing seed: 32 random bytes made on first use, 0600, in the sealed home. */
   const forgeSeed = (): Uint8Array => { if (!existsSync(P.forgeKey)) writeFileSync(P.forgeKey, randomBytes(32), { mode: 0o600, flag: "wx" }); const k = readFileSync(P.forgeKey); if (k.length !== 32) throw new Error("the Forge key is not 32 bytes"); return new Uint8Array(k); };
   // The local model (./llm.ts): which pinned weights are here (size checked here; the SHA-256 before every start).
@@ -323,6 +347,7 @@ export function liveBackend(): DeskBackend {
           state: st, overall: indicatorView(st, Date.now()).level,
           image: { signed: !!dep.booted?.signed, booted: dep.booted?.version ?? "unknown", digest: dep.booted?.digest ?? "unknown" },
           defences: [
+            lockdownTile(readLockdown(lockText())),
             { name: "SELinux", value: sel, detail: "targeted policy", level: sel === "Enforcing" ? "ok" : "bad" },
             { name: "Firewall", value: run("firewall-cmd", ["--state"]).stdout.trim() === "running" ? "firewalld running" : "NOT running", detail: "zone purser", level: run("firewall-cmd", ["--state"]).status === 0 ? "ok" : "bad" },
             { name: "USBGuard", value: run("systemctl", ["is-active", "usbguard"]).stdout.trim(), detail: "new devices blocked", level: run("systemctl", ["is-active", "usbguard"]).status === 0 ? "ok" : "bad" },
@@ -342,7 +367,7 @@ export function liveBackend(): DeskBackend {
           pet,
         };
       },
-      status: async () => { const up = StatusFile.safeParse(readJson(P.uptime, null)); return { uptime: up.success ? up.data : null, posture: await postureNow() }; },
+      status: async () => { const up = StatusFile.safeParse(readJson(P.uptime, null)); return { uptime: up.success ? up.data : null, posture: await postureNow(), doctor: doctorView(lastDoctor(HOME)) }; },
       approvals: async () => {
         const v = await vaultStatus(), h = settings().cloud_host;
         // Cloud's answer, mapped field by field (./approvalsView.ts); a Cloud that does not answer is an error, not "nothing waiting".
@@ -360,8 +385,8 @@ export function liveBackend(): DeskBackend {
       brain: async () => brain.read(),
       kb: async () => { const ix = index(); return { home: ix.notes.has("Home.md") ? "Home.md" : ([...ix.notes.keys()][0] ?? "Home.md"), graph: ix.graph() }; },
       socials: async () => ({ drafts: drafts(), linkedin: { connected: settings().linkedin.enabled, scope: "w_member_social" }, author: "You" }),
-      settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: null }, { key: "contabo", name: "Contabo", detail: "Your servers (Purser VPS); power and snapshots after PIN and key", host: "api.contabo.com", enabled: s.contabo.enabled, sealed: !!credential("purser-contabo") }, { key: "cloudflare", name: "Cloudflare", detail: "Workers, deployments, D1 (Purser Stack), read only", host: "api.cloudflare.com", enabled: s.cloudflare.enabled, sealed: !!credential("purser-cloudflare") }], egress: egressRules(s), companion: s.companion, labs: LABS }; },
-      welcome: async () => { const s = settings(); return { steps: [
+      settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: null }, { key: "contabo", name: "Contabo", detail: "Your servers (Purser VPS); power and snapshots after PIN and key", host: "api.contabo.com", enabled: s.contabo.enabled, sealed: !!credential("purser-contabo") }, { key: "cloudflare", name: "Cloudflare", detail: "Workers, deployments, D1 (Purser Stack), read only", host: "api.cloudflare.com", enabled: s.cloudflare.enabled, sealed: !!credential("purser-cloudflare") }], egress: egressRules(s), companion: s.companion, labs: LABS, lock: lockView((schema, key) => { const r = run("gsettings", ["get", schema, key]); return r.status === 0 ? r.stdout.trim() : null; }, (schema, key) => { const r = run("gsettings", ["writable", schema, key]); return r.status === 0 ? r.stdout.trim() === "true" : null; }) }; },
+      welcome: async () => { const s = settings(); return { doctor: doctorView(lastDoctor(HOME)), steps: [
         { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: !!s.cloud_host },
         { title: "Enrol your keys", detail: "The operator key with purser-gated; the CFO's security key in the vault", action: "open.security", done: (await vaultStatus())?.fido2 === "enrolled" },
         { title: "Set up the vault", detail: "Measure its image, seal its keys to the TPM, choose your three words", action: "open.approvals", done: (await vaultStatus())?.vault === "ready" },
@@ -485,8 +510,15 @@ export function liveBackend(): DeskBackend {
       "net.read": async () => ok(net.read()),
       "journal.read": async (b) => ok(readJournal(b)),
       "devices.read": async () => ok(devices.read()),
+      "key.read": async () => ok(await keyPage.read()),
+      "key.enrol": async (b) => { const user = process.env.USER ?? "", plan = enrolPlan(b, user, (await keyReader().read()).gate.enrolled); if (!plan.ok) return no(plan.code, plan.message); const c = spawn("ptyxis", ["--new-window", "--", ...plan.argv], { detached: true, stdio: "ignore" }); c.on("error", () => undefined); c.unref(); return ok(null, `A terminal opened: ${plan.argv.join(" ")}. Plug the key in and touch it when it blinks.`); },
+      "pqc.read": async () => ok(await pqc.read()),
       "firewall.read": async () => ok(readFirewall()),
       /* The kill switch: only takes away (radios off as the user, the session locked), so no PIN; both logged. */
+      "lockdown.on": async () => { const r = await askSocket(P.gate, { op: "lockdown.on" }, 30_000).catch(() => ({ ok: false, reason: "the gate did not answer" })) as { ok: boolean; reason?: string; state?: unknown }; return r.ok ? ok(readLockdown(JSON.stringify(r.state ?? null)), "Lockdown Mode on") : no("failed", `Lockdown Mode not turned on: ${(r.reason ?? "the gate refused").slice(0, 120)}`); },
+      "lockdown.off": async () => { const g = await gated({ kind: "lockdown.off" }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "lockdown.off" }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(readLockdown(lockText()), "Lockdown Mode off") : no("refused", r.reason ?? "the gate refused"); },
+      ...agentsDesk.calls,
+      "sentinel.read": async () => { const dir = join(P.repo, "docs/redteam"); const files = (() => { try { return readdirSync(dir).filter((f) => /^[a-z0-9][a-z0-9._-]{0,80}\.json$/.test(f)).slice(0, 200).map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") })); } catch { return []; } })(); return ok(sentinelView({ guard: readJson(P.guard, null), lockdown: readLockdown(lockText()), redteam: parseRedteam(files), now: Date.now() })); },
       "panic.now": async () => { const a = await allRadiosOff(async () => (await askSocket(P.gate, { op: "radio.off", radio: "all" }, 5000)) as { ok: boolean }, (u) => run("systemctl", ["start", u])), l = lockSession(); return a && l.status === 0 ? ok(null, "Radios off, screen locked") : no("partial", `radios ${a ? "off" : "not changed"}, screen ${l.status === 0 ? "locked" : "not locked"}`); },
       "passwords.list": async () => ok(pwVault.list()),
       "passwords.reveal": async (b) => ok(pwVault.reveal(b)),
@@ -534,6 +566,8 @@ export function liveBackend(): DeskBackend {
         const security = await backend.reads.security().catch(() => null), audit = await backend.reads.audit().catch(() => null);
         return ok(brain.command({ security, audit, tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null), flow: agentFlow({ agents: await backend.reads.agents().catch(() => null), audit, security }), clusters: brain.space({}).clusters.length }));
       },
+      "brain.inspect": async (b) => ok(brain.inspect(b)),
+      "brain.sources": async (b) => ok(brain.sources(b)),
       "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
       /* X-591-047: show a payment that waits for Face ID and wait for the phone; this machine never approves (./phoneWait.ts). */
       "approvals.wait": async (b) => {

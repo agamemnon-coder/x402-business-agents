@@ -1,7 +1,7 @@
 // Purser OS Workstation's pictures, made with Playwright (Chromium):
 //   --assets   the image's own files: the apps' icons, the top-bar mark and the companion's frames (SVG), the login
 //              logo (PNG), and the wallpaper: four stills of the trust globe (src/ui/globe.ts), each with the day and
-//              night as they fall at 00, 06, 12 and 18 UTC, cross-faded by GNOME through the day (2880 x 1800 JPEG)
+//              night as they fall at 00, 06, 12 and 18 UTC, cross-faded by GNOME through the day (3840 x 2400 JPEG, grain-dithered)
 //   --screens  appliance/branding/screens/workstation-*.png at 1920 x 1200 (the X1 Carbon Gen 12's panel ratio):
 //              the apps are the REAL pages, served by createDesk with the labelled sample backend (sample.ts); the
 //              desktop, the login and lock screens, the terminal and the vault's trusted prompt are RENDERS (HTML of
@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { generateKeyPairSync } from "node:crypto";
-import { globeScript } from "../../../src/ui/globe.js";
+import { netScript } from "../../../src/ui/netGlobe.js";
 import { termsHash, type Terms } from "../../../src/lib/terms.js";
 import { markSvg, PALETTE } from "../../shell/src/brand.js";
 import { createDesk } from "../src/desk.js";
@@ -24,7 +24,7 @@ import { promptView, type PromptRequest } from "../src/prompt.js";
 import { createVault } from "../src/vault.js";
 import { formatStatus, promptSegment } from "../src/cli.js";
 import { dryRun } from "../src/releases.js";
-import { appIcon, GLYPHS, logoSvg, MOODS, petSvg, symbolicMark } from "./icons.js";
+import { appIcon, GLYPHS, logoSvg, MOODS, petSvg, SYSTEM_ALIASES, SYSTEM_ICONS, symbolicMark, systemIcon } from "./icons.js";
 import { sampleBackend } from "./sample.js";
 
 const WS = join(import.meta.dirname, "..");
@@ -47,6 +47,12 @@ async function assets(browser: Browser): Promise<void> {
   mkdirSync(EXT, { recursive: true }); mkdirSync(ICONS, { recursive: true }); mkdirSync(BG, { recursive: true });
   for (const cls of Object.keys(GLYPHS)) writeFileSync(join(ICONS, `os.purser.${cls}.svg`), appIcon(cls));
   writeFileSync(join(ICONS, "purser-logo.svg"), logoSvg(128));
+  // The "Purser" icon theme (dconf: icon-theme='Purser'): GNOME's and Fedora's own apps as Purser tiles; Adwaita for the rest.
+  const THEME = join(ROOTFS, "usr/share/icons/Purser");
+  mkdirSync(join(THEME, "scalable/apps"), { recursive: true });
+  writeFileSync(join(THEME, "index.theme"), "[Icon Theme]\nName=Purser\nComment=Purser OS: the system apps as Purser tiles; everything else from Adwaita\nInherits=Adwaita,hicolor\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=128\nMinSize=16\nMaxSize=512\nType=Scalable\nContext=Applications\n");
+  for (const name of Object.keys(SYSTEM_ICONS)) writeFileSync(join(THEME, "scalable/apps", `${name}.svg`), systemIcon(name));
+  for (const [alias, name] of Object.entries(SYSTEM_ALIASES)) writeFileSync(join(THEME, "scalable/apps", `${alias}.svg`), systemIcon(name));
   writeFileSync(join(EXT, "purser-symbolic.svg"), symbolicMark());
   for (const m of MOODS) for (const f of ["a", "b"] as const) writeFileSync(join(EXT, `pet-${m}-${f}.svg`), petSvg(m, f));
   for (const f of ["a", "b"] as const) writeFileSync(join(EXT, `pet-off-${f}.svg`), petSvg("sleep", "a"));
@@ -60,20 +66,34 @@ async function assets(browser: Browser): Promise<void> {
   await ctx.close();
 
   for (const [name, hour] of [["night", 0], ["dawn", 6], ["day", 12], ["dusk", 18]] as const) await wallpaper(browser, join(BG, `purser-globe-${name}.jpg`), Date.UTC(2026, 11, 4, hour, 0, 0));
+  // The login and lock screens: the same ground as a horizon (the Earth rising from the foot, the network over it).
+  await wallpaper(browser, join(BG, "purser-login.jpg"), Date.UTC(2026, 11, 4, 0, 0, 0), "horizon");
 }
 
-/** The wallpaper: deep navy, the trust globe right of centre (no labels), stars; the time sets day and night on it. */
-async function wallpaper(browser: Browser, file: string, at: number, size = { w: 2880, h: 1800 }): Promise<void> {
-  const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: size.w, height: size.h }, colorScheme: "dark", reducedMotion: "reduce" });
+/** The wallpaper: the website's ground (src/ui/netGlobe.ts, "hero"): a dotted Earth turning at the right, bleeding off,
+ *  the land bright and the sea faint, and over it Purser's network of parties (an agent, an invoice, a coin, a cloud, a
+ *  bank, a shield, a key, a phone) with straight lines and packets of light running along them, a field of faint points
+ *  and data streams across; soft blue and violet glows behind. 3840 x 2400 (drawn at 1920 x 1200, twice the pixels):
+ *  sharp on a 4K panel. A fine grain on top dithers the gradients (the first ThinkPad showed banding in the old one).
+ *  Four stills, each a different moment of the same motion (GNOME cross-fades them through the day). */
+async function wallpaper(browser: Browser, file: string, at: number, placement: "hero" | "horizon" = "hero", size = { w: 1920, h: 1200 }): Promise<void> {
+  const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: size.w, height: size.h }, colorScheme: "dark" });
   const p = await ctx.newPage();
-  await p.clock.setFixedTime(at);
-  const js = globeScript({ selector: "#g", places: [[4.9, 52.37, "", true], [2.35, 48.86, "", false]], view: [12, 28, 0], lift: 0.12, maxR: Math.round(size.h * 0.36), labels: false, stars: [420, "#keep"] });
-  await p.setContent(`<!doctype html><html><body style="margin:0;width:${size.w}px;height:${size.h}px;overflow:hidden;background:radial-gradient(${size.w * 0.55}px ${size.h * 0.6}px at 68% 46%, rgba(61,107,255,.20), transparent 70%),radial-gradient(${size.w * 0.4}px ${size.h * 0.4}px at 8% 100%, rgba(16,185,129,.08), transparent 70%),linear-gradient(180deg,${PALETTE.bgTop},${PALETTE.bgBottom})">
-    <div id="keep" style="position:absolute;left:0;top:0;width:${Math.round(size.w * 0.3)}px;height:100%"></div>
-    <canvas id="g" style="position:absolute;left:${Math.round(size.w * 0.3)}px;top:0;width:${Math.round(size.w * 0.7)}px;height:${size.h}px"></canvas>
-    <script>${js}</script></body></html>`);
-  await p.waitForTimeout(800);
-  await p.screenshot({ path: file, type: "jpeg", quality: 86 });
+  await p.clock.install({ time: at });
+  // Grain: a fixed pseudo-random pattern (the same every build), at the device's pixels, blended in at a few levels.
+  const grain = `(function(){var c=document.getElementById('grain'),d=window.devicePixelRatio||1,W=${size.w}*d,H=${size.h}*d;c.width=W;c.height=H;var x=c.getContext('2d'),im=x.createImageData(W,H),a=im.data,s=7;for(var i=0;i<a.length;i+=4){s=(s*16807)%2147483647;var v=(s/2147483647)*255;a[i]=a[i+1]=a[i+2]=v;a[i+3]=12;}x.putImageData(im,0,0);})();`;
+  await p.setContent(`<!doctype html><html><body style="margin:0;width:${size.w}px;height:${size.h}px;overflow:hidden;background:
+    radial-gradient(1200px 900px at 78% 46%, rgba(110,168,255,.16), transparent 70%),
+    radial-gradient(900px 700px at 12% 8%, rgba(139,147,255,.12), transparent 70%),
+    radial-gradient(700px 500px at 4% 96%, rgba(52,211,153,.06), transparent 70%),
+    linear-gradient(180deg,#05070d,#07101f 60%,#0a1428)">
+    <canvas id="n" style="position:absolute;left:0;top:0;width:${size.w}px;height:${size.h}px"></canvas>
+    <canvas id="grain" style="position:absolute;left:0;top:0;width:${size.w}px;height:${size.h}px;mix-blend-mode:overlay"></canvas>
+    <script>${netScript({ selector: "#n", placement, intensity: 1.25 })}</script><script>${grain}</script></body></html>`);
+  // Let the motion run to a different moment for each still (the packets along the lines, the Earth's turn).
+  await p.clock.runFor(4000 + (at % 86_400_000) / 3600);
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: file, type: "jpeg", quality: 90 });
   await ctx.close();
 }
 
@@ -151,12 +171,12 @@ const TOPBAR = (o: { pet: string; badge?: string; dark?: boolean; clock?: string
 const SYS = ["M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01", "M3 8h16v8H3zM21 11v2", "M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0"].map((d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="${d}"/></svg>`).join("");
 
 function dock(): string {
-  const apps = ["SecurityCenter", "Approvals", "Agents", "Knowledge", "Ask", "Releases"].map((c) => `<img src="${svgUri(appIcon(c))}" width="56" height="56">`);
-  const tile = (bg: string, inner: string) => `<div style="width:56px;height:56px;border-radius:14px;background:${bg};display:grid;place-items:center">${inner}</div>`;
-  const firefox = tile("radial-gradient(circle at 35% 30%,#ffbd4f,#ff7139 45%,#9059ff 100%)", `<div style="width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 60% 40%,#fff3,#20123a)"></div>`);
-  const term = tile("linear-gradient(180deg,#2b2f3a,#16181d)", `<div style="font:700 16px JetBrains Mono,monospace;color:#6ea8ff">❯_</div>`);
-  const files = tile("linear-gradient(180deg,#5d9cec,#3c75c8)", `<div style="width:30px;height:22px;border-radius:4px;background:#e8f0fc"></div>`);
-  return `<div style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:22px;background:rgba(30,32,40,.72);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.08);z-index:15">${apps.join("")}<div style="width:1px;height:40px;background:rgba(255,255,255,.15);margin:0 4px"></div>${firefox}${term}${files}<div style="width:1px;height:40px;background:rgba(255,255,255,.15);margin:0 4px"></div>${tile("rgba(255,255,255,.06)", `<div style="display:grid;grid-template-columns:repeat(3,6px);gap:5px">${"<span style='width:6px;height:6px;border-radius:2px;background:#fff'></span>".repeat(9)}</div>`)}</div>`;
+  // The dock as the Purser shell theme draws it: navy glass, a hairline rim; Purser's apps, then the system apps in the
+  // "Purser" icon theme (Firefox, the terminal, Files), as on the machine.
+  const hi = (c: string) => `<img src="${svgUri(readFileSync(join(ICONS, `os.purser.${c}.svg`), "utf8"))}" width="56" height="56">`;
+  const sys = (n: string) => `<img src="${svgUri(systemIcon(n))}" width="56" height="56">`;
+  const apps = ["SecurityCenter", "Approvals", "Agents", "Knowledge", "Ask", "Releases"].map(hi);
+  return `<div style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:26px;background:rgba(10,16,32,.86);border:1px solid rgba(157,184,255,.14);box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:15">${apps.join("")}<div style="width:1px;height:40px;background:rgba(157,184,255,.18);margin:0 4px"></div>${sys("org.mozilla.firefox")}${sys("org.gnome.Ptyxis")}${sys("org.gnome.Nautilus")}</div>`;
 }
 
 function windowFrame(png: Buffer, o: { x: number; y: number; w: number; h: number; title: string }): string {
