@@ -143,7 +143,7 @@ async function apps(browser: Browser): Promise<Record<string, Buffer>> {
   out.kb = await appShot(p, s.port, "kb/Vault.md");
   out.releases = await appShot(p, s.port, "releases");
   out.socials = await appShot(p, s.port, "socials");
-  out["settings-claude"] = await appShot(p, s.port, "settings");
+  out["settings-claude"] = await appShot(p, s.port, "settings/claude");
   out["settings-signin"] = await appShot(p, s.port, "settings/signin");
   out.audit = await appShot(p, s.port, "audit");
   out.welcome = await appShot(p, s.port, "welcome");

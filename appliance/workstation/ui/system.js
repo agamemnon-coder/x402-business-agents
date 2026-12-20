@@ -3,8 +3,9 @@
 // machine now (system.read, src/systemSettings.ts) and changes it only through a registry action: every button is
 // ctl("<control>", "<action>"), and test/purser-os-ws-settings2.test.ts holds each pair to CONTROLS. A radio on and
 // Lockdown Mode off go through the gate (PIN and key on the secure screen); the microphone is turned on only by Meet.
-// What a page does not change itself opens GNOME's exact panel ("Advanced system settings"). DOM by createElement
-// and textContent only; nothing becomes HTML.
+// What a page does not change itself opens GNOME's exact panel ("Advanced system settings"). Settings (desk.js) lists
+// these pages in its sidebar and hands each page its kit: the head, sections of rows, the switch, the Danger zone's red
+// button. DOM by createElement and textContent only; nothing becomes HTML.
 /* global window, document */
 "use strict";
 (function () {
@@ -33,20 +34,15 @@
   function panel(k, id, name, label) { return ctl(k, id, "call.system.panel", function () { k.call("system.panel", { panel: name }); }, { label: label }); }
   function known(v, f) { return v === null || v === undefined ? "not known" : f ? f(v) : String(v); }
 
-  /** The list of pages on Settings' own page, and the way to GNOME Settings for everything else. */
-  function nav(k) {
-    var h = k.h, grid = h("div", { cls: "sys-nav", role: "list" });
-    PAGES.forEach(function (p) { grid.appendChild(h("div", { role: "listitem" }, k.ui("nav", [h("span", { cls: "sys-ico" }, glyph(p[3])), h("span", { cls: "sys-t" }, h("b", { text: p[1] }), h("small", { text: p[2] }))], function () { k.go("settings", p[0]); }, { cls: "sys-tile" }))); });
-    return h("section", { cls: "card stack sys" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "This machine" }), panel(k, "system.advanced", "all", "Advanced system settings")),
-      h("p", { cls: "muted", style: "margin:0", text: "What people change every day, read from the machine now. Turning a radio on or Lockdown Mode off asks for your PIN and key on the secure screen; admin changes ask through polkit in GNOME's own panel." }), grid);
-  }
+  /** A page for Settings' sidebar: its name, a line on what it holds, its glyph. */
+  function info(page) { var p = BY[page]; return p ? { id: p[0], title: p[1], desc: p[2], glyph: glyph(p[3]) } : null; }
+  /** The way to GNOME Settings for everything these pages do not change (a row on Settings' Advanced page). */
+  function advanced(k) { return panel(k, "system.advanced", "all", "Open GNOME Settings"); }
 
   /** One page: read now, drawn from the answer; each change answers with the page read again. */
   function view(page, k) {
-    var h = k.h, p = BY[page], body = h("div", { cls: "stack" });
-    var box = h("div", { cls: "stack sys", style: "max-width:1100px", "data-page": page },
-      h("div", null, k.ui("nav", "‹ All settings", function () { k.go("settings"); }, { cls: "sys-back" })),
-      k.head(p[1], LEDE[page]), body);
+    var h = k.h, p = BY[page], body = h("div", { cls: "stack st-body" });
+    var box = h("div", { cls: "stack sys", "data-page": page }, k.head(p[1], LEDE[page]), body);
     var draw = function (d) { body.textContent = ""; DRAW[page](d, body, k, set, reload); };
     var reload = function () { k.call("system.read", { page: page }, function (r) { if (r && r.ok) draw(r.data); else { body.textContent = ""; body.appendChild(k.fail(r || {})); } }); };
     var set = function (b) { k.call("system.set", b, function (r) { if (r && r.ok && r.data) draw(r.data); }); };
@@ -136,10 +132,10 @@
         }
       }
       body.appendChild(c);
-      body.appendChild(h("div", { cls: "card stack" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Night Light" }), k.pill(d.nightLight ? "ok" : "off", d.nightLight === null ? "not known" : d.nightLight ? "on" : "off")),
-        h("p", { cls: "muted", style: "margin:0", text: "Warmer colours in the evening" + (d.nightTemperature ? " (" + d.nightTemperature + " K)" : "") + ". The schedule is set in GNOME's Displays panel." }),
-        d.nightLight === null ? null : h("div", { cls: "row" }, ctl(k, "display.night_light", "call.system.set", function () { set({ control: "display.night_light", on: !d.nightLight }); }, { label: d.nightLight ? "Turn Night Light off" : "Turn Night Light on" })),
-        h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Text size: " + known(d.textScale, function (v) { return Math.round(v * 100) + "%"; }) })));
+      body.appendChild(k.section("Comfort", [
+        k.row("Night Light", "Warmer colours in the evening" + (d.nightTemperature ? " (" + d.nightTemperature + " K)" : "") + ". The schedule is set in GNOME's Displays panel.",
+          d.nightLight === null ? k.pill("off", "not known") : k.toggle(ctl(k, "display.night_light", "call.system.set", function () { set({ control: "display.night_light", on: !d.nightLight }); }, { label: "" }), d.nightLight, "Night Light")),
+        k.row("Text size", "Set in GNOME's Accessibility panel.", h("span", { cls: "mono st-val", text: known(d.textScale, function (v) { return Math.round(v * 100) + "%"; }) }))]));
     },
     sound: function (d, body, k, set) {
       var h = k.h, o = d.output, c = card(h, "Output", panel(k, "sound.panel", "sound", "Balance and per-app volume…"));
@@ -174,8 +170,10 @@
       var h = k.h, l = d.locale, c = card(h, "Language and keyboard", h("div", { cls: "row" }, panel(k, "region.panel", "region", "Language and formats…"), panel(k, "keyboard.panel", "keyboard", "Layouts and shortcuts…")));
       c.appendChild(k.kv([["Language", l ? known(l.lang) : "not known"], ["Console keymap", l ? known(l.keymap) : "not known"], ["Layout", l ? known(l.layout) : "not known"], ["Input sources", d.sources ? d.sources.map(function (x) { return x.id; }).join(", ") || "none" : "not known"]]));
       body.appendChild(c);
-      body.appendChild(h("div", { cls: "card stack" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Clock" }), panel(k, "datetime.panel", "datetime", "Date, time and time zone…")),
-        d.clock === null ? h("p", { cls: "faint", text: "Not known." }) : h("div", { cls: "row" }, k.pill("info", d.clock === "24h" ? "24-hour" : "12-hour"), ctl(k, "keyboard.clock", "call.system.set", function () { set({ control: "keyboard.clock", format: d.clock === "24h" ? "12h" : "24h" }); }, { label: d.clock === "24h" ? "Use a 12-hour clock" : "Use a 24-hour clock" }))));
+      body.appendChild(k.section("Clock", [
+        k.row("24-hour clock", d.clock === null ? "Not known." : d.clock === "24h" ? "The top bar shows 14:08." : "The top bar shows 2:08 PM.",
+          d.clock === null ? k.pill("off", "not known") : k.toggle(ctl(k, "keyboard.clock", "call.system.set", function () { set({ control: "keyboard.clock", format: d.clock === "24h" ? "12h" : "24h" }); }, { label: "" }), d.clock === "24h", "24-hour clock")),
+        k.row("Date, time and time zone", "In GNOME's Date and Time panel.", panel(k, "datetime.panel", "datetime", "Open"))]));
     },
     users: function (d, body, k, set) {
       var h = k.h, f = d.fingerprints, c = card(h, "Fingerprints", panel(k, "users.panel", "users", "Enrol a fingerprint…"));
@@ -219,31 +217,27 @@
       body.appendChild(oc);
     },
     privacy: function (d, body, k, set, reload) {
-      var h = k.h, l = d.lock, c = card(h, "Screen lock", panel(k, "privacy.panel", "privacy", "Location, files and trash…"));
-      if (!l) c.appendChild(h("p", { cls: "faint", text: "Not known on this machine." }));
-      else {
-        var t = h("table", null, h("tr", null, h("th", { text: "Setting" }), h("th", { text: "Now" }), h("th", { text: "Policy" })));
-        l.rows.forEach(function (r) { t.appendChild(h("tr", { "data-lock": r.id }, h("td", null, h("b", { text: r.label }), r.why ? h("div", { cls: "faint", style: "font-size:12px", text: r.why }) : null), h("td", { cls: "mono", text: r.value }), h("td", null, r.locked === null ? k.pill("off", "not known") : r.locked ? k.pill("info", "locked by policy") : k.pill("ok", "yours to change")))); });
-        c.appendChild(t);
-        c.appendChild(h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Always at once: " + l.instant.join(", ") + ". " + l.policy }));
-      }
-      body.appendChild(c);
-      body.appendChild(h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Lockdown Mode" }),
-        h("p", { cls: "muted", style: "margin:0", text: "At once: no new USB device, every radio off but the Wi-Fi in use, no new outward action. Turning it off asks for your PIN and key." }),
-        h("div", { cls: "row" }, ctl(k, "privacy.lockdown_on", "call.lockdown.on", function () { k.call("lockdown.on", null, reload); }, { label: "Turn Lockdown Mode on", primary: true }), ctl(k, "privacy.lockdown_off", "call.lockdown.off", function () { k.call("lockdown.off", null, reload); }, { label: "Turn it off" }))));
+      var h = k.h;
+      body.appendChild(k.lock(d));
+      body.appendChild(k.section("Lockdown Mode", [k.row("Lockdown Mode", "At once: no new USB device, every radio off but the Wi-Fi in use, no new outward action. Turning it off asks for your PIN and key.",
+        ctl(k, "privacy.lockdown_on", "call.lockdown.on", function () { k.call("lockdown.on", null, reload); }, { label: "Turn Lockdown Mode on", primary: true }))]));
       // Turnstone's sandbox (src/turnstone.ts): stop it at once (no key); after Lockdown Mode (or root) stopped it, only the gate lets it start again.
-      var ts = h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Reading Turnstone's sandbox…" });
+      var ts = h("span", { text: "Reading Turnstone's sandbox…" });
       k.call("turnstone.status", null, function (r) { var x = r && r.ok ? r.data : null; ts.textContent = !x ? "Turnstone's sandbox could not be read." : (x.running ? "Running, as purser-turnstone. " : "Not running. ") + (x.stopped_by ? "Stopped by " + x.stopped_by.by + ": " + x.stopped_by.reason + ". " : "") + "It may reach " + x.hosts.length + " hosts (HTTPS only) and " + x.mcp_tools.length + " of Purser's read tools." + (x.app ? " App SHA-256 " + x.app.sha256.slice(0, 12) + "…" + (x.app.changes.length ? ", changed " + x.app.changes.length + " time(s)" : "") + "." : "") + (x.blocked_last_run ? " Its last run tried " + x.blocked_last_run.packets + " connection(s) that its sandbox blocked." : ""); });
-      body.appendChild(h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Turnstone sandbox" }),
-        h("p", { cls: "muted", style: "margin:0", text: "Turnstone runs as its own user: no home, no vault, no keys, no devices; only the hosts on its allowlist and Purser's read tools. Stopping needs no key; after Lockdown Mode (or root) stopped it, starting again asks for your PIN and key." }), ts,
-        h("div", { cls: "row" }, ctl(k, "privacy.turnstone_stop", "call.turnstone.stop", function () { k.call("turnstone.stop", null, reload); }, { label: "Stop Turnstone now", primary: true }), ctl(k, "privacy.turnstone_resume", "call.turnstone.resume", function () { k.call("turnstone.resume", null, reload); }, { label: "Let it start again" }))));
+      body.appendChild(k.section("Turnstone sandbox", [k.row("Turnstone", ts, ctl(k, "privacy.turnstone_stop", "call.turnstone.stop", function () { k.call("turnstone.stop", null, reload); }, { label: "Stop Turnstone now", primary: true }))],
+        { note: "Turnstone runs as its own user: no home, no vault, no keys, no devices; only the hosts on its allowlist and Purser's read tools. Stopping needs no key; after Lockdown Mode (or root) stopped it, starting again asks for your PIN and key." }));
+      body.appendChild(k.section("Danger zone", [
+        k.row("Turn Lockdown Mode off", "USB devices, the radios and outward actions come back. Asks for your PIN and key on the secure screen; the radios stay off until you turn each on.", k.danger(ctl(k, "privacy.lockdown_off", "call.lockdown.off", function () { k.call("lockdown.off", null, reload); }, { label: "Turn it off" }))),
+        k.row("Let Turnstone start again", "After Lockdown Mode (or root) stopped it, only the gate lifts the stop: your PIN and key on the secure screen.", k.danger(ctl(k, "privacy.turnstone_resume", "call.turnstone.resume", function () { k.call("turnstone.resume", null, reload); }, { label: "Let it start again" })))], { danger: true }));
+      body.appendChild(k.section("More in GNOME", [k.row("Location, files and trash", "GNOME's Privacy panel: location services, recent files, emptying the trash.", panel(k, "privacy.panel", "privacy", "Open"))]));
     },
     updates: function (d, body, k, set, reload) {
       var h = k.h, b = d.bootc, img = function (title, x, lvl) { return h("div", { cls: "card low stack" }, h("div", { cls: "row between" }, h("b", { text: title }), x ? k.pill(x.signed === "not known" || x.signed === "insecure" ? "warn" : "ok", x.signed === "insecure" ? "not verified" : x.signed === "not known" ? "signature not known" : "signature checked") : k.pill(lvl, "none")), x ? k.kv([["Version", known(x.version)], ["Digest", x.digest.slice(0, 19) + "…" + x.digest.slice(-6)], ["Built", known(x.built)]]) : null); };
       var c = card(h, "Purser OS image", k.pill(d.auto ? "ok" : "warn", d.auto ? "staged by itself every 6 h" : "automatic staging is off"));
       c.appendChild(!b ? h("p", { cls: "faint", text: "bootc could not be read." }) : h("div", { cls: "grid g3" }, img("Running now", b.booted, "bad"), img("At the next restart", b.staged, "off"), img("Rollback", b.rollback, "off")));
-      c.appendChild(h("div", { cls: "row" }, ctl(k, "updates.check", "call.update.check", function () { k.call("update.check", null, reload); }, { primary: true }), ctl(k, "updates.stage", "call.update.stage", function () { k.call("update.stage", null, reload); }), ctl(k, "updates.rollback", "call.update.rollback", function () { k.call("update.rollback", null, reload); })));
+      c.appendChild(h("div", { cls: "row" }, ctl(k, "updates.check", "call.update.check", function () { k.call("update.check", null, reload); }, { primary: true }), ctl(k, "updates.stage", "call.update.stage", function () { k.call("update.stage", null, reload); })));
       body.appendChild(c);
+      body.appendChild(k.section("Danger zone", [k.row("Roll back", "The previous image, the exact one shown under Rollback, at the next restart. Asks for your PIN and key on the secure screen.", k.danger(ctl(k, "updates.rollback", "call.update.rollback", function () { k.call("update.rollback", null, reload); })))], { danger: true }));
     },
     apps: function (d, body, k) {
       var h = k.h, c = card(h, "Where apps come from", d.verifiedOnly === null ? k.pill("off", "not known") : k.pill(d.verifiedOnly ? "ok" : "warn", d.verifiedOnly ? "Flathub: verified apps only" : "Flathub: not limited to verified"));
@@ -263,5 +257,5 @@
     },
   };
 
-  window.PurserSystem = { has: has, nav: nav, view: view, pages: PAGES.map(function (p) { return p[0]; }) };
+  window.PurserSystem = { has: has, info: info, advanced: advanced, view: view, pages: PAGES.map(function (p) { return p[0]; }) };
 })();

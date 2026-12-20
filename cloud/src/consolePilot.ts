@@ -264,12 +264,11 @@ async function onboardingView(){
 // The menu's pages outside accounts payable (Settings, for an owner; cloud/src/consolePages.ts): shown or hidden; their
 // routes stay either way.
 async function menuPagesCard(){
-  const P=await api('/v1/company/pages');const box=el('div','card panel mp-card');box.id='menu-pages';const said=el('div','');said.setAttribute('role','status');
-  const cb=el('input','');cb.type='checkbox';cb.id='mp-non-ap';cb.checked=!!P.non_ap;
+  const P=await api('/v1/company/pages');const box=el('div','card panel set-card mp-card');box.id='menu-pages';const said=el('div','');said.setAttribute('role','status');
+  const cb=settingsToggle('mp-non-ap',!!P.non_ap);
   cb.onchange=async()=>{cb.disabled=true;said.replaceChildren();try{const r=await api('/v1/company/pages',{method:'POST',body:{non_ap:cb.checked}});cb.checked=!!r.non_ap;ME=null;await me();menuTabs();said.replaceChildren(note(t('cs.mp.saved'),'ok'))}
     catch(e){if(!(e instanceof Expired)){cb.checked=!cb.checked;said.replaceChildren(note(e.message,'bad'))}}finally{cb.disabled=false}};
-  const lab=el('label','mp-row',[cb,el('span','',t('cs.mp.show'))]);
-  box.append(el('h2','',t('cs.mp.h')),el('p','sub',t('cs.mp.lede')),lab,said);return box}
+  box.append(settingsRow(t('cs.mp.show'),t('cs.mp.lede'),cb,{for:'mp-non-ap',cls:'set-sw-row'}),said);return box}
 `;
 
 export const PILOT_CSS = `

@@ -65,6 +65,7 @@ import { PQ_WORKER_JS, PQ_WORKER_SHA256 } from "./pqWorker.gen.js";
 import { PARTNER_VIEW_CSS, PARTNER_VIEW_JS } from "./partnerView.js";
 import { SECURITY_CENTRE_CSS, SECURITY_CENTRE_JS } from "./securityCentreView.js";
 import { SECURITY_SETTINGS_CSS, SECURITY_SETTINGS_JS } from "./securitySettingsView.js";
+import { SETTINGS_CSS, SETTINGS_JS } from "./consoleSettings.js";
 import { GUARD_VIEW_JS } from "./guardView.js";
 import { t0CloseLine } from "./t0Close.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
@@ -1737,17 +1738,18 @@ function securityKeyButton(){
       catch(e){if(!(e instanceof Expired))keyMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{add.disabled=false}};
   return [add,keyMsg]}
 // The approver's security key on its own card: for a CFO, who has no settings of the company to manage.
-function securityKeyCard(){const [add,keyMsg]=securityKeyButton();return el('div','card panel security',[el('h2','',t('cs.sec.key_h')),el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg])}
+function securityKeyCard(){const [add,keyMsg]=securityKeyButton();return settingsCard([settingsRow(t('cs.sec.key_h'),t('cs.sec.key_lede'),add),keyMsg],{cls:'security'})}
 // The CFO's emergency stop (POST /v1/engine/emergency-stop, src/policy/emergencyStop.ts): pulled or lifted by one policy
 // change, signed here with the CFO's passkey (Face ID); nothing stops or restarts before that signature. Only who may
 // approve asks (the route's approve scope); the others read the state.
 async function stopCard(){
   const eng=await engineStatus();const st=eng&&eng.emergency_stop;if(!st)return null;
   const m=await me();const on=!!st.on;
-  const card=el('div','card panel estop');card.id='estop';
+  const card=el('div','card panel set-card estop');card.id='estop';
   const msg=el('div','');msg.setAttribute('role','status');
-  const kids=[el('h2','',t('cs.stop.h')),el('p','',[el('span','pill '+(on?'bad':'ok'),t(on?'cs.stop.is_on':'cs.stop.is_off')),on&&st.since?' '+t('cs.stop.since',{when:stamp(st.since)}):'']),el('p','sub',t('cs.stop.lede'))];
-  if(m.kind!=='session'||!m.scopes.includes('approve')){card.replaceChildren(...kids,note(t('cs.stop.cfo_only')));return card}
+  const state=el('span','pill '+(on?'bad':'ok'),t(on?'cs.stop.is_on':'cs.stop.is_off'));
+  const desc=[t('cs.stop.lede'),on&&st.since?' '+t('cs.stop.since',{when:stamp(st.since)}):''];
+  if(m.kind!=='session'||!m.scopes.includes('approve')){card.replaceChildren(settingsRow(t('cs.stop.h'),desc,state),note(t('cs.stop.cfo_only')));return card}
   const ask=btn(t(on?'cs.stop.lift':'cs.stop.pull'),on?'':'danger solid','octagon-x');ask.id='estop-ask';
   const yes=btn(t(on?'cs.stop.lift_yes':'cs.stop.pull_yes'),on?'primary':'danger solid','scan-face');yes.id='estop-yes';
   const no=btn(t('cancel'),'','x');no.id='estop-no';
@@ -1762,7 +1764,7 @@ async function stopCard(){
       if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
       engineStale();const st2=await engineStatus();stopBar(st2);const next=await stopCard();if(next){next.append(note(t(on?'cs.stop.done_off':'cs.stop.done_on'),'ok'));card.replaceWith(next)}}
     catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{yes.disabled=no.disabled=false}};
-  card.replaceChildren(...kids,el('div','row2',[ask]),confirmBox,msg);
+  card.replaceChildren(settingsRow(t('cs.stop.h'),desc,[state,ask]),confirmBox,msg);
   return card}
 // The banner on every page while the stop is on (GET /v1/engine's emergency_stop), with the way to the card.
 function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on)}
@@ -1865,15 +1867,14 @@ async function ownKeyBox(){
 // Security (13 Nov): "Ask again before sensitive changes" (on by default since 5 Dec; switching it asks for the passkey), and with
 // the engine, a security key as a second key and the CFO's rule for high-risk payments, a policy change signed with Face ID.
 async function securityCard(){
-  const card=el('div','card panel security');card.id='security';
+  const card=el('div','card panel set-card security');card.id='security';
   const msg=el('div','');msg.setAttribute('role','status');
   const r=await api('/v1/security/settings');
-  const box=el('input','');box.type='checkbox';box.id='step-up';box.checked=!!r.step_up;
-  const lab=el('label','check',[box,' ',t('cs.sec.step_up')]);lab.htmlFor='step-up';
+  const box=settingsToggle('step-up',!!r.step_up);
   box.onchange=async()=>{const want=box.checked;box.disabled=true;
     try{const o=await api('/v1/security/settings',{method:'POST',body:{step_up:want}});box.checked=!!o.step_up;msg.replaceChildren(note(t(o.step_up?'cs.sec.step_up_on':'cs.sec.step_up_off'),'ok'))}
     catch(e){box.checked=!want;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{box.disabled=false}};
-  const kids=[el('h2','',t('cs.sec.title')),lab,el('p','sub',t('cs.sec.step_up_sub')),msg];
+  const kids=[settingsRow(t('cs.sec.step_up'),t('cs.sec.step_up_sub'),box,{for:'step-up',cls:'set-sw-row'}),msg];
   // Four eyes on by default (A2, 5 Dec): with one approver, a payment above the threshold waits for a second person.
   if(CFG.engine)kids.push(el('p','sub',t('cs.sec.four_eyes_default')));
   // Changes an API key proposed (A4f, cloud/src/pendingChanges.ts): nothing changed yet; an owner confirms each with the
@@ -1995,13 +1996,12 @@ async function chatCard(){
 async function identitiesCard(m){
   const r=await api('/v1/me/identities');
   if(!r.offered.length&&!r.linked.length)return null;
-  const card=el('div','card panel');card.id='identities';const out=el('div','');const kids=[el('h2','',t('cs.oidc.title')),el('p','',t('cs.oidc.lede'))];
+  const card=el('div','card panel set-card');card.id='identities';const out=el('div','');const kids=[settingsRow(t('cs.oidc.title'),t('cs.oidc.lede'),null,{cls:'set-lead'})];
   for(const p of r.offered){const l=r.linked.find(x=>x.provider===p);
-    const line=[el('span','pill'+(l?' ok':''),l?t('cs.oidc.st.linked'):t('cs.oidc.st.not_linked')),' ',el('b','',t('cs.oidc.name.'+p)),l&&l.email?el('span','mono',' · '+l.email):null];
     let act;
     if(l){act=btn(t('cs.oidc.unlink'),'danger','x');act.onclick=async()=>{act.disabled=true;try{await api('/v1/me/identities/'+p,{method:'DELETE'});go('#/settings');route()}catch(e){if(!(e instanceof Expired)){out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}}
     else{act=btn(t('cs.oidc.link'),'primary','scan-face');act.disabled=m.signed_in_with==='oidc';act.onclick=async()=>{act.disabled=true;try{const o=await api('/v1/me/identities/'+p+'/start',{method:'POST'});oidcPending({purpose:'link',provider:p,browser_secret:o.browser_secret});location.assign(o.url)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}
-    kids.push(el('div','row2',[el('p','',line),act]))}
+    kids.push(settingsRow(t('cs.oidc.name.'+p),l&&l.email?el('span','mono',l.email):null,[el('span','pill'+(l?' ok':''),l?t('cs.oidc.st.linked'):t('cs.oidc.st.not_linked')),act]))}
   if(m.signed_in_with==='oidc')kids.push(note(t('cs.oidc.signed_in_read_only')));
   if(idNote){out.replaceChildren(note(idNote[0],idNote[1]));idNote=null}
   card.replaceChildren(...kids,out);return card;
@@ -2014,14 +2014,14 @@ function uaWords(u){u=String(u||'');const b=/Edg\//.test(u)?'Edge':/Firefox\//.t
 // Where the person is signed in (ASVS V3.3.4; cloud/src/sessions.ts): each passkey or Google, Microsoft or Apple
 // session, ended one by one.
 async function sessionsCard(){
-  const card=el('div','card panel');card.id='sessions';const msg=el('div','');msg.setAttribute('role','status');
+  const card=el('div','card panel set-card');card.id='sessions';const msg=el('div','');msg.setAttribute('role','status');
   async function draw(){
-    const r=await api('/v1/sessions');const list=el('ul','plain');
+    const r=await api('/v1/sessions');const list=[];
     for(const s of r.items){const end=btn(t('cs.ses.end'),'');end.disabled=!!s.current;
       end.onclick=async()=>{end.disabled=true;try{await api('/v1/sessions/'+encodeURIComponent(s.id),{method:'DELETE'});await draw();msg.replaceChildren(note(t('cs.ses.ended'),'ok'))}catch(e){end.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}};
       const ua=el('span','',(s.current?t('cs.ses.this')+' · ':'')+uaWords(s.user_agent)+' · '+s.ip+' · '+s.created_at.slice(0,16).replace('T',' '));ua.title=String(s.user_agent||'');
-      list.append(el('li','',[ua,' ',end]))}
-    card.replaceChildren(el('h2','',t('cs.ses.title')),el('p','sub',t('cs.ses.lede')),list,msg)}
+      list.push(settingsRow(ua,null,end,{cls:s.current?'set-cur':''}))}
+    card.replaceChildren(settingsRow(t('cs.ses.title'),t('cs.ses.lede'),null,{cls:'set-lead'}),...list,msg)}
   await draw();return card}
 
 // Close and offboard (cloud/src/offboardingView.ts): the steps POST /v1/offboarding asks for, an owner's passkey session only.
@@ -2065,33 +2065,71 @@ async function settingsView(q){
   const m=await me();
   const owner=m.scopes.includes('admin');
   // The pages' language: an owner sets the company's; a signed-in person may choose their own (or follow the company).
-  const langSel=(opts,value)=>{const s=el('select','field');for(const [v,l] of opts){const o=el('option','',l);o.value=v;if(v===value)o.selected=true;s.append(o)}return s};
+  // Each is a row with its label right before its select: the company's under Company details, one's own under Profile.
+  const langSel=(opts,value,id)=>{const s=el('select','field');s.id=id;for(const [v,l] of opts){const o=el('option','',l);o.value=v;if(v===value)o.selected=true;s.append(o)}return s};
   const langNames=[['nl','Nederlands'],['en','English']];
-  const langBox=el('div','form-row');const langMsg=el('div','');
-  if(owner){const c=langSel(langNames,m.tenant.language||'nl');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langMsg.replaceChildren(note(e.message,'bad'))}};langBox.append(fld(t('cs.language_company'),c))}
-  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMsg.replaceChildren(note(e.message,'bad'))}};langBox.append(fld(t('cs.language_mine'),p))}
+  const langCoMsg=el('div','');langCoMsg.setAttribute('role','status');const langMeMsg=el('div','');langMeMsg.setAttribute('role','status');
+  let langCo=null,langMe=null;
+  if(owner){const c=langSel(langNames,m.tenant.language||'nl','set-lang-co');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langCoMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langCoMsg.replaceChildren(note(e.message,'bad'))}};langCo=settingsRow(t('cs.language_company'),t('cs.set.lang_company_d'),c,{for:c.id})}
+  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'','set-lang-me');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMeMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMeMsg.replaceChildren(note(e.message,'bad'))}};langMe=settingsRow(t('cs.language_mine'),t('cs.set.lang_mine_d'),p,{for:p.id})}
   // Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md).
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
-  const company=el('div','card panel',[el('h2','',t('cs.company')),dl([[t('cs.name'),m.tenant.name],[t('cs.address'),m.tenant.slug],[t('cs.inbox'),m.inbox||t('cs.not_routed'),'mono']]),m.inbox?note(t('cs.inbox.forward')):null,fwd,langBox.children.length?el('h2','sub-h',t('cs.language')):null,langBox.children.length?langBox:null,langMsg]);
+  const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
+    settingsRow(t('cs.inbox'),m.inbox?t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed'))),fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await identitiesCard(m).catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await sessionsCard().catch(()=>null):null;
   // 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
   // the approval policy in short, notifications, API and MCP access, then people and keys, and the danger zone.
+  // 20 Dec (the owner: "veel strakker"): the same cards, arranged by ./consoleSettings.ts: a sub-navigation with a search,
+  // sections in four groups (You, Company, Safety, Advanced), simple settings as rows. Who sees and may change what is
+  // as before: each card decides, and the API checks again.
   const [policy,notify]=await Promise.all([policyCard().catch((e)=>{if(e instanceof Expired)throw e;return null}),notifyCard(m).catch((e)=>{if(e instanceof Expired)throw e;return null})]);
-  const you=youCard(m),access=accessCard(m),danger=el('div','split2 set2',[feedbackCard(m),dangerCard(m)].filter(Boolean));
+  const you=youCard(m),access=accessCard(m),fb=feedbackCard(m),danger=dangerCard(m);
+  if(you&&langMe)you.append(langMe,langMeMsg);
   const estop=await stopCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
   const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts).
   const kt=await keyLogCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
-  if(!owner){const sk=CFG.engine&&m.kind==='session'&&m.scopes.includes('approve')?securityKeyCard():null;view().replaceChildren(...[head(t('cs.nav.settings')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,access].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),sessions,note(t('cs.only_owner',{name:m.tenant.name})),ids,sk,shadowCard(),danger].filter(Boolean));scrollToAt(q);return}
+  // The approver's own security key: its own card for a CFO, inside Security for an owner (securityCard).
+  let sk=null;
+  if(!owner){sk=CFG.engine&&m.kind==='session'&&m.scopes.includes('approve')?securityKeyCard():null;
+    view().replaceChildren(head(t('cs.nav.settings')),settingsPage([
+      settingsSection('profile','you','scan-face',t('cs.set.s.profile'),[you]),
+      settingsSection('signin','you','link-2',t('cs.set.s.signin'),[ids]),
+      settingsSection('passkeys','you','key-round',t('cs.set.s.passkeys'),[sk,cont,kt]),
+      settingsSection('sessions','you','clock',t('cs.set.s.sessions'),[sessions]),
+      settingsSection('company','company','landmark',t('cs.set.s.company'),[company]),
+      settingsSection('policy','company','file-check',t('cs.set.s.policy'),[policy]),
+      settingsSection('people','company','users',t('cs.set.s.people'),[access,note(t('cs.only_owner',{name:m.tenant.name}))]),
+      settingsSection('estop','safety','octagon-x',t('cs.set.s.estop'),[estop]),
+      settingsSection('security','safety','shield-check',t('cs.set.s.security'),[securitySettingsCard(m)]),
+      settingsSection('shadow','safety','circle-dot',t('cs.set.s.shadow'),[shadowCard()]),
+      settingsSection('feedback','advanced','info',t('cs.set.s.feedback'),[fb]),
+      settingsSection('danger','advanced','triangle-alert',t('cs.set.s.danger'),[danger])]));scrollToAt(q);return}
   const people=el('div','card panel');people.id='people';const keys=el('div','card panel');keys.id='keys';const dataCard=el('div','card panel');dataCard.id='data';
   const security=m.kind==='session'&&!m.demo?await securityCard():null;
   // Purser Security's command centre (./securityCentreView.ts): a signed-in owner's link to #/security.
   const centre=securityCentreCard(m);
   // Which pages the menu shows (./consolePages.ts): an owner's choice; the demo company keeps its menu.
   const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
-  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,kt,securitySettingsCard(m),centre,access,security,sessions,ids,el('div','split2',[people,keys]),menuCard,dataCard,shadowCard(),offboardingCard(m),danger].filter(Boolean));
+  view().replaceChildren(head(t('cs.nav.settings'),t('cs.settings_lede')),settingsPage([
+    settingsSection('profile','you','scan-face',t('cs.set.s.profile'),[you]),
+    settingsSection('signin','you','link-2',t('cs.set.s.signin'),[ids]),
+    settingsSection('passkeys','you','key-round',t('cs.set.s.passkeys'),[sk,cont,kt]),
+    settingsSection('sessions','you','clock',t('cs.set.s.sessions'),[sessions]),
+    settingsSection('company','company','landmark',t('cs.set.s.company'),[company]),
+    settingsSection('policy','company','file-check',t('cs.set.s.policy'),[policy]),
+    settingsSection('notify','company','mail',t('cs.set.s.notify'),[notify]),
+    settingsSection('people','company','users',t('cs.set.s.people'),[access,people,keys]),
+    settingsSection('menu','company','layout-dashboard',t('cs.set.s.menu'),[menuCard]),
+    settingsSection('estop','safety','octagon-x',t('cs.set.s.estop'),[estop]),
+    settingsSection('security','safety','shield-check',t('cs.set.s.security'),[security,securitySettingsCard(m),centre]),
+    settingsSection('shadow','safety','circle-dot',t('cs.set.s.shadow'),[shadowCard()]),
+    settingsSection('data','advanced','download',t('cs.set.s.data'),[dataCard]),
+    settingsSection('feedback','advanced','info',t('cs.set.s.feedback'),[fb]),
+    settingsSection('offboarding','advanced','circle-minus',t('cs.set.s.offboarding'),[offboardingCard(m)]),
+    settingsSection('danger','advanced','triangle-alert',t('cs.set.s.danger'),[danger])]));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
   // QR code, for 30 minutes and one passkey. The owner passes it on; nothing is mailed.
   const invites=el('div','');
@@ -2162,7 +2200,7 @@ async function settingsView(q){
       note(t('cs.keys_note')));
   }
   const exp=btn(t('cs.download_all'),'','download');exp.onclick=()=>download('/v1/export','purser-cloud-export.json').catch(e=>{if(!(e instanceof Expired))dataCard.append(note(e.message,'bad'))});
-  dataCard.replaceChildren(el('h2','',t('cs.your_data')),el('p','',t('cs.data_lede',{name:m.tenant.name})),exp);
+  dataCard.classList.add('set-card');dataCard.replaceChildren(settingsRow(t('cs.your_data'),t('cs.data_lede',{name:m.tenant.name}),exp));
   await Promise.all([drawPeople(),drawKeys()]);
   scrollToAt(q);
 }
@@ -2752,13 +2790,13 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + GUARD_VIEW_JS + CLEAN_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + CLEAN_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="dark">
 <meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
-<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${REGISTRY_CSS}${TABLE_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${VOICE_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${PILOT_CSS}${VALUE_CSS}${EXIT_CSS}${SUPPLIERS_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}${SECURITY_SETTINGS_CSS}${THEME_CSS}${LOOK_CSS}${CLEAN_CSS}</style></head><body class="signed-out">
+<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${REGISTRY_CSS}${TABLE_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${VOICE_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${PILOT_CSS}${VALUE_CSS}${EXIT_CSS}${SUPPLIERS_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}${SECURITY_SETTINGS_CSS}${THEME_CSS}${LOOK_CSS}${SETTINGS_CSS}${CLEAN_CSS}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
 <script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${script}
