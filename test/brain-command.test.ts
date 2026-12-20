@@ -3,6 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { checklistOf, command, posture, sectorOf } from "../appliance/workstation/src/brain/command.js";
 import { agentFlow } from "../appliance/workstation/src/brain/flow.js";
+import { brainService } from "../appliance/workstation/src/brain/service.js";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Health, WeakSpot } from "../appliance/workstation/src/brain/health.js";
 import type { BrainNote } from "../appliance/workstation/src/brain/model.js";
 
@@ -71,5 +75,26 @@ describe("the command centre", () => {
 
   it("posture bands", () => {
     expect([0, 10, 30, 55, 75].map(posture)).toEqual(["calm", "guarded", "elevated", "high", "severe"]);
+  });
+});
+
+describe("the command centre opens at once: it never builds the vector space while the desk waits", () => {
+  it("a tile with no count yet says so, and its count once the space is known", () => {
+    const waiting = command({ health: health([]), flow, notes: [], contradictions: 0, clusters: null, now });
+    expect(waiting.tiles.find((t) => t.id === "clusters")).toMatchObject({ value: null, says: expect.stringMatching(/open Space/) });
+    const known = command({ health: health([]), flow, notes: [], contradictions: 0, clusters: 4, now });
+    expect(known.tiles.find((t) => t.id === "clusters")).toMatchObject({ value: 4 });
+  });
+  it("clusters(): null until the Space view builds the space (never builds it itself), then the count, until the notes change", () => {
+    const v = mkdtempSync(join(tmpdir(), "brain-lazy-"));
+    mkdirSync(join(v, "Ops"), { recursive: true });
+    for (let i = 0; i < 6; i++) writeFileSync(join(v, `Ops/n${i}.md`), `---\ntitle: Note ${i}\n---\nThe vault and the gate, note ${i}, ${i % 2 ? "approvals and keys" : "updates and the image"}.\n`);
+    const svc = brainService({ vault: v, docs: null, now: () => now });
+    expect(svc.clusters()).toBeNull();
+    expect(svc.clusters()).toBeNull();
+    const built = svc.space({}).clusters.length;
+    expect(svc.clusters()).toBe(built);
+    writeFileSync(join(v, "Ops/n9.md"), "---\ntitle: New\n---\nA new note changes the space.\n");
+    expect(svc.clusters()).toBeNull();
   });
 });

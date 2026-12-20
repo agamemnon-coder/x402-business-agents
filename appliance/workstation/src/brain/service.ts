@@ -58,6 +58,13 @@ export function brainService(o: BrainServiceOptions) {
   const load = (): Note[] => loadVault(o.vault, o.docs);
   let meaningCache: { key: string; value: ReturnType<typeof rankIndex> } | null = null;
   let spaceCache: { key: string; value: Space } | null = null;
+  /** The notes the vector space is built from (the view's filters; private notes never), and the key it is kept under. */
+  const spaceDocs = (body: unknown) => {
+    const f = ViewBody.parse(body ?? {});
+    const raw = load(), notes = filtered(brainNotes(raw, o.now()), f, raw), keep = new Set(notes.map((n) => n.id));
+    const docs = raw.filter((n) => keep.has(n.path) && !isPrivate(n.path, n.frontmatter)).map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` }));
+    return { notes, docs, key: docs.map((d) => `${d.id}:${d.text.length}`).join("|") };
+  };
   /** Search by question (./rank.ts) over the notes that may be searched this way (private ones left out), kept until they change. */
   const ranked = (raw: readonly Note[]) => {
     const open = raw.filter((n) => !isPrivate(n.path, n.frontmatter)), key = open.map((n) => `${n.path}:${n.body.length}`).join("|");
@@ -106,10 +113,7 @@ export function brainService(o: BrainServiceOptions) {
     },
     /** The brain's vector space (./embed.ts): every note embedded here, placed in 3-D, clustered, with its neighbours. Kept until the notes change. */
     space(body: unknown) {
-      const f = ViewBody.parse(body ?? {});
-      const raw = load(), notes = filtered(brainNotes(raw, o.now()), f, raw), keep = new Set(notes.map((n) => n.id));
-      const docs = raw.filter((n) => keep.has(n.path) && !isPrivate(n.path, n.frontmatter)).map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` }));
-      const key = docs.map((d) => `${d.id}:${d.text.length}`).join("|");
+      const { notes, docs, key } = spaceDocs(body);
       if (spaceCache?.key !== key) spaceCache = { key, value: space(docs) };
       const s = spaceCache.value, byId = new Map(notes.map((n) => [n.id, n]));
       return { ...s, notes: Object.fromEntries(s.points.map((p) => { const n = byId.get(p.id)!; return [p.id, { title: n.title, space: n.space, date: n.date, status: n.status, untrusted: n.untrusted }]; })) };
@@ -138,8 +142,17 @@ export function brainService(o: BrainServiceOptions) {
       const mentions = new Map(raw.filter((n) => keep.has(n.path)).map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
       return health(systemGraph(notes, { security: input.security, audit: input.audit, mentions }, o.now()), notes, input);
     },
+    /**
+     * How many subjects the vector space found, or null while it is not built for the notes as they are now. Building it
+     * (embeddings, k-means, neighbours) takes seconds over a large vault and holds the desk's one thread, so this never
+     * builds it: the count comes from the Space view's last build (space() above), and the command centre says so until then.
+     */
+    clusters(): number | null {
+      const { key } = spaceDocs({});
+      return spaceCache?.key === key ? spaceCache.value.clusters.length : null;
+    },
     /** The command centre (./command.ts): weak spots, agents, gates, the vector space and the notes as one posture. */
-    command(input: { security?: unknown; audit?: unknown; tracker?: unknown; flow: Flow; clusters: number }) {
+    command(input: { security?: unknown; audit?: unknown; tracker?: unknown; flow: Flow; clusters: number | null }) {
       const raw = load(), notes = brainNotes(raw, o.now());
       const mentions = new Map(raw.map((n) => [n.path, mentionsOf(n.body)] as const).filter(([, m]) => m.length));
       const h = health(systemGraph(notes, { security: input.security, audit: input.audit, mentions }, o.now()), notes, input);

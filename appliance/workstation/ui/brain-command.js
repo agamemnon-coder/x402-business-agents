@@ -104,7 +104,7 @@
         var tx = x + (i % cols) * (tw + 10), ty = y + Math.floor(i / cols) * (th + 10), col = LVL[tl.level];
         panel(tx, ty, tw, th, tl.label);
         // The figure eases to each new read by the clock (vals, in frame()); a change shows its difference for a moment.
-        var v = Math.round(vals[tl.label] === undefined || o.reduced ? tl.value : vals[tl.label]), fz = Math.min(30, th * 0.42);
+        var v = tl.value === null ? "\u2026" : Math.round(vals[tl.label] === undefined || o.reduced ? tl.value : vals[tl.label]), fz = Math.min(30, th * 0.42);
         var vy = th > 110 ? ty + th / 2 + 14 : ty + th - 26;
         text(String(v), tx + 14, vy, "300 " + fz + "px " + F, "#e6edf8");
         ctx.font = "300 " + fz + "px " + F; var vw = ctx.measureText(String(v)).width;
@@ -188,7 +188,7 @@
       // By the clock, the same at 60 or 120 Hz (the sweep and the feed once sat inside this comment, and stood still).
       var k = 1 - Math.pow(0.94, dt * 60);
       shown += (d.threat.level - shown) * k;
-      d.tiles.forEach(function (tl) { var v = vals[tl.label]; vals[tl.label] = v === undefined ? 0 : v + (tl.value - v) * k; });
+      d.tiles.forEach(function (tl) { if (tl.value === null) { delete vals[tl.label]; return; } var v = vals[tl.label]; vals[tl.label] = v === undefined ? 0 : v + (tl.value - v) * k; });
       sweep = (sweep + Math.PI * 2 * dt / 4) % (Math.PI * 2); feedY += 14 * dt;
       draw(); raf = requestAnimationFrame(frame);
     }
@@ -203,7 +203,7 @@
       var old = d; d = data;
       if (old) {
         var was = {}; old.tiles.forEach(function (tl) { was[tl.label] = tl.value; });
-        d.tiles.forEach(function (tl) { if (was[tl.label] !== undefined && was[tl.label] !== tl.value) { flash["p:" + tl.label] = t; fresh[tl.label] = tl.value - was[tl.label]; } });
+        d.tiles.forEach(function (tl) { if (was[tl.label] !== undefined && was[tl.label] !== null && tl.value !== null && was[tl.label] !== tl.value) { flash["p:" + tl.label] = t; fresh[tl.label] = tl.value - was[tl.label]; } });
         if (old.threat.level !== d.threat.level) flash["p:Threat level"] = t;
         var seenF = {}; old.feed.forEach(function (e) { seenF[feedKey(e)] = 1; });
         d.feed.forEach(function (e) { if (!seenF[feedKey(e)]) fresh["f:" + feedKey(e)] = t; });

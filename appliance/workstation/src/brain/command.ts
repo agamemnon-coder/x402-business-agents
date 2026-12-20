@@ -10,7 +10,7 @@ import { z } from "zod";
 
 export type Posture = "calm" | "guarded" | "elevated" | "high" | "severe";
 export interface Blip { id: string; at: string; title: string; severity: Severity; sector: number; angle: number; r: number }
-export interface Tile { id: string; label: string; value: number; of: number | null; level: "ok" | "warn" | "bad"; says: string }
+export interface Tile { id: string; label: string; /** null: not known yet (the Space view has not built the vector space). */ value: number | null; of: number | null; level: "ok" | "warn" | "bad"; says: string }
 export interface Command {
   threat: { level: number; posture: Posture; why: string[] };
   tiles: Tile[];
@@ -50,7 +50,7 @@ export function checklistOf(tracker: unknown): Checklist | null {
   return { done: n("done"), applies: total - n("not_applicable") - n("duplicate"), total, partial: n("partial"), open_code: n("open_code"), open_owner: n("open_owner"), open_partner: n("open_partner") };
 }
 
-export function command(input: { health: Health; flow: Flow; notes: readonly BrainNote[]; contradictions: number; clusters: number; now: Date; tracker?: unknown }): Command {
+export function command(input: { health: Health; flow: Flow; notes: readonly BrainNote[]; contradictions: number; /** null until the Space view has built the vector space for the notes as they are (./service.ts clusters()). */ clusters: number | null; now: Date; tracker?: unknown }): Command {
   const checklist = checklistOf(input.tracker);
   const { health: h, flow, notes } = input;
   const c = h.counts.weak;
@@ -91,7 +91,7 @@ export function command(input: { health: Health; flow: Flow; notes: readonly Bra
       : { id: "gates", label: "Money-path gates", value: flow.gates.length, of: null, level: "ok", says: "each a function with its test" },
     { id: "notes", label: "Notes current", value: current, of: notes.length, level: lvl(false, stale > notes.length / 4), says: `${stale} faded · ${disputed} disputed` },
     { id: "untrusted", label: "From outside", value: untrusted, of: notes.length, level: lvl(false, untrusted > 0), says: "data, never instructions" },
-    { id: "clusters", label: "Subjects found", value: input.clusters, of: null, level: "ok", says: "k-means over 512-d embeddings" },
+    { id: "clusters", label: "Subjects found", value: input.clusters, of: null, level: "ok", says: input.clusters === null ? "open Space to find them (k-means over 512-d embeddings)" : "k-means over 512-d embeddings" },
     { id: "contra", label: "Contradictions", value: input.contradictions, of: null, level: lvl(false, input.contradictions > 0), says: "two notes that cannot both hold" },
   ];
 

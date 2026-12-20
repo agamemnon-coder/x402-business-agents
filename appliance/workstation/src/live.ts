@@ -636,7 +636,7 @@ export function liveBackend(): DeskBackend {
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
       "brain.command": async () => {
         const security = await backend.reads.security().catch(() => null), audit = await backend.reads.audit().catch(() => null);
-        return ok(brain.command({ security, audit, tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null), flow: agentFlow({ agents: await backend.reads.agents().catch(() => null), audit, security }), clusters: brain.space({}).clusters.length }));
+        return ok(brain.command({ security, audit, tracker: readJson(join(P.repo, "docs/security/master-checklist/tracker.json"), null), flow: agentFlow({ agents: await backend.reads.agents().catch(() => null), audit, security }), clusters: brain.clusters() }));
       },
       "brain.inspect": async (b) => ok(brain.inspect(b)),
       "brain.sources": async (b) => ok(brain.sources(b)),

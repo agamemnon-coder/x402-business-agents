@@ -445,7 +445,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
       "brain.command": async () => {
         const security = await backend.reads.security(), audit = await backend.reads.audit();
-        return ok(brain.command({ security, audit, tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")), flow: agentFlow({ agents: await backend.reads.agents(), audit, security }), clusters: brain.space({}).clusters.length }));
+        return ok(brain.command({ security, audit, tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")), flow: agentFlow({ agents: await backend.reads.agents(), audit, security }), clusters: brain.clusters() }));
       },
       "brain.inspect": async (b) => ok(brain.inspect(b)),
       "brain.sources": async (b) => ok(brain.sources(b)),
