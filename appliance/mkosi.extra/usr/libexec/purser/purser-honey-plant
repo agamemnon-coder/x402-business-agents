@@ -5,20 +5,23 @@
 # opens nothing anywhere, and Purser Cloud records its use as honeytoken.used. The kernel audit watches the directory
 # for any read (purser-honey, appliance/mkosi.extra/usr/lib/purser/audit/purser.rules); purser-guard turns a read into
 # a critical finding, locks every session and proposes dropping the notary link (appliance/shell/src/guard.ts).
-# Run once: an existing .planted marker leaves the decoys as they are.
+# Run once: an existing .planted marker leaves the decoys as they are. PURSER_HONEY_REPLANT=1 (purser-honey-replant.service,
+# started from the Security Center after the administrator's password) plants them again: fresh honeytokens over the
+# old ones, so a decoy that was read, copied or lost is worthless from then on.
 set -euo pipefail
 dir="${PURSER_HONEY_DIR:-/etc/purser/honey}"
-[ -e "$dir/.planted" ] && exit 0
+[ -e "$dir/.planted" ] && [ "${PURSER_HONEY_REPLANT:-}" != 1 ] && exit 0
 umask 077
 mkdir -p "$dir"
 chmod 0700 "$dir"
 rand() { head -c "$1" /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$2"; }
 token() { printf 'pck_kHONEY%s_%s' "$(rand 32 7)" "$(rand 64 43)"; }
-plant() { local f="$dir/$1"; printf '%s\n' "$2" > "$f"; chmod 0400 "$f"; }
+plant() { local f="$dir/$1"; rm -f "$f"; printf '%s\n' "$2" > "$f"; chmod 0400 "$f"; }
 plant airwallex-live.env "# Airwallex production (do not commit)
 AIRWALLEX_CLIENT_ID=$(rand 32 22)
 AIRWALLEX_API_KEY=$(token)"
 plant purser-cloud-admin.token "$(token)"
 plant vault-recovery.txt "Purser Vault recovery token (keep offline): $(token)"
+rm -f "$dir/.planted"
 : > "$dir/.planted"
 chmod 0400 "$dir/.planted"

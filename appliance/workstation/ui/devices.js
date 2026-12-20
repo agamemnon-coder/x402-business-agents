@@ -5,7 +5,7 @@
 (function () {
   var PH = { firmware: "#8494b8", loader: "#a9c8f0", kernel: "#7cc4ff", initrd: "#2dd4bf", userspace: "#5ee3a0" };
   var GLYPH = { keyboard: "u_kbd", input: "u_kbd", mouse: "u_dev", storage: "u_disk", "security key": "u_key", camera: "u_cam", hub: "u_hub", network: "u_net", wireless: "u_net" };
-  function fit(c) { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
+  function fit(c) { var r = (window.__purserBox ? window.__purserBox(c) : c.getBoundingClientRect()), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
   function grow(el, prop, v) { el.style[prop] = "0%"; requestAnimationFrame(function () { requestAnimationFrame(function () { el.style[prop] = v; }); }); }
   function mount(box, k) {
     var h = k.h, data = null, watts = [], seen = false, shown = 0;
@@ -34,7 +34,8 @@
       g.fillStyle = "rgba(214,226,246,.6)"; g.font = "400 10.5px Inter, system-ui"; g.textAlign = "left"; g.fillText("DRAW · " + watts[watts.length - 1] + " W", 4, 12);
     }
     var last = 0, dt = 1 / 60; // eased by the clock: the same speed at 60, 120 or 144 Hz
-    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 60; last = t; drawRing(t); requestAnimationFrame(frame); }
+    var still = !!(window.__purserMotion && window.__purserMotion.reduced()) || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches); // reduced motion: a still picture, redrawn once a second
+    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; if (still) { dt = 1; drawRing(0); window.setTimeout(function () { requestAnimationFrame(frame); }, 1000); return; } dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 60; last = t; drawRing(t); requestAnimationFrame(frame); }
     function paint(first) {
       var d = data, blocked = d.usb.filter(function (u) { return u.policy !== "allow"; }), risky = d.usb.filter(function (u) { return u.risk; }), b = d.power.batteries[0];
       var tile = function (k2, v, lv, s) { return h("div", { cls: "nt-tile " + (lv || "") }, h("span", { text: k2 }), h("b", { text: String(v) }), h("em", { text: s })); };

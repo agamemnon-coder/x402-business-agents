@@ -5,7 +5,7 @@
 "use strict";
 (function () {
   var SEV = ["critical", "high", "medium", "low"], SC = { critical: "#ff5a63", high: "#ff8a5c", medium: "#f5b14c", low: "#7cc4ff" };
-  function fit(c) { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
+  function fit(c) { var r = (window.__purserBox ? window.__purserBox(c) : c.getBoundingClientRect()), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
   function grade(s) { return s >= 90 ? "Protected" : s >= 70 ? "Some risk" : s >= 40 ? "At risk" : "Exposed"; }
   function tone(s) { return s >= 90 ? "#5ee3a0" : s >= 70 ? "#f5d38a" : s >= 40 ? "#f5b14c" : "#ff5a63"; }
   function mount(box, k) {
@@ -34,7 +34,8 @@
       g.font = "400 10.5px Inter, system-ui"; g.fillStyle = "rgba(214,226,246,.5)"; g.fillText("OF 100", cx, cy + 36);
     }
     var last = 0;
-    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 60; last = t; drawGauge(t); requestAnimationFrame(frame); }
+    var still = !!(window.__purserMotion && window.__purserMotion.reduced()) || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches); // reduced motion: a still picture, redrawn once a second
+    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; if (still) { dt = 1; drawGauge(0); window.setTimeout(function () { requestAnimationFrame(frame); }, 1000); return; } dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 60; last = t; drawGauge(t); requestAnimationFrame(frame); }
     function stepRow(c) { var st = h("span", { cls: "sc-st wait", text: "waiting" }), sum = h("span", { cls: "sc-sum" }), ms = h("span", { cls: "sc-ms mono" }); var li = h("li", { cls: "sc-step" }, h("span", { cls: "sc-area", text: c.area }), h("b", { text: c.label }), sum, ms, st); steps.appendChild(li); return { li: li, st: st, sum: sum, ms: ms }; }
     function setStep(r, res) { r.st.className = "sc-st " + res.status; r.st.textContent = res.status === "pass" ? "passed" : res.status === "fail" ? "issues" : "not checked"; r.sum.textContent = res.summary; r.ms.textContent = res.ms + " ms"; r.li.className = "sc-step done " + res.status; }
     function paintReport(rep, verified) {

@@ -45,7 +45,7 @@ export const netScript = (o: NetOptions): string => `
   var made = {};
   // A seeded random, so the picture is the same on every visit.
   var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
-  var W = 0, H = 0, D = 1, pts = [], grid = null, streams = [], blinks = [], bokeh = [], G = { cx: 0, cy: 0, r: 0 };
+  var W = 0, H = 0, D = 1, pts = [], PT = null, BK = [], grid = null, streams = [], blinks = [], bokeh = [], G = { cx: 0, cy: 0, r: 0 };
   // The network: kinds of parties, on a shell a little above the Earth.
   var KINDS = ["spark", "doc", "coin", "cloud", "bank", "shield", "user", "phone", "globe", "wifi", "spark", "coin", "lock", "cloud", "user", "shield", "doc", "key", "bank", "user", "wifi", "spark"];
   // What the network carries, said on a few nodes as a console would: Purser's own mechanisms, no figure and no place.
@@ -81,8 +81,12 @@ export const netScript = (o: NetOptions): string => `
         var land = isLand(lo * 180 / Math.PI, la * 180 / Math.PI);
         if (land || i % 4 === 0) out.push([lo, la, land ? 1 : 0]);
       }
-      made[N] = out; }
-    pts = made[N];
+      // As typed arrays too: the cosine and sine of each point's latitude and longitude, so a frame turns the Earth
+      // with multiplications only (no trigonometry and no allocation per point).
+      var n0 = out.length, T = { n: n0, cla: new Float32Array(n0), sla: new Float32Array(n0), clo: new Float32Array(n0), slo: new Float32Array(n0), land: new Uint8Array(n0) };
+      for (var k0 = 0; k0 < n0; k0++) { var o0 = out[k0]; T.cla[k0] = Math.cos(o0[1]); T.sla[k0] = Math.sin(o0[1]); T.clo[k0] = Math.cos(o0[0]); T.slo[k0] = Math.sin(o0[0]); T.land[k0] = o0[2]; }
+      made[N] = out; made["t" + N] = T; }
+    pts = made[N]; PT = made["t" + N];
     // The still field: a grid of faint points, drawn once.
     grid = document.createElement("canvas"); grid.width = c.width; grid.height = c.height;
     var g = grid.getContext("2d"), step = Math.round(18 * D);
@@ -149,11 +153,18 @@ export const netScript = (o: NetOptions): string => `
     var rim = x.createRadialGradient(G.cx, G.cy, G.r * .9, G.cx, G.cy, G.r * 1.12);
     rim.addColorStop(0, col(C, 0)); rim.addColorStop(.45, col(C, .12)); rim.addColorStop(1, col(C, 0));
     x.fillStyle = rim; x.beginPath(); x.arc(G.cx, G.cy, G.r * 1.12, 0, 7); x.fill();
-    for (var i = 0; i < pts.length; i++) {
-      var P = pts[i], q = proj(P[0], P[1], rot, 1); if (q[2] < 0) continue;
-      var z = q[2], sz = (P[2] ? 1.9 : 1.2) * (.5 + .5 * z);
-      x.fillStyle = col(C, P[2] ? .3 + .65 * z : .07 + .13 * z); x.fillRect(q[0] - sz / 2, q[1] - sz / 2, sz, sz);
+    // The points in 32 batches (sea and land, 16 depths each): the colour is set once per batch, not once per point.
+    var cR = Math.cos(rot), sR = Math.sin(rot), cT = Math.cos(TILT), sT = Math.sin(TILT);
+    for (var bq = 0; bq < 32; bq++) { if (BK[bq]) BK[bq].length = 0; else BK[bq] = []; }
+    for (var i = 0; i < PT.n; i++) {
+      var sl = PT.slo[i] * cR + PT.clo[i] * sR, cl = PT.clo[i] * cR - PT.slo[i] * sR, Y0 = PT.sla[i], Z0 = PT.cla[i] * cl;
+      var z = Y0 * sT + Z0 * cT; if (z < 0) continue;
+      var bb = BK[(PT.land[i] ? 16 : 0) + Math.min(15, (z * 16) | 0)]; bb.push(G.cx + PT.cla[i] * sl * G.r, G.cy - (Y0 * cT - Z0 * sT) * G.r);
     }
+    for (var bj = 0; bj < 32; bj++) { var lst = BK[bj]; if (!lst.length) continue;
+      var lnd = bj >= 16, zc = ((bj % 16) + .5) / 16, sz = (lnd ? 1.9 : 1.2) * (.5 + .5 * zc), hs = sz / 2;
+      x.fillStyle = col(C, lnd ? .3 + .65 * zc : .07 + .13 * zc);
+      for (var bi = 0; bi < lst.length; bi += 2) x.fillRect(lst[bi] - hs, lst[bi + 1] - hs, sz, sz); }
     // A fine graticule on the front of the Earth.
     x.lineWidth = .6;
     for (var gl = -60; gl <= 60; gl += 30) { x.beginPath(); var on0 = false;
@@ -213,8 +224,13 @@ export const netScript = (o: NetOptions): string => `
       x.fillStyle = col(b.red ? RED : GRN, .55 * v); x.beginPath(); x.arc(b.x, b.y, 1.6, 0, 7); x.fill();
       x.fillStyle = col(b.red ? RED : GRN, .12 * v); x.beginPath(); x.arc(b.x, b.y, 5, 0, 7); x.fill(); });
   }
-  var on = true, raf = 0, last = 0;
-  function loop(t) { raf = 0; if (!on) return; if (t - last > 32) { last = t; frame(t); } raf = requestAnimationFrame(loop); }
+  // The cost cap: a backdrop never takes more than about a sixth of the main thread. A frame that cost k ms waits at least
+  // 6k ms for the next (never under 32 ms: about 30 a second at 60, 120 or 144 Hz; never over half a second), and a
+  // window without focus draws at most 4 frames a second.
+  var on = true, raf = 0, last = 0, gap = 32, focused = !document.hasFocus || document.hasFocus();
+  function loop(t) { raf = 0; if (!on) return; if (t - last > (focused ? gap : Math.max(gap, 250))) { last = t; var c0 = performance.now(); frame(t); gap = Math.max(32, Math.min(500, gap * .8 + (performance.now() - c0) * 6 * .2)); } raf = requestAnimationFrame(loop); }
+  window.addEventListener("blur", function () { focused = false; });
+  window.addEventListener("focus", function () { focused = true; });
   var ready = false;
   function start() { if (!ready) return; if (still) { frame(9000); return; } if (!raf && on) raf = requestAnimationFrame(loop); }
   // The first picture waits for the page to finish loading, so the Earth's points never hold up its load event.

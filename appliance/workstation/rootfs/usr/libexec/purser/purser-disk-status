@@ -1,0 +1,33 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-disk-status (purser-disk-status.service, started by Welcome's "Check" on the disk step): which keys open this
+# machine's encrypted partitions, for Welcome to read (src/welcome.ts, diskCheck). It LISTS and changes nothing:
+# `systemd-cryptenroll <dev>` with no option prints the keyslot table; `cryptsetup luksDump --dump-json-metadata` gives
+# each token's type, and for a TPM2 token whether it needs a PIN and which PCRs it binds. No key, salt or digest leaves
+# this script: /var/lib/purser/disk-unlock.json holds the slot table and those flags only. Binding the disk to the TPM
+# and a PIN (INSTALL.md W4) is the owner's own command in a terminal; Purser never runs it.
+set -euo pipefail
+out=/var/lib/purser/disk-unlock.json
+install -d -m 0755 /var/lib/purser
+tmp=$(mktemp /var/lib/purser/.disk-unlock.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+{
+  for d in $(lsblk -lnpo NAME,FSTYPE | awk '$2 == "crypto_LUKS" { print $1 }'); do
+    [[ "$d" =~ ^/dev/(nvme[0-9]+n[0-9]+p[0-9]+|sd[a-z][0-9]+|vd[a-z][0-9]+)$ ]] || continue
+    list=$(systemd-cryptenroll "$d" 2>/dev/null | head -c 16384 || true)
+    meta=$(cryptsetup luksDump --dump-json-metadata "$d" 2>/dev/null | head -c 1048576 || echo '{}')
+    printf '%s\0%s\0%s\0' "$d" "$list" "$meta"
+  done
+} | /usr/bin/node -e '
+let b = ""; process.stdin.on("data", (c) => (b += c)).on("end", () => {
+  const p = b.split("\0"), devices = [];
+  for (let i = 0; i + 2 < p.length && devices.length < 16; i += 3) {
+    let tokens = [];
+    try { tokens = Object.values(JSON.parse(p[i + 2]).tokens ?? {}).slice(0, 32).map((t) => ({ type: String(t.type ?? "").slice(0, 40), pin: t["tpm2-pin"] === true, pcrs: Array.isArray(t["tpm2-pcrs"]) ? t["tpm2-pcrs"].filter((n) => Number.isInteger(n) && n >= 0 && n <= 23).slice(0, 24) : [] })); } catch { tokens = []; }
+    devices.push({ dev: p[i], list: p[i + 1].slice(0, 16384), tokens });
+  }
+  process.stdout.write(JSON.stringify({ v: 1, at: new Date().toISOString(), devices }) + "\n");
+});' > "$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$out"
+trap - EXIT

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Observability
+Comment=Agent runs as traces, the desk's requests, the doctor's history, services, resources
+Exec=/usr/libexec/purser/purser-app observe
+Icon=os.purser.Observability
+Terminal=false
+Categories=Development;Monitor;
+Keywords=observability;traces;spans;opentelemetry;otlp;logs;services;doctor;
+StartupWMClass=os.purser.Observability
+X-GNOME-UsesNotifications=false

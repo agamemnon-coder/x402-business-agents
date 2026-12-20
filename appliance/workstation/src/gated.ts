@@ -23,12 +23,16 @@ const GATED_KINDS = (Object.keys(CATALOGUE) as TaskKind[]).filter((k) => CATALOG
 /** What gated will confirm and run: the catalogue's gated tasks, three outward settings calls and a radio turned on. Nothing else. */
 export const Outward = z.union([
   Task.refine((t) => GATED_KINDS.includes(t.kind), "not a gated task"),
-  z.strictObject({ kind: z.literal("settings.seal_secret"), name: z.enum(["purser-github-dispatch", "purser-github-read", "purser-linkedin", "purser-claude", "purser-cloud", "purser-contabo", "purser-cloudflare"]), value: z.string().min(8).max(512).regex(/^\S+$/) }),
+  z.strictObject({ kind: z.literal("settings.seal_secret"), name: z.enum(["purser-github-dispatch", "purser-github-read", "purser-linkedin", "purser-claude", "purser-cloud", "purser-contabo", "purser-cloudflare", "purser-grok", "purser-turnstone"]), value: z.string().min(8).max(512).regex(/^\S+$/) }),
   z.strictObject({ kind: z.literal("role.switch"), role: z.enum(ROLES) }),
-  z.strictObject({ kind: z.literal("update.rollback") }),
+  // The digest of the previous image the Updates page showed (updates.ts): the secure screen shows it and the gate rolls
+  // back only while bootc still names that image as the rollback deployment.
+  z.strictObject({ kind: z.literal("update.rollback"), to: z.string().regex(/^sha256:[0-9a-f]{64}$/).optional() }),
   z.strictObject({ kind: z.literal("radio.on"), radio: z.enum(["bluetooth", "wlan", "wwan", "all"]) }),
   // Lifting an agent stop (agentControl.ts, ROADMAP-AGENTS P0 30): one agent by id, or every agent. Pausing needs no gate.
   z.strictObject({ kind: z.literal("agents.resume"), agent: z.union([z.string().regex(/^agt_[0-9a-f]{12}$/), z.literal("all")]) }),
+  // Turning a model or agent connector on (agentConnectors.ts, ROADMAP-AGENTS P3): one connector, by name. Off needs no gate.
+  z.strictObject({ kind: z.literal("connectors.enable"), connector: z.enum(["claude", "grok", "turnstone"]) }),
   z.strictObject({ kind: z.literal("passwords.export"), entries: z.number().int().min(0).max(100_000) }),
   z.strictObject({ kind: z.literal("vpn.killswitch"), on: z.boolean(), endpoints: z.array(z.strictObject({ ip: z.string().max(45), port: z.number().int().min(1).max(65535) })).max(16) }),
   z.strictObject({ kind: z.literal("vpn.import"), name: z.string().regex(/^[A-Za-z0-9_-]{1,15}$/) }),
@@ -66,7 +70,7 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "social.publish" && content) return { title: "Publish this post", rows: [["draft", a.draft], ["text", content.text.replace(/\s+/g, " ").slice(0, 150)], ["length", `${content.text.length} characters`], ["visual", content.visual ?? "none"]], params: a };
   if (a.kind === "settings.seal_secret") return { title: "Seal a token to this machine's TPM", rows: [["name", a.name]], params: { kind: a.kind, name: a.name } };
   if (a.kind === "role.switch") return { title: `Switch to the ${a.role} role`, rows: [["role", a.role]], params: a };
-  if (a.kind === "update.rollback") return { title: "Roll back to the previous image", rows: [["effect", "at the next restart"]], params: a };
+  if (a.kind === "update.rollback") return { title: "Roll back to the previous image", rows: [["effect", "at the next restart"], ...(a.to ? [["image", `${a.to.slice(0, 23)}…`] as [string, string]] : [])], params: a };
   if (a.kind === "passwords.export") return { title: "Export every password as a CSV file", rows: [["entries", String(a.entries)], ["file", "unencrypted CSV, saved on this machine"]], params: a };
   if (a.kind === "vpn.killswitch") return { title: a.on ? "Turn the VPN kill switch on" : "Turn the VPN kill switch off", rows: a.on ? [["effect", "traffic leaves only through the VPN"], ...a.endpoints.map((e): [string, string] => ["VPN server", `${e.ip}:${e.port}`])] : [["effect", "traffic may leave without the VPN"]], params: a };
   if (a.kind === "vpn.import") return { title: "Add a WireGuard VPN connection", rows: [["name", a.name], ["effect", "a new route for traffic, through NetworkManager"]], params: a };
@@ -75,6 +79,7 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "vps.snapshot") return { title: "Take a snapshot of the server at Contabo", rows: [["server", String(a.instance)], ["name", a.name]], params: a };
   if (a.kind === "lockdown.off") return { title: "Turn Lockdown Mode off", rows: [["effect", "new USB devices follow the policy again; outward actions may be confirmed; traffic leaves again"], ["radios", "stay off: each comes back only with your PIN and key"]], params: a };
   if (a.kind === "agents.resume") return { title: a.agent === "all" ? "Resume every agent" : "Resume one agent", rows: [["agent", a.agent], ["effect", "it may start runs again, within its registry entry and budget"]], params: a };
+  if (a.kind === "connectors.enable") return { title: `Turn the ${a.connector === "grok" ? "Grok" : a.connector === "turnstone" ? "Turnstone" : "Claude"} connector on`, rows: [["connector", a.connector], ["scopes", "read only: it writes nothing, approves nothing, pays nothing"]], params: a };
   if (a.kind === "radio.on") return { title: a.radio === "all" ? "Leave airplane mode: turn every radio on" : `Turn ${a.radio === "wlan" ? "Wi-Fi" : a.radio === "wwan" ? "mobile data" : "Bluetooth"} on`, rows: [["radio", a.radio], ["effect", "the machine is reachable over the air again"]], params: a };
   const c = CATALOGUE[a.kind];
   return { title: c.label, rows: [["does", c.does.slice(0, 150)], ...Object.entries(a).filter(([k]) => k !== "kind").map(([k, v]): [string, string] => [k, String(v).slice(0, 150)])], params: a };

@@ -58,7 +58,7 @@ show-in-lock-screen=false
 
 [org/gnome/shell]
 enabled-extensions=['purser@purser.os']
-favorite-apps=['os.purser.SecurityCenter.desktop', 'os.purser.Approvals.desktop', 'os.purser.Agents.desktop', 'os.purser.Knowledge.desktop', 'os.purser.Ask.desktop', 'os.purser.Releases.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Nautilus.desktop']
+favorite-apps=['os.purser.Cockpit.desktop', 'os.purser.SecurityCenter.desktop', 'os.purser.Approvals.desktop', 'os.purser.Agents.desktop', 'os.purser.Knowledge.desktop', 'os.purser.Ask.desktop', 'os.purser.Releases.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Nautilus.desktop']
 welcome-dialog-last-shown-version='999'
 
 [org/gnome/Ptyxis]
@@ -84,7 +84,7 @@ apps=['os.purser.SecurityCenter.desktop', 'os.purser.Status.desktop', 'os.purser
 [org/gnome/desktop/app-folders/folders/purser-work]
 name='Work'
 translate=false
-apps=['os.purser.Approvals.desktop', 'os.purser.Cloud.desktop', 'os.purser.CloudBrowser.desktop', 'os.purser.Ask.desktop', 'os.purser.Agents.desktop', 'os.purser.Brain.desktop', 'os.purser.Knowledge.desktop', 'os.purser.Office.desktop', 'os.purser.Docs.desktop', 'os.purser.Sheets.desktop', 'os.purser.Slides.desktop', 'os.purser.Files.desktop', 'os.purser.Print.desktop', 'os.purser.Pilot.desktop', 'os.purser.Meet.desktop']
+apps=['os.purser.Cockpit.desktop', 'os.purser.Approvals.desktop', 'os.purser.Cloud.desktop', 'os.purser.CloudBrowser.desktop', 'os.purser.Ask.desktop', 'os.purser.Agents.desktop', 'os.purser.Brain.desktop', 'os.purser.Knowledge.desktop', 'os.purser.Office.desktop', 'os.purser.Docs.desktop', 'os.purser.Sheets.desktop', 'os.purser.Slides.desktop', 'os.purser.Files.desktop', 'os.purser.Print.desktop', 'os.purser.Pilot.desktop', 'os.purser.Meet.desktop']
 
 [org/gnome/desktop/app-folders/folders/purser-build]
 name='Build'

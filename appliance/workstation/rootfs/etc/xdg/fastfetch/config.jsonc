@@ -1,0 +1,7 @@
+// Purser OS Workstation's fastfetch defaults (when the owner installs fastfetch): Purser's mark, not Fedora's, which
+// fastfetch would pick from os-release's ID (it stays fedora for toolbox, Flatpak and dnf). The OS line is PRETTY_NAME.
+{
+  "logo": { "type": "file", "source": "/usr/share/purser/brand/purser.txt", "color": { "1": "38;2;110;168;255" } },
+  "display": { "color": { "keys": "38;2;110;168;255" } },
+  "modules": ["title", "separator", "os", "host", "kernel", "uptime", "de", "wm", "terminal", "cpu", "gpu", "memory", "disk", "battery", "break"]
+}

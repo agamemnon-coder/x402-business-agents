@@ -18,7 +18,7 @@
     var shown = 0, sweep = 0, hover = null, pinned = null, spots = [], lit = {}, feedY = 0, vals = {}, flash = {}, fresh = {}, F = "Inter, system-ui, sans-serif", M = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
     function set(data) { d = data; lit = {}; if (o.reduced) { shown = d.threat.level; draw(); } else start(); }
-    function size() { var r = canvas.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr); } }
+    function size() { var r = (window.__purserBox ? window.__purserBox(canvas) : canvas.getBoundingClientRect()); dpr = window.devicePixelRatio || 1; if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr); } }
     function text(s, x, y, font, col, align) { ctx.font = font; ctx.fillStyle = col; ctx.textAlign = align || "left"; ctx.fillText(s, x, y); }
     function clip(s, w, font) { ctx.font = font; if (ctx.measureText(s).width <= w) return s; while (s.length > 1 && ctx.measureText(s + "…").width > w) s = s.slice(0, -1); return s + "…"; }
     function panel(x, y, w, h, title) {

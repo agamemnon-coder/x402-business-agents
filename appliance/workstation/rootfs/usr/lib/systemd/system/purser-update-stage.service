@@ -1,7 +1,10 @@
 # Stage the newest signed image (bootc upgrade: pull, verify the signature by containers-policy, write the next
-# deployment). Nothing restarts: it applies at the next boot the person chooses.
+# deployment). Nothing restarts: it applies at the next boot the person chooses. The same rules as the Updates page
+# (src/updates.ts): on AC power or a charged battery, never during a call (purser-update-may), also from the timer.
 [Unit]
 Description=Purser: stage the newest signed Workstation image
 [Service]
 Type=oneshot
+ExecCondition=/usr/libexec/purser/purser-update-may
 ExecStart=/usr/bin/bootc upgrade --quiet
+ExecStopPost=-/usr/libexec/purser/purser-bootc-status

@@ -1,0 +1,97 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-brand-machine (purser-brand-machine.service, at each boot): the Fedora names that live outside the image, in
+# this machine's own /etc, /var and /boot, made Purser's. The image cannot reach them (the installer wrote them), and
+# an update or a Fedora tool can bring one back, so this runs at every boot and does nothing once all is done:
+#   - the host name, when the installer left Fedora's ("fedora", "localhost"): purser (os-release's DEFAULT_HOSTNAME);
+#   - Fedora's Flatpaks Purser OS does not use, removed (also on machines whose first boot already happened); the kept
+#     ones (Calculator, Calendar, ...) moved to Flathub's verified copy when Flathub has it; then the "fedora" and
+#     "fedora-testing" remotes deleted once nothing is installed from them (as Universal Blue's images do);
+#   - the boot menu: Purser's colours and quiet boot (/boot/grub2/custom.cfg from the image's copy, only when that file
+#     is absent or Purser's own; an owner's own custom.cfg is kept) and menu_auto_hide=2 in the grub environment;
+#   - the root file system's label, "fedora" (shown in Disks and Files), renamed purser when nothing names it by label.
+# Each step stands alone: one that cannot run says so and changes nothing, and the next still runs. Never fails the boot.
+set -uo pipefail
+BOOT=${PURSER_BOOT:-/boot}
+ETC=${PURSER_ETC:-/etc}
+log() { echo "purser-brand-machine: $*"; }
+
+# The Flatpaks first boot removes (purser-ws-firstboot), the same list.
+REMOVE=(org.fedoraproject.MediaWriter org.gnome.Contacts org.gnome.Weather org.gnome.Maps org.gnome.Characters
+  org.gnome.Connections org.gnome.font-viewer org.gnome.Extensions org.gnome.Tour org.gnome.Yelp)
+
+step_hostname() {
+  local h=""
+  [ -r "$ETC/hostname" ] && h=$(tr -d '[:space:]' <"$ETC/hostname")
+  case "${h,,}" in
+    fedora | fedora.localdomain | localhost | localhost.localdomain)
+      if command -v hostnamectl >/dev/null && hostnamectl set-hostname purser 2>/dev/null; then :; else printf 'purser\n' >"$ETC/hostname"; fi
+      log "host name $h is now purser" ;;
+  esac
+}
+
+step_flatpak() {
+  command -v flatpak >/dev/null || return 0
+  local remotes app origin
+  remotes=$(flatpak remotes --system --columns=name 2>/dev/null) || return 0
+  grep -qxE 'fedora|fedora-testing' <<<"$remotes" || return 0
+  for app in "${REMOVE[@]}"; do
+    flatpak info --system "$app" >/dev/null 2>&1 && flatpak uninstall --system --noninteractive -y "$app" >/dev/null 2>&1 && log "removed $app"
+  done
+  # The kept apps: to Flathub's verified copy, only when Flathub answers for that app (never removed without a copy).
+  if grep -qx flathub <<<"$remotes"; then
+    while read -r app origin; do
+      case $origin in fedora | fedora-testing) ;; *) continue ;; esac
+      flatpak remote-info --system flathub "app/$app/x86_64/stable" >/dev/null 2>&1 || { log "$app stays from $origin (Flathub has no verified copy, or no network)"; continue; }
+      flatpak install --system --noninteractive -y --reinstall flathub "app/$app/x86_64/stable" >/dev/null 2>&1 && log "$app now from Flathub" || log "$app: Flathub install did not finish; kept from $origin"
+    done < <(flatpak list --system --app --columns=application,origin 2>/dev/null)
+  fi
+  flatpak uninstall --system --unused --noninteractive -y >/dev/null 2>&1 || true
+  for origin in fedora fedora-testing; do
+    grep -qx "$origin" <<<"$remotes" || continue
+    if flatpak list --system --all --columns=origin 2>/dev/null | grep -qx "$origin"; then log "remote $origin kept: something is still installed from it"; continue; fi
+    flatpak remote-delete --system --force "$origin" >/dev/null 2>&1 && log "remote $origin deleted"
+  done
+}
+
+# /boot is mounted read-only on some installs: write with it read-write for the moment of the write only.
+with_boot_rw() {
+  local ro=0 rc
+  if findmnt -n -o OPTIONS --mountpoint "$BOOT" 2>/dev/null | tr ',' '\n' | grep -qx ro; then mount -o remount,rw "$BOOT" || return 1; ro=1; fi
+  "$@"; rc=$?
+  [ "$ro" = 1 ] && mount -o remount,ro "$BOOT"
+  return "$rc"
+}
+
+write_custom_cfg() { install -m 0644 "$1" "$2.purser-new" && mv -f "$2.purser-new" "$2" && sync; }
+
+step_grub() {
+  local src=${PURSER_GRUB_CFG:-/usr/lib/purser/grub/custom.cfg} dst="$BOOT/grub2/custom.cfg" cur
+  [ -d "$BOOT/grub2" ] && [ -f "$src" ] || return 0
+  if [ -e "$dst" ] && ! head -n1 "$dst" | grep -q '^# purser-grub:'; then
+    log "$dst is the owner's own; kept"
+  elif ! cmp -s "$src" "$dst"; then
+    if command -v grub2-script-check >/dev/null && ! grub2-script-check "$src"; then log "$src does not parse; the boot menu is not changed"; return 1; fi
+    with_boot_rw write_custom_cfg "$src" "$dst" && log "boot menu: Purser's colours and quiet boot"
+  fi
+  if command -v grub2-editenv >/dev/null && [ -f "$BOOT/grub2/grubenv" ]; then
+    cur=$(grub2-editenv "$BOOT/grub2/grubenv" list 2>/dev/null | sed -n 's/^menu_auto_hide=//p')
+    [ "$cur" = 2 ] || { with_boot_rw grub2-editenv "$BOOT/grub2/grubenv" set menu_auto_hide=2 && log "boot menu hidden unless Esc or Shift is held"; }
+  fi
+}
+
+step_label() {
+  local src fstype label f
+  command -v btrfs >/dev/null || return 0
+  read -r src fstype label < <(findmnt -n -o SOURCE,FSTYPE,LABEL --target /sysroot 2>/dev/null || findmnt -n -o SOURCE,FSTYPE,LABEL /) || return 0
+  [ "$fstype" = btrfs ] && [ "$label" = fedora ] || return 0
+  for f in "$ETC/fstab" "$ETC/crypttab" /proc/cmdline "$BOOT/grub2/grub.cfg" "$BOOT"/loader/entries/*.conf; do
+    [ -r "$f" ] && grep -qiE 'LABEL=fedora\b|--label fedora\b' "$f" && { log "the file system's label stays: $f names it"; return 0; }
+  done
+  btrfs filesystem label "$(findmnt -n -o TARGET --target /sysroot 2>/dev/null || echo /)" purser && log "file system label fedora is now purser"
+}
+
+for s in step_hostname step_flatpak step_grub step_label; do
+  "$s" || log "${s#step_}: did not finish; nothing else in it changed"
+done
+exit 0

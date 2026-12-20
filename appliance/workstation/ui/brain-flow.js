@@ -41,7 +41,7 @@
       if (o.reduced) draw(); else start();
     }
     function layout() {
-      var r = canvas.getBoundingClientRect(); dpr = window.devicePixelRatio || 1;
+      var r = rectOf(); dpr = window.devicePixelRatio || 1;
       W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr);
       if (!flow) return;
       var left = 26, right = 20, top = 80, bottom = 70, weights = { money: 1.25, security: 1, assist: 0.95, ship: 0.8 };
@@ -75,9 +75,12 @@
     function focus(id) { var c = centre(id); if (!c) return; picked = id; fly(c[0], c[1] + 30, Math.min(1.9, Math.max(1.35, 260 / CARD_W)), false); if (o.reduced) draw(); }
 
     // ---- drawing ---------------------------------------------------------------------------------------------------------
+    // The canvas's box, kept from a ResizeObserver: the frame loop never reads the layout (only until it first has a size).
+    var box = null;
+    function rectOf() { if (box && box.width) return box; var first = !box, r = canvas.getBoundingClientRect(); if (window.ResizeObserver) { box = { width: r.width, height: r.height }; if (first) new window.ResizeObserver(function (es) { var b = es[es.length - 1].contentRect; box = { width: b.width, height: b.height }; }).observe(canvas); } return r; }
     function draw() {
       if (!flow) return;
-      var r = canvas.getBoundingClientRect(); if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { layout(); if (!picked && !walk) overview(true); }
+      var r = rectOf(); if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { layout(); if (!picked && !walk) overview(true); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = "#020814"; ctx.fillRect(0, 0, W, H); // the network ground: navy (src/ui/netGlobe.ts)
       // depth: a starfield that moves less than the world, and a soft light that follows the pointer

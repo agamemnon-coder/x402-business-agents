@@ -215,7 +215,7 @@ export const globeScript = (o: GlobeOptions): string => `
   CITY = CITY.map(function (q) { return unit(q[0], q[1]); });
   function night(d) { var x = d > 0.07 ? 0 : d < -0.15 ? 1 : (0.07 - d) / 0.22; return x * x * (3 - 2 * x); }
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches, dark = matchMedia("(prefers-color-scheme: dark)");
-  var pts = [], W = 0, H = 0, dpr = 1, raf = 0, seen = true, t0 = 0, lastF = 0, emaF = 0, nF = 0, txt = [], ink = [137, 181, 252], lite = false;
+  var pts = [], W = 0, H = 0, dpr = 1, raf = 0, seen = true, boxed = false, t0 = 0, lastF = 0, emaF = 0, nF = 0, txt = [], ink = [137, 181, 252], lite = false;
   var cx = 0, cy = 0, R = 0, at = null, body = null, rim = null, grid = null, col = "", sampled = 0, bk = []; for (var q0 = 0; q0 < 48; q0++) bk.push([]);
   var bg = null;
   function hex(v) { var m = /^#([0-9a-f]{6})$/i.exec((v || "").trim()); if (!m) return null; var n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
@@ -241,7 +241,7 @@ export const globeScript = (o: GlobeOptions): string => `
     if (!best) best = [W / 2, H / 2, 0];
     cx = best[0]; cy = best[1]; R = Math.max(0, best[2]);
   }
-  function size() { var r = c.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, r.width); H = Math.max(1, r.height);
+  function size() { var r = c.getBoundingClientRect(); boxed = r.width > 0 && r.height > 0; dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, r.width); H = Math.max(1, r.height);
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); theme(); place(); lk = [];
     if (LINKS && c.parentElement) c.parentElement.querySelectorAll(LINKS).forEach(function (e) { var b = e.getBoundingClientRect(), m = /rgba?\\((\\d+), *(\\d+), *(\\d+)/.exec(getComputedStyle(e).backgroundColor);
       if (b.width) lk.push([b.left - r.left - 3, b.top - r.top + b.height / 2, m ? m[1] + "," + m[2] + "," + m[3] : ink.join(","), !LIVE || e.getAttribute("data-state") === "up"]); });
@@ -380,7 +380,8 @@ ${o.console ? CONSOLE_LABEL : `        if (fit) { placed.push([lx, ly, w]);
     }
 ${on(o, ORBIT_JS)}    if (!still) go();
   }
-  function go() { if (!raf && seen && !document.hidden && c.getClientRects().length) raf = requestAnimationFrame(frame); }
+  // Whether the canvas has a box is kept from size() (a ResizeObserver calls it), so the loop never reads the layout.
+  function go() { if (!raf && seen && !document.hidden && boxed) raf = requestAnimationFrame(frame); }
   size();
   if (still) { frame(performance.now()); if ("ResizeObserver" in window) new ResizeObserver(function () { size(); frame(performance.now()); }).observe(c); return; }
   go();

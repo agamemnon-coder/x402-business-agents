@@ -1,0 +1,86 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-nofedora-check [root]: the image build's "no Fedora on screen" check (ROADMAP P0 8, P1 149). It reads what a
+# person sees, not what tools read: the visible launchers' names and actions, os-release's names, /etc/system-release,
+# the console greetings, GDM's and the desktop's dconf defaults, Purser's own units' descriptions (shown at boot), the
+# boot menu's Purser config and any boot entry's title, the splash's theme, the browsers' start pages and bookmarks,
+# and the About page's logo; and fails (exit 1, each hit named) when "Fedora" is there.
+# Internal IDs that tools need stay (ALLOW below): ID=fedora, ID_LIKE and the REDHAT_* keys are never read here, and a
+# value such as org.fedoraproject.MediaWriter.desktop in a dconf list, or the \EFI\fedora loader path, is an ID, not a
+# name. Fedora artwork left under /usr/share is a warning, not a failure (the logo swap is best effort).
+set -uo pipefail
+R=${1:-/}
+R=${R%/}
+# The allowlist of internal IDs, removed from a value before it is searched (extended regular expressions).
+ALLOW='org\.fedoraproject\.[A-Za-z0-9._-]+|\\EFI\\fedora\\?'
+hits=0
+hit() { printf 'purser-nofedora-check: %s: %s\n' "${1#"$R"}" "$2" >&2; hits=$((hits + 1)); }
+named() { sed -E "s/${ALLOW}//g" <<<"$1" | grep -qi 'fedora'; }
+# Every non-comment line of a file whose value names Fedora.
+lines() { local f=$1 l; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do case $l in ''|'#'*|';'*) continue ;; esac; named "$l" && hit "$f" "$l"; done <"$f"; }
+
+# 1. Launchers a person sees: no NoDisplay or Hidden, shown in GNOME. Name, GenericName and Comment of the entry and
+#    of its actions (the right-click menu), in every language.
+for d in "$R/usr/share/applications" "$R/usr/local/share/applications" "$R/var/lib/flatpak/exports/share/applications"; do
+  for f in "$d"/*.desktop; do
+    [ -f "$f" ] || continue
+    entry=$(awk '/^\[/{g=($0=="[Desktop Entry]")} g' "$f")
+    grep -qiE '^(NoDisplay|Hidden)[[:space:]]*=[[:space:]]*true' <<<"$entry" && continue
+    grep -qE '^NotShowIn[[:space:]]*=.*\bGNOME\b' <<<"$entry" && continue
+    if grep -qE '^OnlyShowIn[[:space:]]*=' <<<"$entry" && ! grep -qE '^OnlyShowIn[[:space:]]*=.*\bGNOME\b' <<<"$entry"; then continue; fi
+    while IFS= read -r l; do named "${l#*=}" && hit "$f" "$l"; done < <(awk '/^\[/{g=($0=="[Desktop Entry]" || $0 ~ /^\[Desktop Action /)} g' "$f" | grep -E '^(Name|GenericName|Comment)(\[[^]]+\])?[[:space:]]*=')
+  done
+done
+
+# 2. The system's names: os-release's visible keys (Settings, About; hostnamectl; the boot's "Welcome to"), and
+#    /etc/system-release.
+logo=""
+for f in "$R/usr/lib/os-release" "$R/etc/os-release"; do
+  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  while IFS= read -r l; do named "${l#*=}" && hit "$f" "$l"; done < <(grep -E '^(NAME|PRETTY_NAME|VARIANT|LOGO|DEFAULT_HOSTNAME)=' "$f")
+  logo=$(sed -n 's/^LOGO=//p' "$f" | tr -d '"' | head -n1)
+done
+[ -e "$R/etc/system-release" ] && named "$(head -n1 "$R/etc/system-release" 2>/dev/null)" && hit "$R/etc/system-release" "$(head -n1 "$R/etc/system-release")"
+# The About page asks the icon theme for LOGO-text-dark, LOGO-text and LOGO; scalable, so every size it asks is found.
+if [ -n "$logo" ]; then
+  for n in "$logo" "$logo-text" "$logo-text-dark"; do
+    [ -f "$R/usr/share/icons/hicolor/scalable/apps/$n.svg" ] || hit "$R/usr/share/icons/hicolor/scalable/apps" "LOGO icon $n.svg is missing"
+  done
+fi
+
+# 3. The console's greetings.
+for f in "$R/etc/issue" "$R/etc/issue.net" "$R/etc/motd" "$R"/etc/motd.d/* "$R"/usr/lib/motd.d/*; do lines "$f"; done
+
+# 4. The desktop's and GDM's defaults (dconf keyfiles; comments are not shown). GDM must name its own logo.
+for f in "$R"/etc/dconf/db/*.d/*; do lines "$f"; done
+if [ -d "$R/etc/dconf/db/gdm.d" ] && ! cat "$R"/etc/dconf/db/gdm.d/* 2>/dev/null | grep -qE "^logo='[^']+'"; then hit "$R/etc/dconf/db/gdm.d" "no logo= of its own (GDM would show the distribution's)"; fi
+
+# 5. Purser's own units: their Description is what the boot and `systemctl status` show.
+for f in "$R"/usr/lib/systemd/system/purser* "$R"/usr/lib/systemd/user/purser*; do
+  [ -f "$f" ] || continue
+  while IFS= read -r l; do named "${l#*=}" && hit "$f" "$l"; done < <(grep -E '^Description=' "$f")
+done
+
+# 6. The boot: Purser's boot menu config, any boot entry's title, the splash.
+lines "$R/usr/lib/purser/grub/custom.cfg"
+for f in "$R"/boot/loader/entries/*.conf; do [ -f "$f" ] || continue; while IFS= read -r l; do named "$l" && hit "$f" "$l"; done < <(grep -E '^title ' "$f"); done
+if [ -f "$R/etc/plymouth/plymouthd.conf" ] && ! grep -qx 'Theme=purser' "$R/etc/plymouth/plymouthd.conf"; then hit "$R/etc/plymouth/plymouthd.conf" "the splash is not Purser's theme"; fi
+for f in "$R"/usr/share/plymouth/themes/purser/*.plymouth "$R"/usr/share/plymouth/themes/purser/*.script; do lines "$f"; done
+
+# 7. The browsers: policies, start page, the distribution's About line, default bookmarks and first-run preferences.
+for f in "$R/etc/firefox/policies/policies.json" "$R"/etc/chromium/policies/managed/*.json \
+  "$R"/usr/lib64/firefox/distribution/distribution.ini "$R"/usr/lib/firefox/distribution/distribution.ini \
+  "$R/usr/share/bookmarks/default-bookmarks.html" "$R/etc/chromium/master_preferences" "$R/etc/chromium/initial_preferences" \
+  "$R/usr/lib64/chromium-browser/master_preferences" "$R/usr/lib64/chromium-browser/initial_preferences" "$R/usr/share/purser/start/index.html"; do
+  lines "$f"
+done
+
+# Artwork: a warning only.
+art=$(find "$R/usr/share/pixmaps" "$R/usr/share/icons/hicolor" -iname '*fedora*' 2>/dev/null | wc -l)
+[ "$art" -eq 0 ] || echo "purser-nofedora-check: warning: $art Fedora artwork file(s) left under /usr/share (not shown by Purser's settings)" >&2
+
+if [ "$hits" -gt 0 ]; then
+  echo "purser-nofedora-check: $hits visible Fedora name(s); hide the launcher, or give it Purser's name" >&2
+  exit 1
+fi
+echo "purser-nofedora-check: no Fedora name where a person looks"

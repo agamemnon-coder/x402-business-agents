@@ -1,0 +1,7 @@
+{
+  "homepage_is_newtabpage": true,
+  "browser": { "show_home_button": false, "check_default_browser": false },
+  "bookmark_bar": { "show_on_all_tabs": false },
+  "distribution": { "skip_first_run_ui": true, "suppress_first_run_default_browser_prompt": true, "import_bookmarks": false, "import_history": false, "import_search_engine": false },
+  "first_run_tabs": ["chrome://newtab/"]
+}

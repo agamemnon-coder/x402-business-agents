@@ -22,7 +22,10 @@
       d.neighbours.forEach(function (e) { (nb[e[0]] = nb[e[0]] || []).push([e[1], e[2]]); (nb[e[1]] = nb[e[1]] || []).push([e[0], e[2]]); });
       if (o.reduced) draw(); else start();
     }
-    function size() { var r = canvas.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr); } }
+    // The canvas's box, kept from a ResizeObserver: the frame loop never reads the layout (only until it first has a size).
+    var box = null;
+    function rectOf() { if (box && box.width) return box; var first = !box, r = canvas.getBoundingClientRect(); if (window.ResizeObserver) { box = { width: r.width, height: r.height }; if (first) new window.ResizeObserver(function (es) { var b = es[es.length - 1].contentRect; box = { width: b.width, height: b.height }; }).observe(canvas); } return r; }
+    function size() { var r = rectOf(); dpr = window.devicePixelRatio || 1; if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr); } }
     /** World (x, y, z in [-1, 1]) to screen, with depth: orbit by yaw and pitch, then perspective. */
     function project(x, y, z) {
       var cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);

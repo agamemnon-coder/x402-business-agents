@@ -11,6 +11,26 @@ loses" first. Test money only. Built here on 4 December 2026; first flashed on 1
 | [solo2.patch](solo2.patch) | Against [solokeys/solo2](https://github.com/solokeys/solo2) `45311f0`: the `purser` feature of the lpc55 runner, the Purser ML-DSA backend in `solo-apps`' Trussed dispatch, `make build-purser-hacker` / `build-purser-evk`, libcrux at opt-level 3, the lock file |
 | [build.sh](build.sh) | Clones solo2 at that commit into `build/` (git-ignored), applies the patch, builds |
 | [stack-budget.py](stack-budget.py) | The image's RAM budget: static RAM, the stack left, the approval's call chain (static analysis) |
+| [too-fast-touch.py](too-fast-touch.py) | Owner-run: repeats the too-fast-touch check (`0xF5`) on the flashed key, with a baseline and a last approval to show the refusals moved no counter; writes JSON for the run record |
+| [too-fast-touch-on-emulator.py](too-fast-touch-on-emulator.py) | The same script against the emulator, no key needed (a fake HID device; the prompts play the finger) |
+
+### Refreshing the patch's lock file
+
+`solo2.patch` is `git diff` of the patched clone, lock file included. When the Purser crates' pinned dependencies
+change (libcrux-ml-dsa 0.0.12 to 0.0.13, December 2026), `./build.sh` lets cargo update the clone's `Cargo.lock`
+itself; then regenerate the patch and check it:
+
+```sh
+./build.sh                                                     # cargo resolves the new pins in build/solo2/Cargo.lock
+(cd build/solo2 && cargo metadata --locked --format-version 1 >/dev/null)   # the lock matches every manifest
+git -C build/solo2 diff > solo2.patch
+git -C build/solo2 worktree add --detach /tmp/solo2-check 45311f0b6761187d409ea3e7ea34f896810eb156
+git -C /tmp/solo2-check apply --check "$PWD/solo2.patch" && git -C build/solo2 worktree remove --force /tmp/solo2-check
+```
+
+Done on 20 December 2026: the patch now locks libcrux-ml-dsa 0.0.13 (with libcrux-intrinsics 0.0.11, -macros 0.0.5,
+-platform 0.0.5, -secrets 0.0.9, -sha3 0.0.13, -traits 0.0.11), the versions the 19 December image was built with;
+only lock-file lines changed, `cargo metadata --locked` passes and the patch applies to a clean `45311f0`.
 
 ## How a third-party Trussed app joins the Solo 2 firmware
 
@@ -67,6 +87,16 @@ Needs Rust 1.97.0 with `thumbv8m.main-none-eabi` and `llvm-tools` (the Purser cr
 for its own builds), `arm-none-eabi-gcc` (littlefs2's C; `apt-get install gcc-arm-none-eabi`), `flip-link` and
 `cargo-binutils`. The Solo 2 firmware is `thumbv8m.main-none-eabi` (soft-float ABI), so the Purser crates are built
 for that target here; they also check for `thumbv8m.main-none-eabihf` (../../README.md).
+
+| 20 December 2026 (bound legs, per-credential counters, self attestation) | Figure |
+|---|---|
+| `app-purser-hacker.bin` | **484,984 bytes**, sha256 `96bcd928…c63e453d`, of the 512 KiB code region (39,304 spare) |
+| Static RAM | 86,484 bytes, unchanged: 192,044 left for the stack |
+| Approval chain by `stack-budget.py` | 7,784 + 41,084 (the app) + 129,616 (Trussed, of which libcrux 0.0.13's `sign_mut` 113,456) = **178,484**: **13,560** to spare before interrupts (the USB interrupt's 9,688 fits) |
+
+`makeCredential` and `getAssertion` are no longer inlined into the app's `call`: inlined, their buffers shared one
+frame (19,984 bytes) and the margin fell to 8,956, below the USB interrupt's 9,688; apart, the margin is 2,516 bytes
+better than the image of 19 December (measured the same way: 11,044).
 
 | 4 December 2026 | Figure |
 |---|---|
@@ -174,7 +204,21 @@ Test money only; every term fictional (the emulator's sample terms). Each step s
    "post-quantum passkey (ML-DSA-65, Purser Key (Solo 2 Hacker, dev))".
 7. **Approve**: the sample terms sign both legs after a touch ≥ 1.5 s after the request; a touch held from before
    the request, or a touch within 1.5 s, is refused (`0xF5`); no touch in 30 s, nothing signed; counters strictly
-   increase across three approvals.
+   increase across three approvals. The too-fast touch has its own script, below.
+7a. **The too-fast touch, again** (not shown on 19 December: the touch came later than 1.5 s). On the computer the key
+   is plugged into, with `pip install fido2==2.3.0 cryptography`:
+   ```sh
+   python3 too-fast-touch.py --out too-fast-touch.json            # two new credentials (one touch each), then:
+   #   1/4 baseline: press Enter, wait ~3 s, touch                  -> 0x00, both legs signed
+   #   2/4 finger NEXT to the pad, press Enter, touch the moment the LED breathes  -> 0xF5, nothing signed
+   #       (if the key signed, the touch was slower than 1.5 s: it asks again, up to --tries times)
+   #   4/4 last approval: counters exactly one above the baseline's -> the refusal moved no counter
+   python3 too-fast-touch.py --held --out too-fast-touch.json     # also a touch held from before the request
+   ```
+   Add `--hw-id`/`--pq-id` (hex, printed by an earlier run) to reuse credentials; `--rp-id`/`--origin` if the image
+   was built with other values. It asks for the PIN once (not stored, not printed) and never sets or blocks it.
+   Commit the JSON with the run record. Checked against the emulator (`too-fast-touch-on-emulator.py`): 0xF5 on a
+   touch 0.3 s after the request, 0x2F for a held touch, counters 1,1 then 2,2.
 8. **Refusals**: one cent changed (`0xF1`), a bidi override in the payee (`0xF3`), a wrong origin (`0xF4`), the
    approval credential without terms (`0xF6`): each with no touch asked and no counter moved.
 9. **Time**: note how long the ML-DSA-65 signature takes from touch to answer (not measured here; QEMU has no

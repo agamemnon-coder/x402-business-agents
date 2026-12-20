@@ -91,6 +91,15 @@ export interface HubDeps {
   onActivity?: (node: NodeId, state: "running" | "done" | "failed") => void;
   /** A task done: its result for the brain (./brain/agentNotes.ts). A failure here never fails the task. */
   onDone?: (task: Task, c: { node: NodeId; label: string }, summary: string) => void;
+  /** The agent run ledger (hubLedger.ts, ROADMAP-AGENTS P0 11): every attempt, refused or run, is a row. Type only here. */
+  runs?: HubRuns;
+}
+
+/** Where the hub writes its run rows. A start that cannot be written runs nothing ("every run is a row"). */
+export interface HubRuns {
+  refused: (kind: string, role: Role, code: "not_in_catalogue" | "role" | "gate", detail: string) => void;
+  start: (task: Task, role: Role) => string;
+  end: (run: string, outcome: "done" | "failed", summary: string) => void;
 }
 
 /** Start one task. Order: the catalogue's schema, the role, the gate, then (and only then) the executor. Every attempt is audited. */
@@ -100,21 +109,32 @@ export async function runTask(d: HubDeps, raw: unknown, pin?: unknown): Promise<
   const parsed = Task.safeParse(raw);
   if (!parsed.success) {
     d.audit.append({ role, action: /^[a-z]/.test(kindOf) && kindOf.length >= 2 ? kindOf : "unknown", params: raw ?? null, gate: "none", outcome: "refused", detail: "not in the catalogue" });
+    try { d.runs?.refused(kindOf, role, "not_in_catalogue", "not in the catalogue"); } catch { /* the audit has it */ }
     return { ok: false, code: "not_in_catalogue", reason: "that task is not in the catalogue" };
   }
   const t = parsed.data;
   const c = CATALOGUE[t.kind];
   if (!c.roles.includes(role)) {
     d.audit.append({ role, action: t.kind, params: t, gate: c.gate, outcome: "refused", detail: `the ${role} role may not start it` });
+    try { d.runs?.refused(t.kind, role, "role", `the ${role} role may not start it`); } catch { /* the audit has it */ }
     return { ok: false, code: "role", reason: `the ${role} role may not start ${c.label.toLowerCase()}` };
   }
   if (c.gate === "pin+key") {
     const g = await d.authorize(t, pin);
     if (!g.ok) {
       d.audit.append({ role, action: t.kind, params: t, gate: c.gate, outcome: "refused", detail: g.reason });
+      try { d.runs?.refused(t.kind, role, "gate", g.reason); } catch { /* the audit has it */ }
       return { ok: false, code: "gate", reason: g.reason };
     }
   }
+  let runId: string | null = null;
+  if (d.runs) {
+    try { runId = d.runs.start(t, role); } catch {
+      d.audit.append({ role, action: t.kind, params: t, gate: c.gate, outcome: "failed", detail: "the run ledger could not be written" });
+      return { ok: false, code: "failed", reason: "the run ledger could not be written, so the task did not start" };
+    }
+  }
+  const endRun = (outcome: "done" | "failed", summary: string) => { if (runId && d.runs) try { d.runs.end(runId, outcome, summary); } catch { /* the audit has it */ } };
   d.audit.append({ role, action: t.kind, params: t, gate: c.gate, outcome: "started", detail: c.label });
   d.onActivity?.(c.node, "running");
   try {
@@ -122,12 +142,14 @@ export async function runTask(d: HubDeps, raw: unknown, pin?: unknown): Promise<
     const r = await exec(t as never);
     d.audit.append({ role, action: t.kind, params: t, gate: c.gate, outcome: "done", detail: r.summary });
     d.onActivity?.(c.node, "done");
+    endRun("done", r.summary);
     try { d.onDone?.(t, { node: c.node, label: c.label }, r.summary); } catch { /* the brain's note is a by-product */ }
     return { ok: true, ...r };
   } catch (e) {
     const why = (e as Error).message.slice(0, 160);
     d.audit.append({ role, action: t.kind, params: t, gate: c.gate, outcome: "failed", detail: why });
     d.onActivity?.(c.node, "failed");
+    endRun("failed", why);
     return { ok: false, code: "failed", reason: why };
   }
 }

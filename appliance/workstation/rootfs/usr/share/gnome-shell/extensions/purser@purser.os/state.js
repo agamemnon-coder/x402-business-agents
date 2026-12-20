@@ -34,6 +34,8 @@ export function normalise(raw) {
   const ig = r.integrity && typeof r.integrity === "object" ? r.integrity : {};
   const ld = r.lockdown && typeof r.lockdown === "object" ? r.lockdown : {};
   const ldSince = typeof ld.since === "string" ? Date.parse(ld.since) : NaN;
+  // The Cockpit's counts from its last live read of Purser Cloud (src/cockpit.ts): null when not read.
+  const ck = r.cockpit && typeof r.cockpit === "object" ? r.cockpit : {};
   const down = Array.isArray(up.down) ? up.down.filter((d) => d && typeof d.id === "string" && /^[a-z0-9:-]{3,40}$/.test(d.id)).slice(0, 16).map((d) => ({ id: d.id, label: typeof d.label === "string" ? d.label.slice(0, 60) : d.id })) : null;
   return {
     at: Number.isFinite(at) ? at : null,
@@ -47,6 +49,7 @@ export function normalise(raw) {
     integrity: pick(ig.state, ["ok", "changed", "unknown"]),
     // Purser Lockdown Mode (src/lockdown.ts): on only when the file says exactly true.
     lockdown: { on: ld.on === true, since: Number.isFinite(ldSince) ? ldSince : null },
+    cockpit: { executed: int(ck.executed), bankChanges: int(ck.bank_changes) },
   };
 }
 
@@ -94,6 +97,10 @@ export function notifications(prevRaw, nextRaw, nowMs) {
     for (const d of n.uptime.down) if (!was.has(d.id)) out.push({ id: `uptime-down:${d.id}`, title: `${d.label} is down`, body: "Seen from this laptop (purser-uptime). Open Status for its history.", urgency: "critical", open: "status" });
     for (const d of p.uptime.down) if (!now.has(d.id)) out.push({ id: `uptime-up:${d.id}`, title: `${d.label} recovered`, body: "It answers again (purser-uptime).", urgency: "normal", open: "status" });
   }
+  // The Cockpit (src/cockpit.ts): a supplier payment executed, and an invoice held because its bank details changed;
+  // only between two live reads for payments (a first read is not a payment), and only when the count grows.
+  if (n.cockpit.executed !== null && p.cockpit.executed !== null && n.cockpit.executed > p.cockpit.executed) { const d = n.cockpit.executed - p.cockpit.executed; out.push({ id: "payment-executed", title: d === 1 ? "Payment executed" : `${d} payments executed`, body: "As Purser Cloud's records show. Open the Cockpit to see this week's money out.", urgency: "normal", open: "cockpit" }); }
+  if (n.cockpit.bankChanges !== null && n.cockpit.bankChanges > (p.cockpit.bankChanges ?? 0)) out.push({ id: "bank-change", title: "Bank details changed", body: `${n.cockpit.bankChanges} invoice${n.cockpit.bankChanges === 1 ? "" : "s"} held. Confirm with the supplier on a number already on file; nothing is paid until then.`, urgency: "critical", open: "cockpit" });
   if (n.integrity === "changed" && p.integrity !== "changed") out.push({ id: "integrity", title: "A file or the tamper seal changed", body: "Open Status, Security: see what changed before you type a PIN.", urgency: "critical", open: "status" });
   return out;
 }

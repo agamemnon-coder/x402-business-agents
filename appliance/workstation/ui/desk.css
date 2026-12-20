@@ -1151,7 +1151,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
    =================================================================================================================== */
 :root {
   --e-bg: #050b17; --e-panel: #0a1324; --e-panel-2: #0d182c; --e-line: rgba(148, 178, 222, .12); --e-line-2: rgba(148, 178, 222, .2);
-  --e-text: #e6edf8; --e-muted: rgba(214, 226, 246, .62); --e-faint: rgba(214, 226, 246, .42); --e-accent: #7cc4ff; --e-accent-2: #2dd4bf;
+  --e-text: #e6edf8; --e-muted: rgba(214, 226, 246, .62); --e-faint: rgba(214, 226, 246, .56); /* .42 held 3.4:1 on the navy; .56 holds AA (4.9:1) */ --e-accent: #7cc4ff; --e-accent-2: #2dd4bf;
   --e-ok: #4fd69c; --e-warn: #f0b354; --e-bad: #ff6b70; --e-radius: 10px;
 }
 body { background: var(--e-bg) !important; color: var(--e-text); font-feature-settings: "tnum" 1, "cv11" 1; }
@@ -1413,3 +1413,15 @@ input[type="file"]::file-selector-button:hover { border-color: rgba(124,196,255,
 .pq-state { text-align: right; } .pq-state s { text-decoration: none; display: block; font-size: 12.5px; color: #edf3ff; } .pq-state small { font-size: 10.5px; color: rgba(214,226,246,.5); letter-spacing: .04em; }
 .pq-row.pq .pq-state s { color: #5ee3a0; } .pq-row.partial .pq-state s { color: #f5b14c; } .pq-row.classical .pq-state s, .pq-row.bad .pq-state s { color: #ff6b70; }
 @media (max-width: 640px) { .pq-row { grid-template-columns: auto 1fr; } .pq-state { grid-column: 2; text-align: left; } }
+
+/* Purser Settings for the whole machine (system.js): the page list and each page's meter. Tokens from :root only. */
+.sys-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-2); }
+.sys-tile { width: 100%; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card2); color: var(--ink); cursor: pointer; text-align: left; }
+.sys-tile:hover, .sys-tile:focus-visible { border-color: var(--line2); background: rgba(157, 184, 255, .08); }
+.sys-ico { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); background: rgba(110, 168, 255, .12); color: var(--info); }
+.sys-t { display: flex; flex-direction: column; min-width: 0; } .sys-t small { color: var(--faint); font-size: 12px; overflow-wrap: anywhere; }
+.sys-back { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; font-weight: 580; }
+.sys-back:hover { color: var(--ink); }
+.sys-meter { height: 8px; border-radius: var(--r-pill); background: rgba(157, 184, 255, .1); overflow: hidden; }
+.sys-meter span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--info), var(--ok)); transition: width var(--dur-base) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .sys-meter span { transition: none; } }

@@ -7,6 +7,7 @@
 
 /** The Purser apps the Quick Settings section and the indicator open (desktop ids in /usr/share/applications). */
 export const QUICK_APPS = [
+  { id: "cockpit", desktop: "os.purser.Cockpit.desktop", label: "Cockpit", icon: "go-home-symbolic" },
   { id: "security", desktop: "os.purser.SecurityCenter.desktop", label: "Security Center", icon: "security-high-symbolic" },
   { id: "approvals", desktop: "os.purser.Approvals.desktop", label: "Approvals", icon: "emblem-ok-symbolic" },
   { id: "status", desktop: "os.purser.Status.desktop", label: "Status", icon: "utilities-system-monitor-symbolic" },

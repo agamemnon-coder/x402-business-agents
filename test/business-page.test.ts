@@ -16,9 +16,9 @@ import { describe, expect, it } from "vitest";
 import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
 import { PRICING_LEAD } from "../src/redesign/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
-import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
+import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, PILOT_NEXT, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
 import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
-import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
+import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN, CHAIN_CSS, PILOT_START } from "../src/redesign/businessVisuals.js";
 import { GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
@@ -115,13 +115,21 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form).toMatch(/<input name="phone" type="tel"[^>]*maxlength="32"/);
     expect(form).toMatch(/<textarea name="comments" rows="3" maxlength="1000"/);
     expect(form).not.toMatch(/<select|name="company"|name="message"|name="role"|name="size"/);
-    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "idempotency_key", "website"]);
+    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "idempotency_key", "signin", "website"]);
+    // 20 Dec 2026 (the owner: "a tight screen, as little text as possible"): name and work email in sight; the phone, the
+    // place, the comment and the sample invoice folded behind one "Add details (optional)".
+    const fold = /<details class="pr-more">[\s\S]*?<\/details>/.exec(form)![0];
+    expect(fold).toMatch(/^<details class="pr-more"><summary>Add details <small>optional<\/small><\/summary>/);
+    expect([...fold.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["phone", "residence", "comments", "invoice"]);
+    expect(form.slice(0, form.indexOf("<details"))).toMatch(/name="name"[\s\S]*name="email"/);
+    // The sign-in's ticket (worker/src/pilotSignin.ts) rides in a hidden field, empty until a provider filled the form.
+    expect(form).toContain('<input type="hidden" name="signin" value="">');
     expect(form).toContain('<input name="invoice" type="file" accept="application/pdf,.pdf">');
     // 30 Nov (the owner): the honeypot, out of sight, out of the accessibility tree and the tab order, no words of its own.
     expect(form).toContain('<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>');
     expect(PAGE_CSS).toContain(".bzf-g .hp { position: absolute; left: -10000px;");
     expect(form).toContain('<input type="hidden" name="idempotency_key" value="">');
-    expect(form).not.toMatch(/type="radio"|<select|<details/);
+    expect(form).not.toMatch(/type="radio"|<select/);
     expect(form).toContain(`<button class="btn primary" type="submit">`);
     expect(text(form)).toContain(PILOT_APPLY);
     expect(PILOT_APPLY).toBe("Request a pilot");
@@ -130,11 +138,12 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(form.match(/type="submit"/g)).toHaveLength(1);
     expect(form).toContain('<button class="pr-fx" type="button" id="pilot-fx" aria-label="Remove the invoice">');
     // 15 Dec 2026 (the owner): the invoice is a drop zone, and a sent request gives way to a received screen.
-    expect(text(form)).toContain("Drop a sample invoice");
+    expect(text(form)).toContain("Add a sample invoice");
     expect(m).toContain('<div class="pr-done" id="pilot-done" hidden>');
     expect(PILOT_JS).toContain('form.hidden = true; fin.hidden = false;');
     expect(text(form)).toContain(PILOT_FORM_NOTE);
-    expect(PILOT_FORM_NOTE).toBe("Goes straight to the Purser team. Kept 12 months, only to answer you.");
+    // 20 Dec 2026: one line, what a sign-in shares (data minimisation) and how long a request is kept.
+    expect(PILOT_FORM_NOTE).toBe("Name and email only, kept 12 months.");
     // 30 Nov, the owner: the personal address only on /privacy; the fallback is the contact there.
     expect(form).toContain(`<a id="pilot-contact" href="${PILOT_CONTACT}">${PILOT_CONTACT_LABEL}</a>`);
     expect(PILOT_CONTACT).toBe("privacy#contact");
@@ -143,9 +152,10 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
 
   it("asks only this site's own path, keeps nothing in the browser, parses no markup, and holds no e-mail address", () => {
     expect(PILOT_JS).toContain(`PATH = ${JSON.stringify(PILOT_REQUEST_PATH)}`);
-    // Three fetches: the request, and since 15 Dec the form's counter (its own path, an event and nothing else) and the
-    // bot check's challenge (its own path, a GET).
-    expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(3);
+    // Four fetches: the request, and since 15 Dec the form's counter (its own path, an event and nothing else) and the
+    // bot check's challenge (its own path, a GET); since 20 Dec the sign-in's providers and profile (its own path, a GET).
+    expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(4);
+    expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_SIGNIN_PATH)}, { credentials: "same-origin" })`);
     expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_CHALLENGE_PATH)}, { credentials: "same-origin" })`);
     expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) })`);
     expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
@@ -168,7 +178,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(f.sent[0]!.init.method).toBe("POST");
     expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
     // Exactly what the Worker's strict check takes (src/business/pilotRequest.ts PILOT_FORM_FIELDS), nothing more.
-    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", website: "", idempotency_key: key, pow: "" });
+    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", email: "ada@northwind.example", phone: "", residence: "", comments: "", signin: "", website: "", idempotency_key: key, pow: "" });
     // The sample invoice goes only when a file is chosen (15 Dec 2026).
     expect(Object.keys(JSON.parse(f.sent[0]!.init.body)).sort()).toEqual(PILOT_FORM_FIELDS.filter((k) => k !== "invoice").sort());
     await f.settle();
@@ -270,7 +280,8 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(BUSINESS_PAGE).not.toMatch(/What's real\?|class="flink"/);
     expect(BUSINESS_PAGE).not.toMatch(/\sstyle="|\son[a-z]+="/);
     // Gone and still gone: the plans, the prices, the calculator, the questions, the two checklists.
-    expect(m).not.toMatch(/class="bz(stats|card|d|a|-calc|-faq|-fold|v|p3|2|-nx|-need|-plans|-price|-rev)\b|<details\b(?! class="more")|data-stat=/);
+    // (20 Dec 2026: the form's one fold, "Add details (optional)", is the only other <details>.)
+    expect(m).not.toMatch(/class="bz(stats|card|d|a|-calc|-faq|-fold|v|p3|2|-nx|-need|-plans|-price|-rev)\b|<details\b(?! class="(?:more|pr-more)")|data-stat=/);
     // A story, not a wall: every word in main (the hidden status line included) within 900.
     expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(900);
     expect(BUSINESS_PAGE).not.toMatch(/class="awx-strip|10 Airwallex features/);
@@ -279,12 +290,14 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
 });
 
 describe("who runs it and the review links, in one line under the form (10 Dec; 30 Nov's buyer review)", () => {
-  // 15 Dec 2026 (the owner: "visual, architecture"): the request's own route beside the form is the one list of steps.
-  it("keeps no checklists and no plans; the only steps are the request's route beside the form; says no setup time", () => {
+  // 20 Dec 2026 (the owner: "too much text, it looks outdated"): 15 Dec's route beside the form is gone; three tiny steps
+  // show only on the received screen.
+  it("keeps no checklists and no plans; the only steps are three tiny ones on the received screen; says no setup time", () => {
     const m = main(BUSINESS_PAGE);
-    expect(m).not.toMatch(/What you need|What we need from you|Plans after the pilot/);
-    expect(m.match(/What happens next/g)).toHaveLength(1);
-    expect(m).toMatch(/<aside class="pr-route"[^>]*>[\s\S]*What happens next/);
+    expect(m).not.toMatch(/What you need|What we need from you|Plans after the pilot|What happens next|pr-route/);
+    const done = /<div class="pr-done" id="pilot-done" hidden>[\s\S]*?<\/div>/.exec(m)![0];
+    expect(done).toContain(`<ol class="pr-next">${PILOT_NEXT.map((x) => `<li>${x}</li>`).join("")}</ol>`);
+    expect(PILOT_NEXT).toHaveLength(3);
     expect(BUSINESS_PAGE + ONE_PAGER_PAGE).not.toMatch(/\b\d+\s*(hours?|minutes?)\b[^.]{0,40}\bset ?up\b/i);
   });
 

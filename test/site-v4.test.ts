@@ -212,6 +212,9 @@ describe("the site after v4", () => {
         if (name === "status" && href === "health") continue;
         // /status.json (19 Nov): the hourly checks' numbers, answered by the Worker before the page router (worker/src/index.ts).
         if (name === "status" && href === "status.json") continue;
+        // 20 Dec 2026: the pilot form's "Continue with …" start a sign-in, answered by the Worker before the page router
+        // (worker/src/pilotSignin.ts; test/pilot-signin.test.ts), and shown only for a provider that is set.
+        if (name === "business" && /^\/auth\/pilot\/(github|google|microsoft)\/start$/.test(href)) continue;
         const path = new URL(href, "https://x.test/").pathname;
         seen.add(path);
         const res = pageResponse(new Request(`https://x.test${path}`), p);

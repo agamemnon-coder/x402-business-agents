@@ -20,7 +20,7 @@
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
 import { AWARD_LINE, PRESS_PATH } from "./awards.js";
-import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
+import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
@@ -36,7 +36,7 @@ import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./money
 /** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there; 11 Dec 2026
  * (the owner: "far less text") two words. */
 export const PILOT_CONTACT = "privacy#contact";
-export const PILOT_CONTACT_LABEL = "Other contact";
+export const PILOT_CONTACT_LABEL = "Privacy";
 /** The one-line position (Max, 21 Nov), said word for word wherever Purser is positioned. */
 export const POSITION = "Purser is the CFO control plane for AI-initiated business payments: it checks the supplier, enforces the mandate, binds approval to the exact payment, and reconciles the result.";
 /**
@@ -130,33 +130,28 @@ export const STARTER_KEY_LABEL = "Have a starter key?";
 /** The form's one call to action (10 Dec, the owner: name and e-mail, then sent). */
 export const PILOT_APPLY = "Request a pilot";
 /** 30 Nov (the owner): the form sends the request itself; the note says where it goes, what is kept and for how long. */
-export const PILOT_FORM_NOTE = `Goes straight to the Purser team. Kept ${PILOT_RETENTION_WORDS}, only to answer you.`;
+// 20 Dec 2026 (the owner: one line): what a sign-in shares (data minimisation) and how long a request is kept.
+export const PILOT_FORM_NOTE = `Name and email only, kept ${PILOT_RETENTION_WORDS}.`;
 /** What the visitor fills in: the name and the work e-mail, and since 15 Dec (the owner) three optional fields. */
 export interface PilotForm { name: string; email: string; phone?: string; residence?: string; comments?: string }
 export const PILOT_FILE_TOO_BIG = "That PDF is over 2 MB. Please send a smaller one, or none.";
 export const PILOT_FILE_NOT_PDF = "That file is not a PDF. Please choose a PDF, or none.";
 export const PILOT_COMMENTS_HINT = "Invoices a month, your bank, what you want to test";
 /**
- * The request's route, drawn beside the form (15 Dec 2026, the owner: "ultrahigh quality, animated, visual,
- * architecture"): what happens to it, step by step, as the desk does it (worker/src/pilotDesk.ts, ./pilotMail.ts). A
- * light runs down the line and lights each step; once the request is stored, every step up to "a person replies" turns
- * green and the reference shows. Words only of what is built: two routes (e-mail and Telegram) sent side by side.
+ * What follows a sent request (20 Dec 2026, the owner: "too much text"): 15 Dec's animated route beside the form is gone;
+ * three tiny steps show only on the received screen, words only of what is built.
  */
-export const PILOT_ROUTE: readonly { id: string; head: string; line: string; fork?: readonly string[] }[] = [
-  { id: "you", head: "You send it", line: "Name and work email. The rest only if you like." },
-  { id: "desk", head: "Purser's desk keeps it", line: `Checked, stored, kept ${PILOT_RETENTION_WORDS} only to answer you.` },
-  { id: "fork", head: "Two routes to the team", line: "Sent side by side: if one is down, the other still arrives.", fork: ["E-mail", "Telegram"] },
-  { id: "reply", head: "A person replies", line: `Within ${PILOT_REPLY_WORKING_DAYS} working days.` },
-  { id: "sandbox", head: "Your sandbox company", line: "Face ID for the CFO, test money, your first payment." },
-];
-export function routeHtml(): string {
-  const step = (r: (typeof PILOT_ROUTE)[number], i: number) => `<li class="pr-s pr-${r.id}" data-i="${i}"><i class="pr-d" aria-hidden="true"></i><b>${esc(r.head)}</b><span>${esc(r.line)}</span>${r.fork ? `<span class="pr-fk">${r.fork.map((f) => `<em>${esc(f)}</em>`).join("")}</span>` : ""}</li>`;
-  return `<aside class="pr-route" aria-label="${esc("What happens to your request")}"><p class="pr-k">${esc("What happens next")}</p><ol>${PILOT_ROUTE.map(step).join("")}</ol><p class="pr-ref" id="pilot-ref" hidden></p></aside>`;
-}
+export const PILOT_NEXT: readonly string[] = [`A person replies within ${PILOT_REPLY_WORKING_DAYS} working days`, "We set up your sandbox company", "Face ID for the CFO, test money"];
+/** The popover's title and its one line (20 Dec 2026, the owner: "a tight screen, as little text as possible"). */
+export const PILOT_TITLE = "Start your pilot";
+export const PILOT_LEAD = "Free 30-day pilot. Test money only.";
+/** The optional fields' fold. */
+export const PILOT_MORE = "Add details";
 /** The words the form says while it sends, when a field still needs filling in, and when the request did not go through. */
 export const PILOT_SENDING = "Sending…";
 export const PILOT_MISSING = "Please fill in the fields marked in red.";
 export const PILOT_FAILED = "Not sent. Please try again, or use the contact on the privacy page (the link below).";
+export const PILOT_SIGNIN_FAILED = "Sign-in did not finish. Please fill in the form.";
 /**
  * The page's one script (the globe after it): on submit (after the browser's own validation) it posts the two fields,
  * the honeypot and the form's own key to PILOT_REQUEST_PATH, same origin, and shows the Worker's answer ("Received", the reference)
@@ -208,6 +203,31 @@ export const PILOT_JS = `(function () {
   form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
+  // Sign in to fill in the form (20 Dec 2026, worker/src/pilotSignin.ts): the Worker says which providers are set (only
+  // those buttons show) and, once after a sign-in, the name and email the provider gave, as text; its ticket goes with
+  // the request so the desk can note the provider. Nothing else of the account reaches the page.
+  var sso = document.getElementById("pilot-sso"), PROVIDERS = ${JSON.stringify(SIGNIN_PROVIDERS)}, LABELS = ${JSON.stringify(SIGNIN_LABEL)};
+  if (sso) {
+    if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad");
+    fetch(${JSON.stringify(PILOT_SIGNIN_PATH)}, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+      if (!b || !Array.isArray(b.providers)) return;
+      var any = false;
+      PROVIDERS.forEach(function (p) { var a = document.getElementById("pilot-" + p); if (a && b.providers.indexOf(p) >= 0) { a.hidden = false; any = true; } });
+      var me = b.profile;
+      if (me && typeof me.email === "string" && typeof me.ticket === "string" && PROVIDERS.indexOf(me.provider) >= 0) {
+        var n = form.elements.namedItem("name"), e = form.elements.namedItem("email"), t = form.elements.namedItem("signin");
+        if (n && typeof me.name === "string" && !n.value) n.value = me.name;
+        if (e && !e.value) e.value = me.email;
+        if (t) t.value = me.ticket;
+        var who = document.getElementById("pilot-who"), wt = document.getElementById("pilot-who-t");
+        if (wt) wt.textContent = "Filled in from " + LABELS[me.provider];
+        if (who) who.hidden = false;
+        any = false; tell("start"); solve();
+        if (pop && pop.showPopover && !pop.matches(":popover-open")) { try { pop.showPopover(); } catch (x) {} }
+      }
+      sso.hidden = !any;
+    }).catch(function () {});
+  }
   // The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the
   // chosen file shows its name and size, with a button to remove it. Checked here too: a PDF, at most 2 MB.
   var drop = document.getElementById("pilot-drop"), inv = form.elements.namedItem("invoice"), pick = document.getElementById("pilot-pick");
@@ -251,19 +271,17 @@ export const PILOT_JS = `(function () {
     }
     var sendFile = null;
     function send(pow, again) {
-    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined }) })
+    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined }) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
       .then(function (x) {
         // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
         if (!x.ok && x.b && x.b.code === "botcheck" && !again) { work = null; solve().then(function (p) { send(p, true); }); return; }
         if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed(); return; }
         busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(x.b.message, "ok");
-        // The route beside the form: every step up to "a person replies" lit, and the reference under it.
         if (pop) pop.classList.add("sent");
-        var ref = document.getElementById("pilot-ref"); if (ref) { ref.textContent = "Your reference: " + x.b.reference; ref.hidden = false; }
         // The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference.
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
-        if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; }
+        if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); }
       }, failed);
     }
     file().then(function (f) { sendFile = f; return solve(); }).then(function (p) { send(p, false); }, function (e) { busy = false; if (btn) btn.disabled = false; say(e && e.message ? e.message : ${JSON.stringify(PILOT_FAILED)}, "bad"); });
@@ -390,99 +408,89 @@ footer.bzfoot a { color: var(--muted); }
 .bzf { position: relative; } button.bzx { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
 button.bzx:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
 @media (prefers-reduced-motion: reduce) { #pilot[popover], #pilot[popover]::backdrop { transition: none; } }
-/* 15 Dec 2026 (the owner: "ultrahigh quality, animated, visual, architecture"): the form and its route, side by side. */
-#pilot[popover] { width: min(980px, calc(100vw - 32px)); }
-.bzf.pr { display: grid; gap: 0; padding: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 860px) { .bzf.pr { grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); } }
-.pr-form { padding: 26px 28px 24px; min-width: 0; }
-.pr-two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 560px) { .pr-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 20 Dec 2026 (the owner: "cleaner, modern, 2026, as little text as possible; sign in with GitHub, Google, Microsoft"):
+   one narrow column. The title and one line, the providers' buttons, "or", name and work email; the rest folds away. */
+#pilot[popover] { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.bzf.pr { padding: 0; border-radius: 28px; overflow: hidden; isolation: isolate; clip-path: inset(0 round 28px); }
+.bzf.pr::after { content: ""; position: absolute; inset: 0 0 auto; height: 160px; z-index: -1; pointer-events: none; background: radial-gradient(80% 100% at 50% 0%, color-mix(in srgb, #6ea0ff 16%, transparent), transparent 70%); }
+.pr-form { padding: 26px 24px 20px; min-width: 0; }
+.pr-form > h2 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; padding-right: 36px; }
+.pr-form > p.pr-lead { margin: 6px 0 0; font-size: 15px; color: var(--muted); }
+/* Sign in with a provider: shown only for the providers the Worker has set (worker/src/pilotSignin.ts). */
+.pr-sso { display: grid; gap: 8px; margin: 18px 0 0; }
+.pr-sso[hidden], .pr-sso a[hidden], .pr-who[hidden] { display: none; }
+.pr-sso a { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text); font-size: 15px; font-weight: 600; text-decoration: none; transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.pr-sso a:hover { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 26%, transparent); }
+.pr-sso a:active { transform: scale(.99); }
+.pr-sso a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pr-sso svg { position: absolute; left: 16px; width: 20px; height: 20px; flex: none; }
+p.pr-or { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+p.pr-or::before, p.pr-or::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+p.pr-who { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); }
+.pr-form > form.bzf-g { margin-top: 12px; gap: 10px; }
+.pr-form .bzf-g label { gap: 5px; }
+.bzf-g label > span { font-size: 13px; font-weight: 600; color: var(--muted); }
 .bzf-g label small { font-weight: 500; font-size: 12px; color: var(--faint); margin-left: 4px; }
-.bzf-g textarea { box-sizing: border-box; width: 100%; min-height: 92px; resize: vertical; padding: 12px 14px; border-radius: 13px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border));
-  background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--text); font: 500 15.5px/1.5 Inter, system-ui, sans-serif; transition: border-color .15s ease, box-shadow .15s ease; }
+.bzf-g input:not([type="hidden"]), .bzf-g textarea { border-radius: 14px; }
+.pr-two { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The optional fields, folded away behind one line. */
+details.pr-more { border-radius: 14px; }
+details.pr-more > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); border-radius: 10px; }
+details.pr-more > summary::-webkit-details-marker { display: none; }
+details.pr-more > summary::before { content: "+"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 16px; line-height: 1; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+details.pr-more[open] > summary::before { content: "\\2212"; }
+details.pr-more > summary:hover { color: var(--text); }
+details.pr-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pr-mb { display: grid; gap: 12px; padding: 6px 0 4px; }
+.bzf-g textarea { box-sizing: border-box; width: 100%; min-height: 84px; resize: vertical; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border));
+  background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--text); font: 500 16px/1.45 Inter, system-ui, sans-serif; transition: border-color .15s ease, box-shadow .15s ease; }
 .bzf-g textarea:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .bzf-g textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
 label.pr-c { position: relative; }
-/* The drop zone (15 Dec 2026): a dashed glass tile; the file input lies over it, invisible, so it takes clicks and drops. */
+small.pr-n { justify-self: end; margin: -2px 2px 0 0; font: 500 12px/1 var(--mono); color: var(--faint); }
+/* The sample invoice: one quiet row; a click or a dropped file lands in the input that covers it. */
 .pr-drop { position: relative; display: block; }
 .pr-drop .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pr-drop label { position: absolute; inset: 0; z-index: 2; }
 .pr-drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.pr-drop.has label { pointer-events: none; } .pr-drop.has input[type="file"] { pointer-events: none; }
-.pr-dz, .pr-pick { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 16px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, transparent); transition: border-color .2s, background .2s, transform .2s; }
-.pr-dz > span:last-child, .pr-pick > span:nth-child(2) { display: grid; gap: 2px; min-width: 0; } .pr-dz b, .pr-pick b { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pr-dz small, .pr-pick small { color: var(--muted); font-size: 12.5px; }
-.pr-dzi { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #a8c6ff; background: radial-gradient(circle at 30% 25%, #1e3a6e, var(--bg)); border: 1px solid var(--glass-line); }
-.pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: #8fb6ff; background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.pr-drop.over .pr-dz { transform: scale(1.015); }
+.pr-drop.has label, .pr-drop.has input[type="file"] { pointer-events: none; }
+.pr-dz, .pr-pick { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border-radius: 14px; border: 1.5px dashed color-mix(in srgb, var(--text) 18%, transparent); background: transparent; transition: border-color .15s ease, background .15s ease; }
+.pr-dz > span:last-child, .pr-pick > span:nth-child(2) { display: grid; gap: 1px; min-width: 0; }
+.pr-dz b, .pr-pick b { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-dz small, .pr-pick small { color: var(--faint); font-size: 12.5px; }
+.pr-dzi { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #a8c6ff; background: color-mix(in srgb, #6ea0ff 12%, transparent); }
+.pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: #8fb6ff; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .pr-drop.has .pr-dz { display: none; }
-.pr-pick { position: relative; z-index: 3; border-style: solid; border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 7%, transparent); }
-.pr-pick[hidden] { display: none; } .pr-pick .pr-dzi { color: var(--ok); }
+.pr-pick { position: relative; z-index: 3; border-style: solid; border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 7%, transparent); }
+.pr-pick[hidden] { display: none; } .pr-pick .pr-dzi { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .pr-fx { margin-left: auto; flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
 .pr-fx:hover { color: var(--text); border-color: var(--text); }
-/* The received screen (15 Dec 2026): a ring and a check that draw themselves, the reference, Close. */
-.pr-done { display: grid; justify-items: center; text-align: center; gap: 8px; padding: 28px 8px 8px; }
-.pr-done[hidden], #pilot-form[hidden] { display: none; }
-.pr-done h3 { margin: 10px 0 0; font-size: 26px; letter-spacing: -.02em; } .pr-done p { margin: 0; color: var(--muted); }
-.pr-done-ref { font: 600 15px/1 var(--mono); letter-spacing: .06em; color: #cfe0ff !important; padding: 9px 14px; margin: 8px 0 12px !important; border-radius: 999px; border: 1px solid rgba(110, 160, 255, .4); background: rgba(110, 160, 255, .1); }
-svg.pr-ok { width: 112px; height: 112px; fill: none; filter: drop-shadow(0 0 18px rgba(52, 211, 153, .35)); }
+.pr-form .bzf-g .act { gap: 10px; margin-top: 2px; }
+.pr-form .bzf-g .act .btn { min-height: 52px; border-radius: 14px; font-size: 16px; font-weight: 650; }
+.pr-form .bzf-g .act p { font-size: 12.5px; line-height: 1.4; color: var(--faint); }
+.pr-form .bzf-g .act a { color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+/* Received: a check that draws itself, the reference, and three tiny steps. */
+.pr-done { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 18px 4px 4px; }
+.pr-done[hidden], #pilot-form[hidden], .pr-form.sent > h2, .pr-form.sent > .pr-lead, .pr-form.sent > .pr-sso, .pr-form.sent > .pr-who { display: none; }
+.pr-done h3 { margin: 8px 0 0; font-size: 24px; letter-spacing: -.02em; } .pr-done p { margin: 0; color: var(--muted); }
+.pr-done-ref { font: 600 14px/1 var(--mono); letter-spacing: .06em; color: #cfe0ff !important; padding: 8px 12px; margin: 6px 0 4px !important; border-radius: 999px; border: 1px solid rgba(110, 160, 255, .4); background: rgba(110, 160, 255, .1); }
+ol.pr-next { counter-reset: pr-n; list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 8px; width: 100%; text-align: left; }
+ol.pr-next li { counter-increment: pr-n; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font: 600 11.5px/1 var(--mono); color: #cfe0ff; background: color-mix(in srgb, #6ea0ff 16%, transparent); }
+svg.pr-ok { width: 88px; height: 88px; fill: none; filter: drop-shadow(0 0 18px rgba(52, 211, 153, .35)); }
 .pr-ok-r0 { stroke: color-mix(in srgb, var(--ok) 18%, transparent); stroke-width: 6; }
 .pr-ok-r { stroke: var(--ok); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: 60px 60px; }
 .pr-ok-c { stroke: var(--ok); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; }
+@keyframes pr-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes pr-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 520px) { .pr-form { padding: 26px 18px 18px; } .pr-form > h2 { font-size: 22px; } .pr-sso { margin-top: 18px; } }
+@media (prefers-reduced-motion: reduce) { .bzf-g textarea, .pr-sso a { transition: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .pr-done:not([hidden]) .pr-ok-r { animation: pr-draw .8s cubic-bezier(.2, .7, .2, 1) both; }
   .pr-done:not([hidden]) .pr-ok-c { animation: pr-draw .5s cubic-bezier(.2, .7, .2, 1) .6s both; }
-  .pr-done:not([hidden]) h3, .pr-done:not([hidden]) p, .pr-done:not([hidden]) .btn { animation: pr-up .5s cubic-bezier(.2, .7, .2, 1) .8s both; }
-}
-@keyframes pr-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-@keyframes pr-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-small.pr-n { justify-self: end; margin: -2px 2px 0 0; font: 500 12px/1 var(--mono); color: var(--faint); }
-/* The route: a dark pane with a quiet grid, a line down the steps and a light that runs along it. */
-aside.pr-route { position: relative; padding: 26px 26px 24px; min-width: 0; color: #e8eefc; isolation: isolate;
-  background: radial-gradient(120% 70% at 100% 0%, rgba(110, 160, 255, .28), transparent 60%), radial-gradient(90% 60% at 0% 100%, rgba(80, 70, 220, .22), transparent 60%), linear-gradient(180deg, #0b1630, #070d1f);
-  border-top: 1px solid var(--glass-line); }
-@media (min-width: 860px) { aside.pr-route { border-top: 0; border-left: 1px solid rgba(168, 198, 255, .16); } }
-aside.pr-route::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
-  background-image: linear-gradient(rgba(168, 198, 255, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(168, 198, 255, .07) 1px, transparent 1px); background-size: 28px 28px;
-  -webkit-mask-image: radial-gradient(80% 80% at 60% 40%, #000, transparent 85%); mask-image: radial-gradient(80% 80% at 60% 40%, #000, transparent 85%); }
-p.pr-k { margin: 0; font: 600 12px/1.3 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #a8c6ff; }
-aside.pr-route ol { position: relative; list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 18px; }
-/* The line, and the light: a short bright band that runs from the first step to the last, again and again. */
-aside.pr-route ol::before, aside.pr-route ol::after { content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; }
-aside.pr-route ol::before { background: linear-gradient(180deg, rgba(168, 198, 255, .35), rgba(168, 198, 255, .12)); }
-aside.pr-route ol::after { background: linear-gradient(180deg, transparent, #a8c6ff 45%, #fff 50%, #a8c6ff 55%, transparent); background-size: 100% 34%; background-repeat: no-repeat;
-  filter: drop-shadow(0 0 6px rgba(110, 160, 255, .9)); }
-@keyframes pr-run { from { background-position: 0 -40%; } to { background-position: 0 140%; } }
-li.pr-s { position: relative; display: grid; gap: 3px; padding-left: 34px; min-width: 0; }
-li.pr-s b { font-size: 15px; font-weight: 680; letter-spacing: -.01em; color: #fff; }
-li.pr-s > span { font-size: 13.5px; line-height: 1.45; color: rgba(232, 238, 252, .72); }
-/* Each step's dot: it glows as the light passes (one delay per step). */
-i.pr-d { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; border: 2px solid #6ea0ff; background: #0b1630;
-  box-shadow: 0 0 0 4px rgba(110, 160, 255, .12); }
-@keyframes pr-glow { 0%, 100% { background: #0b1630; box-shadow: 0 0 0 4px rgba(110, 160, 255, .12); } 12% { background: #a8c6ff; box-shadow: 0 0 0 7px rgba(110, 160, 255, .28), 0 0 18px rgba(110, 160, 255, .9); } 30% { background: #0b1630; box-shadow: 0 0 0 4px rgba(110, 160, 255, .12); } }
-/* The fork: two routes side by side, each with its own pulse. */
-span.pr-fk { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
-span.pr-fk em { position: relative; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .04em; padding: 7px 10px 7px 22px; border-radius: 999px; color: #dbe6ff;
-  border: 1px solid rgba(168, 198, 255, .28); background: rgba(110, 160, 255, .1); }
-span.pr-fk em::before { content: ""; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #6ea0ff; }
-@keyframes pr-ping { 0% { box-shadow: 0 0 0 0 rgba(110, 160, 255, .8); } 70%, 100% { box-shadow: 0 0 0 9px rgba(110, 160, 255, 0); } }
-p.pr-ref { margin: 18px 0 0; padding: 10px 12px; border-radius: 12px; font: 600 13px/1.4 var(--mono); color: #fff; background: color-mix(in srgb, var(--ok) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); }
-p.pr-ref[hidden] { display: none; }
-/* Sent: the light stops, the line and the steps up to "a person replies" turn green, one after the other. */
-#pilot.sent aside.pr-route ol::after { background: linear-gradient(180deg, var(--ok), var(--ok) 72%, rgba(168, 198, 255, .35) 80%); background-size: 100% 100%; transform-origin: top; filter: none; }
-@keyframes pr-fill { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-#pilot.sent li.pr-s:not(.pr-sandbox) i.pr-d { border-color: var(--ok); background: var(--ok); box-shadow: 0 0 0 5px color-mix(in srgb, var(--ok) 20%, transparent); }
-@keyframes pr-ok { from { transform: scale(.4); opacity: .3; } to { transform: none; opacity: 1; } }
-@media (max-width: 520px) { .pr-form { padding: 20px 16px 18px; } aside.pr-route { padding: 20px 16px; } aside.pr-route ol { gap: 14px; } .pr-two.pr-opt { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .bzf-g textarea { min-height: 72px; } }
-@media (prefers-reduced-motion: reduce) { aside.pr-route ol::after { background: none; } #pilot.sent aside.pr-route ol::after { background: var(--ok); } .bzf-g textarea { transition: none; } }
-/* What moves, only for a reader who has not asked for less motion: the running light, the dots, the pings, the fill. */
-@media (prefers-reduced-motion: no-preference) {
-  aside.pr-route ol::after { animation: pr-run 4.2s cubic-bezier(.45, .05, .35, 1) infinite; }
-  i.pr-d { animation: pr-glow 4.2s ease-in-out infinite; }
-  li.pr-s[data-i="1"] i.pr-d { animation-delay: .8s; } li.pr-s[data-i="2"] i.pr-d { animation-delay: 1.6s; } li.pr-s[data-i="3"] i.pr-d { animation-delay: 2.4s; } li.pr-s[data-i="4"] i.pr-d { animation-delay: 3.2s; }
-  span.pr-fk em::before { animation: pr-ping 2.1s ease-out infinite; } span.pr-fk em + em::before { animation-delay: 1.05s; }
-  #pilot.sent aside.pr-route ol::after { animation: pr-fill .9s var(--ease) both; }
-  #pilot.sent li.pr-s:not(.pr-sandbox) i.pr-d { animation: pr-ok .4s var(--ease) both; }
-  #pilot.sent li.pr-desk i.pr-d { animation-delay: .2s; } #pilot.sent li.pr-fork i.pr-d { animation-delay: .4s; } #pilot.sent li.pr-reply i.pr-d { animation-delay: .6s; }
+  .pr-done:not([hidden]) h3, .pr-done:not([hidden]) p, .pr-done:not([hidden]) ol, .pr-done:not([hidden]) .btn { animation: pr-up .5s cubic-bezier(.2, .7, .2, 1) .7s both; }
+  details.pr-more[open] .pr-mb { animation: pr-up .3s var(--ease) both; }
 }
 ${STORY_CSS}
 ${CHAIN_CSS}
@@ -570,6 +578,16 @@ export const PILOT_CARD_LINE = `Free for 30 days, on a sandbox key: test money, 
 /** The site's "Contact" (30 Nov, the owner): the pilot's form, in place of a personal address in every footer. */
 export const CONTACT_HREF = "business#pilot";
 
+/**
+ * The providers' own marks for their sign-in buttons (each provider's branding guidance: its logo beside "Continue with").
+ * Drawn inline, no image fetched.
+ */
+const PROVIDER_MARK: Record<SigninProvider, string> = {
+  github: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/></svg>`,
+  google: `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`,
+  microsoft: `<svg viewBox="0 0 23 23" aria-hidden="true"><path fill="#F25022" d="M1 1h10v10H1z"/><path fill="#7FBA00" d="M12 1h10v10H12z"/><path fill="#00A4EF" d="M1 12h10v10H1z"/><path fill="#FFB900" d="M12 12h10v10H12z"/></svg>`,
+};
+
 export function businessPage(): string {
   // 22 Nov (Max: "far too much text"): the question, one line, one visual and the form. 26 Nov, evening: one screen that
   // is the registration, over a calm sky (./businessVisuals.ts). 30 Nov (the owner): the pilot's outcome as the headline,
@@ -577,7 +595,8 @@ export function businessPage(): string {
   // and make the page tighter ... just fill in their e-mail and name"): the headline, one line and the form of two fields;
   // the steps, the two checklists and the plans are gone, who runs it and the review links one line under the form.
   const field = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs} required></label>`;
-  const optField = (name: string, label: string, attrs: string) => `<label><span>${esc(label)} <small>${esc("optional")}</small></span><input name="${name}" ${attrs}></label>`;
+  // 20 Dec 2026: the optional fields sit in a fold that says "optional" once.
+  const optField = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs}></label>`;
   // The headline's last words carry the gradient.
   const cut = BUSINESS_HEAD.lastIndexOf(". ") + 2;
   const [h1a, h1b] = [BUSINESS_HEAD.slice(0, cut).trim(), BUSINESS_HEAD.slice(cut)];
@@ -611,25 +630,30 @@ ${railsRowHtml()}
 <section class="bz-end" aria-labelledby="bz-end-h"><div class="wrap"><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p><p class="bz-go">${pilotBtn("primary big")} <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a></p></div></section>
 <div class="bzr" id="pilot" popover>
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-<div class="pr-form"><h2 id="bzf-h">${esc(FOUNDING_NAME)}</h2><p>${esc(PILOT_CARD_LINE)}</p>
+<div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
+<div class="pr-sso" id="pilot-sso" hidden>${SIGNIN_PROVIDERS.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-or">${esc("or")}</p></div>
+<p class="pr-who" id="pilot-who" role="status" hidden>${icon("check", 16)}<span id="pilot-who-t"></span></p>
 <form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post" aria-labelledby="bzf-h" novalidate>
-<div class="pr-two">${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
-${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}</div>
-<div class="pr-two pr-opt">${optField("phone", "Phone", `type="tel" autocomplete="tel" inputmode="tel" maxlength="${PILOT_LIMITS.phone}" placeholder="+31 6 1234 5678"`)}
-${optField("residence", "Based in", `type="text" autocomplete="address-level2" maxlength="${PILOT_LIMITS.residence}" placeholder="Delft, Netherlands"`)}</div>
-<label class="pr-c"><span>${esc("Comments")} <small>${esc("optional")}</small></span><textarea name="comments" rows="3" maxlength="${PILOT_LIMITS.comments}" placeholder="${esc(PILOT_COMMENTS_HINT)}"></textarea><small class="pr-n" id="pilot-count" aria-live="off">0 / ${PILOT_LIMITS.comments}</small></label>
+${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
+${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
+<details class="pr-more"><summary>${esc(PILOT_MORE)} <small>${esc("optional")}</small></summary><div class="pr-mb">
+<div class="pr-two">${optField("phone", "Phone", `type="tel" autocomplete="tel" inputmode="tel" maxlength="${PILOT_LIMITS.phone}" placeholder="+31 6 1234 5678"`)}
+${optField("residence", "Based in", `type="text" autocomplete="address-level2" maxlength="${PILOT_LIMITS.residence}" placeholder="Delft, NL"`)}</div>
+<label class="pr-c"><span>${esc("Comments")}</span><textarea name="comments" rows="3" maxlength="${PILOT_LIMITS.comments}" placeholder="${esc(PILOT_COMMENTS_HINT)}"></textarea><small class="pr-n" id="pilot-count" aria-live="off">0 / ${PILOT_LIMITS.comments}</small></label>
 <div class="pr-f pr-drop" id="pilot-drop"><label><span class="sr">${esc("Sample invoice")}</span><input name="invoice" type="file" accept="application/pdf,.pdf"></label>
-<span class="pr-dz" aria-hidden="true"><span class="pr-dzi">${icon("file-text", 22)}</span><span><b>${esc("Drop a sample invoice")}</b><small>${esc("or click · PDF up to 2 MB · optional · kept 90 days")}</small></span></span>
-<span class="pr-pick" id="pilot-pick" hidden><span class="pr-dzi">${icon("file-check", 22)}</span><span><b id="pilot-fname"></b><small id="pilot-fsize"></small></span><button class="pr-fx" type="button" id="pilot-fx" aria-label="${esc("Remove the invoice")}"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></span></div>
+<span class="pr-dz" aria-hidden="true"><span class="pr-dzi">${icon("file-text", 18)}</span><span><b>${esc("Add a sample invoice")}</b><small>${esc("PDF, up to 2 MB")}</small></span></span>
+<span class="pr-pick" id="pilot-pick" hidden><span class="pr-dzi">${icon("file-check", 18)}</span><span><b id="pilot-fname"></b><small id="pilot-fsize"></small></span><button class="pr-fx" type="button" id="pilot-fx" aria-label="${esc("Remove the invoice")}"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></span></div>
+</div></details>
 <input type="hidden" name="idempotency_key" value="">
+<input type="hidden" name="signin" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
 <div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form>
 <div class="pr-done" id="pilot-done" hidden><svg class="pr-ok" viewBox="0 0 120 120" aria-hidden="true"><circle class="pr-ok-r0" cx="60" cy="60" r="52"/><circle class="pr-ok-r" cx="60" cy="60" r="52" pathLength="100"/><path class="pr-ok-c" d="M40 61l14 14 27-30" pathLength="100"/></svg>
 <h3>${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p>
+<ol class="pr-next">${PILOT_NEXT.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
 <button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div>
-${routeHtml()}
 </section>
 </div>
 </main>`;

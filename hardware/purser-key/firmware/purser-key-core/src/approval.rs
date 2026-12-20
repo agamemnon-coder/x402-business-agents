@@ -31,6 +31,8 @@ use crate::webauthn::{self, AssertionMessage};
 pub const APPROVE_TAG: &[u8] = b"purser/approve/v1";
 /// The prefix of the text whose SHA-256 binds a post-quantum leg to its passkey (src/passkey/pqLeg.ts pqBindHash).
 pub const BIND_TAG: &str = "purser.pq-leg.bind/v1";
+/// The tag of the pair hash that binds the two legs of one approval ([`pair_sha256`]).
+pub const PAIR_TAG: &[u8] = b"purser.key-pair/v1";
 /// How long the screen must have been up before a press counts, in milliseconds: a press already under way when
 /// the screen changed is not a confirmation of the new screen.
 pub const MIN_READ_MS: u32 = 1500;
@@ -268,6 +270,32 @@ pub fn bind_sha256(classical_id: &[u8], pq_id: &[u8], pq_spki_sha256: &[u8; 32])
     h.finalize().into()
 }
 
+/// The pair hash both legs of one approval carry in their signed authenticator data (extension purser-pair):
+/// SHA-256("purser.key-pair/v1" ‖ 0x00 ‖ clientDataHash ‖ SHA-256(ES256 credential id) ‖ SHA-256(ML-DSA credential
+/// id) ‖ ES256 signCount ‖ ML-DSA signCount), the counters as 4 bytes big-endian. Each signature then says which
+/// other signature it was made with: a leg cannot be paired with a leg of another approval, another device or
+/// another key, and a verifier accepts both legs or neither (src/passkey/purserKeyPair.ts).
+pub fn pair_sha256(
+    client_data_hash: &[u8; 32],
+    classical_id: &[u8],
+    classical_count: u32,
+    pq_id: &[u8],
+    pq_count: u32,
+) -> [u8; 32] {
+    let c: [u8; 32] = Sha256::digest(classical_id).into();
+    let p: [u8; 32] = Sha256::digest(pq_id).into();
+    Sha256::new()
+        .chain_update(PAIR_TAG)
+        .chain_update([0u8])
+        .chain_update(client_data_hash)
+        .chain_update(c)
+        .chain_update(p)
+        .chain_update(classical_count.to_be_bytes())
+        .chain_update(pq_count.to_be_bytes())
+        .finalize()
+        .into()
+}
+
 /// Checks a binding: the RP, and that clientDataJSON carries the challenge of the binding of **these** two keys.
 pub fn check_binding<'a>(req: &BindRequest<'a>, policy: &Policy<'_>) -> Result<Checked<'a>, ApprovalError> {
     if req.rp_id != policy.rp_id {
@@ -384,10 +412,12 @@ pub struct Confirmed<'a> {
     client_data_hash: [u8; 32],
 }
 
-/// One leg of a signature: its credential's counter value and how the person was verified.
+/// One leg of a signature: its credential, the credential's counter value and how the person was verified.
 #[derive(Debug, Clone, Copy)]
 pub struct Leg<'m> {
-    /// The signature counter, already incremented and stored before this signature.
+    /// The credential id that signs this leg (both ids go into the pair hash).
+    pub credential_id: &'m [u8],
+    /// This credential's signature counter, already incremented and stored before this signature.
     pub sign_count: u32,
     /// The purser-uv value ("pin").
     pub uv_method: &'m str,
@@ -399,23 +429,33 @@ pub struct Signing<'a> {
     pub classical: AssertionMessage,
     /// The post-quantum (ML-DSA) leg's message.
     pub pq: AssertionMessage,
+    /// The pair hash both messages carry ([`pair_sha256`]).
+    pub pair: [u8; 32],
     /// What was shown and confirmed (to draw "signed" under it).
     pub view: View<'a>,
 }
 
 impl<'a> Confirmed<'a> {
-    /// The two messages (user present and verified, purser-uv in the signed bytes), one per leg; uses it up.
+    /// The two messages (user present and verified, purser-uv and the pair hash of both legs in the signed bytes),
+    /// one per leg; uses it up.
     pub fn messages(self, classical: Leg<'_>, pq: Leg<'_>) -> Result<Signing<'a>, ApprovalError> {
-        Ok(Signing {
-            classical: AssertionMessage::new(
+        let pair = pair_sha256(
+            &self.client_data_hash,
+            classical.credential_id,
+            classical.sign_count,
+            pq.credential_id,
+            pq.sign_count,
+        );
+        let leg = |l: &Leg<'_>| {
+            AssertionMessage::paired(
                 &self.rp_id_hash,
-                Some(classical.uv_method),
-                classical.sign_count,
+                Some(l.uv_method),
+                Some(&pair),
+                l.sign_count,
                 &self.client_data_hash,
-            )?,
-            pq: AssertionMessage::new(&self.rp_id_hash, Some(pq.uv_method), pq.sign_count, &self.client_data_hash)?,
-            view: self.view,
-        })
+            )
+        };
+        Ok(Signing { classical: leg(&classical)?, pq: leg(&pq)?, pair, view: self.view })
     }
 }
 
@@ -448,7 +488,8 @@ pub(crate) mod tests {
         Policy { rp_id: "purser.example", origins: &[ORIGIN] }
     }
 
-    const PIN: Leg<'static> = Leg { sign_count: 7, uv_method: "pin" };
+    const PIN: Leg<'static> = Leg { credential_id: &[1, 2, 3, 4, 5, 6, 7, 8, 9], sign_count: 7, uv_method: "pin" };
+    const PQ: Leg<'static> = Leg { credential_id: &[9, 8, 7, 6, 5, 4, 3, 2, 1], sign_count: 8, uv_method: "pin" };
 
     #[test]
     fn hashes_as_purser_does() {
@@ -475,11 +516,31 @@ pub(crate) mod tests {
         assert!(s.marks.is_clean());
         let shown = checked.show(|_| true).unwrap();
         let confirmed = shown.confirm(UserAction { verified: true, pressed: true, ms_after_shown: 2400 }).unwrap();
-        let signing = confirmed.messages(PIN, Leg { sign_count: 8, uv_method: "pin" }).unwrap();
+        let signing = confirmed.messages(PIN, PQ).unwrap();
         let (a, b) = (signing.classical.message().to_vec(), signing.pq.message().to_vec());
         assert_eq!(&a[..32], Sha256::digest(b"purser.example").as_slice());
         assert_eq!((a[32], &a[33..37], &b[33..37]), (FLAGS_APPROVAL, &7u32.to_be_bytes()[..], &8u32.to_be_bytes()[..]));
         assert_eq!(&a[a.len() - 32..], Sha256::digest(cdj.as_bytes()).as_slice());
+        // Both legs carry the same pair hash, of this client data, both ids and both counters.
+        let cdh: [u8; 32] = Sha256::digest(cdj.as_bytes()).into();
+        assert_eq!(signing.pair, pair_sha256(&cdh, PIN.credential_id, 7, PQ.credential_id, 8));
+        let ad = |m: &[u8]| m[m.len() - 32 - 32..m.len() - 32].to_vec();
+        assert_eq!((ad(&a), ad(&b)), (signing.pair.to_vec(), signing.pair.to_vec()));
+    }
+
+    #[test]
+    fn the_pair_hash_names_both_legs_and_nothing_else() {
+        // Computed independently with Node: createHash("sha256") over "purser.key-pair/v1" ‖ 0x00 ‖ 32 × 0x11 ‖
+        // SHA-256(ids) ‖ 7 and 8 as 4 bytes big-endian.
+        let cdh = [0x11u8; 32];
+        let p = pair_sha256(&cdh, PIN.credential_id, 7, PQ.credential_id, 8);
+        assert_eq!(hex(&p), "27b9fcfe19a1ba5d9f591a5097d5ba5441af871ff8f0f3ee0e510a4f3114146e");
+        // Any other leg, counter or client data gives another pair: swapped roles, another counter, another
+        // challenge, another device's key.
+        assert_ne!(p, pair_sha256(&cdh, PQ.credential_id, 8, PIN.credential_id, 7));
+        assert_ne!(p, pair_sha256(&cdh, PIN.credential_id, 7, PQ.credential_id, 9));
+        assert_ne!(p, pair_sha256(&[0x12; 32], PIN.credential_id, 7, PQ.credential_id, 8));
+        assert_ne!(p, pair_sha256(&cdh, PIN.credential_id, 7, &[9, 8, 7, 6, 5, 4, 3, 2, 0], 8));
     }
 
     #[test]

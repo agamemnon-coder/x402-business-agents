@@ -60,7 +60,8 @@ describe("checking a pilot request", () => {
 
   // 10 Dec (the owner): strict. The company and the message of 30 Nov, or any other field, are refused, not dropped.
   it("refuses any field it does not ask for, the company and the message of 30 Nov included, and a hidden one of the wrong kind", () => {
-    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "website", "idempotency_key", "pow"]);
+    // 20 Dec 2026: and the sign-in's ticket (worker/src/pilotSignin.ts), checked by the desk and never kept.
+    expect(PILOT_FORM_FIELDS).toEqual(["name", "email", "phone", "residence", "comments", "invoice", "website", "idempotency_key", "pow", "signin"]);
     for (const extra of [{ company: "Northwind B.V." }, { message: "Hello" }, { invoices: "100–500" }, { role: "CFO" }, JSON.parse('{"__proto__": "x"}') as Record<string, string>]) {
       const body = { ...GOOD };
       for (const [k, v] of Object.entries(extra)) Object.defineProperty(body, k, { value: v, enumerable: true });

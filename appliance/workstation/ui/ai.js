@@ -4,7 +4,7 @@
 /* global window, requestAnimationFrame */
 "use strict";
 (function () {
-  function fit(c) { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
+  function fit(c) { var r = (window.__purserBox ? window.__purserBox(c) : c.getBoundingClientRect()), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
   function mount(box, k) {
     var h = k.h, ui = k.ui, call = k.call, st = null, thinking = false, seen = false, last = 0, energy = 0, history = [];
     var core = h("canvas", { cls: "ai-core", role: "img", "aria-label": "The local model" }), coreTxt = h("div", { cls: "ai-coretxt" }), cards = h("div", { cls: "ai-models" });
@@ -25,7 +25,8 @@
       var gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.4); gr.addColorStop(0, "rgba(124,196,255," + (0.25 + energy * 0.5) + ")"); gr.addColorStop(1, "rgba(124,196,255,0)"); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 0.4, 0, Math.PI * 2); g.fill();
       g.strokeStyle = on ? "#7cc4ff" : "#5b6b8c"; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, R * 0.22 * (1 + 0.05 * Math.sin(t / (thinking ? 120 : 600))), 0, Math.PI * 2); g.stroke();
     }
-    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; draw(t); requestAnimationFrame(frame); }
+    var still = !!(window.__purserMotion && window.__purserMotion.reduced()) || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches); // reduced motion: a still picture, redrawn once a second
+    function frame(t) { if (box.isConnected) seen = true; else if (seen) return; if (still) { energy = thinking ? 1 : running() && st.server ? 0.35 : 0.05; last = 0; draw(0); window.setTimeout(function () { requestAnimationFrame(frame); }, 1000); return; } draw(t); requestAnimationFrame(frame); }
     function paint() {
       var run = running(); coreTxt.textContent = ""; coreTxt.appendChild(h("b", { text: run ? run.name : "No model running" })); coreTxt.appendChild(h("span", { text: (run ? (run.running ? (st.server ? "loaded on 127.0.0.1 · stops after 15 min idle" : "loading: checking its SHA-256") : "armed · loads when you ask · 0 memory now") : "off · arm one below") + (st.memAvailableGb !== null ? " · " + st.memAvailableGb + " GB free" : "") + (st.sample ? " · sample" : "") }));
       cards.textContent = ""; st.models.forEach(function (m) {

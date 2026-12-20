@@ -296,7 +296,10 @@
       if (layers.minimap && lod === "detail" && nodes.length > 1) minimap();
       if (layers.hud) hud();
     }
-    function measure() { var r = canvas.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr); if (cam.auto) fit(1); } }
+    // The canvas's box, kept from a ResizeObserver: the frame loop never reads the layout (only until it first has a size).
+    var box = null;
+    function rectOf() { if (box && box.width) return box; var first = !box, r = canvas.getBoundingClientRect(); if (window.ResizeObserver) { box = { width: r.width, height: r.height }; if (first) new window.ResizeObserver(function (es) { var b = es[es.length - 1].contentRect; box = { width: b.width, height: b.height }; }).observe(canvas); } return r; }
+    function measure() { var r = rectOf(); dpr = window.devicePixelRatio || 1; if (Math.abs(r.width - W) > 1 || Math.abs(r.height - H) > 1) { W = r.width; H = r.height; canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr); if (cam.auto) fit(1); } }
     function monthsBetween(a, b) { return Math.abs((Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + (Number(b.slice(5, 7)) - Number(a.slice(5, 7))) + (Number(b.slice(8, 10) || 1) - Number(a.slice(8, 10) || 1)) / 30); }
     /** The label of each lit link at its middle: what flows along it, or how the notes link (both ways, shared). */
     function edgeLabels(list, lit) {

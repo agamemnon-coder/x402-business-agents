@@ -1,0 +1,55 @@
+/* Purser OS Workstation's motion system and accessibility floor, over desk.css and look.css (ROADMAP P1 motion; P4
+   Performance, 120 Hz, 4K and Accessibility). It comes after both, so it wins where it says so:
+   - Motion: shared durations and curves; press feedback in under 100 ms; each view eases in between apps and their
+     tabs; transitions move transform, opacity and colours only, never the layout.
+   - Reduced motion: every animation and transition of the page stops at its end state, view transitions included.
+   - Focus: a visible ring on every control reached by the keyboard, whatever an app's own rule says.
+   - Cost: sections far below the fold skip their layout and paint until they come near (content-visibility). */
+:root {
+  --dur-press: 80ms; --dur-view: 180ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --c-focus: #9ccaff;
+}
+@media (prefers-reduced-motion: reduce) { :root { --dur-press: 0ms; --dur-view: 0ms; } }
+
+/* ---- Press and hover feedback ------------------------------------------------------------------------------------ */
+.btn, .tabs button, .palette-btn, .rail button { transition: transform var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard), border-color var(--dur-press) var(--ease-standard); }
+.btn:active:not([disabled]), .palette-btn:active, .rail button:active, .tabs button:active { transform: scale(.97); }
+
+/* ---- View transitions between apps and their tabs ------------------------------------------------------------------ */
+/* Each view the router puts in eases in (opacity and transform, nothing left behind once it ends). */
+.main > * { animation: vt-in var(--dur-view) var(--ease-standard) backwards; }
+@keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---- Focus, visible everywhere ----------------------------------------------------------------------------------- */
+html body :is(button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="tab"], [role="link"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"]):focus-visible {
+  outline: 2px solid var(--c-focus) !important; outline-offset: 2px !important;
+}
+
+/* ---- Cost: far sections wait until they come near ------------------------------------------------------------------ */
+/* Only a card that is a long table: containment clips what overflows a box, so a card with a menu, a tooltip or a
+   canvas is left alone. */
+.main > .stack > .card:has(> table:only-child) { content-visibility: auto; contain-intrinsic-size: auto 480px; }
+
+/* ---- Text at 200%: a narrow window (or a large text size) keeps every app usable ------------------------------------ */
+@media (max-width: 900px) {
+  .app { grid-template-columns: 64px minmax(0, 1fr); }
+  .rail { padding: var(--sp-3) var(--sp-2); }
+  .rail .sec, .rail .foot { display: none; }
+  .rail button { justify-content: center; padding: var(--sp-2); font-size: 0; gap: 0; }
+  .rail button svg, .rail button .logo { font-size: var(--fs-md); }
+  .brand { width: auto; } .brand > div { display: none; }
+  .top { gap: var(--sp-3); padding: 0 var(--sp-3); }
+  .top-right .clock { display: none; }
+  .main { padding: var(--sp-4) var(--sp-3) var(--sp-8); }
+  .tabs { flex-wrap: wrap; }
+  .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); }
+  .hub, .hero { grid-template-columns: minmax(0, 1fr); }
+  .lk-verdict { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- Reduced motion: everything stops at its end state ------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+  .main > * { animation: none !important; }
+}

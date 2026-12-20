@@ -180,6 +180,129 @@ These still hold:
   - The Worker loads no passkey checker of its own (`src/agentpass/passportCore.ts`). A verifier outside Purser uses
     `src/agentpass/passport.ts`, which checks the assertion with `src/passkey/storedSignature.ts`.
 
+## Delegation with attenuation (20 December 2026)
+
+An agent that holds a passport may cut a **sub-passport** for a sub-agent (`src/agentpass/delegation.ts`,
+`test/agentpass-delegation.test.ts`, `test/cloud-agentpass-delegation.test.ts`). It is only ever narrower:
+
+- a lower or equal limit per payment, per day and per month, in the same currency;
+- a subset of the parent's payees and categories, where the parent names them (absent means "any", so a child of a
+  parent that names them must name a subset);
+- a start no earlier and an end no later than the parent's;
+- a subset of the parent's action scopes (absent means "none": a child of a parent without scopes has none).
+
+The parent agent signs it with its own key (context `purser.agent-delegation/v1`); it names the parent's SHA-256, the
+CFO's passport at the top, its depth and the parent agent's key id. `verifyChain` checks every link: its place, its
+parent's hash, that its signer is the parent's agent key, the signature, each field against its parent (a widened field
+is refused by name, `widened`), its window, and its status. At most three links below the CFO's passport (`too_deep`).
+
+In Purser Cloud a chain is registered first (`POST /v1/agents/delegations`, public: the signatures are the proof; at
+most 50 under one passport, counted inside the inserting transaction so concurrent registrations cannot pass it), kept in
+`agent_delegations`. A sub-agent's spend is `POST /v1/agents/spend-check` with
+`chain`:
+
+- the request names the last link and is signed by that sub-agent's key;
+- the last link's mandate is the one applied (it is the narrowest);
+- the reservation counts the amount against **every** link's day and month, the CFO's passport included, in one D1
+  transaction (`TenantDb.reserveAgentChain`). One link over its limit refuses all of it, so a sub-agent never spends
+  beyond its parent, its parent's other sub-agents or the passport's own agent;
+- the same transaction refuses the spend unless the passport and every link are registered and unrevoked when it
+  commits;
+- over a limit the answer is `needs_cfo`, and the ask goes to the CFO with the passport's hash: two people sign the exact
+  request with their passkeys, as for the passport's own agent. Its nonce is then reserved under the last link.
+
+Refused: a widened field, a broken link, a link signed by another agent, an unregistered link (`not_registered`), a
+revoked link or passport above it (`revoked`), an expired link, one changed cent after the parent signed, another
+company's chain (404). An owner or the CFO revokes a link (`POST /v1/agents/delegations/{sha256}/revoke`); revoking a
+link or the passport refuses everything below it.
+
+## Action scopes: permissions that are not money
+
+A passport and a sub-passport may carry named action scopes, `verb:object` in lowercase: `read:invoices`,
+`propose:payment`. `POST /v1/agents/permission-check` (public) answers whether an agent holds one, from a request the
+agent signs (`purser.agent-action/v1`) for exactly the action the receiver is about to allow.
+
+**No scope ever approves a payment.** A scope's verb must be on an allow-list (`read`, `list`, `view`, `search`,
+`propose`, `draft`, `prepare`, `annotate`, `comment`, `classify`, `tag`, `match`, `reconcile`, `summarize`, `notify`,
+`ask`: `SCOPE_VERBS` in `src/agentpass/passportCore.ts`). Its object is split on `_`, `.` and `-`; the tokens that
+only name money are taken out whole (`payment`, `payments`, `payee`, `payees`, `payable`, `payables`: `MONEY_NOUNS`);
+the rest, joined with no separator, may not contain a stem that approves or moves money anywhere (so `view:w.i.r.e`,
+`read:p_a_y` and `read:trapaymentnsfer` are refused too), even inside one word (`approv`, `pay`, `wire`, `transfer`, `fund`, `move` and the
+others in `MONEY_WORDS`). So `approve_payment:invoices`, `approves:payment`, `pay-out:supplier`, `payments:approve`,
+`wire:funds`, `remit:payment`, `disburse:funds`, `move:money`, `propose:paymentapproval`, `notify:wiretransfer` and
+`read:pay1` are all refused, while `read:invoices`, `propose:payment` and `read:payees` pass. (A first version checked
+only a deny-list of the word before `:`; a second split the object on `_ . -` only. Both let some through.) The match
+is conservative: an object such as `read:assignments` (it contains `sign`) is refused too.
+The draft refuses such a scope, and so does the passport's schema. `checkSpend` never reads a scope, and every answer says `approves_payment: false`. A passport with
+`propose:payment` still gets `needs_cfo` over its limit. Nothing is reserved for an action: a receiver that must see a
+request once keeps its `request_sha256`. The emergency stop refuses permission checks too.
+
+## A W3C Verifiable Credential and a status list
+
+`GET /v1/agents/vc?company=&passport_sha256=` gives a passport as a **VC Data Model 2.0** credential
+(`src/agentpass/vc.ts`, `test/agentpass-vc.test.ts`):
+
+- the passport body, exactly as signed, is `credentialSubject.passport`;
+- the company's composite signature is the `proof`, a `DataIntegrityProof`;
+- the CFO's passkey assertion is the `evidence`;
+- `credentialStatus` is a `BitstringStatusListEntry` in the company's list, with `purserEntrySignature`: the company's
+  signed statement (context `purser.agent-status-entry/v1`) that this passport's status sits at exactly this list and
+  index. The VC's proof does not cover `credentialStatus`, so without that statement a revoked agent could move its
+  entry to a bit that is never set, or drop it. `verifyPassportVc` refuses a credential with no status entry
+  (`no_status`) or one whose entry the company did not sign for this passport (`status_unsigned`, `status_other`), and
+  `revokedInList` checks the statement before it reads the bit. Both require the credential the entry must be for
+  (`expect`: its SHA-256 and kind, `passport` or `delegation`); an entry for any other credential is `status_other`, so a
+  revoked sub-passport cannot present its root passport's live entry. A sub-passport's signed entry is in its
+  registration answer (`status_entry`), and only for a link actually registered under that passport: its index is
+  drawn before it is inserted, and a full list refuses the registration (`status_list_full`, 503). The cap of 50 is
+  checked before any index is drawn, and the indexes drawn for links a refused or rolled-back registration did not
+  insert are removed again, so refused registrations cannot fill the list. The verifier page
+  checks a credential's entry the same way, so a moved or forged entry is shown as not valid.
+
+What this is not, honestly:
+
+- The proof's cryptosuite, `purser-ed25519-mldsa65-2026`, is Purser's own name. It is **not** a registered W3C Data
+  Integrity cryptosuite. No registered suite signs ML-DSA-65 yet. The Ed25519 leg signs Purser's context-prefixed
+  canonical body, not `eddsa-jcs-2022`'s transform. A generic VC verifier will not verify it; `verifyPassportVc` does.
+- The proof covers `credentialSubject.passport` only. Every other field is a copy, and `passportFromVc` refuses a
+  credential whose copy differs from the signed body (`vc_mismatch`).
+- It is JSON with only the VC 2.0 context (other terms fall under its issuer-dependent vocabulary). It is not an SD-JWT
+  VC, and it has no `did:` identifiers: the issuer is the company's trust address on Purser.
+
+`GET /v1/agents/status-list?company=` is the company's **Bitstring Status List**: a `BitstringStatusListCredential`,
+GZIP and base64url multibase, 131,072 bits (the spec's minimum). Bit i is set when the passport or sub-passport with
+status index i is revoked, itself or by a passport above it. The company signs it (context
+`purser.agent-status-list/v1`, the same unregistered suite), and it is valid for ten minutes, so a stale list cannot be
+replayed for long. A passport's index is given the first time its credential is asked for; a sub-passport's when it is
+registered (`agent_status_entries`, never moved). Indexes are drawn at random among the free ones, so the list says
+nothing about how many credentials a company has. The list is limited to 60 reads a minute per caller. A list too large to build in one read is refused (503), never shown
+with a bit missing. `revokedInList` checks a credential's entry against the list.
+
+## The verifier page
+
+`GET /v1/agents/verify` is a public page in Purser Cloud, with no sign-in. Paste a passport or its credential (and a
+chain) and it shows:
+
+- who authorized it (the company and the CFO);
+- what it may do (limits, payees, categories, action scopes);
+- when it ends;
+- the chain's links and their status;
+- whether it is valid, revoked, expired or not valid, with why.
+
+`POST /v1/agents/verify` parses the input with zod and checks it against the company's published keys and its own rows.
+A credential names its company; a raw passport needs the company's address. A credential issued by another site is
+refused. Nothing pasted is stored; only a per-address rate counter is written. The page draws every value with
+`textContent` under its own nonce CSP.
+
+## Not built yet
+
+- A console page to cut, register and revoke sub-passports (the routes exist; `#/passports` does not show chains yet).
+- Receipts and KYA cards for a sub-agent's spends: a chain spend is reserved and counted, but
+  `GET /v1/agents/receipts` and the KYA record cover the passport's own agent only.
+- A VC view of a sub-passport (its revocation is in the status list; its credential is not built).
+- A registered Data Integrity cryptosuite (or an SD-JWT VC) and `did:web` documents for the issuer.
+- The A2A skills for delegation and permission checks (the routes only).
+
 ## Next
 
 - Purser Cloud routes:

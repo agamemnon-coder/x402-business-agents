@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Cockpit
+Comment=Your company today from Purser Cloud, read only: cash, this week's money in and out, payments due, approvals waiting, changed bank details, the agents' proposals, the pilot; a morning brief
+Exec=/usr/libexec/purser/purser-app cockpit
+Icon=os.purser.Cockpit
+Terminal=false
+Categories=Office;Finance;
+Keywords=home;cockpit;cash;brief;dashboard;owner;approvals;
+StartupWMClass=os.purser.Cockpit
+X-GNOME-UsesNotifications=false

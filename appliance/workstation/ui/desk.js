@@ -57,10 +57,12 @@
     vpn: ["M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z", "M9 12l2 2 4-4"],
     ai: ["M12 3v3", "M12 18v3", "M3 12h3", "M18 12h3", "M7 7h10v10H7z", "M10 10h4v4h-4z"],
     stack: ["M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5", "M3 17.5l9 5 9-5"],
+    observe: ["M3 5h18", "M3 12h18", "M3 19h18", "M6 3.5v3", "M10 10.5v3", "M15 17.5v3", "M6 5h7", "M10 12h9", "M15 19h4"],
     devices: ["M7 3h10v8H7z", "M9 11v4", "M15 11v4", "M6 15h12v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"],
     forge: ["M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"],
     passwords: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2"],
     pilot: ["M4 21V4", "M4 4h13l-2 4 2 4H4", "M9 16l2 2 4-4"],
+    cockpit: ["M12 13m-8 0a8 8 0 1 1 16 0", "M12 13l4-4", "M12 13m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0", "M4 19h16"],
     print: ["M6 9V3h12v6", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v7H6z"],
     vps: ["M3 4h18v6H3z", "M3 14h18v6H3z", "M7 7h.01", "M7 17h.01", "M11 7h6", "M11 17h6"],
     office: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5", "M8 9h2"],
@@ -85,7 +87,7 @@
     black: { name: "Work", bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"], accent: ["#c6e2ff", "#7cc4ff"] },
     white: { name: "System", bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"], accent: ["#2dd4bf", "#7cc4ff"] },
   };
-  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", stack: "navy", ai: "navy", taskman: "white", vpn: "red", meet: "black", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
+  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", cockpit: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", stack: "navy", observe: "navy", ai: "navy", taskman: "white", vpn: "red", meet: "black", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
   var famOf = function (name) { return FAMILY[Object.prototype.hasOwnProperty.call(FAMILY_OF, name) ? FAMILY_OF[name] : "navy"]; };
   var LOGO_N = 0;
   /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
@@ -172,7 +174,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["meet", "Meet", ""], ["taskman", "Task Manager", ""], ["vpn", "VPN", ""], ["ai", "Local AI", ""], ["stack", "Stack", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["cockpit", "Cockpit", "HOME"], ["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["meet", "Meet", ""], ["taskman", "Task Manager", ""], ["vpn", "VPN", ""], ["ai", "Local AI", ""], ["stack", "Stack", ""], ["observe", "Observability", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     var tn = document.getElementById("top-nav"); if (tn) { tn.textContent = ""; if (!WINDOW) { tn.appendChild(ui("nav", [icon("apps")], launcher, { title: "All apps (Windows key or Ctrl+Space)", "aria-label": "All apps", cls: "tn-btn" })); tn.appendChild(ui("nav", [h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" })], home, { title: "Home", "aria-label": "Home", cls: "tn-btn" })); } }
@@ -265,7 +267,7 @@
     if (fwRow) peek("firewall.read", {}, function (r) {
       if (!r || !r.ok) { fwn.textContent = "not readable"; return; } var t0 = performance.now();
       if (!r || !r.ok) return; var pm = r.data.perMinute, n = 0; fwn.textContent = r.data.total + " refused";
-      var draw = function () { if (!fwc.isConnected && n > 2) return; n++; var R = fwc.getBoundingClientRect(), dp = window.devicePixelRatio || 1; fwc.width = R.width * dp; fwc.height = R.height * dp; var g = fwc.getContext("2d"); g.setTransform(dp, 0, 0, dp, 0, 0); var W = R.width, H = R.height, max = Math.max.apply(null, pm.concat([3])), k2 = Math.min(1, (performance.now() - t0) / 800);
+      var draw = function () { if (!fwc.isConnected && n > 2) return; n++; var R = (window.__purserBox ? window.__purserBox(fwc) : fwc.getBoundingClientRect()), dp = window.devicePixelRatio || 1; fwc.width = R.width * dp; fwc.height = R.height * dp; var g = fwc.getContext("2d"); g.setTransform(dp, 0, 0, dp, 0, 0); var W = R.width, H = R.height, max = Math.max.apply(null, pm.concat([3])), k2 = Math.min(1, (performance.now() - t0) / 800);
         g.clearRect(0, 0, W, H); g.beginPath(); pm.forEach(function (v, i) { var x = W * i / 59, y = H - 2 - (H - 4) * v / max * k2; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.strokeStyle = "#ff8a8e"; g.lineWidth = 1.5; g.stroke(); g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = "rgba(255,107,112,.12)"; g.fill();
         if (k2 < 1) window.requestAnimationFrame(draw); };
       window.requestAnimationFrame(draw);
@@ -378,7 +380,7 @@
     return read("security").then(function (r) {
       var box = h("div", { cls: "stack" });
       add(box, verdictBand(r.ok ? r.data : null));
-      box.appendChild(tabs([["home", "Home"], ["guard", "Guard"], ["sentinel", "Sentinel"], ["defense", "Defense"], ["updates", "Updates"], ["keys", "Keys"], ["activity", "Activity"]], sub, function (x) { go("security", x); }));
+      box.appendChild(tabs([["home", "Home"], ["guard", "Guard"], ["sentinel", "Sentinel"], ["redteam", "Red team"], ["selfaudit", "Self-audit"], ["tamper", "Tamper"], ["defense", "Defense"], ["updates", "Updates"], ["keys", "Keys"], ["activity", "Activity"]], sub, function (x) { go("security", x); }));
       if (!r.ok) { box.appendChild(fail(r)); return box; }
       var d = r.data;
       if (sub === "home") {
@@ -417,6 +419,10 @@
       } else if (sub === "sentinel") {
         box.appendChild(head("Sentinel", "The guard over time: what it found, did and proposed, the tamper evidence, what each detector watches, Lockdown Mode, and the red team's committed results. It only tightens."));
         if (window.PurserSentinel) window.PurserSentinel.mount(box, { h: h, call: call, act: act, task: task, tile: tile, icon: icon });
+      } else if (sub === "redteam" || sub === "selfaudit" || sub === "tamper") {
+        // ui/redteam.js: the red team against this machine's own surfaces, the self-audit, the tamper timeline.
+        box.appendChild(head(sub === "redteam" ? "Red team" : sub === "selfaudit" ? "Self-audit" : "Tamper timeline", sub === "redteam" ? "The repository's prompt-injection corpus against Ask, the Brain agent, the advisor and notes, through their own code, offline. Code judges each case; nothing injected may become an action." : sub === "selfaudit" ? "This machine as its networks see it, from what its own configuration proves: listening ports per interface, set-uid programs, SELinux, USB history, the honeyfiles. Nothing here reaches another host." : "Every sign that something was changed, refused or forced: the audit log, the journal, the guard, the seal and integrity checks, on one line."));
+        if (window.PurserRedteam) window.PurserRedteam[sub](box, { h: h, call: call, peek: peek, act: act, tile: tile, icon: icon });
       } else if (sub === "guard") {
         box.appendChild(head("Guard", "This machine's own detectors: USBGuard blocks, wrong PINs, the journal's seal, a self-test that regressed, firewall bursts, the link to N1, Defense findings. It only tightens; undoing is the operator's."));
         box.appendChild(act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play", primary: true }));
@@ -432,14 +438,16 @@
         d.defense.findings.forEach(function (f) { ft.appendChild(h("tr", null, h("td", null, h("span", { cls: "tag " + (f.severity === "high" ? "bad" : f.severity === "medium" ? "warn" : "info"), text: f.severity })), h("td", { cls: "mono", text: f.target }), h("td", { text: f.title }))); });
         box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Findings (advice: nothing changes a setting)" }), ft));
       } else if (sub === "updates") {
-        box.appendChild(head("Updates", "bootc pulls the signed Workstation image from GitHub's registry; containers-policy checks its cosign signature before anything is staged. The new image starts at the next restart; the previous one stays one command away."));
-        var u = d.updates;
-        box.appendChild(h("div", { cls: "grid g3" },
-          h("div", { cls: "card" }, h("h2", { text: "Booted" }), kv([["Version", u.booted.version], ["Digest", u.booted.digest], ["Signature", u.booted.signed ? "verified" : "NOT verified", u.booted.signed ? "ok" : "bad"]])),
-          h("div", { cls: "card" }, h("h2", { text: "Staged" }), u.staged ? kv([["Version", u.staged.version], ["Digest", u.staged.digest], ["Applies", "at the next restart", "warn"]]) : h("p", { cls: "muted", text: "Nothing staged." })),
-          h("div", { cls: "card" }, h("h2", { text: "Rollback" }), u.rollback ? kv([["Version", u.rollback.version], ["Digest", u.rollback.digest]]) : h("p", { cls: "muted", text: "No previous image." }))));
-        box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "muted", text: "Automatic: " + (u.auto ? "every 6 hours, signed images only" : "off") + " · last check " + u.last_check }), h("span", { style: "flex:1" }),
-          act("call.update.check", function () { call("update.check", null, function () { route(); }); }), act("call.update.stage", function () { call("update.stage"); }, { primary: true }), act("call.update.rollback", function () { call("update.rollback"); })));
+        box.appendChild(head("Updates", "bootc pulls the signed Workstation image from GitHub's registry; containers-policy checks its sigstore signature against the owner's key before anything is staged. Staging and the restart wait for AC power or a charged battery and never happen during a call; bootc's own timer is masked, so nothing restarts unasked. Rolling back takes your PIN and key."));
+        var upHealth = h("div", null), upBox = h("div", null, h("p", { cls: "muted", text: "Reading bootc…" }));
+        box.appendChild(upHealth); box.appendChild(upBox);
+        peek("update.view", null, function (r) { upBox.textContent = ""; updatesView(upBox, r, d.updates); });
+        peek("update.health", null, function (r) {
+          if (!r.ok || !r.data || !r.data.updated || r.data.healthy) return;
+          var bl = h("ul"); r.data.bad.slice(0, 8).forEach(function (x) { bl.appendChild(h("li", { text: x })); });
+          upHealth.appendChild(h("div", { cls: "card", role: "alert" }, h("h2", { cls: "bad-t", text: "The new image failed purser doctor" }), bl,
+            r.data.offerRollback ? h("div", { cls: "row" }, h("span", { cls: "muted", text: "Roll back to the previous image, with your PIN and key:" }), act("call.update.rollback", function () { call("update.rollback", null, function () { route(); }); })) : h("p", { cls: "muted", text: "No verified previous image to roll back to: open Status." })));
+        });
       } else if (sub === "keys") {
         box.appendChild(head("Keys", "Where every key lives. Secrets are sealed to the TPM (systemd-creds) or held in the vault; none is ever shown again."));
         var kt = h("table", null, h("tr", null, h("th", { text: "Key" }), h("th", { text: "Where" }), h("th", { text: "State" }), h("th", { text: "Rotation" })));
@@ -454,6 +462,38 @@
       }
       return box;
     });
+  }
+  /** The Updates center (src/updates.ts): the three images with their signature verdicts, the staged image's notes
+   *  (text from the image, never followed), the power and call rules, and the four actions, each with why it may not run. */
+  function updatesView(box, r, u) {
+    if (!r || !r.ok) {
+      box.appendChild(h("div", { cls: "card" }, h("h2", { text: "bootc's status could not be read" }), h("p", { cls: "bad-t", text: (r && (r.message || r.reason)) || "no answer" }),
+        u && u.booted ? kv([["Booted", u.booted.version + " · " + u.booted.digest], ["Signature", u.booted.signed ? "verified" : "NOT verified", u.booted.signed ? "ok" : "bad"]]) : null));
+      box.appendChild(h("div", { cls: "card row" }, act("call.update.check", function () { call("update.check", null, function () { route(); }); })));
+      return;
+    }
+    var v = r.data;
+    function card(title, c, none) {
+      if (!c) return h("div", { cls: "card" }, h("h2", { text: title }), h("p", { cls: "muted", text: none }));
+      return h("div", { cls: "card" }, h("h2", { text: title }),
+        kv([["Version", c.version || "not named"], ["Digest", c.digest.slice(0, 23) + "…"], ["Built", c.built ? c.built.slice(0, 10) : "not named"], ["Security version", c.svn === null ? "not named" : String(c.svn)], ["Signature", c.trust.verified ? "owner's key, verified" : "REFUSED", c.trust.verified ? "ok" : "bad"]]),
+        h("p", { cls: c.trust.verified ? "faint" : "bad-t", text: c.trust.why }));
+    }
+    box.appendChild(h("div", { cls: "grid g3" }, card("Booted", v.booted, ""), card("Staged", v.staged, "Nothing staged."), card("Rollback", v.rollback, v.rollbackQueued ? "Queued for the next restart." : "No previous image.")));
+    if (v.assessment && v.assessment.why.length) {
+      var al = h("ul"); v.assessment.why.forEach(function (x) { al.appendChild(h("li", { text: x })); });
+      box.appendChild(h("div", { cls: "card" }, h("h2", { cls: v.assessment.level === "refuse" ? "bad-t" : "warn-t", text: v.assessment.level === "refuse" ? "Refused: this image will not be started" : "Before you restart" }), al));
+    }
+    if (v.notes) {
+      var nl = h("ul"); if (v.notes.ok) v.notes.notes.notes.forEach(function (x) { nl.appendChild(h("li", { text: x })); });
+      box.appendChild(h("div", { cls: "card" }, h("h2", { text: v.notes.ok ? "What is new: " + v.notes.notes.title : "Release notes" }), v.notes.ok ? nl : h("p", { cls: "muted", text: v.notes.reason }), h("p", { cls: "faint", text: "From the staged image's own files; shown as text." })));
+    }
+    box.appendChild(h("div", { cls: "card" }, kv([["Power", v.power.why, v.power.ok ? "ok" : "warn"], ["Call", v.call.why, v.call.ok ? "ok" : "warn"], ["Stage", v.can.stage.ok ? "may run now" : v.can.stage.why, v.can.stage.ok ? "ok" : "warn"], ["Restart to update", v.can.restart.ok ? "may run now" : v.can.restart.why, v.can.restart.ok ? "ok" : "warn"], ["Roll back", v.can.rollback.why, v.can.rollback.ok ? "" : "warn"]])));
+    box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "muted", text: "Automatic staging: " + (u && u.auto ? "every 6 hours, signed images only, same rules" : "off") + (u ? " · last check " + u.last_check : "") }), h("span", { style: "flex:1" }),
+      act("call.update.check", function () { call("update.check", null, function () { route(); }); }),
+      act("call.update.stage", function () { call("update.stage", null, function () { route(); }); }, { primary: !v.staged }),
+      v.staged ? act("call.update.restart", function () { call("update.restart"); }, { primary: v.can.restart.ok }) : null,
+      v.rollback ? act("call.update.rollback", function () { call("update.rollback", { to: v.rollback.digest }, function () { route(); }); }) : null));
   }
   /** The Security Center's one verdict (ui/look.js verdict(): all good only on a live answer where every check holds;
    *  a sample is never green). Each reason opens where to act; with none, a guard pass and a fresh read. */
@@ -601,6 +641,8 @@
   // ---------------------------------------------------------------------------------------------------------------
   // Ask Purser
   function viewAsk() {
+    // Ask Purser, second generation (askpurser.js): streamed, Claude or Local AI, private data only to Local AI.
+    if (window.PurserAsk) { var ak = h("div", { cls: "stack" }, head("Ask Purser", "Answers from this machine's state and your notes, citing each, streamed as they are written. Private questions stay on this machine with Local AI; nothing here approves, pays or changes anything.")); window.PurserAsk.mount(ak, { h: h, ui: ui, act: act, call: call, peek: peek, go: go, icon: icon }); return Promise.resolve(ak); }
     var q = h("textarea", { placeholder: "Ask about this machine, the vault, an approval or your notes…", style: "min-height:90px", "aria-label": "Question" });
     var out = h("div", { cls: "stack" });
     var box = h("div", { cls: "stack", style: "max-width:980px" }, head("Ask Purser", "Claude explains this machine's state and answers from your notes, citing each. It has no tools and changes nothing; machine state and notes go in as data."),
@@ -773,6 +815,12 @@
     window.PurserMeet.mount(box, { h: h, ui: ui, call: call });
     return Promise.resolve(box);
   }
+  function viewObserve(sub) {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Observability" }), h("p", { cls: "lede", style: "margin:0", text: "See and inspect everything: every agent run as OpenTelemetry spans with Purser's checks in the waterfall, the desk's own requests, the doctor's history, Purser's services and this machine's resources. Read only; an export stays on this machine unless you configured a collector." })));
+    window.PurserObserve.mount(box, { h: h, ui: ui, call: call, peek: peek, act: act, sub: sub });
+    return Promise.resolve(box);
+  }
   function viewTaskman() {
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Task Manager" }), h("p", { cls: "lede", style: "margin:0", text: "Every process on this machine: CPU, memory, threads and command. You can end your own; Purser's and the session's are not yours to end here." })));
@@ -789,6 +837,7 @@
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Local AI" }), h("p", { cls: "lede", style: "margin:0", text: "Qwen3 on this machine: weights pinned by commit and SHA-256, fetched only after your PIN and key, answering on 127.0.0.1 only. It reads; it never approves, pays or changes anything." })));
     window.PurserAI.mount(box, { h: h, ui: ui, call: call });
+    if (window.PurserModels) window.PurserModels.mount(box, { h: h, ui: ui, act: act, call: call, peek: peek });
     return Promise.resolve(box);
   }
   function viewForge() {
@@ -802,6 +851,13 @@
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Passwords" }), h("p", { cls: "lede", style: "margin:0", text: "Logins, one-time codes and secure notes, sealed with the post-quantum envelope on this machine. The list never holds a password; a copied one leaves the clipboard after 30 seconds." })));
     window.PurserPasswords.mount(box, { h: h, ui: ui, act: act, call: call, toast: toast });
+    return Promise.resolve(box);
+  }
+  // Cockpit (cockpit.js): the owner's day from Purser Cloud, read only; every tile opens where a person acts.
+  function viewCockpit() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Cockpit" }), h("p", { cls: "lede", style: "margin:0", text: "Your company today, from Purser Cloud through the read-only connector. Every figure comes from its answer; nothing here approves or pays." })));
+    window.PurserCockpit.mount(box, { h: h, ui: ui, call: call, go: go, can: function (app) { return !!ACTIONS["open." + app]; } });
     return Promise.resolve(box);
   }
   // Pilot (pilot.js): where the pilot stands, from the committed records.
@@ -923,10 +979,14 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // Settings
-  function viewSettings() {
+  function viewSettings(sub) {
+    // The whole machine's pages (ui/system.js): #settings/wifi, #settings/display and the rest; this page lists them.
+    var sys = window.PurserSystem, skit = { h: h, ui: ui, act: act, call: call, kv: kv, pill: pill, head: head, fail: fail, go: go, icon: icon };
+    if (sys && sub && sys.has(sub)) return sys.view(sub, skit);
     return read("settings").then(function (r) {
       var box = h("div", { cls: "stack", style: "max-width:1100px" });
       box.appendChild(head("Settings", "Purser's settings on this workstation. Keys and tokens are sealed to the TPM and never shown again; turning on anything that reaches outside asks for your PIN and key on the secure screen."));
+      if (sys) box.appendChild(sys.nav(skit));
       if (!r.ok) { box.appendChild(fail(r)); return box; }
       var d = r.data, set = function (patch) { call("settings.set", patch, function () { route(); }); };
       var model = d.claude.models && d.claude.models.length ? h("select", { "aria-label": "Model" }, d.claude.models.map(function (m) { return h("option", { value: m.id, text: m.name + "  (" + m.id + ")", selected: m.id === d.claude.model ? "selected" : null }); })) : h("input", { type: "text", value: d.claude.model || "", placeholder: "Model id, as your account lists it", "aria-label": "Model" });
@@ -960,28 +1020,78 @@
   // Welcome, Move from Windows, Audit
   function viewWelcome() {
     return read("welcome").then(function (r) {
-      var box = h("div", { cls: "stack", style: "max-width:1000px" });
-      box.appendChild(h("div", { cls: "card", style: "padding:34px 36px;background:radial-gradient(600px 300px at 85% 0%,rgba(61,107,255,.22),transparent),var(--card)" }, h("div", { cls: "eyebrow" }, h("span", { cls: "dot ok" }), "Welcome to Purser OS Workstation"), h("h1", { style: "font-size:38px;margin-top:12px", text: "Your own world, built and connected." }), h("p", { cls: "muted", style: "max-width:640px", text: "Five steps. Each opens where it is done; you can come back here from the palette (Ctrl+K, “Welcome”)." })));
-      if (!r.ok) { box.appendChild(fail(r)); return box; }
-      r.data.steps.forEach(function (st, i) {
-        box.appendChild(h("div", { cls: "card row" }, h("div", { style: "width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:" + (st.done ? "rgba(52,211,153,.15)" : "rgba(110,168,255,.12)") + ";color:" + (st.done ? "#34d399" : "#a8c6ff"), text: st.done ? "✓" : String(i + 1) }),
-          h("div", { style: "flex:1" }, h("div", { style: "font-weight:640", text: st.title }), h("div", { cls: "muted", style: "font-size:13px", text: st.detail })), act(st.action, function () { go(ACTIONS[st.action].app); }, { label: st.done ? "Review" : "Start" })));
+      var box = h("div", { cls: "stack wl", style: "max-width:1000px" });
+      if (!r.ok) { box.appendChild(h("div", { cls: "card", style: "padding:34px 36px" }, h("h1", { style: "font-size:34px", text: "Welcome to Purser OS Workstation" }))); box.appendChild(fail(r)); return box; }
+      var d = r.data, p = d.progress, pct = p.total ? Math.round((p.done / p.total) * 100) : 0, next = d.steps.filter(function (x) { return x.id === d.next; })[0];
+      var STATE = { done: ["ok", "Done"], todo: ["info", "To do"], skipped: ["warn", "Skipped"], unavailable: ["off", "Not on this machine"] };
+      box.appendChild(h("div", { cls: "card", "data-welcome": "hero", style: "padding:34px 36px;background:radial-gradient(600px 300px at 85% 0%,rgba(61,107,255,.22),transparent),var(--card)" },
+        h("div", { cls: "eyebrow" }, h("span", { cls: "dot " + (p.done === p.total ? "ok" : "info") }), "Welcome to Purser OS Workstation"),
+        h("h1", { style: "font-size:38px;margin-top:12px", text: p.done === p.total ? "Set up. Your own world, built and connected." : "The first five minutes, step by step." }),
+        h("p", { cls: "muted", style: "max-width:680px", text: "Each step is checked on this machine itself: it turns green only when the machine shows it is done, never because a box was ticked. Skip any step; it stays here until you come back (Ctrl+K, \u201cWelcome\u201d)." }),
+        h("div", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(p.total), "aria-valuenow": String(p.done), "aria-label": "Setup progress", style: "height:8px;border-radius:99px;background:rgba(110,168,255,.14);overflow:hidden;margin-top:18px" },
+          h("div", { style: "height:100%;width:100%;transform-origin:left;transform:scaleX(" + (pct / 100) + ");background:linear-gradient(90deg,#3d6bff,#34d399);transition:transform .4s ease" })),
+        h("div", { cls: "row between", style: "margin-top:10px;font-size:13px" }, h("span", { cls: "muted", text: p.done + " of " + p.total + " done" + (p.skipped ? " · " + p.skipped + " skipped" : "") + (p.unavailable ? " · " + p.unavailable + " not on this machine" : "") }), next ? h("span", null, h("span", { cls: "faint", text: "Next: " }), h("b", { text: next.title })) : h("b", { style: "color:var(--ok)", text: "All done" }))));
+      d.steps.forEach(function (st, i) {
+        var s = STATE[st.state] || STATE.todo, cmd = st.command;
+        var copy = cmd ? ui("pick", "Copy", function () { var nav = window.navigator; if (nav && nav.clipboard) nav.clipboard.writeText(cmd).then(function () { toast("Copied: run it in a terminal", "ok"); }, function () {}); }, { "aria-label": "Copy the command" }) : null;
+        box.appendChild(h("div", { cls: "card stack", "data-step": st.id, "data-state": st.state, style: "gap:10px" + (st.id === d.next ? ";border-color:rgba(110,168,255,.55)" : "") },
+          h("div", { cls: "row", style: "align-items:flex-start;gap:14px" },
+            h("div", { "aria-hidden": "true", style: "flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:" + (st.state === "done" ? "rgba(52,211,153,.15)" : "rgba(110,168,255,.12)") + ";color:" + (st.state === "done" ? "#34d399" : "#a8c6ff"), text: st.state === "done" ? "\u2713" : String(i + 1) }),
+            h("div", { style: "flex:1;min-width:0" }, h("div", { cls: "row between" }, h("div", { style: "font-weight:640", text: st.title }), pill(s[0], s[1])),
+              h("div", { cls: "muted", style: "font-size:13px;margin-top:2px", text: st.why }),
+              h("div", { cls: "faint", "data-evidence": st.id, style: "font-size:12.5px;margin-top:6px", text: "Checked: " + st.evidence }))),
+          cmd && st.state !== "done" ? h("div", { cls: "row", style: "gap:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,41,.6);border:1px solid var(--line)" }, h("code", { cls: "mono", style: "flex:1;font-size:12.5px;overflow-x:auto;white-space:nowrap", text: cmd }), copy) : null,
+          st.id === "disk" && st.state !== "done" ? h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Purser never runs this for you. Run it in a terminal, enter the passphrase you set at install, choose a PIN; keep the passphrase as the recovery key. Then press Check." }) : null,
+          h("div", { cls: "row", style: "gap:8px;justify-content:flex-end" },
+            st.recheck ? act("call.welcome.check", function () { call("welcome.check", { step: st.id }, function () { route(); }); }, { label: "Check" }) : null,
+            st.open && ACTIONS[st.open] ? act(st.open, function () { go(ACTIONS[st.open].app); }, { label: st.state === "done" ? "Review" : "Open", primary: st.id === d.next }) : null,
+            st.skippable && st.state !== "done" ? act("call.welcome.skip", function () { call("welcome.skip", { step: st.id, skip: st.state !== "skipped" }, function () { route(); }); }, { label: st.state === "skipped" ? "Bring back" : "Skip for now" }) : null)));
       });
       if (r.data.doctor !== undefined) box.appendChild(doctorCard(r.data.doctor, true));
-      box.appendChild(h("div", { cls: "row" }, act("call.welcome.done", function () { call("welcome.done", null, function () { go("security"); }); }, { primary: true })));
+      box.appendChild(h("div", { cls: "row" }, act("call.welcome.done", function () { call("welcome.done", null, function () { go("security"); }); }, { primary: p.done === p.total, label: p.done === p.total ? "Finish setup" : "Close for now" }), h("span", { cls: "faint", style: "font-size:12.5px", text: p.done === p.total ? "" : "What is not done stays on this checklist." })));
       return box;
     });
   }
   function viewMigrate() {
     return read("migrate").then(function (r) {
-      var box = h("div", { cls: "stack", style: "max-width:1100px" });
-      box.appendChild(head("Move from Windows", "Dual-boot first. Purser reads the Windows partition read-only and copies your documents, browser bookmarks and Wi-Fi networks. BitLocker is left untouched: Purser never asks for its recovery key.", act("call.migrate.scan", function () { call("migrate.scan", null, function () { route(); }); })));
+      var box = h("div", { cls: "stack mw", style: "max-width:1100px" });
+      box.appendChild(head("Move from Windows", "Dual-boot first. Purser reads the Windows partition, or the USB stick you filled in Windows, read-only and copies your documents, browser bookmarks and Wi-Fi networks into ~/Windows. Nothing on Windows is ever written; BitLocker is left untouched and Purser never asks for its recovery key.", act("call.migrate.scan", function () { call("migrate.scan", null, function () { route(); }); })));
       if (!r.ok) { box.appendChild(fail(r)); return box; }
-      var d = r.data;
-      d.volumes.forEach(function (v) { box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "dot " + (v.state === "ntfs" ? "ok" : "warn") }), h("div", { style: "flex:1" }, h("b", { text: (v.label || "Windows") + "  " }), h("span", { cls: "mono faint", text: v.dev + " · " + v.size }), h("div", { cls: "muted", style: "font-size:13px", text: v.note })), v.state === "bitlocker" ? h("span", { cls: "tag warn", text: "BitLocker: untouched" }) : h("span", { cls: "tag ok", text: "Read-only" }))); });
-      var items = h("div", { cls: "grid g3" });
-      d.items.forEach(function (it) { items.appendChild(h("div", { cls: "card stack", style: "gap:8px" }, h("h2", { style: "margin:0", text: it.title }), h("p", { cls: "muted", style: "margin:0;font-size:13px", text: it.detail }), h("div", null, pill(lvl(it.level), it.state)), act("call.migrate.import", function () { call("migrate.import", { what: it.id }, function () { route(); }); }, { label: "Import " + it.title.toLowerCase() }))); });
-      box.appendChild(items);
+      var d = r.data, size = function (b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b >= 1e3 ? Math.round(b / 1e3) + " kB" : b + " B"; };
+      var win = d.volumes.filter(function (v) { return v.state === "ntfs"; })[0], stick = (d.sticks || []).filter(function (s) { return s.state === "readable"; })[0];
+      var src = h("div", { cls: "grid g3" });
+      d.volumes.forEach(function (v) {
+        src.appendChild(h("div", { cls: "card stack", "data-volume": v.state, style: "gap:8px" }, h("div", { cls: "row between" }, h("b", { text: (v.label || "Windows") }), v.state === "bitlocker" ? h("span", { cls: "tag warn", text: "BitLocker: untouched" }) : h("span", { cls: "tag ok", text: "Read-only" })), h("span", { cls: "mono faint", text: v.dev + " \u00b7 " + v.size }), h("div", { cls: "muted", style: "font-size:13px", text: v.note }),
+          v.state === "bitlocker" ? h("ul", { cls: "plain", style: "font-size:12.5px;margin:0" }, (d.bitlocker_help || []).map(function (t) { return h("li", { cls: "faint", style: "margin:4px 0", text: t }); })) : act("call.migrate.inventory", function () { call("migrate.inventory", { source: "windows", dev: v.dev }, function () { route(); }); }, { label: "See what is there" })));
+      });
+      (d.sticks || []).forEach(function (s) {
+        src.appendChild(h("div", { cls: "card stack", "data-stick": s.state, style: "gap:8px" }, h("div", { cls: "row between" }, h("b", { text: s.label || "USB stick" }), h("span", { cls: "tag " + (s.state === "readable" ? "ok" : "warn"), text: s.state === "readable" ? "Stick \u00b7 read-only" : "BitLocker To Go: untouched" })), h("span", { cls: "mono faint", text: s.dev + " \u00b7 " + s.size + " \u00b7 " + s.fstype }), h("div", { cls: "muted", style: "font-size:13px", text: s.note }),
+          s.state === "readable" ? act("call.migrate.inventory", function () { call("migrate.inventory", { source: "stick", dev: s.dev }, function () { route(); }); }, { label: "See what is on it" }) : null));
+      });
+      if (!d.volumes.length && !(d.sticks || []).length) src.appendChild(h("div", { cls: "banner" }, h("span", { cls: "dot off" }), h("div", null, h("b", { text: "No Windows volume or stick found. " }), "Plug in the stick from Windows (INSTALL.md W0) and press Look for Windows.")));
+      box.appendChild(src);
+      var invRows = [["windows", d.inventory.windows, win ? win.dev : null], ["stick", d.inventory.stick, stick ? stick.dev : null]].filter(function (x) { return x[1].length; });
+      invRows.forEach(function (x) {
+        var t = h("table", null, h("tr", null, h("th", { text: x[0] === "stick" ? "On the stick" : "On Windows" }), h("th", { text: "Files" }), h("th", { text: "Size" })));
+        x[1].forEach(function (it) { t.appendChild(h("tr", { "data-inventory": it.id }, h("td", { text: it.id === "bookmarks" ? "Bookmarks" : it.id === "wifi" ? "Wi-Fi networks" : it.id }), h("td", { cls: "mono", text: String(it.files) }), h("td", { cls: "mono", text: it.bytes ? size(it.bytes) : "\u2014" }))); });
+        var has = function (w) { return x[1].some(function (it) { return it.what === w; }); };
+        box.appendChild(h("div", { cls: "card stack", style: "gap:10px" }, t, h("div", { cls: "row", style: "gap:8px;flex-wrap:wrap" }, d.items.filter(function (it) { return has(it.id) && (x[0] === "stick" ? !!x[2] : true); }).map(function (it) {
+          return act("call.migrate.import", function () { call("migrate.import", x[2] ? { what: it.id, source: x[0], dev: x[2] } : { what: it.id, source: x[0] }, function () { route(); }); }, { label: "Import " + it.title.toLowerCase() + (x[0] === "stick" ? " from the stick" : "") });
+        }))));
+      });
+      var prog = h("div", { cls: "grid g3" });
+      d.progress.forEach(function (g) {
+        var it = d.items.filter(function (x) { return x.id === g.what; })[0] || { title: g.what, detail: "" }, pc = g.percent === null ? 0 : g.percent;
+        prog.appendChild(h("div", { cls: "card stack", "data-progress": g.what, style: "gap:8px" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: it.title }), pill(g.state === "done" ? "ok" : g.state === "failed" ? "bad" : g.state === "running" ? "warn" : "off", g.state === "idle" ? "not yet" : g.state)), h("p", { cls: "muted", style: "margin:0;font-size:13px", text: it.detail }),
+          h("div", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pc), "aria-label": it.title + " import", style: "height:6px;border-radius:99px;background:rgba(110,168,255,.14);overflow:hidden" }, h("div", { style: "height:100%;width:100%;transform-origin:left;transform:scaleX(" + pc / 100 + ");background:" + (g.state === "failed" ? "var(--bad)" : "#3d6bff") })),
+          h("div", { cls: "faint", style: "font-size:12.5px", text: g.state === "idle" ? "Nothing copied yet." : (g.files === null ? "" : g.files + " files, " + size(g.bytes || 0)) + (g.skipped ? " \u00b7 " + g.skipped + " skipped (links, unreadable)" : "") + (g.source ? " \u00b7 from " + (g.source === "stick" ? "the stick" : "Windows") : "") })));
+      });
+      box.appendChild(h("h2", { style: "margin:8px 0 0", text: "Imports" }));
+      box.appendChild(prog);
+      if (d.wifi && d.wifi.length) box.appendChild(h("div", { cls: "card stack", "data-card": "wifi" }, h("h2", { style: "margin:0", text: "Wi-Fi networks from Windows" }), h("ul", { cls: "plain" }, d.wifi.map(function (w) { return h("li", { style: "margin:6px 0" }, pill(w.ok ? "ok" : "warn", w.ssid || w.file), h("span", { cls: "muted", style: "font-size:13px", text: " " + (w.ok ? "ready to join (" + w.security + ")" : w.reason) })); })), h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "The exports hold passwords in clear text: they are kept 0600 in ~/Windows/wifi. Join a network in Settings, Wi-Fi, then delete the export from the stick." })));
+      if (d.summary && d.summary.length) box.appendChild(h("div", { cls: "card stack", "data-card": "summary" }, h("h2", { style: "margin:0", text: "Summary" }), h("ul", { cls: "plain" }, d.summary.map(function (s) { return h("li", { style: "margin:4px 0" }, pill(s.ok ? "ok" : "bad", s.what), h("span", { cls: "muted", style: "font-size:13px", text: " " + s.files + " files, " + size(s.bytes) + (s.skipped ? ", " + s.skipped + " skipped" : "") + " from " + (s.source === "stick" ? "the stick" : "Windows") + " \u00b7 " + String(s.at).slice(0, 16).replace("T", " ") })); })),
+        h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Bookmarks: in Firefox, Bookmarks, Manage bookmarks, Import from HTML, ~/Windows/bookmarks.html." })));
+      if (d.progress.some(function (g) { return g.state === "running"; })) setTimeout(function () { if (APP === "migrate") peek("migrate.progress", null, function () { if (APP === "migrate") route(); }); }, 2000);
       return box;
     });
   }
@@ -1003,8 +1113,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["meet", viewMeet], ["taskman", viewTaskman], ["vpn", viewVPN], ["ai", viewAI], ["stack", viewStack], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", ai: "Local AI", taskman: "Task Manager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["cockpit", viewCockpit], ["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["meet", viewMeet], ["taskman", viewTaskman], ["vpn", viewVPN], ["ai", viewAI], ["stack", viewStack], ["observe", viewObserve], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { cockpit: "Cockpit", security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", observe: "Observability", ai: "Local AI", taskman: "Task Manager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }

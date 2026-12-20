@@ -29,7 +29,10 @@ pub extern "C" fn _start() -> ! {
         if let Ok(shown) = c.show(|_| true) {
             let action = approval::UserAction { verified: true, pressed: true, ms_after_shown: 2000 };
             if let Ok(conf) = shown.confirm(action) {
-                let legs = (approval::Leg { sign_count: 1, uv_method: "pin" }, approval::Leg { sign_count: 2, uv_method: "pin" });
+                let legs = (
+                    approval::Leg { credential_id: &[1; 32], sign_count: 1, uv_method: "pin" },
+                    approval::Leg { credential_id: &[2; 32], sign_count: 1, uv_method: "pin" },
+                );
                 if let Ok(s) = conf.messages(legs.0, legs.1) {
                     let mut sig = [0u8; mldsa::MAX_SIGNATURE];
                     let alg = unsafe { core::ptr::read_volatile(0x2000_3000 as *const i32) };

@@ -136,10 +136,10 @@ async function apps(browser: Browser): Promise<Record<string, Buffer>> {
   out.welcome = await appShot(p, s.port, "welcome");
   out.migrate = await appShot(p, s.port, "migrate");
   out.ask = await appShot(p, s.port, "ask", async (pg) => {
-    await pg.fill("textarea", "Can I approve the payment to Demo Supplier now, and what do I check?");
-    await pg.click('[data-action="call.ask.question"]');
-    await pg.waitForSelector(".answer");
-    await pg.evaluate(() => { const r = document.querySelector(".answer")?.parentElement; if (r) { const q = document.createElement("div"); q.className = "row"; const t = document.createElement("span"); t.className = "tag info"; t.textContent = "You asked"; const m = document.createElement("span"); m.className = "muted"; m.textContent = (document.querySelector("textarea") as HTMLTextAreaElement).value; q.append(t, m); r.prepend(q); } });
+    await pg.fill("textarea.ak-q", "Can I approve the payment to Demo Supplier now, and what do I check?");
+    await pg.click('[data-action="call.ask.send"]');
+    await pg.waitForFunction(() => !!document.querySelector(".ak-turn .ak-meta")?.firstElementChild, null, { timeout: 15_000 });
+    await pg.waitForTimeout(300);
   });
   out.palette = await appShot(p, s.port, "security", async (pg) => { await pg.keyboard.press("Control+k"); await pg.keyboard.type("rel"); await pg.waitForTimeout(300); });
   await ctx.close();

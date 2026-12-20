@@ -33,16 +33,41 @@ import { cryptoRefusal } from "../config/cryptoAgility.js";
 
 const enc = new TextEncoder();
 const sha256Hex = (s: string) => createHash("sha256").update(s).digest("hex");
-const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
+export const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
 /** An instant, exactly as Date.prototype.toISOString writes it (milliseconds, Z), and a real calendar time. */
-const ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/).refine((s) => { const t = Date.parse(s); return Number.isFinite(t) && new Date(t).toISOString() === s; }, "not a real time");
-const ms = (s: string) => Date.parse(s);
-const CENTS = z.number().int().min(1).max(100_000_000_000);
-const CUR = z.string().regex(/^[A-Z]{3}$/);
+export const ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/).refine((s) => { const t = Date.parse(s); return Number.isFinite(t) && new Date(t).toISOString() === s; }, "not a real time");
+export const ms = (s: string) => Date.parse(s);
+export const CENTS = z.number().int().min(1).max(100_000_000_000);
+export const CUR = z.string().regex(/^[A-Z]{3}$/);
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/).max(4000);
-const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U, ml_dsa_65: B64U }).strict();
-const SIG = z.object({ ed25519: B64U, ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]*$/).max(5000) }).strict();
-const LABEL = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/);
+export const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U, ml_dsa_65: B64U }).strict();
+export const SIG = z.object({ ed25519: B64U, ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]*$/).max(5000) }).strict();
+export const LABEL = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/);
+/** An agent's id, as a passport names it. */
+export const AGENT_ID = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
+/**
+ * Action scopes (20 Dec 2026) are non-money permissions, verb:object: read:invoices, propose:payment. They never approve,
+ * pay, sign or move money: above a passport only the CFO's passkey over the exact terms approves (invariant 1), and
+ * checkSpend never reads a scope. So the verb is one of SCOPE_VERBS, an allow-list (money-path review, 20 Dec: a deny-list
+ * of the word before ':' let approve_payment, approves, pay-out, wire, remit, disburse and move through), and the object,
+ * once the nouns that only name money (MONEY_NOUNS: payment, payee, payable) are taken out, contains no stem that
+ * approves or moves money anywhere in it (MONEY_WORDS; re-review: paymentapproval, wiretransfer, pay1).
+ */
+export const SCOPE_VERBS: readonly string[] = ["read", "list", "view", "search", "propose", "draft", "prepare", "annotate", "comment", "classify", "tag", "match", "reconcile", "summarize", "summarise", "notify", "ask"];
+/** Stems that approve or move money: refused anywhere inside a scope's object (paymentapproval, wiretransfer, pay1). */
+export const MONEY_WORDS: readonly string[] = ["approv", "authori", "pay", "execut", "transfer", "wire", "remit", "disburs", "sign", "spend", "spent", "releas", "withdraw", "send", "settl", "refund", "fund", "charg", "move", "moving", "sweep", "cash", "debit", "collect", "captur"];
+/** Nouns that name money without moving it, taken out of the object (as whole tokens) before the stems are looked for: propose:payment, read:payees. */
+export const MONEY_NOUNS: readonly string[] = ["payments", "payment", "payables", "payable", "payees", "payee"];
+const scopeOk = (s: string): boolean => {
+  const [verb, object] = s.split(":") as [string, string];
+  // Nouns are taken out only as whole tokens (split on _ . -), then the rest is joined with no separator before the
+  // stems are looked for (review, 20 Dec): view:w.i.r.e and read:trapaymentnsfer are refused, read:invoice-payments passes.
+  const rest = object.split(/[_.-]/).filter((tok) => !MONEY_NOUNS.includes(tok)).join("");
+  return SCOPE_VERBS.includes(verb) && !MONEY_WORDS.some((w) => rest.includes(w));
+};
+/** A named action scope, verb:object in lowercase (read:invoices, propose:payment): an allowed verb, no money word. */
+export const SCOPE = z.string().regex(/^[a-z]{2,20}:[a-z][a-z0-9_.-]{0,60}$/).refine(scopeOk, "a scope's verb is one of read, list, view, search, propose, draft, prepare, annotate, comment, classify, tag, match, reconcile, summarize, notify, ask; and it never names approving, paying, signing or moving money");
+export const SCOPES = z.array(SCOPE).min(1).max(50).refine((a) => new Set(a).size === a.length, "a scope is named once");
 /** A WebAuthn assertion as the browser sends it, read before anything uses it. */
 const Assertion = z.object({
   id: B64U.max(1400), rawId: B64U.max(1400), type: z.literal("public-key"),
@@ -55,23 +80,29 @@ export const PASSPORT_SCHEMA = "purser.agent-passport/v1" as const;
 /** The passport's own passkey tag: never the approval's (purser/approve/v1) nor the sign-in's. */
 export const PASSPORT_TAG = "purser/agent-passport/v1";
 
+/** What a passport (or a sub-passport) lets its agent spend: limits in integer cents, payees, categories, its window. */
+export const Mandate = z.object({
+  currency: CUR,
+  per_payment_cents: CENTS,
+  per_day_cents: CENTS,
+  per_month_cents: CENTS,
+  /** SHA-256 (hex) of each payee id the agent may pay; absent: any payee within the limits. */
+  payees_sha256: z.array(HEX64).min(1).max(500).optional(),
+  /** What the agent may buy (labels the receiver matches); absent: anything within the limits. */
+  categories: z.array(LABEL).min(1).max(50).optional(),
+  valid_from: ISO,
+  valid_until: ISO,
+}).strict();
+export type Mandate = z.infer<typeof Mandate>;
+
 export const PassportBody = z.object({
   schema: z.literal(PASSPORT_SCHEMA),
   passport_id: z.string().regex(/^ap_[A-Za-z0-9]{8,40}$/),
   company: z.object({ name: z.string().min(1).max(200), key: KEY }).strict(),
   agent: z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), name: z.string().min(1).max(120), key: KEY }).strict(),
-  mandate: z.object({
-    currency: CUR,
-    per_payment_cents: CENTS,
-    per_day_cents: CENTS,
-    per_month_cents: CENTS,
-    /** SHA-256 (hex) of each payee id the agent may pay; absent: any payee within the limits. */
-    payees_sha256: z.array(HEX64).min(1).max(500).optional(),
-    /** What the agent may buy (labels the receiver matches); absent: anything within the limits. */
-    categories: z.array(LABEL).min(1).max(50).optional(),
-    valid_from: ISO,
-    valid_until: ISO,
-  }).strict(),
+  mandate: Mandate,
+  /** Named non-money action scopes (read:invoices, propose:payment); absent: none. No scope ever approves a payment. */
+  scopes: SCOPES.optional(),
   /** Where the agent asks when a payment is over a limit: Purser, which notifies the CFO's phone. */
   over_mandate: z.object({ ask: z.literal("cfo"), url: z.string().url().max(300) }).strict(),
   /** Which of the company's CFO passkeys signed (its credential id): the key itself comes from the verifier's trust. */
@@ -99,10 +130,10 @@ export function passportChallenge(hashHex: string): string {
 }
 
 export type Refusal = { ok: false; code: string; reason: string };
-const no = (code: string, reason: string): Refusal => ({ ok: false, code, reason });
-const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ").slice(0, 300);
+export const no = (code: string, reason: string): Refusal => ({ ok: false, code, reason });
+export const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ").slice(0, 300);
 /** A caller's callback, failing closed: one that throws counts as "yes" for a refusal check (revoked, seen). */
-const safe = <T>(f: () => T, onThrow: T): T => { try { return f(); } catch { return onThrow; } };
+export const safe = <T>(f: () => T, onThrow: T): T => { try { return f(); } catch { return onThrow; } };
 
 /** The company seals a body the CFO approved under the passport tag (Purser's own flow gets that assertion). */
 export function sealPassport(body: PassportBody, company: CompositeSigner, cfoAssertion: AuthenticationResponseJSON): Passport {

@@ -1,0 +1,51 @@
+/* Purser Observability (observe.js): dense, readable tables; the waterfall and charts are canvases. */
+.ob { display: grid; gap: 12px; }
+.ob-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ob-tab.on { border-color: rgba(124, 196, 255, .6); background: rgba(124, 196, 255, .14); color: var(--ink); }
+.ob-keys { font: 500 11px var(--mono); }
+.ob-pane { display: grid; gap: 12px; min-width: 0; }
+.ob-filters, .ob-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ob-bar { justify-content: space-between; margin-bottom: 8px; }
+.ob-in { flex: 1; min-width: 180px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(5, 7, 13, .5); color: var(--ink); font: 13px var(--mono); }
+.ob-in.sm { flex: 0 0 auto; min-width: 0; }
+.ob-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); }
+.ob-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px; }
+.ob-split.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 1100px) { .ob-split, .ob-split.even { grid-template-columns: minmax(0, 1fr); } }
+.ob-vl { overflow-y: auto; contain: strict; position: relative; }
+.ob-vl-sp { position: relative; }
+.ob-vl-win { will-change: transform; }
+.ob-th, .ob-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 2fr) 72px 64px 84px; gap: 8px; align-items: center; }
+.ob-th { font: 600 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); padding: 0 8px 6px; border-bottom: 1px solid var(--line); }
+.ob-row { height: 28px; padding: 0 8px; font-size: 12.5px; border-bottom: 1px solid rgba(157, 184, 255, .05); cursor: pointer; white-space: nowrap; overflow: hidden; }
+.ob-row > span { overflow: hidden; text-overflow: ellipsis; }
+.ob-row:hover { background: rgba(157, 184, 255, .06); }
+.ob-row.on { background: rgba(124, 196, 255, .14); box-shadow: inset 2px 0 0 #7cc4ff; }
+.ob-row.req { grid-template-columns: 96px 52px minmax(0, 1fr) 44px 72px; cursor: default; }
+.ob-agent { display: inline-flex; align-items: center; gap: 6px; }
+.ob-agent .tag { font-size: 8.5px; padding: 1px 5px; }
+.ob-detail { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.ob-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ob-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; font-size: 12px; }
+.ob-facts span { display: grid; min-width: 0; }
+.ob-facts em { font-style: normal; color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; }
+.ob-facts b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; }
+.ob-wf { width: 100%; display: block; cursor: pointer; }
+.ob-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ob-table th { text-align: left; font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.ob-table td { padding: 4px 6px; border-bottom: 1px solid rgba(157, 184, 255, .05); vertical-align: top; }
+.ob-table.dense td { padding: 3px 6px; }
+.ob-table.attrs td:first-child { width: 42%; word-break: break-all; }
+.ob-table td .dot { margin-right: 6px; }
+.ob-genai { color: #c4b5fd; }
+.ob-click { cursor: pointer; } .ob-click:hover { background: rgba(157, 184, 255, .06); }
+.ob-ledger { display: grid; gap: 6px; }
+.ob-lrow { display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.ob-sum { color: var(--muted); quotes: "\201C" "\201D"; }
+.ob-note { font-size: 12px; margin: 0; }
+.ob-strip { display: flex; gap: 3px; flex-wrap: wrap; padding: 6px 0; }
+.ob-tick { width: 10px; height: 22px; border-radius: 3px; background: var(--faint); }
+.ob-tick.ok { background: #34d399; } .ob-tick.warn { background: #f5b544; } .ob-tick.bad { background: #f87171; }
+.ob-fixes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; }
+.ob-fixes code { display: block; margin-top: 2px; font: 12px var(--mono); color: #f5b544; }
+.ob-cores { width: 100%; height: 90px; display: block; }

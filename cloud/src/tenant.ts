@@ -68,6 +68,10 @@ const COLUMNS = {
   agent_spend_days: ["passport_sha256", "day", "cents", "limit_cents"],
   agent_spend_months: ["passport_sha256", "month", "cents", "limit_cents"],
   agent_spend_asks: ["id", "passport_sha256", "request_sha256", "request_json", "payee", "amount_cents", "currency", "reason", "status", "asked_at", "first_by", "first_at", "decided_at", "decided_by"],
+  // Sub-passports registered under a company's passports, and each credential's index in its status list (20 Dec 2026;
+  // src/agentpass/delegation.ts, vc.ts). Written only by the passport routes and reserveAgentChain; never restored.
+  agent_delegations: ["sha256", "root_sha256", "parent_sha256", "depth", "agent_id", "body_json", "sig_json", "registered_at", "revoked_at", "revoked_by"],
+  agent_status_entries: ["idx", "sha256", "kind", "assigned_at"],
   // The hands-on demo's invite for a second approver in another browser session (13 Dec 2026; cloud/src/try/agentsDemo.ts):
   // hashes only (the token, the CFO browser's mark, the second session's secret); never restored into another company.
   try_second_invites: ["id", "ask_id", "token_sha256", "mark_sha256", "created_by", "created_at", "expires_at", "opened_at", "session_sha256", "used_at", "credential_id"],
@@ -281,6 +285,104 @@ export class TenantDb {
       const m = e instanceof Error ? e.message : String(e);
       if (/UNIQUE constraint failed: agent_spend_nonces/i.test(m)) return "replayed";
       if (/NOT NULL constraint failed: agent_spend_nonces\.at/i.test(m)) return "revoked";
+      throw e;
+    }
+  }
+
+  /**
+   * Purser's agent spend counter for a delegation chain (20 Dec 2026; src/agentpass/delegation.ts checkChainSpend): in
+   * one transaction, the request's nonce under the chain's last link, then the amount added to EVERY link's day and month
+   * (the CFO's passport first). The nonce's time is NULL, and the whole batch fails, unless the root passport is
+   * unrevoked and every sub-passport is registered under it and unrevoked when it commits. One link over its limit
+   * (its CHECK) rolls back all of it. totals false: a CFO-approved spend, its nonce only (the CFO decided above them).
+   */
+  async reserveAgentChain(r: { links: readonly { passport_sha256: string; per_day_cents: number; per_month_cents: number }[]; nonce: string; amount_cents: number; day: string; month: string; at: string; totals: boolean; request_sha256?: string; payee?: string; currency?: string }):
+    Promise<{ result: "reserved"; left_today_cents: number; left_month_cents: number } | { result: "replayed" | "over_day" | "over_month" | "revoked" }> {
+    const hex = /^[0-9a-f]{64}$/;
+    if (r.links.length < 2 || r.links.length > 4 || !r.links.every((l) => hex.test(l.passport_sha256) && Number.isSafeInteger(l.per_day_cents) && l.per_day_cents >= 1 && Number.isSafeInteger(l.per_month_cents) && l.per_month_cents >= 1)) throw new Error("bad reservation");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.day) || r.month !== r.day.slice(0, 7) || !Number.isSafeInteger(r.amount_cents) || r.amount_cents < 1) throw new Error("bad reservation");
+    const t = this.tenantId, root = r.links[0]!.passport_sha256, subs = r.links.slice(1).map((l) => l.passport_sha256), leaf = subs[subs.length - 1]!;
+    const live = `EXISTS (SELECT 1 FROM agent_passports WHERE tenant_id = ? AND sha256 = ? AND revoked_at IS NULL) AND (SELECT COUNT(*) FROM agent_delegations WHERE tenant_id = ? AND root_sha256 = ? AND revoked_at IS NULL AND sha256 IN (${subs.map(() => "?").join(", ")})) = ?`;
+    const stmts: Stmt[] = [{
+      sql: `INSERT INTO agent_spend_nonces (tenant_id, passport_sha256, nonce, amount_cents, at, request_sha256, payee, currency, approved_by) VALUES (?, ?, ?, ?, (SELECT ? WHERE ${live}), ?, ?, ?, ?)`,
+      params: [t, leaf, r.nonce, r.amount_cents, r.at, t, root, t, root, ...subs, new Set(subs).size, r.request_sha256 ?? null, r.payee ?? null, r.currency ?? null, r.totals ? "passport" : "cfo_passkey"],
+    }];
+    if (r.totals) for (const l of r.links) {
+      stmts.push({ sql: "INSERT INTO agent_spend_days (tenant_id, passport_sha256, day, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, day) DO UPDATE SET cents = agent_spend_days.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, l.passport_sha256, r.day, r.amount_cents, l.per_day_cents] });
+      stmts.push({ sql: "INSERT INTO agent_spend_months (tenant_id, passport_sha256, month, cents, limit_cents) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, passport_sha256, month) DO UPDATE SET cents = agent_spend_months.cents + excluded.cents, limit_cents = excluded.limit_cents", params: [t, l.passport_sha256, r.month, r.amount_cents, l.per_month_cents] });
+    }
+    try { await this.sql.batch(stmts); } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (/within_day/.test(m)) return { result: "over_day" };
+      if (/within_month/.test(m)) return { result: "over_month" };
+      if (/UNIQUE constraint failed: agent_spend_nonces|PRIMARY KEY.*agent_spend_nonces|agent_spend_nonces\.nonce/i.test(m)) return { result: "replayed" };
+      if (/NOT NULL constraint failed: agent_spend_nonces\.at/i.test(m)) return { result: "revoked" };
+      throw e;
+    }
+    if (!r.totals) return { result: "reserved", left_today_cents: 0, left_month_cents: 0 };
+    let today = Infinity, month = Infinity;
+    for (const l of r.links) {
+      const d = await this.sql.first<{ cents: number; limit_cents: number }>("SELECT cents, limit_cents FROM agent_spend_days WHERE tenant_id = ? AND passport_sha256 = ? AND day = ?", [t, l.passport_sha256, r.day]);
+      const mo = await this.sql.first<{ cents: number; limit_cents: number }>("SELECT cents, limit_cents FROM agent_spend_months WHERE tenant_id = ? AND passport_sha256 = ? AND month = ?", [t, l.passport_sha256, r.month]);
+      if (!d || !mo) throw new Error("the spend counter lost its own row");
+      today = Math.min(today, Math.max(0, d.limit_cents - d.cents)); month = Math.min(month, Math.max(0, mo.limit_cents - mo.cents));
+    }
+    return { result: "reserved", left_today_cents: today, left_month_cents: month };
+  }
+
+  /**
+   * A passport's or sub-passport's index in the company's status list: the one it has, or a new one drawn at random
+   * among the free ones (so the list's set bits say nothing about how many credentials the company has, or in which
+   * order), given once and never moved (unique per company: a draw that lost a race is drawn again). Null when no free
+   * index was found (the list is full, or nearly).
+   */
+  async agentStatusIndex(sha256: string, kind: "passport" | "delegation", at: string): Promise<number | null> {
+    if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error("bad status entry");
+    const t = this.tenantId;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const have = await this.sql.first<{ idx: number }>("SELECT idx FROM agent_status_entries WHERE tenant_id = ? AND sha256 = ?", [t, sha256]);
+      if (have) return have.idx;
+      const idx = crypto.getRandomValues(new Uint32Array(1))[0]! % 131_072;
+      try {
+        await this.sql.run("INSERT INTO agent_status_entries (tenant_id, idx, sha256, kind, assigned_at) VALUES (?, ?, ?, ?, ?)", [t, idx, sha256, kind, at]);
+      } catch (e) {
+        const m = e instanceof Error ? e.message : String(e);
+        if (!CONSTRAINT.test(m)) throw e;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The status indexes drawn for sub-passports a registration then did not insert (refused, or rolled back after a lost
+   * race): removed, but only where no sub-passport with that hash is registered, so a live entry is never dropped.
+   */
+  async dropOrphanAgentStatusIndexes(shas: readonly string[]): Promise<void> {
+    const list = shas.filter((x) => /^[0-9a-f]{64}$/.test(x));
+    if (!list.length) return;
+    const t = this.tenantId;
+    await this.sql.run(`DELETE FROM agent_status_entries WHERE tenant_id = ? AND kind = 'delegation' AND sha256 IN (${list.map(() => "?").join(", ")}) AND NOT EXISTS (SELECT 1 FROM agent_delegations d WHERE d.tenant_id = ? AND d.sha256 = agent_status_entries.sha256)`, [t, ...list, t]);
+  }
+
+  /**
+   * Sub-passports registered under one passport, at most `cap` under it, in one transaction: each insert's registered_at
+   * is NULL, and the whole batch fails, when the passport already has `cap` (counted at commit, so two concurrent
+   * registrations cannot both pass). "conflict": a link was registered meanwhile (the same bytes; nothing to add).
+   */
+  async insertAgentDelegations(rows: readonly { sha256: string; root_sha256: string; parent_sha256: string; depth: number; agent_id: string; body_json: string; sig_json: string; registered_at: string }[], cap: number): Promise<"inserted" | "too_many" | "conflict"> {
+    if (!rows.length) return "inserted";
+    if (!Number.isSafeInteger(cap) || cap < 1) throw new Error("bad cap");
+    const t = this.tenantId;
+    try {
+      await this.sql.batch(rows.map((r) => ({
+        sql: "INSERT INTO agent_delegations (tenant_id, sha256, root_sha256, parent_sha256, depth, agent_id, body_json, sig_json, registered_at, revoked_at, revoked_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT ? WHERE (SELECT COUNT(*) FROM agent_delegations WHERE tenant_id = ? AND root_sha256 = ?) < ?), NULL, NULL)",
+        params: [t, r.sha256, r.root_sha256, r.parent_sha256, r.depth, r.agent_id, r.body_json, r.sig_json, r.registered_at, t, r.root_sha256, cap],
+      })));
+      return "inserted";
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (/NOT NULL constraint failed: agent_delegations\.registered_at/i.test(m)) return "too_many";
+      if (CONSTRAINT.test(m)) return "conflict";
       throw e;
     }
   }

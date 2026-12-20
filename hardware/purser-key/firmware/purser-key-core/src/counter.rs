@@ -1,8 +1,11 @@
-//! The signature counter: one monotonic counter for every credential on the device (W3C WebAuthn section 6.1.1
-//! allows a global counter). Purser's server refuses an assertion whose counter is not above the last it stored
-//! (src/passkey/webauthn.ts), so a replayed assertion is refused there; the device's half is that no two signatures
-//! ever carry the same value, even across a power cut: the next value is **written before** it is used, and a
-//! counter that cannot be written signs nothing. At the top of the range the device stops signing rather than wrap.
+//! A signature counter: one monotonic counter **per credential** (W3C WebAuthn section 6.1.1), so each leg of an
+//! approval is held to its own counter and one credential's use says nothing about another's. Purser's server refuses
+//! an assertion whose counter is not above the last it stored for that credential (src/passkey/webauthn.ts,
+//! src/passkey/purserKeyPair.ts), so a replayed assertion is refused there; the device's half is that no two
+//! signatures of a credential ever carry the same value, even across a power cut: the next value is **written
+//! before** it is used, and a counter that cannot be written signs nothing. At the top of the range the device stops
+//! signing rather than wrap. (Firmware before 20 December 2026 kept one counter for every credential; a credential
+//! from then continues above it: purser-key-app's `state::Counter`.)
 
 /// Where the counter lives (the product: the secure element's monotonic counter; the emulator: a Trussed file).
 pub trait CounterStore {

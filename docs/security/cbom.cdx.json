@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5c6fbe97-16a8-5961-96c9-9b258049d2fe",
+  "serialNumber": "urn:uuid:88eae204-937c-578e-8139-d15b2e81b693",
   "version": 1,
   "metadata": {
     "component": {
@@ -70,6 +70,9 @@
           },
           {
             "location": "src/agentSeparation/release.ts"
+          },
+          {
+            "location": "src/agentpass/delegation.ts"
           },
           {
             "location": "src/agentpass/passportCore.ts"
@@ -429,6 +432,9 @@
             "location": "src/passkey/pqLegRecovery.ts"
           },
           {
+            "location": "src/passkey/purserKeyPair.ts"
+          },
+          {
             "location": "src/passkey/storedSignature.ts"
           },
           {
@@ -742,6 +748,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSignin.ts"
           },
           {
             "location": "worker/src/relaySig.ts"
@@ -1304,6 +1313,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSignin.ts"
           },
           {
             "location": "worker/src/relaySig.ts"
@@ -1961,6 +1973,9 @@
             "location": "src/passkey/pqShared.ts"
           },
           {
+            "location": "src/passkey/purserKeyPair.ts"
+          },
+          {
             "location": "src/proof/verifyIndependent.ts"
           },
           {
@@ -2179,6 +2194,9 @@
           },
           {
             "location": "src/passkey/pqShared.ts"
+          },
+          {
+            "location": "src/passkey/purserKeyPair.ts"
           },
           {
             "location": "src/proof/verifyIndependent.ts"
@@ -4090,6 +4108,9 @@
             "location": "cloud/src/agentPassRoutes.ts"
           },
           {
+            "location": "cloud/src/agentPassVerify.ts"
+          },
+          {
             "location": "cloud/src/agentPhoneCard.ts"
           },
           {
@@ -4193,6 +4214,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSignin.ts"
           },
           {
             "location": "worker/src/relaySig.ts"
