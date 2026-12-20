@@ -57,6 +57,7 @@
     vpn: ["M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z", "M9 12l2 2 4-4"],
     ai: ["M12 3v3", "M12 18v3", "M3 12h3", "M18 12h3", "M7 7h10v10H7z", "M10 10h4v4h-4z"],
     stack: ["M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5", "M3 17.5l9 5 9-5"],
+    terminal: ["M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "m7 9 3 3-3 3", "M13 15h4"],
     observe: ["M3 5h18", "M3 12h18", "M3 19h18", "M6 3.5v3", "M10 10.5v3", "M15 17.5v3", "M6 5h7", "M10 12h9", "M15 19h4"],
     devices: ["M7 3h10v8H7z", "M9 11v4", "M15 11v4", "M6 15h12v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"],
     forge: ["M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"],
@@ -87,7 +88,7 @@
     black: { name: "Work", bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"], accent: ["#c6e2ff", "#7cc4ff"] },
     white: { name: "System", bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"], accent: ["#2dd4bf", "#7cc4ff"] },
   };
-  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", cockpit: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", stack: "navy", observe: "navy", ai: "navy", taskman: "white", vpn: "red", meet: "black", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
+  var FAMILY_OF = { security: "red", status: "red", audit: "red", passwords: "red", approvals: "navy", cloud: "navy", pilot: "navy", cockpit: "navy", agents: "navy", brain: "navy", ask: "navy", kb: "navy", docs: "black", sheets: "black", slides: "black", office: "black", files: "black", print: "black", settings: "white", pulse: "white", net: "red", journal: "white", devices: "red", scan: "red", stack: "navy", terminal: "white", observe: "navy", ai: "navy", taskman: "white", vpn: "red", meet: "black", forge: "black", welcome: "white", migrate: "white", releases: "white", socials: "white", vps: "white", apps: "navy" };
   var famOf = function (name) { return FAMILY[Object.prototype.hasOwnProperty.call(FAMILY_OF, name) ? FAMILY_OF[name] : "navy"]; };
   var LOGO_N = 0;
   /** An app's logo: a rounded square in its two colours, a gloss, a hairline edge, its glyph in white (drawn in when it appears). */
@@ -174,7 +175,7 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // The frame: rail of apps (the role's), palette, clock
-  var APPS = [["cockpit", "Cockpit", "HOME"], ["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["meet", "Meet", ""], ["taskman", "Task Manager", ""], ["vpn", "VPN", ""], ["ai", "Local AI", ""], ["stack", "Stack", ""], ["observe", "Observability", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  var APPS = [["cockpit", "Cockpit", "HOME"], ["security", "Security Center", "SECURITY"], ["status", "Status", ""], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["brain", "Brain", ""], ["docs", "Docs", ""], ["sheets", "Sheets", ""], ["slides", "Slides", ""], ["files", "Files", ""], ["vps", "VPS", ""], ["passwords", "Passwords", ""], ["pulse", "Pulse", ""], ["net", "Net", ""], ["journal", "Journal", ""], ["devices", "Devices", ""], ["scan", "Scan", ""], ["meet", "Meet", ""], ["taskman", "Task Manager", ""], ["vpn", "VPN", ""], ["ai", "Local AI", ""], ["stack", "Stack", ""], ["terminal", "Terminal", ""], ["observe", "Observability", ""], ["forge", "Forge", ""], ["pilot", "Pilot", ""], ["print", "Print", ""], ["office", "Office", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
   function rail() {
     var r = document.getElementById("rail"); r.textContent = "";
     var tn = document.getElementById("top-nav"); if (tn) { tn.textContent = ""; if (!WINDOW) { tn.appendChild(ui("nav", [icon("apps")], launcher, { title: "All apps (Windows key or Ctrl+Space)", "aria-label": "All apps", cls: "tn-btn" })); tn.appendChild(ui("nav", [h("img", { src: "/mark.svg", alt: "", width: "16", height: "16" })], home, { title: "Home", "aria-label": "Home", cls: "tn-btn" })); } }
@@ -811,6 +812,14 @@
     window.PurserStack.mount(box, { h: h, ui: ui, call: call, peek: peek, icon: icon });
     return Promise.resolve(box);
   }
+  // Terminal (terminal.js): the commands Purser documents, read-only, each one Copy away; the system terminal (Ptyxis)
+  // through the registry's terminal.open. Nothing here runs a command: it is copied, or a terminal is opened for you.
+  function viewTerminal() {
+    var box = h("div", { cls: "stack" });
+    box.appendChild(h("div", null, h("h1", { text: "Terminal" }), h("p", { cls: "lede", style: "margin:0", text: "The commands Purser documents, each read-only and one Copy away, and the system terminal in your home or the repository. Nothing on this page runs a command for you." })));
+    window.PurserTerminal.mount(box, { h: h, ui: ui, act: act, call: call, peek: peek, toast: toast, icon: icon });
+    return Promise.resolve(box);
+  }
   function viewMeet() {
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Meet" }), h("p", { cls: "lede", style: "margin:0", text: "Video calls from a closed-off place. Camera and microphone are off for every app until a meeting starts here, and off again when it ends." })));
@@ -887,7 +896,7 @@
   function viewFiles() {
     var box = h("div", { cls: "stack" });
     box.appendChild(h("div", null, h("h1", { text: "Files" }), h("p", { cls: "lede", style: "margin:0", text: "Your home, Purser's folders and your drives, confined: nothing outside them is opened, a link that leads out is never followed, keys are never read. The sealed vault keeps each file under Purser's post-quantum envelope." })));
-    window.PurserFiles.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload });
+    window.PurserFiles.mount(box, { h: h, ui: ui, act: act, call: call, upload: upload, toast: toast });
     return Promise.resolve(box);
   }
 
@@ -1115,8 +1124,8 @@
   // Routing
   // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
   // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
-  var VIEWS = new Map([["cockpit", viewCockpit], ["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["meet", viewMeet], ["taskman", viewTaskman], ["vpn", viewVPN], ["ai", viewAI], ["stack", viewStack], ["observe", viewObserve], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
-  var TITLES = Object.assign(Object.create(null), { cockpit: "Cockpit", security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", observe: "Observability", ai: "Local AI", taskman: "Task Manager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  var VIEWS = new Map([["cockpit", viewCockpit], ["security", viewSecurity], ["status", viewStatus], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["brain", viewBrain], ["office", viewOffice], ["docs", viewDocs], ["sheets", viewSheets], ["slides", viewSlides], ["files", viewFiles], ["vps", viewVps], ["passwords", viewPasswords], ["pulse", viewPulse], ["net", viewNet], ["journal", viewJournal], ["devices", viewDevices], ["scan", viewScan], ["meet", viewMeet], ["taskman", viewTaskman], ["vpn", viewVPN], ["ai", viewAI], ["stack", viewStack], ["terminal", viewTerminal], ["observe", viewObserve], ["forge", viewForge], ["pilot", viewPilot], ["print", viewPrint], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { cockpit: "Cockpit", security: "Security Center", status: "Status", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "VPS", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", terminal: "Terminal", observe: "Observability", ai: "Local AI", taskman: "Task Manager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
   /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
    *  whose open action this role has (an own key of ACTIONS). */
   function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }

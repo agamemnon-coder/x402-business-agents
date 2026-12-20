@@ -42,3 +42,7 @@ export function checkAction(passport: unknown, chain: unknown, request: unknown,
 export function verifyPassportVc(credential: unknown, o: core.PassportCheck): ReturnType<typeof vc.verifyPassportVc> {
   return vc.verifyPassportVc(credential, { ...o, cfoVerify: storedCfoVerify });
 }
+/** A sub-passport VC with its CFO's passport (./vc.ts verifySubPassportVc), the CFO's passkey checked by storedSignature. */
+export function verifySubPassportVc(credential: unknown, passport: unknown, o: core.PassportCheck & delegation.ChainCheck): ReturnType<typeof vc.verifySubPassportVc> {
+  return vc.verifySubPassportVc(credential, passport, { ...o, cfoVerify: storedCfoVerify });
+}

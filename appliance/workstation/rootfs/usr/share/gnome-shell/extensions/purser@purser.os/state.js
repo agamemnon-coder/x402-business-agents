@@ -80,6 +80,39 @@ export function indicatorView(raw, nowMs) {
   return { level, badge, rows, tooltip, stale };
 }
 
+/**
+ * The top bar's security indicator: Purser Lockdown Mode, on or off, from the state file's `lockdown` (src/lockdown.ts
+ * writes it; purser-desk copies it). On only when a live state says exactly true; a stale or missing state is
+ * "unknown", never "off" (an indicator that cannot see the state does not claim the machine is open).
+ */
+export function lockdownView(raw, nowMs) {
+  const v = indicatorView(raw, nowMs);
+  if (v.stale) return { state: "unknown", label: "", accessible: "Lockdown Mode: not checked (no live answer)" };
+  const s = normalise(raw);
+  if (!s.lockdown.on) return { state: "off", label: "", accessible: "Lockdown Mode is off" };
+  const since = s.lockdown.since ? ` since ${new Date(s.lockdown.since).toISOString().slice(11, 16)} UTC` : "";
+  return { state: "on", label: "Lockdown", accessible: `Lockdown Mode is on${since}` };
+}
+
+/**
+ * The lock screen's status line: the guard, the vault and updates, in words, from the same state file. Whoever stands
+ * at a locked laptop sees only these three states and Lockdown Mode: no approvals, no counts, no names, no amounts, no
+ * version (the notifications rule: dconf show-in-lock-screen=false, lockView.ts). Nothing on it can be clicked.
+ */
+export function lockStatus(raw, nowMs) {
+  const v = indicatorView(raw, nowMs);
+  const s = v.stale ? unknownState() : normalise(raw);
+  const live = !v.stale;
+  const items = [
+    { id: "guard", label: "Guard", value: !live || s.guard.state === "unknown" ? "Not checked" : s.guard.state === "ok" ? "OK" : "Needs attention", level: !live || s.guard.state === "unknown" ? "off" : s.guard.state === "ok" ? "ok" : "bad" },
+    { id: "vault", label: "Vault", value: { ready: "Ready", sealed: "Sealed", degraded: "Not ready", down: "Not ready", unknown: "Not checked" }[s.vault.state], level: { ready: "ok", sealed: "warn", degraded: "bad", down: "bad", unknown: "off" }[s.vault.state] },
+    { id: "updates", label: "Updates", value: !live ? "Not checked" : s.update.due ? "Ready to install" : "None waiting", level: !live ? "off" : s.update.due ? "warn" : "ok" },
+  ];
+  const lockdown = live && s.lockdown.on;
+  const text = [...items.map((i) => `${i.label}: ${i.value}`), ...(lockdown ? ["Lockdown Mode on"] : [])].join("  ·  ");
+  return { items, lockdown, live, text };
+}
+
 /** Desktop notifications to raise when the state changes from `prevRaw` to `nextRaw` (none on the first read). */
 export function notifications(prevRaw, nextRaw, nowMs) {
   if (!prevRaw) return [];

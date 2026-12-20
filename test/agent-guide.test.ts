@@ -11,6 +11,7 @@ import { buildAgentFacts } from "../src/redesign/agentFacts.js";
 import { fitCheck, fitFromQuery } from "../src/lib/agentFit.js";
 import { PILOT_DEFAULTS } from "../cloud/src/pilot.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
+import { NET_GROUND_CLASS, NET_GROUND_JS } from "../src/redesign/netGround.js";
 
 const pages = buildPages();
 const get = (path: string) => pageResponse(new Request(`https://relay.example.test${path}`), pages)!;
@@ -27,6 +28,19 @@ describe("Purser for agents", () => {
     expect(html).toContain('"@type":"SoftwareApplication"');
     expect(html).toMatch(/never do here: sign a company up, approve or pay/);
     expect(SITEMAP_URLS).toContain(`${SITE_URL}/for-agents`);
+  });
+
+  // 20 Dec 2026 (the owner approved the site's network ground and asked for it on more pages): the header stands on it.
+  it("stands the guide's header on the site's network ground, still for a reader who asks for reduced motion", async () => {
+    const html = await get("/for-agents").text();
+    const at = html.indexOf('<section class="ng-head"');
+    expect(at).toBeGreaterThan(0);
+    const head = html.slice(at, html.indexOf("</header>", at));
+    expect(head).toContain(`<canvas class="${NET_GROUND_CLASS}" aria-hidden="true"></canvas>`);
+    expect(head).toContain("<h1>");
+    expect(html).toContain(NET_GROUND_JS);
+    expect(NET_GROUND_JS).toContain('matchMedia("(prefers-reduced-motion: reduce)")');
+    expect(NET_GROUND_JS).toContain("if (still) { frame(9000); return; }");
   });
 
   it("sends /pilot, the short address for a post, to the pilot form on /business", () => {

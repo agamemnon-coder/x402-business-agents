@@ -19,6 +19,9 @@ Files is also an explorer for your own files, beside the vault: the home folders
 the drives (from `/proc/mounts` and `lsblk`) and the desktop's own trash. Breadcrumbs, list and grid, columns sorted by
 name, size, modified or type, search in the folder or everything under it, several selected at once, a preview and the
 details of each file. Code: `src/files/explorer.ts` (calls `explorer.*`), `ui/files.js`.
+Keyboard: the arrows, Enter (open), Backspace (up), Ctrl+L (type a path; `~/` is the home; it goes through `explorer.list`
+and is confined like any other), Ctrl+F (search), Ctrl+Shift+C (copy the path). No file is handed to another app:
+"Copy path" is how one leaves for an app or a terminal (Purser Terminal: `ui/terminal.js`).
 
 | What | How |
 | --- | --- |

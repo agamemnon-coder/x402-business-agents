@@ -26,8 +26,8 @@ import { z } from "zod";
 import { canonicalJson } from "../lib/canonicalJson.js";
 import { compositeKeyId, verifyComposite, type CompositeSignature, type CompositeSigner } from "../crypto/compositeSig.js";
 import {
-  AGENT_ID, HEX64, ISO, KEY, Mandate, SCOPE, SCOPES, SIG, SpendRequest, issues, ms, no, safe, verifyPassport,
-  type CfoApproved, type CheckedCharge, type PassportBody, type PassportCheck, type Refusal, type Reservation,
+  AGENT_ID, ChainView, HEX64, ISO, KEY, KyaBody, Mandate, SCOPE, SCOPES, SIG, SpendRequest, issues, ms, no, safe, signKya, verifyPassport,
+  type CfoApproved, type CheckedCharge, type PassportBody, type PassportCheck, type Refusal, type Reservation, type TrackRecord,
 } from "./passportCore.js";
 
 const enc = new TextEncoder();
@@ -247,6 +247,38 @@ export async function checkChainSpend(passport: unknown, chain: unknown, request
   if (res.result === "over_month") return over("over a monthly limit of the chain (the sub-agent's own, or a passport above it): the CFO signs it on Purser");
   if (res.result !== "reserved" || !Number.isSafeInteger(res.left_today_cents) || !Number.isSafeInteger(res.left_month_cents) || res.left_today_cents < 0 || res.left_month_cents < 0) return no("counter_unavailable", "Purser's spend counter answered something it cannot mean");
   return { ok: true, decision: "within", passport_sha256: v.leaf.sha256, root_sha256: v.root_sha256, chain: shas, charge, left_today_cents: res.left_today_cents, left_month_cents: res.left_month_cents };
+}
+
+/**
+ * A chain as a receipt or KYA card shows it (passportCore.ts ChainView): the root passport (depth 0), then each link in
+ * order. Throws when the links are not one chain below that root (each cut from the one above it): the caller reads them
+ * from the company's own rows, so a broken chain there is a fault, never shown.
+ */
+export function chainView(root: { sha256: string; agent_id: string }, links: readonly { sha256: string; body: SubPassportBody }[]): ChainView {
+  let parent = root.sha256;
+  for (const [i, l] of links.entries()) {
+    if (l.body.depth !== i + 1 || l.body.root_sha256 !== root.sha256 || l.body.parent_sha256 !== parent || subPassportSha256(l.body) !== l.sha256) throw new Error(`link ${i + 1} is not cut from the passport above it`);
+    parent = l.sha256;
+  }
+  return ChainView.parse([{ depth: 0, sha256: root.sha256, agent_id: root.agent_id }, ...links.map((l) => ({ depth: l.body.depth, sha256: l.sha256, agent_id: l.body.agent.id }))]);
+}
+
+/**
+ * Know Your Agent for a sub-agent (20 Dec 2026): the card the company signs for a sub-passport, as kyaCard is for a
+ * passport. The owner is the root passport's company; the agent, limits and validity are the sub-passport's own (the
+ * narrowest of the chain); the chain, root to this link, is part of what is signed. Its status is the chain's: revoked
+ * when it or any passport above it is, expired when its window (never wider than its parent's) has ended.
+ */
+export function subKyaCard(root: { sha256: string; body: PassportBody }, links: readonly { sha256: string; body: SubPassportBody }[], status: "active" | "revoked" | "expired", record: TrackRecord, at: string, company: CompositeSigner) {
+  const leaf = links[links.length - 1];
+  if (!leaf) throw new Error("a sub-agent's card names at least one sub-passport");
+  if (root.body.company.key.key_id !== company.key_id) throw new Error("the passport names another company key");
+  const chain = chainView({ sha256: root.sha256, agent_id: root.body.agent.id }, links);
+  const m = leaf.body.mandate;
+  return signKya(KyaBody.parse({ schema: "purser.agent-kya/v1", agent: { id: leaf.body.agent.id, name: leaf.body.agent.name, key_id: leaf.body.agent.key.key_id },
+    owner: { company: root.body.company.name, company_key_id: root.body.company.key.key_id },
+    passport: { sha256: leaf.sha256, status, currency: m.currency, per_payment_cents: m.per_payment_cents, valid_until: m.valid_until }, record,
+    approvals: "above the passport, the CFO signs the exact terms with a passkey", at, chain }), company);
 }
 
 export const ActionRequest = z.object({

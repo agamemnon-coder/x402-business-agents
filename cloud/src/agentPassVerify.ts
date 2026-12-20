@@ -34,7 +34,7 @@ function show(r){const out=$("#out");out.replaceChildren();out.style.display="bl
  const st=r.status||"invalid";const head=el("div","card");const p=el("span","pill",LABELS[st]||st);p.style.setProperty("--c",COLORS[st]||"var(--bad)");head.append(p);
  if(r.reason)head.append(el("div","why",r.reason));out.append(head);
  if(!r.passport)return;const m=r.passport.mandate;
- const a=el("div","card");a.append(grid([["Authorized by",r.authorized_by.cfo+" · "+r.authorized_by.company],["Agent",r.passport.agent.name+" ("+r.passport.agent.id+")"],
+ const a=el("div","card");a.append(grid([["Authorized by",r.authorized_by.cfo+" · "+r.authorized_by.company],["Agent",r.passport.agent.name+" ("+r.passport.agent.id+")"],["Sub-passport",r.issued_under?r.issued_under.label:""],
   ["Per payment",money(m.per_payment_cents,m.currency)],["Per day",money(m.per_day_cents,m.currency)],["Per month",money(m.per_month_cents,m.currency)],
   ["Payees",m.payees],["Categories",(m.categories||[]).join(", ")||"Any"],["Actions",(r.passport.scopes||[]).join(", ")||"None"],
   ["Valid",new Date(m.valid_from).toLocaleDateString()+" – "+new Date(m.valid_until).toLocaleDateString()],["Above the limits","The CFO approves each payment with Face ID"]]));out.append(a);

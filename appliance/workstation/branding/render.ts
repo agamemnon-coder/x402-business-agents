@@ -135,6 +135,14 @@ async function apps(browser: Browser): Promise<Record<string, Buffer>> {
   out.audit = await appShot(p, s.port, "audit");
   out.welcome = await appShot(p, s.port, "welcome");
   out.migrate = await appShot(p, s.port, "migrate");
+  // Files over the sample home (sampleHome.ts): Documents, then Contracts, one file selected (its preview and details).
+  out.files = await appShot(p, s.port, "files", async (pg) => {
+    await pg.dblclick('.fx-row[title$="/Documents"]'); await pg.waitForSelector('.fx-row[title$="/Documents/Contracts"]');
+    await pg.dblclick('.fx-row[title$="/Documents/Contracts"]'); await pg.waitForSelector('.fx-row[title$="Pilot contract (draft).md"]');
+    await pg.click('.fx-row[title$="Pilot contract (draft).md"]'); await pg.waitForSelector(".fx-pane .fx-kv"); await pg.waitForTimeout(300);
+  });
+  // The Terminal launcher (terminal.js); workstation-terminal.png stays the Ptyxis render below.
+  out["terminal-app"] = await appShot(p, s.port, "terminal", async (pg) => { await pg.waitForSelector(".tm-progs .sk-cmd"); });
   out.ask = await appShot(p, s.port, "ask", async (pg) => {
     await pg.fill("textarea.ak-q", "Can I approve the payment to Demo Supplier now, and what do I check?");
     await pg.click('[data-action="call.ask.send"]');

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Terminal
+Comment=The commands Purser documents, read-only and one Copy away; the system terminal in your home or the repository
+Exec=/usr/libexec/purser/purser-app terminal
+Icon=os.purser.Terminal
+Terminal=false
+Categories=System;Utility;
+Keywords=terminal;shell;command;doctor;status;bootc;console;
+StartupWMClass=os.purser.Terminal
+X-GNOME-UsesNotifications=false

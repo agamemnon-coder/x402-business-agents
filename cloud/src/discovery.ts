@@ -65,7 +65,7 @@ export const AGENT_SKILLS: AgentSkill[] = [
   },
   {
     id: "agent-spend-check", name: "Check an agent's spend against its passport",
-    description: "For a receiving agent: is this agent's signed spend request within the CFO's passport for exactly what you charge? Within: reserved once across every receiver. Over a limit: needs the CFO, who signs the exact terms with a passkey. A2A message/send with data { skill: agent_spend_check, company, passport_sha256, request, signature, charge }.",
+    description: "For a receiving agent: is this agent's signed spend request within the CFO's passport for exactly what you charge? Within: reserved once across every receiver. Over a limit: needs the CFO, who signs the exact terms with a passkey. A2A message/send with data { skill: agent_spend_check, company, passport_sha256, request, signature, charge, chain? }; a sub-agent sends its chain of sub-passports, counted against every link.",
     tags: ["agent-to-agent", "payments", "passport"], examples: ["Is this agent allowed to pay me EUR 120.00?"],
     inputModes: ["application/json"], outputModes: ["application/json"],
     "x-purser": { mcp_tools: [], operations: ["checkAgentSpend"], effect: "reserves", a2a: "agent_spend_check" },
@@ -91,6 +91,28 @@ export const AGENT_SKILLS: AgentSkill[] = [
     inputModes: ["application/json"], outputModes: ["application/json"],
     "x-purser": { mcp_tools: [], operations: ["getAgentTrust"], effect: "reads", a2a: "agent_trust" },
   },
+  // 20 Dec 2026: the delegation routes (cloud/src/agentPassRoutes.ts), each read-only and public; none approves a payment.
+  {
+    id: "agent-permission-check", name: "Does this agent hold a permission?",
+    description: "For a system an agent acts on: does the agent (the passport's own, or a sub-agent with its chain) hold a named non-money scope such as read:invoices or propose:payment, from a request it signed for exactly this action? Never a payment: money goes through the spend check and, above it, the CFO's passkey. A2A data { skill: agent_permission_check, company, passport_sha256, chain?, request, signature, action }.",
+    tags: ["agent-to-agent", "permissions", "delegation", "read-only"], examples: ["May this sub-agent read invoice AP-0004?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    "x-purser": { mcp_tools: [], operations: ["checkAgentPermission"], effect: "reads", a2a: "agent_permission_check" },
+  },
+  {
+    id: "agent-verify", name: "Verify an agent passport",
+    description: "The verifier's check, nothing stored: a passport, its W3C credential or a sub-passport's credential, against the company's published keys and records. Answers its status (active, revoked, expired or invalid, with why), who authorized it, its limits and the chain's links. A2A data { skill: agent_verify, company?, document, chain? }.",
+    tags: ["agent-to-agent", "verifiable credentials", "read-only"], examples: ["Is this agent passport still valid, and who signed it?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    "x-purser": { mcp_tools: [], operations: ["verifyAgentPassport"], effect: "reads", a2a: "agent_verify" },
+  },
+  {
+    id: "agent-status-list", name: "A company's revocation list",
+    description: "The company's signed Bitstring Status List of revoked passports and sub-passports (valid ten minutes): check a credential's status entry without asking about one passport. A2A data { skill: agent_status_list, company }; verify it against agent_trust.",
+    tags: ["agent-to-agent", "revocation", "read-only"], examples: ["Has any of this company's agent passports been revoked?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    "x-purser": { mcp_tools: [], operations: ["getAgentStatusList"], effect: "reads", a2a: "agent_status_list" },
+  },
   // 13 Dec 2026: the dry run (src/lib/policySimulator.ts), for any agent before it asks a company to pay.
   {
     id: "payment-simulate", name: "Would this payment pass?",
@@ -107,7 +129,7 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
   const card: Record<string, unknown> = {
     protocolVersion: "0.3.0",
     name: "Purser",
-    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers five skills for other agents: an agent passport's spend check, Know Your Agent, a company's agent trust, an agent-to-agent receipt and a dry run of a payment.",
+    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers eight skills for other agents: an agent passport's spend check (a sub-agent's too, with its delegation chain), Know Your Agent, a company's agent trust, an agent-to-agent receipt, a dry run of a payment, an agent's non-money permission check, the verifier's check of a passport or its credential, and a company's revocation status list.",
     url: `${origin}/mcp`,
     additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }],
     version,

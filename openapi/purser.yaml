@@ -8302,7 +8302,7 @@ paths:
       operationId: getKyaCard
       tags:
         - Agent passports (A2A)
-      summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. Check it against GET /v1/agents/trust."
+      summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. For a registered sub-passport's SHA-256, the sub-agent's card: its own limits and end, its status (revoked when it or a passport above it was), and the chain from the CFO's passport down to it (depth, SHA-256, agent), signed with the rest. Check it against GET /v1/agents/trust."
       parameters:
         - name: company
           in: path
@@ -8448,7 +8448,7 @@ paths:
       operationId: listAgentDelegations
       tags:
         - Agent passports (A2A)
-      summary: "The company's registered sub-passports (newest first, at most 500): each one's SHA-256, its root and parent passports, depth, sub-agent, mandate, action scopes, when registered, and its status (revoked when it or a passport above it was revoked). Reads only."
+      summary: "The company's registered sub-passports (newest first, at most 500): each one's SHA-256, its root and parent passports, depth, sub-agent, mandate, action scopes, when registered, and its status (live; revoked when it or a passport above it was revoked; expired when its window or its passport's has ended). Reads only."
       security:
         - bearer:
             - read
@@ -8562,7 +8562,7 @@ paths:
       operationId: getAgentPassportCredential
       tags:
         - Agent passports (A2A)
-      summary: "Public: one passport as a W3C Verifiable Credential (VC Data Model 2.0) (?company=<address>&passport_sha256=): the signed passport as credentialSubject.passport, the company's composite signature as a DataIntegrityProof (cryptosuite purser-ed25519-mldsa65-2026, Purser's own: not a registered Data Integrity suite), the CFO's passkey assertion as evidence, and its entry in the company's Bitstring Status List. Check it against GET /v1/agents/trust."
+      summary: "Public: one passport as a W3C Verifiable Credential (VC Data Model 2.0) (?company=<address>&passport_sha256=): the signed passport as credentialSubject.passport, the company's composite signature as a DataIntegrityProof (cryptosuite purser-ed25519-mldsa65-2026, Purser's own: not a registered Data Integrity suite), the CFO's passkey assertion as evidence, and its entry in the company's Bitstring Status List. For a registered sub-passport's SHA-256, the sub-passport as its own credential: the parent agent's signature as the proof (the issuer is that agent's key, not the company), the links between the CFO's passport and it as evidence, and its own status entry (kind delegation), signed by the company. Check it against GET /v1/agents/trust."
       security: []
       x-purser-needs: public
       responses:
@@ -8624,7 +8624,7 @@ paths:
       operationId: verifyAgentPassport
       tags:
         - Agent passports (A2A)
-      summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport or its VC), chain? }. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. At most 30 a minute per caller."
+      summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport, its VC, or a sub-passport's VC, which carries its own chain), chain? }. For a sub-passport's VC the passport block is the sub-agent's own (its agent and narrower limits), with kind sub_passport and issued_under naming the CFO's passport. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. At most 30 a minute per caller."
       requestBody:
         required: true
         content:
@@ -8664,7 +8664,7 @@ paths:
       operationId: agentToAgentMessage
       tags:
         - Agent passports (A2A)
-      summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment."
+      summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge, chain? } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid), agent_receipt and agent_ap2_mandate, agent_permission_check { company, passport_sha256, chain?, request, signature, action } (as POST /v1/agents/permission-check: a non-money scope, never a payment), agent_verify { company?, document, chain? } (as POST /v1/agents/verify, nothing stored), agent_status_list { company } (as GET /v1/agents/status-list). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment."
       requestBody:
         required: true
         content:
@@ -8750,7 +8750,7 @@ paths:
       operationId: getAgentReceipt
       tags:
         - Agent passports (A2A)
-      summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask). Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid."
+      summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask); for a sub-agent's spend (passport_sha256 its sub-passport's), the chain from the CFO's passport down to it. Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid."
       security: []
       x-purser-needs: public
       responses:

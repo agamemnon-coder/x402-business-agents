@@ -99,11 +99,16 @@ export const netScript = (o: NetOptions): string => `
   var TILT = .38, ROT0 = -.4;
   // On a hero the words stand at the left: the network fades out before it reaches them.
   function fade(px) { if (PLACE !== "hero" || W < 700) return 1; var a = (px - W * .44) / (W * .12); return a <= 0 ? 0 : a >= 1 ? 1 : a * a * (3 - 2 * a); }
-  function proj(lo, la, rot, k) {
+  // A projected point is written into an array made once (a node's own, or one scratch array read at once), so a
+  // frame at 120 Hz allocates no point: [x, y, depth].
+  var PQ = [0, 0, 0], NP = nodes.map(function () { return [0, 0, 0]; });
+  var ORBITS = [[1.32, .28, -.35, .09], [1.5, .2, .42, -.06]], RAYS = [[0, .08], [3, .02], [6, .3], [9, .9]];
+  function proj(lo, la, rot, k, o) {
     var l = lo + rot, cx = Math.cos(la);
     var X = cx * Math.sin(l), Y0 = Math.sin(la), Z0 = cx * Math.cos(l);
     var Y = Y0 * Math.cos(TILT) - Z0 * Math.sin(TILT), Z = Y0 * Math.sin(TILT) + Z0 * Math.cos(TILT);
-    return [G.cx + X * G.r * k, G.cy - Y * G.r * k, Z];
+    o = o || PQ; o[0] = G.cx + X * G.r * k; o[1] = G.cy - Y * G.r * k; o[2] = Z;
+    return o;
   }
   // The pictograms: filled silhouettes in the light colour, a fine outline over them.
   function glyph(k, px, py, s, a) {
@@ -174,7 +179,7 @@ export const netScript = (o: NetOptions): string => `
       for (var gA = -80; gA <= 80; gA += 4) { var gr2 = proj(gm * Math.PI / 180, gA * Math.PI / 180, rot, 1); if (gr2[2] < 0) { on1 = false; continue; } if (!on1) x.moveTo(gr2[0], gr2[1]); else x.lineTo(gr2[0], gr2[1]); on1 = true; }
       x.strokeStyle = col(C, .08); x.stroke(); }
     // Two orbits around it, each with a light running along.
-    [[1.32, .28, -.35, .09], [1.5, .2, .42, -.06]].forEach(function (o, i) {
+    ORBITS.forEach(function (o, i) {
       x.save(); x.translate(G.cx, G.cy); x.rotate(o[2]); x.strokeStyle = col(C, .24); x.lineWidth = .9; x.setLineDash([1, 4]);
       x.beginPath(); x.ellipse(0, 0, G.r * o[0], G.r * o[0] * o[1], 0, 0, 7); x.stroke(); x.setLineDash([]);
       var an = s * o[3] * 3 + i * 2, sx = Math.cos(an) * G.r * o[0], sy = Math.sin(an) * G.r * o[0] * o[1];
@@ -190,7 +195,7 @@ export const netScript = (o: NetOptions): string => `
           var lb = "stopped · Purser Security", lw = x.measureText(lb).width; if (q[0] + 12 + lw + 10 < W - 4) {
           x.fillStyle = col(RED, (1 - ph) * fq + .2); x.fillText(lb, q[0] + 15, q[1] - 10.5); } } } });
     // The network over it.
-    var NP = nodes.map(function (n) { return proj(n.lo, n.la, rot * .8, 1.14); });
+    for (var ni = 0; ni < nodes.length; ni++) proj(nodes[ni].lo, nodes[ni].la, rot * .8, 1.14, NP[ni]);
     x.lineWidth = 1;
     edges.forEach(function (e) {
       var a = NP[e[0]], b = NP[e[1]], z = (a[2] + b[2]) / 2, fd = Math.min(fade(a[0]), fade(b[0])); if (z < -.35 || fd <= 0) return;
@@ -205,7 +210,7 @@ export const netScript = (o: NetOptions): string => `
           if (!stop && f > .9) { var g2 = (f - .9) / .1; x.strokeStyle = col(GRN, .8 * (1 - g2) * fd); x.lineWidth = 1.4; x.beginPath(); x.arc(b[0], b[1], 6 + g2 * 14, 0, 7); x.stroke(); x.lineWidth = 1; } } }
     });
     // Rays out of the Earth into the field, as the network reaches the page.
-    if (PLACE !== "hero") [[0, .08], [3, .02], [6, .3], [9, .9]].forEach(function (r, i) { var a = NP[r[0]]; if (a[2] < 0) return;
+    if (PLACE !== "hero") RAYS.forEach(function (r, i) { var a = NP[r[0]]; if (a[2] < 0) return;
       var gr = x.createLinearGradient(a[0], a[1], W * .05 * i, H * r[1]); gr.addColorStop(0, col(C, .28)); gr.addColorStop(1, col(C, 0));
       x.strokeStyle = gr; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(W * .05 * i, H * r[1]); x.stroke(); });
     NP.forEach(function (p, i) { var fd = fade(p[0]); if (p[2] < -.15 || fd <= 0) return; var a = (.3 + .7 * Math.max(0, p[2])) * fd, sz = (PLACE === "stage" ? 17 : 30) * (.7 + .4 * Math.max(0, p[2]));

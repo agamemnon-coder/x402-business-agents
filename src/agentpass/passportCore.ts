@@ -17,6 +17,8 @@
 //              (purser.agent-receipt/v1), checked against the paying company's published keys.
 //   KYA card   who owns the agent, its key, its mandate in brief, its status and its record, signed by the company
 //              (purser.agent-kya/v1): Know Your Agent, as Know Your Customer is for a person.
+//   Chain      a sub-agent's receipt and KYA card also carry its delegation chain, the CFO's passport down to the
+//              sub-passport that spent (ChainView, 20 Dec 2026), inside what the company signs.
 //
 // The core (this file) loads no passkey checker: src/agentpass/passport.ts adds src/passkey/storedSignature.ts's; Purser
 // Cloud gives its own (cloud/src/agentPassRoutes.ts). Pure: no clock, store or network but what the caller passes. Every input from outside is parsed with zod first
@@ -333,6 +335,16 @@ export async function checkSpend(passport: unknown, request: unknown, signature:
   return { ok: true, decision: "within", passport_sha256: v.sha256, charge, left_today_cents: res.left_today_cents, left_month_cents: res.left_month_cents };
 }
 
+/**
+ * A spend's delegation chain as a receipt or KYA card shows it (20 Dec 2026, src/agentpass/delegation.ts): the CFO's
+ * passport first (depth 0), then each sub-passport down to the agent that spent, by SHA-256 and agent id. Absent for the
+ * passport's own agent. Part of what the company signs, so the chain cannot be added, dropped or reordered afterwards.
+ */
+export const ChainView = z.array(z.object({ depth: z.number().int().min(0).max(3), sha256: HEX64, agent_id: AGENT_ID }).strict()).min(2).max(4)
+  .refine((c) => c.every((l, i) => l.depth === i), "a chain runs from the CFO's passport (depth 0) down, one link at a time")
+  .refine((c) => new Set(c.map((l) => l.sha256)).size === c.length, "a chain names each passport once");
+export type ChainView = z.infer<typeof ChainView>;
+
 export const ReceiptBody = z.object({
   schema: z.literal("purser.agent-receipt/v1"),
   payer_passport_sha256: HEX64,
@@ -345,7 +357,9 @@ export const ReceiptBody = z.object({
   payout_id: z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/),
   approved_by: z.enum(["passport", "cfo_passkey"]),
   at: ISO,
-}).strict();
+  /** A sub-agent's spend: the chain from the CFO's passport to the payer's sub-passport (its last link is the payer). */
+  chain: ChainView.optional(),
+}).strict().refine((b) => !b.chain || (b.chain[b.chain.length - 1]!.sha256 === b.payer_passport_sha256 && b.chain[b.chain.length - 1]!.agent_id === b.payer_agent), "a receipt's chain ends at its payer");
 export type ReceiptBody = z.infer<typeof ReceiptBody>;
 
 const pub = (s: CompositeSigner): CompositeKey => ({ scheme: s.scheme, key_id: s.key_id, ed25519: s.ed25519, ml_dsa_65: s.ml_dsa_65 });
@@ -378,8 +392,17 @@ export const KyaBody = z.object({
     .refine((r) => r.within_passport + r.cfo_approved <= r.payments, "more approved payments than payments"),
   approvals: z.literal("above the passport, the CFO signs the exact terms with a passkey"),
   at: ISO,
-}).strict();
+  /** A sub-agent's card: the chain from the CFO's passport to this sub-passport (its last link is this card's passport). */
+  chain: ChainView.optional(),
+}).strict().refine((b) => !b.chain || (b.chain[b.chain.length - 1]!.sha256 === b.passport.sha256 && b.chain[b.chain.length - 1]!.agent_id === b.agent.id), "a card's chain ends at its own passport");
 export type KyaBody = z.infer<typeof KyaBody>;
+
+/** The company signs a KYA card it built (purser.agent-kya/v1): a passport's (kyaCard) or a sub-passport's (delegation.ts subKyaCard). */
+export function signKya(card: KyaBody, company: CompositeSigner): { body: KyaBody; key: CompositeKey; signature: CompositeSignature } {
+  const b = KyaBody.parse(card);
+  if (b.owner.company_key_id !== company.key_id) throw new Error("the card names another company key");
+  return { body: b, key: pub(company), signature: company.sign("agentKya", enc.encode(canonicalJson(b))) };
+}
 
 /** Know Your Agent: a card the company signs, from a passport body (its hash recomputed here), its status and its record. */
 export function kyaCard(body: PassportBody, status: "active" | "revoked" | "expired", record: TrackRecord, at: string, company: CompositeSigner) {
@@ -387,7 +410,7 @@ export function kyaCard(body: PassportBody, status: "active" | "revoked" | "expi
   if (b.company.key.key_id !== company.key_id) throw new Error("the passport names another company key");
   const card = KyaBody.parse({ schema: "purser.agent-kya/v1", agent: { id: b.agent.id, name: b.agent.name, key_id: b.agent.key.key_id }, owner: { company: b.company.name, company_key_id: b.company.key.key_id },
     passport: { sha256: passportSha256(b), status, currency: b.mandate.currency, per_payment_cents: b.mandate.per_payment_cents, valid_until: b.mandate.valid_until }, record, approvals: "above the passport, the CFO signs the exact terms with a passkey", at });
-  return { body: card, key: pub(company), signature: company.sign("agentKya", enc.encode(canonicalJson(card))) };
+  return signKya(card, company);
 }
 
 /** A KYA card, checked against the owning company's published keys; the card's owner must be that signing key. */

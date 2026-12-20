@@ -7,6 +7,7 @@ import { PRESS_EMAIL } from "../src/redesign/press.js";
 import { BUSINESS_PAGE, HOME_PAGE, PRESS_CSP, PRESS_PAGE } from "../src/servers/dashboard.js";
 import { SITEMAP_URLS } from "../src/lib/siteIndex.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
+import { NET_GROUND_CLASS, NET_GROUND_JS } from "../src/redesign/netGround.js";
 
 // The same text reader as test/business-page.test.ts: script and style blocks out (any case, any closing tag), then the tags.
 const text = (h: string) => h.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -39,6 +40,18 @@ describe("/press", () => {
     // No figure the record does not hold: the page names no other prize amount or team count.
     
     for (const m of t.matchAll(/\$\d[\d,]*\d/g)) expect(AWARDS.quotes.join(" ")).toContain(m[0]);
+  });
+
+  // 20 Dec 2026 (the owner approved the site's network ground and asked for it on more pages): the header stands on it.
+  it("stands its header on the site's network ground, still for a reader who asks for reduced motion", () => {
+    const at = PRESS_PAGE.indexOf('<section class="ng-head"');
+    expect(at).toBeGreaterThan(0);
+    const head = PRESS_PAGE.slice(at, PRESS_PAGE.indexOf("</section>", at));
+    expect(head).toContain(`<canvas class="${NET_GROUND_CLASS}" aria-hidden="true"></canvas>`);
+    expect(head).toContain("<h1>");
+    expect(PRESS_PAGE).toContain(NET_GROUND_JS);
+    expect(NET_GROUND_JS).toContain('matchMedia("(prefers-reduced-motion: reduce)")');
+    expect(PRESS_CSP).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/);
   });
 
   it("is served with its own CSP, listed in the sitemap, and linked from Home and /business", () => {

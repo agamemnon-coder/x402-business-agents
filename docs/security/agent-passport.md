@@ -278,6 +278,49 @@ registered (`agent_status_entries`, never moved). Indexes are drawn at random am
 nothing about how many credentials a company has. The list is limited to 60 reads a minute per caller. A list too large to build in one read is refused (503), never shown
 with a bit missing. `revokedInList` checks a credential's entry against the list.
 
+### A sub-passport as a credential
+
+`GET /v1/agents/vc?company=&passport_sha256=` with a registered sub-passport's SHA-256 gives that sub-passport as its
+own VC 2.0 credential (`subPassportVc`, `verifySubPassportVc`; `test/cloud-agentpass-chain-views.test.ts`):
+
+- the sub-passport body, exactly as signed, is `credentialSubject.subPassport`;
+- the parent agent's composite signature (context `purser.agent-delegation/v1`) is the `proof`; the issuer is that
+  agent's key (`urn:purser:agent-key:<key id>`), not the company, which did not sign the sub-passport;
+- the links between the CFO's passport and this one are the `evidence` (`PurserDelegationChain`), so a verifier that
+  holds the CFO's passport checks the whole chain with `verifyChain`;
+- `credentialStatus` follows the same rules as a passport's: the company's signed entry for exactly this sub-passport,
+  kind `delegation` (`expect` is required). A credential with no entry is `no_status`; the root passport's live entry
+  presented on a sub-passport, or a moved index, is `status_unsigned`.
+
+The verifier page takes such a credential alone: its company is the one whose status list it names, the CFO's passport
+is that company's own row, and the chain is the links it carries.
+
+## A sub-agent's receipt and KYA card
+
+A sub-agent's spend is reserved under its sub-passport. `GET /v1/agents/receipts` with that sub-passport's SHA-256
+gives the receipt with the sub-agent as payer and `chain`: the CFO's passport (depth 0) and each link down to the
+payer, by SHA-256 and agent id. `GET /v1/kya/{company}/{sha256}` with it gives the sub-agent's card: its own limits and
+end, its status (revoked when it or a passport above it is, expired when a window has ended), its record (spends
+reserved under it, those the CFO approved, asks the CFO rejected for it) and the same `chain`. The chain is part of what
+the company signs (`ChainView` in `src/agentpass/passportCore.ts`), so it cannot be added, dropped or reordered: a
+receipt or card whose chain does not end at its own payer or passport is refused.
+
+## The console's chains
+
+`#/passports` shows each passport's sub-passports as a tree (`cloud/src/consoleDelegations.ts`, from
+`GET /v1/agents/delegations`): the sub-agent, each link's limits (per payment, day, month), its window and action scopes,
+and its status, live, revoked or expired. An owner or the CFO revokes a live sub-passport there
+(`POST /v1/agents/delegations/{sha256}/revoke`, which refuses a key and every other role). Every value is written as
+text, inside the console's one script under its nonce CSP. A sub-passport is cut by the parent agent with its own key,
+never in the console.
+
+## A2A skills for delegation
+
+`POST /v1/agents/a2a` (message/send) also answers `agent_permission_check` (as `POST /v1/agents/permission-check`),
+`agent_verify` (as `POST /v1/agents/verify`, nothing stored) and `agent_status_list` (as
+`GET /v1/agents/status-list`), and `agent_spend_check` takes a sub-agent's `chain`. Each is the same function as its
+route, on the agent card (`cloud/src/discovery.ts`); none approves a payment.
+
 ## The verifier page
 
 `GET /v1/agents/verify` is a public page in Purser Cloud, with no sign-in. Paste a passport or its credential (and a
@@ -296,12 +339,8 @@ refused. Nothing pasted is stored; only a per-address rate counter is written. T
 
 ## Not built yet
 
-- A console page to cut, register and revoke sub-passports (the routes exist; `#/passports` does not show chains yet).
-- Receipts and KYA cards for a sub-agent's spends: a chain spend is reserved and counted, but
-  `GET /v1/agents/receipts` and the KYA record cover the passport's own agent only.
-- A VC view of a sub-passport (its revocation is in the status list; its credential is not built).
 - A registered Data Integrity cryptosuite (or an SD-JWT VC) and `did:web` documents for the issuer.
-- The A2A skills for delegation and permission checks (the routes only).
+- The root passport's KYA record counts its own agent's spends only; its sub-agents' are on their own cards.
 
 ## Next
 

@@ -19,5 +19,9 @@ export interface Pet { visible: boolean; mood: "calm" | "alert" | "note" | "nudg
 export const STALE_MS: number;
 export function normalise(raw: unknown): Normalised;
 export function indicatorView(raw: unknown, nowMs: number): { level: Level; badge: string; rows: Row[]; tooltip: string; stale: boolean };
+export interface Lockdown { state: "on" | "off" | "unknown"; label: string; accessible: string }
+export interface LockItem { id: "guard" | "vault" | "updates"; label: string; value: string; level: "ok" | "warn" | "bad" | "off" }
+export function lockdownView(raw: unknown, nowMs: number): Lockdown;
+export function lockStatus(raw: unknown, nowMs: number): { items: LockItem[]; lockdown: boolean; live: boolean; text: string };
 export function notifications(prevRaw: unknown, nextRaw: unknown, nowMs: number): Notice[];
 export function petView(raw: unknown, nowMs: number, prefs?: { enabled?: boolean; reducedMotion?: boolean }): Pet;

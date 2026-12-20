@@ -14,6 +14,13 @@
 //                 bits at least (the spec's herd-privacy minimum). Signed by the company (context
 //                 purser.agent-status-list/v1, the same unregistered suite), valid for ten minutes, so a stale list
 //                 cannot be replayed for long. A verifier checks revocation without asking about one passport.
+//   Sub-passport  a sub-agent's sub-passport as a VC 2.0 credential too (20 Dec 2026): the body exactly as signed is
+//   VC            credentialSubject.subPassport, the parent agent's composite signature over it (context
+//                 purser.agent-delegation/v1) is the proof, and the issuer is that parent agent's key, never the
+//                 company (the company did not sign it). The links between the CFO's passport and this one ride in
+//                 evidence, so a verifier with the CFO's passport checks the whole chain (delegation.ts verifyChain).
+//                 Its status entry follows the same rules: signed by the company, kind delegation, for exactly this
+//                 sub-passport's SHA-256 (expect is required), and a credential without one is refused.
 //   Status entry  where a credential's bit sits is a statement the company signs (purser.agent-status-entry/v1), carried
 //                 in credentialStatus.purserEntrySignature: a holder cannot move its entry to a bit never set, nor drop
 //                 it (a credential without one is refused).
@@ -24,6 +31,7 @@ import { z } from "zod";
 import { canonicalJson } from "../lib/canonicalJson.js";
 import { COMPOSITE_SCHEME, compositeKeyId, verifyComposite, type CompositeSigner } from "../crypto/compositeSig.js";
 import { HEX64, ISO, Passport, SIG, issues, no, passportSha256, verifyPassport, type PassportCheck, type Refusal } from "./passportCore.js";
+import { MAX_DELEGATION_DEPTH, SubPassport, subPassportSha256, verifyChain, type ChainCheck, type VerifiedChain } from "./delegation.js";
 
 const enc = new TextEncoder();
 export const VC_CONTEXT = "https://www.w3.org/ns/credentials/v2";
@@ -158,6 +166,105 @@ export function verifyPassportVc(vc: unknown, o: PassportCheck): ({ ok: true; sh
   if (!v.ok) return v;
   const st = verifyStatusEntry(x.status, o.trust.companyKeys, { sha256: v.sha256, kind: "passport" });
   return st.ok ? { ...v, issuer: x.issuer, status: st.entry } : st;
+}
+
+/** A sub-passport's credential subject and issuer id: the agent key it names, as a passport VC names its agent's. */
+const agentKeyUrn = (keyId: string) => `urn:purser:agent-key:${keyId}`;
+
+/**
+ * A sub-passport as a VC 2.0 credential (a view: the signed sub-passport inside is what verifies). `above` is every link
+ * between the CFO's passport and this one, in order (none for a first link); `status` the company's signed entry for
+ * this sub-passport (kind delegation).
+ */
+export function subPassportVc(link: SubPassport, o: { above: readonly SubPassport[]; status: SignedStatusEntry }) {
+  const l = SubPassport.parse(link), b = l.body, sha = subPassportSha256(b);
+  const above = o.above.map((x) => SubPassport.parse(x));
+  if (above.length !== b.depth - 1) throw new Error("the links above a sub-passport are every link between the CFO's passport and it");
+  if (!indexOk(o.status.index) || o.status.sha256 !== sha || o.status.kind !== "delegation") throw new Error("the status entry is this sub-passport's, at an index within the list");
+  const issuer = agentKeyUrn(b.issuer.key_id);
+  return {
+    "@context": [VC_CONTEXT],
+    id: `urn:purser:agent-sub-passport:${sha}`,
+    type: ["VerifiableCredential", "PurserAgentSubPassport"],
+    issuer: { id: issuer, name: b.issuer.agent_id },
+    validFrom: b.mandate.valid_from,
+    validUntil: b.mandate.valid_until,
+    credentialSubject: { id: agentKeyUrn(b.agent.key.key_id), type: "PurserSubAgent", agentId: b.agent.id, name: b.agent.name, sub_passport_sha256: sha, root_passport_sha256: b.root_sha256, depth: b.depth, subPassport: b },
+    credentialStatus: { id: `${o.status.list}#${o.status.index}`, type: "BitstringStatusListEntry", statusPurpose: "revocation", statusListIndex: String(o.status.index), statusListCredential: o.status.list, purserEntrySignature: o.status.signature },
+    evidence: [{ type: ["PurserDelegationChain"], root_passport_sha256: b.root_sha256, above }],
+    proof: {
+      type: "DataIntegrityProof", cryptosuite: PURSER_CRYPTOSUITE, proofPurpose: "assertionMethod", created: b.issued_at,
+      verificationMethod: `${issuer}#${b.issuer.key_id}`,
+      securedContent: "credentialSubject.subPassport only, canonical JSON (RFC 8785), signed by the parent agent's key: Ed25519 over \"purser.agent-delegation/v1\\n\" followed by it, ML-DSA-65 over it with context purser.agent-delegation/v1",
+      proofValue: `u${b64u(canonicalJson(l.parent_signature))}`,
+    },
+  };
+}
+
+const SubPassportVcShape = z.object({
+  "@context": z.array(z.string().max(200)).min(1).max(4),
+  id: z.string().max(200),
+  type: z.array(z.string().max(60)).min(2).max(4),
+  issuer: z.object({ id: z.string().max(200), name: z.string().max(64) }).strict(),
+  validFrom: ISO, validUntil: ISO,
+  credentialSubject: z.object({ id: z.string().max(200), type: z.literal("PurserSubAgent"), agentId: z.string().max(64), name: z.string().max(120), sub_passport_sha256: HEX64, root_passport_sha256: HEX64, depth: z.number().int().min(1).max(MAX_DELEGATION_DEPTH), subPassport: z.unknown() }).strict(),
+  credentialStatus: StatusEntryShape,
+  evidence: z.array(z.object({ type: z.array(z.literal("PurserDelegationChain")).length(1), root_passport_sha256: HEX64, above: z.array(z.unknown()).max(MAX_DELEGATION_DEPTH - 1) }).strict()).length(1),
+  proof: ProofShape,
+}).strict();
+
+/** Whether a value names itself a sub-passport VC (the verifier tells it from a passport's). */
+export const looksLikeSubPassportVc = (x: unknown): boolean => looksLikeVc(x) && Array.isArray((x as Record<string, unknown>).type) && ((x as Record<string, unknown>).type as unknown[]).includes("PurserAgentSubPassport");
+
+/**
+ * The sub-passport inside a VC, the links above it and its status entry, or a refusal: the VC must read, its proof must
+ * be Purser's suite, and every copied field (id, validity, subject, issuer, root, depth, the links' count) must match the
+ * signed body. A credential without a status entry is refused (no_status).
+ */
+export function subPassportFromVc(vc: unknown): { ok: true; subPassport: SubPassport; sha256: string; above: SubPassport[]; status: SignedStatusEntry } | Refusal {
+  if (vc && typeof vc === "object" && !("credentialStatus" in vc)) return no("no_status", "the credential carries no status entry: its revocation cannot be checked");
+  const v = SubPassportVcShape.safeParse(vc);
+  if (!v.success) return no("vc_malformed", `the credential cannot be read: ${issues(v.error)}`);
+  const d = v.data;
+  let sig: unknown;
+  try { sig = JSON.parse(fromB64u(d.proof.proofValue.slice(1))); } catch { return no("vc_malformed", "the proof value cannot be read"); }
+  const s = SIG.safeParse(sig);
+  if (!s.success) return no("vc_malformed", "the proof value is not a composite signature");
+  const p = SubPassport.safeParse({ body: d.credentialSubject.subPassport, parent_signature: s.data });
+  if (!p.success) return no("malformed", `the sub-passport inside cannot be read: ${issues(p.error)}`);
+  const above = z.array(SubPassport).safeParse(d.evidence[0]!.above);
+  if (!above.success) return no("malformed", `a link above the sub-passport cannot be read: ${issues(above.error)}`);
+  const b = p.data.body, sha = subPassportSha256(b), issuer = agentKeyUrn(b.issuer.key_id);
+  const same = d["@context"][0] === VC_CONTEXT && d.type.includes("VerifiableCredential") && d.type.includes("PurserAgentSubPassport")
+    && d.id === `urn:purser:agent-sub-passport:${sha}` && d.credentialSubject.sub_passport_sha256 === sha && d.credentialSubject.agentId === b.agent.id && d.credentialSubject.name === b.agent.name
+    && d.credentialSubject.id === agentKeyUrn(b.agent.key.key_id) && d.credentialSubject.root_passport_sha256 === b.root_sha256 && d.credentialSubject.depth === b.depth
+    && d.validFrom === b.mandate.valid_from && d.validUntil === b.mandate.valid_until && d.issuer.id === issuer && d.issuer.name === b.issuer.agent_id
+    && d.proof.verificationMethod === `${issuer}#${b.issuer.key_id}` && d.evidence[0]!.root_passport_sha256 === b.root_sha256 && above.data.length === b.depth - 1;
+  if (!same) return no("vc_mismatch", "a field of the credential does not match the signed sub-passport inside it");
+  const st = d.credentialStatus;
+  if (st.id !== `${st.statusListCredential}#${st.statusListIndex}`) return no("vc_mismatch", "the status entry's id does not match its list and index");
+  const idx = Number(st.statusListIndex);
+  if (!indexOk(idx)) return no("vc_malformed", "the status index is outside the list");
+  return { ok: true, subPassport: p.data, sha256: sha, above: above.data, status: { sha256: sha, kind: "delegation", list: st.statusListCredential, index: idx, signature: st.purserEntrySignature } };
+}
+
+/**
+ * A sub-passport VC, checked as its chain is: the CFO's passport (given by the verifier, from a source it trusts, and
+ * verified against the company's published keys) must be the one the sub-passport names; every link, the ones above
+ * and this one, is checked by verifyChain (signer, attenuation, window, and status where the verifier gives it); and the
+ * status entry must be the company's own statement for exactly this sub-passport (kind delegation): never its root's
+ * or another link's (status_other), never unsigned (status_unsigned).
+ */
+export function verifySubPassportVc(vc: unknown, passport: unknown, o: PassportCheck & ChainCheck): ({ ok: true; sha256: string; root_sha256: string; chain: VerifiedChain; status: SignedStatusEntry }) | Refusal {
+  const x = subPassportFromVc(vc);
+  if (!x.ok) return x;
+  const v = verifyPassport(passport, o);
+  if (!v.ok) return v;
+  if (v.sha256 !== x.subPassport.body.root_sha256) return no("other_root", "the sub-passport is cut from another passport than the one given");
+  const ch = verifyChain({ sha256: v.sha256, body: v.body }, [...x.above, x.subPassport], o);
+  if (!ch.ok) return ch;
+  const st = verifyStatusEntry(x.status, o.trust.companyKeys, { sha256: x.sha256, kind: "delegation" });
+  return st.ok ? { ok: true, sha256: x.sha256, root_sha256: v.sha256, chain: ch, status: st.entry } : st;
 }
 
 async function pipe(bytes: Uint8Array, t: CompressionStream | DecompressionStream, max: number): Promise<Uint8Array | null> {

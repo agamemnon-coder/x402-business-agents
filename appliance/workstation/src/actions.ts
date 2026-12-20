@@ -9,7 +9,7 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["cockpit", "security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "observe", "ai", "taskman", "vpn", "meet", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export const APPS = ["cockpit", "security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "observe", "ai", "taskman", "vpn", "meet", "socials", "settings", "welcome", "migrate", "audit", "terminal"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
@@ -56,6 +56,7 @@ const OPEN: Action[] = [
   ["pilot", "Pilot", ALL, "Where the pilot stands: acceptance tests A1 to A7 from the committed record, the onboarding steps, the rollback"],
   ["print", "Print", ALL, "Reports of the OS from its own reads: the brain, the agents, the servers, the files; print or save as PDF"],
   ["vps", "VPS", OP, "Your servers at Contabo: status, snapshots, remote desktop; power only with PIN and key"],
+  ["terminal", "Terminal", ALL, "The commands Purser documents, each read-only and one Copy away (purser status, purser doctor, run0 bootc status); the system terminal, Ptyxis, in your home or the repository"],
   ["files", "Files", ALL, "Your home, Purser's folders and your drives: browse, search, preview, details and hashes, the trash; and the sealed vault"],
   ["socials", "Socials", OP, "Draft posts with Claude; publish only what you confirm"],
   ["settings", "Settings", ALL, "Purser's settings and the whole machine: Claude, integrations, Wi-Fi, Bluetooth, display, sound, power, keyboard, sign-in, privacy, updates, apps, about"],
