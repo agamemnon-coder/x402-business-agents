@@ -3,3 +3,5 @@ Description=Purser: is a newer signed Workstation image there?
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/purser/purser-update-check
+# bootc's status for the desk's Updates page (it needs root to ask bootc itself).
+ExecStopPost=-/usr/libexec/purser/purser-bootc-status

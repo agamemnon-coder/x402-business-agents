@@ -10,9 +10,9 @@
 #   podman build -f appliance/workstation/Containerfile -t purser-os-workstation appliance/
 # PROFILE=smoke builds the Purser layer on the small fedora-bootc base instead (no GNOME, no browsers): for checking
 # the layer's own steps where the full desktop image does not fit (it is how this was checked without the runner).
-# Re-pinned 19 Dec 2026 (and 12 Dec before it): quay.io prunes the untagged digests of its rolling tag within days
+# Re-pinned 20 Dec 2026 (and 19 and 12 Dec before it): quay.io prunes the untagged digests of its rolling tag within days
 # (manifest unknown), and Fedora publishes no dated tags; this is fedora-silverblue:45 that day. Re-pin before a publish.
-ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:962549b4542521e44961c3f211fb6cf34c64d659b63946e3848aaf5a38f2aaf8
+ARG BASE=quay.io/fedora/fedora-silverblue:45@sha256:c539f18c2612b658b86792242b34ef6d39b5e1bd43182f523f336b1402e3a328
 ARG PROFILE=full
 FROM ${BASE}
 ARG PROFILE
@@ -36,6 +36,7 @@ RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca
     if [ "$PROFILE" = full ]; then \
       dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel efibootmgr; \
       dnf -y remove gnome-tour || true; \
+      dnf -y swap $ca --setopt=install_weak_deps=False fedora-logos generic-logos || echo "fedora-logos kept: the swap to generic-logos did not resolve (purser-nofedora-check warns)" >&2; \
     else \
       dnf -y install $ca --setopt=install_weak_deps=False $common glib2 desktop-file-utils; \
     fi; \
@@ -75,6 +76,10 @@ COPY workstation/ui/ /usr/share/purser/desk/
 COPY workstation/dist/ /usr/lib/purser/workstation/
 COPY mkosi.extra/usr/share/plymouth/themes/purser/ /usr/share/plymouth/themes/purser/
 COPY workstation/keys/ /usr/share/purser/workstation/
+# The security version (purser-brand-os-release writes it to os-release) and this image's own release notes, which
+# the Updates page reads from a staged deployment's /usr before the restart (src/updates.ts).
+COPY security-version /usr/share/purser/workstation/security-version
+COPY workstation/release-notes.json /usr/share/purser/workstation/release-notes.json
 # The vault's own image (vault/build-vault.sh: erofs root and the pinned guest kernel), or its placeholder: without the
 # image the vault never starts and the Security Center says so (build it with vault/build-vault.sh first; the published workflow ships the placeholder only).
 COPY workstation/vault/out/ /usr/lib/purser/workstation/vault/
@@ -84,6 +89,7 @@ COPY hardening/mkosi.extra/usr/lib/systemd/system/purser-seal-check.service /usr
 # Honeyfiles (X-PLAN-051): decoy credentials made on the device at first start in /etc/purser/honey, watched for reads by the audit rules.
 COPY mkosi.extra/usr/libexec/purser/purser-honey-plant /usr/libexec/purser/purser-honey-plant
 COPY mkosi.extra/usr/lib/systemd/system/purser-honey-plant.service /usr/lib/systemd/system/purser-honey-plant.service
+COPY mkosi.extra/usr/lib/systemd/system/purser-honey-replant.service /usr/lib/systemd/system/purser-honey-replant.service
 # P05-007: the TPM dictionary-attack lockout, set once.
 COPY mkosi.extra/usr/libexec/purser/purser-tpm-lockout /usr/libexec/purser/purser-tpm-lockout
 COPY mkosi.extra/usr/lib/systemd/system/purser-tpm-lockout.service /usr/lib/systemd/system/purser-tpm-lockout.service
@@ -114,7 +120,7 @@ RUN set -eux; \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
       purser-vpn-killswitch.service purser-lockdown.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service \
-      purser-efi-label.service purser-key-info.socket; \
+      purser-efi-label.service purser-brand-machine.service purser-key-info.socket; \
     systemctl --global enable purser-desk.socket purser-fetch.socket; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \
@@ -128,12 +134,14 @@ RUN set -eux; \
         f="/usr/share/applications/$id.desktop"; [ -f "$f" ] && desktop-file-edit --set-key=NoDisplay --set-value=true "$f" || true; done; \
       /usr/libexec/purser/purser-gdm-background; \
       plymouth-set-default-theme purser; \
+      /usr/libexec/purser/purser-brand-image; \
       kver=$(ls /usr/lib/modules); \
       dracut --no-hostonly --kver "$kver" --reproducible --add ostree --force "/usr/lib/modules/$kver/initramfs.img"; \
     fi; \
     rm -rf /var/cache/* /var/log/* /tmp/* /var/lib/dnf /run/dnf /run/selinux-policy
 
 LABEL org.opencontainers.image.title="Purser OS Workstation" \
+      org.opencontainers.image.version="${IMAGE_VERSION}" \
       org.opencontainers.image.source="https://github.com/agamemnon-coder/x402-business-agents" \
       org.opencontainers.image.description="Purser OS Workstation: the daily desktop, with the Purser Vault behind a VM boundary. Test money only." \
       containers.bootc=1 ostree.bootable=1

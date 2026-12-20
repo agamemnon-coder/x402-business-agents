@@ -8,9 +8,14 @@
 // approval or a guard incident. It approves nothing and changes nothing: its actions open Purser's apps, and its power
 // section locks, restarts or shuts down through GNOME's own dialogs (or restarts into Windows once, after a confirm).
 //
-// Everything enable() adds, disable() removes (GNOME disables the extension on the lock screen and enables it again on
-// unlock): the indicator, the Quick Settings items, the keybinding, the dash's visibility, the idle inhibitor, timers
-// and signal handlers.
+// Session modes (metadata.json "session-modes": user and unlock-dialog): the extension stays enabled on the lock screen,
+// so its stylesheet (the Purser lock screen, top bar and notifications) stays loaded there. On the lock screen it runs
+// only the status line (lockscreen.js: words, nothing reactive); everything of the user session (the indicator and its
+// menu, Quick Settings, the keybinding, the dash, the idle hold, notifications) is torn down on lock by _stopSession()
+// and built again on unlock by _startSession(): nothing opens an app or approves anything from a locked screen.
+//
+// Everything enable() and _startSession() add, disable() and _stopSession() remove: the indicator, the Quick Settings
+// items, the keybinding, the dash's visibility, the idle inhibitor, the lock status line, timers and signal handlers.
 /* global TextDecoder, console */
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
@@ -27,7 +32,8 @@ import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
 import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
 import * as QuickSettings from "resource:///org/gnome/shell/ui/quickSettings.js";
-import { indicatorView, notifications, petView } from "./state.js";
+import { indicatorView, lockdownView, notifications, petView } from "./state.js";
+import { LockStatus } from "./lockscreen.js";
 import { POWER, QUICK_APPS, paletteResults } from "./palette.js";
 import { planDisplay } from "./display.js";
 
@@ -48,6 +54,21 @@ function openApp(desktop) {
 
 function launch(id) {
   if (APPS[id]) openApp(APPS[id]);
+}
+
+/** Read purser-desk's state file asynchronously (never a sync read in the shell); null when missing, too large or bad. */
+function readState(done) {
+  const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), "purser", "state.json"]);
+  Gio.File.new_for_path(path).load_contents_async(null, (f, res) => {
+    let raw = null;
+    try {
+      const [, bytes] = f.load_contents_finish(res);
+      if (bytes.length < 65536) raw = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      raw = null;
+    }
+    done(raw);
+  });
 }
 
 function spawn(argv) {
@@ -256,10 +277,19 @@ const PurserIndicator = GObject.registerClass(
       this._pet.set_child(this._petIcon);
       this._pet.connect("clicked", () => { launch("ask"); return Clutter.EVENT_STOP; });
       this._mark = new St.Icon({ gicon: Gio.icon_new_for_string(`${ext.path}/icons/purser-symbolic.svg`), style_class: "system-status-icon" });
+      // The security indicator: Lockdown Mode on (a shield and the word, in a Purser-blue pill), off (a dim shield) or
+      // not checked (grey). Read from the same state file; it shows, it switches nothing (Lockdown is turned off only
+      // with PIN and key, through the gate).
+      this._shield = new St.BoxLayout({ style_class: "purser-shield unknown", y_align: Clutter.ActorAlign.CENTER });
+      this._shieldIcon = new St.Icon({ style_class: "purser-shield-icon", icon_name: "security-high-symbolic", icon_size: 14 });
+      this._shieldLabel = new St.Label({ style_class: "purser-shield-label", text: "", visible: false, y_align: Clutter.ActorAlign.CENTER });
+      this._shield.add_child(this._shieldIcon);
+      this._shield.add_child(this._shieldLabel);
       this._dot = new St.Widget({ style_class: "purser-dot", y_align: Clutter.ActorAlign.CENTER });
       this._badge = new St.Label({ style_class: "purser-badge", text: "", visible: false, y_align: Clutter.ActorAlign.CENTER });
       box.add_child(this._pet);
       box.add_child(this._mark);
+      box.add_child(this._shield);
       box.add_child(this._dot);
       box.add_child(this._badge);
       this.add_child(box);
@@ -304,15 +334,8 @@ const PurserIndicator = GObject.registerClass(
     }
 
     _read() {
-      const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), "purser", "state.json"]);
-      Gio.File.new_for_path(path).load_contents_async(null, (f, res) => {
-        let raw = null;
-        try {
-          const [, bytes] = f.load_contents_finish(res);
-          if (bytes.length < 65536) raw = JSON.parse(new TextDecoder().decode(bytes));
-        } catch {
-          raw = null;
-        }
+      readState((raw) => {
+        if (this._gone) return;
         const now = Date.now();
         if (this._settings.get_boolean("notify")) for (const n of notifications(this._prev, raw, now)) this._notify(n);
         this._prev = raw;
@@ -338,7 +361,12 @@ const PurserIndicator = GObject.registerClass(
       this._dot.style_class = `purser-dot ${v.level}`;
       this._badge.text = v.badge;
       this._badge.visible = v.badge !== "";
-      this.accessible_name = v.tooltip;
+      const ld = lockdownView(this._raw, now);
+      this._shield.style_class = `purser-shield ${ld.state}`;
+      this._shieldLabel.text = ld.label;
+      this._shieldLabel.visible = ld.label !== "";
+      this._shield.accessible_name = ld.accessible;
+      this.accessible_name = `${v.tooltip}. ${ld.accessible}`;
       this._rows.removeAll();
       for (const r of v.rows) {
         const item = new PopupMenu.PopupBaseMenuItem({ reactive: false });
@@ -366,6 +394,7 @@ const PurserIndicator = GObject.registerClass(
     destroy() {
       if (this._poll) GLib.source_remove(this._poll);
       if (this._petTimer) GLib.source_remove(this._petTimer);
+      this._gone = true; // a read still on its way is dropped
       if (this._settingsId) this._settings.disconnect(this._settingsId);
       if (this._animId) St.Settings.get().disconnect(this._animId);
       this._source?.destroy();
@@ -378,6 +407,42 @@ const PurserIndicator = GObject.registerClass(
 export default class PurserExtension extends Extension {
   enable() {
     this._settings = this.getSettings();
+    this._lastRaw = null;
+    this._modeId = Main.sessionMode.connect("updated", () => this._syncMode());
+    this._syncMode();
+  }
+
+  disable() {
+    if (this._modeId) Main.sessionMode.disconnect(this._modeId);
+    this._modeId = 0;
+    this._hideLock();
+    this._stopSession();
+    this._settings = null;
+  }
+
+  // ---- session modes: the user session, or the lock screen ------------------------------------------------------
+  _syncMode() {
+    if (Main.sessionMode.isLocked || Main.sessionMode.currentMode === "unlock-dialog") {
+      this._stopSession();
+      this._showLock();
+    } else {
+      this._hideLock();
+      this._startSession();
+    }
+  }
+
+  _showLock() {
+    if (this._lock) return;
+    this._lock = new LockStatus(readState, this._lastRaw);
+  }
+
+  _hideLock() {
+    this._lock?.destroy();
+    this._lock = null;
+  }
+
+  _startSession() {
+    if (this._indicator) return;
     this._cancel = new Gio.Cancellable();
     this._quick = new PurserQuick(this);
     Main.panel.statusArea.quickSettings.addExternalIndicator(this._quick);
@@ -398,7 +463,7 @@ export default class PurserExtension extends Extension {
     this._cookie = 0;
     this._holdTimer = 0;
     this._holdSpent = false;
-    this._holdGen ??= 0; // kept across disable and enable, so an answer to an older request is never adopted
+    this._holdGen ??= 0; // kept across lock and unlock, so an answer to an older request is never adopted
     this._privacyId = this._privacy.connect("changed::disable-camera", () => this._syncHold());
     this._holdSetId = this._settings.connect("changed::meet-hold", () => this._syncHold());
     this._syncHold();
@@ -406,7 +471,8 @@ export default class PurserExtension extends Extension {
     this.tuneDisplay(false);
   }
 
-  disable() {
+  _stopSession() {
+    if (!this._indicator && !this._quick) return;
     this._palette?.close();
     this._palette = null;
     Main.wm.removeKeybinding(LAUNCHER_KEY);
@@ -424,10 +490,10 @@ export default class PurserExtension extends Extension {
     this._indicator = null;
     this._quick?.destroy();
     this._quick = null;
-    this._settings = null;
   }
 
   onState(raw) {
+    this._lastRaw = raw;
     this._quick?.update(raw);
   }
 

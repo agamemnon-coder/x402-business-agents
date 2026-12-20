@@ -11,7 +11,7 @@
 //   /tasks  the earlier offline task demo (give an agent a task; code reads it)
 // and opens the browser. `--no-open` only serves; `--check` serves, fetches each page once and exits.
 
-import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH } from "../business/pilotRequest.js";
+import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_SIGNIN_PATH } from "../business/pilotRequest.js";
 import { agentCard } from "../redesign/forAgents.js";
 import { mcpCard } from "../redesign/agentDiscovery.js";
 import { spawn } from "node:child_process";
@@ -107,6 +107,8 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.post(PILOT_FUNNEL_PATH, (_req, res) => { res.status(204).end(); });
   // The bot check (worker/src/pilotPow.ts) is the Worker's; here it is off: no challenge, and nothing to solve.
   app.get(PILOT_CHALLENGE_PATH, (_req, res) => { res.json({ challenge: null }); });
+  // Sign-in for the pilot form (worker/src/pilotSignin.ts) is the Worker's; here no provider is set and nobody is signed in.
+  app.get(PILOT_SIGNIN_PATH, (_req, res) => { res.json({ providers: [], profile: null }); });
   // 12 Dec 2026: Home's and /try's "Agent to agent" link to the guide for agents (src/redesign/agentToAgent.ts).
   app.get("/for-agents", page(FOR_AGENTS_CSP, () => FOR_AGENTS_PAGE));
   // 13 Dec 2026: every page's head links llms.txt and the agent card (src/redesign/agentDiscovery.ts); answered here as

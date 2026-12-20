@@ -36,6 +36,7 @@ import { pushSender, vapidFromEnv } from "./webPush.js";
 import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
+import { pilotSigninResponse, signinTicketCheck } from "./pilotSignin.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
@@ -99,6 +100,16 @@ export interface Env extends GatewayEnv {
   PILOT_WHATSAPP_PHONE?: string;
   PILOT_WHATSAPP_APIKEY?: string;
   PILOT_DISCORD_WEBHOOK_URL?: string;
+  /**
+   * Sign-in to fill in the pilot form (./pilotSignin.ts, 20 Dec 2026): each provider's OAuth client, Worker secrets the
+   * owner sets with `npx wrangler secret put` (worker/README.md). A provider without both is not offered.
+   */
+  OAUTH_GITHUB_CLIENT_ID?: string;
+  OAUTH_GITHUB_CLIENT_SECRET?: string;
+  OAUTH_GOOGLE_CLIENT_ID?: string;
+  OAUTH_GOOGLE_CLIENT_SECRET?: string;
+  OAUTH_MICROSOFT_CLIENT_ID?: string;
+  OAUTH_MICROSOFT_CLIENT_SECRET?: string;
   /** The security log's sink (src/ops/logShip.ts; worker/src/logShipDesk.ts): a Logpush-compatible HTTPS endpoint and its
    *  bearer token, secrets the owner sets. Unset: nothing is shipped, and /status/uptime.json says log_shipping is off. */
   LOG_SINK_URL?: string;
@@ -194,7 +205,7 @@ export class RelayObject extends DurableObject<Env> {
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
   private pilotDesk(): PilotDesk {
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number }> {
@@ -451,6 +462,9 @@ export default {
     // /health and /health/live are the relay's too: it knows when the runner last synced (B7).
     // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
     if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
+    // Sign-in to fill in the pilot form (./pilotSignin.ts): stateless, its state in a signed cookie; no Durable Object.
+    const signin = await pilotSigninResponse(req, env as unknown as Record<string, unknown>, { secret: env.RELAY_TOKEN, fetch: (url, init) => fetch(url, init) });
+    if (signin) return signin;
     // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
     // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
     if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()));

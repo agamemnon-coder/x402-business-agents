@@ -34,6 +34,8 @@ export function normalise(raw) {
   const ig = r.integrity && typeof r.integrity === "object" ? r.integrity : {};
   const ld = r.lockdown && typeof r.lockdown === "object" ? r.lockdown : {};
   const ldSince = typeof ld.since === "string" ? Date.parse(ld.since) : NaN;
+  // The Cockpit's counts from its last live read of Purser Cloud (src/cockpit.ts): null when not read.
+  const ck = r.cockpit && typeof r.cockpit === "object" ? r.cockpit : {};
   const down = Array.isArray(up.down) ? up.down.filter((d) => d && typeof d.id === "string" && /^[a-z0-9:-]{3,40}$/.test(d.id)).slice(0, 16).map((d) => ({ id: d.id, label: typeof d.label === "string" ? d.label.slice(0, 60) : d.id })) : null;
   return {
     at: Number.isFinite(at) ? at : null,
@@ -47,6 +49,7 @@ export function normalise(raw) {
     integrity: pick(ig.state, ["ok", "changed", "unknown"]),
     // Purser Lockdown Mode (src/lockdown.ts): on only when the file says exactly true.
     lockdown: { on: ld.on === true, since: Number.isFinite(ldSince) ? ldSince : null },
+    cockpit: { executed: int(ck.executed), bankChanges: int(ck.bank_changes) },
   };
 }
 
@@ -77,6 +80,39 @@ export function indicatorView(raw, nowMs) {
   return { level, badge, rows, tooltip, stale };
 }
 
+/**
+ * The top bar's security indicator: Purser Lockdown Mode, on or off, from the state file's `lockdown` (src/lockdown.ts
+ * writes it; purser-desk copies it). On only when a live state says exactly true; a stale or missing state is
+ * "unknown", never "off" (an indicator that cannot see the state does not claim the machine is open).
+ */
+export function lockdownView(raw, nowMs) {
+  const v = indicatorView(raw, nowMs);
+  if (v.stale) return { state: "unknown", label: "", accessible: "Lockdown Mode: not checked (no live answer)" };
+  const s = normalise(raw);
+  if (!s.lockdown.on) return { state: "off", label: "", accessible: "Lockdown Mode is off" };
+  const since = s.lockdown.since ? ` since ${new Date(s.lockdown.since).toISOString().slice(11, 16)} UTC` : "";
+  return { state: "on", label: "Lockdown", accessible: `Lockdown Mode is on${since}` };
+}
+
+/**
+ * The lock screen's status line: the guard, the vault and updates, in words, from the same state file. Whoever stands
+ * at a locked laptop sees only these three states and Lockdown Mode: no approvals, no counts, no names, no amounts, no
+ * version (the notifications rule: dconf show-in-lock-screen=false, lockView.ts). Nothing on it can be clicked.
+ */
+export function lockStatus(raw, nowMs) {
+  const v = indicatorView(raw, nowMs);
+  const s = v.stale ? unknownState() : normalise(raw);
+  const live = !v.stale;
+  const items = [
+    { id: "guard", label: "Guard", value: !live || s.guard.state === "unknown" ? "Not checked" : s.guard.state === "ok" ? "OK" : "Needs attention", level: !live || s.guard.state === "unknown" ? "off" : s.guard.state === "ok" ? "ok" : "bad" },
+    { id: "vault", label: "Vault", value: { ready: "Ready", sealed: "Sealed", degraded: "Not ready", down: "Not ready", unknown: "Not checked" }[s.vault.state], level: { ready: "ok", sealed: "warn", degraded: "bad", down: "bad", unknown: "off" }[s.vault.state] },
+    { id: "updates", label: "Updates", value: !live ? "Not checked" : s.update.due ? "Ready to install" : "None waiting", level: !live ? "off" : s.update.due ? "warn" : "ok" },
+  ];
+  const lockdown = live && s.lockdown.on;
+  const text = [...items.map((i) => `${i.label}: ${i.value}`), ...(lockdown ? ["Lockdown Mode on"] : [])].join("  ·  ");
+  return { items, lockdown, live, text };
+}
+
 /** Desktop notifications to raise when the state changes from `prevRaw` to `nextRaw` (none on the first read). */
 export function notifications(prevRaw, nextRaw, nowMs) {
   if (!prevRaw) return [];
@@ -94,6 +130,10 @@ export function notifications(prevRaw, nextRaw, nowMs) {
     for (const d of n.uptime.down) if (!was.has(d.id)) out.push({ id: `uptime-down:${d.id}`, title: `${d.label} is down`, body: "Seen from this laptop (purser-uptime). Open Status for its history.", urgency: "critical", open: "status" });
     for (const d of p.uptime.down) if (!now.has(d.id)) out.push({ id: `uptime-up:${d.id}`, title: `${d.label} recovered`, body: "It answers again (purser-uptime).", urgency: "normal", open: "status" });
   }
+  // The Cockpit (src/cockpit.ts): a supplier payment executed, and an invoice held because its bank details changed;
+  // only between two live reads for payments (a first read is not a payment), and only when the count grows.
+  if (n.cockpit.executed !== null && p.cockpit.executed !== null && n.cockpit.executed > p.cockpit.executed) { const d = n.cockpit.executed - p.cockpit.executed; out.push({ id: "payment-executed", title: d === 1 ? "Payment executed" : `${d} payments executed`, body: "As Purser Cloud's records show. Open the Cockpit to see this week's money out.", urgency: "normal", open: "cockpit" }); }
+  if (n.cockpit.bankChanges !== null && n.cockpit.bankChanges > (p.cockpit.bankChanges ?? 0)) out.push({ id: "bank-change", title: "Bank details changed", body: `${n.cockpit.bankChanges} invoice${n.cockpit.bankChanges === 1 ? "" : "s"} held. Confirm with the supplier on a number already on file; nothing is paid until then.`, urgency: "critical", open: "cockpit" });
   if (n.integrity === "changed" && p.integrity !== "changed") out.push({ id: "integrity", title: "A file or the tamper seal changed", body: "Open Status, Security: see what changed before you type a PIN.", urgency: "critical", open: "status" });
   return out;
 }

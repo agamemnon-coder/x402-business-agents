@@ -238,7 +238,9 @@ describe("no served page links to a path the site does not serve", () => {
           const href = m[1]!.replace(/&amp;/g, "&");
           // /health (linked from /status since 12 Nov) is the service's JSON endpoint, answered before the page router; so is
           // /status.json (19 Nov, the hourly checks: worker/src/index.ts).
-          if (!href || /^(https?:|mailto:)/.test(href) || (name === "runs" && RUN_LOG.test(href)) || (name === "status" && /^(health(\/live)?|status\.json)$/.test(href))) continue;
+          // 20 Dec 2026: the pilot form's "Continue with GitHub / Google / Microsoft" start a sign-in, answered by the Worker
+          // before the page router (worker/src/pilotSignin.ts; test/pilot-signin.test.ts), and shown only when set.
+          if (!href || /^(https?:|mailto:)/.test(href) || (name === "runs" && RUN_LOG.test(href)) || (name === "status" && /^(health(\/live)?|status\.json)$/.test(href)) || (name === "business" && /^\/auth\/pilot\/(github|google|microsoft)\/start$/.test(href))) continue;
           links++;
           const url = new URL(href, `${SITE}${at}`);
           expect({ build, name, href, status: served(url.toString(), pages) }).toEqual({ build, name, href, status: 200 });

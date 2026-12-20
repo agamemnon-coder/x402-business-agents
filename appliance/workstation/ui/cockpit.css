@@ -1,0 +1,19 @@
+/* The Cockpit (cockpit.js): tiles that say where each figure came from, and the morning brief. */
+.ck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.ck-tile { display: flex; flex-direction: column; gap: 8px; min-height: 170px; border-left: 3px solid rgba(124,196,255,.35); animation: ck-in .35s ease both; }
+.ck-tile.ok { border-left-color: #34d399; } .ck-tile.warn { border-left-color: #f5b544; } .ck-tile.bad { border-left-color: #f87171; } .ck-tile.off { border-left-color: rgba(214,226,246,.25); }
+.ck-k { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: rgba(214,226,246,.7); }
+.ck-head { font-size: 20px; line-height: 1.25; color: #edf3ff; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ck-lines { margin: 0; padding-left: 16px; font-size: 13px; color: rgba(214,226,246,.8); overflow-wrap: anywhere; }
+.ck-lines li { margin: 2px 0; }
+.ck-foot { margin-top: auto; }
+.ck-state { font-size: 10.5px; letter-spacing: .08em; padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.ck-state.live { color: #34d399; } .ck-state.sample { color: #f5b544; } .ck-state.not_read { color: rgba(214,226,246,.6); } .ck-state.refused { color: #f87171; }
+.ck-sample { display: flex; gap: 10px; align-items: baseline; padding: 10px 14px; margin-bottom: 14px; border-radius: 10px; background: rgba(245,181,68,.12); border: 1px solid rgba(245,181,68,.5); color: #f5d9a6; }
+.ck-sample b { letter-spacing: .1em; color: #f5b544; }
+.ck-src { margin: 0 0 12px; }
+.ck-brief { margin-top: 16px; } .ck-brief h2 { margin: 0; font-size: 17px; } .ck-brief ol { margin: 10px 0; padding-left: 20px; line-height: 1.55; }
+.ck-said { margin: 8px 0 0; min-height: 1em; }
+@keyframes ck-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ck-tile { animation: none; } }
+@media (max-width: 640px) { .ck-grid { grid-template-columns: 1fr; } }

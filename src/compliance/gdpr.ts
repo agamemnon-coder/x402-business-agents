@@ -89,7 +89,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 4 Dec: the agents' payment mandates (src/ap2/: issuer keys, attestations, each payment's mandate chain).
     // 12 Dec: agent passports (the CFO's limits for an agent, the CFO's name and passkey id), Purser's spend counter for
     // them and the asks over a passport (the payee as the agent wrote it, amounts, who decided).
-    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks"],
+    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks", "agent_delegations"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {
@@ -134,7 +134,7 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: PILOT_BASIS, subjects: "People who ask for a pilot for their company",
     // 10 Dec (the owner): only the name and the work e-mail address, and one notice of each to the owner's own channel.
     // 15 Dec (the owner): a phone number, where the person is based and a comment, each optional; and the owner's e-mail.
-    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based and a comment when given; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request and its reference sent once to each of the owner's own channels that is set (ntfy, Telegram, WhatsApp, Discord, or e-mail to the owner's own address through Cloudflare)",
+    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based and a comment when given, and the name of the provider (GitHub, Google or Microsoft) when the person signed in to fill in the form (never a token); for ten minutes a key per request against duplicates and the network address against abuse (R6); the request and its reference sent once to each of the owner's own channels that is set (ntfy, Telegram, WhatsApp, Discord, or e-mail to the owner's own address through Cloudflare)",
     rows: ["pilot_requests"], recipients: ["cloudflare"],
     retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
   },

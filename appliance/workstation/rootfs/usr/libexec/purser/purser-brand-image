@@ -1,0 +1,56 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-brand-image (the image build, full profile, after dconf update and the icon caches): what is left of Fedora's
+# name in the desktop image, made Purser's or taken out, then purser-nofedora-check, which fails the build if a
+# visible name remains. Internal IDs stay (os-release ID=fedora for toolbox, Flatpak and dnf; \EFI\fedora for shim).
+#   - /etc/system-release: "Purser OS Workstation release <n>" (the same shape scripts parse);
+#   - Firefox: the distribution's About line and the default bookmarks are Purser's (the start page, bookmarks and
+#     first-run pages are /etc/firefox/policies/policies.json's); Chromium's first-run preferences, if they name Fedora;
+#   - GNOME Software shows Flatpaks only: its Fedora OS-upgrade plugin ("Fedora Linux N now available", which would
+#     rebase away from Purser OS) and its rpm-ostree plugin (bootc updates this system) are removed;
+#     flatpak-add-fedora-repos is masked, so the "fedora" remote does not come back;
+#   - Fedora's third-party repository offer and repository files, removed when nothing needs them (rpm -e --test);
+#   - GNOME Initial Setup's first-login pages ("Welcome to Fedora Linux") off: Purser's Welcome does that step. Its
+#     greeter mode stays, for a machine with no user yet;
+#   - Fedora-only launchers hidden; the boot menu's config checked with grub2-script-check.
+set -euo pipefail
+B=/usr/share/purser/brand
+log() { echo "purser-brand-image: $*"; }
+
+ver=$(sed -n 's/^VERSION_ID=//p' /usr/lib/os-release | tr -d '"')
+rm -f /etc/system-release
+printf 'Purser OS Workstation release %s (Purser)\n' "${ver:-0}" >/etc/system-release
+
+for d in /usr/lib64/firefox/distribution /usr/lib/firefox/distribution; do
+  [ -d "$d" ] && install -m 0644 "$B/firefox-distribution.ini" "$d/distribution.ini" && log "$d/distribution.ini is Purser's"
+done
+if [ -e /usr/share/bookmarks/default-bookmarks.html ]; then
+  rm -f /usr/share/bookmarks/default-bookmarks.html
+  install -m 0644 "$B/default-bookmarks.html" /usr/share/bookmarks/default-bookmarks.html
+fi
+for f in /etc/chromium/master_preferences /etc/chromium/initial_preferences /usr/lib64/chromium-browser/master_preferences /usr/lib64/chromium-browser/initial_preferences; do
+  [ -f "$f" ] && grep -qi fedora "$f" && install -m 0644 "$B/chromium-initial_preferences.json" "$f" && log "$f is Purser's"
+done
+
+for p in /usr/lib64/gnome-software/plugins-*/libgs_plugin_fedora-pkgdb-collections.so /usr/lib64/gnome-software/plugins-*/libgs_plugin_rpm-ostree.so; do
+  [ -e "$p" ] && rm -f "$p" && log "GNOME Software: $(basename "$p") removed"
+done
+systemctl mask flatpak-add-fedora-repos.service >/dev/null 2>&1 || true
+
+for p in fedora-third-party fedora-flathub-remote fedora-workstation-repositories; do
+  if rpm -q "$p" >/dev/null 2>&1; then
+    if rpm -e --test "$p" >/dev/null 2>&1; then rpm -e "$p" && log "removed $p"; else log "$p kept: another package needs it"; fi
+  fi
+done
+
+f=/etc/xdg/autostart/gnome-initial-setup-first-login.desktop
+[ -f "$f" ] && desktop-file-edit --set-key=Hidden --set-value=true "$f"
+
+for id in org.fedoraproject.MediaWriter fedora-welcome liveinst anaconda org.fedoraproject.AnacondaWebUI; do
+  f="/usr/share/applications/$id.desktop"
+  [ -f "$f" ] && desktop-file-edit --set-key=NoDisplay --set-value=true "$f"
+done
+
+if command -v grub2-script-check >/dev/null; then grub2-script-check /usr/lib/purser/grub/custom.cfg; else log "grub2-script-check is not in the image; custom.cfg not parsed here"; fi
+
+/usr/libexec/purser/purser-nofedora-check /

@@ -1,0 +1,11 @@
+{
+  "HomepageIsNewTabPage": true,
+  "RestoreOnStartup": 5,
+  "ShowHomeButton": false,
+  "BookmarkBarEnabled": false,
+  "PromotionalTabsEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "ImportBookmarks": false,
+  "ImportHistory": false,
+  "ImportSearchEngine": false
+}

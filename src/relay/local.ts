@@ -13,6 +13,7 @@ import { METAL_INSPECTOR_PATH, localInspector } from "../../worker/src/metalInsp
 import { isAltaTxPath, localAltaTx } from "../../worker/src/altaTx.js";
 import { AGENT_CARDS_PATH } from "../../worker/src/agentCardsLive.js";
 import { PilotDesk, isPilotPath } from "../../worker/src/pilotDesk.js";
+import { pilotSigninResponse } from "../../worker/src/pilotSignin.js";
 import type { FxSource } from "../../worker/src/fxQuote.js";
 import type { InvoiceReadSource } from "../try/claude.js";
 import type { AgentAsk } from "../try/world.js";
@@ -64,6 +65,8 @@ export async function startLocalRelay(opts: { port: number; token: string; /** /
             ?? (path === METAL_INSPECTOR_PATH ? await metal.fetch(request) : null)
             ?? (isAltaTxPath(path) ? await altaTx.fetch(request) : null)
             ?? (isPilotPath(path) ? await pilot.fetch(request) : null)
+            // Sign-in for the pilot form, as on the Worker (worker/src/pilotSignin.ts): no OAuth client here, so no provider.
+            ?? await pilotSigninResponse(request, {}, { secret: opts.token, fetch: () => Promise.reject(new Error("no network")) })
             // /airwallex's live cards: no sandbox key here, said so (worker/src/agentCardsLive.ts).
             ?? (path === AGENT_CARDS_PATH ? Response.json({ source: "unavailable", reason: "no sandbox key on this machine", checked_at: new Date().toISOString() }) : null)
             ?? (awxLive.paths.includes(path) ? await awxLive.fetch(request) : null)

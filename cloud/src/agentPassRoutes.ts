@@ -26,8 +26,11 @@ import { verifyAssertion } from "../../worker/src/webauthn.js";
 import * as passportCore from "../../src/agentpass/passportCore.js";
 import { approvalChallengeOf } from "../../src/agentpass/passportCore.js";
 import { ap2OpenMandateView } from "../../src/agentpass/ap2View.js";
+import { chainShas, chainView, checkAction, checkChainSpend, MAX_DELEGATION_DEPTH, subKyaCard, subPassportSha256, SubPassport, SubPassportBody, verifyChain, type DelegationStatus } from "../../src/agentpass/delegation.js";
+import { looksLikeSubPassportVc, looksLikeVc, passportFromVc, passportVc, signStatusEntry, statusListCredential, STATUS_LIST_BITS, subPassportFromVc, subPassportVc, verifyStatusEntry } from "../../src/agentpass/vc.js";
+import { verifierPage } from "./agentPassVerify.js";
 import { personName, samePerson } from "../../src/lib/personName.js";
-import type { CfoVerify, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
+import type { CfoVerify, ChainView, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
 /** The passport core: it loads no passkey checker, so the Worker starts without one (test/cloud-engine-bundle.test.ts). */
 const lib = async () => passportCore;
 
@@ -51,7 +54,7 @@ import { canonicalJson } from "../../src/lib/canonicalJson.js";
 import { compositeKeyId, COMPOSITE_SCHEME, type CompositeKey } from "../../src/crypto/compositeSig.js";
 import { TRY_TENANT_ID, withinRate, type Caller } from "./auth.js";
 import { companySigner, companyVerifyKeys } from "./pqSigning.js";
-import { d1Reserver } from "./agentPass.js";
+import { d1ChainReserver, d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
@@ -90,6 +93,8 @@ export const DraftBody = z.object({
   /** Payee ids the agent may pay (kept only as their SHA-256); absent: any payee within the limits. */
   payees: z.array(z.string().min(1).max(200)).min(1).max(500).optional(),
   categories: z.array(z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/)).min(1).max(50).optional(),
+  /** Named non-money action scopes (read:invoices, propose:payment); an allowed verb, no money word (src/agentpass/passportCore.ts SCOPE_VERBS, MONEY_WORDS). */
+  scopes: z.array(z.string().max(92)).min(1).max(50).optional(),
   valid_days: z.number().int().min(1).max(90),
   /** Which of this CFO's own passkeys will sign; absent: the CFO's only one (a CFO with several names one). */
   credential_id: B64U.max(1400).optional(),
@@ -105,7 +110,19 @@ export const SpendCheckBody = z.object({
   signature: z.unknown(),
   /** What the receiver is about to charge: the request must be exactly this. */
   charge: z.object({ payee: z.string().min(1).max(200), amount_cents: CENTS, currency: z.string().regex(/^[A-Z]{3}$/), checkout_session_id: z.string().min(1).max(200).optional() }).strict(),
+  /** A sub-agent's spend (20 Dec 2026): the sub-passports from the CFO's passport (passport_sha256) down to the agent that signed. */
+  chain: z.array(z.unknown()).min(1).max(8).optional(),
 }).strict();
+/** A sub-agent's chain to register under one of the company's passports (src/agentpass/delegation.ts). */
+export const DelegationsBody = z.object({ company: SLUG, passport_sha256: HEX64, chain: z.array(z.unknown()).min(1).max(8) }).strict();
+/** Whether an agent holds a non-money action scope, from its own signed request (src/agentpass/delegation.ts checkAction). */
+export const PermissionCheckBody = z.object({
+  company: SLUG, passport_sha256: HEX64, chain: z.array(z.unknown()).min(1).max(8).optional(), request: z.unknown(), signature: z.unknown(),
+  /** What the receiver is about to let the agent do: the request must be exactly this. */
+  action: z.object({ scope: z.string().min(1).max(92), resource: z.string().min(1).max(200).optional() }).strict(),
+}).strict();
+/** The verifier page's question: a passport or its credential, the company (a credential names it), and a chain. Nothing is kept. */
+export const VerifyBody = z.object({ company: SLUG.optional(), document: z.unknown(), chain: z.array(z.unknown()).min(1).max(8).optional() }).strict();
 
 /** An A2A JSON-RPC 2.0 request (protocol 0.3): message/send with one data part naming a skill and its arguments. */
 export const A2aBody = z.object({
@@ -116,7 +133,8 @@ export const A2aBody = z.object({
 }).strict();
 /** The skills A2A messaging answers: the same as the routes, each by name. */
 const A2aSkill = z.discriminatedUnion("skill", [
-  z.object({ skill: z.literal("agent_spend_check"), company: SLUG, passport_sha256: HEX64, request: z.unknown(), signature: z.unknown(), charge: SpendCheckBody.shape.charge }).strict(),
+  // 20 Dec 2026: a sub-agent's spend carries its chain, as POST /v1/agents/spend-check does.
+  z.object({ skill: z.literal("agent_spend_check"), company: SLUG, passport_sha256: HEX64, request: z.unknown(), signature: z.unknown(), charge: SpendCheckBody.shape.charge, chain: SpendCheckBody.shape.chain }).strict(),
   z.object({ skill: z.literal("agent_kya"), company: SLUG, passport_sha256: HEX64 }).strict(),
   z.object({ skill: z.literal("agent_trust"), company: SLUG }).strict(),
   z.object({ skill: z.literal("agent_receipt"), company: SLUG, passport_sha256: HEX64, request_sha256: HEX64 }).strict(),
@@ -124,10 +142,17 @@ const A2aSkill = z.discriminatedUnion("skill", [
   // 13 Dec 2026: the dry run (src/lib/policySimulator.ts): Purser Cloud's default rules on the facts given; reads no
   // company's data and pays nothing.
   SimulateQuery.extend({ skill: z.literal("payment_simulate") }).strict(),
+  // 20 Dec 2026, the delegation routes as skills (each the same function as its route; none approves a payment): whether
+  // an agent holds a non-money scope, the verifier's check of a passport or its credential, the company's status list.
+  z.object({ skill: z.literal("agent_permission_check"), company: SLUG, passport_sha256: HEX64, chain: PermissionCheckBody.shape.chain, request: z.unknown(), signature: z.unknown(), action: PermissionCheckBody.shape.action }).strict(),
+  z.object({ skill: z.literal("agent_verify"), company: SLUG.optional(), document: z.unknown(), chain: VerifyBody.shape.chain }).strict(),
+  z.object({ skill: z.literal("agent_status_list"), company: SLUG }).strict(),
 ]);
+/** The skills A2A messaging answers, by name (the refusal of a message that names none lists them). */
+export const A2A_SKILLS = ["agent_spend_check", "agent_kya", "agent_trust", "agent_receipt", "agent_ap2_mandate", "payment_simulate", "agent_permission_check", "agent_verify", "agent_status_list"] as const;
 
 export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertion: CloudAssertion }).strict();
-export const AGENT_PASS_BODIES: Record<string, z.ZodType> = { "POST /v1/agents/a2a": A2aBody, "POST /v1/agents/passports/draft": DraftBody, "POST /v1/agents/passports": IssueBody, "POST /v1/agents/spend-check": SpendCheckBody, "POST /v1/agents/asks/{id}/approve": ApproveAskBody };
+export const AGENT_PASS_BODIES: Record<string, z.ZodType> = { "POST /v1/agents/delegations": DelegationsBody, "POST /v1/agents/permission-check": PermissionCheckBody, "POST /v1/agents/verify": VerifyBody, "POST /v1/agents/a2a": A2aBody, "POST /v1/agents/passports/draft": DraftBody, "POST /v1/agents/passports": IssueBody, "POST /v1/agents/spend-check": SpendCheckBody, "POST /v1/agents/asks/{id}/approve": ApproveAskBody };
 
 interface PassportRow { passport_id: string; sha256: string; agent_id: string; body_json: string; company_sig_json: string; cfo_sig_json: string; issued_at: string; issued_by: string; revoked_at: string | null; revoked_by: string | null }
 interface CredRow { credential_id: string; user_id: string; x: string; y: string; counter: number }
@@ -177,6 +202,7 @@ export async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
   const signer = agentSigner(who.tenantId);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet (PURSER_CLOUD_CHECKPOINT_KEY): no passport can be issued");
   if (b.agent_key.key_id !== compositeKeyId(b.agent_key)) throw new AgentPassRefused(400, "agent_key", "the agent key's id does not match the key");
+  if (b.scopes && !passportCore.SCOPES.safeParse(b.scopes).success) throw new AgentPassRefused(400, "scope", "an action scope is verb:object in lowercase, named once, and never approves, pays, signs or moves money");
   const mine = await db.select<CredRow>("credentials", { user_id: who.user! }, { limit: 20 });
   const cred = b.credential_id ? mine.find((r) => r.credential_id === b.credential_id) : mine.length === 1 ? mine[0] : undefined;
   if (!cred) throw new AgentPassRefused(b.credential_id ? 403 : 400, b.credential_id ? "not_your_passkey" : "choose_passkey", b.credential_id ? "that passkey is not one of yours" : "name which of your passkeys signs (credential_id)");
@@ -195,6 +221,7 @@ export async function draft(c: AgentPassCtx, b: z.infer<typeof DraftBody>) {
       ...(b.categories ? { categories: b.categories } : {}),
       valid_from: new Date(now).toISOString(), valid_until: new Date(now + b.valid_days * 86_400_000).toISOString(),
     },
+    ...(b.scopes ? { scopes: b.scopes } : {}),
     over_mandate: { ask: "cfo", url: `${c.env.origin}/approve` },
     cfo: { name: me?.display_name ?? "CFO", credential_id: cred.credential_id },
     issued_at: new Date(now).toISOString(),
@@ -263,7 +290,8 @@ export async function kya(c: AgentPassCtx, slug: string, sha: string) {
   const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
   const row = await db.one<PassportRow>("agent_passports", { sha256: sha });
-  if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
+  // A sub-agent's card (20 Dec 2026): its sub-passport's limits, the chain from the CFO's passport down to it, signed.
+  if (!row) return subKya(c, db, sha, signer);
   const { PassportBody, kyaCard } = await lib();
   const body = PassportBody.parse(JSON.parse(row.body_json));
   const status = row.revoked_at ? "revoked" : Date.parse(body.mandate.valid_until) <= c.now.getTime() ? "expired" : "active";
@@ -306,13 +334,35 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
   if (stop) return { ok: false, code: "emergency_stop", reason: stop };
   const trust: Trust = { companyKeys: companyVerifyKeys(t.id, "agentPassport"), cfoKeys: await cfoTrust(c.env.sql, t.id, c.env.origin, c.env.rpId) };
   const { checkSpend } = await lib();
-  const answer = await checkSpend(passportOf(row), b.request, b.signature, {
-    now: c.now, trust, cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, expect: b.charge, reserve: d1Reserver(db, () => c.now),
-    cfoApproved: {
-      approved: async (reqSha, passSha) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256,
-      reserveNonce: (r) => db.reserveAgentNonce({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, at: c.now.toISOString(), ...(r.request_sha256 ? { request_sha256: r.request_sha256 } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.currency ? { currency: r.currency } : {}) }),
-    },
-  });
+  const approved = async (reqSha: string, passSha: string) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256;
+  const extra = (r: { request_sha256?: string; payee?: string; currency?: string }) => ({ ...(r.request_sha256 ? { request_sha256: r.request_sha256 } : {}), ...(r.payee ? { payee: r.payee } : {}), ...(r.currency ? { currency: r.currency } : {}) });
+  let answer: Awaited<ReturnType<typeof checkSpend>> | Awaited<ReturnType<typeof checkChainSpend>>;
+  if (b.chain) {
+    // A sub-agent's spend (20 Dec 2026): every link registered under this passport and live, counted against every link.
+    const regs = await delegationsOf(db, row.sha256, b.chain);
+    const parsed = z.array(SubPassport).safeParse(b.chain);
+    const rootBody = JSON.parse(row.body_json) as PassportBodyT;
+    const links = parsed.success ? [{ passport_sha256: row.sha256, per_day_cents: rootBody.mandate.per_day_cents, per_month_cents: rootBody.mandate.per_month_cents }, ...parsed.data.map((l) => ({ passport_sha256: subPassportSha256(l.body), per_day_cents: l.body.mandate.per_day_cents, per_month_cents: l.body.mandate.per_month_cents }))] : [];
+    answer = await checkChainSpend(passportOf(row), b.chain, b.request, b.signature, {
+      now: c.now, trust, cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, delegationStatus: statusIn(regs), expect: b.charge, reserveChain: d1ChainReserver(db, () => c.now),
+      cfoApproved: {
+        approved,
+        reserveNonce: async (r) => {
+          const iso = c.now.toISOString();
+          const x = await db.reserveAgentChain({ links, nonce: r.nonce, amount_cents: r.amount_cents, day: iso.slice(0, 10), month: iso.slice(0, 7), at: iso, totals: false, ...extra(r) });
+          return x.result === "reserved" || x.result === "replayed" || x.result === "revoked" ? x.result : "revoked";
+        },
+      },
+    });
+  } else {
+    answer = await checkSpend(passportOf(row), b.request, b.signature, {
+      now: c.now, trust, cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, expect: b.charge, reserve: d1Reserver(db, () => c.now),
+      cfoApproved: {
+        approved,
+        reserveNonce: (r) => db.reserveAgentNonce({ passport_sha256: r.passport_sha256, nonce: r.nonce, amount_cents: r.amount_cents, at: c.now.toISOString(), ...extra(r) }),
+      },
+    });
+  }
   // Over the passport: the ask is kept for the CFO (once per request) and the company's alert targets hear of it.
   if (!answer.ok && answer.code === "needs_cfo" && answer.request_sha256) {
     const existing = await db.one<AskRow>("agent_spend_asks", { request_sha256: answer.request_sha256 });
@@ -415,12 +465,21 @@ async function receipt(c: AgentPassCtx, slug: string, passSha: string, reqSha: s
   const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
   if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
   const spend = await db.one<{ nonce: string; amount_cents: number; at: string; payee: string | null; currency: string | null; approved_by: "passport" | "cfo_passkey" | null }>("agent_spend_nonces", { passport_sha256: passSha, request_sha256: reqSha });
+  if (!spend || !spend.payee || !spend.currency || !spend.approved_by) throw new AgentPassRefused(404, "not_found", "no such spend");
   const row = await db.one<PassportRow>("agent_passports", { sha256: passSha });
-  if (!spend || !row || !spend.payee || !spend.currency || !spend.approved_by) throw new AgentPassRefused(404, "not_found", "no such spend");
-  const body = JSON.parse(row.body_json) as PassportBodyT;
+  // A sub-agent's spend (20 Dec 2026) is reserved under its sub-passport: the receipt names that payer and carries the
+  // chain from the CFO's passport down to it, inside what the company signs.
+  let payer: string, chain: ChainView | undefined;
+  if (row) payer = (JSON.parse(row.body_json) as PassportBodyT).agent.id;
+  else {
+    const ch = await chainOf(db, passSha);
+    if (!ch) throw new AgentPassRefused(404, "not_found", "no such spend");
+    chain = viewOf(ch);
+    payer = chain[chain.length - 1]!.agent_id;
+  }
   const { issueReceipt } = await lib();
-  return issueReceipt({ schema: "purser.agent-receipt/v1", payer_passport_sha256: passSha, payer_agent: body.agent.id, payee: spend.payee, amount_cents: spend.amount_cents, currency: spend.currency,
-    terms_sha256: reqSha, payout_id: `spend:${spend.nonce}`, approved_by: spend.approved_by, at: spend.at }, signer);
+  return issueReceipt({ schema: "purser.agent-receipt/v1", payer_passport_sha256: passSha, payer_agent: payer, payee: spend.payee, amount_cents: spend.amount_cents, currency: spend.currency,
+    terms_sha256: reqSha, payout_id: `spend:${spend.nonce}`, approved_by: spend.approved_by, at: spend.at, ...(chain ? { chain } : {}) }, signer);
 }
 
 /** A reserved spend on Purser's counter, as agent_spend_nonces keeps it (tenant-scoped). */
@@ -480,7 +539,7 @@ async function ap2Mandate(c: AgentPassCtx, slug: string, passSha: string) {
 }
 
 /**
- * A2A task messaging (JSON-RPC 2.0, message/send): another agent asks one of three skills in a data part, and gets the
+ * A2A task messaging (JSON-RPC 2.0, message/send): another agent asks one of its skills (A2A_SKILLS) in a data part, and gets the
  * answer as a data part of Purser's message. The same functions as the routes, nothing more: a spend check reserves on
  * the same counter and needs the agent's own signature; nothing here approves a payment.
  */
@@ -490,7 +549,7 @@ export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: 
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");
   const part = b.params?.message.parts.find((p) => p.kind === "data");
   const ask = A2aSkill.safeParse(part?.data);
-  if (!ask.success) return fail(-32602, "one data part naming a skill: agent_spend_check, agent_kya, agent_trust, agent_receipt, agent_ap2_mandate or payment_simulate, with its arguments");
+  if (!ask.success) return fail(-32602, `one data part naming a skill: ${A2A_SKILLS.join(", ")}, with its arguments`);
   let data: unknown;
   try {
     const q = ask.data;
@@ -499,12 +558,348 @@ export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: 
     else if (q.skill === "agent_receipt") data = await receipt(c, q.company, q.passport_sha256, q.request_sha256);
     else if (q.skill === "agent_ap2_mandate") data = await ap2Mandate(c, q.company, q.passport_sha256);
     else if (q.skill === "agent_kya") data = await kya(c, q.company, q.passport_sha256);
-    else data = await spendCheck(c, { company: q.company, passport_sha256: q.passport_sha256, request: q.request, signature: q.signature, charge: q.charge }, stopped);
+    else if (q.skill === "agent_permission_check") data = await permissionCheck(c, { company: q.company, passport_sha256: q.passport_sha256, request: q.request, signature: q.signature, action: q.action, ...(q.chain ? { chain: q.chain } : {}) }, stopped);
+    else if (q.skill === "agent_verify") data = await verifyDocument(c, { document: q.document, ...(q.company ? { company: q.company } : {}), ...(q.chain ? { chain: q.chain } : {}) });
+    else if (q.skill === "agent_status_list") data = await companyStatusList(c, q.company);
+    else data = await spendCheck(c, { company: q.company, passport_sha256: q.passport_sha256, request: q.request, signature: q.signature, charge: q.charge, ...(q.chain ? { chain: q.chain } : {}) }, stopped);
   } catch (e) {
     if (e instanceof AgentPassRefused) data = { ok: false, code: e.code, reason: e.message };
     else throw e;
   }
   return rpc({ kind: "message", role: "agent", messageId: `msg_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`, parts: [{ kind: "data", data }] });
+}
+
+// --- Delegation, action scopes, the VC view, the status list and the verifier (20 Dec 2026) -------------------------
+// src/agentpass/delegation.ts and vc.ts, docs/security/agent-passport.md. Every company row through the tenant-scoped
+// data layer (invariant 4), every body parsed with zod first (invariant 6); nothing here approves a payment.
+
+interface DelegationRow { sha256: string; root_sha256: string; parent_sha256: string; depth: number; agent_id: string; body_json: string; sig_json: string; registered_at: string; revoked_at: string | null; revoked_by: string | null }
+/** At most this many sub-passports registered under one passport. */
+export const DELEGATIONS_PER_PASSPORT = 50;
+/** At most this many registrations, permission checks or verifications a minute from one caller (each runs post-quantum checks). */
+export const AGENT_CHECKS_PER_MINUTE = 30;
+
+/** The company's registrations of a chain's links under one root passport (none when the chain does not read). */
+async function delegationsOf(db: TenantDb, rootSha: string, chain: unknown): Promise<DelegationRow[]> {
+  const shas = chainShas(chain);
+  return shas ? db.select<DelegationRow>("agent_delegations", { root_sha256: rootSha, sha256: { in: shas } }, { limit: 10 }) : [];
+}
+/** Each link's status from its registration: unregistered is unknown (refused), revoked is revoked. */
+const statusIn = (regs: DelegationRow[]) => (sha: string): DelegationStatus => { const r = regs.find((x) => x.sha256 === sha); return !r ? "unknown" : r.revoked_at ? "revoked" : "live"; };
+
+/** A registered sub-passport's chain from the company's own rows: the CFO's passport and every link down to it, in order. */
+interface RowChain { root: PassportRow; links: DelegationRow[] }
+/**
+ * The chain of a registered sub-passport, read up from it through the tenant-scoped data layer (invariant 4): every link
+ * under one root passport, depths 1 to n in order, each cut from the one above it. Null when the hash is not a registered
+ * sub-passport of this company, or its rows do not form one chain (fail closed: nothing is shown for a broken chain).
+ */
+async function chainOf(db: TenantDb, sha: string): Promise<RowChain | null> {
+  if (!/^[0-9a-f]{64}$/.test(sha)) return null;
+  const links: DelegationRow[] = [];
+  let cur = await db.one<DelegationRow>("agent_delegations", { sha256: sha });
+  const rootSha = cur?.root_sha256;
+  for (let n = 0; cur && n < MAX_DELEGATION_DEPTH; n++) {
+    if (cur.root_sha256 !== rootSha) return null;
+    links.unshift(cur);
+    if (cur.depth <= 1) break;
+    cur = await db.one<DelegationRow>("agent_delegations", { sha256: cur.parent_sha256 });
+  }
+  if (!rootSha || !links.length || links.some((l, i) => l.depth !== i + 1 || l.parent_sha256 !== (i === 0 ? rootSha : links[i - 1]!.sha256))) return null;
+  const root = await db.one<PassportRow>("agent_passports", { sha256: rootSha });
+  return root ? { root, links } : null;
+}
+/** The chain as a receipt and a KYA card show it (src/agentpass/delegation.ts chainView, which checks every link's hash). */
+function viewOf(ch: RowChain): ChainView {
+  try { return chainView({ sha256: ch.root.sha256, agent_id: (JSON.parse(ch.root.body_json) as PassportBodyT).agent.id }, ch.links.map((l) => ({ sha256: l.sha256, body: SubPassportBody.parse(JSON.parse(l.body_json)) }))); }
+  catch { throw new AgentPassRefused(409, "chain_unreadable", "this sub-passport's chain cannot be read from the company's records"); }
+}
+/** A chain's status: revoked when its passport or any link is, expired when any window has ended, else active. */
+function chainStatus(ch: RowChain, now: Date): "active" | "revoked" | "expired" {
+  if (ch.root.revoked_at || ch.links.some((l) => l.revoked_at)) return "revoked";
+  const untils = [(JSON.parse(ch.root.body_json) as PassportBodyT).mandate.valid_until, ...ch.links.map((l) => (JSON.parse(l.body_json) as { mandate: { valid_until: string } }).mandate.valid_until)];
+  return untils.some((u) => !(Date.parse(u) > now.getTime())) ? "expired" : "active";
+}
+
+/**
+ * Know Your Agent for a sub-agent: the company's signed card for one registered sub-passport, with the chain from the
+ * CFO's passport down to it. Its record: the spends reserved under it (within its limits, or the CFO's passkey over the
+ * exact request) and the asks the CFO rejected for it (kept under the root passport, found by the request's passport).
+ */
+async function subKya(c: AgentPassCtx, db: TenantDb, sha: string, signer: NonNullable<ReturnType<typeof agentSigner>>) {
+  const ch = await chainOf(db, sha);
+  if (!ch) throw new AgentPassRefused(404, "not_found", "no such passport");
+  viewOf(ch);
+  const { PassportBody } = await lib();
+  const rootBody = PassportBody.parse(JSON.parse(ch.root.body_json));
+  const leaf = ch.links[ch.links.length - 1]!;
+  const reserved = await db.count("agent_spend_nonces", { passport_sha256: sha });
+  const cfo = Math.min(reserved, await db.count("agent_spend_nonces", { passport_sha256: sha, approved_by: "cfo_passkey" }));
+  const rejected = (await db.select<AskRow>("agent_spend_asks", { passport_sha256: ch.root.sha256, status: "rejected" }, { limit: 500 }))
+    .filter((a) => { try { return (JSON.parse(a.request_json) as { passport_sha256?: unknown }).passport_sha256 === sha; } catch { return false; } }).length;
+  const record: TrackRecord = { since: leaf.registered_at, payments: reserved, within_passport: reserved - cfo, cfo_approved: cfo, refused: rejected, disputes: 0 };
+  return subKyaCard({ sha256: ch.root.sha256, body: rootBody }, ch.links.map((l) => ({ sha256: l.sha256, body: SubPassportBody.parse(JSON.parse(l.body_json)) })), chainStatus(ch, c.now), record, c.now.toISOString(), signer);
+}
+
+async function limited(c: AgentPassCtx, key: string): Promise<void> {
+  let fits: boolean;
+  try { fits = await withinRate(c.env.sql, `${key}:${callerOf(c)}`, c.now, { windowSec: 60, max: AGENT_CHECKS_PER_MINUTE }); } catch { fits = false; }
+  if (!fits) throw new AgentPassRefused(429, "rate_limited", `at most ${AGENT_CHECKS_PER_MINUTE} a minute; try again in a minute`);
+}
+const trustOf = async (c: AgentPassCtx, tenantId: string): Promise<Trust> => ({ companyKeys: companyVerifyKeys(tenantId, "agentPassport"), cfoKeys: await cfoTrust(c.env.sql, tenantId, c.env.origin, c.env.rpId) });
+const rootRow = async (db: TenantDb, sha: string): Promise<PassportRow> => {
+  const row = await db.one<PassportRow>("agent_passports", { sha256: sha });
+  if (!row) throw new AgentPassRefused(404, "not_found", "no such passport");
+  return row;
+};
+
+/**
+ * A sub-agent's chain registered under one of the company's passports (public: the parent agents' signatures and the
+ * CFO's passport are the proof). The passport must verify and be live; every link must verify against its parent and be
+ * no wider; links already registered must be live. New links are kept, each with its status index. Grants nothing above
+ * the passport: a spend under the chain is still counted against every link, and over a limit the CFO decides.
+ */
+export async function registerDelegations(c: AgentPassCtx, b: z.infer<typeof DelegationsBody>) {
+  const t = await companyBySlug(c.env.sql, b.company);
+  const db = new TenantDb(c.env.sql, t.id);
+  const row = await rootRow(db, b.passport_sha256);
+  await limited(c, `agentdeleg:${t.id}`);
+  const { verifyPassport } = await lib();
+  const v = verifyPassport(passportOf(row), { now: c.now, trust: await trustOf(c, t.id), cfoVerify: issuedHere, revoked: () => row.revoked_at !== null });
+  if (!v.ok) throw new AgentPassRefused(409, v.code, `the passport: ${v.reason}`);
+  const regs = await delegationsOf(db, row.sha256, b.chain);
+  const ch = verifyChain({ sha256: v.sha256, body: v.body }, b.chain, { now: c.now, delegationStatus: (sha) => (regs.find((r) => r.sha256 === sha)?.revoked_at ? "revoked" : "live") });
+  if (!ch.ok) throw new AgentPassRefused(ch.code === "revoked" ? 409 : 400, ch.code, ch.reason);
+  const fresh = ch.links.filter((l) => !regs.some((r) => r.sha256 === l.sha256));
+  const parsed = z.array(SubPassport).parse(b.chain);
+  const at = c.now.toISOString();
+  const signer = agentSigner(t.id);
+  if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
+  // The cap, checked before any index is drawn (review, 20 Dec: a passport at its cap must not take indexes with every
+  // refused registration); it is checked again inside the inserting transaction below, for concurrent registrations.
+  if (fresh.length && (await db.count("agent_delegations", { root_sha256: row.sha256 })) + fresh.length > DELEGATIONS_PER_PASSPORT) throw new AgentPassRefused(409, "too_many", `at most ${DELEGATIONS_PER_PASSPORT} sub-passports under one passport`);
+  // Every new link's status index next (money-path re-review, 20 Dec): no sub-passport is registered without a place in
+  // the status list. A full list (or a failed draw) refuses the registration before anything is inserted.
+  const drawn: string[] = [];
+  try {
+    for (const l of fresh) {
+      if ((await db.agentStatusIndex(l.sha256, "delegation", at)) === null) throw new AgentPassRefused(503, "status_list_full", "the company's status list has no free index: no sub-passport can be registered");
+      drawn.push(l.sha256);
+    }
+  } catch (e) { await db.dropOrphanAgentStatusIndexes(drawn).catch(() => undefined); throw e; }
+  // The cap is checked inside the same transaction as the inserts (cloud/src/tenant.ts insertAgentDelegations): two
+  // concurrent registrations cannot both pass it.
+  const put = await db.insertAgentDelegations(fresh.map((l) => ({ sha256: l.sha256, root_sha256: row.sha256, parent_sha256: l.body.parent_sha256, depth: l.depth, agent_id: l.body.agent.id, body_json: JSON.stringify(l.body), sig_json: JSON.stringify(parsed[l.depth - 1]!.parent_signature), registered_at: at })), DELEGATIONS_PER_PASSPORT);
+  // Not inserted (refused at the cap, or rolled back after a lost race): the indexes drawn for links with no row go again.
+  if (put !== "inserted") await db.dropOrphanAgentStatusIndexes(drawn);
+  if (put === "too_many") throw new AgentPassRefused(409, "too_many", `at most ${DELEGATIONS_PER_PASSPORT} sub-passports under one passport`);
+  // Read back what is registered now, under this passport: an entry is signed only for a link with a live row (after a
+  // lost race the batch was rolled back, and a link another request did not insert has none).
+  const live = await delegationsOf(db, row.sha256, b.chain);
+  const out = [];
+  for (const l of ch.links) {
+    const r = live.find((x) => x.sha256 === l.sha256);
+    if (!r || r.revoked_at) { out.push({ sha256: l.sha256, depth: l.depth, agent_id: l.body.agent.id, status: r ? "revoked" : "not_registered" }); continue; }
+    const index = await db.agentStatusIndex(l.sha256, "delegation", at);
+    // The company's signed statement of where this link's status sits (src/agentpass/vc.ts revokedInList checks it).
+    out.push({ sha256: l.sha256, depth: l.depth, agent_id: l.body.agent.id, status: "live", status_index: index, ...(index === null ? {} : { status_entry: signStatusEntry(signer, { sha256: l.sha256, kind: "delegation", list: listOf(c, b.company), index }) }) });
+  }
+  return { root_sha256: row.sha256, chain: out, registered: put === "conflict" ? [] : fresh.map((l) => l.sha256) };
+}
+
+/** Whether a delegation (or a passport above it) is revoked: walked up from the link to the root. */
+function revokedChain(sha: string, byHash: Map<string, DelegationRow>, rootRevoked: (root: string) => boolean): boolean {
+  for (let r = byHash.get(sha), n = 0; r && n <= 4; r = byHash.get(r.parent_sha256), n++) {
+    if (r.revoked_at) return true;
+    if (r.depth === 1) return rootRevoked(r.root_sha256);
+  }
+  return true; // a broken walk is revoked: fail closed
+}
+
+async function listDelegations(c: AgentPassCtx) {
+  const db = c.db!;
+  const rows = await db.select<DelegationRow>("agent_delegations", {}, { order: ["registered_at"], desc: true, limit: 500 });
+  const roots = await db.select<PassportRow>("agent_passports", { sha256: { in: [...new Set(rows.map((r) => r.root_sha256))] } }, { limit: 500 });
+  const byHash = new Map(rows.map((r) => [r.sha256, r]));
+  const rootRevoked = (sha: string) => roots.find((p) => p.sha256 === sha)?.revoked_at != null;
+  // 20 Dec 2026 (the console's chains): expired once its window, or its passport's, has ended; revoked wins over expired.
+  const ended = (until: unknown) => !(Date.parse(String(until)) > c.now.getTime());
+  const rootEnded = (sha: string) => { const p = roots.find((x) => x.sha256 === sha); return !p || ended((JSON.parse(p.body_json) as PassportBodyT).mandate.valid_until); };
+  return { delegations: rows.map((r) => { const body = JSON.parse(r.body_json) as { agent: { name: string }; mandate: { valid_until: string }; scopes?: string[] }; return { sha256: r.sha256, root_sha256: r.root_sha256, parent_sha256: r.parent_sha256, depth: r.depth, agent_id: r.agent_id, agent_name: body.agent.name, mandate: body.mandate, scopes: body.scopes ?? [], registered_at: r.registered_at, revoked_at: r.revoked_at, status: revokedChain(r.sha256, byHash, rootRevoked) ? "revoked" : ended(body.mandate.valid_until) || rootEnded(r.root_sha256) ? "expired" : "live" }; }) };
+}
+
+/** An owner or the CFO revokes a sub-passport for good: it, and every link below it, is refused from then on. */
+async function revokeDelegation(c: AgentPassCtx, sha: string) {
+  const who = c.caller, db = c.db!;
+  if (!who || who.kind !== "session" || !who.user || (who.role !== "cfo" && who.role !== "owner")) throw new AgentPassRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, revokes a sub-passport");
+  if (!/^[0-9a-f]{64}$/.test(sha)) throw new AgentPassRefused(404, "not_found", "no such sub-passport");
+  const row = await db.one<DelegationRow>("agent_delegations", { sha256: sha });
+  if (!row) throw new AgentPassRefused(404, "not_found", "no such sub-passport");
+  if (!row.revoked_at) await db.change(db.update("agent_delegations", { sha256: sha, revoked_at: null }, { revoked_at: c.now.toISOString(), revoked_by: who.user }));
+  return { sha256: sha, revoked_at: (await db.one<DelegationRow>("agent_delegations", { sha256: sha }))!.revoked_at };
+}
+
+/** Public: whether an agent (the passport's own, or a sub-agent with its chain) holds a non-money action scope. Never a payment approval. */
+export async function permissionCheck(c: AgentPassCtx, b: z.infer<typeof PermissionCheckBody>, stopped: (tenantId: string) => Promise<string | null>) {
+  const t = await companyBySlug(c.env.sql, b.company);
+  const db = new TenantDb(c.env.sql, t.id);
+  const row = await rootRow(db, b.passport_sha256);
+  await limited(c, `agentperm:${t.id}:${b.passport_sha256}`);
+  // The emergency stop holds every agent: its actions as well as its spends.
+  const stop = await stopped(t.id);
+  if (stop) return { ok: false, code: "emergency_stop", reason: stop };
+  const regs = b.chain ? await delegationsOf(db, row.sha256, b.chain) : [];
+  return checkAction(passportOf(row), b.chain, b.request, b.signature, { now: c.now, trust: await trustOf(c, t.id), cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, delegationStatus: statusIn(regs), expect: b.action });
+}
+
+const issuerOf = (c: AgentPassCtx, slug: string) => `${c.env.origin}/v1/agents/trust?company=${encodeURIComponent(slug)}`;
+const listOf = (c: AgentPassCtx, slug: string) => `${c.env.origin}/v1/agents/status-list?company=${encodeURIComponent(slug)}`;
+
+/** Public: one passport as a W3C VC 2.0 credential, with its entry in the company's status list (given once, here). */
+export async function passportCredential(c: AgentPassCtx, slug: string, sha: string) {
+  if (!/^[0-9a-f]{64}$/.test(sha)) throw new AgentPassRefused(404, "not_found", "no such passport");
+  const t = await companyBySlug(c.env.sql, slug);
+  const db = new TenantDb(c.env.sql, t.id);
+  const signer = agentSigner(t.id);
+  if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
+  const row = await db.one<PassportRow>("agent_passports", { sha256: sha });
+  if (!row) {
+    // A registered sub-passport as its own VC (20 Dec 2026): the parent agent's signature is the proof, the links above
+    // it ride as evidence, and its status entry is the company's signed statement for exactly it (kind delegation).
+    const ch = await chainOf(db, sha);
+    if (!ch) throw new AgentPassRefused(404, "not_found", "no such passport");
+    viewOf(ch);
+    const linkOf = (r: DelegationRow) => SubPassport.parse({ body: JSON.parse(r.body_json), parent_signature: JSON.parse(r.sig_json) });
+    const index = await db.agentStatusIndex(sha, "delegation", c.now.toISOString());
+    if (index === null) throw new AgentPassRefused(503, "status_list_full", "the company's status list is full: no credential can be given");
+    return subPassportVc(linkOf(ch.links[ch.links.length - 1]!), { above: ch.links.slice(0, -1).map(linkOf), status: signStatusEntry(signer, { sha256: sha, kind: "delegation", list: listOf(c, slug), index }) });
+  }
+  const index = await db.agentStatusIndex(sha, "passport", c.now.toISOString());
+  // No credential without a status entry the company signed: a verifier refuses one (src/agentpass/vc.ts).
+  if (index === null) throw new AgentPassRefused(503, "status_list_full", "the company's status list is full: no credential can be given");
+  return passportVc(passportOf(row), { issuer: issuerOf(c, slug), status: signStatusEntry(signer, { sha256: sha, kind: "passport", list: listOf(c, slug), index }) });
+}
+
+/**
+ * Public: the company's Bitstring Status List, signed, valid ten minutes: bit i set when the passport or sub-passport with
+ * status index i is revoked (itself, or a passport above it). Built from the revoked rows only; a list that would not fit
+ * one read is refused (503) rather than shown with a bit missing.
+ */
+export async function companyStatusList(c: AgentPassCtx, slug: string) {
+  // Public and built from several reads and a fresh signature: limited per caller, as receipts are.
+  let fits: boolean;
+  try { fits = await withinRate(c.env.sql, `agentstatus:${callerOf(c)}`, c.now, { windowSec: 60, max: RECEIPTS_PER_MINUTE }); } catch { fits = false; }
+  if (!fits) throw new AgentPassRefused(429, "rate_limited", `at most ${RECEIPTS_PER_MINUTE} status lists a minute; try again in a minute`);
+  const t = await companyBySlug(c.env.sql, slug);
+  const db = new TenantDb(c.env.sql, t.id), signer = agentSigner(t.id);
+  if (!signer) throw new AgentPassRefused(503, "keys_unavailable", "this deployment has no company keys yet");
+  const MAX = 1000, full = (n: number) => { if (n >= MAX) throw new AgentPassRefused(503, "list_too_large", "the status list is too large to build in one read"); };
+  const revokedPassports = await db.select<PassportRow>("agent_passports", { revoked_at: { op: "<>", v: "" } }, { limit: MAX });
+  full(revokedPassports.length);
+  const revokedLinks = await db.select<DelegationRow>("agent_delegations", { revoked_at: { op: "<>", v: "" } }, { limit: MAX });
+  full(revokedLinks.length);
+  const roots = [...new Set([...revokedPassports.map((p) => p.sha256), ...revokedLinks.map((d) => d.root_sha256)])];
+  const under: DelegationRow[] = [];
+  for (let i = 0; i < roots.length; i += 50) under.push(...await db.select<DelegationRow>("agent_delegations", { root_sha256: { in: roots.slice(i, i + 50) } }, { limit: MAX }));
+  full(under.length);
+  const byHash = new Map(under.map((r) => [r.sha256, r]));
+  const deadRoots = new Set(revokedPassports.map((p) => p.sha256));
+  const revoked = [...revokedPassports.map((p) => p.sha256), ...under.filter((d) => revokedChain(d.sha256, byHash, (r) => deadRoots.has(r))).map((d) => d.sha256)];
+  const idx: number[] = [];
+  for (let i = 0; i < revoked.length; i += 50) idx.push(...(await db.select<{ idx: number }>("agent_status_entries", { sha256: { in: revoked.slice(i, i + 50) } }, { limit: MAX })).map((e) => e.idx));
+  return statusListCredential({ url: listOf(c, slug), issuer: issuerOf(c, slug), issuerName: t.name, revoked: idx.filter((i) => i < STATUS_LIST_BITS), now: c.now, signer });
+}
+
+/**
+ * The verifier page's check (public, nothing stored): a passport, or its VC, against the company's published keys and
+ * its own records, with an optional chain; what it says, in plain terms. Signatures are checked before anything is
+ * shown as valid; a refusal says why.
+ */
+export async function verifyDocument(c: AgentPassCtx, b: z.infer<typeof VerifyBody>) {
+  await limited(c, "agentverify");
+  const invalid = (reason: string) => ({ status: "invalid", reason });
+  let passport: unknown = b.document, slug = b.company, chainIn: unknown[] | undefined = b.chain;
+  let vcStatus: unknown = null, subStatus: { entry: unknown; sha256: string; body: SubPassportBody } | null = null;
+  if (looksLikeSubPassportVc(b.document)) {
+    // A sub-passport's credential (20 Dec 2026): its company is the one whose status list it names; the CFO's passport
+    // is that company's own row (by the root hash the sub-passport names); the chain is the links it carries.
+    if (b.chain) return invalid("a sub-passport's credential carries its own chain: paste it alone");
+    const x = subPassportFromVc(b.document);
+    if (!x.ok) return invalid(x.reason);
+    let u: URL;
+    try { u = new URL(x.status.list); } catch { return invalid("the credential's status list cannot be read"); }
+    const from = SLUG.safeParse(u.searchParams.get("company"));
+    if (u.origin !== c.env.origin || u.pathname !== "/v1/agents/status-list" || !from.success) return invalid("the credential was issued under another site: verify it there");
+    if (slug && slug !== from.data) return invalid("the credential names another company");
+    slug = from.data;
+    let co: { id: string; name: string };
+    try { co = await companyBySlug(c.env.sql, slug); } catch { return invalid("no such company"); }
+    const root = await new TenantDb(c.env.sql, co.id).one<PassportRow>("agent_passports", { sha256: x.subPassport.body.root_sha256 });
+    if (!root) return invalid("the sub-passport is not cut from one of the company's passports");
+    passport = passportOf(root);
+    chainIn = [...x.above, x.subPassport];
+    subStatus = { entry: x.status, sha256: x.sha256, body: x.subPassport.body };
+  } else if (looksLikeVc(b.document)) {
+    const x = passportFromVc(b.document);
+    if (!x.ok) return invalid(x.reason);
+    let u: URL;
+    try { u = new URL(x.issuer); } catch { return invalid("the credential's issuer cannot be read"); }
+    const from = SLUG.safeParse(u.searchParams.get("company"));
+    if (u.origin !== c.env.origin || u.pathname !== "/v1/agents/trust" || !from.success) return invalid("the credential was issued by another site: verify it there");
+    if (slug && slug !== from.data) return invalid("the credential names another company");
+    slug = from.data;
+    passport = x.passport;
+    vcStatus = x.status;
+  }
+  if (!slug) return invalid("name the company's address: a passport is checked against its company's published keys");
+  let t: { id: string; name: string };
+  try { t = await companyBySlug(c.env.sql, slug); } catch { return invalid("no such company"); }
+  const db = new TenantDb(c.env.sql, t.id);
+  const p = passportCore.Passport.safeParse(passport);
+  if (!p.success) return invalid("this is not an agent passport");
+  const { verifyPassport, passportSha256 } = await lib();
+  const v = verifyPassport(p.data, { now: c.now, trust: await trustOf(c, t.id), cfoVerify: issuedHere });
+  // The window and revocation are checked after every signature: expired or not yet valid means the signatures held.
+  if (!v.ok && v.code !== "expired" && v.code !== "not_yet_valid") return invalid(v.reason);
+  const body = p.data.body, sha = passportSha256(body);
+  // A credential's status entry must be the company's own statement for this passport (src/agentpass/vc.ts): a forged
+  // or moved credentialStatus is shown as not valid, never as active.
+  if (vcStatus !== null) {
+    const st = verifyStatusEntry(vcStatus, companyVerifyKeys(t.id, "agentPassport"), { sha256: sha, kind: "passport" });
+    if (!st.ok) return invalid(`the credential's status entry: ${st.reason}`);
+  }
+  // A sub-passport credential's entry: the company's own statement for exactly that sub-passport (kind delegation).
+  if (subStatus !== null) {
+    const st = verifyStatusEntry(subStatus.entry, companyVerifyKeys(t.id, "agentPassport"), { sha256: subStatus.sha256, kind: "delegation" });
+    if (!st.ok) return invalid(`the credential's status entry: ${st.reason}`);
+  }
+  const row = await db.one<PassportRow>("agent_passports", { sha256: sha });
+  if (!row) return invalid("this is not one of the company's passports");
+  let status: string = row.revoked_at ? "revoked" : v.ok ? "active" : v.code;
+  let reason: string | undefined = row.revoked_at ? `revoked at ${row.revoked_at}` : undefined;
+  const m = body.mandate;
+  const chain: { depth: number; agent: string; sha256: string; status: string }[] = [];
+  if (chainIn) {
+    const regs = await delegationsOf(db, sha, chainIn);
+    const parsed = z.array(SubPassport).min(1).safeParse(chainIn);
+    const ch = verifyChain({ sha256: sha, body }, chainIn, { now: c.now, delegationStatus: statusIn(regs) });
+    chain.push({ depth: 0, agent: body.agent.name, sha256: sha, status });
+    if (parsed.success) for (const [i, l] of parsed.data.entries()) { const h = subPassportSha256(l.body); const r = regs.find((x) => x.sha256 === h); chain.push({ depth: i + 1, agent: l.body.agent.name, sha256: h, status: !r ? "unregistered" : r.revoked_at ? "revoked" : "active" }); }
+    if (!ch.ok && status === "active") { status = ch.code === "revoked" ? "revoked" : ch.code === "expired" ? "expired" : "invalid"; reason = `the chain: ${ch.reason}`; }
+  }
+  // A sub-passport's credential is about the sub-agent (money-path review, 20 Dec): the block shows the leaf's agent and
+  // its own, narrower limits, and names the CFO's passport it was issued under, never the root's wider limits as its own.
+  const shown = subStatus ? { sha256: subStatus.sha256, agent: subStatus.body.agent, scopes: subStatus.body.scopes, mandate: subStatus.body.mandate } : { sha256: sha, agent: body.agent, scopes: body.scopes, mandate: m };
+  const sm = shown.mandate;
+  return {
+    status, ...(reason ? { reason } : {}), checked_at: c.now.toISOString(),
+    authorized_by: { company: body.company.name, company_key_id: body.company.key.key_id, cfo: body.cfo.name, cfo_passkey: body.cfo.credential_id },
+    ...(subStatus ? { kind: "sub_passport", issued_under: { cfo_passport_sha256: sha, label: `issued under CFO passport ${sha}` } } : {}),
+    passport: { sha256: shown.sha256, agent: { id: shown.agent.id, name: shown.agent.name, key_id: shown.agent.key.key_id }, scopes: shown.scopes ?? [],
+      mandate: { currency: sm.currency, per_payment_cents: sm.per_payment_cents, per_day_cents: sm.per_day_cents, per_month_cents: sm.per_month_cents, payees: sm.payees_sha256 ? `${sm.payees_sha256.length} named` : "Any", categories: sm.categories ?? [], valid_from: sm.valid_from, valid_until: sm.valid_until } },
+    ...(chain.length ? { chain } : {}),
+    above_limits: "the CFO approves each payment with a passkey over its exact terms",
+  };
 }
 
 function refused(kit: { json(status: number, body: unknown): Response }, e: unknown): Response {
@@ -521,10 +916,18 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "GET", path: "/v1/agents/passports/{id}/activity", summary: "One passport's agent-to-agent activity in this company: its reserved spends (newest first, at most 200; each the agent's signed request a receiving agent checked, with who allowed it, passport or cfo_passkey, and the address of its signed receipt), its asks to the CFO and how each was decided, today's and this month's counter, and the addresses of its KYA card, the company's trust and the A2A endpoint. Refused spend checks are answered to the receiver and not kept. Reads only; another company's passport is 404.", need: "read", run: go(async (c) => passportActivity(c, c.params[0] ?? "")) },
     { method: "POST", path: "/v1/agents/passports/{id}/revoke", summary: "Revokes a passport for good: an owner or the CFO, signed in (a key is refused, 403). From then on every spend check under it is refused (revoked) and its KYA card says so. A revoked passport is never restored: a new one is issued instead.", need: "read", run: go(async (c) => revoke(c, c.params[0] ?? "")) },
     { method: "GET", path: "/v1/agents/trust", summary: "Public: what a verifier pins for one company's agents (?company=<its address>): the company's agent keys (composite Ed25519 + ML-DSA-65, the current one and during a rotation the previous one) and its CFO passkeys (COSE, with the site they are bound to). Public keys only.", need: "public", run: go(async (c) => trust(c.env.sql, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.env.origin, c.env.rpId)) },
-    { method: "GET", path: "/v1/kya/{company}/{sha256}", summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => kya(c, c.params[0] ?? "", c.params[1] ?? "")) },
-    { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? } }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed; at most 60 checks a minute per passport (rate_limited).", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
-    { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment.", need: "public", run: go(async (c) => a2a(c, await kit.body(c, A2aBody, 64_000), (t) => kit.stopped(c, t))) },
-    { method: "GET", path: "/v1/agents/receipts", summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask). Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid.", need: "public", run: go(async (c) => receipt(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "", c.url.searchParams.get("request_sha256") ?? "")) },
+    { method: "GET", path: "/v1/kya/{company}/{sha256}", summary: "Public: Know Your Agent. The company's signed card for one passport (by its SHA-256, which only those the agent showed it to know): the agent and its key id, the owner, the passport's status (active, revoked or expired), currency, per-payment limit and end, and its record of payments reserved within it. For a registered sub-passport's SHA-256, the sub-agent's card: its own limits and end, its status (revoked when it or a passport above it was), and the chain from the CFO's passport down to it (depth, SHA-256, agent), signed with the rest. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => kya(c, c.params[0] ?? "", c.params[1] ?? "")) },
+    { method: "POST", path: "/v1/agents/spend-check", summary: "Public: a receiver asks whether an agent's signed spend request is within its passport, for exactly what it is about to charge: { company, passport_sha256, request, signature (the agent's own, Ed25519 + ML-DSA-65), charge: { payee, amount_cents, currency, checkout_session_id? }, chain? (a sub-agent's registered sub-passports from this passport down to the agent that signed: counted against every link and the passport) }. Within: ok, reserved once on Purser's counter for the passport (one count across every receiver), with what is left today and this month. Over a limit: needs_cfo, with where the agent asks; the CFO signs the exact terms with a passkey on Purser. Refused, with a code: a revoked or expired passport, another charge, a stale or replayed request, a payee or category not allowed; at most 60 checks a minute per passport (rate_limited).", need: "public", run: go(async (c) => spendCheck(c, await kit.body(c, SpendCheckBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "POST", path: "/v1/agents/delegations", summary: "Public: a sub-agent's chain registered under one of the company's passports: { company, passport_sha256 (the CFO's passport), chain (1 to 3 sub-passports, each signed by the agent above it, purser.agent-delegation/v1) }. The passport must verify and be live; every link must be no wider than its parent (limits, currency, payees, categories, validity, action scopes), or it is refused by the field's name; at most 50 under one passport. A spend under the chain (POST /v1/agents/spend-check with chain) is accepted only for registered, live links and counted against every link and the passport; over a limit the CFO signs. At most 30 a minute per caller.", need: "public", run: go(async (c) => registerDelegations(c, await kit.body(c, DelegationsBody, 64_000))) },
+    { method: "GET", path: "/v1/agents/delegations", summary: "The company's registered sub-passports (newest first, at most 500): each one's SHA-256, its root and parent passports, depth, sub-agent, mandate, action scopes, when registered, and its status (live; revoked when it or a passport above it was revoked; expired when its window or its passport's has ended). Reads only.", need: "read", run: go(async (c) => listDelegations(c)) },
+    { method: "POST", path: "/v1/agents/delegations/{sha256}/revoke", summary: "Revokes a sub-passport for good: an owner or the CFO, signed in (a key is refused, 403). Every link below it is refused from then on, and the company's status list says so.", need: "read", run: go(async (c) => revokeDelegation(c, c.params[0] ?? "")) },
+    { method: "POST", path: "/v1/agents/permission-check", summary: "Public: whether an agent holds a non-money action scope (read:invoices, propose:payment): { company, passport_sha256, chain? (for a sub-agent), request (the agent's own, purser.agent-action/v1: passport_sha256 of the acting passport, scope, resource?, nonce, at), signature (Ed25519 + ML-DSA-65), action: { scope, resource? } (what the receiver is about to allow) }. allowed, or refused with a code (scope_not_granted, no_scopes, revoked, stale, another action). Never approves a payment (approves_payment: false): no scope names a money verb. Refused under the emergency stop. At most 30 a minute per passport and caller.", need: "public", run: go(async (c) => permissionCheck(c, await kit.body(c, PermissionCheckBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "GET", path: "/v1/agents/vc", summary: "Public: one passport as a W3C Verifiable Credential (VC Data Model 2.0) (?company=<address>&passport_sha256=): the signed passport as credentialSubject.passport, the company's composite signature as a DataIntegrityProof (cryptosuite purser-ed25519-mldsa65-2026, Purser's own: not a registered Data Integrity suite), the CFO's passkey assertion as evidence, and its entry in the company's Bitstring Status List. For a registered sub-passport's SHA-256, the sub-passport as its own credential: the parent agent's signature as the proof (the issuer is that agent's key, not the company), the links between the CFO's passport and it as evidence, and its own status entry (kind delegation), signed by the company. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => passportCredential(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "")) },
+    { method: "GET", path: "/v1/agents/status-list", summary: "Public: the company's Bitstring Status List of revoked passports and sub-passports (?company=<address>), a BitstringStatusListCredential signed by the company (Ed25519 + ML-DSA-65), valid ten minutes: bit i is set when the credential with status index i is revoked, itself or by a passport above it. A verifier checks revocation without asking about one passport.", need: "public", run: go(async (c) => companyStatusList(c, SLUG.parse(c.url.searchParams.get("company") ?? ""))) },
+    { method: "GET", path: "/v1/agents/verify", summary: "Public: the passport verifier page. Paste an agent passport or its credential: who authorized it, what it may do, when it ends, its chain, and whether it is revoked. No sign-in; nothing pasted is kept.", need: "public", run: async () => verifierPage() },
+    { method: "POST", path: "/v1/agents/verify", summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport, its VC, or a sub-passport's VC, which carries its own chain), chain? }. For a sub-passport's VC the passport block is the sub-agent's own (its agent and narrower limits), with kind sub_passport and issued_under naming the CFO's passport. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. At most 30 a minute per caller.", need: "public", run: go(async (c) => verifyDocument(c, await kit.body(c, VerifyBody, 64_000))) },
+    { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge, chain? } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid), agent_receipt and agent_ap2_mandate, agent_permission_check { company, passport_sha256, chain?, request, signature, action } (as POST /v1/agents/permission-check: a non-money scope, never a payment), agent_verify { company?, document, chain? } (as POST /v1/agents/verify, nothing stored), agent_status_list { company } (as GET /v1/agents/status-list). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment.", need: "public", run: go(async (c) => a2a(c, await kit.body(c, A2aBody, 64_000), (t) => kit.stopped(c, t))) },
+    { method: "GET", path: "/v1/agents/receipts", summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask); for a sub-agent's spend (passport_sha256 its sub-passport's), the chain from the CFO's passport down to it. Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid.", need: "public", run: go(async (c) => receipt(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "", c.url.searchParams.get("request_sha256") ?? "")) },
     { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json, ...a }) => ({ ...a, request: JSON.parse(request_json) as unknown })) })) },
     { method: "POST", path: "/v1/agents/asks/{id}/approve", summary: "The CFO, signed in (a key, or another role, is refused, 403), approves one agent ask with the passkey, then a second, different person always approves it too (an owner or another CFO; two accounts under one name are one person): { credential_id (one of this CFO's own passkeys), assertion over SHA-256(\"purser/approve/v1\" || the request's SHA-256) }, Purser's approval tag over exactly that request. The agent then sends the same request again: it is accepted once (its nonce reserved), cfo_approved. Refused under the emergency stop.", need: "read", run: go(async (c) => approveAsk(c, c.params[0] ?? "", () => kit.body(c, ApproveAskBody, 16_000), (t) => kit.stopped(c, t))) },
     { method: "POST", path: "/v1/agents/asks/{id}/reject", summary: "An owner or the CFO, signed in, rejects a waiting agent ask: the agent's request is never accepted.", need: "read", run: go(async (c) => rejectAsk(c, c.params[0] ?? "")) },

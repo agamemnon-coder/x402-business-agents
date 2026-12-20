@@ -8,7 +8,10 @@
 "use strict";
 (function () {
   var COL = { internet: "#7cc4ff", local: "#2dd4bf", loopback: "#8494b8", plain: "#ff6b70", proc: "#c6e2ff", wpa3: "#2dd4bf", wpa2: "#7cc4ff", open: "#ff6b70" };
-  function fit(c) { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
+  // Each canvas's box is kept from a ResizeObserver, so a frame never reads the layout (only until it first has a size).
+  var boxes = typeof WeakMap === "function" ? new WeakMap() : null;
+  function box(c) { var r = boxes && boxes.get(c); if (r && r.width) return r; var first = !r; r = c.getBoundingClientRect(); if (boxes && window.ResizeObserver) { boxes.set(c, { width: r.width, height: r.height }); if (first) new window.ResizeObserver(function (es) { var b = es[es.length - 1].contentRect; boxes.set(c, { width: b.width, height: b.height }); }).observe(c); } return r; }
+  function fit(c) { var r = box(c), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
   function mount(box, k) {
     var h = k.h, data = null, hover = null, seen = false, t0 = 0, nodes = [], links = [], reduced = k.reduced || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
     var map = h("canvas", { cls: "nt-map", role: "img", "aria-label": "Connections map" }), radar = h("canvas", { cls: "nt-radar", role: "img", "aria-label": "Wi-Fi radar" }), tip = h("div", { cls: "nt-tip", hidden: true });

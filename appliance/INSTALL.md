@@ -330,7 +330,8 @@ never approve money (X-591-046).
 
 **W4. The disk and the first login.** Bind the disk to the TPM and a PIN (`systemd-cryptenroll --tpm2-device=auto
 --tpm2-pcrs=7 --tpm2-with-pin=yes /dev/nvme0n1pN`, the LUKS partition), keep the installer's passphrase as the recovery
-key. Log in; the Welcome app opens. `purser-firstboot` has made USBGuard's policy from the devices plugged in at that
+key. Log in; the Welcome app opens: it shows this command for your LUKS partition and, on Check, lists the disk's key
+slots (`purser-disk-status`, as root, read-only) to mark the step done; it never runs `systemd-cryptenroll` itself. `purser-firstboot` has made USBGuard's policy from the devices plugged in at that
 moment (plug in your keyboard, mouse and security keys first), set Flathub to its verified subset, and made the audit's
 signing key sealed to the TPM.
 
@@ -346,7 +347,9 @@ Actions: read, this repository only) and a Purser Cloud connector token; on the 
 (Actions: read and write, this repository only) and, if you use the API, the LinkedIn token (`w_member_social`).
 
 **W7. Move from Windows.** Open "Move from Windows": it finds the Windows volume; BitLocker volumes are shown and left
-untouched, so import from the USB stick of W0 (documents, `Bookmarks`, the Wi-Fi exports). Everything is copied from a
+untouched, so import from the USB stick of W0 (documents in `Documents`, `Desktop`, `Pictures` at the stick's top level,
+`Bookmarks`, the Wi-Fi exports). "See what is on it" counts the files first; each import shows its progress and a
+summary. Everything is copied from a
 read-only mount; nothing on Windows changes. Import the bookmarks in Firefox (Bookmarks, Manage, Import from HTML,
 `~/Windows/bookmarks.html`).
 

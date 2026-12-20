@@ -1,0 +1,10 @@
+[Unit]
+Description=Purser: which keys open the disk (lists the key slots, changes nothing; for Welcome)
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-disk-status
+ProtectSystem=full
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX

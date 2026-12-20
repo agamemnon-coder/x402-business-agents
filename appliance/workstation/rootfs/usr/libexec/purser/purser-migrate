@@ -1,18 +1,102 @@
 #!/bin/bash
-# purser-migrate documents|bookmarks|wifi: copy from Windows, read-only (src/migrate.ts says what and why). The
-# volume is mounted with udisks (your admin password), ro,noexec,nosuid,nodev; BitLocker volumes are refused.
+# purser-migrate <what>[.<source>.<dev>] (purser-migrate@<what>.<source>.<dev>.service, started by Move from Windows):
+# copy from Windows or from the USB stick of INSTALL.md W0, read-only (src/migrate.ts and src/winmove.ts say what and
+# why). <what> is inventory, documents, bookmarks or wifi; <source> windows or stick; <dev> the partition (nvme0n1p3,
+# sdb1) or auto (the first readable Windows volume). The Windows volume is mounted with udisks, ro,noexec,nosuid,nodev;
+# a BitLocker volume is refused (never unlocked, never asked for its key). Every write goes to ~/Windows on this
+# machine's own disk: never to an NTFS, FAT or exFAT file system, never through a link, never under the source.
+# Progress and counters go to ~/.local/state/purser/migrate/<what>.log for the app to read.
 set -euo pipefail
-what=${1:?documents, bookmarks or wifi}
-dev=$(lsblk -J -o NAME,FSTYPE,LABEL,PARTTYPENAME | node /usr/lib/purser/workstation/purser.mjs migrate-pick 2>/dev/null || true)
-[ -n "$dev" ] || { echo "no readable Windows volume (BitLocker volumes are left untouched: copy from inside Windows to a stick)" >&2; exit 1; }
-mnt=$(udisksctl mount -b "$dev" -o ro,noexec,nosuid,nodev | sed -n 's/.* at \(.*\)$/\1/p')
-trap 'udisksctl unmount -b "$dev" >/dev/null 2>&1 || true' EXIT
-user=""
-for d in "$mnt"/Users/*/; do n=$(basename "$d"); case "$n" in Public|Default|"Default User"|"All Users") ;; *) user=$n; break ;; esac; done
-[ -n "$user" ] || { echo "no Windows user folder found" >&2; exit 1; }
-case "$what" in
-  documents) for f in Documents Pictures Desktop Music Videos; do [ -d "$mnt/Users/$user/$f" ] && rsync -rt --no-links --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= --exclude=desktop.ini --exclude=Thumbs.db "$mnt/Users/$user/$f/" "$HOME/Windows/$f/"; done ;;
-  bookmarks) for b in "Microsoft/Edge" "Google/Chrome"; do s="$mnt/Users/$user/AppData/Local/$b/User Data/Default/Bookmarks"; [ -f "$s" ] && install -D -m 0600 "$s" "$HOME/Windows/Bookmarks" && break; done ;;
-  wifi) mkdir -p "$HOME/Windows/wifi"; find "$mnt" -maxdepth 2 -name 'Wi-Fi-*.xml' -exec cp -t "$HOME/Windows/wifi" {} + ;;
-  *) echo "documents, bookmarks or wifi" >&2; exit 2 ;;
+IFS=. read -r what source dev <<<"${1:?inventory, documents, bookmarks or wifi}"
+source=${source:-windows}; dev=${dev:-auto}
+case "$what" in inventory|documents|bookmarks|wifi) ;; *) echo "inventory, documents, bookmarks or wifi" >&2; exit 2 ;; esac
+case "$source" in windows|stick) ;; *) echo "windows or stick" >&2; exit 2 ;; esac
+[[ "$dev" =~ ^(auto|nvme[0-9]+n[0-9]+p[0-9]+|sd[a-z][0-9]*)$ ]] || { echo "not a device this helper reads" >&2; exit 2; }
+state="$HOME/.local/state/purser/migrate"
+install -d -m 0700 "$state"
+log="$state/$what.log"
+: >"$log"
+
+if [ "$dev" = auto ]; then
+  [ "$source" = windows ] || { echo "name the stick's partition" >&2; exit 2; }
+  dev=$(lsblk -J -o NAME,FSTYPE,LABEL,SIZE,PARTTYPENAME,MOUNTPOINT | node /usr/lib/purser/workstation/purser.mjs migrate-pick 2>/dev/null | sed 's|^/dev/||' || true)
+  [[ "$dev" =~ ^(nvme[0-9]+n[0-9]+p[0-9]+|sd[a-z][0-9]*)$ ]] || { echo "no readable Windows volume (BitLocker volumes are left untouched: copy from inside Windows to a stick)" >&2; exit 1; }
+fi
+fstype=$(lsblk -dno FSTYPE "/dev/$dev")
+case "$fstype" in
+  ntfs|vfat|exfat) ;;
+  BitLocker) echo "BitLocker: left untouched. Copy from inside Windows to a stick, then import from the stick." >&2; exit 1 ;;
+  *) echo "/dev/$dev is $fstype: not a Windows volume or a stick" >&2; exit 1 ;;
 esac
+
+# The source: an existing mount is used as it is (a stick GNOME mounted; it is only read), except a Windows volume,
+# which must be read-only; otherwise udisks mounts it read-only and unmounts it at the end.
+mnt=$(findmnt -nro TARGET --source "/dev/$dev" | head -n1 || true)
+mounted_here=0
+if [ -n "$mnt" ]; then
+  if [ "$source" = windows ] && ! findmnt -nro OPTIONS --source "/dev/$dev" | head -n1 | tr ',' '\n' | grep -qx ro; then
+    echo "the Windows volume is mounted read-write elsewhere: unmount it first" >&2; exit 1
+  fi
+else
+  mnt=$(udisksctl mount -b "/dev/$dev" -o ro,noexec,nosuid,nodev | sed -n 's/.* at \(.*\)$/\1/p' | sed 's/\.$//')
+  mounted_here=1
+fi
+[ -d "$mnt" ] || { echo "the volume did not mount" >&2; exit 1; }
+trap '[ "$mounted_here" = 1 ] && udisksctl unmount -b "/dev/$dev" >/dev/null 2>&1 || true' EXIT
+
+# Where to read from: a Windows user's profile on the Windows volume, the stick's top level on a stick.
+if [ "$source" = windows ]; then
+  user=""
+  for d in "$mnt"/Users/*/; do n=$(basename "$d"); case "$n" in Public|Default|"Default User"|"All Users") ;; *) user=$n; break ;; esac; done
+  [ -n "$user" ] || { echo "no Windows user folder found" >&2; exit 1; }
+  base="$mnt/Users/$user"
+else
+  base="$mnt"
+fi
+
+# The write guard: ~/Windows is a real directory on this machine's own file system, never a link, never under $mnt.
+dest="$HOME/Windows"
+# Called BEFORE each directory or file is made: a path not made yet is judged by the directory it would be made in.
+guard() {
+  local p=$1 t=$1
+  if [ -L "$dest" ] || [ -L "$p" ]; then echo "refused: $p is a link" >&2; exit 3; fi
+  [ -e "$t" ] || t=$(dirname "$t")
+  case "$(findmnt -nro FSTYPE --target "$t")" in ntfs|ntfs3|fuseblk|vfat|msdos|exfat|fuse.ntfs-3g) echo "refused: $p is on a Windows or stick file system" >&2; exit 3 ;; esac
+  case "$(realpath -m "$p")/" in "$(realpath -m "$mnt")/"*|/run/media/*|/media/*|/mnt/*) echo "refused: $p is under a source mount" >&2; exit 3 ;; esac
+}
+count() { find "$1" -xdev -type f -printf '%s\n' 2>/dev/null | awk '{ n++; b += $1 } END { printf "%d\t%d\n", n, b }'; }
+bookmarks_file() {
+  if [ "$source" = stick ]; then [ -f "$base/Bookmarks" ] && echo "$base/Bookmarks"; return 0; fi
+  for b in "Microsoft/Edge" "Google/Chrome"; do s="$base/AppData/Local/$b/User Data/Default/Bookmarks"; [ -f "$s" ] && { echo "$s"; return 0; }; done
+}
+wifi_dir() { if [ "$source" = stick ]; then echo "$base"; else echo ""; fi; }
+
+case "$what" in
+  inventory)
+    # What can be imported from this source, counted, nothing copied: ~/.local/state/purser/migrate/inventory-<source>.tsv.
+    {
+      for f in Documents Desktop Pictures Music Videos; do if [ -d "$base/$f" ]; then printf '%s\t%s\n' "$f" "$(count "$base/$f")"; fi; done
+      b=$(bookmarks_file || true); if [ -n "$b" ]; then printf 'bookmarks\t1\t%s\n' "$(stat -c %s "$b")"; fi
+      w=$(wifi_dir); if [ -n "$w" ]; then n=$(find "$w" -maxdepth 2 -name 'Wi-Fi-*.xml' -type f | wc -l); if [ "$n" -gt 0 ]; then printf 'wifi\t%s\t0\n' "$n"; fi; fi
+    } >"$state/inventory-$source.tsv.part"
+    mv "$state/inventory-$source.tsv.part" "$state/inventory-$source.tsv" ;;
+  documents)
+    guard "$dest"; install -d -m 0700 "$dest"
+    for f in Documents Desktop Pictures Music Videos; do
+      [ -d "$base/$f" ] || continue
+      guard "$dest/$f"; install -d -m 0700 "$dest/$f"
+      rsync -rt --no-links --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= --exclude=desktop.ini --exclude=Thumbs.db --info=progress2,stats2 --no-inc-recursive "$base/$f/" "$dest/$f/" >>"$log" 2>&1
+    done ;;
+  bookmarks)
+    b=$(bookmarks_file || true); [ -n "$b" ] || { echo "no Edge or Chrome Bookmarks file found" >&2; exit 1; }
+    guard "$dest"; install -d -m 0700 "$dest"; guard "$dest/Bookmarks"
+    install -m 0600 "$b" "$dest/Bookmarks"
+    printf 'Number of regular files transferred: 1\nTotal transferred file size: %s bytes\n' "$(stat -c %s "$b")" >>"$log" ;;
+  wifi)
+    w=$(wifi_dir); [ -n "$w" ] || { echo "Wi-Fi passwords are DPAPI-encrypted on Windows: export them to the stick (netsh wlan export profile key=clear) and import from the stick" >&2; exit 1; }
+    guard "$dest"; install -d -m 0700 "$dest"; guard "$dest/wifi"; install -d -m 0700 "$dest/wifi"
+    n=0; b=0
+    while IFS= read -r -d '' x; do install -m 0600 "$x" "$dest/wifi/"; n=$((n + 1)); b=$((b + $(stat -c %s "$x"))); done < <(find "$w" -maxdepth 2 -name 'Wi-Fi-*.xml' -type f -size -64k -print0)
+    printf 'Number of regular files transferred: %d\nTotal transferred file size: %d bytes\n' "$n" "$b" >>"$log" ;;
+esac
+exit 0

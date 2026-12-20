@@ -1,0 +1,19 @@
+[Unit]
+Description=Purser OS names on this machine (host name, Flatpak sources, boot menu)
+Documentation=file:///usr/libexec/purser/purser-brand-machine
+# After the first boot's own steps (Flathub's verified remote), with the network when there is one; nothing waits for it.
+After=purser-firstboot.service network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-brand-machine
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

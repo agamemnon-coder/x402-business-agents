@@ -17,6 +17,8 @@
 //              (purser.agent-receipt/v1), checked against the paying company's published keys.
 //   KYA card   who owns the agent, its key, its mandate in brief, its status and its record, signed by the company
 //              (purser.agent-kya/v1): Know Your Agent, as Know Your Customer is for a person.
+//   Chain      a sub-agent's receipt and KYA card also carry its delegation chain, the CFO's passport down to the
+//              sub-passport that spent (ChainView, 20 Dec 2026), inside what the company signs.
 //
 // The core (this file) loads no passkey checker: src/agentpass/passport.ts adds src/passkey/storedSignature.ts's; Purser
 // Cloud gives its own (cloud/src/agentPassRoutes.ts). Pure: no clock, store or network but what the caller passes. Every input from outside is parsed with zod first
@@ -33,16 +35,41 @@ import { cryptoRefusal } from "../config/cryptoAgility.js";
 
 const enc = new TextEncoder();
 const sha256Hex = (s: string) => createHash("sha256").update(s).digest("hex");
-const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
+export const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
 /** An instant, exactly as Date.prototype.toISOString writes it (milliseconds, Z), and a real calendar time. */
-const ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/).refine((s) => { const t = Date.parse(s); return Number.isFinite(t) && new Date(t).toISOString() === s; }, "not a real time");
-const ms = (s: string) => Date.parse(s);
-const CENTS = z.number().int().min(1).max(100_000_000_000);
-const CUR = z.string().regex(/^[A-Z]{3}$/);
+export const ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/).refine((s) => { const t = Date.parse(s); return Number.isFinite(t) && new Date(t).toISOString() === s; }, "not a real time");
+export const ms = (s: string) => Date.parse(s);
+export const CENTS = z.number().int().min(1).max(100_000_000_000);
+export const CUR = z.string().regex(/^[A-Z]{3}$/);
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/).max(4000);
-const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U, ml_dsa_65: B64U }).strict();
-const SIG = z.object({ ed25519: B64U, ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]*$/).max(5000) }).strict();
-const LABEL = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/);
+export const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U, ml_dsa_65: B64U }).strict();
+export const SIG = z.object({ ed25519: B64U, ml_dsa_65: z.string().regex(/^[A-Za-z0-9_-]*$/).max(5000) }).strict();
+export const LABEL = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,40}$/);
+/** An agent's id, as a passport names it. */
+export const AGENT_ID = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
+/**
+ * Action scopes (20 Dec 2026) are non-money permissions, verb:object: read:invoices, propose:payment. They never approve,
+ * pay, sign or move money: above a passport only the CFO's passkey over the exact terms approves (invariant 1), and
+ * checkSpend never reads a scope. So the verb is one of SCOPE_VERBS, an allow-list (money-path review, 20 Dec: a deny-list
+ * of the word before ':' let approve_payment, approves, pay-out, wire, remit, disburse and move through), and the object,
+ * once the nouns that only name money (MONEY_NOUNS: payment, payee, payable) are taken out, contains no stem that
+ * approves or moves money anywhere in it (MONEY_WORDS; re-review: paymentapproval, wiretransfer, pay1).
+ */
+export const SCOPE_VERBS: readonly string[] = ["read", "list", "view", "search", "propose", "draft", "prepare", "annotate", "comment", "classify", "tag", "match", "reconcile", "summarize", "summarise", "notify", "ask"];
+/** Stems that approve or move money: refused anywhere inside a scope's object (paymentapproval, wiretransfer, pay1). */
+export const MONEY_WORDS: readonly string[] = ["approv", "authori", "pay", "execut", "transfer", "wire", "remit", "disburs", "sign", "spend", "spent", "releas", "withdraw", "send", "settl", "refund", "fund", "charg", "move", "moving", "sweep", "cash", "debit", "collect", "captur"];
+/** Nouns that name money without moving it, taken out of the object (as whole tokens) before the stems are looked for: propose:payment, read:payees. */
+export const MONEY_NOUNS: readonly string[] = ["payments", "payment", "payables", "payable", "payees", "payee"];
+const scopeOk = (s: string): boolean => {
+  const [verb, object] = s.split(":") as [string, string];
+  // Nouns are taken out only as whole tokens (split on _ . -), then the rest is joined with no separator before the
+  // stems are looked for (review, 20 Dec): view:w.i.r.e and read:trapaymentnsfer are refused, read:invoice-payments passes.
+  const rest = object.split(/[_.-]/).filter((tok) => !MONEY_NOUNS.includes(tok)).join("");
+  return SCOPE_VERBS.includes(verb) && !MONEY_WORDS.some((w) => rest.includes(w));
+};
+/** A named action scope, verb:object in lowercase (read:invoices, propose:payment): an allowed verb, no money word. */
+export const SCOPE = z.string().regex(/^[a-z]{2,20}:[a-z][a-z0-9_.-]{0,60}$/).refine(scopeOk, "a scope's verb is one of read, list, view, search, propose, draft, prepare, annotate, comment, classify, tag, match, reconcile, summarize, notify, ask; and it never names approving, paying, signing or moving money");
+export const SCOPES = z.array(SCOPE).min(1).max(50).refine((a) => new Set(a).size === a.length, "a scope is named once");
 /** A WebAuthn assertion as the browser sends it, read before anything uses it. */
 const Assertion = z.object({
   id: B64U.max(1400), rawId: B64U.max(1400), type: z.literal("public-key"),
@@ -55,23 +82,29 @@ export const PASSPORT_SCHEMA = "purser.agent-passport/v1" as const;
 /** The passport's own passkey tag: never the approval's (purser/approve/v1) nor the sign-in's. */
 export const PASSPORT_TAG = "purser/agent-passport/v1";
 
+/** What a passport (or a sub-passport) lets its agent spend: limits in integer cents, payees, categories, its window. */
+export const Mandate = z.object({
+  currency: CUR,
+  per_payment_cents: CENTS,
+  per_day_cents: CENTS,
+  per_month_cents: CENTS,
+  /** SHA-256 (hex) of each payee id the agent may pay; absent: any payee within the limits. */
+  payees_sha256: z.array(HEX64).min(1).max(500).optional(),
+  /** What the agent may buy (labels the receiver matches); absent: anything within the limits. */
+  categories: z.array(LABEL).min(1).max(50).optional(),
+  valid_from: ISO,
+  valid_until: ISO,
+}).strict();
+export type Mandate = z.infer<typeof Mandate>;
+
 export const PassportBody = z.object({
   schema: z.literal(PASSPORT_SCHEMA),
   passport_id: z.string().regex(/^ap_[A-Za-z0-9]{8,40}$/),
   company: z.object({ name: z.string().min(1).max(200), key: KEY }).strict(),
   agent: z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), name: z.string().min(1).max(120), key: KEY }).strict(),
-  mandate: z.object({
-    currency: CUR,
-    per_payment_cents: CENTS,
-    per_day_cents: CENTS,
-    per_month_cents: CENTS,
-    /** SHA-256 (hex) of each payee id the agent may pay; absent: any payee within the limits. */
-    payees_sha256: z.array(HEX64).min(1).max(500).optional(),
-    /** What the agent may buy (labels the receiver matches); absent: anything within the limits. */
-    categories: z.array(LABEL).min(1).max(50).optional(),
-    valid_from: ISO,
-    valid_until: ISO,
-  }).strict(),
+  mandate: Mandate,
+  /** Named non-money action scopes (read:invoices, propose:payment); absent: none. No scope ever approves a payment. */
+  scopes: SCOPES.optional(),
   /** Where the agent asks when a payment is over a limit: Purser, which notifies the CFO's phone. */
   over_mandate: z.object({ ask: z.literal("cfo"), url: z.string().url().max(300) }).strict(),
   /** Which of the company's CFO passkeys signed (its credential id): the key itself comes from the verifier's trust. */
@@ -99,10 +132,10 @@ export function passportChallenge(hashHex: string): string {
 }
 
 export type Refusal = { ok: false; code: string; reason: string };
-const no = (code: string, reason: string): Refusal => ({ ok: false, code, reason });
-const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ").slice(0, 300);
+export const no = (code: string, reason: string): Refusal => ({ ok: false, code, reason });
+export const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ").slice(0, 300);
 /** A caller's callback, failing closed: one that throws counts as "yes" for a refusal check (revoked, seen). */
-const safe = <T>(f: () => T, onThrow: T): T => { try { return f(); } catch { return onThrow; } };
+export const safe = <T>(f: () => T, onThrow: T): T => { try { return f(); } catch { return onThrow; } };
 
 /** The company seals a body the CFO approved under the passport tag (Purser's own flow gets that assertion). */
 export function sealPassport(body: PassportBody, company: CompositeSigner, cfoAssertion: AuthenticationResponseJSON): Passport {
@@ -302,6 +335,16 @@ export async function checkSpend(passport: unknown, request: unknown, signature:
   return { ok: true, decision: "within", passport_sha256: v.sha256, charge, left_today_cents: res.left_today_cents, left_month_cents: res.left_month_cents };
 }
 
+/**
+ * A spend's delegation chain as a receipt or KYA card shows it (20 Dec 2026, src/agentpass/delegation.ts): the CFO's
+ * passport first (depth 0), then each sub-passport down to the agent that spent, by SHA-256 and agent id. Absent for the
+ * passport's own agent. Part of what the company signs, so the chain cannot be added, dropped or reordered afterwards.
+ */
+export const ChainView = z.array(z.object({ depth: z.number().int().min(0).max(3), sha256: HEX64, agent_id: AGENT_ID }).strict()).min(2).max(4)
+  .refine((c) => c.every((l, i) => l.depth === i), "a chain runs from the CFO's passport (depth 0) down, one link at a time")
+  .refine((c) => new Set(c.map((l) => l.sha256)).size === c.length, "a chain names each passport once");
+export type ChainView = z.infer<typeof ChainView>;
+
 export const ReceiptBody = z.object({
   schema: z.literal("purser.agent-receipt/v1"),
   payer_passport_sha256: HEX64,
@@ -314,7 +357,9 @@ export const ReceiptBody = z.object({
   payout_id: z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/),
   approved_by: z.enum(["passport", "cfo_passkey"]),
   at: ISO,
-}).strict();
+  /** A sub-agent's spend: the chain from the CFO's passport to the payer's sub-passport (its last link is the payer). */
+  chain: ChainView.optional(),
+}).strict().refine((b) => !b.chain || (b.chain[b.chain.length - 1]!.sha256 === b.payer_passport_sha256 && b.chain[b.chain.length - 1]!.agent_id === b.payer_agent), "a receipt's chain ends at its payer");
 export type ReceiptBody = z.infer<typeof ReceiptBody>;
 
 const pub = (s: CompositeSigner): CompositeKey => ({ scheme: s.scheme, key_id: s.key_id, ed25519: s.ed25519, ml_dsa_65: s.ml_dsa_65 });
@@ -347,8 +392,17 @@ export const KyaBody = z.object({
     .refine((r) => r.within_passport + r.cfo_approved <= r.payments, "more approved payments than payments"),
   approvals: z.literal("above the passport, the CFO signs the exact terms with a passkey"),
   at: ISO,
-}).strict();
+  /** A sub-agent's card: the chain from the CFO's passport to this sub-passport (its last link is this card's passport). */
+  chain: ChainView.optional(),
+}).strict().refine((b) => !b.chain || (b.chain[b.chain.length - 1]!.sha256 === b.passport.sha256 && b.chain[b.chain.length - 1]!.agent_id === b.agent.id), "a card's chain ends at its own passport");
 export type KyaBody = z.infer<typeof KyaBody>;
+
+/** The company signs a KYA card it built (purser.agent-kya/v1): a passport's (kyaCard) or a sub-passport's (delegation.ts subKyaCard). */
+export function signKya(card: KyaBody, company: CompositeSigner): { body: KyaBody; key: CompositeKey; signature: CompositeSignature } {
+  const b = KyaBody.parse(card);
+  if (b.owner.company_key_id !== company.key_id) throw new Error("the card names another company key");
+  return { body: b, key: pub(company), signature: company.sign("agentKya", enc.encode(canonicalJson(b))) };
+}
 
 /** Know Your Agent: a card the company signs, from a passport body (its hash recomputed here), its status and its record. */
 export function kyaCard(body: PassportBody, status: "active" | "revoked" | "expired", record: TrackRecord, at: string, company: CompositeSigner) {
@@ -356,7 +410,7 @@ export function kyaCard(body: PassportBody, status: "active" | "revoked" | "expi
   if (b.company.key.key_id !== company.key_id) throw new Error("the passport names another company key");
   const card = KyaBody.parse({ schema: "purser.agent-kya/v1", agent: { id: b.agent.id, name: b.agent.name, key_id: b.agent.key.key_id }, owner: { company: b.company.name, company_key_id: b.company.key.key_id },
     passport: { sha256: passportSha256(b), status, currency: b.mandate.currency, per_payment_cents: b.mandate.per_payment_cents, valid_until: b.mandate.valid_until }, record, approvals: "above the passport, the CFO signs the exact terms with a passkey", at });
-  return { body: card, key: pub(company), signature: company.sign("agentKya", enc.encode(canonicalJson(card))) };
+  return signKya(card, company);
 }
 
 /** A KYA card, checked against the owning company's published keys; the card's owner must be that signing key. */

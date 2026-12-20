@@ -1,0 +1,12 @@
+#!/bin/bash
+# purser-bootc-status: `bootc status --json` needs root, so the update units (check, stage, rollback) leave its output
+# for the desk's Updates page at /var/lib/purser/bootc-status.json (0644). It holds image references, digests, versions
+# and signature modes: no secret. The desk parses it with zod (src/updates.ts) and refuses it when malformed.
+set -euo pipefail
+mkdir -p /var/lib/purser
+tmp=$(mktemp /var/lib/purser/bootc-status.json.XXXXXX)
+if bootc status --json >"$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+    chmod 0644 "$tmp"; mv "$tmp" /var/lib/purser/bootc-status.json
+else
+    rm -f "$tmp"; echo "purser-bootc-status: bootc did not answer" >&2; exit 1
+fi

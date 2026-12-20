@@ -26,6 +26,13 @@ const PUBLIC: Record<string, string> = {
   "GET /v1/agents/receipts": "a receiving agent's: the paying company's signed receipt for one reserved spend, found only by the passport's and the request's SHA-256",
   "POST /v1/agents/a2a": "A2A task messaging for other agents: the same three public skills (spend check, KYA, trust), each with its own checks; nothing approves",
   "POST /v1/agents/spend-check": "a receiving agent's: checks the agent's own signature over exactly its charge; reserves only what the agent signed, once, within the CFO's passport (cloud/src/agentPassRoutes.ts)",
+  // 20 Dec 2026, delegation, action scopes and the VC view (src/agentpass/delegation.ts, vc.ts): each door checks its own proof; none approves.
+  "POST /v1/agents/delegations": "a sub-agent's chain: registered only when the CFO's passport and every parent agent's signature verify and no link is wider than its parent; grants nothing above the passport",
+  "POST /v1/agents/permission-check": "a receiving agent's: checks the agent's own signature over exactly the action; non-money scopes only, never a payment approval",
+  "GET /v1/agents/vc": "a passport's W3C credential, found only by the passport's SHA-256 the agent showed; public keys and signatures only",
+  "GET /v1/agents/status-list": "the company's signed list of revoked passports, as bits by index: no passport's content",
+  "GET /v1/agents/verify": "a page",
+  "POST /v1/agents/verify": "the verifier page's check: checks what is pasted against the company's published keys and records, stores nothing of it (rate limited per address)",
   "POST /v1/ask": "Ask Purser, the public chat: answers from the repository's public docs only, holds nothing of a company, read-only, limited per address and capped (cloud/src/ask/)",
   "POST /v1/airwallex/webhook": "Airwallex's: its own signature (x-signature) is checked, failures are counted per address",
   "GET /v1/connect/{provider}/callback": "the provider's redirect: stores nothing, forwards the code to the signed-in owner's console",

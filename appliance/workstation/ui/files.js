@@ -4,6 +4,9 @@
 //     search in the folder (here) or under it (purser-desk, capped), select one, several (Ctrl) or a run (Shift).
 //   - The pane: a preview (text as text; PNG, JPEG, GIF or WebP decoded into a canvas, never a URL; a PDF's metadata;
 //     bytes as hex), the details (permissions, owner, times), the SHA-256 on demand; rename, a new folder, the trash.
+//   - Ctrl+L types a path (~/ is your home); it goes to explorer.list like any other, so the same confinement refuses
+//     what is outside. Nothing is handed to another app: "Copy path" (Ctrl+Shift+C) is how a file leaves for one.
+//   - Every name is set with textContent (h's text): a file name is data, never markup.
 // Every answer is purser-desk's (explorer.*): confined to your home and your drives, keys never opened, a link that
 // leads out never followed. What could not be read says so; nothing is guessed.
 /* global document, window, setTimeout, clearTimeout, Blob, URL, FileReader, createImageBitmap */
@@ -15,7 +18,7 @@
   function vaultKind(e) { var x = (e.name.split(".").pop() || "").toLowerCase(); return { pdf: "PDF", md: "Markdown", txt: "Text", csv: "CSV", json: "JSON", png: "Image", jpg: "Image", jpeg: "Image", docx: "Word", xlsx: "Excel", pptx: "PowerPoint", zip: "Archive" }[x] || (e.type.split("/")[0] || "File"); }
 
   function mount(box, k) {
-    var h = k.h, ui = k.ui, act = k.act, call = k.call, upload = k.upload;
+    var h = k.h, ui = k.ui, act = k.act, call = k.call, upload = k.upload, toast = k.toast || function () {};
     var roots = null, cur = null, sel = [], anchor = -1, sort = { key: "name", dir: 1 }, view = "list", hidden = false, q = "", deep = false, results = null, back = [], fwd = [], mode = "dir", searchT = 0, previewFor = null;
     try { var saved = JSON.parse(window.localStorage.getItem("purser.files.view") || "{}"); if (saved.view === "grid") view = "grid"; if (saved.hidden === true) hidden = true; } catch (e) { void e; }
     function remember() { try { window.localStorage.setItem("purser.files.view", JSON.stringify({ view: view, hidden: hidden })); } catch (e) { void e; } }
@@ -33,10 +36,26 @@
     var bTrash = act("call.explorer.trash", function () { trashSel(); }, { label: "Move to trash" });
     var bRestore = act("call.explorer.restore", function () { restoreSel(); }, { label: "Restore" });
     var status = h("div", { cls: "fx-status", role: "status" });
+    // Ctrl+L: the path as text, typed; the crumbs come back on Escape, on a blur or once the folder opens.
+    var loc = h("input", { cls: "fx-loc", type: "text", hidden: true, spellcheck: "false", autocomplete: "off", "aria-label": "Location (Ctrl+L)", placeholder: "/home/you/Documents or ~/Documents" });
+    function locOpen() { if (!cur) return; loc.value = cur.path; crumbs.hidden = true; loc.hidden = false; loc.focus(); loc.select(); }
+    function locClose() { loc.hidden = true; crumbs.hidden = false; }
+    function locPath(v) { v = v.trim(); if (roots && (v === "~" || v.indexOf("~/") === 0)) v = roots.home + v.slice(1); return v.length > 1 ? v.replace(/\/+$/, "") : v; }
+    loc.addEventListener("keydown", function (ev) {
+      ev.stopPropagation();
+      if (ev.key === "Escape") { ev.preventDefault(); locClose(); list.focus(); }
+      else if (ev.key === "Enter") { ev.preventDefault(); var p = locPath(loc.value); if (!p) return; go(p, true, null, false, function (ok) { if (ok) { locClose(); list.focus(); } else { loc.focus(); loc.select(); } }); }
+    });
+    loc.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement !== loc) locClose(); }, 120); });
+    function copyPath(path) {
+      var nav = window.navigator;
+      if (nav && nav.clipboard && nav.clipboard.writeText) nav.clipboard.writeText(path).then(function () { toast("Path copied: " + path, "ok"); }, function () { toast("Not copied: select the path in the details and press Ctrl+C", "bad"); });
+      else toast("This window has no clipboard: select the path in the details and press Ctrl+C", "");
+    }
     var list = h("div", { cls: "fx-list", role: "grid", tabindex: "0", "aria-label": "Files", "aria-multiselectable": "true" });
     var pane = h("aside", { cls: "fx-pane", "aria-label": "Preview and details" });
     var mainEl = h("section", { cls: "fx-main" },
-      h("div", { cls: "fx-bar" }, bBack, bFwd, bUp, crumbs, h("span", { cls: "fx-sp" }), h("div", { cls: "fx-searchwrap" }, search, h("label", { cls: "fx-chk" }, deepBox, h("span", { text: "Subfolders" })))),
+      h("div", { cls: "fx-bar" }, bBack, bFwd, bUp, crumbs, loc, h("span", { cls: "fx-sp" }), h("div", { cls: "fx-searchwrap" }, search, h("label", { cls: "fx-chk" }, deepBox, h("span", { text: "Subfolders" })))),
       h("div", { cls: "fx-bar fx-bar2" }, viewSeg, h("label", { cls: "fx-chk" }, hidBox, h("span", { text: "Hidden" })), h("span", { cls: "fx-sp" }), status, bNew || null, bRestore || null, bTrash || null),
       list);
     var vaultEl = h("section", { cls: "fx-main", hidden: true });
@@ -69,9 +88,10 @@
     function loadRoots(then) { call("explorer.roots", {}, function (r) { if (r && r.ok) roots = r.data; drawTree(); if (then) then(); }); }
 
     // ---- a folder ----------------------------------------------------------------------------------------------------
-    function go(path, push, focusPath, rename) {
+    function go(path, push, focusPath, rename, then) {
       mode = "dir"; vaultEl.hidden = true; mainEl.hidden = false;
       call("explorer.list", { path: path, hidden: hidden }, function (r) {
+        if (then) then(!!(r && r.ok));
         if (!r || !r.ok) return;
         if (push !== false && cur && cur.path !== r.data.path) { back.push(cur.path); fwd = []; }
         cur = r.data; results = null; q = ""; search.value = ""; sel = []; anchor = -1;
@@ -158,8 +178,13 @@
       else if (ev.key === "Delete" && bTrash && !bTrash.hidden) { ev.preventDefault(); trashSel(); }
       else if (ev.key === "F2") { ev.preventDefault(); var r = pane.querySelector(".fx-rename input"); if (r) { r.focus(); r.select(); } }
       else if ((ev.ctrlKey || ev.metaKey) && ev.key === "a") { ev.preventDefault(); sel = xs.map(function (e) { return e.path; }); draw(); showPane(); }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (ev.key === "C" || ev.key === "c")) { ev.preventDefault(); var one = selected(); copyPath(one.length === 1 ? one[0].path : cur ? cur.path : ""); }
     });
-    box.addEventListener("keydown", function (ev) { if (ev.altKey && ev.key === "ArrowLeft") bBack.click(); else if (ev.altKey && ev.key === "ArrowRight") bFwd.click(); else if ((ev.ctrlKey || ev.metaKey) && ev.key === "f" && mode === "dir") { ev.preventDefault(); search.focus(); } });
+    box.addEventListener("keydown", function (ev) {
+      if (ev.altKey && ev.key === "ArrowLeft") bBack.click(); else if (ev.altKey && ev.key === "ArrowRight") bFwd.click();
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key === "f" && mode === "dir") { ev.preventDefault(); search.focus(); }
+      else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && (ev.key === "l" || ev.key === "L") && mode === "dir") { ev.preventDefault(); locOpen(); }
+    });
 
     // ---- the pane: preview, details, hash, rename -----------------------------------------------------------------------
     function kv(rows) { var d = h("dl", { cls: "fx-kv" }); rows.forEach(function (r) { if (r[1] === null || r[1] === undefined || r[1] === "") return; d.appendChild(h("dt", { text: r[0] })); d.appendChild(h("dd", { cls: r[2] || "", text: String(r[1]) })); }); return d; }
@@ -171,7 +196,8 @@
         pane.appendChild(h("div", { cls: "fx-ph", text: "FOLDER" }));
         pane.appendChild(h("h2", { cls: "fx-title", text: cur.crumbs[cur.crumbs.length - 1].name }));
         pane.appendChild(kv([["Path", cur.path, "mono"], ["Entries", cur.total], ["Hidden", cur.hiddenCount], ["Access", cur.trash ? "the trash: restore or leave" : cur.writable ? "read and write" : "read-only here"]]));
-        pane.appendChild(h("p", { cls: "fx-faint", text: "Select a file for its preview and details. Ctrl selects several, Shift a run; Delete moves to the trash, F2 renames." }));
+        pane.appendChild(h("div", { cls: "fx-open" }, ui("pick", "Copy path", function () { copyPath(cur.path); }, { cls: "fx-mini", title: "Ctrl+Shift+C" })));
+        pane.appendChild(h("p", { cls: "fx-faint", text: "Select a file for its preview and details. Arrows move, Enter opens, Backspace goes up, Ctrl+L types a path; Ctrl selects several, Shift a run; Delete moves to the trash, F2 renames." }));
         return;
       }
       if (xs.length > 1) {
@@ -187,6 +213,13 @@
       pane.appendChild(h("h2", { cls: "fx-title", text: e.name }));
       if (e.sealed) { pane.appendChild(h("p", { cls: "fx-note", text: "A key or a sealed store: listed, never opened here." })); return; }
       if (e.escapes) { pane.appendChild(h("p", { cls: "fx-note bad", text: "A link that leads outside your home: listed, never followed." })); }
+      if (!e.escapes) {
+        var isDir = e.kind === "dir" || e.target === "dir";
+        pane.appendChild(h("div", { cls: "fx-open" },
+          isDir ? ui("pick", "Open folder", function () { go(e.path); }, { cls: "fx-mini" }) : null,
+          ui("pick", "Copy path", function () { copyPath(e.path); }, { cls: "fx-mini", title: "Ctrl+Shift+C" }),
+          isDir ? null : h("span", { cls: "fx-faint", text: "Purser hands no file to another app: open it from that app, or a terminal, with this path." })));
+      }
       var pv = h("div", { cls: "fx-pv" }), det = h("div", { cls: "fx-det" }), hashRow = h("div", { cls: "fx-hash" }), edit = h("div", { cls: "fx-edit" });
       pane.appendChild(pv); pane.appendChild(h("div", { cls: "fx-ph", text: "DETAILS" })); pane.appendChild(det); pane.appendChild(hashRow); pane.appendChild(edit);
       if (!e.escapes) {

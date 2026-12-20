@@ -32,7 +32,7 @@ import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow
 import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
-import type { PilotStatus } from "../../src/business/pilotRequest.js";
+import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
@@ -123,7 +123,7 @@ const DAY_MS = 86_400_000;
 export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
+export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -145,6 +145,11 @@ export interface PilotOptions {
   botCheck?: boolean;
   /** The confirmation to the visitor (./pilotMail.ts pilotConfirm); missing or null: none is sent. */
   confirm?: PilotConfirmSend | null;
+  /**
+   * The sign-in's ticket check (./pilotSignin.ts signinTicketCheck, 20 Dec 2026): the provider whose sign-in gave the
+   * e-mail sent, or null. Only the provider's name is kept (pilot_signin), never the ticket; missing: none is read.
+   */
+  signin?: (ticket: unknown, email: string, now: number) => Promise<SigninProvider | null>;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -191,6 +196,8 @@ export class PilotDesk {
     // removed"): its table and every guess in it are deleted.
     sql.exec("DROP TABLE IF EXISTS pilot_ai");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
+    // Sign-in to fill in the form (20 Dec 2026, ./pilotSignin.ts): which provider gave the e-mail, by its name only.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_signin (ref TEXT PRIMARY KEY, provider TEXT NOT NULL)");
   }
 
   /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
@@ -200,6 +207,7 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_signin WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
@@ -265,7 +273,7 @@ export class PilotDesk {
     if (this.count(ip) >= RATE_MAX) return refuse(429, "too many requests from this address; wait ten minutes");
     this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, at);
     if (!checked.ok) return refuse(400, `please check: ${Object.entries(checked.errors).map(([f, e]) => `${f} (${e})`).join(", ")}`, { fields: checked.errors });
-    const v = checked.value;
+    const v: PilotRequest = checked.value;
     const today = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n;
     if (today >= DAY_CAP) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
     const mine = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE email = ? AND at > ?", v.email, at - DAY_MS).toArray()[0] as { n: number }).n;
@@ -278,6 +286,11 @@ export class PilotDesk {
     }
     if (v.invoice && (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP) {
       return refuse(429, "the day's sample invoices are full; please send the request without the PDF, or try tomorrow");
+    }
+    // Signed in with a provider (./pilotSignin.ts): its name, when its ticket is good and names the e-mail sent.
+    if (this.o.signin && typeof body.signin === "string" && body.signin) {
+      const via = await this.o.signin(body.signin, v.email, at).catch(() => null);
+      if (via) v.signedInWith = via;
     }
     let ref = this.reference();
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
@@ -350,6 +363,7 @@ export class PilotDesk {
     if (v.invoice) {
       this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, v.invoice.name, v.invoice.bytes.length, fileSha, v.invoice.bytes.slice().buffer, at);
     }
+    if (v.signedInWith) this.sql.exec("INSERT OR REPLACE INTO pilot_signin (ref, provider) VALUES (?, ?)", ref, v.signedInWith);
     if (v.phone || v.residence || v.comments) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, v.phone ?? null, v.residence ?? null, v.comments ?? null);
   }
 
@@ -394,9 +408,9 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, f.name AS file_name, f.size AS file_size FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref ORDER BY r.at DESC").toArray() as { file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.name AS file_name, f.size AS file_size FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref ORDER BY r.at DESC").toArray() as { file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
       .map((r): PilotRow => ({
-        reference: r.ref, name: r.name, email: r.email, ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
+        reference: r.ref, name: r.name, email: r.email, ...(r.provider ? { signed_in_with: r.provider } : {}), ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
         ...(r.file_name && r.file_size ? { invoice: { name: r.file_name, size: r.file_size } } : {}),
         ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),

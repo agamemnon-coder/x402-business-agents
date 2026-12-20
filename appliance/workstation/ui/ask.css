@@ -1,0 +1,56 @@
+/* Ask Purser, second generation, and Local AI's model manager (ui/askpurser.js). Every value comes from the design
+   tokens in desk.css (:root); motion only on opacity, and none under reduced motion. */
+.ak { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: var(--sp-4); min-height: 70vh; }
+@media (max-width: 880px) { .ak { grid-template-columns: 1fr; } }
+.ak-side, .ak-main { background: var(--c-surface); border: 1px solid var(--c-edge); border-radius: var(--r-lg); box-shadow: var(--elev-1); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.ak-sidehead, .ak-row, .ak-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.ak-sealed, .ak-small, .ak-keys { font-size: var(--fs-xs); color: var(--faint); }
+.ak-keys { font-family: var(--mono); letter-spacing: .02em; }
+.ak-list { display: flex; flex-direction: column; gap: var(--sp-1); overflow: auto; flex: 1; }
+.ak-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1); align-items: center; border-radius: var(--r-sm); }
+.ak-item.on { background: var(--c-surface-hi); }
+.ak-open { display: flex; gap: var(--sp-2); align-items: center; min-width: 0; text-align: left; background: none; border: 0; color: var(--ink); padding: var(--sp-2); border-radius: var(--r-sm); cursor: pointer; font: var(--fw-regular) var(--fs-sm) Inter, system-ui, sans-serif; }
+.ak-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-open svg.i { width: 14px; height: 14px; color: var(--ok); flex: none; }
+.ak-rule { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); color: var(--muted); font-size: var(--fs-sm); }
+.ak-rule svg.i { width: 16px; height: 16px; color: var(--ok); flex: none; }
+.ak-seg { display: inline-flex; border: 1px solid var(--c-edge); border-radius: var(--r-pill); padding: 2px; gap: 2px; }
+.ak-opt { background: none; border: 0; color: var(--muted); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); cursor: pointer; font: var(--fw-medium) var(--fs-sm) Inter, system-ui, sans-serif; }
+.ak-opt.on { background: var(--c-surface-hi); color: var(--ink); }
+.ak-stay { display: inline-flex; align-items: center; gap: var(--sp-2); background: none; border: 1px solid var(--c-edge); color: var(--muted); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); cursor: pointer; font: var(--fw-medium) var(--fs-sm) Inter, system-ui, sans-serif; }
+.ak-stay.on { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok); }
+.ak-dot { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--off); }
+.ak-stay.on .ak-dot { background: var(--ok); }
+.ak-log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-4); min-height: 240px; }
+.ak-empty { margin: auto 0; }
+.ak-turn { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ak-you { align-self: flex-end; max-width: 80%; background: var(--c-surface-hi); border: 1px solid var(--c-edge); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); white-space: pre-wrap; }
+.ak-a { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ak-text { white-space: pre-wrap; line-height: var(--lh-body); font-size: var(--fs-md); }
+.ak-a.streaming .ak-text::after { content: "▍"; color: var(--c-brand); animation: ak-blink 1s steps(1) infinite; }
+@keyframes ak-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ak-a.streaming .ak-text::after { animation: none; } }
+.ak-meta, .ak-cites, .ak-props { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; font-size: var(--fs-sm); }
+.ak-badge { font: 600 var(--fs-xs) var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 2px var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--c-edge); color: var(--muted); }
+.ak-badge.here, .ak-badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.ak-badge.out, .ak-badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.ak-badge.bad, .ak-badge.none { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.ak-badge.off { color: var(--off); }
+.ak-prop { display: inline-flex; gap: var(--sp-1); align-items: center; background: var(--c-surface-hi); border: 1px dashed var(--c-edge); color: var(--ink); border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-3); cursor: pointer; font: var(--fw-medium) var(--fs-sm) Inter, system-ui, sans-serif; }
+.ak-prop svg.i { width: 14px; height: 14px; }
+.ak-flag { color: var(--warn); font-size: var(--fs-sm); }
+.ak-compose { display: flex; flex-direction: column; gap: var(--sp-2); border-top: 1px solid var(--c-edge); padding-top: var(--sp-3); }
+.ak-q { width: 100%; resize: vertical; min-height: 72px; background: var(--c-surface-hi); color: var(--ink); border: 1px solid var(--c-edge); border-radius: var(--r-md); padding: var(--sp-3); font: var(--fw-regular) var(--fs-md) Inter, system-ui, sans-serif; }
+.ak-q:focus-visible, .ak-opt:focus-visible, .ak-stay:focus-visible, .ak-open:focus-visible, .ak-prop:focus-visible, .ak-ghost:focus-visible { outline: 2px solid var(--c-brand); outline-offset: 2px; }
+.ak-ghost { display: inline-flex; gap: var(--sp-1); align-items: center; background: none; border: 1px solid var(--c-edge); color: var(--muted); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); cursor: pointer; font: var(--fw-medium) var(--fs-sm) Inter, system-ui, sans-serif; }
+.ak-ghost[disabled] { opacity: .5; cursor: not-allowed; }
+.ak-ghost.on { color: var(--bad); border-color: var(--bad); }
+.ak-ghost svg.i { width: 14px; height: 14px; }
+.ak-mm { display: flex; flex-direction: column; gap: var(--sp-3); }
+.ak-mmhead { color: var(--muted); font-size: var(--fs-sm); }
+.ak-mmrows { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ak-mrow { display: grid; grid-template-columns: minmax(140px, 1.4fr) minmax(0, 1.2fr) auto auto auto auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-edge); border-radius: var(--r-sm); background: var(--c-surface-hi); }
+.ak-mrow.run { border-color: color-mix(in srgb, var(--c-brand) 50%, transparent); }
+@media (max-width: 1100px) { .ak-mrow { grid-template-columns: 1fr 1fr; } }
+.ak-pin { font: var(--fs-xs) var(--mono); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-speed { font: 600 var(--fs-sm) var(--mono); color: var(--ink); }

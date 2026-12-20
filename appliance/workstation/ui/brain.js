@@ -416,7 +416,7 @@
 
     // ---- geometry ------------------------------------------------------------------------------------------------------
     var geo = null, grid = null, placed = {};
-    function size() { var r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; canvas.width = Math.max(1, r.width * dpr); canvas.height = Math.max(1, r.height * dpr); canvas.style.width = r.width + "px"; canvas.style.height = r.height + "px"; return { w: r.width, h: r.height, dpr: dpr }; }
+    function size() { var r = (window.__purserBox ? window.__purserBox(stage) : stage.getBoundingClientRect()), dpr = window.devicePixelRatio || 1; canvas.width = Math.max(1, r.width * dpr); canvas.height = Math.max(1, r.height * dpr); canvas.style.width = r.width + "px"; canvas.style.height = r.height + "px"; return { w: r.width, h: r.height, dpr: dpr }; }
     function toScreen(x, y, g) { if (swap && opt.form !== "wheel" && opt.form !== "spheres") { var t = x; x = y; y = t; } var s = Math.min(g.w, g.h * 1.15) * 0.44 * zoom; return [g.w / 2 + panX + x * s, (g.h - 40) / 2 + panY + y * s * 0.92]; }
     function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
     function posOf(p) { var o = from && from[p.id], e = ease(anim); return o ? [o.x + (p.x - o.x) * e, o.y + (p.y - o.y) * e] : [p.x, p.y]; }
@@ -707,7 +707,7 @@
     function toGraph(fn) {
       if (opt.form === "graph" && engine && engine.size()) { fn(); return; }
       opt.form = "graph"; answerKind = "quiet"; answer = null; load();
-      var tries = 0, wait = setInterval(function () { if (engine && engine.size()) { clearInterval(wait); fn(); } else if (++tries > 40) clearInterval(wait); }, 100);
+      var tries = 0, wait = setInterval(function () { if (engine && engine.size()) { clearInterval(wait); fn(); } else if (++tries > 16) clearInterval(wait); }, 250);
     }
     /** Where an answer comes from (brain.sources): the notes used with source, author, age and confidence as written,
      *  those read as data, and those refused with why. Nothing here is scored by the page; it says what the notes say. */

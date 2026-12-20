@@ -5,6 +5,8 @@
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
 import * as core from "./passportCore.js";
+import * as delegation from "./delegation.js";
+import * as vc from "./vc.js";
 
 export * from "./passportCore.js";
 
@@ -22,4 +24,25 @@ export function verifyPassport(input: unknown, o: core.PassportCheck): ReturnTyp
 /** A spend request against its passport (./passportCore.ts checkSpend), the CFO's passkey checked by storedSignature. */
 export function checkSpend(passport: unknown, request: unknown, signature: unknown, o: core.SpendContext): ReturnType<typeof core.checkSpend> {
   return core.checkSpend(passport, request, signature, { ...o, cfoVerify: storedCfoVerify });
+}
+
+// Delegation, action scopes and the VC view (20 Dec 2026; ./delegation.ts, ./vc.ts), with the same passkey checker.
+export * from "./delegation.js";
+export * from "./vc.js";
+
+/** A sub-agent's spend against its chain (./delegation.ts checkChainSpend), the CFO's passkey checked by storedSignature. */
+export function checkChainSpend(passport: unknown, chain: unknown, request: unknown, signature: unknown, o: delegation.ChainSpendContext): ReturnType<typeof delegation.checkChainSpend> {
+  return delegation.checkChainSpend(passport, chain, request, signature, { ...o, cfoVerify: storedCfoVerify });
+}
+/** Whether an agent holds a non-money action scope (./delegation.ts checkAction), the CFO's passkey checked by storedSignature. */
+export function checkAction(passport: unknown, chain: unknown, request: unknown, signature: unknown, o: delegation.ActionContext): ReturnType<typeof delegation.checkAction> {
+  return delegation.checkAction(passport, chain, request, signature, { ...o, cfoVerify: storedCfoVerify });
+}
+/** A passport VC (./vc.ts verifyPassportVc), the CFO's passkey checked by storedSignature. */
+export function verifyPassportVc(credential: unknown, o: core.PassportCheck): ReturnType<typeof vc.verifyPassportVc> {
+  return vc.verifyPassportVc(credential, { ...o, cfoVerify: storedCfoVerify });
+}
+/** A sub-passport VC with its CFO's passport (./vc.ts verifySubPassportVc), the CFO's passkey checked by storedSignature. */
+export function verifySubPassportVc(credential: unknown, passport: unknown, o: core.PassportCheck & delegation.ChainCheck): ReturnType<typeof vc.verifySubPassportVc> {
+  return vc.verifySubPassportVc(credential, passport, { ...o, cfoVerify: storedCfoVerify });
 }

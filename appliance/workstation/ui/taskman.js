@@ -3,7 +3,7 @@
 /* global window, requestAnimationFrame */
 "use strict";
 (function () {
-  function fit(c) { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
+  function fit(c) { var r = (window.__purserBox ? window.__purserBox(c) : c.getBoundingClientRect()), d = window.devicePixelRatio || 1; if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, W: r.width, H: r.height }; }
   function mount(box, k) {
     var h = k.h, ui = k.ui, call = k.call, data = null, sort = "cpu", q = "", seen = false, hist = { cpu: [], mem: [] }, tab = "proc";
     var tiles = h("div", { cls: "nt-tiles" }), tabs = h("div", { cls: "sk-tabs" }), pane = h("div"), find = h("input", { type: "search", cls: "jr-in", placeholder: "Find a process", "aria-label": "Find a process" });

@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use p256::ecdsa::signature::Verifier;
 use purser_key_app::authenticator::{Authenticator, Config, ALL_ALGORITHMS, MAX_MSG};
 use purser_key_app::ctap::*;
-use purser_key_core::approval::{approval_challenge, b64url_32, bind_sha256, terms_sha256};
+use purser_key_core::approval::{approval_challenge, b64url, b64url_32, bind_sha256, pair_sha256, terms_sha256};
 use purser_key_core::cbor::{Item, Reader, Writer};
 use purser_key_core::mldsa;
 use purser_key_core::render::{Footer, EPAPER_213, TFT_240X135};
@@ -42,7 +42,16 @@ fn device(f: impl FnOnce(&mut Dev<'_>, &Rc<RefCell<World>>)) {
 
 /// [`device`], making keys only for `algorithms` (a board's subset).
 fn device_with(algorithms: &'static [i32], f: impl FnOnce(&mut Dev<'_>, &Rc<RefCell<World>>)) {
-    with_client(None, |client| {
+    device_in(algorithms, None, f)
+}
+
+/// [`device_with`], its internal store kept in `state_dir` between calls (a power cycle), else in RAM.
+fn device_in(
+    algorithms: &'static [i32],
+    state_dir: Option<std::path::PathBuf>,
+    f: impl FnOnce(&mut Dev<'_>, &Rc<RefCell<World>>),
+) {
+    with_client(state_dir, |client| {
         let world = Rc::new(RefCell::new(World::default()));
         let (tx, rx) = mpsc::channel();
         let w = world.clone();
@@ -118,20 +127,32 @@ struct Made {
 
 /// makeCredential of an approval credential (PIN-verified, one press).
 fn make(dev: &mut Dev<'_>, world: &Rc<RefCell<World>>, alg: i32) -> Made {
+    let (made, a) = make_attested(dev, world, alg, &[]);
+    assert_eq!(map(&a).get_int(1).unwrap(), Some(Item::Text("none")));
+    made
+}
+
+/// [`make`], with attestationFormatsPreference (0x0B) when `formats` is not empty; also the device's whole answer.
+fn make_attested(dev: &mut Dev<'_>, world: &Rc<RefCell<World>>, alg: i32, formats: &[&str]) -> (Made, Vec<u8>) {
     let cdh = [0x33u8; 32];
     let auth = pin_auth(dev, &cdh);
     press(world, READ);
     let (s, a) = call(dev, MAKE_CREDENTIAL, |w| {
-        w.map(6).int(1).bytes(&cdh);
+        w.map(if formats.is_empty() { 6 } else { 7 }).int(1).bytes(&cdh);
         w.int(2).map(1).text("id").text(RP);
         w.int(3).map(1).text("id").bytes(b"cfo");
         w.int(4).array(1).map(2).text("alg").int(alg.into()).text("type").text("public-key");
         w.int(6).map(1).text("purser-approval").bool(true);
         w.int(8).bytes(&auth);
+        if !formats.is_empty() {
+            w.int(0x0B).array(formats.len());
+            for f in formats {
+                w.text(f);
+            }
+        }
     });
     assert_eq!(s, OK, "makeCredential");
     let m = map(&a);
-    assert_eq!(m.get_int(1).unwrap(), Some(Item::Text("none")));
     let ad = m.get_int(2).unwrap().unwrap().as_bytes().unwrap();
     assert_eq!(ad[32] & 0x45, 0x45, "UP, UV and AT");
     assert_eq!(&ad[37..53], &AAGUID);
@@ -150,7 +171,8 @@ fn make(dev: &mut Dev<'_>, world: &Rc<RefCell<World>>, alg: i32) -> Made {
             cose.get_int(-1).unwrap().unwrap().as_bytes().unwrap().to_vec()
         }
     };
-    Made { id, alg, pk }
+    assert_eq!(count(ad), 0, "a new credential's counter starts at 0");
+    (Made { id, alg, pk }, a)
 }
 
 fn client_data(challenge: &[u8; 32]) -> String {
@@ -220,8 +242,8 @@ fn count(ad: &[u8]) -> u32 {
 
 fn verify_es256(pk: &[u8], msg: &[u8], der: &[u8]) -> bool {
     let vk = p256::ecdsa::VerifyingKey::from_sec1_bytes(&[&[4u8][..], pk].concat()).unwrap();
-    let sig = p256::ecdsa::Signature::from_der(der).unwrap();
-    vk.verify(msg, &sig).is_ok()
+    // Not a DER ECDSA signature (an ML-DSA one offered in its place): does not verify.
+    p256::ecdsa::Signature::from_der(der).is_ok_and(|sig| vk.verify(msg, &sig).is_ok())
 }
 
 /// A device with a PIN, an ES256 approval passkey and an ML-DSA leg.
@@ -335,12 +357,12 @@ fn no_user_presence_means_no_signature() {
         assert_eq!(s, ERR_UNSUPPORTED_OPTION);
         // No PIN token: no user verification, no signature.
         assert_eq!(approve(dev, &hw, &pq, What::Terms(TERMS), &cdj, false).0, ERR_PUAT_REQUIRED);
-        // None of these moved the counter: the first signature that does come out carries 1 and 2.
+        // None of these moved a counter: the first signature that does come out carries 1 on each credential.
         press(world, READ);
         let (s, a) = approve(dev, &hw, &pq, What::Terms(TERMS), &cdj, true);
         assert_eq!(s, OK);
         let ((ad1, _), (ad2, _)) = legs(&a);
-        assert_eq!((count(&ad1), count(&ad2)), (1, 2));
+        assert_eq!((count(&ad1), count(&ad2)), (1, 1));
     });
 }
 
@@ -349,16 +371,18 @@ fn a_replayed_challenge_gets_a_new_counter_every_time() {
     device(|dev, world| {
         let (hw, pq) = enrolled(dev, world, ML_DSA_65);
         let cdj = client_data(&approval_challenge(&terms_sha256(TERMS.as_bytes())));
-        let mut seen = Vec::new();
+        let (mut es, mut ml) = (Vec::new(), Vec::new());
         for _ in 0..3 {
             // The same request again: it needs a new PIN token and a new press, and its counters are new.
             press(world, READ);
             let (s, a) = approve(dev, &hw, &pq, What::Terms(TERMS), &cdj, true);
             assert_eq!(s, OK);
             let ((ad1, _), (ad2, _)) = legs(&a);
-            seen.extend([count(&ad1), count(&ad2)]);
+            es.push(count(&ad1));
+            ml.push(count(&ad2));
         }
-        assert_eq!(seen, vec![1, 2, 3, 4, 5, 6], "strictly increasing: a server that stored n refuses any replay of n");
+        // Strictly increasing on each credential: a server that stored n for a credential refuses any replay of n.
+        assert_eq!((es, ml), (vec![1, 2, 3], vec![1, 2, 3]));
         // A used PIN token is gone: the same pinUvAuthParam a second time is refused.
         let cdh: [u8; 32] = Sha256::digest(cdj.as_bytes()).into();
         let auth = pin_auth(dev, &cdh);
@@ -454,10 +478,13 @@ fn signs_both_legs_over_exactly_the_terms_it_shows() {
             assert_eq!(cred.get_text("id").unwrap().unwrap().as_bytes().unwrap(), hw.id.as_slice());
             let ((ad1, sig1), (ad2, sig2)) = legs(&a);
             let cdh = Sha256::digest(cdj.as_bytes());
+            let pair = pair_sha256(&cdh.into(), &hw.id, count(&ad1), &pq.id, count(&ad2));
             for ad in [&ad1, &ad2] {
                 assert_eq!(&ad[..32], Sha256::digest(RP.as_bytes()).as_slice());
                 assert_eq!(ad[32], 0x85, "UP, UV, ED");
-                assert_eq!(&ad[37..], b"\xa1\x69purser-uv\x63pin");
+                assert_eq!(&ad[37..52], b"\xa2\x69purser-uv\x63pin");
+                assert_eq!(&ad[52..66], b"\x6bpurser-pair\x58\x20");
+                assert_eq!(&ad[66..], &pair, "each leg names both");
             }
             assert!(verify_es256(&hw.pk, &[ad1.as_slice(), &cdh].concat(), &sig1), "the ES256 leg verifies");
             assert_eq!(sig2.len(), webauthn::ml_dsa_signature_len(pq_alg).unwrap());
@@ -472,7 +499,7 @@ fn signs_both_legs_over_exactly_the_terms_it_shows() {
             // The screen the person confirmed is the screen it shows signed.
             let w = world.borrow();
             let kinds: Vec<_> = w.screens.iter().rev().take(2).map(|s| (s.0, s.1)).collect();
-            assert_eq!(kinds, vec![("payment", Footer::Signed(2)), ("payment", Footer::PressToSign)]);
+            assert_eq!(kinds, vec![("payment", Footer::Signed(1)), ("payment", Footer::PressToSign)]);
         });
     }
 }
@@ -651,4 +678,235 @@ fn display_snapshots() {
             std::fs::read(&path).unwrap_or_else(|_| panic!("{name}: run with PURSER_KEY_UPDATE_SNAPSHOTS=1 once"));
         assert!(got == want, "{name}: the screen changed (PURSER_KEY_UPDATE_SNAPSHOTS=1 to accept it after looking)");
     }
+}
+
+fn b64u(b: &[u8]) -> String {
+    let mut out = vec![0u8; b.len().div_ceil(3) * 4];
+    let n = b64url(b, &mut out);
+    String::from_utf8(out[..n].to_vec()).unwrap()
+}
+
+fn un_b64u(s: &str) -> Vec<u8> {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut bits = 0u32;
+    let mut n = 0;
+    let mut out = Vec::new();
+    for c in s.bytes() {
+        bits = (bits << 6) | A.iter().position(|&a| a == c).expect("base64url") as u32;
+        n += 6;
+        if n >= 8 {
+            n -= 8;
+            out.push((bits >> n) as u8);
+        }
+    }
+    out
+}
+
+/// What a host verifier of a two-leg approval checks (src/passkey/purserKeyPair.ts does the same in TypeScript):
+/// both legs, the same client data, each leg's own key, and in each leg's signed bytes the pair hash of both.
+fn verify_pair(hw: &Made, pq: &Made, cdj: (&str, &str), es: &Signed, ml: &Signed) -> Result<(), &'static str> {
+    if cdj.0 != cdj.1 {
+        return Err("the two legs signed different client data");
+    }
+    let cdh: [u8; 32] = Sha256::digest(cdj.0.as_bytes()).into();
+    let pair = pair_sha256(&cdh, &hw.id, count(&es.0), &pq.id, count(&ml.0));
+    for (ad, _) in [es, ml] {
+        if ad.len() != 98 || &ad[52..66] != b"\x6bpurser-pair\x58\x20" || ad[66..] != pair {
+            return Err("a leg does not name the other");
+        }
+    }
+    if !verify_es256(&hw.pk, &[es.0.as_slice(), &cdh].concat(), &es.1) {
+        return Err("the ES256 leg does not verify");
+    }
+    if mldsa::verify(pq.alg, &pq.pk, &[ml.0.as_slice(), &cdh].concat(), &ml.1).is_err() {
+        return Err("the ML-DSA leg does not verify");
+    }
+    Ok(())
+}
+
+/// #378: one approval, two signatures bound to each other. Neither leg can be paired with a leg of another
+/// approval, nor with the same device's leg swapped in, nor with another device's key.
+#[test]
+fn the_two_legs_of_an_approval_are_bound_to_each_other() {
+    device_with(&[ML_DSA_65, ES256], |dev, world| {
+        let (hw, pq) = enrolled(dev, world, ML_DSA_65);
+        let cdj = client_data(&approval_challenge(&terms_sha256(TERMS.as_bytes())));
+        press(world, READ);
+        let (s, a) = approve(dev, &hw, &pq, What::Terms(TERMS), &cdj, true);
+        assert_eq!(s, OK);
+        let (es, ml) = legs(&a);
+        assert_eq!(verify_pair(&hw, &pq, (&cdj, &cdj), &es, &ml), Ok(()));
+
+        // A second approval, of other terms: its legs are fine together, but never with the first's.
+        let other_terms = TERMS.replace("P-0042", "P-0043");
+        let cdj2 = client_data(&approval_challenge(&terms_sha256(other_terms.as_bytes())));
+        press(world, READ);
+        let (s, a2) = approve(dev, &hw, &pq, What::Terms(&other_terms), &cdj2, true);
+        assert_eq!(s, OK);
+        let (es2, ml2) = legs(&a2);
+        assert_eq!(verify_pair(&hw, &pq, (&cdj2, &cdj2), &es2, &ml2), Ok(()));
+        assert_eq!(verify_pair(&hw, &pq, (&cdj, &cdj2), &es, &ml2), Err("the two legs signed different client data"));
+        assert_eq!(verify_pair(&hw, &pq, (&cdj, &cdj), &es, &ml2), Err("a leg does not name the other"));
+        // The same approval again (same challenge, new press): the old ML-DSA leg does not pair with the new ES256.
+        press(world, READ);
+        let (_, a3) = approve(dev, &hw, &pq, What::Terms(TERMS), &cdj, true);
+        let (es3, _) = legs(&a3);
+        assert_eq!(verify_pair(&hw, &pq, (&cdj, &cdj), &es3, &ml), Err("a leg does not name the other"));
+        // Swapped: the ML-DSA leg offered as the ES256 one and the other way round, or the two credential ids
+        // swapped in the roles: refused either way.
+        assert_eq!(verify_pair(&hw, &pq, (&cdj, &cdj), &ml, &es), Err("the ES256 leg does not verify"));
+        let hw_as_pq = Made { id: hw.id.clone(), alg: pq.alg, pk: pq.pk.clone() };
+        let pq_as_hw = Made { id: pq.id.clone(), alg: hw.alg, pk: hw.pk.clone() };
+        assert_eq!(verify_pair(&pq_as_hw, &hw_as_pq, (&cdj, &cdj), &es, &ml), Err("a leg does not name the other"));
+        // Another device's ML-DSA key under this device's credential id: the pair holds, the signature does not.
+        let stranger = Made { id: pq.id.clone(), alg: pq.alg, pk: vec![0x11; pq.pk.len()] };
+        assert_eq!(verify_pair(&hw, &stranger, (&cdj, &cdj), &es, &ml), Err("the ML-DSA leg does not verify"));
+
+        // A recorded device output for the TypeScript verifier (test/purser-key-binding.test.ts), with the ES256
+        // credential's packed self attestation. PURSER_KEY_UPDATE_VECTORS=1 rewrites it; otherwise the committed
+        // one must still be a valid output of this firmware's format.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/vectors/paired-approval.json");
+        if std::env::var_os("PURSER_KEY_UPDATE_VECTORS").is_some() {
+            let (att_hw, att) = make_attested(dev, world, ES256, &["packed", "none"]);
+            let m = map(&att);
+            let st = m.get_int(3).unwrap().unwrap();
+            let mut obj = vec![0u8; 1024];
+            let mut w = Writer::new(&mut obj);
+            w.map(3).text("fmt").text("packed").text("attStmt").map(2);
+            w.text("alg").int(-7).text("sig").bytes(st.get_text("sig").unwrap().unwrap().as_bytes().unwrap());
+            w.text("authData").bytes(m.get_int(2).unwrap().unwrap().as_bytes().unwrap());
+            let n = w.finish().unwrap();
+            let json = format!(
+                "{{\n  \"_\": \"Recorded by purser-key-emulator's the_two_legs_of_an_approval_are_bound_to_each_other: one \
+                 approval of fictional terms (test money only), both legs, from the firmware run whole; and a packed \
+                 self attestation. Keys made for this record only.\",\n  \"rpId\": \"{RP}\",\n  \"origin\": \
+                 \"{ORIGIN}\",\n  \"terms\": {terms:?},\n  \"classical_id\": \"{}\",\n  \"classical_publicKey\": \
+                 \"{}\",\n  \"classical_authenticatorData\": \"{}\",\n  \"classical_signature\": \"{}\",\n  \
+                 \"pq_id\": \"{}\",\n  \"pq_publicKey\": \"{}\",\n  \"pq_authenticatorData\": \"{}\",\n  \
+                 \"pq_signature\": \"{}\",\n  \"clientDataJSON\": \"{}\",\n  \"attestation_clientDataHash\": \
+                 \"{}\",\n  \"attestation_attestationObject\": \"{}\",\n  \"attestation_publicKey\": \"{}\"\n}}\n",
+                b64u(&hw.id),
+                b64u(&hw.pk),
+                b64u(&es.0),
+                b64u(&es.1),
+                b64u(&pq.id),
+                b64u(&pq.pk),
+                b64u(&ml.0),
+                b64u(&ml.1),
+                b64u(cdj.as_bytes()),
+                b64u(&[0x33u8; 32]),
+                b64u(&obj[..n]),
+                b64u(&att_hw.pk),
+                terms = TERMS,
+            );
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, json).unwrap();
+        }
+        let v =
+            std::fs::read_to_string(&path).expect("tests/vectors/paired-approval.json: PURSER_KEY_UPDATE_VECTORS=1");
+        let f = |k: &str| {
+            let at = v.find(&format!("\"{k}\": \"")).unwrap_or_else(|| panic!("{k}")) + k.len() + 5;
+            v[at..at + v[at..].find('"').unwrap()].to_string()
+        };
+        let rec = |p: &str, alg| Made {
+            id: un_b64u(&f(&format!("{p}_id"))),
+            alg,
+            pk: un_b64u(&f(&format!("{p}_publicKey"))),
+        };
+        let leg = |p: &str| (un_b64u(&f(&format!("{p}_authenticatorData"))), un_b64u(&f(&format!("{p}_signature"))));
+        let cdj = String::from_utf8(un_b64u(&f("clientDataJSON"))).unwrap();
+        let (rhw, rpq) = (rec("classical", ES256), rec("pq", ML_DSA_65));
+        assert_eq!(verify_pair(&rhw, &rpq, (&cdj, &cdj), &leg("classical"), &leg("pq")), Ok(()), "the recorded vector");
+    });
+}
+
+/// #322: each credential has its own counter, stored before use; it persists across a power cycle, a new credential
+/// starts at 0, and a credential made by earlier firmware (one device-wide counter) continues above that counter.
+#[test]
+fn each_credential_has_its_own_counter_and_none_goes_back() {
+    let dir = std::env::temp_dir().join(format!("purser-key-counters-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let algs: &'static [i32] = &[ML_DSA_65, ES256];
+    let cdj = client_data(&approval_challenge(&terms_sha256(TERMS.as_bytes())));
+    let approve_counts = |dev: &mut Dev<'_>, world: &Rc<RefCell<World>>, hw: &Made, pq: &Made| {
+        press(world, READ);
+        let (s, a) = approve(dev, hw, pq, What::Terms(TERMS), &cdj, true);
+        assert_eq!(s, OK);
+        let ((ad1, _), (ad2, _)) = legs(&a);
+        (count(&ad1), count(&ad2))
+    };
+    let mut keys = None;
+    device_in(algs, Some(dir.clone()), |dev, world| {
+        let (hw, pq) = enrolled(dev, world, ML_DSA_65);
+        assert_eq!(approve_counts(dev, world, &hw, &pq), (1, 1));
+        assert_eq!(approve_counts(dev, world, &hw, &pq), (2, 2));
+        // A second ML-DSA credential: its own counter, from 1; the ES256 one goes on from 2.
+        let pq2 = make(dev, world, ML_DSA_65);
+        assert_eq!(approve_counts(dev, world, &hw, &pq2), (3, 1));
+        keys = Some((hw, pq, pq2));
+    });
+    let (hw, pq, pq2) = keys.unwrap();
+    // Power cycle: the counters are where they were.
+    device_in(algs, Some(dir.clone()), |dev, world| {
+        assert_eq!(approve_counts(dev, world, &hw, &pq), (4, 3));
+        assert_eq!(approve_counts(dev, world, &hw, &pq2), (5, 2));
+    });
+    // Earlier firmware: one device-wide counter (`ctr`), no file per credential. Simulate a key that signed 40
+    // times with it: the first leg of pq after the update continues above 40, never below what a server stored.
+    with_client(Some(dir.clone()), |mut c| {
+        use trussed_core::types::{Location, Message, PathBuf};
+        use trussed_core::FilesystemClient;
+        let hex: String = pq.id[..16].iter().map(|b| format!("{b:02x}")).collect();
+        macro_rules! run {
+            ($e:expr) => {{
+                let mut f = $e.unwrap();
+                loop {
+                    if let core::task::Poll::Ready(x) = f.poll() {
+                        break x.unwrap();
+                    }
+                }
+            }};
+        }
+        run!(c.remove_file(Location::Internal, PathBuf::try_from(format!("ct/{hex}").as_str()).unwrap()));
+        let ctr = Message::try_from(&40u32.to_be_bytes()[..]).unwrap();
+        run!(c.write_file(Location::Internal, PathBuf::try_from("ctr").unwrap(), ctr, None));
+    });
+    device_in(algs, Some(dir.clone()), |dev, world| {
+        assert_eq!(approve_counts(dev, world, &hw, &pq), (6, 41));
+        assert_eq!(approve_counts(dev, world, &hw, &pq), (7, 42));
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #322: the attestation statement: "none" by default; "packed" self attestation for an ES256 credential when the
+/// host asks for it first; never for an ML-DSA credential (its authenticatorData does not fit a Trussed message).
+#[test]
+fn attests_itself_only_when_asked_and_only_for_es256() {
+    device(|dev, world| {
+        set_pin(dev);
+        let (hw, a) = make_attested(dev, world, ES256, &["packed", "none"]);
+        let m = map(&a);
+        assert_eq!(m.get_int(1).unwrap(), Some(Item::Text("packed")));
+        let ad = m.get_int(2).unwrap().unwrap().as_bytes().unwrap();
+        let st = m.get_int(3).unwrap().unwrap();
+        assert_eq!(st.get_text("alg").unwrap(), Some(Item::Int(-7)));
+        assert_eq!(st.get_text("x5c").unwrap(), None, "self attestation: no certificate, no claim about the device");
+        let sig = st.get_text("sig").unwrap().unwrap().as_bytes().unwrap();
+        // The new key signed authenticatorData ‖ clientDataHash (the helper's 0x33 × 32).
+        assert!(verify_es256(&hw.pk, &[ad, &[0x33u8; 32]].concat(), sig));
+        assert!(!verify_es256(&hw.pk, &[ad, &[0x34u8; 32]].concat(), sig));
+        // "none" first, or a format the device does not know before it: "none" (an unknown name is skipped).
+        let (_, a) = make_attested(dev, world, ES256, &["none", "packed"]);
+        assert_eq!(map(&a).get_int(1).unwrap(), Some(Item::Text("none")));
+        let (_, a) = make_attested(dev, world, ES256, &["tpm", "packed"]);
+        assert_eq!(map(&a).get_int(1).unwrap(), Some(Item::Text("packed")));
+        let (_, a) = make_attested(dev, world, ES256, &["tpm"]);
+        assert_eq!(map(&a).get_int(1).unwrap(), Some(Item::Text("none")));
+        // An ML-DSA credential is never self-attested: "none".
+        let (_, a) = make_attested(dev, world, ML_DSA_65, &["packed"]);
+        let m = map(&a);
+        assert_eq!(m.get_int(1).unwrap(), Some(Item::Text("none")));
+        assert_eq!(m.get_int(3).unwrap().map(|i| matches!(i, Item::Map(..))), Some(true));
+    });
 }

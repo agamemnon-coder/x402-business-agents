@@ -1,13 +1,17 @@
 {
   "uuid": "purser@purser.os",
   "name": "Purser",
-  "description": "Purser OS Workstation: the guard, the vault and the N1 link, approvals waiting, the Purser companion, a Purser section in Quick Settings, the launcher on Super+Space, and the overview without its dock. Reads purser-desk's state file; approves nothing.",
+  "description": "Purser OS Workstation: the guard, the vault and the N1 link, approvals waiting, Lockdown Mode, the Purser companion, a Purser section in Quick Settings, the launcher on Super+Space, the overview without its dock, and the Purser lock screen (a status line in words, nothing to click). Reads purser-desk's state file; approves nothing.",
   "shell-version": [
     "49",
     "50",
     "51"
   ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ],
   "settings-schema": "org.gnome.shell.extensions.purser",
   "url": "https://github.com/agamemnon-coder/x402-business-agents/tree/main/appliance/workstation",
-  "version-name": "1.1"
+  "version-name": "1.2"
 }

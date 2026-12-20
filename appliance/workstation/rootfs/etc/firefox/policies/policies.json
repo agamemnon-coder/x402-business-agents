@@ -11,6 +11,16 @@
     "Cookies": { "Behavior": "reject-tracker-and-partition-foreign", "Locked": true },
     "FirefoxHome": { "SponsoredTopSites": false, "SponsoredPocket": false, "Locked": true },
     "UserMessaging": { "ExtensionRecommendations": false, "FeatureRecommendations": false, "SkipOnboarding": true },
+    "Homepage": { "URL": "file:///usr/share/purser/start/index.html", "StartPage": "homepage", "Locked": false },
+    "NewTabPage": false,
+    "NoDefaultBookmarks": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "ManagedBookmarks": [
+      { "toplevel_name": "Purser OS" },
+      { "name": "Purser OS Workstation", "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/purser-os-workstation.md" },
+      { "name": "Install and update", "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/appliance/INSTALL.md" }
+    ],
     "PasswordManagerEnabled": false,
     "OfferToSaveLogins": false,
     "ExtensionSettings": {

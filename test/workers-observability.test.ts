@@ -53,8 +53,15 @@ describe("the site Worker keeps invocation logs, so its URLs carry no secret (P1
     const params = new Set([...src.matchAll(/searchParams\.get\("([^"]+)"\)/g)].map((m) => m[1]));
     // 15 Dec 2026: ref, a pilot request's reference (PR-…) on the owner's invoice download; not a secret: the download
     // needs the inbox key in the Authorization header (worker/src/pilotDesk.ts invoice).
-    expect([...params].sort()).toEqual(["ref", "v", "view"]);
+    // 20 Dec 2026: the pilot form's sign-in callback (worker/src/pilotSignin.ts) is the one reader of an OAuth `code`, its
+    // `state` and the provider's `error`, where the protocol puts them. The code is single-use and spent on arrival, and
+    // worthless without its PKCE verifier, which lives only in the HttpOnly signed cookie (never in a URL, RFC 9700 2.1.1);
+    // the state is a CSRF value, not a secret. test/pilot-signin.test.ts: no code, token or secret in a log line.
+    expect([...params].sort()).toEqual(["code", "error", "ref", "state", "v", "view"]);
+    const oauthReaders = readdirSync("worker/src").filter((f) => f.endsWith(".ts") && /searchParams\.get\("(code|state|error)"\)/.test(readFileSync(`worker/src/${f}`, "utf8")));
+    expect(oauthReaders).toEqual(["pilotSignin.ts"]);
+    expect(readFileSync("worker/src/pilotSignin.ts", "utf8")).toMatch(/code_challenge_method: "S256"/);
     // The one id in a path is a proposal id (/approve/<id>): naming it signs nothing, the passkey does.
-    expect(src).not.toMatch(/searchParams\.get\("(code|state|token|sig|t|k|key|secret)"\)/);
+    expect(src).not.toMatch(/searchParams\.get\("(token|sig|t|k|key|secret)"\)/);
   });
 });

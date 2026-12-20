@@ -3,8 +3,8 @@
 //! | Command | What it does |
 //! |---|---|
 //! | `getInfo` (0x04) | Versions, the `purser` extension, the AAGUID, options, max message size 7609, algorithms -50, -49, -7 |
-//! | `makeCredential` (0x01) | A new key, made inside the device (Trussed): ES256, ML-DSA-65 or ML-DSA-87, in the RP's order of preference. Extension `purser-approval: true` makes an **approval** credential, which never signs a bare clientDataHash. Attestation "none"; COSE EC2 or AKP (RFC 9964) |
-//! | `getAssertion` (0x02) | Standard path: login credentials only. Purser path (extension `purser`): the device takes the canonical `terms` (or a `bind` of its own ML-DSA key) and the full `clientDataJSON`, checks SHA-256(clientDataJSON) = clientDataHash, recomputes terms_sha256 from the terms it will draw, refuses unless the challenge is SHA-256("purser/approve/v1" ‖ it), draws, waits for the press, and signs with **both** legs (the ES256 credential on the allow list, the ML-DSA credential named in the extension), each with its own counter value |
+//! | `makeCredential` (0x01) | A new key, made inside the device (Trussed): ES256, ML-DSA-65 or ML-DSA-87, in the RP's order of preference. Extension `purser-approval: true` makes an **approval** credential, which never signs a bare clientDataHash. Attestation "none", or "packed" self attestation for ES256 when the host lists it first in attestationFormatsPreference (0x0B); COSE EC2 or AKP (RFC 9964). Each credential gets its own signature counter, starting at 0 |
+//! | `getAssertion` (0x02) | Standard path: login credentials only. Purser path (extension `purser`): the device takes the canonical `terms` (or a `bind` of its own ML-DSA key) and the full `clientDataJSON`, checks SHA-256(clientDataJSON) = clientDataHash, recomputes terms_sha256 from the terms it will draw, refuses unless the challenge is SHA-256("purser/approve/v1" ‖ it), draws, waits for the press, and signs with **both** legs (the ES256 credential on the allow list, the ML-DSA credential named in the extension), each with its own credential's counter, and each carrying the pair hash of both (`purser-pair`: the client data hash, both credential ids, both counters) in its signed authenticator data |
 //! | `clientPIN` (0x06) | getPinRetries (0x01), setPIN (0x03), getPinToken (0x05); see below |
 //!
 //! The PIN: the device stores SHA-256(PIN) and an 8-try counter spent before each compare (`purser_key_core::pin`).
@@ -88,6 +88,45 @@ fn need<'a>(m: &Item<'a>, k: i128) -> Result<Item<'a>, u8> {
 
 fn hash32(b: &[u8]) -> Result<[u8; 32], u8> {
     b.try_into().map_err(|_| ERR_INVALID_PARAMETER)
+}
+
+/// The attestation statement a new credential comes with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    /// "none": the default; nothing is claimed about the key or the device.
+    None,
+    /// "packed" self attestation: the new ES256 key signs its own authenticatorData ‖ clientDataHash.
+    PackedSelf,
+}
+
+impl Format {
+    fn name(self) -> &'static str {
+        match self {
+            Format::None => "none",
+            Format::PackedSelf => "packed",
+        }
+    }
+}
+
+/// The format of makeCredential's attestationFormatsPreference (0x0B, CTAP 2.2): the first in the host's list this
+/// device gives for `alg`. "packed" (self attestation) for ES256 only: an ML-DSA key's authenticatorData (about
+/// 2 KB) does not fit a Trussed message (1 KB), and its possession is proven when the two keys are bound. Without a
+/// list, or with no format here in it, "none".
+fn attestation_format(pref: Option<Item<'_>>, alg: i32) -> Result<Format, CborError> {
+    let Some(pref) = pref else { return Ok(Format::None) };
+    let mut chosen = None;
+    pref.each(|f| {
+        let f = f.as_text()?;
+        if chosen.is_none() {
+            chosen = match f {
+                "packed" if alg == ES256 => Some(Format::PackedSelf),
+                "none" => Some(Format::None),
+                _ => None,
+            };
+        }
+        Ok(())
+    })?;
+    Ok(chosen.unwrap_or(Format::None))
 }
 
 /// The status of an approval refusal, and what the screen says.
@@ -307,6 +346,10 @@ where
         }
     }
 
+    // makeCredential and getAssertion are not inlined into `call`, so their buffers (a new key's authenticatorData,
+    // public key and self attestation; an approval's two signatures) are never on the stack together: the Solo 2's
+    // RAM budget (targets/solo2/README.md, stack-budget.py).
+    #[inline(never)]
     fn make_credential(&mut self, body: &[u8], out: &mut [u8]) -> Answer {
         let m = Reader::new(body).only().map_err(cbor)?;
         let cdh = hash32(need(&m, 1)?.as_bytes().map_err(cbor)?)?;
@@ -394,21 +437,52 @@ where
             key,
             rp_id_hash: Sha256::digest(rp_id.as_bytes()).into(),
         };
+        // Its counter starts at 0, written before the credential exists, so it never inherits another's value.
+        state::new_counter(&mut self.client, &id).map_err(|_| ERR_KEY_STORE_FULL)?;
         state::store_credential(&mut self.client, &cred).map_err(|_| ERR_KEY_STORE_FULL)?;
 
         let mut ad = [0u8; 2800];
         let mut aw = Writer::new(&mut ad);
         let attested = Attested { aaguid: &self.cfg.aaguid, credential_id: &id, alg, public_key: &pk[..pk_len] };
-        webauthn::authenticator_data(&mut aw, &cred.rp_id_hash, true, uv.then_some(UV_PIN), 0, Some(&attested))
+        webauthn::authenticator_data(&mut aw, &cred.rp_id_hash, true, uv.then_some(UV_PIN), None, 0, Some(&attested))
             .map_err(cbor)?;
         let ad_len = aw.finish().map_err(cbor)?;
+        let fmt = attestation_format(m.get_int(0x0B).map_err(cbor)?, alg).map_err(cbor)?;
+        let mut sig = [0u8; 80];
+        let sig_len = match fmt {
+            Format::PackedSelf => {
+                // Self attestation (WebAuthn section 8.2, packed, no x5c): the new key signs authenticatorData ‖
+                // clientDataHash. It proves the key was made here and signs; it says nothing about which device
+                // made it (no attestation key: the product's sits in the secure element).
+                let mut msg = [0u8; 512];
+                let total = ad_len + 32;
+                let buf = msg.get_mut(..total).ok_or(ERR_OTHER)?;
+                buf[..ad_len].copy_from_slice(&ad[..ad_len]);
+                buf[ad_len..].copy_from_slice(&cdh);
+                let s = tcall!(self.client.sign_p256(key, buf, SignatureSerialization::Asn1Der))
+                    .map_err(|_| ERR_OTHER)?
+                    .signature;
+                sig.get_mut(..s.len()).ok_or(ERR_OTHER)?.copy_from_slice(&s);
+                s.len()
+            }
+            Format::None => 0,
+        };
         let mut w = Writer::new(out);
-        w.map(3).int(1).text("none").int(2).bytes(&ad[..ad_len]).int(3).map(0);
+        w.map(3).int(1).text(fmt.name()).int(2).bytes(&ad[..ad_len]).int(3);
+        match fmt {
+            Format::PackedSelf => {
+                w.map(2).text("alg").int(i64::from(alg)).text("sig").bytes(&sig[..sig_len]);
+            }
+            Format::None => {
+                w.map(0);
+            }
+        }
         let n = w.finish().map_err(cbor)?;
         self.idle();
         Ok(n)
     }
 
+    #[inline(never)]
     fn get_assertion(&mut self, body: &[u8], out: &mut [u8]) -> Answer {
         let m = Reader::new(body).only().map_err(cbor)?;
         let rp_id = need(&m, 1)?.as_text().map_err(cbor)?;
@@ -452,10 +526,11 @@ where
             return Err(ERR_OTHER);
         }
         self.press(&page)?;
-        let n = counter::next(&mut state::Counter(&mut self.client)).map_err(|_| ERR_PURSER_COUNTER)?;
+        let n = counter::next(&mut state::Counter::of(&mut self.client, &cred.id)).map_err(|_| ERR_PURSER_COUNTER)?;
         let msg = AssertionMessage::new(&cred.rp_id_hash, uv.then_some(UV_PIN), n, cdh).map_err(cbor)?;
         let mut sig = [0u8; webauthn::MAX_ML_DSA_SIGNATURE];
         let sig_len = self.sign(cred, &msg, &mut sig)?;
+        state::count_signatures(&mut self.client, 1);
         self.panel.show(&page, Footer::Signed(n));
         let mut w = Writer::new(out);
         w.map(3).int(1).map(2).text("id").bytes(&cred.id).text("type").text("public-key");
@@ -532,17 +607,22 @@ where
         let confirmed = shown
             .confirm(UserAction { verified: true, pressed: true, ms_after_shown: ms })
             .map_err(|e| self.refuse(e))?;
-        // Each leg's counter value is stored before it is used.
-        let mut ctr = state::Counter(&mut self.client);
-        let n1 = counter::next(&mut ctr).map_err(|_| ERR_PURSER_COUNTER)?;
-        let n2 = counter::next(&mut ctr).map_err(|_| ERR_PURSER_COUNTER)?;
+        // Each leg's own counter value is stored before it is used.
+        let n1 =
+            counter::next(&mut state::Counter::of(&mut self.client, &classical.id)).map_err(|_| ERR_PURSER_COUNTER)?;
+        let n2 = counter::next(&mut state::Counter::of(&mut self.client, &pq.id)).map_err(|_| ERR_PURSER_COUNTER)?;
+        // Both legs carry the pair hash of both (purser-pair): one approval, two signatures, neither usable alone.
         let signing = confirmed
-            .messages(Leg { sign_count: n1, uv_method: UV_PIN }, Leg { sign_count: n2, uv_method: UV_PIN })
+            .messages(
+                Leg { credential_id: &classical.id, sign_count: n1, uv_method: UV_PIN },
+                Leg { credential_id: &pq.id, sign_count: n2, uv_method: UV_PIN },
+            )
             .map_err(|e| self.refuse(e))?;
         let mut sig1 = [0u8; 80];
         let l1 = self.sign(classical, &signing.classical, &mut sig1)?;
         let mut sig2 = [0u8; webauthn::MAX_ML_DSA_SIGNATURE];
         let l2 = self.sign(&pq, &signing.pq, &mut sig2)?;
+        state::count_signatures(&mut self.client, 2);
         self.panel.show(&Page::Approval(&signing.view), Footer::Signed(n2));
 
         let mut w = Writer::new(out);
@@ -559,6 +639,7 @@ where
         w.finish().map_err(cbor)
     }
 
+    #[inline(never)]
     fn client_pin(&mut self, body: &[u8], out: &mut [u8]) -> Answer {
         let m = Reader::new(body).only().map_err(cbor)?;
         let sub = need(&m, 2)?.as_int().map_err(cbor)?;

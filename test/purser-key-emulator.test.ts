@@ -160,8 +160,9 @@ describe.skipIf(!BIN)("the Purser Key emulator as Purser's approval key", () => 
     const first = await sign(terms);
     const again = await sign(terms);
     const count = (r: AuthenticationResponseJSON) => parseAuthenticatorData(isoBase64URL.toBuffer(r.response.authenticatorData)).counter;
-    expect(count(again.credential)).toBeGreaterThan(count(first.pq));
-    expect(count(first.pq)).toBeGreaterThan(count(first.credential));
+    // One counter per credential (hardware/purser-key firmware, #322): each leg goes up on its own.
+    expect(count(again.credential)).toBeGreaterThan(count(first.credential));
+    expect(count(again.pq)).toBeGreaterThan(count(first.pq));
     expect(await approve("P-0105", hash, { hw: again.credential, pq: again.pq })).toMatchObject({ status: "approved" });
     // The older assertion, replayed after the newer one was stored: its counter is not above the stored one.
     const replay = await checkPqLeg(db, { keyId: hwId, termsSha256: hash, pq: first.pq });

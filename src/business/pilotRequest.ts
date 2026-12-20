@@ -31,6 +31,19 @@ export const PILOT_FUNNEL_PATH = "/api/pilot-funnel";
 /** The form's bot check (15 Dec 2026): a proof-of-work challenge for the page (worker/src/pilotPow.ts). */
 export const PILOT_CHALLENGE_PATH = "/api/pilot-challenge";
 export const PILOT_FUNNEL_EVENTS = ["open", "start"] as const;
+/**
+ * Sign-in to fill in the form (20 Dec 2026, the owner: "let people sign in with GitHub, Google and Microsoft so we have
+ * their details right away"): worker/src/pilotSignin.ts. Only to prefill the name and the work e-mail; the provider's
+ * name is kept with the request when the e-mail sent is the one it gave. No token of the provider is stored or logged.
+ * GET PILOT_SIGNIN_PATH says which providers are set (the page shows only those) and, once, who signed in.
+ */
+export const PILOT_SIGNIN_PATH = "/api/pilot-signin";
+export const SIGNIN_PROVIDERS = ["github", "google", "microsoft"] as const;
+export type SigninProvider = (typeof SIGNIN_PROVIDERS)[number];
+export const SIGNIN_LABEL: Record<SigninProvider, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft" };
+/** Where a provider's sign-in starts, and where the provider sends the person back (the redirect URI to register). */
+export const signinStartPath = (p: SigninProvider): string => `/auth/pilot/${p}/start`;
+export const signinCallbackPath = (p: SigninProvider): string => `/auth/pilot/${p}/callback`;
 export const PilotFunnelBody = z.object({ event: z.enum(PILOT_FUNNEL_EVENTS) }).strict();
 /** The days the owner's read of the counter covers. */
 export const PILOT_FUNNEL_DAYS = 14;
@@ -59,12 +72,12 @@ export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 /** What is kept of a request, and why: said on /privacy and in the record of processing. */
 export const PILOT_PURPOSE = "Answering a pilot request";
 export const PILOT_BASIS = "Art. 6(1)(b) steps taken at the person's request prior to entering into a contract";
-export const PILOT_FIELDS_WORDS = "name and work e-mail address, any phone, place, comment or invoice you add, and when it came";
+export const PILOT_FIELDS_WORDS = "name and work e-mail address, any phone, place, comment, invoice or sign-in provider you add, and its time";
 
 export type PilotField = keyof typeof PILOT_LIMITS;
 /** A fault's place: one of the fields, or "fields" for a field that is not asked for (or a hidden one of the wrong kind). */
 export type PilotFault = PilotField | "invoice" | "fields";
-export interface PilotRequest { name: string; email: string; phone?: string; residence?: string; comments?: string; invoice?: PilotInvoice }
+export interface PilotRequest { name: string; email: string; phone?: string; residence?: string; comments?: string; invoice?: PilotInvoice; signedInWith?: SigninProvider }
 export type PilotCheck = { ok: true; value: PilotRequest } | { ok: false; errors: Partial<Record<PilotFault, string>> };
 /**
  * A sample invoice with the request (15 Dec 2026, the owner: "upload an invoice in the pilot form"): one PDF, at most
@@ -93,7 +106,7 @@ const PilotInvoiceBody = z.strictObject({ name: z.string().max(400), data: z.str
   });
 
 /** Every field the form sends: the five a person may fill in, the honeypot and the form's own key. Nothing else is taken. */
-export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", "invoice", HONEYPOT_FIELD, "idempotency_key", "pow"] as const;
+export const PILOT_FORM_FIELDS = ["name", "email", "phone", "residence", "comments", "invoice", HONEYPOT_FIELD, "idempotency_key", "pow", "signin"] as const;
 export const UNASKED = "only the name, the work e-mail address, a phone number, where you are based and a comment are asked for";
 /** A phone number as a person writes one: an optional +, then digits with spaces, dots, dashes or brackets; 6 to 15 digits. */
 export const PHONE_SHAPE = /^\+?[0-9 ().-]{6,32}$/;
@@ -137,6 +150,8 @@ export const PilotRequestBody = z.strictObject({
   idempotency_key: z.string().max(128).optional(),
   // The bot check's answer (worker/src/pilotPow.ts): checked by the desk before anything is stored, never kept.
   pow: z.string().max(300).optional(),
+  // The sign-in's ticket (worker/src/pilotSignin.ts): checked by the desk, never kept; only the provider's name is.
+  signin: z.string().max(2000).optional(),
 });
 
 /** Checks a request as it came; the first fault per field. Anything but a plain object is checked as an empty one. */
@@ -162,7 +177,7 @@ export function checkPilotRequest(raw: unknown): PilotCheck {
  * visitor, and the subject carries the reference only (a push title may show on a locked screen).
  */
 export function pilotNoticeWords(reference: string, v: PilotRequest, atIso: string): { subject: string; text: string } {
-  const more = [v.phone ? `Phone: ${v.phone}` : "", v.residence ? `Based in: ${v.residence}` : ""].filter(Boolean).map((l) => `\n${l}`).join("");
+  const more = [v.phone ? `Phone: ${v.phone}` : "", v.residence ? `Based in: ${v.residence}` : "", v.signedInWith ? `Signed in with: ${SIGNIN_LABEL[v.signedInWith]}` : ""].filter(Boolean).map((l) => `\n${l}`).join("");
   const file = v.invoice ? `\nSample invoice: ${v.invoice.name} (${Math.max(1, Math.round(v.invoice.bytes.length / 1024))} KB), attached to the e-mail and in /inbox` : "";
   const said = v.comments ? `\n\nTheir comment (their own words, as written):\n${v.comments}` : "";
   return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}${more}\nReceived: ${atIso}\nReference: ${reference}${file}${said}` };

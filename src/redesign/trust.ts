@@ -2,9 +2,11 @@
 // and data matter most): the questions a buyer's privacy, security and procurement people ask first, each answered in
 // one or two lines with a link to where it is held: the /privacy and /security pages, the compliance records, the code.
 // It repeats nothing those pages hold in full; it routes to them. What is not done yet is said on the page, in the same
-// place as what is (CLAUDE.md: never claim a figure or a control no committed record shows). No script: links only.
+// place as what is (CLAUDE.md: never claim a figure or a control no committed record shows). One script since 20 Dec
+// 2026: the network ground behind the header (./netGround.ts, src/ui/netGlobe.ts); the answers are links only.
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
+import { NET_GROUND_CSS, NET_GROUND_JS, netGroundHtml } from "./netGround.js";
 import { LEAVE_GRACE_DAYS } from "./privacy.js";
 import { PRESS_EMAIL } from "./press.js";
 
@@ -53,8 +55,9 @@ export const TRUST_OPEN: readonly string[] = [
   "Test money only: Purser runs in sandboxes and on a testnet, with no customers yet.",
 ];
 
-const CSS = `${KIT_CSS}
+const CSS = `${KIT_CSS}${NET_GROUND_CSS}
 main.sk.pr-trust { padding-bottom: 72px; }
+.pr-trust > .wrap > .tr-sec:first-child { margin-top: 8px; }
 .tr-sec { margin-top: 56px; }
 .tr-qs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .tr-qs > li { padding: 20px 22px; border-radius: 18px; }
@@ -69,8 +72,8 @@ main.sk.pr-trust { padding-bottom: 72px; }
 
 export function trustPage(): string {
   const qs = TRUST_ANSWERS.map((x) => `<li class="sk-card" id="${esc(x.id)}"><h3><span class="i">${icon(x.icon, 18)}</span>${esc(x.q)}</h3><p>${esc(x.a)}</p><p class="l">${x.links.map(([href, label]) => `<a href="${esc(href)}">${esc(label)}</a>`).join("")}</p></li>`).join("");
-  const body = `<main class="sk pr-trust"><div class="wrap">
-${heroHtml({ eyebrow: "Trust", h1: "The questions your privacy and security team will ask.", lead: "Where the data lives, what the AI may and may not do, what you sign, and what is not done yet. Each answer links to where it is held.", actions: [{ href: "/privacy", label: "Privacy", primary: true, icon: "lock" }, { href: "/security", label: "Security", icon: "shield-check" }] })}
+  const hero = heroHtml({ eyebrow: "Trust", h1: "The questions your privacy and security team will ask.", lead: "Where the data lives, what the AI may and may not do, what you sign, and what is not done yet. Each answer links to where it is held.", actions: [{ href: "/privacy", label: "Privacy", primary: true, icon: "lock" }, { href: "/security", label: "Security", icon: "shield-check" }] });
+  const body = `<main class="sk pr-trust">${netGroundHtml(hero, "Trust")}<div class="wrap">
 <section class="tr-sec" aria-labelledby="tr-qs">${headHtml("Answers", "In short", "", "tr-qs")}
 <ul class="tr-qs">${qs}</ul></section>
 <section class="tr-sec" aria-labelledby="tr-open">${headHtml("Not done yet", "Open points, said plainly", "", "tr-open")}
@@ -78,7 +81,7 @@ ${heroHtml({ eyebrow: "Trust", h1: "The questions your privacy and security team
 <p class="tr-ask">${esc("A question your team needs answered in writing:")} <a href="mailto:${esc(PRESS_EMAIL.replace("press@", "max@"))}">${esc(PRESS_EMAIL.replace("press@", "max@"))}</a> · <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>
 </div></main>`;
   return page({
-    title: "Trust", path: TRUST_PATH, tab: null, css: CSS, body, stage: false, flow: { invite: false },
+    title: "Trust", path: TRUST_PATH, tab: null, css: CSS, body, js: NET_GROUND_JS, stage: false, flow: { invite: false },
     description: "Purser for a buyer's privacy and security team: where data lives (the EU), what the AI may and may not do, what you sign (DPA, pilot agreement), the EU AI Act, and what is not done yet.",
     source: "Source: src/redesign/trust.ts, from docs/compliance (transfers, third parties, DPA, AI Act) and the /privacy and /security pages.",
     real: ["Real: what the code and the compliance records hold today. Test money only; no customers yet; not reviewed by a lawyer."],

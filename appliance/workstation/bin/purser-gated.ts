@@ -9,12 +9,14 @@ import { type HybridKeys, newHybridKeys } from "../../shell/src/admin.js";
 import { createAudit } from "../src/audit.js";
 import { readLine } from "../src/broker.js";
 import { createGated, type Outward } from "../src/gated.js";
+import { parseBootc, SNAPSHOT } from "../src/updates.js";
 import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "../src/io.js";
 import { dispatch } from "../src/releases.js";
 import { confirm, newDraft, publish } from "../src/socials.js";
 import { spawnSync } from "node:child_process";
 import { LOCKDOWN_FILE, lockdownOff, lockdownOn, readLockdown, wifiInUse } from "../src/lockdown.js";
 import { AGENT_CONTROL_FILE, lift, loadControl } from "../src/agentControl.js";
+import { CONNECTOR_STATE_FILE, loadConnectors, markOn } from "../src/agentConnectors.js";
 
 const ETC = "/etc/purser/workstation", VAR = "/var/lib/purser-gate";
 if (process.argv.includes("--new-audit-key")) { process.stdout.write(JSON.stringify(newHybridKeys())); process.exit(0); }
@@ -70,7 +72,11 @@ const gated = createGated({
         return { summary: `${a.name} sealed to the TPM` };
       }
       case "role.switch": writeAtomic(`${VAR}/role.json`, JSON.stringify({ role: a.role }), 0o644); return { summary: `role ${a.role}` };
-      case "update.rollback": sys(["start", "purser-update-rollback.service"]); return { summary: "rollback staged for the next restart" };
+      case "update.rollback": {
+        // The image the owner confirmed must still be bootc's rollback deployment (the root units' snapshot, updates.ts).
+        if (a.to) { const p = parseBootc((() => { try { return readFileSync(SNAPSHOT, "utf8"); } catch { return null; } })()); if (!p.ok || p.host.status.rollback?.image?.imageDigest !== a.to) throw new Error("the previous image is not the one confirmed"); }
+        sys(["start", "purser-update-rollback.service"]); return { summary: "rollback staged for the next restart" };
+      }
       // The owner confirmed on this screen; purser-desk asks Contabo with its own sealed credentials (src/vps.ts).
       // The owner confirmed on this screen; purser-desk writes the CSV for the owner to save.
       case "passwords.export": return { summary: `confirmed; purser-desk hands over ${a.entries} entries as a CSV` };
@@ -84,6 +90,8 @@ const gated = createGated({
       case "llm.fetch": sys(["start", "--no-block", `purser-llm-fetch@${a.model}.service`]); return { summary: `fetching ${a.model}: its SHA-256 is checked before it is kept` };
       // The owner confirmed on this screen: the gate lifts the stop in its own file (agentControl.ts); nothing else can.
       case "agents.resume": writeAtomic(AGENT_CONTROL_FILE, JSON.stringify(lift(loadControl(AGENT_CONTROL_FILE), a.agent)), 0o644); return { summary: `${a.agent === "all" ? "every agent" : a.agent} resumed` };
+      // The owner confirmed on this screen: the gate turns the connector on in its own file (agentConnectors.ts).
+      case "connectors.enable": writeAtomic(CONNECTOR_STATE_FILE, JSON.stringify(markOn(loadConnectors(CONNECTOR_STATE_FILE), a.connector, new Date())), 0o644); return { summary: `${a.connector} connector on (read only)` };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
       case "radio.on": {

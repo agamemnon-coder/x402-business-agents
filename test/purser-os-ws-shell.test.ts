@@ -35,7 +35,9 @@ function method(name: string): string {
 }
 
 describe("enable and disable are symmetric", () => {
-  const on = method("enable"), off = method("disable");
+  // The user session's parts are built by _startSession() (from enable(), and on unlock) and torn down by _stopSession()
+  // (from disable(), and on lock): the lock screen runs only the status line (test/purser-os-ws-lock.test.ts).
+  const on = method("enable") + method("_startSession"), off = method("disable") + method("_stopSession");
   it("each thing enable() adds, disable() removes", () => {
     const pairs: [RegExp, RegExp][] = [
       [/addToStatusArea\(this\.uuid, this\._indicator/, /this\._indicator\?\.destroy\(\)/],

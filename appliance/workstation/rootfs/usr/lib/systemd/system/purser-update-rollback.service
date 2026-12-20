@@ -1,5 +1,7 @@
 [Unit]
 Description=Purser: roll back to the previous image at the next boot
+# Started only by purser-gated, after the PIN and the touch of the key (polkit, 50-purser.rules).
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bootc rollback
+ExecStopPost=-/usr/libexec/purser/purser-bootc-status

@@ -4,7 +4,7 @@
 //! ```text
 //! authenticatorData = rpIdHash (32) ‖ flags (1) ‖ signCount (4, big-endian)
 //!                     [‖ aaguid (16) ‖ credentialIdLength (2) ‖ credentialId ‖ COSE key]   (AT, at creation)
-//!                     [‖ {"purser-uv": "pin"}]                                                (ED)
+//!                     [‖ {"purser-uv": "pin", "purser-pair": h'32 bytes'}]                    (ED)
 //! signed message    = authenticatorData ‖ SHA-256(clientDataJSON)
 //! ```
 //!
@@ -25,6 +25,10 @@ pub const FLAG_AT: u8 = 0x40;
 pub const FLAG_ED: u8 = 0x80;
 /// The authenticator extension that says, in the signed bytes, how the user was verified (src/passkey/pqLegGuard.ts).
 pub const UV_EXTENSION: &str = "purser-uv";
+/// The authenticator extension that binds the two legs of one approval: in each leg's signed bytes, the pair hash of
+/// both legs (`approval::pair_sha256`: the client data hash, both credential ids, both counters), so neither leg can
+/// be used with any other leg than the one it was made with (src/passkey/purserKeyPair.ts checks it).
+pub const PAIR_EXTENSION: &str = "purser-pair";
 
 /// COSE algorithm: ECDSA P-256 with SHA-256.
 pub const ES256: i32 = -7;
@@ -123,12 +127,14 @@ pub struct Attested<'a> {
     pub public_key: &'a [u8],
 }
 
-/// Writes authenticatorData. `uv_method`: the purser-uv extension's value, when the user was verified.
+/// Writes authenticatorData. `uv_method`: the purser-uv extension's value, when the user was verified; `pair`: the
+/// purser-pair extension's value, for a leg of a two-leg approval.
 pub fn authenticator_data(
     w: &mut Writer<'_>,
     rp_id_hash: &[u8; 32],
     up: bool,
     uv_method: Option<&str>,
+    pair: Option<&[u8; 32]>,
     sign_count: u32,
     attested: Option<&Attested<'_>>,
 ) -> Result<(), CborError> {
@@ -137,7 +143,10 @@ pub fn authenticator_data(
         flags |= FLAG_UP;
     }
     if uv_method.is_some() {
-        flags |= FLAG_UV | FLAG_ED;
+        flags |= FLAG_UV;
+    }
+    if uv_method.is_some() || pair.is_some() {
+        flags |= FLAG_ED;
     }
     if attested.is_some() {
         flags |= FLAG_AT;
@@ -148,14 +157,23 @@ pub fn authenticator_data(
         w.raw(a.aaguid).raw(&id_len.to_be_bytes()).raw(a.credential_id);
         cose_key(w, a.alg, a.public_key)?;
     }
+    // CTAP2 canonical order: the shorter key first ("purser-uv" before "purser-pair").
+    let n = usize::from(uv_method.is_some()) + usize::from(pair.is_some());
+    if n > 0 {
+        w.map(n);
+    }
     if let Some(m) = uv_method {
-        w.map(1).text(UV_EXTENSION).text(m);
+        w.text(UV_EXTENSION).text(m);
+    }
+    if let Some(p) = pair {
+        w.text(PAIR_EXTENSION).bytes(p);
     }
     Ok(())
 }
 
-/// The longest authenticatorData of an assertion: 37 bytes and the purser-uv extension.
-pub const MAX_ASSERTION_AUTH_DATA: usize = 37 + 1 + 1 + UV_EXTENSION.len() + 1 + 16;
+/// The longest authenticatorData of an assertion: 37 bytes, the purser-uv extension (a value of at most 16 bytes)
+/// and the purser-pair extension.
+pub const MAX_ASSERTION_AUTH_DATA: usize = 37 + 1 + 1 + UV_EXTENSION.len() + 1 + 16 + 1 + PAIR_EXTENSION.len() + 2 + 32;
 
 /// An assertion's authenticatorData and the message it signs, without an allocator.
 #[derive(Clone)]
@@ -172,12 +190,23 @@ impl AssertionMessage {
         sign_count: u32,
         client_data_hash: &[u8; 32],
     ) -> Result<Self, CborError> {
+        Self::paired(rp_id_hash, uv_method, None, sign_count, client_data_hash)
+    }
+
+    /// [`AssertionMessage::new`], with the purser-pair extension when `pair` is given (a leg of a two-leg approval).
+    pub fn paired(
+        rp_id_hash: &[u8; 32],
+        uv_method: Option<&str>,
+        pair: Option<&[u8; 32]>,
+        sign_count: u32,
+        client_data_hash: &[u8; 32],
+    ) -> Result<Self, CborError> {
         if uv_method.is_some_and(|m| m.len() > 16) {
             return Err(CborError::Full);
         }
         let mut buf = [0u8; MAX_ASSERTION_AUTH_DATA + 32];
         let mut w = Writer::new(&mut buf);
-        authenticator_data(&mut w, rp_id_hash, true, uv_method, sign_count, None)?;
+        authenticator_data(&mut w, rp_id_hash, true, uv_method, pair, sign_count, None)?;
         w.raw(client_data_hash);
         let total = w.finish()?;
         Ok(AssertionMessage { buf, auth_len: total - 32 })
@@ -217,6 +246,19 @@ mod tests {
         assert_eq!(&m.message()[ad.len()..], &cdh);
         let up_only = AssertionMessage::new(&rp, None, 1, &cdh).unwrap();
         assert_eq!((up_only.authenticator_data().len(), up_only.authenticator_data()[32]), (37, FLAG_UP));
+        // {"purser-uv": "pin", "purser-pair": h'..'}: the shorter key first (CTAP2 canonical CBOR).
+        let pair = [0x5au8; 32];
+        let p = AssertionMessage::paired(&rp, Some("pin"), Some(&pair), 42, &cdh).unwrap();
+        let ad = p.authenticator_data();
+        assert_eq!(ad[32], FLAG_UP | FLAG_UV | FLAG_ED);
+        assert_eq!(&ad[37..52], b"\xa2\x69purser-uv\x63pin");
+        assert_eq!(&ad[52..66], b"\x6bpurser-pair\x58\x20");
+        assert_eq!(&ad[66..], &pair);
+        assert_eq!((p.sign_count(), &p.message()[ad.len()..]), (42, &cdh[..]));
+        // The longest value of purser-uv still fits beside the pair.
+        let long = AssertionMessage::paired(&rp, Some("secure-enclave12"), Some(&pair), 1, &cdh).unwrap();
+        assert_eq!(long.authenticator_data().len(), MAX_ASSERTION_AUTH_DATA);
+        assert!(AssertionMessage::paired(&rp, Some("secure-enclave123"), Some(&pair), 1, &cdh).is_err());
     }
 
     #[test]

@@ -1,0 +1,30 @@
+#!/bin/bash
+# purser-update-may: the ExecCondition of purser-update-stage.service, so the 6-hourly timer keeps the same rules as the
+# Updates page (src/updates.ts): stage only on AC power or with every system battery at or above
+# PURSER_UPDATE_BATTERY_MIN percent (50), and never while a program holds the camera (a call). Exit 0: go ahead;
+# exit 1: skip this time (systemd treats it as a condition, not a failure), with the reason in the journal.
+# PURSER_SYSROOT is for the tests only (a fake /sys and /proc).
+set -uo pipefail
+root=${PURSER_SYSROOT:-}
+min=${PURSER_UPDATE_BATTERY_MIN:-50}
+[[ "$min" =~ ^[0-9]{1,3}$ ]] || min=50
+ps="$root/sys/class/power_supply"
+[ -d "$ps" ] || { echo "purser-update-may: the power state could not be read: not staging now"; exit 1; }
+ac=0; low=""
+for d in "$ps"/*; do
+    [ -r "$d/type" ] || continue
+    t=$(cat "$d/type" 2>/dev/null)
+    case "$t" in
+        Mains|USB) [ "$(cat "$d/online" 2>/dev/null)" = 1 ] && ac=1 ;;
+        Battery)
+            [ "$(cat "$d/scope" 2>/dev/null)" = Device ] && continue
+            c=$(cat "$d/capacity" 2>/dev/null)
+            if ! [[ "$c" =~ ^[0-9]{1,3}$ ]] || [ "$c" -lt "$min" ]; then low="${c:-unknown}"; fi ;;
+    esac
+done
+if [ "$ac" = 0 ] && [ -n "$low" ]; then echo "purser-update-may: on battery at ${low}%, below ${min}%: not staging now"; exit 1; fi
+for fd in "$root"/proc/[0-9]*/fd/*; do
+    t=$(readlink "$fd" 2>/dev/null) || continue
+    if [[ "$t" =~ ^/dev/video[0-9]+$ ]]; then echo "purser-update-may: the camera is in use (a call): not staging now"; exit 1; fi
+done
+exit 0

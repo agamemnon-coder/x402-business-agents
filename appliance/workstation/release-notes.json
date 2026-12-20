@@ -1,0 +1,11 @@
+{
+  "schema": "purser.ws-release-notes/v1",
+  "title": "Updates you can trust",
+  "notes": [
+    "Updates page: the booted, staged and rollback images, each with whether the owner's key signed it.",
+    "A staged image whose signature does not verify, or whose security version is lower, is refused before the restart.",
+    "Staging and restarting wait for AC power or a charged battery, and never happen during a call.",
+    "Roll back with your PIN and key on the secure screen, bound to the exact previous image.",
+    "After the first boot of a new image, purser doctor runs; if it is red, the page offers the rollback."
+  ]
+}

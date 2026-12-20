@@ -50,7 +50,7 @@ attestation (section 5).
 ```
 
 The device's half is `firmware/purser-key-core` (`approval::check`, `Checked::show`, `Shown::confirm`,
-`Confirmed::sign_both`). The server's half exists: ES256 is verified as every hardware passkey is
+`Confirmed::messages`). The server's half exists: ES256 is verified as every hardware passkey is
 (`src/passkey/webauthn.ts`) and the ML-DSA leg as RFC 9964 says (`src/passkey/mlDsa.ts`; the leg requirement and
 `pqLegGuard` on branch `pq-native-passkey`).
 
@@ -58,6 +58,50 @@ What each leg signs is the WebAuthn assertion message: authenticatorData (rpIdHa
 SHA-256(clientDataJSON) (W3C WebAuthn Level 3, section 7.2). The ML-DSA leg is pure ML-DSA with the empty context
 (RFC 9964 section 5). A libcrux ML-DSA-87 signature over that message verifies with `@noble/post-quantum` 0.7.1,
 Purser's verifier, and fails with one bit changed (`firmware/cross-check.mjs`, run on 4 December 2026).
+
+### 2.1 The two legs, bound to each other (20 December 2026, firmware and emulator; #378)
+
+One press makes both signatures over the same clientDataJSON, and each leg's **signed** authenticator data names the
+other: the authenticator extension `purser-pair` holds
+
+```
+pair = SHA-256("purser.key-pair/v1" ‖ 0x00 ‖ clientDataHash ‖ SHA-256(ES256 credential id) ‖ SHA-256(ML-DSA credential id)
+               ‖ ES256 signCount ‖ ML-DSA signCount)                  (each counter 4 bytes, big-endian)
+
+authenticatorData = rpIdHash ‖ flags (UP|UV|ED) ‖ signCount ‖ {"purser-uv": "pin", "purser-pair": h'pair'}
+```
+
+so neither signature can be paired with a leg of another approval (other client data or other counters), of another
+device or of another key, and a verifier takes both or neither. The device computes it from its own two credentials
+(`purser-key-core` `approval::pair_sha256`, `Confirmed::messages`); the host side is
+`src/passkey/purserKeyPair.ts` (`verifyPurserKeyApproval`), which refuses, each with a test
+(`test/purser-key-binding.test.ts`): one leg alone, the legs over different client data, a challenge that is not
+SHA-256("purser/approve/v1" ‖ terms_sha256) of the terms, the legs swapped or checked with each other's key, a leg of
+another press or another key, a leg without `purser-pair`, one changed bit, and a counter not above the last one
+stored for its credential. Purser's server reads the extension map as before (`purser-uv`), so the binding is
+additive: the emulator suite against the server's own code passes unchanged (`test/purser-key-emulator.test.ts`).
+The enrolment binding (`pqBindHash`, which `finishPqLeg` checks) is separate and stays: it ties the two credentials to
+one person once; `purser-pair` ties the two signatures of each approval to each other.
+
+### 2.2 Counters (#322)
+
+Each credential has its own signature counter, stored before it is used and never repeated: a new credential starts
+at 0 and signs with 1; the ES256 and the ML-DSA leg of one approval carry their own credentials' values (1 and 1 on a
+new pair, not 1 and 2). Firmware of 19 December 2026 and before kept one counter for the device; a credential from
+then continues above that value, so no counter goes back below one a server stored. A verifier keeps the last value
+per credential and refuses any value not above it (a replay, or a cloned key): `verifyPurserKeyApproval`'s `last`.
+
+### 2.3 Attestation statement formats (#322)
+
+| Format | When | What it proves | What it does not |
+|---|---|---|---|
+| `none` | Default; every credential when the host does not ask | Nothing: every property is the device's own claim | Which device made the key |
+| `packed`, self (no `x5c`) | ES256 credentials, when the host lists `"packed"` first in makeCredential's `attestationFormatsPreference` (CTAP 2.2, key `0x0B`) | The new key exists and signs: `sig` = ES256 over authenticatorData ‖ clientDataHash, `alg` -7; counter 0 | Which device made it: no attestation key, so no certificate and no claim a host can check against a root |
+
+An ML-DSA credential is never self-attested: its authenticatorData (about 2 KB) does not fit a Trussed message
+(1 KB), and its possession is proven when the two keys are bound (`pqBindHash`, signed by both). Basic attestation
+(`packed` with an `x5c` chain to a Purser root) needs an attestation key in a secure element, which no dev kit has;
+`verifyPurserKeyAttestation` refuses an `x5c` rather than accept a chain it cannot anchor.
 
 ## 3. The native host protocol: `purser.pq-key-host/v2`
 
@@ -102,7 +146,8 @@ with extended-length APDUs or command chaining; BLE with the device's `maxMsgSiz
   `purser-uv` rule for its own software authenticators does not apply. Proposed: the device reports
   `purser-uv: "device-fingerprint"` or `"device-pin"`, and the server accepts these from the Purser Key AAGUID only
   when the attestation verifies (below).
-- **Attestation "none"** (what Purser's leg binding uses today) makes every property above the device's own claim.
+- **Attestation "none"** (what Purser's leg binding uses today) makes every property above the device's own claim;
+  the firmware's `packed` self attestation (section 2.3) proves only that the new ES256 key signs.
   With **packed** attestation, a batch certificate chaining to a Purser Security root, and, after certification, a
   FIDO Metadata Service entry, the server can verify that a credential was made by a genuine Purser Key, with an
   approval class and no tamper flag. Until then, the server should label such a leg as it labels any other

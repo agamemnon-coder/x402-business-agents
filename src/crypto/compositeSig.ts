@@ -56,6 +56,13 @@ export const COMPOSITE_CONTEXT = {
   agentSpend: "purser.agent-spend/v1",
   agentReceipt: "purser.agent-receipt/v1",
   agentKya: "purser.agent-kya/v1",
+  // 20 Dec 2026 (src/agentpass/delegation.ts, vc.ts): a parent agent's signature on a sub-passport it delegates, an
+  // agent's on a non-money action request, the company's on its status list of revoked passports.
+  agentDelegation: "purser.agent-delegation/v1",
+  agentAction: "purser.agent-action/v1",
+  agentStatusList: "purser.agent-status-list/v1",
+  // The company's statement that a credential's status sits at this index of this list: the link a holder cannot move.
+  agentStatusEntry: "purser.agent-status-entry/v1",
 } as const;
 export type CompositePurpose = keyof typeof COMPOSITE_CONTEXT;
 const SALT = "purser.cloud-composite/v1";

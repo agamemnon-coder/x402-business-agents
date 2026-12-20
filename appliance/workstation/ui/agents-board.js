@@ -8,7 +8,7 @@
 "use strict";
 (function () {
   var LEVEL = { running: "info", idle: "ok", done: "ok", paused: "warn", stopped: "bad", failed: "bad", refused: "warn", retired: "", no_owner: "warn" };
-  var REASON_WORDS = { model_error: "model error", tool_refused: "tool refused by code", schema_refused: "schema refused", timeout: "timeout", budget: "budget hit", kill_switch: "kill switch", loop: "loop stopped", output_too_large: "output too large", rate_limited: "rate limited", egress_refused: "host refused", not_registered: "not in the registry", retired: "retired", no_owner: "no owner", ended: "ended" };
+  var REASON_WORDS = { model_error: "model error", tool_refused: "tool refused by code", schema_refused: "schema refused", timeout: "timeout", budget: "budget hit", kill_switch: "kill switch", loop: "loop stopped", output_too_large: "output too large", rate_limited: "rate limited", egress_refused: "host refused", not_registered: "not in the registry", retired: "retired", no_owner: "no owner", ended: "ended", role_refused: "role may not start it", gate_refused: "refused at the gate", task_failed: "the task failed" };
   function when(iso) { return iso ? iso.slice(0, 16).replace("T", " ") + " UTC" : "never"; }
   function mount(box, k) {
     var h = k.h, act = k.act, call = k.call, peek = k.peek, filter = { limit: 100 }, st = null;

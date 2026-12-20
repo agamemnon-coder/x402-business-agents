@@ -40,6 +40,11 @@ PURSER_KEY_VECTOR_OUT=/tmp/v.json cargo test -j2 -p purser-key-core --features m
 cd ../../.. && node hardware/purser-key/firmware/cross-check.mjs /tmp/v.json
 ```
 
+The host side of the bound legs, the counters and the attestation is `src/passkey/purserKeyPair.ts`, tested by
+`npx vitest run test/purser-key-binding.test.ts` against a recorded output of this firmware
+(`purser-key-emulator/tests/vectors/paired-approval.json`; `PURSER_KEY_UPDATE_VECTORS=1 cargo test -p
+purser-key-emulator --test emulator the_two_legs` rewrites it, and the Rust test checks the committed one).
+
 From the repository root: `npm run purser-key:emulate` (enrol, bind and approve a fictional payment against Purser's
 own code; `-- --interactive` makes you the finger) and `npx vitest run test/purser-key-emulator.test.ts`.
 
@@ -54,7 +59,9 @@ locked in `Cargo.lock`; Trussed 0.2.1 with only the P-256, SHA-256 and TRNG mech
 | core `display` | What the screen says; IBAN mod-97, integer cents, unknown kinds and members refused | Bad IBANs, malformed amounts, lower-case currency, unsafe payee |
 | core `render` | The screen for the 250 × 122 e-paper and the 240 × 135 TFT, from one layout | Ink where it belongs on both targets; snapshots |
 | core `approval` | The challenge is SHA-256("purser/approve/v1" ‖ the hash of the shown terms, or of the binding of its own two keys); origin, RP, type, cross-origin; a confirmation only after the screen | One cent changed, other terms, the raw hash, a bidi payee, wrong RP, `webauthn.create`, foreign origin, cross-origin, duplicate member, unknown member, not drawn, not verified, no press, a press too soon, another leg's binding |
-| core `counter`, `pin` | A counter value is stored before it is used and never repeats; a PIN try is spent before the compare | An unwritable counter signs nothing; exhausted, it stops; eight wrong PINs block |
+| core `approval::pair_sha256` | Both legs of one approval carry, in their signed authenticator data (`purser-pair`), the hash of the client data, both credential ids and both counters: neither leg pairs with any other (#378) | `the_pair_hash_names_both_legs_and_nothing_else` (swapped roles, another counter, other client data, another id); emulator `the_two_legs_of_an_approval_are_bound_to_each_other` |
+| core `counter`, `pin`; app `state::Counter` | One counter per credential, stored before it is used, never repeats; a credential from firmware with one device-wide counter continues above it; a PIN try is spent before the compare | An unwritable counter signs nothing; exhausted, it stops; eight wrong PINs block; emulator `each_credential_has_its_own_counter_and_none_goes_back` (power cycle, earlier firmware's counter) |
+| app attestation | "none" by default; `packed` self attestation for ES256 when the host asks first (#322; [docs/03-protocol.md](../docs/03-protocol.md) section 2.3) | `attests_itself_only_when_asked_and_only_for_es256` (never ML-DSA, "none" first wins, unknown formats skipped) |
 | core `cbor`, `webauthn` | CTAP2's CBOR; authenticatorData, COSE EC2 and AKP | Non-shortest forms, floats, tags, indefinite lengths, duplicate keys, trailing bytes |
 | core `mldsa` (features `ml-dsa`, `ml-dsa-87`) | ML-DSA-65 (and -87 with its feature) over the message, empty context, expanded key wiped; `sign_with` signs with the expanded keys in a static scratch | One bit changed; a non-empty context does not verify as RFC 9964's; the low-stack path from a dirty buffer; -87 refused without its feature |
 | app `Config::algorithms` | The algorithms a board makes keys for (the Solo 2: ES256 and ML-DSA-65) | `a_board_without_ml_dsa_87_neither_offers_nor_makes_it` |

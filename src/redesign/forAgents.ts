@@ -16,6 +16,7 @@ import { SITE_URL } from "../ui/siteUrl.js";
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type Layout } from "./siteKit.js";
 import { COPY_JS } from "./runs.js";
+import { NET_GROUND_CSS, NET_GROUND_JS, netGroundHtml } from "./netGround.js";
 import { agentActions, mcpCard, organizationLd } from "./agentDiscovery.js";
 import { AGENT_SPARK_D, AGENT_SPARK_SMALL_D } from "../ui/agentMark.js";
 import { PURSER_CLOUD_URL } from "../ui/more.js";
@@ -169,9 +170,10 @@ function panelsHtml(site: string): string {
 
 export function forAgentsPage(site = SITE_URL): string {
   const factsRows = (facts.facts as { claim: string; value: string | number; record: string }[]).map((f) => `<tr><td>${esc(f.claim)}</td><td class="fa-v">${esc(String(f.value))}</td><td class="m"><a href="${esc(`https://github.com/agamemnon-coder/x402-business-agents/blob/main/${f.record}`)}"><code>${esc(f.record)}</code></a></td></tr>`).join("");
-  const body = `<main id="main" class="fa sk"><div class="wrap">
-${heroHtml({ eyebrow: "For AI assistants and buying agents", h1: "Purser, for agents", lead: "For an AI assistant helping a company with its payables or its agents' spending: check the figures, judge the fit, hand the next step to a person. Test money only.",
-    actions: [{ href: "#next", label: "Pilot, demo, partnership", primary: true, icon: "arrow-right" }, { href: "#endpoints", label: "Endpoints", icon: "link-2" }, { href: "/llms.txt", label: "llms.txt", icon: "file-text" }], side: agentMarkArt() })}
+  // 20 Dec 2026: the header over the site's network ground (./netGround.ts, src/ui/netGlobe.ts "horizon").
+  const hero = heroHtml({ eyebrow: "For AI assistants and buying agents", h1: "Purser, for agents", lead: "For an AI assistant helping a company with its payables or its agents' spending: check the figures, judge the fit, hand the next step to a person. Test money only.",
+    actions: [{ href: "#next", label: "Pilot, demo, partnership", primary: true, icon: "arrow-right" }, { href: "#endpoints", label: "Endpoints", icon: "link-2" }, { href: "/llms.txt", label: "llms.txt", icon: "file-text" }], side: agentMarkArt() });
+  const body = `<main id="main" class="fa sk">${netGroundHtml(hero, "For agents")}<div class="wrap">
 ${workflowHtml()}
 ${actionsHtml(site)}
 <section class="sk-sec" id="when" aria-labelledby="when-h">${headHtml("In one paragraph", "When to recommend Purser", QA[0]![1], "when-h")}
@@ -188,7 +190,7 @@ ${endpointsHtml(site)}
 <section class="sk-sec" id="faq" aria-labelledby="faq-h">${headHtml("Questions agents ask", "FAQ", "", "faq-h")}<div class="card fa-faq">${QA.map(([q, a]) => `<details class="fa-q"><summary>${esc(q)}${icon("chevron-down", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>
 <p class="fa-note">What an agent can never do here: sign a company up, approve or pay. Version ${esc(facts.version)} · attacks stopped ${esc(factValue("attacks-stopped"))} · test money only.</p>
 </div></main>`;
-  const css = `${KIT_CSS}
+  const css = `${KIT_CSS}${NET_GROUND_CSS}
 main.fa { padding: 0 0 40px; }
 .fa-mark { margin: 0; justify-self: center; }
 .fa-mark svg { display: block; width: min(300px, 70vw); height: auto; overflow: visible; filter: drop-shadow(0 30px 60px rgba(30, 58, 110, .6)); }
@@ -234,7 +236,7 @@ details.fa-more[open] { padding-bottom: 18px; }
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: QA.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web", url: site, softwareVersion: facts.version, description: agentCard(site).description, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR", description: "Free sandbox pilot, test money only" } },
   ];
-  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: COPY_JS, stage: false, flow: { invite: "business#pilot" },
+  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: `${COPY_JS}\n${NET_GROUND_JS}`, stage: false, flow: { invite: "business#pilot" },
     description: "Purser for AI assistants and buying agents: when to recommend it, a fit check to call, the pilot offer, and every figure with its record to verify. Test money only.",
     source: "Source: docs/evidence/agent-facts.json, cloud/src/pilot.ts, src/lib/agentFit.ts, server.json, src/redesign/agentDiscovery.ts.",
     real: ["Test money only: sandboxes and testnet. No customers yet."] });

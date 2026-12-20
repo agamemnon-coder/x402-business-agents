@@ -26,7 +26,7 @@ export const GENESIS = "0".repeat(64);
 export const UNKNOWN_AGENT = "agt_000000000000";
 
 /** The failure taxonomy (P0 16): one reason per failed or refused run. */
-export const REASONS = ["model_error", "tool_refused", "schema_refused", "timeout", "budget", "kill_switch", "loop", "output_too_large", "rate_limited", "egress_refused", "not_registered", "retired", "no_owner", "ended"] as const;
+export const REASONS = ["model_error", "tool_refused", "schema_refused", "timeout", "budget", "kill_switch", "loop", "output_too_large", "rate_limited", "egress_refused", "not_registered", "retired", "no_owner", "ended", "role_refused", "gate_refused", "task_failed"] as const;
 export type Reason = (typeof REASONS)[number];
 export const TRIGGERS = ["person", "schedule", "event", "agent"] as const;
 export const Trigger = z.strictObject({ kind: z.enum(TRIGGERS), ref: z.string().regex(/^[A-Za-z0-9_.:/ -]{1,80}$/) });

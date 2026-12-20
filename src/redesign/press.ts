@@ -1,9 +1,11 @@
 // /press (15 Dec 2026, the owner: "build the 3× winner line and /press"): everything a journalist needs on one page,
 // in the site kit's look. The award, its figures and the quotes come from the committed record of Airwallex's
 // announcement (./awards.ts, docs/evidence/airwallex-hackathon-2026.json); the honesty line says test money and no
-// customers, as the rest of the site does. No script: the page only links.
+// customers, as the rest of the site does. One script since 20 Dec 2026: the network ground behind the header
+// (./netGround.ts, src/ui/netGlobe.ts); the rest of the page only links.
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
+import { NET_GROUND_CSS, NET_GROUND_JS, netGroundHtml } from "./netGround.js";
 import { AWARDS, AWARDS_RECORD, LEAD_QUOTE, PRESS_PATH, prizeText } from "./awards.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
@@ -11,8 +13,9 @@ import { SITE_URL } from "../ui/siteUrl.js";
 export const PRESS_EMAIL = "press@purseragent.com";
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents";
 
-const CSS = `${KIT_CSS}
+const CSS = `${KIT_CSS}${NET_GROUND_CSS}
 main.sk.pr-press { padding-bottom: 72px; }
+.pr-press > .wrap > .pp-sec:first-child { margin-top: 8px; }
 .pp-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 0; }
 .pp-facts > div { padding: 18px 20px; border-radius: 18px; }
 .pp-facts dt { color: var(--muted); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 6px; }
@@ -46,8 +49,8 @@ export function pressPage(): string {
     ["database", REPO, "The code, open on GitHub"],
     ["feather", `${REPO}/tree/main/docs/assets/brand`, "Logo and brand files"],
   ];
-  const body = `<main class="sk pr-press"><div class="wrap">
-${heroHtml({ eyebrow: "Press", h1: `Purser won ${a.awards.length} awards at the ${a.event}.`, lead: `${a.awards.join(", ")}: ${prizeText()}, the most of the ${a.winning_teams} winning teams.`, actions: [{ href: `mailto:${PRESS_EMAIL}`, label: PRESS_EMAIL, primary: true, icon: "mail" }, { href: a.source.url, label: "The announcement", icon: "external-link" }] })}
+  const hero = heroHtml({ eyebrow: "Press", h1: `Purser won ${a.awards.length} awards at the ${a.event}.`, lead: `${a.awards.join(", ")}: ${prizeText()}, the most of the ${a.winning_teams} winning teams.`, actions: [{ href: `mailto:${PRESS_EMAIL}`, label: PRESS_EMAIL, primary: true, icon: "mail" }, { href: a.source.url, label: "The announcement", icon: "external-link" }] });
+  const body = `<main class="sk pr-press">${netGroundHtml(hero, "Press")}<div class="wrap">
 <section class="pp-sec" aria-labelledby="pp-facts">${headHtml("Facts", "In short", "", "pp-facts")}
 <dl class="pp-facts">${facts.map(([k, v]) => `<div class="sk-card"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
 <section class="pp-sec" aria-labelledby="pp-said">${headHtml("Airwallex wrote", "In the announcement", "", "pp-said")}
@@ -57,7 +60,7 @@ ${quotes.map((q) => `<blockquote class="pp-quote sk-card" cite="${esc(a.source.u
 <p class="pp-honest">${esc("Test money only: Purser runs in sandboxes and on a testnet, and has no customers yet. The first 30-day pilots with companies are open now.")} <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>
 </div></main>`;
   return page({
-    title: "Press", path: PRESS_PATH, tab: null, css: CSS, body, stage: false, flow: { invite: false },
+    title: "Press", path: PRESS_PATH, tab: null, css: CSS, body, js: NET_GROUND_JS, stage: false, flow: { invite: false },
     description: `Purser won ${a.awards.join(", ")} at the ${a.event} (${prizeText()}). Facts, quotes, links and the press contact.`,
     source: `Source: ${AWARDS_RECORD} (Airwallex's announcement, quoted), src/redesign/press.ts.`,
     real: ["Real: the awards and figures as Airwallex announced them on 15 December 2026. Test money only; no customers yet."],

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Plants the decoy credentials again (fresh honeytokens over the old ones), on the owner's request from the Security
+# Center's Self-audit page; systemd asks polkit, so the administrator's password is needed. Never started by itself.
+[Unit]
+Description=Purser honeyfiles: plant the decoys again
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Environment=PURSER_HONEY_REPLANT=1
+ExecStart=/usr/libexec/purser/purser-honey-plant
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes

@@ -21,6 +21,7 @@ import { checkPrograms, checkUi, type BundleCheck } from "./bundleCheck.js";
 import { type Backend, healthz, imageVersion } from "./health.js";
 import type { Role } from "./config.js";
 import type { TaskResult } from "./hub.js";
+import { DESK_REQUESTS, noteCall, type RequestLog } from "./observe/requestLog.js";
 
 export const PORT = 8470;
 
@@ -62,7 +63,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "key.js", "pqc.js", "sentinel.js", "scan.js", "stack.js", "ai.js", "agents-board.js", "taskman.js", "vpn.js", "meet.js", "look.js", "look.css"]) { let body: Buffer; try { body = readFileSync(join(uiDir, f)); } catch { continue; /* named by checkUi (./bundleCheck.ts) on / and in /healthz, not a crash at start */ } m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body }); }
+  for (const f of ["index.html", "perf.js", "motion.css", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "cockpit.js", "cockpit.css", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "key.js", "pqc.js", "sentinel.js", "redteam.js", "scan.js", "stack.js", "ai.js", "agents-board.js", "taskman.js", "vpn.js", "meet.js", "system.js", "look.js", "look.css", "observe.js", "observe.css", "askpurser.js", "ask.css", "terminal.js"]) { let body: Buffer; try { body = readFileSync(join(uiDir, f)); } catch { continue; /* named by checkUi (./bundleCheck.ts) on / and in /healthz, not a crash at start */ } m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body }); }
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
   return m;
@@ -80,7 +81,7 @@ export function missingFilesPage(missing: string[]): { html: string; csp: string
   return { html, csp: `default-src 'none'; style-src 'sha256-${createHash("sha256").update(style).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` };
 }
 
-export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: number; globeJs?: Buffer; distDir?: string; backends?: () => Backend[]; osRelease?: () => string | null }): Server {
+export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: number; globeJs?: Buffer; distDir?: string; backends?: () => Backend[]; osRelease?: () => string | null; requestLog?: RequestLog }): Server {
   o = { ...o, globeJs: o.globeJs ?? Buffer.from(DESK_GLOBE_JS) };
   const port = o.port ?? PORT;
   const host = `127.0.0.1:${port}`;
@@ -106,6 +107,8 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
   const may = (a: Action | null, role: Role) => a !== null && a.roles.includes(role);
 
   return createServer({ maxHeaderSize: 8192, requestTimeout: 130_000 }, async (req, res) => {
+    // The Observability console's request log (./observe/requestLog.ts): method, route shape, status, duration; no body.
+    (o.requestLog ?? DESK_REQUESTS).watch(req.method, req.url, res);
     if (req.headers.host !== host) return json(res, 421, { ok: false, code: "wrong_host", message: "Not this host." });
     const url = new URL(req.url ?? "/", origin);
     // GET /healthz: versions, the bundle and which back ends listen; no secret (./health.ts). Same host check as all.
@@ -136,6 +139,7 @@ export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: numb
       const c = CallBody.safeParse(parsed);
       if (c.success && url.pathname === "/api/upload" && !(UPLOAD_CALLS as readonly string[]).includes(c.data.id)) return json(res, 400, { ok: false, code: "not_an_upload", message: "Only a file goes there." });
       if (!c.success) return json(res, 400, { ok: false, code: "not_an_action", message: "Not an action of the registry." });
+      noteCall(res, c.data.id);
       if (!may(actionById(`call.${c.data.id}`), role)) return json(res, 403, { ok: false, code: "role", message: `The ${role} role may not do that.` });
       try { return json(res, 200, await o.backend.calls[c.data.id](c.data.body ?? null, { role, pin: c.data.pin })); } catch (e) { return json(res, 200, { ok: false, code: "failed", message: (e as Error).message.slice(0, 200) }); }
     }
