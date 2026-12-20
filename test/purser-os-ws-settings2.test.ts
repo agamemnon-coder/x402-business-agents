@@ -106,7 +106,7 @@ describe("each page's reader parses the real output and refuses what does not pa
   it("Apps: Flatpak's remotes (verified subset) and installed apps", () => {
     expect(parseFlatpakRemotes(SAMPLE_OUT.remotes)).toEqual([{ name: "flathub", url: "https://dl.flathub.org/repo/", subset: "verified" }]);
     expect(parseFlatpakRemotes("fedora\thttp://insecure.example/\n")).toBeNull();
-    expect(parseFlatpakApps(SAMPLE_OUT.apps)!.map((a) => a.id)).toEqual(["org.mozilla.firefox", "org.signal.Signal", "org.libreoffice.LibreOffice"]);
+    expect(parseFlatpakApps(SAMPLE_OUT.apps)!.map((a) => a.id)).toEqual(["org.mozilla.Thunderbird", "org.signal.Signal", "org.libreoffice.LibreOffice"]);
     expect(parseFlatpakApps("firefox\tFirefox\t1\tflathub\n")).toBeNull();
   });
   it("every page reads on the sample machine; on a machine whose every answer is garbage, every field is 'not known'", async () => {
@@ -264,7 +264,7 @@ describe("no control without a handler: the page's buttons, the table of control
   });
   it("every loosening control goes through the gate (PIN and key); nothing on these pages loosens otherwise", () => {
     const loose = CONTROLS.filter((c) => c.loosens);
-    expect(loose.map((c) => c.id).sort()).toEqual(["bluetooth.on", "privacy.lockdown_off", "wifi.on"]);
+    expect(loose.map((c) => c.id).sort()).toEqual(["bluetooth.on", "privacy.lockdown_off", "privacy.turnstone_resume", "wifi.on"]);
     for (const c of loose) expect(byId.get(c.action)!.gate, c.id).toBe("pin+key");
     for (const id of ["call.system.read", "call.system.set", "call.system.panel"]) expect(byId.get(id)!.gate).toBe("none");
     expect(byId.get("call.system.set")!.roles).not.toContain("auditor");

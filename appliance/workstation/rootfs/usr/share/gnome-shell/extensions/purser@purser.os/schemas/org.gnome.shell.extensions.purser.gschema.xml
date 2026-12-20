@@ -22,6 +22,62 @@
       <default>'palette'</default>
       <summary>What the launcher key opens: Purser's palette, or GNOME's overview search</summary>
     </key>
+    <key name="super-key" type="b">
+      <default>true</default>
+      <summary>The Super key opens the Purser launcher (not GNOME's overview)</summary>
+    </key>
+    <key name="hot-corner" type="b">
+      <default>true</default>
+      <summary>The top-left corner opens the Purser launcher (GNOME's own hot corner stays off)</summary>
+    </key>
+    <key name="start-screen" type="s">
+      <choices>
+        <choice value="cockpit"/>
+        <choice value="desktop"/>
+      </choices>
+      <default>'cockpit'</default>
+      <summary>Where the session starts: the Cockpit on the Purser desktop, or the empty desktop (never GNOME's overview)</summary>
+    </key>
+    <key name="bar" type="b">
+      <default>true</default>
+      <summary>Show the Purser bar at the foot of the screen (GNOME's dash stays hidden)</summary>
+    </key>
+    <key name="open-pin-1" type="as">
+      <default><![CDATA[['<Super>1']]]></default>
+      <summary>Open the Purser bar's pin 1</summary>
+    </key>
+    <key name="open-pin-2" type="as">
+      <default><![CDATA[['<Super>2']]]></default>
+      <summary>Open the Purser bar's pin 2</summary>
+    </key>
+    <key name="open-pin-3" type="as">
+      <default><![CDATA[['<Super>3']]]></default>
+      <summary>Open the Purser bar's pin 3</summary>
+    </key>
+    <key name="open-pin-4" type="as">
+      <default><![CDATA[['<Super>4']]]></default>
+      <summary>Open the Purser bar's pin 4</summary>
+    </key>
+    <key name="open-pin-5" type="as">
+      <default><![CDATA[['<Super>5']]]></default>
+      <summary>Open the Purser bar's pin 5</summary>
+    </key>
+    <key name="open-pin-6" type="as">
+      <default><![CDATA[['<Super>6']]]></default>
+      <summary>Open the Purser bar's pin 6</summary>
+    </key>
+    <key name="open-pin-7" type="as">
+      <default><![CDATA[['<Super>7']]]></default>
+      <summary>Open the Purser bar's pin 7</summary>
+    </key>
+    <key name="open-pin-8" type="as">
+      <default><![CDATA[['<Super>8']]]></default>
+      <summary>Open the Purser bar's pin 8</summary>
+    </key>
+    <key name="open-pin-9" type="as">
+      <default><![CDATA[['<Super>9']]]></default>
+      <summary>Open the Purser bar's pin 9</summary>
+    </key>
     <key name="hide-dash" type="b">
       <default>true</default>
       <summary>Hide the dock (the overview's dash); the app grid opens with Super+A, the launcher or Quick Settings</summary>

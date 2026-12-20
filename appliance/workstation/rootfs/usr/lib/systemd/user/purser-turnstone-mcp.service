@@ -1,0 +1,15 @@
+# Purser's read-only MCP endpoint for Turnstone's sandbox (src/turnstone.ts decideTurnstoneMcp): initialize, ping,
+# tools/list and tools/call for the books' read tools only, through the sealed read-only Purser Cloud connector and
+# the fetch proxy; no approve, pay, limit, key, secret or write tool, no resources, prompts or sampling; nothing at all
+# while the Turnstone connector is off (the gate's file). Every call is logged here and in the gate's signed audit.
+# nftables (inet purser_turnstone) lets only the relay's user (purser-turnstone-mcp-relay, from Turnstone's namespace)
+# reach 127.0.0.1:8481; it answers nothing unless purser-turnstone-nft.service is active.
+[Unit]
+Description=Purser's read-only MCP endpoint for Turnstone
+Requires=purser-turnstone-mcp.socket
+[Service]
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-turnstone.mjs mcp
+# The read-only connector token only: no Claude key, no GitHub, Contabo or Cloudflare token.
+ImportCredential=purser-cloud
+NoNewPrivileges=yes
+PrivateTmp=yes

@@ -1,0 +1,46 @@
+# Relays Turnstone's MCP connections from its network namespace to the owner's read-only MCP service (127.0.0.1:8481
+# on the host). Bytes only: what is allowed is decided by purser-turnstone-mcp (src/turnstone.ts decideTurnstoneMcp).
+[Unit]
+Description=Purser's read-only MCP relay for Turnstone's sandbox
+Requires=purser-turnstone-mcp-relay.socket purser-turnstone-nft.service
+After=purser-turnstone-nft.service
+[Service]
+# Only to the owner's own service: 127.0.0.1:8481 must be held by a Purser desktop user (never a squatter's listener).
+ExecStartPre=+/usr/bin/node /usr/lib/purser/workstation/purser-turnstone.mjs relay-check
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=5min 127.0.0.1:8481
+DynamicUser=yes
+User=purser-turnstone-relay
+Group=purser-turnstone-relay
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+SocketBindDeny=any
+DevicePolicy=closed
+KeyringMode=private
+MemoryMax=64M
+TasksMax=16

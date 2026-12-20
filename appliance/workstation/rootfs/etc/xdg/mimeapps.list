@@ -1,0 +1,14 @@
+# Purser OS Workstation: the system's default apps for every user who has not chosen their own (~/.config/mimeapps.list
+# wins). A folder opens in Purser Files: Nautilus is not in the image (Containerfile), and purser-filemanager1 answers
+# org.freedesktop.FileManager1 ("Show in Files") with Purser Files too.
+[Default Applications]
+inode/directory=os.purser.Files.desktop
+# The web opens in Purser Browser (os.purser.Browser.desktop, Chromium under Purser's policies): Firefox is not in the
+# image, and Chromium's own launcher is hidden. /etc/xdg is read before any /usr/share/applications list, so a stock
+# list naming chromium-browser.desktop never wins; xdg-settings get default-web-browser answers os.purser.Browser.desktop.
+x-scheme-handler/http=os.purser.Browser.desktop
+x-scheme-handler/https=os.purser.Browser.desktop
+x-scheme-handler/about=os.purser.Browser.desktop
+x-scheme-handler/unknown=os.purser.Browser.desktop
+text/html=os.purser.Browser.desktop
+application/xhtml+xml=os.purser.Browser.desktop

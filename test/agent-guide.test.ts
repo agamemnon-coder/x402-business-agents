@@ -12,6 +12,8 @@ import { fitCheck, fitFromQuery } from "../src/lib/agentFit.js";
 import { PILOT_DEFAULTS } from "../cloud/src/pilot.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 import { NET_GROUND_CLASS, NET_GROUND_JS } from "../src/redesign/netGround.js";
+import { A2A_SKILL_IDS } from "../src/redesign/forAgents.js";
+import { A2A_SKILLS } from "../cloud/src/agentPassRoutes.js";
 
 const pages = buildPages();
 const get = (path: string) => pageResponse(new Request(`https://relay.example.test${path}`), pages)!;
@@ -61,7 +63,11 @@ describe("Purser for agents", () => {
     const card = await get("/.well-known/agent-card.json").json() as { name: string; skills: { id: string }[]; limits: string };
     expect(card.name).toBe("Purser");
     // 13 Dec 2026 (the owner: "easy for AI agents to use me for partnerships, pilots, demos"): four next steps, each a link a person opens.
-    expect(card.skills.map((s) => s.id)).toEqual(["explain", "check_fit", "simulate_payment", "agent_files", "pilot_offer", "agent_spend_check", "agent_kya", "agent_trust", "request_pilot", "book_demo", "partnership_inquiry", "try_demo", "verify_facts"]);
+    expect(card.skills.map((s) => s.id)).toEqual(["explain", "check_fit", "simulate_payment", "agent_files", "pilot_offer", "agent_spend_check", "agent_kya", "agent_trust",
+      "agent_receipt", "agent_ap2_mandate", "agent_permission_check", "agent_verify", "agent_status_list", "payment_simulate", "request_pilot", "book_demo", "partnership_inquiry", "try_demo", "verify_facts"]);
+    // 20 Dec 2026: every skill Purser Cloud's A2A endpoint answers is on the card, and the page lists the same ones.
+    expect([...A2A_SKILL_IDS].sort()).toEqual([...A2A_SKILLS].sort());
+    for (const k of A2A_SKILLS) expect(card.skills.map((s) => s.id), k).toContain(k);
     expect(card.limits).toMatch(/never sign a company up, approve or pay/);
     const offer = await get("/pilot.json").json() as { limits: { per_payment: string; invoices_per_month: number }; money: string; ask: { who: string } };
     expect(offer.limits.invoices_per_month).toBe(PILOT_DEFAULTS.invoice_quota);

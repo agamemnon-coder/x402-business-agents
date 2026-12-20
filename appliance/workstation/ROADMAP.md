@@ -142,7 +142,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 103. **A system-wide launcher on Super+Space.** The palette, outside any app: apps, actions, settings and notes, as Bluefin's Search Light and Raycast do. ([Bluefin](https://docs.projectbluefin.io/), [Raycast](https://www.raycast.com/))
 104. **Window tiling.** Quarter tiling and saved layouts by keyboard and drag, inspired by COSMIC's tiling and KDE Plasma's. ([COSMIC](https://system76.com/cosmic), [KDE Plasma](https://kde.org/plasma-desktop/))
 105. **Snap layouts on the maximise button.** Hover the maximise button to choose a half, third or quarter, as Windows 11 does.
-106. **The same rounded corners on every window.** Purser's apps, Firefox, Ptyxis and Flatpaks all match.
+106. **The same rounded corners on every window.** Purser's apps, Purser Browser, Ptyxis and Flatpaks all match.
 107. **Blur behind the top bar and overview.** The glass material, as Blur my Shell does, off on battery saver. ([Blur my Shell](https://extensions.gnome.org/extension/3193/blur-my-shell/))
 108. **A better Alt+Tab.** Window previews, app names and Purser's styling; Alt+` cycles windows of one app.
 109. **Tray icons for apps that need them.** AppIndicator support for VPN clients and similar apps, in Purser's icon style, as Bluefin ships. ([Bluefin](https://docs.projectbluefin.io/))
@@ -161,7 +161,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 ### Icons and branding: every Fedora trace gone
 
 121. **A full Purser icon theme.** Exists, improve: the design pull request adds a `Purser` icon theme for GNOME's and Fedora's apps (16 apps, 8 aliases); finish it so it inherits Adwaita only for symbolic icons it does not draw, with every app icon in one style.
-122. **Purser-styled icons for kept apps.** Files, Terminal, Settings, Software, Image Viewer and Document Viewer get Purser-styled icons through launcher overrides; trademarked logos such as Firefox's keep their own.
+122. **Purser-styled icons for kept apps.** Files, Terminal, Settings, Software, Image Viewer and Document Viewer get Purser-styled icons through launcher overrides; no project's trademarked logo is used (Purser Browser is a Purser globe, not Chromium's).
 123. **A symbolic icon set.** Purser's own symbolic icons for the top bar, Quick Settings and the apps' toolbars, matching the app icons.
 124. **A Purser cursor theme.** Scalable cursors in Purser's style, sharp at any scale now that GNOME draws cursors from SVG. ([GNOME 51](https://release.gnome.org/51/))
 125. **Folder icons in Purser's colours.** Home, Documents, Downloads and the sealed Purser folders, each with a clear glyph.
@@ -171,7 +171,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 129. **Swap Fedora's logo package.** Replace `fedora-logos` with Fedora's trademark-free `generic-logos` plus Purser's own files, so no Fedora artwork remains under `/usr/share`.
 130. **Hide `ID=fedora` from people.** Exists, improve: `ID` stays `fedora` so toolbox, Flatpak and dnf work; make sure every place a person reads (Settings, the terminal greeting, `hostnamectl`) shows Purser.
 131. **Boot entries titled Purser.** Check that the boot entries ostree writes take their title from Purser's `PRETTY_NAME`, after install and after each update. ([Boot Loader Specification](https://uapi-group.org/specifications/specs/boot_loader_specification/))
-132. **Firefox without Fedora's bookmarks and start page.** Set the home page to Purser's local start page and remove Fedora's default bookmarks through the browser policy already in the image. ([Firefox policy templates](https://mozilla.github.io/policy-templates/))
+132. **Purser Browser instead of Firefox.** Exists, improve: Firefox is removed from the image; Purser Browser (the image's Chromium, `/usr/libexec/purser/purser-browser`, under `/etc/chromium/policies/managed/purser.json`) opens Purser's local start page with Purser's bookmarks and is the default for the web; check the start page and Safe Browsing on the first ThinkPad. ([Chrome Enterprise policy list](https://chromeenterprise.google/policies/))
 133. **No Fedora sources in Software.** With the Fedora remote gone, check Software and Bazaar show no "Fedora" source label anywhere.
 134. **Purser in the terminal and console.** Replace `/etc/issue` and any login greeting with Purser's, and keep the prompt's guard, vault and N1 segment.
 135. **A friendly machine name.** Exists, improve: the default hostname is `purser`; offer "Purser-ThinkPad" style names in Welcome.
@@ -607,7 +607,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 507. **Daily notes and templates.** Exists, improve: Knowledge is Obsidian-compatible Markdown; add daily notes and templates.
 508. **A backlinks panel.** Exists, improve: backlinks are computed; show them in a side panel.
 509. **Quick capture.** Super+N opens a small note window from anywhere.
-510. **Clip from the browser.** Save the current page's text into Knowledge from Firefox, marked as from the web.
+510. **Clip from the browser.** Save the current page's text into Knowledge from Purser Browser, marked as from the web.
 511. **Text from PDFs and pictures.** Local OCR turns scanned PDFs and screenshots into searchable notes.
 512. **Semantic search.** Local embeddings find notes by meaning, not only by words.
 513. **Meeting notes from local transcription.** Opt-in, local speech-to-text with whisper.cpp, saved as a note. ([whisper.cpp](https://github.com/ggml-org/whisper.cpp))
@@ -654,7 +654,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 
 ### Passwords and keys
 
-551. **Autofill in the browser.** Exists, improve: Passwords seals logins with the post-quantum envelope; add a native-messaging bridge so Firefox can fill them after a click.
+551. **Autofill in the browser.** Exists, improve: Passwords seals logins with the post-quantum envelope; add a native-messaging bridge so Purser Browser can fill them after a click.
 552. **One-time codes with a ring.** Exists, improve: TOTP codes show; add a countdown ring and one-click copy.
 553. **Password health.** Reused, weak and old passwords, counted and listed, all offline.
 554. **SSH keys.** Make, list and back up SSH keys, the private halves sealed. ([IDEAS.md](IDEAS.md))
@@ -795,7 +795,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 671. **Say plainly if the camera works.** The X1 Gen 12's camera sits behind Intel's IPU6, which has partial support on Linux; Meet checks and says what works on this kernel. ([Arch wiki: X1 Carbon Gen 12](https://wiki.archlinux.org/title/Lenovo_ThinkPad_X1_Carbon_(Gen_12)))
 672. **Background blur, local.** Blur behind the owner, computed on this machine.
 673. **Noise suppression.** A PipeWire filter that removes background noise from the microphone. ([PipeWire](https://docs.pipewire.org/))
-674. **Known meeting services.** Exists, improve: Meet opens https links of known services in their own Firefox profile; add the services the owner uses.
+674. **Known meeting services.** Exists, improve: Meet opens https links of known services in their own Chromium profile; add the services the owner uses.
 675. **A global mute key with the LED.** Fn+F4 mutes in every app and lights the key.
 676. **Preview before joining.** Camera and microphone check before the meeting opens.
 677. **Safe screen sharing.** Amounts hidden and notifications held while sharing.

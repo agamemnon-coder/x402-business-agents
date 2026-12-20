@@ -26,7 +26,7 @@ image without a reason. **Built** marks what is in the image now; the rest is a 
 | SSH and age keys | Make, list and back up SSH and age keys; the private halves sealed like Passwords | M | Candidate |
 | Secure clipboard | History of the last 20 copies, secrets left out (a copy from Passwords never enters it), cleared at lock | M: needs the session's clipboard | Candidate |
 | Screenshot and record | Region screenshots and screen recordings with a redaction brush before saving | M: GNOME's portal | Candidate |
-| Scratchpad terminal | A terminal in the Purser palette (Ptyxis is in the image; a profile, not an app) | S | Built (Stack → Terminal: Ptyxis in home or the repository, Purser's commands listed) |
+| Scratchpad terminal | A terminal in the Purser palette | S | Built (Purser Terminal, purser-terminal: VTE, tabs, the Purser palette; Ptyxis is out of the image; its menu opens the commands cheat-sheet) |
 
 ## Work and focus
 

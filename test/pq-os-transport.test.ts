@@ -95,10 +95,10 @@ describe("TLS: the system crypto policy prefers the ML-KEM hybrids", () => {
     const lines = readFileSync(join(WS, "Containerfile"), "utf8").split("\n");
     lines.forEach((l, i) => { if (i > 0 && lines[i - 1]!.endsWith("\\")) expect(l.trimStart().startsWith("#"), `line ${i + 1}`).toBe(false); });
   });
-  it("Firefox offers ML-KEM (PostQuantumKeyAgreementEnabled) and no preference turns it off; Chromium's policy does not either", () => {
-    const ff = JSON.parse(R("etc/firefox/policies/policies.json")) as { policies: Record<string, unknown> };
-    expect(ff.policies.PostQuantumKeyAgreementEnabled).toBe(true);
-    expect(JSON.stringify(ff.policies)).not.toMatch(/enable_kyber"\s*:\s*\{[^}]*false|enable_mlkem[^}]*false/);
-    expect(R("etc/chromium/policies/managed/purser-cloud.json")).not.toMatch(/PostQuantumKeyAgreementEnabled"\s*:\s*false/);
+  it("Purser Browser offers ML-KEM (PostQuantumKeyAgreementEnabled) and no managed policy, nor the Cloud profile's, turns it off", () => {
+    const pol = JSON.parse(R("etc/chromium/policies/managed/purser.json")) as Record<string, unknown>;
+    expect(pol.PostQuantumKeyAgreementEnabled).toBe(true);
+    expect(R("usr/lib/purser/cloud-browser/zz-purser-cloud-profile.json")).not.toMatch(/PostQuantumKeyAgreementEnabled/);
+    expect(R("etc/chromium/policies/managed/zz-purser-cloud-profile.json")).not.toMatch(/PostQuantumKeyAgreementEnabled"\s*:\s*false/);
   });
 });

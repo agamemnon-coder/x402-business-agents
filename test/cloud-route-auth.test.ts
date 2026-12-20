@@ -31,6 +31,7 @@ const PUBLIC: Record<string, string> = {
   "POST /v1/agents/permission-check": "a receiving agent's: checks the agent's own signature over exactly the action; non-money scopes only, never a payment approval",
   "GET /v1/agents/vc": "a passport's W3C credential, found only by the passport's SHA-256 the agent showed; public keys and signatures only",
   "GET /v1/agents/status-list": "the company's signed list of revoked passports, as bits by index: no passport's content",
+  "GET /companies/{company}/did.json": "the company's did:web document: its agent keys' public halves only, no secret, rate-limited per caller",
   "GET /v1/agents/verify": "a page",
   "POST /v1/agents/verify": "the verifier page's check: checks what is pasted against the company's published keys and records, stores nothing of it (rate limited per address)",
   "POST /v1/ask": "Ask Purser, the public chat: answers from the repository's public docs only, holds nothing of a company, read-only, limited per address and capped (cloud/src/ask/)",

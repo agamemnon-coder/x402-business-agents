@@ -1,8 +1,9 @@
 /**
  * Purser Meet: video calls from a closed-off place. The camera and the microphone are off for every app (GNOME's
  * privacy switches, org.gnome.desktop.privacy disable-camera / disable-microphone) until a meeting starts; a meeting
- * opens only an https link of a known service, in its own Firefox profile (no history, no extensions, nothing shared
- * with your everyday browser), and when that window closes both are switched off again. The page shows, live, which
+ * opens only an https link of a known service, in its own Chromium profile (Purser Browser's engine and managed
+ * policies, so only the extensions they list, uBlock Origin Lite among them; no history, cookie or login shared with
+ * your everyday Purser Browser), and when that window closes both are switched off again. The page shows, live, which
  * program holds the camera open (/proc's file descriptors), so nothing films you unseen.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -41,7 +42,7 @@ export function meetControl(profileDir: string) {
       if (running) throw new Error("a meeting is already open");
       mkdirSync(profileDir, { recursive: true, mode: 0o700 });
       gs("disable-camera", false); gs("disable-microphone", false);
-      const c = spawn("firefox", ["--no-remote", "--profile", profileDir, "--new-window", u], { stdio: "ignore" });
+      const c = spawn("chromium-browser", [`--user-data-dir=${profileDir}`, "--class=os.purser.Meet", process.env.WAYLAND_DISPLAY ? "--ozone-platform=wayland" : "--ozone-platform-hint=auto", "--no-first-run", "--no-default-browser-check", "--new-window", u], { stdio: "ignore" });
       running = { pid: c.pid ?? 0, url: new URL(u).hostname, since: new Date().toISOString() };
       const end = () => { running = null; lock(); };
       c.on("exit", end); c.on("error", end);

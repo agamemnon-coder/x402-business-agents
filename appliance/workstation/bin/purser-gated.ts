@@ -1,7 +1,7 @@
 // purser-gated (system service, user purser-gate): the operator's gate for outward actions, the holder of the outward
 // tokens and the signer of the audit log (gated.ts). Socket /run/purser-gate/gate.sock (group purser-desktop, 0660).
 import { rfkillArgs } from "../src/radios.js";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { z } from "zod";
 import { OperatorKey } from "../../shell/src/auth.js";
@@ -9,6 +9,8 @@ import { type HybridKeys, newHybridKeys } from "../../shell/src/admin.js";
 import { createAudit } from "../src/audit.js";
 import { readLine } from "../src/broker.js";
 import { createGated, type Outward } from "../src/gated.js";
+import { desktopOwner } from "../src/signin.js";
+import { ROLES } from "../src/config.js";
 import { parseBootc, SNAPSHOT } from "../src/updates.js";
 import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "../src/io.js";
 import { dispatch } from "../src/releases.js";
@@ -17,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import { LOCKDOWN_FILE, lockdownOff, lockdownOn, readLockdown, wifiInUse } from "../src/lockdown.js";
 import { AGENT_CONTROL_FILE, lift, loadControl } from "../src/agentControl.js";
 import { CONNECTOR_STATE_FILE, loadConnectors, markOn } from "../src/agentConnectors.js";
+import { TURNSTONE_STOP_MARK } from "../src/turnstone.js";
 
 const ETC = "/etc/purser/workstation", VAR = "/var/lib/purser-gate";
 if (process.argv.includes("--new-audit-key")) { process.stdout.write(JSON.stringify(newHybridKeys())); process.exit(0); }
@@ -40,6 +43,22 @@ const gated = createGated({
   radioOff: (radio) => { const r = spawnSync("rfkill", rfkillArgs(false, radio), { encoding: "utf8", timeout: 10_000 }); if (r.status !== 0) throw new Error("rfkill refused"); },
   // The agents' kill switch: the gate's file; tighten-only writes on request (gated.ts "agents.control").
   agents: { read: () => loadControl(AGENT_CONTROL_FILE), write: (st) => writeAtomic(AGENT_CONTROL_FILE, JSON.stringify(st), 0o644) },
+  // Sign-in removals (signin.ts): the gate writes the checked request line; the root oneshot checks it again, removes
+  // (fprintd-delete, or one key's entry in the mappings file) and writes its answer, which gated.ts parses with zod.
+  signin: {
+    mappings: () => { try { return readFileSync("/etc/security/purser-u2f-keys", "utf8").slice(0, 256 * 1024); } catch { return null; } },
+    // The gate decides whose: the desktop owner (purser-desktop's first member, uid >= 1000), never what a request names.
+    owner: () => { const t = (f: string) => { try { return readFileSync(f, "utf8").slice(0, 1024 * 1024); } catch { return null; } }; return desktopOwner(t("/etc/group"), t("/etc/passwd")); },
+    role: () => z.object({ role: z.enum(ROLES) }).catch({ role: "auditor" }).parse(readJson(`${VAR}/role.json`, { role: "operator" })).role,
+    remove: (line) => {
+      writeAtomic(`${VAR}/signin-remove.req`, line, 0o640);
+      // A refusal exits non-zero, so the unit's state is not the answer: the helper's own file is.
+      spawnSync("systemctl", ["start", "purser-signin-remove.service"], { encoding: "utf8", timeout: 60_000 });
+      // The answer is in root's own directory (the unit's StateDirectory), never in the gate's: the helper removes the old
+      // one first and writes the new one there.
+      return readJson<unknown>("/var/lib/purser-signin/signin-remove.json", null);
+    },
+  },
   // Lockdown Mode: on at once (the state first, so a unit that fails still leaves it on), off only through execute below.
   lockdown: {
     read: () => readLockdown(lockText()),
@@ -92,6 +111,8 @@ const gated = createGated({
       case "agents.resume": writeAtomic(AGENT_CONTROL_FILE, JSON.stringify(lift(loadControl(AGENT_CONTROL_FILE), a.agent)), 0o644); return { summary: `${a.agent === "all" ? "every agent" : a.agent} resumed` };
       // The owner confirmed on this screen: the gate turns the connector on in its own file (agentConnectors.ts).
       case "connectors.enable": writeAtomic(CONNECTOR_STATE_FILE, JSON.stringify(markOn(loadConnectors(CONNECTOR_STATE_FILE), a.connector, new Date())), 0o644); return { summary: `${a.connector} connector on (read only)` };
+      // The owner confirmed on this screen: the gate removes Lockdown Mode's (or root's) stop mark (turnstone.ts).
+      case "turnstone.resume": rmSync(TURNSTONE_STOP_MARK, { force: true }); return { summary: "Turnstone may start again (in its sandbox)" };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
       case "radio.on": {

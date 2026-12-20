@@ -4,7 +4,8 @@
 # person sees, not what tools read: the visible launchers' names and actions, os-release's names, /etc/system-release,
 # the console greetings, GDM's and the desktop's dconf defaults, Purser's own units' descriptions (shown at boot), the
 # boot menu's Purser config and any boot entry's title, the splash's theme, the browsers' start pages and bookmarks,
-# and the About page's logo; and fails (exit 1, each hit named) when "Fedora" is there.
+# and the About page's logo; and fails (exit 1, each hit named) when "Fedora" is there, or when a launcher of an app
+# the "Purser" icon theme draws would show another icon.
 # Internal IDs that tools need stay (ALLOW below): ID=fedora, ID_LIKE and the REDHAT_* keys are never read here, and a
 # value such as org.fedoraproject.MediaWriter.desktop in a dconf list, or the \EFI\fedora loader path, is an ID, not a
 # name. Fedora artwork left under /usr/share is a warning, not a failure (the logo swap is best effort).
@@ -19,8 +20,21 @@ named() { sed -E "s/${ALLOW}//g" <<<"$1" | grep -qi 'fedora'; }
 # Every non-comment line of a file whose value names Fedora.
 lines() { local f=$1 l; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do case $l in ''|'#'*|';'*) continue ;; esac; named "$l" && hit "$f" "$l"; done <"$f"; }
 
+# An icon name is Purser's when the "Purser" icon theme draws it, or it is one of Purser's own apps' icons (hicolor).
+# The theme's list of the system apps it draws (render.ts --icons): a launcher on it whose icon is not Purser's fails.
+purser_icon() {
+  local i=$1 d
+  case $i in '' | */* | *.png | *.svg | *.xpm) return 1 ;; esac
+  for d in "$R"/usr/share/icons/Purser/*/*/; do [ -f "$d$i.svg" ] && return 0; done
+  case $i in os.purser.* | purser-*) [ -f "$R/usr/share/icons/hicolor/scalable/apps/$i.svg" ] ;; *) return 1 ;; esac
+}
+LISTED="$R/usr/share/purser/brand/system-icons.list"
+unbranded=0
+
 # 1. Launchers a person sees: no NoDisplay or Hidden, shown in GNOME. Name, GenericName and Comment of the entry and
-#    of its actions (the right-click menu), in every language.
+#    of its actions (the right-click menu), in every language; and its icon, which must be Purser's: a launcher of an
+#    app the Purser theme draws (on its list) whose icon is not fails; any other is a warning (purser-brand-image gives
+#    those a category tile first).
 for d in "$R/usr/share/applications" "$R/usr/local/share/applications" "$R/var/lib/flatpak/exports/share/applications"; do
   for f in "$d"/*.desktop; do
     [ -f "$f" ] || continue
@@ -29,6 +43,12 @@ for d in "$R/usr/share/applications" "$R/usr/local/share/applications" "$R/var/l
     grep -qE '^NotShowIn[[:space:]]*=.*\bGNOME\b' <<<"$entry" && continue
     if grep -qE '^OnlyShowIn[[:space:]]*=' <<<"$entry" && ! grep -qE '^OnlyShowIn[[:space:]]*=.*\bGNOME\b' <<<"$entry"; then continue; fi
     while IFS= read -r l; do named "${l#*=}" && hit "$f" "$l"; done < <(awk '/^\[/{g=($0=="[Desktop Entry]" || $0 ~ /^\[Desktop Action /)} g' "$f" | grep -E '^(Name|GenericName|Comment)(\[[^]]+\])?[[:space:]]*=')
+    icon=$(sed -n 's/^Icon[[:space:]]*=[[:space:]]*//p' <<<"$entry" | head -n1)
+    if ! purser_icon "$icon"; then
+      id=$(basename "$f" .desktop)
+      if [ -f "$LISTED" ] && grep -qxF -e "$id" -e "${icon:-"$id"}" "$LISTED"; then hit "$f" "icon ${icon:-(none)} is not in the Purser icon theme (another project's would show)"
+      else echo "purser-nofedora-check: warning: ${f#"$R"}: icon ${icon:-(none)} is not in the Purser icon theme" >&2; unbranded=$((unbranded + 1)); fi
+    fi
   done
 done
 
@@ -68,17 +88,35 @@ for f in "$R"/boot/loader/entries/*.conf; do [ -f "$f" ] || continue; while IFS=
 if [ -f "$R/etc/plymouth/plymouthd.conf" ] && ! grep -qx 'Theme=purser' "$R/etc/plymouth/plymouthd.conf"; then hit "$R/etc/plymouth/plymouthd.conf" "the splash is not Purser's theme"; fi
 for f in "$R"/usr/share/plymouth/themes/purser/*.plymouth "$R"/usr/share/plymouth/themes/purser/*.script; do lines "$f"; done
 
-# 7. The browsers: policies, start page, the distribution's About line, default bookmarks and first-run preferences.
-for f in "$R/etc/firefox/policies/policies.json" "$R"/etc/chromium/policies/managed/*.json \
-  "$R"/usr/lib64/firefox/distribution/distribution.ini "$R"/usr/lib/firefox/distribution/distribution.ini \
+# 7. The browser: Purser Browser's policies, start page, default bookmarks and Chromium's first-run preferences.
+for f in "$R"/etc/chromium/policies/managed/*.json "$R"/usr/lib/purser/cloud-browser/*.json \
   "$R/usr/share/bookmarks/default-bookmarks.html" "$R/etc/chromium/master_preferences" "$R/etc/chromium/initial_preferences" \
   "$R/usr/lib64/chromium-browser/master_preferences" "$R/usr/lib64/chromium-browser/initial_preferences" "$R/usr/share/purser/start/index.html"; do
   lines "$f"
 done
 
+# 8. The browser is Purser Browser: Firefox is not in the image (its program, its folder, its policies, its launcher),
+#    and where the image names the app that opens the web (/etc/xdg/mimeapps.list), that app is Purser Browser.
+for f in "$R/usr/bin/firefox" "$R/usr/lib64/firefox" "$R/usr/lib/firefox" "$R/etc/firefox" \
+  "$R/usr/share/applications/firefox.desktop" "$R/usr/share/applications/org.mozilla.firefox.desktop"; do
+  [ -e "$f" ] && hit "$f" "Firefox is in the image: Purser Browser is the browser"
+done
+#    GNOME reads /etc/xdg/gnome-mimeapps.list before mimeapps.list, so the image ships none. An image with Purser
+#    Browser's launcher must name it there; a small root without the launcher (a test's) is not asked.
+[ -e "$R/etc/xdg/gnome-mimeapps.list" ] && hit "$R/etc/xdg/gnome-mimeapps.list" "outranks /etc/xdg/mimeapps.list in GNOME: the web might not open in Purser Browser"
+if [ -f "$R/etc/xdg/mimeapps.list" ]; then
+  for t in x-scheme-handler/http x-scheme-handler/https text/html; do
+    grep -qx "$t=os.purser.Browser.desktop" "$R/etc/xdg/mimeapps.list" || hit "$R/etc/xdg/mimeapps.list" "$t does not open in Purser Browser"
+  done
+elif [ -f "$R/usr/share/applications/os.purser.Browser.desktop" ]; then
+  hit "$R/etc/xdg/mimeapps.list" "missing: nothing makes Purser Browser the default for the web"
+fi
+
 # Artwork: a warning only.
 art=$(find "$R/usr/share/pixmaps" "$R/usr/share/icons/hicolor" -iname '*fedora*' 2>/dev/null | wc -l)
 [ "$art" -eq 0 ] || echo "purser-nofedora-check: warning: $art Fedora artwork file(s) left under /usr/share (not shown by Purser's settings)" >&2
+
+[ "$unbranded" -eq 0 ] || echo "purser-nofedora-check: warning: $unbranded visible launcher(s) without a Purser icon" >&2
 
 if [ "$hits" -gt 0 ]; then
   echo "purser-nofedora-check: $hits visible Fedora name(s); hide the launcher, or give it Purser's name" >&2

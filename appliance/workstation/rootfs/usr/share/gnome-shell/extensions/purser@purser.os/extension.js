@@ -1,6 +1,11 @@
 // Purser OS Workstation's shell extension (GNOME Shell 49 to 51, ES modules): the top-bar indicator and companion, the
-// Purser section of Quick Settings, the launcher on Super+Space, the overview without its dock, the idle-lock hold
+// Purser section of Quick Settings, the palette on Super+Space, the overview without its dock, the idle-lock hold
 // during a Meet call, and the laptop panel at its fastest rate and a sharp scale on the first login.
+//
+// GNOME's start screen is Purser's (launcher.js, bar.js): the session lands on the desktop (and the Cockpit), never on
+// GNOME's overview; the Super key, the hot corner and the top bar's Purser button (where Activities was) open the Purser
+// launcher; the Purser bar stands where GNOME's dash was, its pins on Super+1 to Super+9. GNOME's overview is still
+// reachable (Super+A, "Windows and workspaces") and is drawn in the Purser theme (stylesheet.css).
 //
 // It reads $XDG_RUNTIME_DIR/purser/state.json, which purser-desk (the user's own service) rewrites every 15 seconds,
 // and draws what state.js says: a dot (green only on a live, all-good answer), the number of approvals waiting, a menu
@@ -16,7 +21,7 @@
 //
 // Everything enable() and _startSession() add, disable() and _stopSession() remove: the indicator, the Quick Settings
 // items, the keybinding, the dash's visibility, the idle inhibitor, the lock status line, timers and signal handlers.
-/* global TextDecoder, console */
+/* global TextDecoder, console, global */
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
 import GObject from "gi://GObject";
@@ -34,22 +39,29 @@ import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
 import * as QuickSettings from "resource:///org/gnome/shell/ui/quickSettings.js";
 import { indicatorView, lockdownView, notifications, petView } from "./state.js";
 import { LockStatus } from "./lockscreen.js";
-import { POWER, QUICK_APPS, paletteResults } from "./palette.js";
+import { DESK_APPS, DESK_PANES, POWER, QUICK_APPS, paletteResults, pinnedApps } from "./palette.js";
 import { planDisplay } from "./display.js";
+import { HotCorner, PurserActivities, PurserLauncher, installedApps, readFolders } from "./launcher.js";
+import { PurserBar } from "./bar.js";
 
 const APPS = Object.fromEntries(QUICK_APPS.map((a) => [a.id, a.desktop]));
 const POLL_S = 15;
 const LAUNCHER_KEY = "launcher";
+// Super+1..9: the Purser bar's pins (the extension's schema; dconf 00-purser takes GNOME's switch-to-application off them).
+const PIN_KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `open-pin-${n}`);
 // org.gnome.SessionManager.Inhibit flags: 8 = idle only. Never 4 (suspend): the lid, suspend and Super+L still lock.
 const INHIBIT_IDLE = 8;
 const DISPLAY_BUS = ["org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig"];
 
-/** Open an app by desktop id, through the shell (it raises a window that is already open). */
+/** Open an app by desktop id, through the shell (it raises a window that is already open); a desk app GNOME has not
+ *  indexed yet through purser-app <id>. */
 function openApp(desktop) {
   const app = Shell.AppSystem.get_default().lookup_app(desktop);
   if (app) { app.activate(); return; }
   const info = Gio.DesktopAppInfo.new(desktop);
-  if (info) info.launch([], null);
+  if (info) { info.launch([], null); return; }
+  const desk = DESK_APPS.find((d) => d.desktop === desktop);
+  if (desk) spawn(["/usr/libexec/purser/purser-app", desk.id]);
 }
 
 function launch(id) {
@@ -115,9 +127,9 @@ const PaletteDialog = GObject.registerClass(
       this._ext = ext;
       this._sel = 0;
       this._results = [];
-      this._apps = Gio.AppInfo.get_all().filter((a) => a.should_show()).slice(0, 2000);
-      this._byId = new Map(this._apps.map((a) => [a.get_id(), a]));
-      this._appList = this._apps.map((a) => ({ id: a.get_id(), name: a.get_name(), keywords: (a.get_keywords?.() ?? []).join(" ") }));
+      const { byId, list } = installedApps();
+      this._byId = byId;
+      this._appList = list;
       this.buttonLayout.hide();
       this._entry = new St.Entry({ style_class: "purser-palette-entry", hint_text: "Zoek apps, acties, rekenen…  ·  Search apps, actions, or type a sum", can_focus: true, x_expand: true });
       this._entry.clutter_text.connect("text-changed", () => { this._sel = 0; this._fill(); });
@@ -172,18 +184,25 @@ const PaletteDialog = GObject.registerClass(
     _run(r) {
       if (!r) return;
       this.close();
-      switch (r.run) {
-        case "app": openApp(r.app); break;
-        case "copy": St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, r.text); break;
-        case "search": Main.overview.focusSearch(); Main.overview.searchEntry.set_text(r.text); break;
-        case "apps": Main.overview.showApps(); break;
-        case "overview": Main.overview.show(); break;
-        case "display": this._ext.tuneDisplay(true); break;
-        default: runPower(r.run); break;
-      }
+      runItem(this._ext, r);
     }
   },
 );
+
+/** What a palette or launcher result does: open an app or a desk view, copy a sum, search, or one of the shell actions. */
+function runItem(ext, r) {
+  switch (r.run) {
+    case "app": openApp(r.app); break;
+    // A view inside a desk app (the red team, a settings page): only one DESK_PANES names, as purser-app <app>/<sub>.
+    case "pane": { const p = DESK_PANES.find((x) => x.id === r.pane); if (p) spawn(["/usr/libexec/purser/purser-app", `${p.app}/${p.sub}`]); break; }
+    case "copy": St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, r.text); break;
+    case "search": Main.overview.focusSearch(); Main.overview.searchEntry.set_text(r.text); break;
+    case "apps": ext.toggleLauncher(); break;
+    case "overview": Main.overview.show(); break;
+    case "display": ext.tuneDisplay(true); break;
+    default: runPower(r.run); break;
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Quick Settings: a Purser tile (the guard, the vault, the N1 link and approvals; Purser's apps; the screen; power),
@@ -212,8 +231,8 @@ const PurserQuick = GObject.registerClass(
         item.connect("activate", () => { Main.panel.closeQuickSettings(); openApp(a.desktop); });
         tile.menu.addMenuItem(item);
       }
-      const apps = new PopupMenu.PopupImageMenuItem("All apps  ·  Super+A", "view-app-grid-symbolic");
-      apps.connect("activate", () => { Main.panel.closeQuickSettings(); Main.overview.showApps(); });
+      const apps = new PopupMenu.PopupImageMenuItem("All apps  ·  Super", "view-app-grid-symbolic");
+      apps.connect("activate", () => { Main.panel.closeQuickSettings(); ext.toggleLauncher(); });
       tile.menu.addMenuItem(apps);
       const display = new PopupMenu.PopupImageMenuItem("Sharp screen and highest refresh", "video-display-symbolic");
       display.connect("activate", () => ext.tuneDisplay(true));
@@ -305,11 +324,11 @@ const PurserIndicator = GObject.registerClass(
         item.connect("activate", () => launch(id));
         this.menu.addMenuItem(item);
       }
-      const launcher = new PopupMenu.PopupMenuItem("Launcher  ·  Super+Space");
-      launcher.connect("activate", () => ext.openLauncher());
+      const launcher = new PopupMenu.PopupMenuItem("Palette  ·  Super+Space");
+      launcher.connect("activate", () => ext.openPalette());
       this.menu.addMenuItem(launcher);
-      const apps = new PopupMenu.PopupMenuItem("All apps  ·  Super+A");
-      apps.connect("activate", () => Main.overview.showApps());
+      const apps = new PopupMenu.PopupMenuItem("All apps  ·  Super");
+      apps.connect("activate", () => ext.toggleLauncher());
       this.menu.addMenuItem(apps);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
       // Power: GNOME's own dialogs for restart and shut down (they ask, and list apps with unsaved work).
@@ -410,14 +429,37 @@ export default class PurserExtension extends Extension {
     this._lastRaw = null;
     this._modeId = Main.sessionMode.connect("updated", () => this._syncMode());
     this._syncMode();
+    this._skipStartupOverview();
   }
 
   disable() {
     if (this._modeId) Main.sessionMode.disconnect(this._modeId);
     this._modeId = 0;
+    this._endStartup();
     this._hideLock();
     this._stopSession();
     this._settings = null;
+  }
+
+  // ---- the session's start: the desktop (and the Cockpit), never GNOME's overview ------------------------------
+  // GNOME 49 runs its startup animation into the overview when the session mode has one (layout.js
+  // _startupAnimationSession); with hasOverview off until startup-complete it zooms into the desktop instead.
+  _skipStartupOverview() {
+    if (!Main.layoutManager._startingUp || this._startupId) return;
+    this._hadOverview = Main.sessionMode.hasOverview;
+    Main.sessionMode.hasOverview = false;
+    this._startupId = Main.layoutManager.connect("startup-complete", () => {
+      this._endStartup();
+      if (Main.overview.visible) Main.overview.hide();
+      if (this._indicator && this._settings?.get_string("start-screen") === "cockpit") openApp(APPS.cockpit);
+    });
+  }
+
+  _endStartup() {
+    if (!this._startupId) return;
+    Main.layoutManager.disconnect(this._startupId);
+    this._startupId = 0;
+    Main.sessionMode.hasOverview = this._hadOverview;
   }
 
   // ---- session modes: the user session, or the lock screen ------------------------------------------------------
@@ -454,8 +496,23 @@ export default class PurserExtension extends Extension {
     this._syncDash();
     this._dashId = this._settings.connect("changed::hide-dash", () => this._syncDash());
 
-    // Super+Space: the launcher (or GNOME's overview search, by the launcher-mode setting).
-    Main.wm.addKeybinding(LAUNCHER_KEY, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this.openLauncher());
+    // Super+Space: the palette (or GNOME's overview search, by the launcher-mode setting).
+    Main.wm.addKeybinding(LAUNCHER_KEY, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this.openPalette());
+
+    // The start screen is Purser's: the Super key, the hot corner and the Purser button open the Purser launcher;
+    // the Purser bar replaces GNOME's dash, its pins on Super+1..9.
+    this._mark = Gio.icon_new_for_string(`${this.path}/icons/purser-symbolic.svg`);
+    this._takeSuperKey();
+    this._corner = this._settings.get_boolean("hot-corner") ? new HotCorner(() => this.toggleLauncher()) : null;
+    this._activities = Main.panel.statusArea.activities ?? null;
+    this._activities?.container.hide();
+    this._purserButton = new PurserActivities(this._mark, () => this.toggleLauncher());
+    Main.panel.addToStatusArea(`${this.uuid}-activities`, this._purserButton, 0, "left");
+    this._shell = new Gio.Settings({ schema_id: "org.gnome.shell" });
+    this._pins = pinnedApps(this._shell.get_strv("favorite-apps"));
+    this._favId = this._shell.connect("changed::favorite-apps", () => { this._pins = pinnedApps(this._shell.get_strv("favorite-apps")); this._bar?.setPins(this._pins); });
+    this._bar = this._settings.get_boolean("bar") ? new PurserBar({ mark: this._mark, pins: this._pins, openApp, openLauncher: () => this.toggleLauncher() }) : null;
+    PIN_KEYS.forEach((key, i) => Main.wm.addKeybinding(key, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this._openPin(i)));
 
     // A Meet call holds the idle lock: Purser Meet switches the camera on for a call and off when its window closes
     // (src/meet.ts, org.gnome.desktop.privacy disable-camera), so a switched-on camera is a call that runs.
@@ -475,7 +532,22 @@ export default class PurserExtension extends Extension {
     if (!this._indicator && !this._quick) return;
     this._palette?.close();
     this._palette = null;
+    this._launcher?.close();
+    this._launcher = null;
     Main.wm.removeKeybinding(LAUNCHER_KEY);
+    for (const key of PIN_KEYS) Main.wm.removeKeybinding(key);
+    this._giveSuperKeyBack();
+    this._corner?.destroy();
+    this._corner = null;
+    this._bar?.destroy();
+    this._bar = null;
+    if (this._favId) this._shell.disconnect(this._favId);
+    this._favId = 0;
+    this._shell = null;
+    this._purserButton?.destroy();
+    this._purserButton = null;
+    this._activities?.container.show();
+    this._activities = null;
     if (this._dashId) this._settings.disconnect(this._dashId);
     this._dashId = 0;
     this._showDash();
@@ -495,14 +567,55 @@ export default class PurserExtension extends Extension {
   onState(raw) {
     this._lastRaw = raw;
     this._quick?.update(raw);
+    this._bar?.update(raw);
   }
 
-  openLauncher() {
+  // ---- the Super key: Purser's launcher in place of GNOME's overview ---------------------------------------------
+  // GNOME's own handler of Mutter's overlay-key (windowManager.js: it toggles the overview) is blocked while the
+  // extension runs and unblocked when it stops; the Purser handler is connected in its place.
+  _takeSuperKey() {
+    if (!this._settings.get_boolean("super-key") || this._overlayId) return;
+    const id = GObject.signal_handler_find(global.display, { signalId: "overlay-key" });
+    if (!id) { console.error("purser: GNOME's Super-key handler was not found; Super keeps opening the overview"); return; }
+    GObject.signal_handler_block(global.display, id);
+    this._shellOverlayId = id;
+    this._overlayId = global.display.connect("overlay-key", () => {
+      if (this._launcher || (Main.actionMode & (Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW))) this.toggleLauncher();
+    });
+  }
+
+  _giveSuperKeyBack() {
+    if (this._overlayId) global.display.disconnect(this._overlayId);
+    if (this._shellOverlayId) GObject.signal_handler_unblock(global.display, this._shellOverlayId);
+    this._overlayId = this._shellOverlayId = 0;
+  }
+
+  /** The Purser launcher (launcher.js), full screen; again closes it. User session only (nothing on a locked screen). */
+  toggleLauncher() {
+    if (this._launcher) { this._launcher.close(); return; }
+    // Super pressed and let go closes it on the key's release; the overlay-key that follows must not open it again.
+    if (!this._indicator || Date.now() - (this._launcherClosedAt ?? 0) < 300) return;
+    this._palette?.close();
+    if (Main.overview.visible) Main.overview.hide();
+    const { byId, list } = installedApps();
+    const launcher = new PurserLauncher({ apps: list, folders: readFolders(), iconFor: (id) => byId.get(id)?.get_icon() ?? null, raw: this._lastRaw, mark: this._mark, run: (r) => runItem(this, r) });
+    launcher.connect("closed", () => { if (this._launcher === launcher) this._launcher = null; this._launcherClosedAt = Date.now(); });
+    this._launcher = launcher;
+    if (!launcher.open()) { this._launcher = null; launcher.destroy(); }
+  }
+
+  _openPin(i) {
+    if (Main.overview.visible) Main.overview.hide();
+    if (this._bar) this._bar.openPin(i); else if (this._pins?.[i]) openApp(this._pins[i]);
+  }
+
+  openPalette() {
     if (this._settings.get_string("launcher-mode") === "search") {
       if (Main.overview.visible) Main.overview.hide(); else Main.overview.focusSearch();
       return;
     }
     if (this._palette) { this._palette.close(); return; }
+    this._launcher?.close();
     if (Main.overview.visible) Main.overview.hide();
     this._palette = new PaletteDialog(this);
     this._palette.connect("closed", () => { this._palette = null; });

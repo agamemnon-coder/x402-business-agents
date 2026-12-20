@@ -16,6 +16,7 @@
     ["power", "Power and battery", "Power profile, battery, time left", ["M13 2 3 14h9l-1 8 10-12h-9z"]],
     ["keyboard", "Keyboard and language", "Layouts, language, clock", ["M3 7h18v10H3z", "M7 11h.01", "M11 11h.01", "M15 11h.01", "M8 14h8"]],
     ["users", "Users and sign-in", "Fingerprints, the Purser Key, password", ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]],
+    ["signin", "Sign-in", "Fingerprints, login keys, the gate's PIN and key", ["M12 3a5 5 0 0 0-5 5v3", "M17 11V8a5 5 0 0 0-3-4.6", "M9 13v3a3 3 0 0 0 6 0v-1", "M12 11v5", "M5 20c1.5-1 2-2.5 2-4.5", "M19 16c0 2-1 4-3 5"]],
     ["privacy", "Privacy and lock", "Lock timers, what policy locks, Lockdown", ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"]],
     ["updates", "Updates", "The signed image: booted, staged, rollback", ["M21 12a9 9 0 1 1-3-6.7L21 8", "M21 3v5h-5"]],
     ["apps", "Apps", "Flathub's verified apps, installed apps", ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"]],
@@ -61,6 +62,7 @@
     power: "power-profiles-daemon's profiles and UPower's battery. The charge limit is in Devices.",
     keyboard: "The system language and keymap (localectl), your input sources and the clock.",
     users: "How you sign in: the password, your Purser Key, your fingerprints (fprintd).",
+    signin: "How you sign in, read now: your fingers (fprintd), your login keys (pam_u2f) and the gate's PIN and key. Removing goes through the gate, which only removes; enrolling happens in a terminal.",
     privacy: "The screen lock as GNOME has it now, and which settings Purser OS locks, with the reason.",
     updates: "bootc's own status: the image booted now, the one staged for the next restart and the one to roll back to.",
     apps: "Apps come from Flathub's verified subset only; installed apps and where each came from.",
@@ -77,6 +79,11 @@
       r.on ? (radio === "wlan" ? ctl(k, "wifi.off", "call.radios.off", off, { label: "Turn off" }) : ctl(k, "bluetooth.off", "call.radios.off", off, { label: "Turn off" }))
         : radio === "wlan" ? ctl(k, "wifi.on", "call.radios.on", on, { label: "Turn on" }) : ctl(k, "bluetooth.on", "call.radios.on", on, { label: "Turn on" }));
   }
+  var SIGNIN_RULE = [
+    "A fingerprint unlocks the screen only. It never approves money, never confirms an outward action and never opens the gate.",
+    "There is no face unlock on this machine.",
+    "With a key enrolled, login and the lock screen need your password and a touch of the key. The last key cannot be removed here: without it the password alone would sign in.",
+  ];
   function bars(n) { return n >= 75 ? "▂▄▆█" : n >= 50 ? "▂▄▆_" : n >= 25 ? "▂▄__" : "▂___"; }
 
   var DRAW = {
@@ -180,6 +187,37 @@
         h("p", { cls: "muted", style: "margin:0", text: "Signed in as " + d.user + ". Your Purser Key unlocks the session and confirms what goes outside; its state is in Devices. The password is changed in GNOME's Users panel." }),
         h("div", { cls: "row" }, ctl(k, "users.key", "call.key.enrol", function () { k.call("key.enrol", { "for": "unlock" }); }, { label: "Enrol a key for sign-in" }), k.ui("nav", "The Purser Key in Devices", function () { k.go("devices", "key"); }))));
     },
+    signin: function (d, body, k, set, reload) {
+      var h = k.h, f = d.fingerprints, ks = d.keys, op = d.operator;
+      var remove = function (what) { k.call("signin.remove", what, reload); };
+      body.appendChild(h("div", { cls: "card stack", "data-signin": "rule" }, h("h2", { style: "margin:0", text: "The rule" }),
+        h("ul", { cls: "plain stack" }, SIGNIN_RULE.map(function (t) { return h("li", { cls: "muted", text: t }); }))));
+      var fc = card(h, "Fingerprints", f && f.reader ? k.pill(f.fingers.length ? "ok" : "off", f.fingers.length ? f.fingers.length + " enrolled" : "none enrolled") : null);
+      fc.appendChild(!f ? h("p", { cls: "faint", text: "fprintd could not be read." }) : !f.reader ? h("p", { cls: "faint", text: "No fingerprint reader found." }) : k.kv([["Reader", f.reader], ["Fingers", f.fingers.length ? f.fingers.join(", ") : "none"]]));
+      var cmd = "fprintd-enroll", copy = k.ui("pick", "Copy", function () { var nav = window.navigator; if (nav && nav.clipboard) nav.clipboard.writeText(cmd).then(function () { copy.textContent = "Copied"; }, function () {}); }, { "aria-label": "Copy the command" });
+      fc.appendChild(h("div", { cls: "row" }, h("span", { cls: "muted", text: "Enrol in a terminal:" }), h("code", { cls: "mono", text: cmd }), copy));
+      fc.appendChild(h("div", { cls: "row" }, f && f.reader ? ctl(k, "signin.enrol_finger", "call.terminal.open", function () { k.call("terminal.open", { run: "fprintd-enroll" }); }, { label: "Enrol a finger" }) : null,
+        f && f.fingers.length ? ctl(k, "signin.fingerprints_remove", "call.signin.remove", function () { remove({ kind: "fingerprints" }); }, { label: "Remove fingerprints" }) : null));
+      body.appendChild(fc);
+      var kc = card(h, "Security keys for login and unlock", ks ? k.pill(ks.required ? "ok" : "warn", ks.required ? "password and key" : "password alone") : null);
+      if (!ks) kc.appendChild(h("p", { cls: "faint", text: "The login keys could not be read (/etc/security/purser-u2f-keys)." }));
+      else if (!ks.count) kc.appendChild(h("p", { cls: "muted", style: "margin:0", text: "No key enrolled: the password alone signs in. Enrol one with run0 purser-unlock-enrol " + d.user + ", then a spare." }));
+      else {
+        var t = h("table", null, h("tr", null, h("th", { text: "Key" }), h("th", { text: "Type" }), h("th", { text: "Asks for" }), h("th", { text: "" })));
+        ks.keys.forEach(function (x) {
+          t.appendChild(h("tr", { "data-key": x.id }, h("td", { cls: "mono", text: x.id.slice(0, 8) + "…" + x.id.slice(-4) }), h("td", { cls: "mono", text: x.type }), h("td", { text: x.pinOrUv ? "touch and PIN" : x.presence ? "touch" : "nothing" }),
+            h("td", null, ks.count > 1 ? ctl(k, "signin.key_remove", "call.signin.remove", function () { remove({ kind: "u2f", id: x.id }); }, { label: "Remove a security key" }) : h("span", { cls: "faint", text: "the last key stays" }))));
+        });
+        kc.appendChild(t);
+        kc.appendChild(h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Each key by a short id (SHA-256 of its handle); the handle and the public key are never shown. " + (ks.count === 1 ? "Enrol a spare before you can remove this one." : "") }));
+      }
+      kc.appendChild(h("div", { cls: "row" }, k.ui("nav", "The Purser Key in Devices", function () { k.go("devices", "key"); })));
+      body.appendChild(kc);
+      var oc = card(h, "The gate's PIN and key", op ? k.pill(op.key && op.pin ? "ok" : "warn", op.key && op.pin ? "enrolled" : "not enrolled") : null);
+      oc.appendChild(!op ? h("p", { cls: "faint", text: "Not known on this machine." }) : k.kv([["Operator key", op.key ? "enrolled" : "not enrolled", op.key ? "ok" : "warn"], ["Operator PIN", op.pin ? "enrolled" : "not enrolled", op.pin ? "ok" : "warn"]]));
+      oc.appendChild(h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Kept by purser-gated, out of the desktop's reach. Every outward action asks for this PIN and a touch on the secure screen; the fingerprint never does. Replacing them is done on purpose from a terminal: run0 /usr/libexec/purser/purser-operator-setup." }));
+      body.appendChild(oc);
+    },
     privacy: function (d, body, k, set, reload) {
       var h = k.h, l = d.lock, c = card(h, "Screen lock", panel(k, "privacy.panel", "privacy", "Location, files and trash…"));
       if (!l) c.appendChild(h("p", { cls: "faint", text: "Not known on this machine." }));
@@ -193,6 +231,12 @@
       body.appendChild(h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Lockdown Mode" }),
         h("p", { cls: "muted", style: "margin:0", text: "At once: no new USB device, every radio off but the Wi-Fi in use, no new outward action. Turning it off asks for your PIN and key." }),
         h("div", { cls: "row" }, ctl(k, "privacy.lockdown_on", "call.lockdown.on", function () { k.call("lockdown.on", null, reload); }, { label: "Turn Lockdown Mode on", primary: true }), ctl(k, "privacy.lockdown_off", "call.lockdown.off", function () { k.call("lockdown.off", null, reload); }, { label: "Turn it off" }))));
+      // Turnstone's sandbox (src/turnstone.ts): stop it at once (no key); after Lockdown Mode (or root) stopped it, only the gate lets it start again.
+      var ts = h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Reading Turnstone's sandbox…" });
+      k.call("turnstone.status", null, function (r) { var x = r && r.ok ? r.data : null; ts.textContent = !x ? "Turnstone's sandbox could not be read." : (x.running ? "Running, as purser-turnstone. " : "Not running. ") + (x.stopped_by ? "Stopped by " + x.stopped_by.by + ": " + x.stopped_by.reason + ". " : "") + "It may reach " + x.hosts.length + " hosts (HTTPS only) and " + x.mcp_tools.length + " of Purser's read tools." + (x.app ? " App SHA-256 " + x.app.sha256.slice(0, 12) + "…" + (x.app.changes.length ? ", changed " + x.app.changes.length + " time(s)" : "") + "." : "") + (x.blocked_last_run ? " Its last run tried " + x.blocked_last_run.packets + " connection(s) that its sandbox blocked." : ""); });
+      body.appendChild(h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Turnstone sandbox" }),
+        h("p", { cls: "muted", style: "margin:0", text: "Turnstone runs as its own user: no home, no vault, no keys, no devices; only the hosts on its allowlist and Purser's read tools. Stopping needs no key; after Lockdown Mode (or root) stopped it, starting again asks for your PIN and key." }), ts,
+        h("div", { cls: "row" }, ctl(k, "privacy.turnstone_stop", "call.turnstone.stop", function () { k.call("turnstone.stop", null, reload); }, { label: "Stop Turnstone now", primary: true }), ctl(k, "privacy.turnstone_resume", "call.turnstone.resume", function () { k.call("turnstone.resume", null, reload); }, { label: "Let it start again" }))));
     },
     updates: function (d, body, k, set, reload) {
       var h = k.h, b = d.bootc, img = function (title, x, lvl) { return h("div", { cls: "card low stack" }, h("div", { cls: "row between" }, h("b", { text: title }), x ? k.pill(x.signed === "not known" || x.signed === "insecure" ? "warn" : "ok", x.signed === "insecure" ? "not verified" : x.signed === "not known" ? "signature not known" : "signature checked") : k.pill(lvl, "none")), x ? k.kv([["Version", known(x.version)], ["Digest", x.digest.slice(0, 19) + "…" + x.digest.slice(-6)], ["Built", known(x.built)]]) : null); };

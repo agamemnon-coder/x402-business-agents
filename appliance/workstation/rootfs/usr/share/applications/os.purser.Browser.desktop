@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Purser Browser
+GenericName=Web browser
+Comment=The web, under Purser's policies: HTTPS only, no telemetry, no sync, passkeys and the Purser Key
+Exec=/usr/libexec/purser/purser-browser %U
+Icon=os.purser.Browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Keywords=web;browser;internet;www;chromium;passkey;
+StartupNotify=true
+StartupWMClass=os.purser.Browser
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=New window
+Exec=/usr/libexec/purser/purser-browser --new-window
+
+[Desktop Action new-private-window]
+Name=New private window
+Exec=/usr/libexec/purser/purser-browser --incognito

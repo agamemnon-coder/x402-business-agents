@@ -172,7 +172,7 @@ describe("the launcher's ranking and calculator", () => {
   });
   it("lists Purser's apps and actions when empty; ends with Search everything when typed", () => {
     const empty = paletteResults("", installed);
-    expect(empty[0]).toMatchObject({ run: "app", app: "os.purser.SecurityCenter.desktop" });
+    expect(empty[0]).toMatchObject({ run: "app", app: "os.purser.Cockpit.desktop" }); // the desk's first app (DESK_APPS)
     expect(empty.some((r) => r.app === "org.mozilla.firefox.desktop")).toBe(false);
     const web = paletteResults("browser", installed);
     expect(web[0]).toMatchObject({ app: "org.mozilla.firefox.desktop" });

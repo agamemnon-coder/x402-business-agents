@@ -30,6 +30,8 @@ export const WORKER_FIRST: readonly string[] = [
   "/ask", "/ask/*", "/card/*",
   // The API, the MCP servers, OAuth, the well-known documents and discovery (cloud/src/app.ts ROUTES).
   "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai",
+  // A company's did:web document (cloud/src/agentPassRoutes.ts): /companies/<address>/did.json.
+  "/companies/*",
   // pdf.js (its own CORS headers) and the console's font (from the site Worker): the Worker reads them and answers.
   "/assets/pdfjs.mjs", "/assets/inter.woff2",
 ];

@@ -6,6 +6,6 @@ Exec=/usr/libexec/purser/purser-app sheets
 Icon=os.purser.Sheets
 Terminal=false
 Categories=Office;Spreadsheet;
-Keywords=sheets;purser;sheets;
+Keywords=sheets;spreadsheet;formula;excel;table;chart;
 StartupWMClass=os.purser.Sheets
 X-GNOME-UsesNotifications=false

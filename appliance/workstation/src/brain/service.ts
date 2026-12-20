@@ -6,7 +6,8 @@
 import { z } from "zod";
 import { buildIndex, loadVault, type Note } from "../kb.js";
 import { mentionsOf, systemGraph } from "./system.js";
-import { closest, space, type Space } from "./embed.js";
+import type { Space } from "./embed.js";
+import { spaceWorker, type SpaceDoc, type SpaceEngine } from "./spaceHost.js";
 import { rankIndex } from "./rank.js";
 import { isPrivate } from "../kbGuard.js";
 import { health } from "./health.js";
@@ -52,17 +53,21 @@ const Link = z.strictObject({ from: z.string().max(220), to: z.string().max(220)
 /** At most this many links are sent with a view: the page draws them faint, and 10,000 notes stay light. */
 export const EDGE_CAP = 6000;
 
-export interface BrainServiceOptions { vault: string; docs: string | null; now: () => Date; sign?: { keyFile: string }; dryRun?: boolean; /** The vault's git (./history.ts): history read, the brain's writes committed. */ git?: GitRun }
+export interface BrainServiceOptions { vault: string; docs: string | null; now: () => Date; sign?: { keyFile: string }; dryRun?: boolean; /** The vault's git (./history.ts): history read, the brain's writes committed. */ git?: GitRun; /** What builds the vector space: a worker thread (./spaceHost.ts) unless a test gives another. */ engine?: SpaceEngine }
 
 export function brainService(o: BrainServiceOptions) {
   const load = (): Note[] => loadVault(o.vault, o.docs);
   let meaningCache: { key: string; value: ReturnType<typeof rankIndex> } | null = null;
   let spaceCache: { key: string; value: Space } | null = null;
+  /** The build under way, so two asks for the same notes wait for one build. */
+  let building: { key: string; value: Promise<Space> } | null = null;
+  let engine: SpaceEngine | null = o.engine ?? null;
+  const embedder = (): SpaceEngine => (engine ??= spaceWorker());
   /** The notes the vector space is built from (the view's filters; private notes never), and the key it is kept under. */
   const spaceDocs = (body: unknown) => {
     const f = ViewBody.parse(body ?? {});
     const raw = load(), notes = filtered(brainNotes(raw, o.now()), f, raw), keep = new Set(notes.map((n) => n.id));
-    const docs = raw.filter((n) => keep.has(n.path) && !isPrivate(n.path, n.frontmatter)).map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` }));
+    const docs: SpaceDoc[] = raw.filter((n) => keep.has(n.path) && !isPrivate(n.path, n.frontmatter)).map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` }));
     return { notes, docs, key: docs.map((d) => `${d.id}:${d.text.length}`).join("|") };
   };
   /** Search by question (./rank.ts) over the notes that may be searched this way (private ones left out), kept until they change. */
@@ -112,10 +117,21 @@ export function brainService(o: BrainServiceOptions) {
       return systemGraph(notes, { ...input, mentions }, o.now());
     },
     /** The brain's vector space (./embed.ts): every note embedded here, placed in 3-D, clustered, with its neighbours. Kept until the notes change. */
-    space(body: unknown) {
+    async space(body: unknown) {
       const { notes, docs, key } = spaceDocs(body);
-      if (spaceCache?.key !== key) spaceCache = { key, value: space(docs) };
-      const s = spaceCache.value, byId = new Map(notes.map((n) => [n.id, n]));
+      let s: Space;
+      if (spaceCache?.key === key) s = spaceCache.value;
+      else {
+        // Built in the worker (./spaceHost.ts): the desk's thread answers every other app meanwhile.
+        let b = building;
+        if (b?.key !== key) {
+          const mine = { key, value: embedder().space(docs) };
+          building = b = mine;
+          void mine.value.then((v) => { spaceCache = { key, value: v }; }, () => undefined).finally(() => { if (building === mine) building = null; });
+        }
+        s = await b.value;
+      }
+      const byId = new Map(notes.map((n) => [n.id, n]));
       return { ...s, notes: Object.fromEntries(s.points.map((p) => { const n = byId.get(p.id)!; return [p.id, { title: n.title, space: n.space, date: n.date, status: n.status, untrusted: n.untrusted }]; })) };
     },
     /** One note in full detail (./inspect.ts): each field with where it was read, freshness, links both ways, refusals. */
@@ -129,10 +145,16 @@ export function brainService(o: BrainServiceOptions) {
       return answerSources(raw, brainNotes(raw, o.now()), body, o.now());
     },
     /** The notes closest in meaning to one note, by the same embeddings. */
-    closest(body: unknown) {
+    async closest(body: unknown) {
       const { path } = z.object({ path: z.string().max(300) }).parse(body ?? {});
       const raw = load().filter((n) => !isPrivate(n.path, n.frontmatter));
-      return closest(raw.map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` })), path, 8);
+      if (!raw.some((n) => n.path === path)) return [];
+      // Every note embedded again, so in the worker as well.
+      return embedder().closest(raw.map((n) => ({ id: n.path, text: `${n.title}\n${n.title}\n${n.body}` })), path, 8);
+    },
+    /** The space built once in the worker after the desk starts, so the command centre's count comes soon; never fails. */
+    warm(): void {
+      this.space({}).catch(() => undefined);
     },
     /** Where the OS is weak and what nothing reaches (./health.ts), on the same graph as `system`. */
     health(body: unknown, input: { security?: unknown; audit?: unknown; tracker?: unknown }) {
@@ -145,7 +167,8 @@ export function brainService(o: BrainServiceOptions) {
     /**
      * How many subjects the vector space found, or null while it is not built for the notes as they are now. Building it
      * (embeddings, k-means, neighbours) takes seconds over a large vault and holds the desk's one thread, so this never
-     * builds it: the count comes from the Space view's last build (space() above), and the command centre says so until then.
+     * builds it: the count comes from the last build (space() above, in the worker; warm() after the desk starts), and the
+     * command centre says so until then.
      */
     clusters(): number | null {
       const { key } = spaceDocs({});

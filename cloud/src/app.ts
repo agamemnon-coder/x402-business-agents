@@ -107,7 +107,7 @@ import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, ref
 import { sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
-import { AGENT_PASS_BODIES, agentPassRoutes } from "./agentPassRoutes.js";
+import { AGENT_PASS_BODIES, agentPassRoutes, isCompanyDidPath } from "./agentPassRoutes.js";
 import { TRY_AGENT_BODIES, tryAgentRoutes } from "./try/agentsDemo.js";
 import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
@@ -2019,7 +2019,7 @@ export async function handle(req: Request, env: CloudEnv): Promise<Response> {
   const renewal = renewalNotice(audit.keyExpiresAt, (env.now ?? (() => new Date()))());
   if (renewal) res.headers.set(KEY_RENEWAL_HEADER, renewal);
   const path = new URL(req.url).pathname;
-  const pattern = path.startsWith("/v1/") || isClaudePath(path) || isDiscoveryPath(path) ? (ROUTES.find((r) => { try { return match(path, r.path) !== null; } catch { return false; } })?.path ?? "unknown") : "console";
+  const pattern = path.startsWith("/v1/") || isClaudePath(path) || isDiscoveryPath(path) || isCompanyDidPath(path) ? (ROUTES.find((r) => { try { return match(path, r.path) !== null; } catch { return false; } })?.path ?? "unknown") : "console";
   // The hands-on deployment's own figures for the owner's page (cloud/src/try/metrics.ts): counts and buckets only.
   if (env.tryIt && path.startsWith("/v1/")) await noteRequest(env.sql, pattern, res.status, Date.now() - started, new Date());
   // Who and from where (ASVS V7.1.4): the key or person's id, the platform admin key's id, the address cut to its network.
@@ -2096,7 +2096,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // An agent's card on a phone, by its signed link (./agentPhoneCard.ts): read only, no script.
     if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/card/")) return phoneCardResponse(url, env, now);
     // The console (cloud/src/console.ts): the browser pages, everything outside /v1.
-    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname)) return consoleResponse(req, url, env);
+    // A company's did:web document (./agentPassRoutes.ts) is a route too, outside /v1 where did:web resolves it.
+    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname) && !isCompanyDidPath(url.pathname)) return consoleResponse(req, url, env);
     // A browser request that changes something must come from the console's own origin: a page elsewhere cannot make a
     // signed-in browser post here (the console keeps its session in the tab and sends it as a bearer token, so there is
     // no cookie to ride on either). The runner and other programs send no Origin.

@@ -1,0 +1,145 @@
+#!/usr/bin/env -S gjs -m
+// purser-terminal: Purser Terminal, the system's terminal (GTK 4, libadwaita, VTE for GTK 4). It replaces Ptyxis.
+//   - The Purser profile (terminal-core.js): navy, the Purser palette for the 16 colours, JetBrains Mono, padding; a
+//     header that names the profile, who and where; tabs (Ctrl+Shift+T, Ctrl+Shift+W, Ctrl+PageUp/PageDown), copy and
+//     paste (Ctrl+Shift+C, Ctrl+Shift+V), font zoom (Ctrl+plus, Ctrl+minus, Ctrl+0); the commands cheat-sheet (the
+//     desk's Terminal page, purser-app terminal) from the menu.
+//   - The shell: the owner's login shell from the password database (Vte.get_user_shell, else $SHELL, else
+//     /bin/bash), started directly in a new pty. Not Ptyxis's container-aware agent: inside a toolbox, type
+//     `toolbox enter` (the image's toolbox does the rest).
+//   - It never runs as root: started with uid 0 it refuses and exits. It asks for no privilege itself; what needs the
+//     administrator (run0) asks in the terminal, as typed by the owner or as purser-desk's terminal.open passes it.
+//   - No network of its own: no web view, no URL is ever opened (OSC 8 hyperlinks are off); the shell's own commands
+//     reach what the firewall lets them reach, nothing more.
+//   - The command line (Ptyxis's subset): [--new-window] [--working-directory DIR] [--title TEXT] [-- argv...].
+import Gio from "gi://Gio";
+import GLib from "gi://GLib";
+import Gdk from "gi://Gdk?version=4.0";
+import Gtk from "gi://Gtk?version=4.0";
+import Adw from "gi://Adw?version=1";
+import Pango from "gi://Pango";
+import Vte from "gi://Vte?version=3.91";
+import System from "system";
+import { COLORS, PROFILE, css, exitNote, parseArgs, safeCwd, subtitle, zoom } from "file:///usr/share/purser/app/terminal-core.js";
+
+// Never as root: not uid 0, not the root account.
+if (new Gio.Credentials().get_unix_user() === 0 || GLib.get_user_name() === "root") {
+  printerr("purser-terminal: refusing to run as root. Open it as yourself; what needs the administrator asks for it inside.");
+  System.exit(1);
+}
+
+const args = parseArgs(ARGV);
+for (const e of args.errors) printerr(`purser-terminal: ${e}`);
+const HOME = GLib.get_home_dir();
+const isDir = (p) => { try { return Gio.File.new_for_path(p).query_file_type(Gio.FileQueryInfoFlags.NONE, null) === Gio.FileType.DIRECTORY; } catch { return false; } };
+const startDir = args.cwd && GLib.path_is_absolute(args.cwd) && isDir(args.cwd) ? args.cwd : HOME;
+const userShell = () => { try { const s = Vte.get_user_shell(); if (s) return s; } catch { /* below */ } return GLib.getenv("SHELL") || "/bin/bash"; };
+const SHELL = userShell();
+const rgba = (hex) => { const c = new Gdk.RGBA(); c.parse(hex); return c; };
+
+const application = new Adw.Application({ application_id: "os.purser.Terminal", flags: Gio.ApplicationFlags.NON_UNIQUE });
+application.connect("activate", () => {
+  Adw.StyleManager.get_default().color_scheme = Adw.ColorScheme.FORCE_DARK;
+  const provider = new Gtk.CssProvider();
+  provider.load_from_string(css());
+  Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+  const win = new Adw.ApplicationWindow({ application, title: "Purser Terminal", default_width: 1100, default_height: 700 });
+  win.add_css_class("purser-terminal");
+  const tabs = new Adw.TabView();
+  const bar = new Adw.TabBar({ view: tabs, autohide: true });
+  const title = new Adw.WindowTitle({ title: "Purser Terminal", subtitle: "" });
+  const header = new Adw.HeaderBar({ title_widget: title });
+  const badge = new Gtk.Label({ label: `PROFILE · ${PROFILE.name.toUpperCase()}`, use_markup: false });
+  badge.add_css_class("purser-profile");
+  header.pack_start(badge);
+
+  const menu = new Gio.Menu();
+  const s1 = new Gio.Menu(); s1.append("New tab", "win.new-tab"); s1.append("Close tab", "win.close-tab");
+  const s2 = new Gio.Menu(); s2.append("Copy", "win.copy"); s2.append("Paste", "win.paste");
+  const s3 = new Gio.Menu(); s3.append("Zoom in", "win.zoom-in"); s3.append("Zoom out", "win.zoom-out"); s3.append("Normal size", "win.zoom-reset");
+  const s4 = new Gio.Menu(); s4.append("Commands cheat-sheet", "win.commands");
+  for (const s of [s1, s2, s3, s4]) menu.append_section(null, s);
+  header.pack_end(new Gtk.MenuButton({ icon_name: "open-menu-symbolic", menu_model: menu, tooltip_text: "Menu" }));
+
+  const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+  box.append(header);
+  box.append(bar);
+  tabs.vexpand = true;
+  box.append(tabs);
+  win.set_content(box);
+
+  let scale = 1;
+  const font = Pango.FontDescription.from_string(`${PROFILE.font} ${PROFILE.size}`);
+  const palette = COLORS.palette.map(rgba);
+  const current = () => tabs.get_selected_page()?.get_child() ?? null;
+  // The folder the shell reports (OSC 7) is a program's say, not a fact: a new tab follows it only when it is a real
+  // folder inside the home, links resolved (safeCwd); otherwise the window's starting folder.
+  const readlink = (p) => { try { return GLib.file_read_link(p); } catch { return null; } };
+  const cwdOf = (t) => { try { const u = t.get_current_directory_uri(); return u ? safeCwd(GLib.filename_from_uri(u)[0], HOME, readlink, isDir) : null; } catch { return null; } };
+  const refresh = () => {
+    const t = current();
+    title.title = (t && tabs.get_selected_page().title) || "Purser Terminal";
+    title.subtitle = subtitle({ user: GLib.get_user_name(), host: GLib.get_host_name(), shell: SHELL, cwd: (t && cwdOf(t)) || startDir, home: HOME });
+  };
+
+  function addTab(dir, command) {
+    const t = new Vte.Terminal({ hexpand: true, vexpand: true });
+    t.set_colors(rgba(COLORS.foreground), rgba(COLORS.background), palette);
+    t.set_color_cursor(rgba(COLORS.cursor));
+    t.set_font(font);
+    t.set_font_scale(scale);
+    t.set_scrollback_lines(PROFILE.scrollback);
+    t.set_bold_is_bright(false);
+    t.set_audible_bell(false);
+    t.set_allow_hyperlink(false);
+    t.set_cursor_blink_mode(Vte.CursorBlinkMode.SYSTEM);
+    try { t.set_context_menu_model(menu); } catch { /* VTE before 0.76: no context menu */ }
+    const page = tabs.append(t);
+    page.title = command ? command.join(" ").slice(0, 60) : SHELL.split("/").pop();
+    const retitle = () => { try { const w = t.get_window_title(); if (w) page.title = w.slice(0, 80); } catch { /* keep */ } refresh(); };
+    try { t.connect("window-title-changed", retitle); } catch { /* termprops only */ }
+    try { t.connect("current-directory-uri-changed", refresh); } catch { /* termprops only */ }
+    t.connect("child-exited", (_t, status) => {
+      // A shell that ends closes its tab (the last one the window); a command's tab stays, its output readable.
+      if (command) { t.feed(new TextEncoder().encode(exitNote(status))); page.title = `${page.title} · done`; return; }
+      tabs.close_page(page);
+    });
+    const argv = command ?? [SHELL];
+    t.spawn_async(Vte.PtyFlags.DEFAULT, dir, argv, null, GLib.SpawnFlags.SEARCH_PATH, null, -1, null, (_t, _pid, error) => {
+      if (error) t.feed(new TextEncoder().encode(`\x1b[31mpurser-terminal: ${argv[0]} did not start: ${error.message}\x1b[0m\r\n`));
+    });
+    tabs.set_selected_page(page);
+    t.grab_focus();
+    return t;
+  }
+
+  tabs.connect("notify::selected-page", refresh);
+  tabs.connect("notify::n-pages", () => { if (tabs.n_pages === 0) win.close(); });
+
+  const action = (name, fn) => { const a = new Gio.SimpleAction({ name }); a.connect("activate", fn); win.add_action(a); };
+  action("new-tab", () => { const t = current(); addTab((t && cwdOf(t)) || startDir, null); });
+  action("close-tab", () => { const p = tabs.get_selected_page(); if (p) tabs.close_page(p); });
+  action("copy", () => { const t = current(); if (t && t.get_has_selection()) t.copy_clipboard_format(Vte.Format.TEXT); });
+  action("paste", () => { current()?.paste_clipboard(); });
+  const setScale = (dir) => { scale = zoom(scale, dir); for (let i = 0; i < tabs.n_pages; i++) tabs.get_nth_page(i).get_child().set_font_scale(scale); };
+  action("zoom-in", () => setScale(1));
+  action("zoom-out", () => setScale(-1));
+  action("zoom-reset", () => setScale(0));
+  // The cheat-sheet: the desk's Terminal page, its own window; an argv, never text from the terminal.
+  action("commands", () => { try { Gio.Subprocess.new(["/usr/libexec/purser/purser-app", "terminal"], Gio.SubprocessFlags.NONE); } catch (e) { printerr(`purser-terminal: ${e.message}`); } });
+
+  // The shortcuts, in the capture phase so they reach the window before the terminal reads the keys.
+  const keys = new Gtk.ShortcutController({ propagation_phase: Gtk.PropagationPhase.CAPTURE });
+  for (const [accel, name] of [["<Control><Shift>t", "new-tab"], ["<Control><Shift>w", "close-tab"], ["<Control><Shift>c", "copy"], ["<Control><Shift>v", "paste"],
+    ["<Control>plus", "zoom-in"], ["<Control>equal", "zoom-in"], ["<Control>KP_Add", "zoom-in"], ["<Control>minus", "zoom-out"], ["<Control>KP_Subtract", "zoom-out"], ["<Control>0", "zoom-reset"]]) {
+    keys.add_shortcut(new Gtk.Shortcut({ trigger: Gtk.ShortcutTrigger.parse_string(accel), action: Gtk.NamedAction.new(`win.${name}`) }));
+  }
+  win.add_controller(keys);
+
+  addTab(startDir, args.command);
+  if (args.title) win.title = args.title;
+  refresh();
+  win.present();
+});
+application.run([]);

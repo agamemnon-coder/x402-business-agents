@@ -1,0 +1,54 @@
+#!/usr/bin/env -S gjs -m
+// purser-filemanager1: org.freedesktop.FileManager1 on the session bus, so "Show in Files" (GTK, the file chooser
+// portal's OpenDirectory, GNOME Shell, any app that asks) opens Purser Files, not Nautilus.
+//   - Nautilus stays in the image, hidden, because the file chooser portal is Nautilus since GNOME 47; when it runs it
+//     asks for org.freedesktop.FileManager1 too (without REPLACE; Nautilus has no setting to turn that export off). So
+//     this service holds the name for the whole session: purser-filemanager1.service (a user unit, enabled globally,
+//     WantedBy graphical-session.target, and the D-Bus activation file's SystemdService) starts with the session, asks
+//     with REPLACE and never with ALLOW_REPLACEMENT, so a later Nautilus only queues behind it; it never leaves idle,
+//     and if it ever lost the name it stays queued and takes it back.
+//   - ShowFolders and ShowItems only (files-open.js FILEMANAGER1_XML); ShowItemProperties is not served.
+//   - Only file:// paths inside the owner's home; anything else is refused with AccessDenied, never opened.
+//   - At most 8 windows per call and per caller in 10 s, 24 for every caller together; more is refused (rateLimiter).
+//   - It opens only Purser Files: purser-app files <folder> [<item>], an argv, no shell. purser-desk confines again.
+//   - It never runs as root.
+import Gio from "gi://Gio";
+import GLib from "gi://GLib";
+import System from "system";
+import { FILEMANAGER1_XML, plan, rateLimiter } from "file:///usr/share/purser/app/files-open.js";
+
+if (new Gio.Credentials().get_unix_user() === 0 || GLib.get_user_name() === "root") {
+  printerr("purser-filemanager1: refusing to run as root.");
+  System.exit(1);
+}
+
+const NAME = "org.freedesktop.FileManager1", PATH = "/org/freedesktop/FileManager1";
+const loop = new GLib.MainLoop(null, false);
+const limit = rateLimiter();
+
+// The caller's startup id becomes the new window's activation token (focus on Wayland), when it looks like one.
+const token = (id) => typeof id === "string" && /^[\x21-\x7e]{1,256}$/.test(id) ? id : null;
+function launch(argv, id) {
+  const l = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
+  const t = token(id);
+  if (t) { l.setenv("XDG_ACTIVATION_TOKEN", t, true); l.setenv("DESKTOP_STARTUP_ID", t, true); }
+  l.spawnv(argv);
+}
+function answer(method, [uris, id], invocation) {
+  const p = plan(method, uris, GLib.get_home_dir());
+  const allowed = limit.take(invocation.get_sender(), p.open.length, GLib.get_monotonic_time() / 1000);
+  for (const argv of p.open.slice(0, allowed)) { try { launch(argv, id); } catch (e) { printerr(`purser-filemanager1: ${e.message}`); } }
+  const slowed = p.open.length - allowed;
+  if (p.refused.length) invocation.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied", `Purser Files opens folders in your home only; refused ${p.refused.length} of ${p.refused.length + p.open.length}`);
+  else if (slowed) invocation.return_dbus_error("org.freedesktop.DBus.Error.LimitsExceeded", `Too many windows asked for; ${slowed} not opened (at most 8 in 10 seconds)`);
+  else invocation.return_value(null);
+}
+
+const service = Gio.DBusExportedObject.wrapJSObject(FILEMANAGER1_XML, {
+  ShowFoldersAsync(params, invocation) { answer("ShowFolders", params, invocation); },
+  ShowItemsAsync(params, invocation) { answer("ShowItems", params, invocation); },
+});
+// REPLACE, never ALLOW_REPLACEMENT: no later owner (Nautilus) takes the name; queued, never giving up.
+Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.REPLACE, (conn) => service.export(conn, PATH), null,
+  (conn) => { if (!conn) loop.quit(); else printerr("purser-filemanager1: org.freedesktop.FileManager1 is held by another; queued to take it back"); });
+loop.run();

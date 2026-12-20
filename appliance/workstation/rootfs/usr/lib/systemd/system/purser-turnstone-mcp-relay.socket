@@ -1,0 +1,12 @@
+# Purser's read-only MCP endpoint as Turnstone sees it: 127.0.0.1:8481 INSIDE its network namespace, relayed by
+# systemd-socket-proxyd (purser-turnstone-mcp-relay.service, in the host's namespace) to the owner's
+# purser-turnstone-mcp service on the host's 127.0.0.1:8481, which only the relay's user may reach (nftables).
+[Unit]
+Description=Purser's read-only MCP endpoint, inside Turnstone's network namespace (127.0.0.1:8481)
+Requires=purser-turnstone-nft.service
+After=purser-turnstone-nft.service
+[Socket]
+NetworkNamespacePath=/run/netns/purser-turnstone
+ListenStream=127.0.0.1:8481
+[Install]
+WantedBy=sockets.target

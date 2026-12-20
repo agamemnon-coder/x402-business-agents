@@ -191,7 +191,7 @@ export const netScript = (o: NetOptions): string => `
       x.fillStyle = col(cc, .95 * fq); x.beginPath(); x.arc(q[0], q[1], 2.4, 0, 7); x.fill();
       if (ph < 1) { x.strokeStyle = col(cc, (1 - ph) * .9 * fq); x.lineWidth = 1.5; x.beginPath(); x.arc(q[0], q[1], 3 + ph * 30, 0, 7); x.stroke();
         x.strokeStyle = col(cc, (1 - ph) * .4 * fq); x.beginPath(); x.arc(q[0], q[1], 3 + ph * 14, 0, 7); x.stroke(); x.lineWidth = 1;
-        if (red && ph < .8 && W >= 700 && fq > .3 && PLACE !== "stage") { x.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace"; x.textAlign = "left"; x.textBaseline = "middle";
+        if (red && ph < .8 && W >= 700 && fq > .3 && PLACE !== "stage" && PLACE !== "page") { x.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace"; x.textAlign = "left"; x.textBaseline = "middle";
           var lb = "stopped · Purser Security", lw = x.measureText(lb).width; if (q[0] + 12 + lw + 10 < W - 4) {
           x.fillStyle = col(RED, (1 - ph) * fq + .2); x.fillText(lb, q[0] + 15, q[1] - 10.5); } } } });
     // The network over it.

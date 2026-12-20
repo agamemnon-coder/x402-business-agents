@@ -56,7 +56,11 @@ with their similarity; click it to open its living file, which now lists the not
 cosine. Embeddings are kept until the notes change. 2,400 notes take about a second and a half.
 
 It is not a neural embedding: it captures shared vocabulary and phrasing, not paraphrase, and the legend says so.
-Private notes are left out. Tests: `test/brain-embed.test.ts`.
+Private notes are left out. The space (and a note's closest notes) is built in a worker thread (`src/brain/spaceHost.ts`,
+`src/brain/spaceWorker.ts`; in the image `brain-space-worker.mjs`, beside `purser-desk.mjs`), so the other apps answer
+while it builds; the worker gets only the notes' ids and texts, private notes already left out, and an empty
+environment. The desk builds it once a few seconds after it starts, so the command centre's count of subjects comes
+soon. Tests: `test/brain-embed.test.ts`, `test/brain-space-worker.test.ts`.
 
 ## Flow: which agent does what
 

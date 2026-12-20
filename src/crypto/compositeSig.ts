@@ -85,6 +85,13 @@ export interface CompositeSigner extends CompositeKey {
   signMlDsa(purpose: CompositePurpose, message: Uint8Array): string;
   /** The ML-DSA-65 key's own id: 16 hex of SHA-256 over its raw public key. */
   ml_dsa_key_id: string;
+  /**
+   * The Ed25519 half alone over a W3C Data Integrity hash (20 Dec 2026, src/crypto/dataIntegrity.ts eddsa-jcs-2022):
+   * exactly 64 bytes, SHA-256(proof config) ‖ SHA-256(document). Refused for anything else, and for bytes that begin
+   * "purser." as every composite message's Ed25519 input does (its context and a newline): the two sets of messages are
+   * disjoint by construction, so a standard proof's signature is never a composite record's, nor the other way round.
+   */
+  signDataIntegrity(hashData: Uint8Array): Uint8Array;
 }
 
 const sha256Hex = (...parts: Uint8Array[]) => { const h = createHash("sha256"); for (const p of parts) h.update(p); return h.digest("hex"); };
@@ -114,8 +121,18 @@ export function compositeSigner(seed: Uint8Array): CompositeSigner {
     scheme: COMPOSITE_SCHEME, key_id: compositeKeyId(pub), ...pub, ml_dsa_key_id: mlDsaKeyId(pub.ml_dsa_65),
     sign: (purpose, m) => ({ ed25519: toB64u(ed25519.sign(edMessage(purpose, m), edSeed)), ml_dsa_65: mlSign(purpose, m) }),
     signMlDsa: mlSign,
+    signDataIntegrity: (hashData) => {
+      if (!(hashData instanceof Uint8Array) || hashData.length !== DATA_INTEGRITY_HASH_BYTES || startsWith(hashData, COMPOSITE_PREFIX)) throw new Error("the Ed25519 half signs a Data Integrity hash alone: 64 bytes, never a Purser context");
+      return ed25519.sign(hashData, edSeed);
+    },
   };
 }
+
+/** A W3C Data Integrity hash (eddsa-jcs-2022): two SHA-256 digests. */
+const DATA_INTEGRITY_HASH_BYTES = 64;
+/** What every composite message's Ed25519 input starts with: each context is "purser.<kind>/v1". */
+const COMPOSITE_PREFIX = enc.encode("purser.");
+const startsWith = (b: Uint8Array, head: Uint8Array) => head.every((x, i) => b[i] === x);
 
 /** Only the public half of a signer, as it is published and named inside a record. */
 export const publicOf = (s: CompositeKey): CompositeKey => ({ scheme: s.scheme, key_id: s.key_id, ed25519: s.ed25519, ml_dsa_65: s.ml_dsa_65 });

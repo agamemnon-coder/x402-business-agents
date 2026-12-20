@@ -14,7 +14,7 @@
     "appliance/workstation/rootfs/usr/lib/systemd/system/purser-vpn-pqpsk@.service",
     "node-linux/wireguard/wg-purser.conf.example",
     "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod",
-    "appliance/workstation/rootfs/etc/firefox/policies/policies.json",
+    "appliance/workstation/rootfs/etc/chromium/policies/managed/purser.json",
     "src/lib/pqTls.ts"
   ],
   "summary": {
@@ -148,13 +148,13 @@
       "evidence": "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod"
     },
     {
-      "id": "config:workstation-firefox",
+      "id": "config:workstation-browser",
       "area": "tls",
-      "what": "Purser OS Workstation: Firefox",
+      "what": "Purser OS Workstation: Purser Browser (Chromium)",
       "status": "hybrid",
-      "basis": "policy PostQuantumKeyAgreementEnabled: ML-KEM hybrid offered",
+      "basis": "managed policy PostQuantumKeyAgreementEnabled: ML-KEM hybrid offered",
       "active": true,
-      "evidence": "appliance/workstation/rootfs/etc/firefox/policies/policies.json"
+      "evidence": "appliance/workstation/rootfs/etc/chromium/policies/managed/purser.json"
     },
     {
       "id": "config:workers-outbound-tls",

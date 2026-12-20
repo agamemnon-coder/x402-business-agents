@@ -10,6 +10,9 @@ Before=network.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-lockdown.mjs on
+# Turnstone's sandbox stops at once and stays stopped until the gate lifts it (purser-turnstone guard-stop; it does
+# nothing while the state file says off). "+": outside this unit's narrowed capabilities, to stop the unit and write the mark.
+ExecStartPost=-+/usr/libexec/purser/purser-turnstone guard-stop lockdown "Lockdown Mode is on"
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only

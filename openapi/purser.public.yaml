@@ -7696,7 +7696,7 @@ paths:
       operationId: getAgentPassportCredential
       tags:
         - Agent passports (A2A)
-      summary: "Public: one passport as a W3C Verifiable Credential (VC Data Model 2.0) (?company=<address>&passport_sha256=): the signed passport as credentialSubject.passport, the company's composite signature as a DataIntegrityProof (cryptosuite purser-ed25519-mldsa65-2026, Purser's own: not a registered Data Integrity suite), the CFO's passkey assertion as evidence, and its entry in the company's Bitstring Status List. For a registered sub-passport's SHA-256, the sub-passport as its own credential: the parent agent's signature as the proof (the issuer is that agent's key, not the company), the links between the CFO's passport and it as evidence, and its own status entry (kind delegation), signed by the company. Check it against GET /v1/agents/trust."
+      summary: "Public: one passport as a W3C Verifiable Credential (VC Data Model 2.0) (?company=<address>&passport_sha256=): the signed passport as credentialSubject.passport, the CFO's passkey assertion as evidence, its entry in the company's Bitstring Status List, and a proof set of two: the company's composite signature (cryptosuite purser-ed25519-mldsa65-2026, Purser's own: not a registered Data Integrity suite; Purser's verifier requires it), then a W3C Data Integrity eddsa-jcs-2022 proof over the whole credential by the Ed25519 half of the same company key, which an off-the-shelf verifier checks. The issuer is the company's DID (did:web:<host>:companies:<company>, GET /companies/{company}/did.json). For a registered sub-passport's SHA-256, the sub-passport as its own credential, issued by the company that registered it: the parent agent's signature as Purser's proof (the parent named in credentialSubject.delegatedBy), the company's eddsa-jcs-2022 proof beside it, the links between the CFO's passport and it as evidence, and its own status entry (kind delegation), signed by the company. Check it against GET /v1/agents/trust or the DID document. No proof or credential approves a payment."
       security: []
       x-purser-needs: public
       responses:
@@ -7717,7 +7717,34 @@ paths:
       operationId: getAgentStatusList
       tags:
         - Agent passports (A2A)
-      summary: "Public: the company's Bitstring Status List of revoked passports and sub-passports (?company=<address>), a BitstringStatusListCredential signed by the company (Ed25519 + ML-DSA-65), valid ten minutes: bit i is set when the credential with status index i is revoked, itself or by a passport above it. A verifier checks revocation without asking about one passport."
+      summary: "Public: the company's Bitstring Status List of revoked passports and sub-passports (?company=<address>), a BitstringStatusListCredential issued by the company's DID and signed by it twice (Ed25519 + ML-DSA-65, Purser's suite; and eddsa-jcs-2022, the standard one), valid ten minutes: bit i is set when the credential with status index i is revoked, itself or by a passport above it. A verifier checks revocation without asking about one passport."
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/companies/{company}/did.json":
+    get:
+      operationId: getCompanyDid
+      tags:
+        - Agent passports (A2A)
+      summary: "Public: the company's DID document (did:web), at the path did:web resolves did:web:<host>:companies:<company> to: the issuer of its agents' credentials. Lists both halves of each of the company's agent keys (the current one, and during a rotation the previous one): the Ed25519 half as a Multikey (publicKeyMultibase), under assertionMethod, which the credentials' eddsa-jcs-2022 proofs name (#<key id>-ed25519); the ML-DSA-65 half (FIPS 204) as a JsonWebKey (kty AKP, alg ML-DSA-65; #<key id>-ml-dsa-65), not under assertionMethod: no registered Data Integrity cryptosuite signs with it yet; and their composite (#<key id>, type PurserCompositeKey2026 defined in the document's own @context, compositeOf naming both halves, no key material of its own), under assertionMethod, which Purser's own proof (purser-ed25519-mldsa65-2026) names, so every company proof's verificationMethod resolves. No sign-in, public keys only, cacheable five minutes; at most 60 a minute per caller. Approves nothing."
+      parameters:
+        - name: company
+          in: path
+          required: true
+          schema:
+            type: string
       security: []
       x-purser-needs: public
       responses:
@@ -7758,7 +7785,7 @@ paths:
       operationId: verifyAgentPassport
       tags:
         - Agent passports (A2A)
-      summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport, its VC, or a sub-passport's VC, which carries its own chain), chain? }. For a sub-passport's VC the passport block is the sub-agent's own (its agent and narrower limits), with kind sub_passport and issued_under naming the CFO's passport. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. At most 30 a minute per caller."
+      summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport, its VC, or a sub-passport's VC, which carries its own chain), chain? }. For a sub-passport's VC the passport block is the sub-agent's own (its agent and narrower limits), with kind sub_passport and issued_under naming the CFO's passport. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. For a credential, proofs: each proof and whether it passed (purser-ed25519-mldsa65-2026, required; eddsa-jcs-2022, passed or absent; a standard proof that fails makes the credential invalid). At most 30 a minute per caller."
       requestBody:
         required: true
         content:

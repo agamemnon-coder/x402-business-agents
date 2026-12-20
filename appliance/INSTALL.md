@@ -350,8 +350,8 @@ Actions: read, this repository only) and a Purser Cloud connector token; on the 
 untouched, so import from the USB stick of W0 (documents in `Documents`, `Desktop`, `Pictures` at the stick's top level,
 `Bookmarks`, the Wi-Fi exports). "See what is on it" counts the files first; each import shows its progress and a
 summary. Everything is copied from a
-read-only mount; nothing on Windows changes. Import the bookmarks in Firefox (Bookmarks, Manage, Import from HTML,
-`~/Windows/bookmarks.html`).
+read-only mount; nothing on Windows changes. Import the bookmarks in Purser Browser (Bookmarks and lists, Import
+bookmarks and settings, Bookmarks HTML file, `~/Windows/bookmarks.html`).
 
 **W7a. The upgrade's protections (5 December 2026).** As root, once: `purser-unlock-enrol <you>` (touch the key: login
 and unlock then need it; enrol a spare the same way), `purser-seal new` (photograph the bottom cover's screws with the

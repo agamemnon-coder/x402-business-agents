@@ -56,8 +56,10 @@ import { explorer } from "../src/files/explorer.js";
 import { sampleHome } from "./sampleHome.js";
 import { randomBytes } from "node:crypto";
 import { agentOps, sampleLedger } from "../src/agentOps.js";
+import { payDemoCalls } from "../src/payDemo.js";
+import { sampleHqConnectors, sampleHqControl, sampleHqRuns } from "./sampleHq.js";
 import { hubRunRecorder } from "../src/hubLedger.js";
-import { type ControlState, OPEN as OPEN_CONTROL } from "../src/agentControl.js";
+import type { ControlState } from "../src/agentControl.js";
 import { LABS } from "../src/labs.js";
 import { parseRadios, RadioTarget } from "../src/radios.js";
 import { lockdownOn, lockdownTile, offState } from "../src/lockdown.js";
@@ -67,7 +69,9 @@ import { rdpFile, type Server } from "../src/vps.js";
 import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
 import { systemCalls } from "../src/systemSettings.js";
+import { renderTurnstoneEgressConf, TURNSTONE_ALLOW_DEFAULT, turnstoneCalls } from "../src/turnstone.js";
 import { sampleSystem } from "./sampleSystem.js";
+import { planSigninRemoval, SIGNIN_PATHS, SigninRemoveBody } from "../src/signin.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
 
@@ -92,9 +96,9 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   const audit = createAudit(keys, { now: () => new Date(now) });
   // The agent army (agentOps.ts): runs made by the real runner on the sample's clock; a resume needs the secure screen,
   // which the sample has not, so it is refused with the gate's word, as the live desk refuses it without the operator.
-  let agentControl: ControlState = OPEN_CONTROL;
-  const agentLedger = sampleLedger(new Date(now));
-  const agentsDesk = agentOps({ ledger: agentLedger, control: { get: () => agentControl, set: (st) => { agentControl = st; } }, authorize: () => ({ ok: false, code: "gate", reason: "the operator's PIN and key are needed on the secure screen (sample: there is none)" }), audit, role: () => role, now: () => new Date(now), sample: true });
+  let agentControl: ControlState = sampleHqControl(new Date(now)); // Agent HQ (sampleHq.ts): one agent paused, two more runs, two connectors on
+  const agentLedger = sampleHqRuns(sampleLedger(new Date(now)), new Date(now));
+  const agentsDesk = agentOps({ connectors: () => sampleHqConnectors(new Date(now)), ledger: agentLedger, control: { get: () => agentControl, set: (st) => { agentControl = st; } }, authorize: () => ({ ok: false, code: "gate", reason: "the operator's PIN and key are needed on the secure screen (sample: there is none)" }), audit, role: () => role, now: () => new Date(now), sample: true });
   const incident = variant === "incident";
   const state = { at: iso(0), guard: { state: incident ? "incident" : "ok", incidents: incident ? 1 : 0, proposals: incident ? 1 : 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 2 }, update: { due: false }, keys: { rotation_due: false } };
   const notes = loadVault(SAMPLE_KB, join(ROOT, "docs"));
@@ -118,7 +122,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
   view.tags.unshift({ name: "v1.8.0", sha: "635359b2" + "0".repeat(32) });
 
   let drafts: Draft[] = [
-    { ...newDraft("Purser OS Workstation: my laptop is now a daily desktop and an approval vault at once.\n\nThe desktop is an atomic, signed Fedora image. The CFO's passkey and our notary N2 live in a separate microVM on the same machine; the desktop can only ask it, over a typed API. An approval shows on the vault's own screen, and only a touch of a hardware key signs it.\n\nSeparate hardware is still stronger, and we say so in the docs.\n\nPurser moves test money only (sandbox and testnet).", "workstation-desktop", new Date(now - 3_600_000)), id: "d-7c1e9a42b0" },
+    { ...newDraft("Purser OS Workstation: my laptop is now a daily desktop and an approval vault at once.\n\nThe desktop is an atomic, signed bootc image. The CFO's passkey and our notary N2 live in a separate microVM on the same machine; the desktop can only ask it, over a typed API. An approval shows on the vault's own screen, and only a touch of a hardware key signs it.\n\nSeparate hardware is still stronger, and we say so in the docs.\n\nPurser moves test money only (sandbox and testnet).", "workstation-desktop", new Date(now - 3_600_000)), id: "d-7c1e9a42b0" },
     { ...newDraft("Every Purser release is Sigstore-signed with SLSA provenance. [figure] releases so far.", "purser-security-mark", new Date(now - 86_400_000)), id: "d-19f02c6d88" },
   ];
 
@@ -194,6 +198,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
     actions: [{ id: "lock_screen-usb-burst-s1", action: "lock_screen", finding: "usb-burst-s1", reason: "a burst of unknown USB devices", at: iso(3), status: "done" }, { id: "lock_screen-journal-integrity-s2", action: "lock_screen", finding: "journal-integrity-s2", reason: "the evidence may have been changed", at: iso(190), status: "done" }],
     proposals: [{ id: "block_usb-usb-burst-s1", action: "block_usb", finding: "usb-burst-s1", reason: "reject every new USB device until reboot", at: iso(3) }] });
   const redteamFiles = () => { try { const d = join(ROOT, "docs/redteam"); return readdirSync(d).filter((f) => f.endsWith(".json")).map((name) => ({ name, text: readFileSync(join(d, name), "utf8") })); } catch { return []; } };
+  const sampleSys = sampleSystem(() => JSON.stringify({ rfkilldevices: Object.entries(radioOn).map(([type, on]) => ({ type, soft: on ? "unblocked" : "blocked", hard: "unblocked" })) }));
   const radios = () => parseRadios(JSON.stringify({ rfkilldevices: [{ type: "bluetooth", soft: radioOn.bluetooth ? "unblocked" : "blocked", hard: "unblocked" }, { type: "wlan", soft: radioOn.wlan ? "unblocked" : "blocked", hard: "unblocked" }] }));
   const sampleServers: Server[] = [
     { id: 202612001, name: "Purser N1 (sample)", region: "EU · Nuremberg", product: "Cloud VPS 20", status: "running", os: "Windows", cpu: 6, ramGb: 12, diskGb: 100, ip: "203.0.113.25", user: "Administrator", created: "2026-11-02", windows: true },
@@ -236,13 +241,13 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
         state, overall: incident ? "alert" : "attention",
         image: { signed: true, booted: "45.20261204.1", digest: "sha256:7f3a…c19e" },
         defences: [
-          { name: "Secure Boot", value: "On", detail: "the owner's db key + Fedora's shim", level: "ok" },
+          { name: "Secure Boot", value: "On", detail: "the owner's db key + the signed shim", level: "ok" },
           { name: "SELinux", value: "Enforcing", detail: "targeted policy, 0 denials today", level: "ok" },
           { name: "Disk", value: "LUKS2, TPM2 + PIN", detail: "PCR 7 + signed PCR 11 policy", level: "ok" },
           { name: "Firewall", value: "firewalld: purser", detail: "inbound: nothing; outbound per service", level: "ok" },
           { name: "USBGuard", value: "New devices blocked", detail: incident ? "1 blocked in a burst" : "3 enrolled", level: incident ? "warn" : "ok" },
           { name: "Apps", value: "Flathub, verified only", detail: "14 apps, all verified", level: "ok" },
-          { name: "Browser", value: "Firefox, hardened", detail: "enterprise policies, no telemetry", level: "ok" },
+          { name: "Browser", value: "Purser Browser, hardened", detail: "managed policies, HTTPS only, no telemetry", level: "ok" },
           { name: "Updates", value: "Automatic, signed", detail: "bootc, every 6 h, cosign-verified", level: "ok" },
           lockdownTile(lockdown),
         ],
@@ -337,7 +342,18 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "radios.off": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? false : v])); return ok(radios(), t === "all" ? "Airplane mode on" : "Turned off"); },
       "radios.on": async (b) => { const t = RadioTarget.parse((b as { radio?: unknown } | null)?.radio ?? "bluetooth"); radioOn = Object.fromEntries(Object.entries(radioOn).map(([k, v]) => [k, t === "all" || t === k ? true : v])); return ok(radios(), t === "all" ? "Airplane mode off" : "Turned on"); },
       // Purser Settings' system pages over the sample machine's commands (./sampleSystem.ts), through the real parsers and planSet().
-      ...((sys) => ({ ...sys, "system.set": async (b: unknown) => (b && typeof b === "object" && "control" in b ? sys["system.set"](b) : ok(null, "Sample machine: choose a setting on its page")) }))(systemCalls(sampleSystem(() => JSON.stringify({ rfkilldevices: Object.entries(radioOn).map(([type, on]) => ({ type, soft: on ? "unblocked" : "blocked", hard: "unblocked" })) })), () => true)),
+      ...((sys) => ({ ...sys, "system.set": async (b: unknown) => (b && typeof b === "object" && "control" in b ? sys["system.set"](b) : ok(null, "Sample machine: choose a setting on its page")) }))(systemCalls(sampleSys, () => true)),
+      // Turnstone's sandbox on the sample machine (../src/turnstone.ts): not running, the default allowlist, no stop to lift.
+      ...turnstoneCalls({ run: (_c, a) => ({ status: a[0] === "stop" ? 0 : 3, stdout: "", stderr: "" }), user: "owner", readText: (f) => (f === TURNSTONE_ALLOW_DEFAULT ? renderTurnstoneEgressConf() : null), resume: async () => ({ ok: false, code: "gate", reason: "the operator's PIN and key are needed on the secure screen (sample: there is none)" }) }),
+      // Sign-in removals: the real plan (signin.ts), then the sample's stand-in for the gate's root helper. Bare: nothing removed.
+      "signin.remove": async (b) => {
+        if (!b || typeof b !== "object" || !("kind" in b)) return ok(null, "Sample machine: choose what to remove on the Sign-in page");
+        const x = SigninRemoveBody.safeParse(b);
+        const plan = planSigninRemoval(x.success ? x.data : b, { mappings: sampleSys.readText(SIGNIN_PATHS.u2fKeys), owner: sampleSys.user, role });
+        if (!plan.ok) return { ok: false, code: plan.code, message: plan.reason };
+        sampleSys.run("purser-signin-remove", plan.line.trim().split(" "));
+        return ok(null, plan.removal.kind === "u2f" ? "Sample machine: the login key is removed (the gate does this on the machine)" : "Sample machine: your fingerprints are removed (the gate does this on the machine)");
+      },
       // A sample server, marked as such: no Contabo account is reached here.
       "vps.list": async () => ok(sampleServers),
       "vps.power": async (b) => { const x = { instance: sampleServers[0]!.id, action: "restart", ...((b ?? {}) as object) } as { instance: number; action: string }; const s = sampleServers.find((v) => v.id === x.instance); if (s) s.status = x.action === "stop" || x.action === "shutdown" ? "stopped" : "running"; return ok(null, `Sample: Contabo would be asked to ${x.action} the server`); },
@@ -369,7 +385,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "meet.state": async () => ok({ camera: false, microphone: false, meeting: null, users: [], devices: { cameras: ["Integrated Camera (sample)"], microphones: ["sof-hda-dsp (sample)"] }, sample: true }),
       "meet.start": async () => ok({ pid: 0, url: "meet.jit.si", since: new Date(now).toISOString() }, "Meeting (sample: nothing was opened)"),
       "meet.lock": async () => ok(null, "Off (sample)"),
-      "taskman.read": async () => ok({ at: new Date(now).toISOString(), memTotalMb: 31744, count: 214, sample: true, processes: [["firefox", 1274, 12.4, 1290, 86, "/usr/lib64/firefox/firefox"], ["gnome-shell", 1237, 3.1, 420, 24, "/usr/bin/gnome-shell"], ["purser-desk", 1200, 1.2, 180, 11, "node /usr/lib/purser/workstation/purser-desk.mjs"], ["ptyxis", 1348, 0.4, 96, 8, "/usr/bin/ptyxis"], ["purser-vault-broker", 1311, 0.3, 42, 4, "node purser-vault-broker.mjs"], ["code", 2210, 4.8, 860, 40, "/usr/share/code/code"], ["pipewire", 1180, 0.2, 24, 3, "/usr/bin/pipewire"], ["NetworkManager", 820, 0.1, 22, 4, "/usr/sbin/NetworkManager"], ["usbguard-daemon", 790, 0, 9, 3, "/usr/sbin/usbguard-daemon"]].map(([name, pid, cpu, memMb, threads, cmd]) => ({ name: `${name} (sample)`, pid, cpu, memMb, threads, cmd, uid: ["NetworkManager", "usbguard-daemon"].includes(String(name)) ? 0 : 1000, mine: !["NetworkManager", "usbguard-daemon"].includes(String(name)), endable: ["firefox", "code", "ptyxis"].includes(String(name)), state: "S" })) }),
+      "taskman.read": async () => ok({ at: new Date(now).toISOString(), memTotalMb: 31744, count: 214, sample: true, processes: [["chromium", 1274, 12.4, 1290, 86, "/usr/lib64/chromium-browser/chromium-browser --class=os.purser.Browser"], ["gnome-shell", 1237, 3.1, 420, 24, "/usr/bin/gnome-shell"], ["purser-desk", 1200, 1.2, 180, 11, "node /usr/lib/purser/workstation/purser-desk.mjs"], ["purser-terminal", 1348, 0.4, 96, 8, "gjs -m /usr/libexec/purser/purser-terminal"], ["purser-vault-broker", 1311, 0.3, 42, 4, "node purser-vault-broker.mjs"], ["code", 2210, 4.8, 860, 40, "/usr/share/code/code"], ["pipewire", 1180, 0.2, 24, 3, "/usr/bin/pipewire"], ["NetworkManager", 820, 0.1, 22, 4, "/usr/sbin/NetworkManager"], ["usbguard-daemon", 790, 0, 9, 3, "/usr/sbin/usbguard-daemon"]].map(([name, pid, cpu, memMb, threads, cmd]) => ({ name: `${name} (sample)`, pid, cpu, memMb, threads, cmd, uid: ["NetworkManager", "usbguard-daemon"].includes(String(name)) ? 0 : 1000, mine: !["NetworkManager", "usbguard-daemon"].includes(String(name)), endable: ["firefox", "code", "purser-terminal"].includes(String(name)), state: "S" })) }),
       "taskman.end": async () => ok(null, "Asked it to end (sample: nothing was ended)"),
       "vpn.list": async () => ok({ connections: [{ name: "Mullvad NL (sample)", uuid: "0a1b2c3d-1111-4222-8333-444455556666", type: "wireguard", device: "", active: false }, { name: "Office (sample)", uuid: "9f8e7d6c-1111-4222-8333-444455556666", type: "vpn", device: "", active: false }], note: null, killswitch: false, endpointsKnown: 1, sample: true }),
       "vpn.up": async () => ok(null, "VPN connecting (sample)"),
@@ -394,6 +410,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "firewall.read": async () => ok(sampleFirewall(now)),
       "panic.now": async () => ok(null, "Sample: radios off, screen locked"),
       ...agentsDesk.calls,
+      ...payDemoCalls({ sample: true }),
       ...sampleObserve(now).calls,
       "lockdown.on": async () => { lockdown = lockdownOn(lockdown, now, "wlp0s20f3"); return ok(lockdown, "Lockdown Mode on (sample)"); },
       "lockdown.off": async () => gated("Turn Lockdown Mode off"),
@@ -439,7 +456,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "office.compute": async (b) => ok(office.compute({ cells: {}, ...((b ?? {}) as object) })),
       "office.export": async (b) => { const first = office.list()[0]!; return ok(office.export({ id: first.id, format: first.kind === "sheet" ? "csv" : "html", ...((b ?? {}) as object) })); },
       "office.import": async (b) => { const r = office.import({ name: "Sample memo.docx", data: docx("Sample memo", "# Sample memo\n\nOpened from a Word file.").toString("base64"), ...((b ?? {}) as object) }); return ok(r.file, "Opened"); },
-      "brain.space": async (b) => ok(brain.space(b)),
+      "brain.space": async (b) => ok(await brain.space(b)),
       "cockpit.read": async () => ok(cockpitView(sampleCockpitInput(new Date(now)))),
       "pilot.status": async () => { const st = pilotStatus({ record: JSON.parse(readFileSync(join(ROOT, "docs/pilot/acceptance-record.json"), "utf8")), checklist: readFileSync(join(ROOT, "docs/pilot/onboarding-checklist.md"), "utf8"), now: new Date(now) }); return ok({ ...st, progress: mergeProgress(st.onboarding, { steps: st.onboarding.map((x) => ({ n: x.n, state: x.from === "by hand" ? "outside" : x.n <= 5 ? "done" : x.n === 6 ? "open" : "open", missing: x.n === 6 ? ["bill.paid"] : x.n > 6 && x.from !== "by hand" ? ["pilot_feedback"] : [], last_at: x.n <= 5 && x.from !== "by hand" ? new Date(now - (6 - x.n) * 86_400_000).toISOString() : null })), done: 3 }), sample: true }); },
       /* The command centre: the weak spots, the agents and their gates, the space and the notes as one posture (./brain/command.ts). */
@@ -449,7 +466,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       },
       "brain.inspect": async (b) => ok(brain.inspect(b)),
       "brain.sources": async (b) => ok(brain.sources(b)),
-      "brain.closest": async (b) => ok(brain.closest({ path: "", ...((b ?? {}) as object) })),
+      "brain.closest": async (b) => ok(await brain.closest({ path: "", ...((b ?? {}) as object) })),
       "brain.flow": async () => ok(agentFlow({ agents: await backend.reads.agents(), audit: await backend.reads.audit(), security: await backend.reads.security() })),
       "brain.health": async (b) => ok(brain.health(b, { security: await backend.reads.security(), audit: await backend.reads.audit(), tracker: JSON.parse(readFileSync(join(ROOT, "docs/security/master-checklist/tracker.json"), "utf8")) })),
       "brain.system": async (b) => ok(brain.system(b, { security: await backend.reads.security(), audit: await backend.reads.audit() })),

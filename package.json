@@ -222,6 +222,7 @@
     "inject": "tsx src/cli/inject.ts",
     "demo:all": "tsx src/cli/demo.ts",
     "demo:record": "tsx src/cli/demo-record.ts",
+    "demo:turnstone": "tsx examples/turnstone-agent-payments.ts",
     "gl": "tsx src/cli/gl.ts",
     "mcp": "tsx src/cli/mcp.ts",
     "outside-agent": "tsx src/cli/outside-agent.ts",

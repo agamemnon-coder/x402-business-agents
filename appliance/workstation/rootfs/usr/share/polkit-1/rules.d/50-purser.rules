@@ -12,6 +12,8 @@ polkit.addRule(function (action, subject) {
   if (subject.user === "purser-gate" && (verb === "start" || verb === "restart") && (unit === "purser-lockdown.service" || unit === "purser-lockdown-off.service")) return polkit.Result.YES;
   // purser-gated, after the PIN and the touch: fetch one model's pinned weights.
   if (subject.user === "purser-gate" && verb === "start" && /^purser-llm-fetch@(qwen3-4b|qwen3-8b|qwen3-14b|qwen3-30b-a3b)\.service$/.test(unit)) return polkit.Result.YES;
+  // purser-gated: remove the owner's fingerprints or one login key that is not the last (no PIN: it only takes away).
+  if (subject.user === "purser-gate" && verb === "start" && unit === "purser-signin-remove.service") return polkit.Result.YES;
   if (verb !== "start") return polkit.Result.NOT_HANDLED;
   // The desktop user: a guard pass, checking and staging a signed update, the Windows import's mount helper; every radio
   // off when the gate does not answer (the kill switch's fallback: it only takes away); restarting into Windows once;

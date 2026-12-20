@@ -146,6 +146,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/agents/permission-check": "checkAgentPermission",
   "GET /v1/agents/vc": "getAgentPassportCredential",
   "GET /v1/agents/status-list": "getAgentStatusList",
+  "GET /companies/{company}/did.json": "getCompanyDid",
   "GET /v1/agents/verify": "agentPassportVerifierPage",
   "POST /v1/agents/verify": "verifyAgentPassport",
   "GET /v1/agents/asks": "listAgentAsks",
@@ -445,7 +446,8 @@ export function tagOf(path: string, need: string): string {
   if (path.startsWith("/v1/engine")) return "Engine (payments)";
   if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
   if (path === "/mcp" || path === "/mcp/airwallex" || path === "/mcp/headless" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
-  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/")) return "Agent passports (A2A)";
+  // A company's did:web document (/companies/{company}/did.json), the issuer of its agents' credentials (20 Dec 2026).
+  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/") || path.startsWith("/companies/")) return "Agent passports (A2A)";
   if (path.startsWith("/.well-known/agent") || path === "/openapi.json" || path === "/api" || path.startsWith("/v1/openapi")) return "Discovery";
   if (!path.startsWith("/v1/")) return "Site";
   return "Company";

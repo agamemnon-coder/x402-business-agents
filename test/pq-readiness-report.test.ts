@@ -66,8 +66,8 @@ describe("npm run pq:report", () => {
     rmSync(join(r2, "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod"));
     expect(() => pqReadiness(r2)).toThrow(/config:workstation-crypto-policy: classical only/);
     const r3 = copyRoot();
-    edit(r3, "appliance/workstation/rootfs/etc/firefox/policies/policies.json", (s) => s.replace('"PostQuantumKeyAgreementEnabled": true', '"PostQuantumKeyAgreementEnabled": false'));
-    expect(() => pqReadiness(r3)).toThrow(/config:workstation-firefox: classical only/);
+    edit(r3, "appliance/workstation/rootfs/etc/chromium/policies/managed/purser.json", (s) => s.replace('"PostQuantumKeyAgreementEnabled": true', '"PostQuantumKeyAgreementEnabled": false'));
+    expect(() => pqReadiness(r3)).toThrow(/config:workstation-browser: classical only/);
   });
 
   it("refuses a status line it does not understand, and a reason left for a use that is gone", () => {

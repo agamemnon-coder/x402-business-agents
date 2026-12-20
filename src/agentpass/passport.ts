@@ -29,6 +29,7 @@ export function checkSpend(passport: unknown, request: unknown, signature: unkno
 // Delegation, action scopes and the VC view (20 Dec 2026; ./delegation.ts, ./vc.ts), with the same passkey checker.
 export * from "./delegation.js";
 export * from "./vc.js";
+export * from "./did.js";
 
 /** A sub-agent's spend against its chain (./delegation.ts checkChainSpend), the CFO's passkey checked by storedSignature. */
 export function checkChainSpend(passport: unknown, chain: unknown, request: unknown, signature: unknown, o: delegation.ChainSpendContext): ReturnType<typeof delegation.checkChainSpend> {

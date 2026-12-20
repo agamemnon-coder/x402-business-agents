@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:88eae204-937c-578e-8139-d15b2e81b693",
+  "serialNumber": "urn:uuid:093f702d-c5fc-5392-b99e-8b244cac3858",
   "version": 1,
   "metadata": {
     "component": {
@@ -199,6 +199,9 @@
           },
           {
             "location": "src/crypto/compositeSig.ts"
+          },
+          {
+            "location": "src/crypto/dataIntegrity.ts"
           },
           {
             "location": "src/crypto/falcon.ts"
@@ -1690,6 +1693,9 @@
           },
           {
             "location": "src/crypto/compositeSig.ts"
+          },
+          {
+            "location": "src/crypto/dataIntegrity.ts"
           },
           {
             "location": "src/crypto/frost/dkg.ts"

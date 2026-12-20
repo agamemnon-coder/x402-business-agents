@@ -17,6 +17,7 @@ import { ROLES } from "./config.js";
 import { RadioTarget } from "./radios.js";
 import { lockdownRefusal, type LockdownState } from "./lockdown.js";
 import { ControlState, onlyTightens } from "./agentControl.js";
+import { planSigninRemoval, removalParams, SigninHelperResult, type SigninRemoval } from "./signin.js";
 
 const GATED_KINDS = (Object.keys(CATALOGUE) as TaskKind[]).filter((k) => CATALOGUE[k].gate === "pin+key");
 
@@ -41,6 +42,9 @@ export const Outward = z.union([
   z.strictObject({ kind: z.literal("vps.snapshot"), instance: z.number().int().positive().max(1e12), name: z.string().trim().min(1).max(30).regex(/^[\w .-]+$/) }),
   // Lockdown Mode off gives back what it took (lockdown.ts): the PIN and key, like every outward action.
   z.strictObject({ kind: z.literal("lockdown.off") }),
+  // Lifting Lockdown Mode's (or root's) stop on Turnstone's sandbox (turnstone.ts): the gate removes the mark itself.
+  // Stopping needs no gate.
+  z.strictObject({ kind: z.literal("turnstone.resume") }),
 ]);
 export type Outward = z.infer<typeof Outward>;
 
@@ -63,6 +67,9 @@ export const GatedRequest = z.discriminatedUnion("op", [
   // The agents' kill switch (agentControl.ts): a new state, written only when it keeps every stop the current one has.
   // Lifting a stop is "agents.resume", an outward action (PIN and key), which the gate writes itself.
   z.strictObject({ op: z.literal("agents.control"), state: z.unknown() }),
+  // Sign-in (signin.ts): remove the owner's fingerprints, or one login key that is not the last. Only removes, so no
+  // PIN, like a radio off; anything that is not exactly a removal is refused and audited. Enrolling is never done here.
+  z.strictObject({ op: z.literal("signin.remove"), what: z.unknown() }),
 ]);
 
 /** What the secure screen shows for an action. A secret's value is never shown or logged: only its name. */
@@ -78,6 +85,7 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "vps.power") return { title: `${a.action[0]!.toUpperCase()}${a.action.slice(1)} the server at Contabo`, rows: [["server", String(a.instance)], ["action", a.action]], params: a };
   if (a.kind === "vps.snapshot") return { title: "Take a snapshot of the server at Contabo", rows: [["server", String(a.instance)], ["name", a.name]], params: a };
   if (a.kind === "lockdown.off") return { title: "Turn Lockdown Mode off", rows: [["effect", "new USB devices follow the policy again; outward actions may be confirmed; traffic leaves again"], ["radios", "stay off: each comes back only with your PIN and key"]], params: a };
+  if (a.kind === "turnstone.resume") return { title: "Let Turnstone start again", rows: [["effect", "Lockdown Mode's (or root's) stop is lifted; Turnstone starts again only when you start it, in its sandbox"], ["reaches", "only the hosts on its allowlist and Purser's read tools"]], params: a };
   if (a.kind === "agents.resume") return { title: a.agent === "all" ? "Resume every agent" : "Resume one agent", rows: [["agent", a.agent], ["effect", "it may start runs again, within its registry entry and budget"]], params: a };
   if (a.kind === "connectors.enable") return { title: `Turn the ${a.connector === "grok" ? "Grok" : a.connector === "turnstone" ? "Turnstone" : "Claude"} connector on`, rows: [["connector", a.connector], ["scopes", "read only: it writes nothing, approves nothing, pays nothing"]], params: a };
   if (a.kind === "radio.on") return { title: a.radio === "all" ? "Leave airplane mode: turn every radio on" : `Turn ${a.radio === "wlan" ? "Wi-Fi" : a.radio === "wwan" ? "mobile data" : "Bluetooth"} on`, rows: [["radio", a.radio], ["effect", "the machine is reachable over the air again"]], params: a };
@@ -101,6 +109,8 @@ export interface GatedDeps {
   lockdown?: { read: () => LockdownState; on: () => LockdownState };
   /** The agents' kill switch, in the gate's directory (agentControl.ts). Absent: refused. */
   agents?: { read: () => ControlState; write: (s: ControlState) => void };
+  /** Sign-in removals (signin.ts): the login keys' mappings file now, and the root helper (its raw answer, parsed here). Absent: refused. */
+  signin?: { mappings: () => string | null; owner: () => string | null; role: () => string; remove: (line: string, r: SigninRemoval) => unknown };
 }
 
 export function createGated(d: GatedDeps) {
@@ -185,6 +195,23 @@ export function createGated(d: GatedDeps) {
         d.agents.write(next.data);
         d.audit.append({ role: "operator", action: "agents.control", params: { global: !!next.data.global, paused: Object.keys(next.data.paused).length }, gate: "none", outcome: "done", detail: "kill switch tightened" });
         return { ok: true, state: next.data };
+      }
+      case "signin.remove": {
+        if (!d.signin) return { ok: false, code: "unavailable", reason: "this gate removes no sign-in method" };
+        // The user is the gate's to decide (the desktop owner), and so is the role: neither comes from the request.
+        const plan = planSigninRemoval(r.data.what, { mappings: d.signin.mappings(), owner: d.signin.owner(), role: d.signin.role() });
+        if (!plan.ok) { d.audit.append({ role: "operator", action: "signin.remove", params: null, gate: "none", outcome: "refused", detail: plan.reason.slice(0, 200) }); return { ok: false, code: plan.code, reason: plan.reason }; }
+        const params = removalParams(plan.removal);
+        let raw: unknown;
+        try { raw = d.signin.remove(plan.line, plan.removal); } catch (e) {
+          d.audit.append({ role: "operator", action: "signin.remove", params, gate: "none", outcome: "failed", detail: (e as Error).message.slice(0, 200) });
+          return { ok: false, code: "failed", reason: (e as Error).message.slice(0, 200) };
+        }
+        const res = SigninHelperResult.safeParse(raw);
+        if (!res.success) { d.audit.append({ role: "operator", action: "signin.remove", params, gate: "none", outcome: "failed", detail: "the helper's answer is not one it gives" }); return { ok: false, code: "failed", reason: "the sign-in helper did not answer as it does" }; }
+        if (!res.data.ok) { d.audit.append({ role: "operator", action: "signin.remove", params, gate: "none", outcome: "refused", detail: `the helper refused: ${res.data.code}` }); return { ok: false, code: res.data.code, reason: `the sign-in helper refused (${res.data.code})` }; }
+        d.audit.append({ role: "operator", action: "signin.remove", params, gate: "none", outcome: "done", detail: plan.removal.kind === "u2f" ? `one login key removed; ${res.data.left} left` : "fingerprints removed" });
+        return { ok: true, kind: res.data.kind, left: res.data.left };
       }
       case "lockdown.on": {
         if (!d.lockdown) return { ok: false, code: "unavailable", reason: "this gate has no Lockdown Mode" };

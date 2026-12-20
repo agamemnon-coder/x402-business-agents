@@ -337,8 +337,15 @@
       });
     }
 
+    // ?at=<folder>[&select=<item>]: where another app asked to open (purser-app files <folder>, the inode/directory
+    // handler and "Show in Files"). It goes to explorer.list like Ctrl+L; a folder that is refused opens the home.
+    var asked = (function () { try { var q = new window.URLSearchParams(window.location.search); return { at: q.get("at"), select: q.get("select") }; } catch (e) { void e; return {}; } })();
     drawTree();
-    loadRoots(function () { if (roots) go(roots.home, false); });
+    loadRoots(function () {
+      if (!roots) return;
+      if (asked.at && asked.at.charAt(0) === "/") go(asked.at, false, asked.select && asked.select.charAt(0) === "/" ? asked.select : null, false, function (ok) { if (!ok) { toast("Not opened here: " + asked.at, "bad"); go(roots.home, false); } });
+      else go(roots.home, false);
+    });
   }
 
   window.PurserFiles = { mount: mount };

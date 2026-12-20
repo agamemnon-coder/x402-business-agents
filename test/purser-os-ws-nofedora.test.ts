@@ -123,9 +123,10 @@ describe("purser-brand-image and the Containerfile: the desktop image debranded,
     expect(s.trimEnd().split("\n").at(-1)).toBe("/usr/libexec/purser/purser-nofedora-check /");
     expect(spawnSync("bash", ["-n", `${LIBEXEC}/purser-brand-image`]).status).toBe(0);
   });
-  it("names the system, the browsers and Software Purser's: system-release, Firefox's About line and bookmarks, Flatpaks only", () => {
+  it("names the system, the browser and Software Purser's: system-release, the bookmarks, no Firefox, Flatpaks only", () => {
     expect(s).toContain("printf 'Purser OS Workstation release %s (Purser)\\n'");
-    expect(s).toContain('install -m 0644 "$B/firefox-distribution.ini" "$d/distribution.ini"');
+    expect(s).not.toMatch(/firefox-distribution|\/firefox\/distribution/);
+    expect(s).toContain('install -m 0644 "$B/default-bookmarks.html" /usr/share/bookmarks/default-bookmarks.html');
     expect(s).toMatch(/libgs_plugin_fedora-pkgdb-collections\.so .*libgs_plugin_rpm-ostree\.so/);
     expect(s).toContain("systemctl mask flatpak-add-fedora-repos.service");
     // A package goes only when nothing needs it; GNOME Initial Setup's greeter mode stays, its first-login pages go.
@@ -148,9 +149,9 @@ describe("the new config files' syntax", () => {
     // Hidden only after a good boot; a person's "show the menu once" wins.
     expect(g).toMatch(/if \[ -n "\$\{menu_show_once\}" \]; then[\s\S]*elif \[ "\$\{boot_success\}" = "1" -o "\$\{boot_indeterminate\}" = "1" \]; then\s+set timeout_style=hidden/);
   });
-  it("JSON and JSONC parse: Firefox's policy (start page, no Fedora bookmarks), Chromium's, its first-run preferences, fastfetch", () => {
-    const ff = JSON.parse(read(`${ROOT}/etc/firefox/policies/policies.json`)) as { policies: Record<string, unknown> };
-    expect(ff.policies).toMatchObject({ Homepage: { URL: "file:///usr/share/purser/start/index.html", StartPage: "homepage" }, NewTabPage: false, NoDefaultBookmarks: true, OverrideFirstRunPage: "" });
+  it("JSON and JSONC parse: Purser Browser's policy (start page, Purser's bookmarks), Chromium's, its first-run preferences, fastfetch", () => {
+    const pol = JSON.parse(read(`${ROOT}/etc/chromium/policies/managed/purser.json`)) as Record<string, unknown>;
+    expect(pol).toMatchObject({ HomepageLocation: "file:///usr/share/purser/start/index.html", NewTabPageLocation: "file:///usr/share/purser/start/index.html", ManagedBookmarks: [{ toplevel_name: "Purser OS" }, {}, {}] });
     expect(existsSync(`${ROOT}/usr/share/purser/start/index.html`)).toBe(true);
     expect(JSON.parse(read(`${ROOT}/etc/chromium/policies/managed/purser-brand.json`))).toMatchObject({ HomepageIsNewTabPage: true, RestoreOnStartup: 5 });
     expect(JSON.parse(read(`${ROOT}/usr/share/purser/brand/chromium-initial_preferences.json`))).toMatchObject({ homepage_is_newtabpage: true });
@@ -163,14 +164,14 @@ describe("the new config files' syntax", () => {
     expect(h).not.toMatch(/<script|\son[a-z]+\s*=|<img|<link|src=|url\((?!#)/i);
     expect(h).toContain("Test money only.");
   });
-  it("Firefox's distribution file and default bookmarks are Purser's; the dconf keyfile is groups and key=value lines", () => {
-    const ini = read(`${ROOT}/usr/share/purser/brand/firefox-distribution.ini`);
-    expect(ini).toMatch(/^\[Global\]\nid=purser-os\nversion=1\.0\nabout=Firefox for Purser OS$/m);
+  it("the default bookmarks are Purser's (Firefox's distribution file is gone with Firefox); the dconf keyfile is groups and key=value lines", () => {
+    expect(existsSync(`${ROOT}/usr/share/purser/brand/firefox-distribution.ini`)).toBe(false);
     expect(read(`${ROOT}/usr/share/purser/brand/default-bookmarks.html`)).toMatch(/^<!DOCTYPE NETSCAPE-Bookmark-file-1>/);
     const d = read(`${ROOT}/etc/dconf/db/local.d/10-purser-brand`);
     for (const l of d.split("\n").filter((x) => x.trim() && !x.startsWith("#"))) expect(l, l).toMatch(/^\[[a-zA-Z0-9/._-]+\]$|^[a-z0-9-]+=('[^']*'|\[('[^']*'(, )?)*\]|true|false|uint32 \d+)$/);
-    // The terminal's one profile, named Purser, is the default; Software never offers the system's updates.
-    expect(d).toMatch(/default-profile-uuid='([0-9a-f]{32})'\nprofile-uuids=\['\1'\][\s\S]*\[org\/gnome\/Ptyxis\/Profiles\/\1\]\nlabel='Purser'\npalette='purser'/);
+    // No Ptyxis settings are left (Purser Terminal, purser-terminal, carries its own profile); Software never offers
+    // the system's updates.
+    expect(d).not.toMatch(/Ptyxis/);
     expect(d).toMatch(/\[org\/gnome\/software\][^[]*download-updates-notify=false/);
   });
   it("the console greets as Purser; the About page's logo exists as -text and -text-dark, self-contained", () => {

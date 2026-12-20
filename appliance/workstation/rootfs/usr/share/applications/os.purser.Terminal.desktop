@@ -1,11 +1,23 @@
 [Desktop Entry]
 Type=Application
 Name=Purser Terminal
-Comment=The commands Purser documents, read-only and one Copy away; the system terminal in your home or the repository
-Exec=/usr/libexec/purser/purser-app terminal
+Comment=The system's terminal in the Purser palette: your shell in tabs, copy and paste, zoom; the commands cheat-sheet in its menu
+Exec=/usr/libexec/purser/purser-terminal
 Icon=os.purser.Terminal
 Terminal=false
-Categories=System;Utility;
-Keywords=terminal;shell;command;doctor;status;bootc;console;
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;command;console;bash;tabs;
 StartupWMClass=os.purser.Terminal
 X-GNOME-UsesNotifications=false
+X-TerminalArgExec=--
+X-TerminalArgDir=--working-directory
+X-TerminalArgTitle=--title
+Actions=new-window;commands;
+
+[Desktop Action new-window]
+Name=New window
+Exec=/usr/libexec/purser/purser-terminal --new-window
+
+[Desktop Action commands]
+Name=Commands cheat-sheet
+Exec=/usr/libexec/purser/purser-app terminal

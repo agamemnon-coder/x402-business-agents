@@ -1,0 +1,21 @@
+[Unit]
+Description=Purser FileManager1: "Show in Files" opens Purser Files, held for the whole session
+Documentation=file:///usr/libexec/purser/purser-filemanager1
+# Started with the session, before anything can start Nautilus (kept in the image for the file chooser portal), so
+# this service owns org.freedesktop.FileManager1 first; it asks with REPLACE and never allows replacement.
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# exec, not dbus: should Nautilus hold the name first, the service still starts and waits queued for it.
+Type=exec
+ExecStart=/usr/libexec/purser/purser-filemanager1
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+# The Purser Files windows it starts are its children: a restart of the service leaves them open. They need the
+# loopback (purser-desk on 127.0.0.1:8470), so no private network here.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

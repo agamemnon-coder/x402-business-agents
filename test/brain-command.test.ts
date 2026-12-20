@@ -85,14 +85,14 @@ describe("the command centre opens at once: it never builds the vector space whi
     const known = command({ health: health([]), flow, notes: [], contradictions: 0, clusters: 4, now });
     expect(known.tiles.find((t) => t.id === "clusters")).toMatchObject({ value: 4 });
   });
-  it("clusters(): null until the Space view builds the space (never builds it itself), then the count, until the notes change", () => {
+  it("clusters(): null until the Space view builds the space (never builds it itself), then the count, until the notes change", async () => {
     const v = mkdtempSync(join(tmpdir(), "brain-lazy-"));
     mkdirSync(join(v, "Ops"), { recursive: true });
     for (let i = 0; i < 6; i++) writeFileSync(join(v, `Ops/n${i}.md`), `---\ntitle: Note ${i}\n---\nThe vault and the gate, note ${i}, ${i % 2 ? "approvals and keys" : "updates and the image"}.\n`);
     const svc = brainService({ vault: v, docs: null, now: () => now });
     expect(svc.clusters()).toBeNull();
     expect(svc.clusters()).toBeNull();
-    const built = svc.space({}).clusters.length;
+    const built = (await svc.space({})).clusters.length;
     expect(svc.clusters()).toBe(built);
     writeFileSync(join(v, "Ops/n9.md"), "---\ntitle: New\n---\nA new note changes the space.\n");
     expect(svc.clusters()).toBeNull();

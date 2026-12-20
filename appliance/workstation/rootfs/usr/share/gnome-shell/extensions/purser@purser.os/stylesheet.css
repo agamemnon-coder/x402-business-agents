@@ -49,6 +49,16 @@
 .workspace-background { border-radius: 22px; box-shadow: 0 8px 36px 0 rgba(0, 0, 0, 0.55); }
 .workspace-thumbnail { border-radius: 10px; }
 .workspace-thumbnail-indicator { border: 2px solid #6ea8ff; border-radius: 12px; }
+/* What is left of GNOME's overview (Super+A, "Windows and workspaces"): the window picker's captions and close buttons as
+ * Purser glass, the type Inter, the thumbnails with a hairline; no GNOME blue and no GNOME or Fedora mark. */
+#overviewGroup { font-family: "Inter", sans-serif; }
+.window-caption { background-color: rgba(10, 16, 32, 0.92); color: #f3f6fc; border-radius: 10px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.16); }
+.window-close { background-color: rgba(10, 16, 32, 0.96); color: #f3f6fc; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.24); }
+.window-close:hover { background-color: #6ea8ff; color: #05070d; }
+.window-close:active { background-color: #8bb9ff; color: #05070d; }
+.workspace-thumbnail { box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.14); }
+.search-statustext, .search-section-separator { color: #a3aec4; }
+.search-provider-icon .list-search-provider-content .list-search-provider-details { color: #a3aec4; }
 
 /* The search field: a glass pill with a blue focus ring. */
 .search-entry, #searchEntry {
@@ -252,3 +262,86 @@ StEntry:focus { box-shadow: inset 0 0 0 2px rgba(110, 168, 255, 0.65); }
 .purser-palette-title { font-weight: 600; }
 .purser-palette-subtitle { color: #a3aec4; font-size: 0.88em; }
 .purser-palette-hint { color: rgba(163, 174, 196, 0.75); font-size: 0.85em; padding: 2px 6px 0; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * The Purser start screen (launcher.js, bar.js): the top bar's Purser button where Activities was, the full-screen
+ * launcher (Super, the hot corner, the Purser button) and the Purser bar where GNOME's dash was. Purser's own widgets:
+ * sized here, every target at least 44 px.
+ * ------------------------------------------------------------------------------------------------------------- */
+.purser-activities-box { spacing: 7px; padding: 0 2px; }
+.purser-activities-mark { color: #6ea8ff; }
+.purser-activities-label { font-weight: 800; letter-spacing: 0.02em; color: #f3f6fc; }
+
+.purser-launcher { background-color: #05070d; font-family: "Inter", sans-serif; color: #f3f6fc; }
+.purser-launcher-scrim { background-gradient-direction: vertical; background-gradient-start: rgba(5, 7, 13, 0.58); background-gradient-end: rgba(5, 7, 13, 0.86); }
+.purser-launcher-content { spacing: 18px; padding: 48px 0 22px; }
+.purser-launcher-head { spacing: 24px; padding: 0 4px; }
+.purser-launcher-brand { spacing: 10px; }
+.purser-launcher-name { spacing: 10px; }
+.purser-launcher-mark { color: #6ea8ff; }
+.purser-launcher-title { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.purser-launcher-status { spacing: 8px; }
+.purser-launcher-chip { spacing: 7px; padding: 5px 12px; border-radius: 999px; background-color: rgba(10, 16, 32, 0.72); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.14); font-size: 12.5px; font-weight: 600; font-feature-settings: "tnum"; }
+.purser-launcher-dot, .purser-bar-dot { width: 8px; height: 8px; border-radius: 4px; background-color: #94a3b8; }
+.purser-launcher-dot.ok, .purser-bar-dot.ok { background-color: #34d399; }
+.purser-launcher-dot.warn, .purser-bar-dot.warn { background-color: #f5b544; }
+.purser-launcher-dot.bad, .purser-bar-dot.bad { background-color: #f87171; }
+.purser-launcher-chip-label { color: #a3aec4; }
+.purser-launcher-chip-value.warn { color: #f5b544; }
+.purser-launcher-chip-value.bad { color: #f87171; }
+.purser-launcher-chip-value.off { color: #94a3b8; }
+.purser-launcher-clock { spacing: 0; }
+.purser-launcher-time { font-size: 54px; font-weight: 700; letter-spacing: -0.035em; font-feature-settings: "tnum"; }
+.purser-launcher-date { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: #a3aec4; }
+.purser-launcher-entry {
+  font-size: 20px; min-height: 36px; padding: 14px 20px; border-radius: 20px; color: #f3f6fc; background-color: rgba(15, 23, 41, 0.9);
+  border: 1px solid rgba(157, 184, 255, 0.2); caret-color: #6ea8ff; selection-background-color: rgba(110, 168, 255, 0.40);
+  box-shadow: 0 16px 48px 0 rgba(0, 0, 0, 0.45);
+}
+.purser-launcher-entry:focus { border-color: #6ea8ff; box-shadow: inset 0 0 0 1px #6ea8ff, 0 16px 48px 0 rgba(0, 0, 0, 0.45); }
+.purser-launcher-entry .purser-launcher-entry-icon { color: #a3aec4; padding-right: 10px; }
+.purser-launcher-entry StLabel.hint-text { color: rgba(163, 174, 196, 0.7); }
+.purser-launcher-home { spacing: 22px; padding: 4px 0 8px; }
+.purser-launcher-section-head { spacing: 10px; padding: 0 4px 10px; }
+.purser-launcher-section-title { font-size: 12px; font-weight: 800; letter-spacing: 0.16em; color: #a3aec4; }
+.purser-launcher-section-count { font-size: 11px; font-weight: 700; color: #6ea8ff; background-color: rgba(110, 168, 255, 0.14); border-radius: 999px; padding: 1px 8px; }
+.purser-launcher-windows { spacing: 14px; }
+.purser-launcher-window { padding: 8px; border-radius: 18px; background-color: rgba(10, 16, 32, 0.72); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.12); transition-duration: 100ms; }
+.purser-launcher-window:hover, .purser-launcher-window:focus { background-color: rgba(110, 168, 255, 0.16); box-shadow: inset 0 0 0 2px #6ea8ff; }
+.purser-launcher-thumb { border-radius: 10px; background-color: rgba(5, 7, 13, 0.6); }
+.purser-launcher-window-label { spacing: 8px; padding: 8px 4px 2px; }
+.purser-launcher-window-title { font-size: 13px; font-weight: 600; }
+.purser-launcher-columns { spacing: 20px; }
+.purser-launcher-column { spacing: 20px; }
+.purser-launcher-section { padding: 16px 18px 14px; border-radius: 24px; background-color: rgba(10, 16, 32, 0.66); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.12), inset 0 1px 0 0 rgba(243, 246, 252, 0.05); }
+.purser-launcher-tile { width: 100px; min-height: 92px; padding: 10px 2px 8px; border-radius: 18px; transition-duration: 100ms; }
+.purser-launcher-tile:hover, .purser-launcher-tile:focus { background-color: rgba(110, 168, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(110, 168, 255, 0.45); }
+.purser-launcher-tile:active { background-color: rgba(110, 168, 255, 0.26); }
+.purser-launcher-tile-label { font-size: 12.5px; font-weight: 600; padding-top: 8px; color: #f3f6fc; text-align: center; }
+.purser-launcher-results { spacing: 4px; padding: 4px; border-radius: 22px; background-color: rgba(10, 16, 32, 0.78); box-shadow: inset 0 0 0 1px rgba(157, 184, 255, 0.12); }
+.purser-launcher-row { min-height: 52px; padding: 6px 14px; border-radius: 16px; color: #f3f6fc; transition-duration: 80ms; }
+.purser-launcher-row:hover, .purser-launcher-row:selected { background-color: rgba(110, 168, 255, 0.18); }
+.purser-launcher-row:selected { box-shadow: inset 3px 0 0 0 #6ea8ff; }
+.purser-launcher-row-box { spacing: 14px; }
+.purser-launcher-row-icon { color: #a3aec4; }
+.purser-launcher-row-title { font-size: 15px; font-weight: 600; }
+.purser-launcher-row-subtitle { color: #a3aec4; font-size: 12.5px; }
+.purser-launcher-hint { color: rgba(163, 174, 196, 0.7); font-size: 12px; }
+
+.purser-bar {
+  spacing: 6px; padding: 6px 10px; border-radius: 22px; background-color: rgba(10, 16, 32, 0.86);
+  border: 1px solid rgba(110, 168, 255, 0.22); box-shadow: 0 14px 40px 0 rgba(0, 0, 0, 0.5);
+}
+.purser-bar-mark { width: 44px; height: 44px; border-radius: 14px; color: #6ea8ff; background-color: rgba(110, 168, 255, 0.12); }
+.purser-bar-mark:hover, .purser-bar-mark:focus { background-color: rgba(110, 168, 255, 0.26); }
+.purser-bar-separator { width: 1px; height: 28px; background-color: rgba(157, 184, 255, 0.18); margin: 0 4px; }
+.purser-bar-pins { spacing: 4px; }
+.purser-bar-tile { min-width: 52px; min-height: 52px; padding: 4px 4px 2px; border-radius: 14px; transition-duration: 100ms; }
+.purser-bar-tile:hover, .purser-bar-tile:focus { background-color: rgba(110, 168, 255, 0.16); }
+.purser-bar-tile:active { background-color: rgba(110, 168, 255, 0.26); }
+.purser-bar-running { width: 12px; height: 3px; border-radius: 2px; margin-top: 3px; background-color: rgba(110, 168, 255, 0.65); }
+.purser-bar-running:focused { width: 22px; background-color: #6ea8ff; }
+.purser-bar-status { spacing: 8px; padding: 0 6px; }
+.purser-bar-dot { width: 10px; height: 10px; border-radius: 5px; }
+.purser-bar-tooltip { background-color: rgba(10, 16, 32, 0.96); color: #f3f6fc; border: 1px solid rgba(110, 168, 255, 0.28); border-radius: 10px; padding: 6px 12px; font-weight: 600; font-size: 12.5px; }
+.purser-bar-edge { background-color: transparent; }

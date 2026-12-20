@@ -1,0 +1,54 @@
+# Turnstone's only way out (src/turnstone.ts): the Purser OS fetch proxy, reused (appliance/shell/src/egress.ts), with
+# the owner's allowlist (/etc/purser/turnstone/egress.conf, root's, an editable default copied from the image): CONNECT
+# to exactly a listed host on 443, public IPv4 addresses only (no rebinding to this machine or the LAN), TLS end to
+# end. Every refusal is logged, at most 30 a minute (PURSER_TURNSTONE_EVENT lines). nftables (inet purser_turnstone)
+# lets only this proxy's user reach the resolver and public HTTPS; its socket is bound inside Turnstone's network
+# namespace (purser-turnstone-egress.socket), so nothing in the host's can reach it.
+# After editing the allowlist: run0 systemctl restart purser-turnstone-egress.service
+[Unit]
+Description=Turnstone sandbox's HTTPS proxy: the owner's allowlist, 443 only
+Requires=purser-turnstone-egress.socket purser-turnstone-nft.service
+After=purser-turnstone-nft.service
+
+[Service]
+ExecStart=/usr/bin/node --jitless /usr/lib/purser/workstation/purser-turnstone.mjs egress
+DynamicUser=yes
+User=purser-turnstone-egress
+Group=purser-turnstone-egress
+RuntimeDirectory=purser-turnstone-egress
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=120
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Never this machine's networks: private, shared (CGNAT), link-local and multicast addresses (the proxy refuses them
+# by name too; this is the kernel's second fence).
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 multicast
+SocketBindDeny=any
+DevicePolicy=closed
+KeyringMode=private
+MemoryMax=256M
+TasksMax=64
