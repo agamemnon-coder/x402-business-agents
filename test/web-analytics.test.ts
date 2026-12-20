@@ -13,7 +13,7 @@ import {
 } from "../worker/src/webAnalytics.js";
 
 const BASE = "https://purseragent.com";
-const TOKEN = "0123456789abcdef".repeat(2); // a fake token built at run time, so no scanner reads it as a key
+const TOKEN = "ab".repeat(16); // a fake, low-entropy token built at run time, so no secret scanner reads it as a key
 const pages = buildPages() as unknown as Pages;
 const at = (path: string, token?: string | null) => pageResponse(new Request(`${BASE}${path}`), pages, token === undefined ? {} : { webAnalyticsToken: token });
 const answer = async (res: Response | null) => res ? { status: res.status, csp: res.headers.get("content-security-policy"), type: res.headers.get("content-type"), body: await res.text() } : null;

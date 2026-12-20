@@ -241,7 +241,7 @@ describe("/status and /status.json", () => {
 
   // 20 Dec 2026 (the owner): Cloudflare Web Analytics from WEB_ANALYTICS_TOKEN (worker/src/webAnalytics.ts, test/web-analytics.test.ts).
   it("adds the Web Analytics beacon to a public page only with a well-formed WEB_ANALYTICS_TOKEN, /status included", async () => {
-    const token = "0123456789abcdef".repeat(2); // a fake token built at run time, so no scanner reads it as a key
+    const token = "ab".repeat(16); // a fake, low-entropy token built at run time, so no secret scanner reads it as a key
     Object.assign(PAGES, { home: "<body><p>home</p></body>", status: "<body><p>status</p></body>", csp: { ...(PAGES.csp as object), home: "default-src 'none'; connect-src 'none'", status: "default-src 'none'; connect-src 'self'" } });
     const on = await worker.fetch(go("/home"), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
     expect(await on.text()).toBe(`<body><p>home</p><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script></body>`);
