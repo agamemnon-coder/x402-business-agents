@@ -440,6 +440,8 @@ details.pr-more > summary { list-style: none; display: flex; align-items: center
 details.pr-more > summary::-webkit-details-marker { display: none; }
 details.pr-more > summary::before { content: "+"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 16px; line-height: 1; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 details.pr-more[open] > summary::before { content: "\\2212"; }
+/* Folded means not there, in every browser: Firefox keeps the boxes of a closed details (content-visibility), so say it. */
+details.pr-more:not([open]) > .pr-mb { display: none; }
 details.pr-more > summary:hover { color: var(--text); }
 details.pr-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pr-mb { display: grid; gap: 12px; padding: 6px 0 4px; }
