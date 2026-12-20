@@ -1,8 +1,8 @@
 # Data flows and trust boundaries per area (P01-002)
 
 [docs/security.md](../security.md#trust-boundaries) draws the boundaries of the runner, the relay and Purser Cloud.
-This page draws the other areas: Purser OS, the hardware, Sentinel and the trust services, plus Cloud and Security in
-one view each. A dashed box is a trust boundary: what crosses it is checked on the way in. Every path named here
+This page draws the other areas: Purser OS, the hardware, Sentinel and the trust services, plus Cloud, the public site
+and Security in one view each. A dashed box is a trust boundary: what crosses it is checked on the way in. Every path named here
 exists (`test/data-flows.test.ts`).
 
 ## Cloud
@@ -25,6 +25,27 @@ flowchart LR
   W -->|HMAC verified, then the object read| E
   A --> T --> D
   E --> T
+```
+
+## Public site
+
+The site's Worker (`kit11`, purseragent.com) serves the pages. Only when the owner sets `WEB_ANALYTICS_TOKEN`, each
+public page also loads Cloudflare Web Analytics' beacon, which reports the page view straight to Cloudflare: the
+address and referrer without query or fragment, the user agent and load timings; no cookie, no browser storage. Never
+on the CFO's dashboard, the phone pages, `/inbox`, `/verify` or `/pilot-scope`; each counted page's CSP names the two
+hosts and nothing else (the Worker's `webAnalytics.ts`; [worker/README.md](../../worker/README.md#cloudflare-web-analytics)).
+
+```mermaid
+flowchart LR
+  subgraph Browser["Visitor's browser"]
+    V[A public page, its own CSP]
+  end
+  subgraph CF["Cloudflare"]
+    K[kit11 Worker: the pages, the relay, the pilot desk]
+    WA[Web Analytics: counts only, when the token is set]
+  end
+  V -->|GET the page| K
+  V -.->|beacon: page view, no cookie| WA
 ```
 
 ## Security

@@ -75,7 +75,8 @@ export const SUPPLIERS_KEPT = "Suppliers' names and bank details are bookkeeping
 export const LEAVE_GRACE_DAYS = 30;
 
 /**
- * What the pages keep in the visitor's browser (30 Nov, compliance review item 1): no tracking cookie, no analytics.
+ * What the pages keep in the visitor's browser (30 Nov, compliance review item 1): no tracking cookie, nothing kept for
+ * a count (20 Dec 2026: Cloudflare Web Analytics, when switched on, keeps nothing in the browser; WEB_ANALYTICS_LINE).
  * Each entry: the keys (a trailing "*" is a prefix), where, and why. test/privacy-page.test.ts holds every storage key
  * written in the pages' code to one of these, and holds the site's pages to no Set-Cookie.
  */
@@ -96,7 +97,12 @@ export const RELAY_COOKIE = "__Host-kit11_session";
  * then be the second approver. A random value, kept by the server as its SHA-256 only.
  */
 export const TRY_MARK_COOKIE = "__Host-purser_try_cfo";
-export const NO_TRACKING_LINE = "No tracking cookies and no analytics: browser storage only for your sign-in, your settings, the demo's progress and Ask Purser's conversations.";
+export const NO_TRACKING_LINE = "No tracking cookies, no cross-site tracking: browser storage only for your sign-in, your settings, the demo's progress and Ask Purser's conversations.";
+/**
+ * Cloudflare Web Analytics (20 Dec 2026, the owner; worker/src/webAnalytics.ts): on only when the site's Worker has
+ * WEB_ANALYTICS_TOKEN, and then on the public pages only. What its beacon sends, as read from it on 20 Dec 2026.
+ */
+export const WEB_ANALYTICS_LINE = "Counting visitors: when switched on, Cloudflare Web Analytics counts views of this site's public pages. Your browser sends Cloudflare the page's address and the referring page without their query or fragment, the browser it is and how fast the page loaded. Cloudflare sees the network address the request comes from, as it does for every page it serves. No cookie, nothing kept in your browser, and Cloudflare says it does not fingerprint visitors. Purser keeps none of it: the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser). Never on the CFO's dashboard, the approval pages, /verify or /pilot-scope.";
 
 /** Markdown in a record's cell ("[Cloud](../privacy/retention.md)") as plain text for the page. */
 const plain = (s: string) => s.replace(/\s*\(\[[^\]]+\]\([^)]+\)\)/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
@@ -232,7 +238,7 @@ export const PRINCIPLES: readonly { icon: string; title: string; line: string }[
   { icon: "globe", title: "Built in the Netherlands (EU)", line: "" },
   { icon: "database", title: "Data placed in the EU", line: "Database and documents" },
   { icon: "shield-check", title: "GDPR rights in the product", line: "Access, export and erasure, each a route" },
-  { icon: "ban", title: "No tracking", line: "No tracking cookies, no analytics" },
+  { icon: "ban", title: "No tracking", line: "No tracking cookies, cookieless counting" },
   { icon: "lock", title: "Secrets never in the clear", line: "Hashes or sealed; never in an export" },
   { icon: "credit-card", title: "No card numbers", line: "Purser never sees one" },
 ];
@@ -316,6 +322,7 @@ export function privacyPage(): string {
       ...BROWSER_STORAGE.map((s) => esc(`${s.what[0]!.toUpperCase()}${s.what.slice(1)} (${s.store}).`)),
       esc(`A cookie, ${RELAY_COOKIE}, only when an operator signs in with a passkey to their own approval relay: needed for that sign-in, and gone after 12 hours.`),
       esc(`A cookie, ${TRY_MARK_COOKIE}, only when you invite a second approver in the hands-on demo: a random mark so that this browser cannot also be the second approver, gone after 3 hours. No other cookie.`),
+      esc(WEB_ANALYTICS_LINE),
     ])}`);
   const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(controllerLine())}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;

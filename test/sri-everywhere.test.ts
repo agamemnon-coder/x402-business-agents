@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { consolePage } from "../cloud/src/console.js";
 import { tryPage } from "../cloud/src/tryPage.js";
+import { WEB_ANALYTICS_SCRIPT, beaconTag, withWebAnalytics } from "../worker/src/webAnalytics.js";
 
 const site = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv) as unknown as Record<string, unknown>;
 const pages: [string, string][] = [
@@ -26,6 +27,19 @@ describe("Subresource Integrity everywhere (X-PLAN-043)", () => {
       const bad = byAddress(html).filter((t) => !/\bintegrity="sha(?:256|384|512)-[A-Za-z0-9+/=]+"/.test(t) || !/\bcrossorigin=/.test(t));
       expect({ name, bad }).toEqual({ name, bad: [] });
     }
+  });
+
+  // 20 Dec 2026 (the owner): the one exception, never in a built page. Only when the site's Worker has WEB_ANALYTICS_TOKEN
+  // does it add Cloudflare Web Analytics' beacon to the public pages (worker/src/webAnalytics.ts, test/web-analytics.test.ts).
+  // Cloudflare changes that file in place and publishes no hash, so it cannot carry integrity; each counted page's CSP
+  // names its one host instead. Held here so that no other script by address can ride on it.
+  it("has one runtime exception: Cloudflare's beacon, added by the Worker only with its token, its host pinned by the CSP", () => {
+    const home = site.home as string;
+    expect(byAddress(home)).toEqual([]);
+    const counted = withWebAnalytics(home, "default-src 'none'; script-src 'sha256-x'", "0123456789abcdef0123456789abcdef")!;
+    expect(byAddress(counted.html)).toEqual([beaconTag("0123456789abcdef0123456789abcdef").replace("</script>", "")]);
+    expect(byAddress(counted.html)[0]).toContain(`src="${WEB_ANALYTICS_SCRIPT}"`);
+    expect(counted.csp).toBe("default-src 'none'; connect-src https://cloudflareinsights.com; script-src 'sha256-x' https://static.cloudflareinsights.com");
   });
 
   it("refuses a tag without integrity: the check itself catches one", () => {

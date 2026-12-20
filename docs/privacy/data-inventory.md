@@ -220,6 +220,26 @@ Sending: fixed words, the reference the only part that varies, nothing they type
 day, with every guess it had stored). A person may ask for their request to be deleted before the 12 months at the privacy contact on
 [/privacy](../../src/redesign/privacy.ts).
 
+## Page views (Cloudflare Web Analytics, the site's Worker)
+
+Since 20 December 2026 the site's Worker (kit11, [worker/src/webAnalytics.ts](../../worker/src/webAnalytics.ts)) can
+add Cloudflare Web Analytics to the public pages, so the owner can see how many people read them (Cloudflare's own
+request counts include crawlers). It is off unless the owner sets the Worker variable `WEB_ANALYTICS_TOKEN`
+([worker/README.md](../../worker/README.md#cloudflare-web-analytics)); then each public page loads Cloudflare's beacon
+(`static.cloudflareinsights.com`), and the visitor's browser reports the page view to `cloudflareinsights.com`.
+Never on the CFO's dashboard, the approval, enrolment and policy pages, `/inbox`, the owner's tools, `/verify` or
+`/pilot-scope` (the last two promise to send nothing), nor on any JSON or file.
+
+| What | Category | Purpose and basis | Who keeps it | Retention |
+|---|---|---|---|---|
+| A page view: the page's address and the referrer, each without query or fragment, the browser's user agent, load timings and a random id for that one page load; Cloudflare also sees the network address the report comes from, as with every request it serves | Technical; the network address is personal data (an online identifier) | Knowing how many people read the public pages: legitimate interest, Art. 6(1)(f) (R12, [assessment](../compliance/legitimate-interest.md#r12)) | Cloudflare only; Purser keeps nothing and the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser) | Cloudflare's, on the account's plan, **not checked yet** |
+
+No cookie and nothing in the browser's storage: the beacon (read on 20 December 2026, version 2026.10.1) writes none,
+and Cloudflare says it does not fingerprint visitors. It sends the address without the fragment, so the CFO's viewer
+key after "#" never goes (Home's own script also takes it off the address first). No Subresource Integrity is possible
+(Cloudflare changes the file in place), so the page's CSP trusts its host instead. Whether a cookieless count like this
+needs consent under the Dutch Telecommunicatiewet (Art. 11.7a) has **not been checked by counsel**.
+
 ## The runner (`src/`)
 
 The runner keeps its ledger in one SQLite file (`KIT11_DB`; schema in [src/db/schema.sql](../../src/db/schema.sql) and
@@ -249,7 +269,7 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 
 | Service | What it receives | When | Where in the code | Location |
 |---|---|---|---|---|
-| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile) | Everything Purser Cloud stores and every request; the site's pilot requests | Always (Turnstile: the hands-on demo only) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 placed in western Europe (`--location weur`); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned, except each company engine made since 30 November, created in the EU jurisdiction ([cloud/src/engine/placement.ts](../../cloud/src/engine/placement.ts)) |
+| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile, Web Analytics) | Everything Purser Cloud stores and every request; the site's pilot requests; the public pages' views ([above](#page-views-cloudflare-web-analytics-the-sites-worker)) | Always (Turnstile: the hands-on demo only; Web Analytics: only when `WEB_ANALYTICS_TOKEN` is set) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 placed in western Europe (`--location weur`); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned, except each company engine made since 30 November, created in the EU jurisdiction ([cloud/src/engine/placement.ts](../../cloud/src/engine/placement.ts)) |
 | **Anthropic** (Claude API) | Invoice text and documents to read, the agents' prompts; on the public demo, a visitor's Ask Purser question and any file attached to it (not stored by Purser; the page says so under its input) | When an API key is set (runner: `KIT11_ANTHROPIC_API_KEY`; cloud engine: `ENGINE_CLAUDE=on`, on for the public demo). A pilot company's owner or CFO can turn it off for that company (`POST /v1/pilot/program/claude`, since 17 Dec 2026): then none of its invoice text goes to Anthropic, and Purser's parser and checks read every invoice | [src/claude/reader.ts](../../src/claude/reader.ts), [cloud/src/engine/claudeAccess.ts](../../cloud/src/engine/claudeAccess.ts) | United States |
 | **Airwallex** | Suppliers' names and bank details (beneficiaries), payouts, conversions; the company's account opening | When a payment runs or an account opens | [src/airwallex/](../../src/airwallex/), [cloud/src/awxPlatform.ts](../../cloud/src/awxPlatform.ts) | Sandbox today |
 | **Visa**, through Airwallex Airi | One agent purchase: merchant, amount, description (Purser never sees a card number) | An agent purchase in Airi | [src/airi/](../../src/airi/), [src/visa/](../../src/visa/) | Through Airwallex's sandbox |

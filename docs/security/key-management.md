@@ -215,6 +215,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `METAL_RPC_URL` | The Alta (formerly Metal) testnet RPC endpoint, which can carry the provider's access key in its path | Worker secret (kit11) | maintainer | 90 days |
 | `AIRWALLEX_WEBHOOK_SECRET` | Checks Airwallex webhooks' signatures at the relay | Worker secret | maintainer | 1 year, with Airwallex |
 | `ANTHROPIC_API_KEY` | Claude at the relay (capped) and in scripts | Worker secret; owner's environment | maintainer | 90 days |
+| `WEB_ANALYTICS_TOKEN` | Not a secret: Cloudflare Web Analytics' site token, public by design (it is in every counted page; worker/src/webAnalytics.ts uses it only as 32 hex characters). Unset: no beacon, every page's CSP unchanged. Kept as a Worker secret only so that `wrangler deploy` keeps it (no `keep_vars` in worker/wrangler.jsonc); steps: worker/README.md | Worker secret (kit11) | maintainer | not applicable; a new token only if the Web Analytics site is made again |
 | `VAPID_PRIVATE_KEY` | Signs web push messages (P-256) | Worker secret | maintainer | 2 years (rotating re-subscribes every device) |
 | `VAPID_PUBLIC_KEY` | Public: the VAPID pair's public half | Worker secret | maintainer | with its private key |
 

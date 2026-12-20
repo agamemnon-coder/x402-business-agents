@@ -116,6 +116,12 @@ export interface Env extends GatewayEnv {
   LOG_SINK_TOKEN?: string;
   /** "on" declares a live run (a plain var, off by default): /health then keeps the alarm however long the runner is silent. */
   LIVE_RUN?: string;
+  /**
+   * Cloudflare Web Analytics' site token (./webAnalytics.ts): public by design, it is in every counted page. Set by the
+   * owner (worker/README.md); no script or config here sets it. Unset, empty or not 32 hex characters: no beacon and
+   * every page's CSP unchanged.
+   */
+  WEB_ANALYTICS_TOKEN?: string;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
   GIT_SHA?: string;
   BUILT_AT?: string;
@@ -444,7 +450,7 @@ export default {
     // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
     const uptime = await uptimeResponse(req, env);
     if (uptime) return uptime;
-    const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null });
+    const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null });
     // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
     if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
     const path = new URL(req.url).pathname;
@@ -512,5 +518,5 @@ async function statusResponse(req: Request, env: Env): Promise<Response | null> 
       ? Response.json(summary, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } })
       : Response.json({ error: "the hourly checks could not be read just now" }, { status: 503, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   }
-  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null }) : null;
+  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null }) : null;
 }
