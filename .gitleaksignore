@@ -699,3 +699,9 @@ fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:gener
 # key; the test now builds the name at run time.
 11a540bc810079492b61d76fe107de49dacae67c:test/transparency-rotation.test.ts:generic-api-key:51
 11a540bc810079492b61d76fe107de49dacae67c:test/transparency-rotation.test.ts:generic-api-key:62
+# test/relay-worker-entry.test.ts and test/web-analytics.test.ts in 4a356b5 used a literal fake Web Analytics token
+# ("0123..." hex, not a real token); the tests now build it at run time.
+4a356b56b75d50368906815aa26d1b619cb4d20a:test/relay-worker-entry.test.ts:generic-api-key:244
+4a356b56b75d50368906815aa26d1b619cb4d20a:test/web-analytics.test.ts:generic-api-key:16
+9a13b64d4228b1a14a6be0f11b60c535288d8e21:test/relay-worker-entry.test.ts:generic-api-key:244
+9a13b64d4228b1a14a6be0f11b60c535288d8e21:test/web-analytics.test.ts:generic-api-key:16

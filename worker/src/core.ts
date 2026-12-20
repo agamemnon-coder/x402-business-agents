@@ -22,6 +22,7 @@ import type { RecordedAgents } from "../../src/try/recorded.js";
 import type { MetalRecorded } from "./metalInspector.js";
 import type { AltaTxTarget } from "./altaTx.js";
 import { AWX_EVENTS_PATH, AwxEventFeed } from "./awxEvents.js";
+import { countsPageView, webAnalyticsToken, withWebAnalytics } from "./webAnalytics.js";
 import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
@@ -265,9 +266,11 @@ const ROOT_ICONS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/i
 /**
  * `build.sha`: the commit this Worker runs (its GIT_SHA var, stamped by scripts/deploy.ts): each page's footer slot shows
  * "Running commit <sha>" with it, and nothing without it (src/ui/buildStamp.ts; 30 Nov, the owner).
+ * `build.webAnalyticsToken`: the WEB_ANALYTICS_TOKEN var; with a token's shape, each counted public page carries
+ * Cloudflare's Web Analytics beacon and its CSP names the beacon's hosts (./webAnalytics.ts); otherwise nothing changes.
  */
-export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null } = {}): Response | null {
-  const res = routePage(req, pages, build.sha ?? null);
+export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; webAnalyticsToken?: string | null } = {}): Response | null {
+  const res = routePage(req, pages, build.sha ?? null, webAnalyticsToken(build.webAnalyticsToken));
   const url = new URL(req.url);
   if (!res || res.status !== 200 || !isIndexable(url.pathname, url.search) || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
   res.headers.delete("x-robots-tag");
@@ -275,11 +278,17 @@ export function pageResponse(req: Request, pages: Pages, build: { sha?: string |
   return res;
 }
 
-function routePage(req: Request, pages: Pages, sha: string | null): Response | null {
+function routePage(req: Request, pages: Pages, sha: string | null, analyticsToken: string | null): Response | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const url = new URL(req.url);
   const path = url.pathname;
-  const page = (body: string, csp: string) => new Response(stampCommit(body, sha), { headers: { ...PAGE_HEADERS, "content-security-policy": csp } });
+  // Cloudflare Web Analytics (./webAnalytics.ts): only with a token, only on a counted public page; never the CFO's
+  // dashboard, the phone pages, /inbox, the owner's tools, the test worlds or any answer that is not a page.
+  const counted = analyticsToken && countsPageView(path, url.search) ? analyticsToken : null;
+  const page = (body: string, csp: string) => {
+    const html = stampCommit(body, sha), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
+    return new Response(beacon?.html ?? html, { headers: { ...PAGE_HEADERS, "content-security-policy": beacon?.csp ?? csp } });
+  };
   // A static file asked for with its content version (?v=, src/ui/assetVersions.ts; Pages.versions, from the bytes at
   // build) is cached for a year, immutable (site audit, 19 Nov, finding 6); without it, or with an old one, for a day.
   const cacheFor = (assetPath: string) => {

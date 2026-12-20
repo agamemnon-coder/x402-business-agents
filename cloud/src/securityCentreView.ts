@@ -288,5 +288,5 @@ async function securityView(){
 function securityCentreCard(m){
   if(!securityShown(m))return null;
   const a=el('a','btn primary',[ic('shield-check'),scw('card_open')]);a.href='#/security';a.id='sc-open';
-  const c=el('div','card panel',[el('h2','',scw('card_h')),el('p','',scw('card_lede')),el('div','row2',[a])]);c.id='security-centre';return c}
+  return settingsCard([settingsRow(scw('card_h'),scw('card_lede'),a)],{id:'security-centre'})}
 `;

@@ -241,22 +241,23 @@ async function claudeView(){
 // --- Settings' cards (21 Nov): you, the approval policy, notifications, API and MCP access, the danger zone ------------
 function youCard(m){
   if(!S)return null;const u=m.user;const guest=!!m.demo;
-  return el('div','card panel set-you',[el('h2','',cw('you_h')),el('div','set-who',[el('span','sav',initials(guest?cw('guest'):u&&u.display_name||'?')),el('div','',[el('b','',guest?cw('guest'):u&&u.display_name?coName(u.display_name):'—'),el('span','sub',[u&&u.role&&!guest?tk('cs.role.'+u.role,u.role)+' · ':'',coName(m.tenant.name)])])]),
-    dl([[cw('signed_in_with'),m.kind==='session'?(m.signed_in_with&&m.signed_in_with!=='passkey'?m.signed_in_with.charAt(0).toUpperCase()+m.signed_in_with.slice(1):guest?cw('demo_company'):cw('passkey')):m.kind],[cw('ends'),leftWords(S.exp-Date.now())]])])}
+  const how=m.kind==='session'?(m.signed_in_with&&m.signed_in_with!=='passkey'?m.signed_in_with.charAt(0).toUpperCase()+m.signed_in_with.slice(1):guest?cw('demo_company'):cw('passkey')):m.kind;
+  return settingsCard([settingsRow(guest?cw('guest'):u&&u.display_name?coName(u.display_name):'—',[u&&u.role&&!guest?tk('cs.role.'+u.role,u.role)+' · ':'',coName(m.tenant.name)],el('span','sav',initials(guest?cw('guest'):u&&u.display_name||'?')),{cls:'set-me'}),
+    settingsRow(cw('signed_in_with'),null,el('span','set-val',how)),settingsRow(cw('ends'),null,el('span','set-val',leftWords(S.exp-Date.now())))],{cls:'set-you'})}
 async function policyCard(){
   const AG=await api('/v1/agents').catch((e)=>{if(e instanceof Expired)throw e;return null});const n=((AG&&AG.agents)||[]).filter((a)=>a.card&&(a.card.per_purchase||a.card.per_month)).length;
   const a=el('a','btn sm',[cw('policy_see'),ic('arrow-right')]);a.href='#/agents';
-  return el('div','card panel set-pol',[el('h2','',cw('policy_h')),el('p','sub',cw('policy_sub')),el('ul','cl-list ok',[el('li','',[ic('scan-face'),el('span','',cw('policy_rules'))]),el('li','',[ic('credit-card'),el('span','',cw('policy_agents')+(n?' · '+cw('policy_agents_n',{n}):''))])]),a])}
+  return settingsCard([settingsRow(cw('policy_rules'),cw('policy_sub'),null,{icon:'scan-face'}),settingsRow(cw('policy_agents'),n?cw('policy_agents_n',{n}):null,a,{icon:'credit-card'})],{cls:'set-pol'})}
 async function notifyCard(m){
   if(!m.scopes.includes('admin')||m.demo||m.kind!=='session')return null;
   const r=await api('/v1/alerts').catch((e)=>{if(e instanceof Expired)throw e;return null});const n=r&&(r.items||r.targets)?(r.items||r.targets).length:0;
   const a=el('a','btn sm',[cw('alerts_go'),ic('arrow-right')]);a.href='#/connections?at=alerts';
-  return el('div','card panel',[el('h2','',cw('alerts_h')),el('p','sub',cw('alerts_sub')),el('p','',[el('span','pill'+(n?' ok':''),n?cw('alerts_set',{n}):cw('alerts_none'))]),a])}
+  return settingsCard([settingsRow(cw('alerts_h'),cw('alerts_sub'),[el('span','pill'+(n?' ok':''),n?cw('alerts_set',{n}):cw('alerts_none')),a])])}
 function accessCard(m){
   const scopes=(m.scopes||[]).map((s)=>tk('cs.scope.'+s,s)).join(', ');
-  const cmd=(label,text)=>[label,el('code','mono',text)];
-  return el('div','card panel',[el('h2','',cw('access_h')),el('p','sub',cw('access_sub')),dl([cmd(cw('mcp_addr'),location.origin+'/mcp'),cmd(cw('rest_addr'),location.origin+'/v1'),[cw('your_scopes'),scopes||'—']]),
-    m.scopes.includes('admin')&&!m.demo?el('p','fine',cw('keys_owner')):null,(()=>{const a=el('a','btn sm',[cw('conn_manage'),ic('arrow-right')]);a.href='#/connections';return a})()])}
+  const manage=el('a','btn sm',[cw('conn_manage'),ic('arrow-right')]);manage.href='#/connections';
+  return settingsCard([settingsRow(cw('access_h'),cw('access_sub'),manage),settingsRow(cw('mcp_addr'),null,el('code','mono',location.origin+'/mcp')),settingsRow(cw('rest_addr'),null,el('code','mono',location.origin+'/v1')),
+    settingsRow(cw('your_scopes'),m.scopes.includes('admin')&&!m.demo?cw('keys_owner'):null,el('span','set-val',scopes||'—'))])}
 // A pilot user's feedback (X-591-074; POST /v1/feedback): a text and a button, nothing else. Not on the demo company.
 function feedbackCard(m){
   if(m.demo)return null;
@@ -266,7 +267,7 @@ function feedbackCard(m){
   send.onclick=async()=>{const text=ta.value.trim();if(!text)return;send.disabled=true;
     try{await api('/v1/feedback',{method:'POST',body:{text}});ta.value='';out.textContent=cw('fb_thanks')}
     catch(e){if(e instanceof Expired)throw e;out.textContent=cw('fb_fail')+(e&&e.message?e.message:'')}finally{send.disabled=false}};
-  return el('div','card panel',[el('h2','',cw('fb_h')),el('p','sub',cw('fb_sub')),ta,send,out])}
+  return settingsCard([settingsRow(cw('fb_h'),cw('fb_sub')),el('div','set-fbx',[ta,send]),out],{cls:'set-fb'})}
 // The tester portal (18 Dec 2026): a Feedback button on every page of a pilot company, not the demo. It opens a small
 // panel: what kind of note, the text, and the page it is on, sent as POST /v1/feedback { text, kind, page }; the Purser
 // team reads it on the Companies page (#/platform) and gets a ping without the text.
@@ -333,7 +334,7 @@ function feedbackList(items){
   return el('div','card panel pffb',[el('h2','',cw('pf_fb_h')),el('p','sub',cw('pf_fb_sub')),rows.length?el('ul','pffb-l',rows):el('p','sub',cw('pf_fb_none'))])}
 function dangerCard(m){
   const out=btn(t('cs.sign_out'),'danger','log-out');out.onclick=()=>$('#out').click();
-  return el('div','card panel set-danger',[el('h2','',cw('danger_h')),el('p','sub',m.demo?cw('danger_guest'):cw('danger_sub')),out])}
+  return settingsCard([settingsRow(t('cs.sign_out'),m.demo?cw('danger_guest'):cw('danger_sub'),out)],{cls:'set-danger'})}
 `;
 
 export const COMPANY_CSS = `

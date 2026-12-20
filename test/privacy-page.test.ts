@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
-import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
+import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, WEB_ANALYTICS_LINE, privacyPage } from "../src/redesign/privacy.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { PRIVACY_PAGE } from "../src/servers/dashboard.js";
@@ -114,7 +114,8 @@ describe("/privacy", () => {
 // 30 Nov (compliance review item 1): /privacy was not a full Art. 13 notice for what Purser itself decides. It now says,
 // per activity of the record where Purser is controller, the purpose, the basis and the interest on (f), how long and
 // where it goes; the rights (rectification, restriction, objection) and the Autoriteit Persoonsgegevens; and what the
-// browser keeps: no tracking cookie, no analytics, the storage keys the code writes, each one listed.
+// browser keeps: no tracking cookie, the storage keys the code writes, each one listed. 20 Dec 2026 (the owner): the one
+// counter, Cloudflare Web Analytics, cookieless and only when WEB_ANALYTICS_TOKEN is set, said on the page.
 describe("/privacy as Purser's own notice (Art. 13)", () => {
   const all = (html.match(/<section class="card pv-sec" id="controller"[\s\S]*?<\/section>/) ?? [""])[0];
   const said = all.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -137,12 +138,16 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
     expect(said).toContain("no Chapter V safeguard recorded yet");
   });
 
-  it("says no tracking cookie and no analytics, and the site's pages set no cookie", () => {
+  it("says no tracking cookie, names the one cookieless page count, and the site's pages set no cookie", () => {
     expect(said).toContain(NO_TRACKING_LINE);
+    expect(said).toContain(WEB_ANALYTICS_LINE);
+    for (const w of ["Cloudflare Web Analytics", "when switched on", "No cookie", "nothing kept in your browser", "without their query or fragment", "/verify", "/pilot-scope"]) expect(WEB_ANALYTICS_LINE, w).toContain(w);
     const pages = buildPages() as unknown as Pages;
     for (const p of ["/", "/privacy", "/business", "/security", "/docs"]) {
-      const res = pageResponse(new Request(`https://x.test${p}`), pages);
-      if (res) expect(res.headers.get("set-cookie"), p).toBeNull();
+      for (const webAnalyticsToken of [null, "0123456789abcdef0123456789abcdef"]) {
+        const res = pageResponse(new Request(`https://x.test${p}`), pages, { webAnalyticsToken });
+        if (res) expect(res.headers.get("set-cookie"), p).toBeNull();
+      }
     }
     // The cookies anywhere: the relay's passkey sign-in, and the hands-on demo's mark on the browser that invited a second
     // approver (cloud/src/try/agentsDemo.ts); the page names both.
@@ -150,7 +155,9 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
     expect(said).toContain(RELAY_COOKIE);
     expect(read("cloud/src/try/agentsDemo.ts")).toContain(`CFO_MARK_COOKIE = "${TRY_MARK_COOKIE}"`);
     expect(said).toContain(TRY_MARK_COOKIE);
-    for (const f of ["src", "cloud/src", "worker/src"]) expect(grepFiles(f, /document\.cookie|googletagmanager|google-analytics|plausible\.io|cloudflareinsights/)).toEqual([]);
+    for (const f of ["src", "cloud/src", "worker/src"]) expect(grepFiles(f, /document\.cookie|googletagmanager|google-analytics|plausible\.io/)).toEqual([]);
+    // Cloudflare Web Analytics' hosts in one module only, the one that adds the beacon when the owner sets its token.
+    expect(["src", "cloud/src", "worker/src"].flatMap((f) => grepFiles(f, /cloudflareinsights/))).toEqual(["worker/src/webAnalytics.ts"]);
   }, 120_000);
 
   it("lists every key the pages' code keeps in the browser's storage", () => {

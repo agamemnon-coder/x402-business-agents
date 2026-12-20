@@ -50,7 +50,7 @@ async function securitySettingsView(){
 function securitySettingsCard(m){
   if(!CFG.engine||!m||m.kind!=='session')return null;
   const a=el('a','btn primary',[ic('shield-check'),t('cs.ss.card_open')]);a.href='#/security-settings';a.id='ss-open';
-  const c=el('div','card panel',[el('h2','',t('cs.ss.card_h')),el('p','',t('cs.ss.card_lede')),el('div','row2',[a])]);c.id='security-settings';return c}
+  return settingsCard([settingsRow(t('cs.ss.card_h'),t('cs.ss.card_lede'),a)],{id:'security-settings'})}
 `;
 
 export const SECURITY_SETTINGS_CSS = `

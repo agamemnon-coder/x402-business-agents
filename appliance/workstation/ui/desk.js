@@ -80,6 +80,9 @@
     play: ["M6 4l14 8-14 8z"],
     ext: ["M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", "M15 3h6v6", "M10 14 21 3"],
     lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
+    s_radio: ["M4.9 19.1a10 10 0 0 1 0-14.2", "M19.1 4.9a10 10 0 0 1 0 14.2", "M7.8 16.2a6 6 0 0 1 0-8.4", "M16.2 7.8a6 6 0 0 1 0 8.4", "M12 12h.01"],
+    s_plug: ["M9 2v6", "M15 2v6", "M6 8h12v3a6 6 0 0 1-12 0z", "M12 17v5"],
+    s_sliders: ["M4 6h10", "M18 6h2", "M16 4v4", "M4 12h4", "M12 12h8", "M10 10v4", "M4 18h12", "M18 16v4"],
   };
   /** Each app's own colours: its logo, its background, its accents. */
   /** Four families, dark and quiet: security in deep red, Purser's money and agents in navy, the work apps in black, the
@@ -534,15 +537,17 @@
       h("p", { cls: "faint", style: "margin:6px 0 0;font-size:12px", text: doc.summary.ok + " fine · " + doc.summary.warn + " to look at · " + doc.summary.bad + " broken · " + (doc.as === "root" ? "first boot" : "your session") + " · " + String(doc.at).slice(0, 16).replace("T", " ") + " UTC · run again: purser doctor --save" }),
       doc.problems.length ? list : null);
   }
-  // Settings, Privacy and lock: the lock's timers now, which ones Purser's policy locks and why (read-only).
+  // Settings, Privacy and lock: the lock's timers now, which ones Purser's policy locks and why (read-only), as rows.
   function lockCard(l) {
-    var c = h("div", { cls: "card stack", "data-card": "lock" }, h("h2", { style: "margin:0", text: "Privacy and lock" }), h("p", { cls: "muted", style: "margin:0", text: "The screen lock as GNOME has it now. Locked by policy means Purser OS sets it, for the reason beside it. Read-only here." }));
-    if (!l) { c.appendChild(h("p", { cls: "faint", text: "Not known on this machine." })); return c; }
-    var t = h("table", null, h("tr", null, h("th", { text: "Setting" }), h("th", { text: "Now" }), h("th", { text: "Policy" })));
-    l.rows.forEach(function (r) { t.appendChild(h("tr", { "data-lock": r.id }, h("td", null, h("b", { text: r.label }), r.why ? h("div", { cls: "faint", style: "font-size:12px", text: r.why }) : null), h("td", { cls: "mono", text: r.value }), h("td", null, r.locked === null ? pill("off", "not known") : r.locked ? pill("info", "locked by policy") : pill("ok", "yours to change")))); });
-    c.appendChild(t);
-    c.appendChild(h("p", { cls: "faint", style: "margin:0;font-size:12px", text: "Always at once: " + l.instant.join(", ") + ". " + l.policy }));
-    return c;
+    var note = "Locked by policy means Purser OS sets it, for the reason beside it. Read-only here.";
+    if (!l) return settingsSection("Screen lock", [settingsRow("Screen lock", "Not known on this machine.")], { card: "lock", note: note });
+    var rows = l.rows.map(function (r) {
+      var row = settingsRow(r.label, r.why || null, [h("span", { cls: "mono st-val", text: r.value }), r.locked === null ? pill("off", "not known") : r.locked ? pill("info", "locked by policy") : pill("ok", "yours to change")]);
+      row.setAttribute("data-lock", r.id);
+      return row;
+    });
+    rows.push(h("p", { cls: "st-card-foot", text: "Always at once: " + l.instant.join(", ") + ". " + l.policy }));
+    return settingsSection("Screen lock", rows, { card: "lock", note: note });
   }
   function viewStatus(sub) {
     sub = sub === "uptime" ? "uptime" : "security";
@@ -745,19 +750,19 @@
 
   /** Radios: airplane mode, Bluetooth, Wi-Fi, mobile data. Off is one press; on asks for PIN and key on the secure screen. */
   function radiosCard() {
-    var card = h("div", { cls: "card stack radios" }), NAMES = { bluetooth: "Bluetooth", wlan: "Wi-Fi", wwan: "Mobile data" };
+    var wrap = h("div", { cls: "st-secs radios" }), NAMES = { bluetooth: "Bluetooth", wlan: "Wi-Fi", wwan: "Mobile data" };
     var draw = function (d) {
-      card.textContent = "";
-      card.appendChild(h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Radios" }), pill(d.airplane ? "ok" : "warn", d.airplane ? "Airplane mode" : "On the air")));
-      card.appendChild(h("p", { cls: "muted", style: "margin:0", text: "Turning a radio off is one press. Turning one on asks for your PIN and key on the secure screen: the machine is reachable over the air again only when you say so." }));
-      card.appendChild(d.airplane ? act("call.radios.on", function () { call("radios.on", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "Leave airplane mode" }) : act("call.radios.off", function () { call("radios.off", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "✈ Airplane mode", primary: true }));
+      wrap.textContent = "";
+      var rows = [settingsRow("Airplane mode", d.airplane ? "Every radio is off. Leaving airplane mode asks for your PIN and key." : "Turns every radio off at once, in one press.",
+        settingsSwitch(d.airplane ? act("call.radios.on", function () { call("radios.on", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "" }) : act("call.radios.off", function () { call("radios.off", { radio: "all" }, function (r) { if (r.ok) draw(r.data); }); }, { label: "" }), d.airplane, "Airplane mode"))];
       d.radios.filter(function (r) { return r.present; }).forEach(function (r) {
-        card.appendChild(h("div", { cls: "row between radio-row" }, h("span", null, h("span", { cls: "dot " + (r.on ? "ok" : "off") }), " " + NAMES[r.radio] + (r.hardBlocked ? " · off by the hardware switch" : "")),
-          r.hardBlocked ? h("span", { cls: "faint", text: "switch" }) : r.on ? act("call.radios.off", function () { call("radios.off", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "Turn off" }) : act("call.radios.on", function () { call("radios.on", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "Turn on" })));
+        rows.push(settingsRow(NAMES[r.radio], r.hardBlocked ? "Off by the hardware switch." : r.on ? "On: this machine can be reached over the air." : "Off. Turning it on asks for your PIN and key.",
+          r.hardBlocked ? pill("off", "hardware switch") : settingsSwitch(r.on ? act("call.radios.off", function () { call("radios.off", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "" }) : act("call.radios.on", function () { call("radios.on", { radio: r.radio }, function (x) { if (x.ok) draw(x.data); }); }, { label: "" }), r.on, NAMES[r.radio])));
       });
+      wrap.appendChild(settingsSection("Radios", rows, { note: "Turning a radio off is one press. Turning one on asks for your PIN and key on the secure screen: the machine is reachable over the air again only when you say so." }));
     };
-    call("radios.status", {}, function (r) { if (r && r.ok) draw(r.data); else card.appendChild(h("p", { cls: "faint", text: "The radios could not be read." })); });
-    return card;
+    call("radios.status", {}, function (r) { if (r && r.ok) draw(r.data); else wrap.appendChild(settingsSection("Radios", [settingsRow("Radios", "The radios could not be read.")])); });
+    return wrap;
   }
 
   // Docs, Sheets, Slides: each its own app, on the same sealed store as Office.
@@ -1007,42 +1012,175 @@
   }
 
   // ---------------------------------------------------------------------------------------------------------------
+  // Settings building blocks: a page head, sections of rounded cards, and in each card a row per setting (its name in
+  // bold, one line on what it does, its control at the right). Other panes reuse them (system.js gets them in its kit).
+  var ST_N = 0;
+  /** The page's title and one line under it; a control (a status pill) at the right. */
+  function settingsHead(title, sub, right) { return h("div", { cls: "st-head" }, h("div", { cls: "st-head-t" }, h("h1", { text: title }), sub ? h("p", { cls: "st-sub", text: sub }) : null), right || null); }
+  /** One setting: name and description at the left, its control (a switch, a select, a button; or several) at the right.
+   *  o.stack puts the control under the text (a long field); o.id marks the row (data-row). */
+  function settingsRow(title, desc, control, o) {
+    o = o || {};
+    return h("div", { cls: "st-row" + (o.stack ? " st-stack" : ""), "data-row": o.id || null },
+      h("div", { cls: "st-row-t" }, h("div", { cls: "st-row-title" }, title), desc ? h("div", { cls: "st-row-desc" }, desc) : null),
+      control ? h("div", { cls: "st-row-c" }, control) : null);
+  }
+  /** A small muted heading over one card of rows. o.danger: the red Danger zone; o.note: a line under the heading. */
+  function settingsSection(label, rows, o) {
+    o = o || {};
+    var id = label ? "st-h" + (++ST_N) : null;
+    return h("section", { cls: "st-sec" + (o.danger ? " st-dz" : ""), "aria-labelledby": id, "data-card": o.card || null },
+      label ? h("h2", { cls: "st-sec-h", id: id, text: label }) : null,
+      o.note ? h("p", { cls: "st-sec-note", text: o.note }) : null,
+      h("div", { cls: "card st-card" }, rows));
+  }
+  /** A registry action's button drawn as a switch (role="switch", aria-checked). It shows what the machine answered,
+   *  never a guess: a press runs the action and the page is drawn again from the answer. A role that may not take the
+   *  action sees the state as a pill; a gated action says PIN + key beside the switch. */
+  function settingsSwitch(b, on, name) {
+    if (!b) return pill(on ? "ok" : "off", on ? "On" : "Off");
+    var gated = / gated/.test(b.className);
+    b.className = "st-switch"; b.textContent = "";
+    b.setAttribute("role", "switch"); b.setAttribute("aria-checked", on ? "true" : "false"); b.setAttribute("aria-label", name);
+    b.appendChild(h("span", { cls: "st-knob", "aria-hidden": "true" }));
+    return gated ? [h("span", { cls: "tag warn", text: "PIN + key" }), b] : b;
+  }
+  /** A button of the Danger zone: red. */
+  function settingsDanger(b) { if (b) b.className += " st-danger"; return b; }
+
+  // The Settings app's own pages (the machine's are ui/system.js's): title, one line, icon, words a search finds, and
+  // the name in the sidebar when it is not the title.
+  var SET_PAGES = Object.assign(Object.create(null), {
+    general: ["General", "Your role, the companion, what Purser is connected to", "settings", "role operator approver auditor companion shield overview status account"],
+    radios: ["Radios", "Airplane mode, Wi-Fi, Bluetooth, mobile data", "s_radio", "airplane wireless rfkill wifi bluetooth mobile"],
+    claude: ["Claude", "The API key and the model", "ai", "anthropic model api key sealed tpm ask defense agents knowledge"],
+    integrations: ["Integrations", "GitHub, LinkedIn and more; tokens; egress", "s_plug", "github linkedin contabo cloudflare token sealed egress network hosts firewall"],
+    cloud: ["Purser Cloud", "The Cloud's host, sign-in and console", "cloud", "purser cloud passkey console host sign in connection", "Connection"],
+    advanced: ["Advanced", "Labs, the test environment, GNOME Settings", "s_sliders", "labs beta test environment gnome advanced system"],
+  });
+  var SET_GROUPS = [["You", ["general", "users", "signin"]], ["This computer", ["wifi", "bluetooth", "radios", "display", "sound", "power", "keyboard", "@devices"]], ["Privacy and security", ["privacy", "updates", "apps"]], ["Integrations", ["claude", "integrations"]], ["Purser Cloud", ["cloud"]]];
+  var SET_FOOT = ["advanced", "about"];
+  var SET_KEYS = { wifi: "network wireless internet ssid", bluetooth: "pair headphones mouse radio", display: "screen resolution refresh scale night light", sound: "volume audio speakers microphone mute", power: "battery profile charge", keyboard: "language layout clock time locale", users: "fingerprint password purser key account", signin: "fingerprint security key pin gate login unlock", privacy: "screen lock lockdown turnstone sandbox danger", updates: "image bootc rollback restart staged danger", apps: "flathub flatpak software install", about: "version hardware digest signature machine" };
+  var SET_Q = "";
+
+  /** The sidebar (search, the pages in their groups) beside the page's content. The search keeps its words from page
+   *  to page; it narrows the list of pages and hides the rows of this page that do not match. */
+  function settingsShell(page, sys) {
+    var content = h("div", { cls: "st-main" }), none = h("p", { cls: "st-none", role: "status", hidden: true }), items = [], seen = Object.create(null), pageKeys = "";
+    var input = h("input", { type: "search", placeholder: "Search settings…", "aria-label": "Search settings", autocomplete: "off", spellcheck: "false" });
+    input.value = SET_Q;
+    var entry = function (id) {
+      var b, keys;
+      if (id === "@devices") {
+        if (!ACTIONS["open.devices"]) return null;
+        b = ui("nav", [h("span", { cls: "st-nav-ico" }, icon("devices")), h("span", { cls: "st-nav-l", text: "Devices" }), icon("ext")], function () { go("devices"); }, { cls: "st-nav-i", title: "Opens the Devices app" });
+        items.push([b, "devices usb purser key battery charge limit"]);
+        return b;
+      }
+      var loc = SET_PAGES[id], inf = !loc && sys && sys.has(id) ? sys.info(id) : null;
+      if (!loc && !inf) return null;
+      seen[id] = 1;
+      keys = (loc ? loc[0] + " " + loc[1] + " " + loc[3] : inf.title + " " + inf.desc + " " + (SET_KEYS[id] || "")).toLowerCase();
+      if (id === page) pageKeys = keys;
+      b = ui("nav", [h("span", { cls: "st-nav-ico" }, loc ? icon(loc[2]) : inf.glyph), h("span", { cls: "st-nav-l", text: loc ? loc[4] || loc[0] : inf.title })], function () { go("settings", id === "general" ? "" : id); }, { cls: "st-nav-i", title: loc ? loc[1] : inf.desc, "aria-current": id === page ? "page" : null });
+      items.push([b, keys]);
+      return b;
+    };
+    var group = function (label, ids, cls) { var list = ids.map(entry).filter(Boolean); return list.length ? h("div", { cls: "st-grp" + (cls || ""), role: "group", "aria-label": label }, cls ? null : h("div", { cls: "st-grp-h", "aria-hidden": "true", text: label }), list) : null; };
+    var groups = SET_GROUPS.map(function (g) { return group(g[0], g[1]); });
+    // A page of the machine's that no group names still has its place in the list.
+    var rest = (sys ? sys.pages : []).filter(function (id) { return !seen[id] && SET_FOOT.indexOf(id) < 0; });
+    if (rest.length) groups.push(group("More", rest));
+    var foot = group("Advanced and about", SET_FOOT, " st-foot");
+    var filter = function () {
+      var q = SET_Q = input.value.trim().toLowerCase(), all = !q || pageKeys.indexOf(q) >= 0, shown = 0, pages = 0;
+      items.forEach(function (x) { x[0].hidden = !!q && x[1].indexOf(q) < 0; if (!x[0].hidden) pages++; });
+      groups.concat([foot]).forEach(function (g) { if (g) g.hidden = !!q && !g.querySelector(".st-nav-i:not([hidden])"); });
+      var hit = function (el) { var m = all || el.textContent.toLowerCase().indexOf(q) >= 0; el.hidden = !m; if (m) shown++; };
+      content.querySelectorAll(".st-row").forEach(hit);
+      content.querySelectorAll(".st-body > .card").forEach(hit);
+      content.querySelectorAll(".st-sec").forEach(function (s) { s.hidden = !all && !s.querySelector(".st-row:not([hidden])"); });
+      none.hidden = !q || all || shown > 0;
+      none.textContent = "Nothing on this page matches \u201c" + q + "\u201d." + (pages ? " The pages that do are in the list." : " No page matches either.");
+    };
+    input.addEventListener("input", filter);
+    input.addEventListener("keydown", function (e) { if (e.key === "Escape" && input.value) { input.value = ""; filter(); } });
+    // A machine page draws itself once it has read the machine: the search is applied again to what it drew.
+    var MO = window.MutationObserver;
+    if (MO) new MO(function () { if (SET_Q) filter(); }).observe(content, { childList: true, subtree: true });
+    var side = h("nav", { cls: "st-side", "aria-label": "Settings" }, h("div", { cls: "st-search", role: "search" }, icon("search"), input), h("div", { cls: "st-groups" }, groups), foot);
+    return { box: h("div", { cls: "st", "data-settings": page }, side, h("div", { cls: "st-wrap" }, content, none)), content: content, filter: filter };
+  }
+  /** Purser Cloud's line of the egress rules: its host, and whether Purser may reach it. */
+  function cloudRule(d) { return (d.egress || []).filter(function (x) { return /^Purser Cloud/.test(x.why); })[0] || null; }
+
+  // ---------------------------------------------------------------------------------------------------------------
   // Settings
   function viewSettings(sub) {
-    // The whole machine's pages (ui/system.js): #settings/wifi, #settings/display and the rest; this page lists them.
-    var sys = window.PurserSystem, skit = { h: h, ui: ui, act: act, call: call, kv: kv, pill: pill, head: head, fail: fail, go: go, icon: icon };
-    if (sys && sub && sys.has(sub)) return sys.view(sub, skit);
+    // The whole machine's pages (ui/system.js): #settings/wifi, #settings/display and the rest, in the sidebar with this
+    // app's own pages (#settings for General, #settings/claude and the rest below).
+    var sys = window.PurserSystem, skit = { h: h, ui: ui, act: act, call: call, kv: kv, pill: pill, head: settingsHead, fail: fail, go: go, icon: icon, row: settingsRow, section: settingsSection, toggle: settingsSwitch, danger: settingsDanger, lock: function (d) { return lockCard(d.lock); } };
+    var machine = !!(sys && sub && sys.has(sub)), page = machine ? sub : Object.prototype.hasOwnProperty.call(SET_PAGES, sub) ? sub : "general", shell = settingsShell(page, sys);
+    if (sys && sub && sys.has(sub)) return sys.view(sub, skit).then(function (el) { shell.content.appendChild(el); shell.filter(); return shell.box; });
+    if (page === "radios") { add(shell.content, [settingsHead("Radios", "Every radio this machine has, read now from rfkill."), radiosCard()]); shell.filter(); return Promise.resolve(shell.box); }
     return read("settings").then(function (r) {
-      var box = h("div", { cls: "stack", style: "max-width:1100px" });
-      box.appendChild(head("Settings", "Purser's settings on this workstation. Keys and tokens are sealed to the TPM and never shown again; turning on anything that reaches outside asks for your PIN and key on the secure screen."));
-      if (sys) box.appendChild(sys.nav(skit));
-      if (!r.ok) { box.appendChild(fail(r)); return box; }
-      var d = r.data, set = function (patch) { call("settings.set", patch, function () { route(); }); };
-      var model = d.claude.models && d.claude.models.length ? h("select", { "aria-label": "Model" }, d.claude.models.map(function (m) { return h("option", { value: m.id, text: m.name + "  (" + m.id + ")", selected: m.id === d.claude.model ? "selected" : null }); })) : h("input", { type: "text", value: d.claude.model || "", placeholder: "Model id, as your account lists it", "aria-label": "Model" });
-      var key = h("input", { type: "password", placeholder: "Paste a new API key to seal it", "aria-label": "API key", autocomplete: "off", spellcheck: "false", style: "flex:1" });
-      box.appendChild(h("div", { cls: "card stack" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Claude" }), pill(d.claude.connected ? "ok" : "off", d.claude.connected ? "Connected" : "Not connected")),
-        h("p", { cls: "muted", style: "margin:0", text: "One connection for Ask Purser, Defense, the agents hub and the knowledge base. The key is sealed to this machine's TPM; the model is your choice from the models your account offers." }),
-        kv([["API key", d.claude.key_sealed ? "Sealed to the TPM" : "Not set", d.claude.key_sealed ? "ok" : "off"], ["Model", d.claude.model || "Not chosen"]]),
-        h("div", { cls: "row" }, key, act("call.settings.seal_secret", function () { call("settings.seal_secret", { name: "purser-claude", value: key.value }, function () { key.value = ""; route(); }); })),
-        h("div", { cls: "row" }, h("span", { cls: "muted", text: "Model" }), model, act("call.settings.list_models", function () { call("settings.list_models", null, function () { route(); }); }), act("call.settings.set", function () { set({ claude: { model: model.value } }); }, { label: "Use this model" }))));
-      var integ = h("table", null, h("tr", null, h("th", { text: "Integration" }), h("th", { text: "Reaches" }), h("th", { text: "Token" }), h("th", { text: "" })));
-      d.integrations.forEach(function (x) { integ.appendChild(h("tr", null, h("td", null, h("b", { text: x.name }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail })), h("td", { cls: "mono", text: x.host }), h("td", null, x.sealed === null ? pill("off", "held by the gate") : pill(x.sealed ? "ok" : "off", x.sealed ? "sealed" : "none")), h("td", null, act("call.settings.set", function () { var p = {}; p[x.key] = { enabled: !x.enabled }; set(p); }, { label: x.enabled ? "Turn off" : "Turn on" })))); });
-      box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Integrations" }), integ));
-      var eg = h("table", null, h("tr", null, h("th", { text: "Who" }), h("th", { text: "To" }), h("th", { text: "Why" }), h("th", { text: "" })));
-      d.egress.forEach(function (x) { eg.appendChild(h("tr", null, h("td", { text: x.who }), h("td", { cls: "mono", text: x.host + ":" + x.port }), h("td", { cls: "muted", text: x.why }), h("td", null, pill(x.on ? "ok" : "off", x.on ? "allowed" : "off")))); });
-      box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Purser's egress (read-only)" }), h("p", { cls: "faint", style: "margin-top:0", text: "Purser's own programs reach only these. The vault has no network device; N2 leaves through the broker's relay. Your browser and apps are not limited here." }), eg));
-      var roleSel = h("select", { "aria-label": "Role" }, ["operator", "approver", "auditor"].map(function (x) { return h("option", { value: x, text: x, selected: x === ROLE ? "selected" : null }); }));
-      box.appendChild(h("div", { cls: "grid g2" },
-        h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Companion" }), h("p", { cls: "muted", style: "margin:0", text: "The small shield in the top bar: calm when all is green, alert on a guard incident, a note when approvals wait, a nudge when an update or a key rotation is due. Two frames, a few redraws a minute; still under reduced motion." }), act("call.settings.set", function () { set({ companion: { enabled: !d.companion.enabled } }); }, { label: d.companion.enabled ? "Turn the companion off" : "Turn the companion on" })),
-        radiosCard(),
-        lockCard(d.lock),
-        h("div", { cls: "card stack labs" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Labs" }), pill("warn", (d.labs || []).length + " in beta")),
-          h("p", { cls: "muted", style: "margin:0", text: "What is new and still in beta. The test environment runs the same apps with every beta on, on a home of its own, at 127.0.0.1:8471: no key, no network beyond this machine, no way to the gate or the vault, nothing from your notes, Office or keys." }),
-          h("ul", { cls: "plain labs-list" }, (d.labs || []).map(function (l) { return h("li", null, pill(l.stage === "beta" ? "warn" : "off", l.stage), h("b", { text: " " + l.label }), h("span", { cls: "muted", text: " · " + l.what })); })),
-          act("call.labs.open_test", function () { call("labs.open_test", {}, function () {}); }, { label: "Open the test environment", primary: true })),
-        h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Role" }), h("p", { cls: "muted", style: "margin:0", text: "Operator administers and ships; approver (the CFO) approves in the vault and reads the Cloud; auditor reads the signed audit and changes nothing." }), h("div", { cls: "row" }, roleSel, act("call.role.switch", function () { call("role.switch", { role: roleSel.value }, function () { location.reload(); }); })))));
-      return box;
+      var meta = SET_PAGES[page];
+      if (!r.ok) { add(shell.content, [settingsHead(meta[0], meta[1]), fail(r)]); return shell.box; }
+      add(shell.content, settingsPage(page, r.data, sys, skit));
+      shell.filter();
+      return shell.box;
     });
+  }
+  /** One of the Settings app's own pages, from the settings Purser read now. */
+  function settingsPage(page, d, sys, skit) {
+    var set = function (patch) { call("settings.set", patch, function () { route(); }); };
+    var open = function (sub, name) { return ui("nav", "Open", function () { go("settings", sub); }, { cls: "btn", "aria-label": "Open " + name }); };
+    var cloud = cloudRule(d), sealed = d.integrations.filter(function (x) { return x.sealed; }).length;
+    if (page === "claude") {
+      var model = d.claude.models && d.claude.models.length ? h("select", { "aria-label": "Model" }, d.claude.models.map(function (m) { return h("option", { value: m.id, text: m.name + "  (" + m.id + ")", selected: m.id === d.claude.model ? "selected" : null }); })) : h("input", { type: "text", value: d.claude.model || "", placeholder: "Model id, as your account lists it", "aria-label": "Model" });
+      var key = h("input", { type: "password", cls: "st-field", placeholder: "Paste a new API key to seal it", "aria-label": "API key", autocomplete: "off", spellcheck: "false" });
+      return [settingsHead("Claude", "One connection for Ask Purser, Defense, the agents hub and the knowledge base. The key is sealed to this machine's TPM; the model is your choice from the models your account offers.", pill(d.claude.connected ? "ok" : "off", d.claude.connected ? "Connected" : "Not connected")),
+        settingsSection("API key", [
+          settingsRow("Key", d.claude.key_sealed ? "Sealed to this machine's TPM. It is never shown again, here or anywhere." : "Not set: Ask Purser and the agents cannot reach Claude.", pill(d.claude.key_sealed ? "ok" : "off", d.claude.key_sealed ? "Sealed to the TPM" : "Not set")),
+          settingsRow("Seal a new key", "Replaces the sealed key. Sealing asks for your PIN and key on the secure screen; the field is cleared after.", [key, act("call.settings.seal_secret", function () { call("settings.seal_secret", { name: "purser-claude", value: key.value }, function () { key.value = ""; route(); }); })], { stack: true })]),
+        settingsSection("Model", [
+          settingsRow("Model", "Now: " + (d.claude.model || "not chosen") + ". Used by every Purser app that asks Claude.", [model, act("call.settings.set", function () { set({ claude: { model: model.value } }); }, { label: "Use this model" })]),
+          settingsRow("Models your account offers", d.claude.models && d.claude.models.length ? d.claude.models.length + " listed by your account." : "Not listed yet: ask your account for them.", act("call.settings.list_models", function () { call("settings.list_models", null, function () { route(); }); }))])];
+    }
+    if (page === "integrations") {
+      return [settingsHead("Integrations", "Each integration reaches one host, and does nothing until its token is sealed; sealing asks for your PIN and key."),
+        settingsSection("Services", d.integrations.map(function (x) {
+          return settingsRow(x.name, [x.detail + " \u00b7 ", h("span", { cls: "mono", text: x.host })], [x.sealed === null ? pill("off", "held by the gate") : pill(x.sealed ? "ok" : "off", x.sealed ? "token sealed" : "no token"),
+            settingsSwitch(act("call.settings.set", function () { var p = {}; p[x.key] = { enabled: !x.enabled }; set(p); }, { label: "" }), x.enabled, x.name)], { id: x.key });
+        })),
+        settingsSection("Purser's egress (read-only)", d.egress.map(function (x) { return settingsRow(h("span", { cls: "mono", text: x.host + ":" + x.port }), x.why + " \u00b7 " + x.who, pill(x.on ? "ok" : "off", x.on ? "allowed" : "off")); }),
+          { note: "Purser's own programs reach only these. The vault has no network device; N2 leaves through the broker's relay. Your browser and apps are not limited here." })];
+    }
+    if (page === "cloud") {
+      return [settingsHead("Purser Cloud", "Live status, the approvals waiting and posting a vault-signed approval go to one host. You sign in with your passkey, in a browser profile that reaches only that host.", pill(cloud && cloud.on ? "ok" : "off", cloud && cloud.on ? "Allowed" : "Not set")),
+        settingsSection("Connection", [
+          settingsRow("Host", cloud && cloud.on ? h("span", { cls: "mono", text: cloud.host + ":" + cloud.port }) : "Not set on this workstation.", pill(cloud && cloud.on ? "ok" : "off", cloud && cloud.on ? "allowed" : "off")),
+          settingsRow("Sign in", "Single sign-on with your passkey, in the confined browser profile.", act("call.cloud.sign_in", function () { call("cloud.sign_in"); }, { label: "Sign in" })),
+          settingsRow("Console", "Purser Cloud's console, in the same confined profile.", act("call.cloud.open_console", function () { call("cloud.open_console"); }, { label: "Open console" })),
+          ACTIONS["open.cloud"] ? settingsRow("Cloud app", "Its health, Sentinel's scores and the approvals waiting, on this workstation.", ui("nav", "Open the app", function () { go("cloud"); }, { cls: "btn" })) : null])];
+    }
+    if (page === "advanced") {
+      var labs = d.labs || [];
+      return [settingsHead("Advanced", "What is new and still in beta, the test environment, and GNOME's own settings for what these pages do not change."),
+        settingsSection("Labs \u00b7 " + labs.length + " in beta", labs.map(function (l) { return settingsRow(l.label, l.what, pill(l.stage === "beta" ? "warn" : "off", l.stage)); }).concat([
+          settingsRow("Test environment", "The same apps with every beta on, on a home of its own, at 127.0.0.1:8471: no key, no network beyond this machine, no way to the gate or the vault, nothing from your notes, Office or keys.", act("call.labs.open_test", function () { call("labs.open_test", {}, function () {}); }, { label: "Open the test environment", primary: true }))])),
+        sys ? settingsSection("System", [settingsRow("Advanced system settings", "Everything else, in GNOME's own Settings. Admin changes ask through polkit there; turning a radio on or Lockdown Mode off asks for your PIN and key.", sys.advanced(skit))]) : null];
+    }
+    // General
+    var roleSel = h("select", { "aria-label": "Role" }, ["operator", "approver", "auditor"].map(function (x) { return h("option", { value: x, text: x, selected: x === ROLE ? "selected" : null }); }));
+    return [settingsHead("General", "Purser's settings on this workstation. Keys and tokens are sealed to the TPM and never shown again; turning on anything that reaches outside asks for your PIN and key on the secure screen."),
+      settingsSection("At a glance", [
+        settingsRow("Claude", d.claude.connected ? "Connected \u00b7 " + d.claude.model : "Not connected: seal an API key and choose a model.", [pill(d.claude.connected ? "ok" : "off", d.claude.connected ? "Connected" : "Not connected"), open("claude", "Claude")]),
+        settingsRow("Purser Cloud", cloud && cloud.on ? cloud.host : "No host set.", [pill(cloud && cloud.on ? "ok" : "off", cloud && cloud.on ? "Allowed" : "Off"), open("cloud", "Purser Cloud")]),
+        settingsRow("Integrations", sealed + " of " + d.integrations.length + " with a sealed token.", open("integrations", "Integrations"))]),
+      settingsSection("Account", [settingsRow("Role", "Operator administers and ships; approver (the CFO) approves in the vault and reads the Cloud; auditor reads the signed audit and changes nothing.", [roleSel, act("call.role.switch", function () { call("role.switch", { role: roleSel.value }, function () { location.reload(); }); })])]),
+      settingsSection("Companion", [settingsRow("Show the companion", "The small shield in the top bar: calm when all is green, alert on a guard incident, a note when approvals wait, a nudge when an update or a key rotation is due. Two frames, a few redraws a minute; still under reduced motion.",
+        settingsSwitch(act("call.settings.set", function () { set({ companion: { enabled: !d.companion.enabled } }); }, { label: "" }), d.companion.enabled, "Show the companion"))])];
   }
 
   // ---------------------------------------------------------------------------------------------------------------

@@ -150,10 +150,12 @@ export const ACTIVITIES: readonly Activity[] = [
   },
   {
     // 30 Nov (compliance review item 1): the public site itself. Its Worker (worker/wrangler.jsonc) keeps Cloudflare's
-    // invocation logs; the pages set no cookie and load no analytics (test/privacy-page.test.ts).
-    id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages and keep the request logs needed to run and fix it",
-    basis: "Art. 6(1)(f) running the website", interests: "Delivering the pages a visitor asks for, and finding faults and abuse in the logs of those requests", subjects: "Visitors of the website",
-    data: "Each request's URL and method and the request metadata Cloudflare's Workers Logs record (which can include the network address and its country); no cookie, no analytics",
+    // invocation logs; the pages set no cookie (test/privacy-page.test.ts). 20 Dec 2026 (the owner): when
+    // WEB_ANALYTICS_TOKEN is set, Cloudflare Web Analytics counts the public pages' views, cookieless
+    // (worker/src/webAnalytics.ts, test/web-analytics.test.ts); Purser keeps nothing of it.
+    id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages, keep the request logs needed to run and fix it, and, when switched on, count the public pages' views",
+    basis: "Art. 6(1)(f) running the website", interests: "Delivering the pages a visitor asks for, finding faults and abuse in the logs of those requests, and knowing how many people read the public pages", subjects: "Visitors of the website",
+    data: "Each request's URL and method and the request metadata Cloudflare's Workers Logs record (which can include the network address and its country); when Web Analytics is switched on, each public page view's address and referrer without query or fragment, the browser's user agent and load timings; no cookie, no browser storage, no advertising or cross-site tracking",
     rows: [], recipients: ["cloudflare"],
     retention: "Cloudflare's Workers Logs period on the account's plan, not checked yet ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
   },

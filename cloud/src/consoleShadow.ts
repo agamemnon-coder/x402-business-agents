@@ -134,7 +134,7 @@ const SDW=` + json(SHADOW_WORDS) + String.raw`;
 const sdw=(k,v)=>vxw(SDW,k,v);
 // 13 Dec 2026 (Max: "Shadow mode nobody will use, I think"): out of the menu; Settings keeps one quiet way in.
 function shadowCard(){const a=el('a','btn',[ic('scan-face'),sdw('set_go')]);a.href='#/shadow';
-  return el('div','card panel',[el('h2','',sdw('h')),el('p','sub',sdw('set_sub')),el('div','row2',[a])])}
+  return settingsCard([settingsRow(sdw('h'),sdw('set_sub'),a)])}
 async function shadowView(){
   title(sdw('h'));
   const D=await api('/v1/shadow/decisions');const who=await me().catch(()=>null);const may=vxWriter(who);
