@@ -1,8 +1,8 @@
 [Icon Theme]
 Name=Purser
-Comment=Purser OS: the system apps as Purser tiles; everything else from Adwaita
+Comment=Purser OS: every app in the grid as a Purser tile, the shell's own icons Purser's; everything else from Adwaita
 Inherits=Adwaita,hicolor
-Directories=scalable/apps
+Directories=scalable/apps,scalable/places,symbolic/actions,symbolic/apps,symbolic/places
 
 [scalable/apps]
 Size=128
@@ -10,3 +10,31 @@ MinSize=16
 MaxSize=512
 Type=Scalable
 Context=Applications
+
+[scalable/places]
+Size=128
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Places
+
+[symbolic/actions]
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Actions
+
+[symbolic/apps]
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[symbolic/places]
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Places

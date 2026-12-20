@@ -8,7 +8,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "694e46c6ad6817ad3e17bbaebfda84a37a2e06a2cb9a75d5a9a3eb01c4ee3aa4"
+      "record_sha256": "46b8f54944da089ac5777f1cb0338f12fd56fd5e50ee52c3a06bd0a0d7477291"
     },
     {
       "id": "attacks-stopped",
@@ -36,21 +36,21 @@
       "claim": "Cryptographic uses in Purser, each with a reason",
       "value": 79,
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "f7b5fe5a933b8846c8d42329689125110238012fce07b0b3ab3810306bd72ef2"
+      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
     },
     {
       "id": "crypto-post-quantum",
       "claim": "Of those, post-quantum / hybrid / symmetric / classical only",
       "value": "21 / 17 / 20 / 21",
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "f7b5fe5a933b8846c8d42329689125110238012fce07b0b3ab3810306bd72ef2"
+      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
     },
     {
       "id": "cbom-assets",
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "beae7051b554782d61ece66875b59659e8eb347d175d6c50806ed665311b19ed"
+      "record_sha256": "6c20d66f17240cdb754d89df518dd7ff48f9c9e901e3453628c1493084fa21e2"
     },
     {
       "id": "fuzz-runs",
@@ -71,8 +71,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "d6ecf26ecf4c0096754f8ba8480797cb0b0a1bd203655e406f8f5f6ce5c2926b"
+      "record_sha256": "1cb788eb0c47c1be9215dd056da5f570669e8be35603f64898a07d537a10a2b7"
     }
   ],
-  "bundle_sha256": "feaf81f924f5fd44404dd5235ad563216bff019684b6b82dedeeb46a1434c5b8"
+  "bundle_sha256": "f36271a90e2c9cc8a79c576c97e27e2f52fb2368697d9d0780ecfdfcf392d339"
 }

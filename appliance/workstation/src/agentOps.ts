@@ -7,6 +7,7 @@
 import { z } from "zod";
 import type { AuditLog } from "./audit.js";
 import { type Authorize, type ControlState, pause, resume, Target } from "./agentControl.js";
+import { ALL_OFF, CONNECTOR_STATE_FILE, CONNECTORS, type ConnectorState, loadConnectors } from "./agentConnectors.js";
 import { MONEY_RULE, REGISTRY, TEST_MONEY } from "./agentRegistry.js";
 import { board, createRunner, createRunLedger, filterRuns, REASONS, RunFilter, type RunLedger, runViews, verifyRunLedger } from "./agentRuns.js";
 import type { Role } from "./config.js";
@@ -24,6 +25,8 @@ export interface AgentOpsDeps {
   role: () => Role;
   now?: () => Date;
   sample?: boolean;
+  /** The connectors' on/off state (agentConnectors.ts), read like the kill switch; default the gate's file (sample: all off). */
+  connectors?: () => ConnectorState;
 }
 
 const ok = (data?: unknown, message?: string): Reply => ({ ok: true, data, message });
@@ -33,9 +36,10 @@ const ResumeBody = z.strictObject({ agent: Target.default("all") });
 
 export function agentOps(d: AgentOpsDeps) {
   const now = d.now ?? (() => new Date());
+  const connectorState = (): ConnectorState => { try { return d.connectors ? d.connectors() : d.sample ? ALL_OFF : loadConnectors(CONNECTOR_STATE_FILE); } catch { return ALL_OFF; } };
   const name = (t: string) => (t === "all" ? "every agent" : REGISTRY.find((a) => a.id === t)?.name ?? t);
   function data(filter?: unknown) {
-    const rows = d.ledger.rows(), lines = d.ledger.lines(), v = verifyRunLedger(lines);
+    const rows = d.ledger.rows(), lines = d.ledger.lines(), v = verifyRunLedger(lines), cs = connectorState();
     return {
       rule: MONEY_RULE, test_money: TEST_MONEY, sample: !!d.sample,
       ...board({ rows, control: d.control.get(), now: now() }),
@@ -43,6 +47,8 @@ export function agentOps(d: AgentOpsDeps) {
       reasons: REASONS,
       ledger: { rows: lines.length, verified: v.ok, problem: v.ok ? null : `line ${v.seq}: ${v.reason}` },
       control: d.control.get(),
+      // Agent HQ's visitors (ui/hq.js): each connector, whether it is on, and what it may read; never its credential.
+      connectors: CONNECTORS.map((c) => { const on = cs.on[c.id]; return { id: c.id, name: c.name, provider: c.provider, direction: c.direction, on: !!on, since: on ? on.at : null, host: on ? on.host : null, reads: [...c.scopes.reads], writes: [...c.scopes.writes] }; }),
     };
   }
   const calls: { [K in AgentCall]: (body: unknown) => Promise<Reply> } = {

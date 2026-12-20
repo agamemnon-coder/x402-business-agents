@@ -12,7 +12,7 @@ const portEnv = process.env.PURSER_DESK_PORT;
 const port = portEnv === undefined ? PORT : Number(portEnv);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) { console.error(`purser-desk: PURSER_DESK_PORT must be a port from 1024 to 65535, not ${JSON.stringify(portEnv)}`); process.exit(2); }
 
-const backend = liveBackend();
+const backend = liveBackend({ warm: true });
 // The bundle is checked at start and named on / and in GET /healthz, with which back ends listen (../src/health.ts).
 listenLocal(createDesk({ uiDir: process.env.PURSER_DESK_UI ?? "/usr/share/purser/desk", distDir: process.env.PURSER_DESK_DIST ?? "/usr/lib/purser/workstation", backends: () => probeBackends(), backend, port }), port);
 const runtime = process.env.XDG_RUNTIME_DIR;

@@ -6,6 +6,6 @@ Exec=/usr/libexec/purser/purser-app slides
 Icon=os.purser.Slides
 Terminal=false
 Categories=Office;Presentation;
-Keywords=slides;purser;slides;
+Keywords=slides;presentation;deck;powerpoint;present;speaker;
 StartupWMClass=os.purser.Slides
 X-GNOME-UsesNotifications=false

@@ -1,0 +1,9 @@
+// Turnstone's sandbox (src/turnstone.ts): the desktop user may start and stop its own instance, purser-turnstone@<its
+// name>.service, and nothing else here. Starting is refused by the unit itself while Lockdown Mode's (or root's) stop
+// mark is there (ConditionPathExists=!), which only the gate removes (PIN and key). Root needs no rule.
+polkit.addRule(function (action, subject) {
+  if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
+  var unit = action.lookup("unit"), verb = action.lookup("verb");
+  if (subject.isInGroup("purser-desktop") && subject.local && subject.active && (verb === "start" || verb === "stop") && unit === "purser-turnstone@" + subject.user + ".service") return polkit.Result.YES;
+  return polkit.Result.NOT_HANDLED;
+});

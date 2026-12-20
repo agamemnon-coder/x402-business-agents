@@ -93,6 +93,6 @@ export function samplePulse(t: number): Pulse {
     uptime: 3 * 3600 + Math.floor(t / 1000) % 3600, mem: { total: 31800, available: Math.round(w(15000, 16000, 21000)), used: Math.round(31800 - w(15000, 16000, 21000)), swapTotal: 8192, swapUsed: 0 },
     net: { rx: Math.round(w(2500, 20_000, 2_400_000)), tx: Math.round(w(3300, 8_000, 600_000)) }, disk: { read: Math.round(w(4100, 0, 18_000_000)), write: Math.round(w(5200, 0, 9_000_000)) },
     temps: [{ label: "x86_pkg_temp", c: Math.round(w(7000, 44, 71)) }, { label: "acpitz", c: Math.round(w(9000, 40, 52)) }], battery: { percent: 82, status: "Discharging" },
-    procs: [["purser-desk", 6.2, 180], ["gnome-shell", 4.1, 420], ["firefox", 3.4, 1290], ["purser-vault-broker", 0.6, 42], ["ptyxis", 0.4, 96], ["purser-gated", 0.1, 38]].map(([name, cpu, memMb], i) => ({ pid: 1200 + i * 37, name: String(name), cpu: Math.round(w(2000 + i * 400, 0, Number(cpu) * 2) * 10) / 10, memMb: Number(memMb) })),
+    procs: [["purser-desk", 6.2, 180], ["gnome-shell", 4.1, 420], ["chromium", 3.4, 1290], ["purser-vault-broker", 0.6, 42], ["purser-terminal", 0.4, 96], ["purser-gated", 0.1, 38]].map(([name, cpu, memMb], i) => ({ pid: 1200 + i * 37, name: String(name), cpu: Math.round(w(2000 + i * 400, 0, Number(cpu) * 2) * 10) / 10, memMb: Number(memMb) })),
     sample: true };
 }

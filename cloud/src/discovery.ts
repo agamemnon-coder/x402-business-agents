@@ -86,10 +86,10 @@ export const AGENT_SKILLS: AgentSkill[] = [
   },
   {
     id: "agent-trust", name: "A company's agent keys",
-    description: "What to pin for one company's agents: its agent keys (Ed25519 + ML-DSA-65) and its CFO passkeys. Public keys only. A2A data { skill: agent_trust, company }.",
+    description: "What to pin for one company's agents: its agent keys (Ed25519 + ML-DSA-65) and its CFO passkeys. Public keys only. A2A data { skill: agent_trust, company }. The same agent keys as the company's did:web document (GET /companies/<company>/did.json), the issuer of its agents' credentials.",
     tags: ["agent-to-agent", "keys", "read-only"], examples: ["Which keys sign this company's agent passports?"],
     inputModes: ["application/json"], outputModes: ["application/json"],
-    "x-purser": { mcp_tools: [], operations: ["getAgentTrust"], effect: "reads", a2a: "agent_trust" },
+    "x-purser": { mcp_tools: [], operations: ["getAgentTrust", "getCompanyDid"], effect: "reads", a2a: "agent_trust" },
   },
   // 20 Dec 2026: the delegation routes (cloud/src/agentPassRoutes.ts), each read-only and public; none approves a payment.
   {
@@ -101,7 +101,7 @@ export const AGENT_SKILLS: AgentSkill[] = [
   },
   {
     id: "agent-verify", name: "Verify an agent passport",
-    description: "The verifier's check, nothing stored: a passport, its W3C credential or a sub-passport's credential, against the company's published keys and records. Answers its status (active, revoked, expired or invalid, with why), who authorized it, its limits and the chain's links. A2A data { skill: agent_verify, company?, document, chain? }.",
+    description: "The verifier's check, nothing stored: a passport, its W3C credential or a sub-passport's credential, against the company's published keys and records. Answers its status (active, revoked, expired or invalid, with why), who authorized it, its limits and the chain's links, and for a credential each proof and whether it passed: Purser's (Ed25519 + ML-DSA-65) and the standard W3C eddsa-jcs-2022, which any Data Integrity verifier also checks with the company's did:web key (/companies/<company>/did.json). A2A data { skill: agent_verify, company?, document, chain? }.",
     tags: ["agent-to-agent", "verifiable credentials", "read-only"], examples: ["Is this agent passport still valid, and who signed it?"],
     inputModes: ["application/json"], outputModes: ["application/json"],
     "x-purser": { mcp_tools: [], operations: ["verifyAgentPassport"], effect: "reads", a2a: "agent_verify" },

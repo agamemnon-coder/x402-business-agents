@@ -20,7 +20,7 @@ ARG EXTENSION_ID=""
 ARG IMAGE_VERSION=dev
 
 # Packages from Fedora's own repositories (dnf5 checks Fedora's signatures). The desktop already has GNOME, Firefox,
-# Ptyxis, firewalld, SELinux, Flatpak, Plymouth and bootc; Purser adds what its pieces need. The full profile's login
+# firewalld, SELinux, Flatpak, Plymouth and bootc; Purser adds what its pieces need. The full profile's login
 # background (/usr/libexec/purser/purser-gdm-background) needs gresource and glib-compile-resources, which Fedora ships
 # in glib2-devel, not in the desktop image; plymouth-scripts (plymouth-set-default-theme) is named so it is never assumed.
 # nodejs24 ships only /usr/bin/node-24; nodejs24-bin is what gives /usr/bin/node, which every Purser unit runs (a weak
@@ -28,15 +28,31 @@ ARG IMAGE_VERSION=dev
 # crypto-policies-scripts (update-crypto-policies) sets the PURSER-PQ subpolicy below; wireguard-tools (wg) lets
 # purser-vpn-pqpsk put the post-quantum pre-shared key on a WireGuard peer (src/vpn.ts). Both are named, never assumed.
 # efibootmgr: "Restart into Windows" (UEFI BootNext, once) and the firmware entry's name (purser-efi-label).
+# Firefox, which the desktop image brings, is removed (and the build fails if it is still there): Purser Browser is the
+# browser, the chromium installed here under Purser's managed policies (/usr/libexec/purser/purser-browser), because
+# Chromium has full WebAuthn and passkey support, which Purser's sign-in and the Purser Key need.
+# vte291-gtk4 (VTE for GTK 4 and its Vte-3.91 typelib) is Purser Terminal's (purser-terminal); Ptyxis goes. Purser Files is
+# the file manager a person sees (inode/directory, purser-filemanager1 answers "Show in Files"), but Nautilus stays
+# installed and hidden: since GNOME 47 the file chooser portal (open and save dialogs, in Purser Browser and in every
+# Flatpak) is Nautilus. vte291-gtk4 is marked user-installed first so removing Ptyxis never takes it along, and the
+# removal must leave GNOME Shell, the portal and Nautilus.
 # (A build behind a TLS-inspecting proxy may pass that proxy's CA as the secret build-ca; CI does not.)
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
     common="llama-cpp usbguard nodejs24 nodejs24-bin socat fido2-tools tpm2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils audit aide pam-u2f pamu2fcfg crypto-policies-scripts wireguard-tools"; \
     if [ "$PROFILE" = full ]; then \
-      dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel efibootmgr; \
+      dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel efibootmgr vte291-gtk4; \
       dnf -y remove gnome-tour || true; \
+      dnf -y mark user vte291-gtk4; \
+      if rpm -q ptyxis >/dev/null 2>&1; then dnf -y remove ptyxis; fi; \
+      rpm -q gnome-shell xdg-desktop-portal-gnome gjs vte291-gtk4 nautilus; \
+      rpm -ql vte291-gtk4 | grep -q '/Vte-3\.91\.typelib$'; \
+      if rpm -q ptyxis >/dev/null 2>&1; then echo "ptyxis is still in the image" >&2; exit 1; fi; \
       dnf -y swap $ca --setopt=install_weak_deps=False fedora-logos generic-logos || echo "fedora-logos kept: the swap to generic-logos did not resolve (purser-nofedora-check warns)" >&2; \
+      for p in firefox firefox-langpacks; do if rpm -q "$p" >/dev/null 2>&1; then dnf -y remove "$p"; fi; done; \
+      if rpm -q firefox >/dev/null 2>&1 || [ -e /usr/bin/firefox ]; then echo "Firefox is still in the image: Purser Browser is the browser" >&2; exit 1; fi; \
+      rpm -q chromium bubblewrap; test -x /usr/bin/bwrap; \
     else \
       dnf -y install $ca --setopt=install_weak_deps=False $common glib2 desktop-file-utils; \
     fi; \
@@ -102,6 +118,10 @@ RUN set -eux; \
       i=$(sed -n 's/^Icon=//p' "$f" | head -n1); [ -f "/usr/share/icons/hicolor/scalable/apps/$i.svg" ] || { echo "$f names icon $i, which is not in the image" >&2; exit 1; }; done; \
     if [ -n "$EXTENSION_ID" ]; then sed "s/@EXTENSION_ID@/$EXTENSION_ID/" /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in > /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json; fi; \
     rm -f /etc/chromium/native-messaging-hosts/com.purser.pq_key_host.json.in; \
+    for f in /etc/chromium/policies/managed/purser.json /usr/lib/purser/cloud-browser/zz-purser-cloud-profile.json; do \
+      if [ -n "$EXTENSION_ID" ]; then printf %s "$EXTENSION_ID" | grep -Eqx '[a-p]{32}' || { echo "EXTENSION_ID is not an extension id" >&2; exit 1; }; sed -i "s/@EXTENSION_ID@/$EXTENSION_ID/g" "$f"; \
+      else sed -i -e 's/, "@EXTENSION_ID@"//g' -e 's/"@EXTENSION_ID@"//g' "$f"; fi; \
+      if grep -q '@EXTENSION_ID@' "$f"; then echo "$f still names @EXTENSION_ID@" >&2; exit 1; fi; done; \
     /usr/libexec/purser/purser-brand-os-release "$IMAGE_VERSION"; \
     systemd-sysusers; \
     update-crypto-policies --no-reload --set DEFAULT:PURSER-PQ; \
@@ -110,6 +130,8 @@ RUN set -eux; \
     install -D -m 0600 /usr/share/purser/usbguard/ipc-purser-desktop.conf "/etc/usbguard/IPCAccessControl.d/:purser-desktop"; \
     chmod 0640 /etc/audit/rules.d/50-purser-workstation.rules /etc/audit/rules.d/99-purser-finalize.rules; \
     ln -sf ../libexec/purser/purser-seal /usr/bin/purser-seal; \
+    ln -sf ../libexec/purser/purser-turnstone /usr/bin/purser-turnstone; \
+    ln -sf ../libexec/purser/purser-terminal /usr/bin/purser-terminal; \
     if [ "$PROFILE" = full ]; then \
       [ -e /etc/pam.d/gdm-password ] || cp /usr/lib/pam.d/gdm-password /etc/pam.d/gdm-password; \
       grep -Eq '^auth[[:space:]]+(substack|include)[[:space:]]+(password-auth|system-auth|gdm-password-auth-substack)' /etc/pam.d/gdm-password || { echo "gdm-password changed shape: the unlock key cannot be added" >&2; cat /etc/pam.d/gdm-password >&2; exit 1; }; \
@@ -120,8 +142,10 @@ RUN set -eux; \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
       purser-vpn-killswitch.service purser-lockdown.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service \
-      purser-efi-label.service purser-brand-machine.service purser-key-info.socket; \
-    systemctl --global enable purser-desk.socket purser-fetch.socket; \
+      purser-efi-label.service purser-brand-machine.service purser-key-info.socket \
+      purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket; \
+    systemctl --global enable purser-desk.socket purser-fetch.socket purser-filemanager1.service; \
+    grep -qx "Exec=/usr/libexec/purser/purser-filemanager1" /usr/share/dbus-1/services/org.freedesktop.FileManager1.service || { echo "org.freedesktop.FileManager1 activates something other than purser-filemanager1 (Nautilus ships the same file)" >&2; exit 1; }; \
     systemctl mask bootc-fetch-apply-updates.timer || true; \
     if [ "$PROFILE" = full ]; then \
       firewall-offline-cmd --set-default-zone=purser; \
@@ -130,8 +154,10 @@ RUN set -eux; \
       dconf update; \
       gtk-update-icon-cache --force --ignore-theme-index /usr/share/icons/hicolor; \
       gtk-update-icon-cache --force /usr/share/icons/Purser; \
-      for id in org.fedoraproject.MediaWriter yelp org.gnome.Yelp org.gnome.Extensions org.gnome.Tour fedora-welcome org.gnome.Characters org.gnome.Contacts org.gnome.Weather org.gnome.Maps; do \
+      for id in org.fedoraproject.MediaWriter yelp org.gnome.Yelp org.gnome.Extensions org.gnome.Tour fedora-welcome org.gnome.Characters org.gnome.Contacts org.gnome.Weather org.gnome.Maps org.gnome.Nautilus org.gnome.Nautilus.Autorun; do \
         f="/usr/share/applications/$id.desktop"; [ -f "$f" ] && desktop-file-edit --set-key=NoDisplay --set-value=true "$f" || true; done; \
+      hid=0; for f in /usr/share/applications/chromium-browser.desktop /usr/share/applications/chromium.desktop; do if [ -f "$f" ]; then desktop-file-edit --set-key=NoDisplay --set-value=true "$f"; hid=1; fi; done; \
+      [ "$hid" = 1 ] || { echo "Chromium's own launcher was not found to hide: Purser Browser would sit next to it" >&2; exit 1; }; \
       /usr/libexec/purser/purser-gdm-background; \
       plymouth-set-default-theme purser; \
       /usr/libexec/purser/purser-brand-image; \

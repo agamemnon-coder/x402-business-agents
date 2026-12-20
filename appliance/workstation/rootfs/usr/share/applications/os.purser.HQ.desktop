@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Agent HQ
+Comment=Purser's agents as little characters in an office, each where its run state puts it; shows only, approves nothing
+Exec=/usr/libexec/purser/purser-app hq
+Icon=os.purser.HQ
+Terminal=false
+Categories=Office;Utility;
+Keywords=agents;office;hq;runs;kill switch;characters;
+StartupWMClass=os.purser.HQ
+X-GNOME-UsesNotifications=false

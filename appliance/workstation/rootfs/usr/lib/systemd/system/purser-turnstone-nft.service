@@ -1,0 +1,23 @@
+# Turnstone's sandbox network (src/turnstone.ts): its own network namespace (purser-turnstone: loopback only, a default
+# route onto loopback so every other destination reaches the output hook, where it is counted and dropped:
+# renderTurnstoneNsNft), and the host side's table for its two helpers (renderTurnstoneNft: the proxy's user reaches the
+# resolver and public HTTPS, the MCP relay's user the owner's MCP service only). Its own tables: they only tighten.
+# purser-turnstone@.service, its proxy's socket and its MCP relay's socket require it.
+[Unit]
+Description=Turnstone sandbox's network: its namespace and its nftables rules
+After=firewalld.service systemd-sysctl.service
+Before=purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/sbin/ip netns delete purser-turnstone
+ExecStart=/usr/sbin/ip netns add purser-turnstone
+ExecStart=/usr/sbin/ip -n purser-turnstone link set lo up
+ExecStart=/usr/sbin/ip -n purser-turnstone route add default dev lo
+ExecStart=/usr/sbin/ip netns exec purser-turnstone /usr/sbin/nft -f /usr/lib/purser/workstation/turnstone-ns.nft
+ExecStart=-/usr/sbin/nft delete table inet purser_turnstone
+ExecStart=/usr/sbin/nft -f /usr/lib/purser/workstation/turnstone.nft
+ExecStop=-/usr/sbin/nft delete table inet purser_turnstone
+ExecStop=-/usr/sbin/ip netns delete purser-turnstone
+[Install]
+WantedBy=multi-user.target

@@ -48,7 +48,7 @@ const EdgeNode: z.ZodType<{ type: string; name?: string; url?: string; children?
 const EdgeFile = z.object({ roots: z.record(z.string(), EdgeNode) }).passthrough();
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Edge's or Chrome's `Bookmarks` (JSON) as a Netscape bookmarks file Firefox imports. Only http(s) links are kept. */
+/** Edge's or Chrome's `Bookmarks` (JSON) as a Netscape bookmarks file Purser Browser (Chromium) imports. Only http(s) links are kept. */
 export function bookmarksToHtml(json: string): { html: string; count: number; skipped: number } {
   const f = EdgeFile.parse(JSON.parse(json));
   let count = 0, skipped = 0;

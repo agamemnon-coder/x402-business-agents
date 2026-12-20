@@ -182,12 +182,16 @@ describe("a sub-passport as a VC 2.0 credential", () => {
     await register(p, [l1, l2]);
     const vc = await c.req("GET", `/v1/agents/vc?company=northwind&passport_sha256=${sha2}`);
     expect(vc.status, JSON.stringify(vc.json)).toBe(200);
-    expect(vc.json).toMatchObject({ type: ["VerifiableCredential", "PurserAgentSubPassport"], id: `urn:purser:agent-sub-passport:${sha2}`, issuer: { id: `urn:purser:agent-key:${subAgent.key_id}`, name: "buyer" },
-      credentialSubject: { agentId: "clerk", depth: 2, root_passport_sha256: p.sha256 }, credentialStatus: { type: "BitstringStatusListEntry", statusPurpose: "revocation" },
-      evidence: [{ type: ["PurserDelegationChain"], root_passport_sha256: p.sha256, above: [l1] }], proof: { cryptosuite: "purser-ed25519-mldsa65-2026", verificationMethod: `urn:purser:agent-key:${subAgent.key_id}#${subAgent.key_id}` } });
+    // Issued by the company that registered it (its DID, 20 Dec 2026); the parent agent's signature is Purser's proof, the
+    // company's eddsa-jcs-2022 proof follows it.
+    const did = `did:web:${new URL(c.env.origin).host.replace(/:/g, "%3A")}:companies:northwind`;
+    expect(vc.json).toMatchObject({ type: ["VerifiableCredential", "PurserAgentSubPassport"], id: `urn:purser:agent-sub-passport:${sha2}`, issuer: { id: did, name: "northwind test company" },
+      credentialSubject: { agentId: "clerk", depth: 2, root_passport_sha256: p.sha256, delegatedBy: { id: `urn:purser:agent-key:${subAgent.key_id}`, agentId: "buyer" } }, credentialStatus: { type: "BitstringStatusListEntry", statusPurpose: "revocation" },
+      evidence: [{ type: ["PurserDelegationChain"], root_passport_sha256: p.sha256, above: [l1] }],
+      proof: [{ cryptosuite: "purser-ed25519-mldsa65-2026", verificationMethod: `urn:purser:agent-key:${subAgent.key_id}#${subAgent.key_id}` }, { cryptosuite: "eddsa-jcs-2022", verificationMethod: expect.stringMatching(new RegExp(`^${did}#[0-9a-f]{16}-ed25519$`)) }] });
     const trust = await trustOf(), passport = await passportRow(p.sha256);
     const v = verifySubPassportVc(vc.json, passport, { now: c.clock.now, trust });
-    expect(v, JSON.stringify(v)).toMatchObject({ ok: true, sha256: sha2, root_sha256: p.sha256, status: { kind: "delegation", sha256: sha2 } });
+    expect(v, JSON.stringify(v)).toMatchObject({ ok: true, sha256: sha2, root_sha256: p.sha256, status: { kind: "delegation", sha256: sha2 }, proofs: { "purser-ed25519-mldsa65-2026": "passed", "eddsa-jcs-2022": "passed" } });
     const entry = (v as { status: unknown }).status;
     const list1 = (await c.req("GET", "/v1/agents/status-list?company=northwind")).json;
     expect(await revokedInList(list1, trust.companyKeys, entry, c.clock.now, { sha256: sha2, kind: "delegation" })).toEqual({ ok: true, revoked: false });
@@ -231,12 +235,13 @@ describe("a sub-passport as a VC 2.0 credential", () => {
     const rogue = compositeSigner(new Uint8Array(32).fill(13));
     const forged = { body: l2.body, parent_signature: rogue.sign("agentDelegation", new TextEncoder().encode("x")) } as SubPassport;
     const status = (vc as unknown as { credentialStatus: { statusListCredential: string; statusListIndex: string; purserEntrySignature: string } }).credentialStatus;
-    const fvc = subPassportVc(forged, { above: [l1], status: { sha256: sha2, kind: "delegation", list: status.statusListCredential, index: Number(status.statusListIndex), signature: status.purserEntrySignature } });
+    const issuer = vc.issuer as { id: string; name: string };
+    const fvc = subPassportVc(forged, { above: [l1], issuer, status: { sha256: sha2, kind: "delegation", list: status.statusListCredential, index: Number(status.statusListIndex), signature: status.purserEntrySignature } });
     expect(verifySubPassportVc(fvc, passport, o)).toMatchObject({ ok: false, code: expect.stringMatching(/^delegation_bad_/) });
     // The view refuses to build with another credential's entry, or the wrong links above.
     const other = signStatusEntry(rogue, { sha256: p.sha256, kind: "passport", list: status.statusListCredential, index: 3 });
-    expect(() => subPassportVc(l2, { above: [l1], status: other })).toThrow();
-    expect(() => subPassportVc(l2, { above: [], status: { ...other, sha256: sha2, kind: "delegation" } })).toThrow();
+    expect(() => subPassportVc(l2, { above: [l1], issuer, status: other })).toThrow();
+    expect(() => subPassportVc(l2, { above: [], issuer, status: { ...other, sha256: sha2, kind: "delegation" } })).toThrow();
   });
 
   it("another company never gets a sub-passport's credential; the verifier page reads one alone and says revoked once a link is", async () => {

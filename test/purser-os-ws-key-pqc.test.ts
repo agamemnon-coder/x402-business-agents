@@ -244,12 +244,11 @@ describe("post-quantum status: a line is green only when the configuration prove
     expect(scanRow({ name: "x.json", raw: "{" }, pqVerify).level).toBe("bad");
     expect(scanRow(null, pqVerify).level).toBe("off");
   });
-  it("browsers: the image's Firefox and Chromium policies prove ML-KEM; a missing or false policy does not", () => {
-    expect(browserRow("firefox", [R("etc/firefox/policies/policies.json")]).level).toBe("pq");
-    expect(browserRow("chromium", [R("etc/chromium/policies/managed/purser-cloud.json")]).level).toBe("pq");
-    expect(browserRow("chromium", ['{"BrowserSignin":0}']).level).toBe("partial");
-    expect(browserRow("chromium", ['{"PostQuantumKeyAgreementEnabled":false}', '{"PostQuantumKeyAgreementEnabled":true}']).level).toBe("classical");
-    expect(browserRow("firefox", [null]).level).toBe("unknown");
+  it("the browser: Purser Browser's managed policy proves ML-KEM; a missing or false policy does not", () => {
+    expect(browserRow([R("etc/chromium/policies/managed/purser.json")])).toMatchObject({ id: "browser", level: "pq", label: "Purser Browser (ML-KEM in TLS)" });
+    expect(browserRow(['{"BrowserSignin":0}']).level).toBe("partial");
+    expect(browserRow(['{"PostQuantumKeyAgreementEnabled":false}', '{"PostQuantumKeyAgreementEnabled":true}']).level).toBe("classical");
+    expect(browserRow([null]).level).toBe("unknown");
   });
   it("the image's signature is classical and says so; certificates are classical; the Key is green only with an ML-DSA algorithm read from it", () => {
     const img = imageRow(R("etc/containers/policy.json"));
@@ -269,18 +268,18 @@ describe("post-quantum status: a line is green only when the configuration prove
       expect(r.rows.find((x) => x.id === "image")!.level).toBe("bad");
     } finally { rmSync(empty, { recursive: true, force: true }); }
   });
-  it("the image's own files, read as the machine reads them, make TLS, SSH and the browsers green; the image signature stays classical", async () => {
+  it("the image's own files, read as the machine reads them, make TLS, SSH and the browser green; the image signature stays classical", async () => {
     const root = mkdtempSync(join(tmpdir(), "purser-pqc-"));
     try {
       const put = (p: string, t: string) => { mkdirSync(join(root, p, ".."), { recursive: true }); writeFileSync(join(root, p), t); };
-      for (const p of ["etc/ssh/ssh_config.d/05-purser-pq.conf", "etc/ssh/sshd_config.d/05-purser-pq.conf", "etc/crypto-policies/policies/modules/PURSER-PQ.pmod", "etc/firefox/policies/policies.json", "etc/chromium/policies/managed/purser-cloud.json", "etc/containers/policy.json"]) put(p, R(p));
+      for (const p of ["etc/ssh/ssh_config.d/05-purser-pq.conf", "etc/ssh/sshd_config.d/05-purser-pq.conf", "etc/crypto-policies/policies/modules/PURSER-PQ.pmod", "etc/chromium/policies/managed/purser.json", "etc/chromium/policies/managed/zz-purser-cloud-profile.json", "etc/containers/policy.json"]) put(p, R(p));
       put("etc/crypto-policies/config", "DEFAULT:PURSER-PQ\n"); put("etc/crypto-policies/back-ends/opensslcnf.config", BACKEND_PQ);
       put("etc/ssh/sshd_config", "Include /etc/ssh/sshd_config.d/*.conf\n"); put("etc/ssh/ssh_config", "Include /etc/ssh/ssh_config.d/*.conf\n");
       const run = (c: string, a: string[]) => c === "ssh" && a[0] === "-Q" ? { status: 0, stdout: SUP.join("\n") } : c === "systemctl" ? { status: 3, stdout: "inactive\n" } : { status: 255, stdout: "" };
       const r = await pqcReader({ root, run, scansDir: join(root, "none"), vpnPq: () => null, keys: async () => [], verify: pqVerify }).read();
       const lv = Object.fromEntries(r.rows.map((x) => [x.id, x.level]));
-      expect(lv).toMatchObject({ tls: "pq", "ssh-client": "pq", "ssh-server": "pq", firefox: "pq", chromium: "pq", image: "classical", certs: "classical", vpn: "off", scans: "off", key: "off" });
-      expect(summarise(r.rows)).toMatchObject({ pq: 5, of: 7 });
+      expect(lv).toMatchObject({ tls: "pq", "ssh-client": "pq", "ssh-server": "pq", browser: "pq", image: "classical", certs: "classical", vpn: "off", scans: "off", key: "off" });
+      expect(summarise(r.rows)).toMatchObject({ pq: 4, of: 6 });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });

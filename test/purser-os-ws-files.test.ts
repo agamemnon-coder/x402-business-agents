@@ -1,8 +1,8 @@
 // Purser Files and Purser Terminal on the Workstation's desk (appliance/workstation/ui/files.js, ui/terminal.js,
 // src/files/explorer.ts). The refusals first: a path with .., a link that leads out of the home, ~/.ssh and the other
 // sealed places (the vault, Purser's key folders) are refused by the backend, and the page's Ctrl+L goes through the
-// same call. Names are data: the pages set them with textContent only. The Terminal page runs nothing: it copies a
-// documented read-only command, or opens the system terminal through the registry's terminal.open.
+// same call. Names are data: the pages set them with textContent only. The Terminal page (Purser Terminal's commands
+// cheat-sheet) runs nothing: it copies a documented read-only command, or opens purser-terminal through terminal.open.
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -115,9 +115,9 @@ function kit(doc: FakeDocument, actions: Set<string>, call: (id: string, body: u
   return { h, ui, act, call, peek: call, toast: (m: string) => { toasts.push(m); }, upload: () => undefined, icon: () => h("i") };
 }
 interface Reply { ok: boolean; data?: unknown; message?: string }
-function page(file: string, name: string, backend: (id: string, body: unknown) => Reply, actions = new Set(ACTIONS.map((a) => a.id))) {
+function page(file: string, name: string, backend: (id: string, body: unknown) => Reply, actions = new Set(ACTIONS.map((a) => a.id)), extra: Record<string, unknown> = {}) {
   const doc = new FakeDocument(), toasts: string[] = [], copied: string[] = [], calls: { id: string; body: unknown }[] = [];
-  const window: Record<string, unknown> = { localStorage: { getItem: () => null, setItem: () => undefined }, navigator: { clipboard: { writeText: (t: string) => { copied.push(t); return { then: (ok: () => void) => ok() }; } } }, getSelection: () => ({ removeAllRanges: () => undefined, addRange: () => undefined }), atob: (s: string) => Buffer.from(s, "base64").toString("latin1") };
+  const window: Record<string, unknown> = { localStorage: { getItem: () => null, setItem: () => undefined }, navigator: { clipboard: { writeText: (t: string) => { copied.push(t); return { then: (ok: () => void) => ok() }; } } }, getSelection: () => ({ removeAllRanges: () => undefined, addRange: () => undefined }), atob: (s: string) => Buffer.from(s, "base64").toString("latin1"), ...extra };
   Object.assign(doc, { createRange: () => ({ selectNodeContents: () => undefined }) });
   runInNewContext(read(join(WS, "ui", file)), { window, document: doc, setTimeout: (f: () => void) => { f(); return 0; }, clearTimeout: () => undefined, Blob: class {}, URL: {}, FileReader: class {} });
   const call = (id: string, body: unknown, done?: (r: Reply) => void) => { calls.push({ id, body }); const r = backend(id, body); if (done) done(r); };
@@ -132,6 +132,26 @@ const via = (ex: ReturnType<typeof explorer>) => (id: string, body: unknown): Re
   const fns: Record<string, (b: unknown) => unknown> = { "explorer.roots": () => ex.roots(), "explorer.list": (b) => ex.list(b), "explorer.search": (b) => ex.search(b), "explorer.stat": (b) => ex.stat(b), "explorer.preview": (b) => ex.preview(b), "files.list": () => [] };
   try { return { ok: true, data: fns[id] ? fns[id]!(body) : null }; } catch (e) { return { ok: false, message: (e as Error).message }; }
 };
+
+describe("Files opens where another app asked (purser-app files <folder>, \"Show in Files\"), confined like Ctrl+L", () => {
+  const at = (q: (home: string) => string) => { const w = world(); const p = page("files.js", "PurserFiles", via(w.ex), undefined, { location: { search: q(w.home) }, URLSearchParams }); return { ...w, ...p }; };
+  const crumbsOf = (box: FakeElement) => textOf(box.querySelector(".fx-crumbs"));
+  it("?at= opens that folder, &select= selects the item in it", () => {
+    const f = at((h) => `?window=files&at=${encodeURIComponent(`${h}/Documents/Contracts`)}&select=${encodeURIComponent(`${h}/Documents/Contracts/Pilot contract.md`)}`);
+    expect(crumbsOf(f.box)).toContain("Contracts");
+    expect(f.calls.find((c) => c.id === "explorer.list")?.body).toMatchObject({ path: join(f.home, "Documents/Contracts") });
+    const row = f.box.querySelectorAll(".fx-row").find((r) => r.getAttribute("title") === join(f.home, "Documents/Contracts/Pilot contract.md"));
+    expect(row?.getAttribute("aria-selected")).toBe("true");
+  });
+  it("a folder the explorer refuses (~/.ssh, outside the home) opens the home instead, and says so", () => {
+    for (const bad of [(h: string) => `${h}/.ssh`, () => "/etc"]) {
+      const f = at((h) => `?window=files&at=${encodeURIComponent(bad(h))}`);
+      expect(f.calls.filter((c) => c.id === "explorer.list").map((c) => (c.body as { path: string }).path)).toEqual([bad(f.home), f.home]);
+      expect(f.toasts.join(" ")).toContain("Not opened here");
+      expect(crumbsOf(f.box)).toContain("Home");
+    }
+  });
+});
 
 describe("Files: Ctrl+L, keyboard, Copy path; names are text", () => {
   const open = () => { const w = world(); const p = page("files.js", "PurserFiles", via(w.ex)); return { ...w, ...p, list: p.box.querySelector(".fx-list")!, loc: p.box.querySelector(".fx-loc")!, crumbs: p.box.querySelector(".fx-crumbs")! }; };
@@ -250,10 +270,12 @@ describe("Terminal is an app of the desk: a view, a window, a launcher, an icon"
     expect(desk).toMatch(/\["terminal", viewTerminal\]/);
     expect(desk).toMatch(/terminal: "Terminal"/);
     expect(read(join(WS, "rootfs/usr/libexec/purser/purser-app"))).toMatch(/\bterminal: "Terminal"/);
+    // The launcher starts the real terminal (purser-terminal); the page is its menu's cheat-sheet, a desktop action too.
     const dt = read(join(WS, "rootfs/usr/share/applications/os.purser.Terminal.desktop"));
-    expect(dt).toMatch(/^Exec=\/usr\/libexec\/purser\/purser-app terminal$/m);
+    expect(dt).toMatch(/^Exec=\/usr\/libexec\/purser\/purser-terminal$/m);
     expect(dt).toMatch(/^Icon=os\.purser\.Terminal$/m);
-    expect(dt).not.toMatch(/TerminalEmulator/); // a launcher page, never the system's default terminal
+    expect(dt).toMatch(/^Categories=System;TerminalEmulator;$/m);
+    expect(dt).toMatch(/\[Desktop Action commands\]\nName=Commands cheat-sheet\nExec=\/usr\/libexec\/purser\/purser-app terminal$/m);
     expect(readdirSync(join(WS, "rootfs/usr/share/icons/hicolor/scalable/apps"))).toContain("os.purser.Terminal.svg");
     expect(read(join(WS, "ui/index.html"))).toContain('<script src="/terminal.js" defer></script>');
     expect(read(join(WS, "src/desk.ts"))).toContain('"terminal.js"');

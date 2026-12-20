@@ -1,0 +1,47 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-browser [--new-window | --incognito] [url...]: Purser Browser, the everyday web browser of Purser OS
+# Workstation (os.purser.Browser.desktop, the default for http, https and HTML in /etc/xdg/mimeapps.list). It is the
+# Chromium the image already installs, not Firefox: Chromium has full WebAuthn and passkey support (hybrid with the
+# passkey on a phone, and the extension API the Purser Key's authenticator uses), which Purser's sign-in and the Purser
+# Key need, and the native-messaging host com.purser.pq_key_host that hands an approval to the vault's own screen. USB
+# security keys stay the vault prompt's alone (udev rule 72-purser-security-keys): the browser never asks one for a
+# touch. What it may do is Chromium's managed policy, /etc/chromium/policies/managed/purser.json (start page,
+# HTTPS-Only, no telemetry, no sync, no password manager, third-party cookies blocked, no remote debugging, extensions
+# only from Purser's list); no policy there turns WebAuthn off.
+#   - its own profile under the owner's home (~/.local/share/purser-browser, 0700), apart from the confined Purser
+#     Cloud profile (purser-cloud-browser) and the meeting profile (Purser Meet): no cookie, history or extension shared;
+#   - a link to the Purser Cloud host (Settings) is handed to purser-cloud-browser, never opened in this profile;
+#   - --class=os.purser.Browser: the window's app id (Wayland) and WM_CLASS (X11), so GNOME shows it as Purser Browser;
+#   - Wayland when the session has one (GNOME on Purser OS does), else Chromium chooses;
+#   - an allowlist, not a denylist: a caller may pass --new-window, --incognito and http(s), file or about URLs, nothing
+#     else (Chromium takes -flag as well as --flag, and a long list of switches loosens its sandbox or its trust). No
+#     switch reaches Chromium from the environment either: Fedora's /usr/bin/chromium-browser adds $CHROMIUM_FLAGS, or
+#     /etc/chromium/chromium.conf's, unless CHROMIUM_USER_FLAGS is set, so it is set to a blank here.
+set -euo pipefail
+host=$(sed -n 's/.*"cloud_host": *"\([a-z0-9.-]*\)".*/\1/p' "${XDG_CONFIG_HOME:-$HOME/.config}/purser/settings.json" 2>/dev/null || true)
+args=()
+for a in "$@"; do
+  case $a in
+    --new-window|--incognito) args+=("$a") ;;
+    -*) echo "purser-browser: $a is not allowed (only --new-window, --incognito and http(s), file or about addresses)" >&2; exit 2 ;;
+    http://*|https://*|file:*|about:*)
+      if [ -n "$host" ] && { [ "$a" = "https://$host" ] || [[ $a == "https://$host/"* ]]; }; then
+        [ "$a" = "https://$host" ] && a="https://$host/"
+        /usr/libexec/purser/purser-cloud-browser "$a" &
+        continue
+      fi
+      args+=("$a") ;;
+    *) echo "purser-browser: $a is not allowed (only --new-window, --incognito and http(s), file or about addresses)" >&2; exit 2 ;;
+  esac
+done
+# Every address was the Cloud's: its profile has them, nothing opens here.
+if [ "$#" -gt 0 ] && [ "${#args[@]}" -eq 0 ]; then wait; exit 0; fi
+data="${XDG_DATA_HOME:-$HOME/.local/share}/purser-browser"
+(umask 077; mkdir -p "$data")
+chmod 0700 "$data"
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then ozone=--ozone-platform=wayland; else ozone=--ozone-platform-hint=auto; fi
+# Chromium asks xdg-settings whether it is the default by this name (CHROME_DESKTOP).
+exec env -u CHROMIUM_FLAGS -u CHROME_DEVEL_SANDBOX -u CHROME_CONFIG_HOME CHROMIUM_USER_FLAGS=" " CHROME_DESKTOP=os.purser.Browser.desktop \
+  /usr/bin/chromium-browser --class=os.purser.Browser --user-data-dir="$data" "$ozone" \
+  --no-first-run --no-default-browser-check "${args[@]}"

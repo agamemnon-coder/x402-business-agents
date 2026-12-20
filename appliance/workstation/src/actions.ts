@@ -9,14 +9,16 @@
 import { CATALOGUE, type TaskKind } from "./hub.js";
 import type { Role } from "./config.js";
 
-export const APPS = ["cockpit", "security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "observe", "ai", "taskman", "vpn", "meet", "socials", "settings", "welcome", "migrate", "audit", "terminal"] as const;
+export const APPS = ["cockpit", "security", "status", "approvals", "cloud", "ask", "agents", "releases", "kb", "brain", "office", "docs", "sheets", "slides", "files", "vps", "print", "pilot", "passwords", "pulse", "forge", "net", "journal", "devices", "scan", "stack", "observe", "ai", "taskman", "vpn", "meet", "socials", "settings", "welcome", "migrate", "audit", "terminal", "hq", "paydemo"] as const;
 export type App = (typeof APPS)[number];
 
 export const CALL_IDS = [
   "approvals.send_to_vault", "approvals.refresh", "approvals.wait", "cloud.open_console", "cloud.sign_in", "ask.question",
   "kb.search", "kb.open", "kb.save", "kb.new_note", "brain.view", "brain.living", "brain.recall", "brain.remember", "brain.link", "brain.duplicates", "brain.merge", "brain.confirm", "brain.version", "brain.answer", "brain.system", "brain.health", "brain.agent", "brain.flow", "brain.space", "brain.closest", "brain.inspect", "brain.sources", "brain.command", "pilot.status", "cockpit.read", "pulse.read", "forge.hash", "forge.encode", "forge.uuid", "forge.jwt", "forge.cidr", "forge.time", "forge.pqsign", "forge.pqverify", "net.read", "journal.read", "devices.read", "key.read", "key.enrol", "pqc.read", "firewall.read", "meet.state", "meet.start", "meet.lock", "taskman.read", "taskman.end", "vpn.list", "vpn.up", "vpn.down", "vpn.import", "vpn.ip", "vpn.killswitch", "llm.status", "llm.fetch", "llm.start", "llm.stop", "llm.chat", "advisor.run", "ask.send", "ask.poll", "ask.history", "ask.forget", "ai.models", "ai.verify", "ai.bench", "stack.github", "stack.cloudflare", "stack.schema", "stack.commands", "terminal.open", "observe.traces", "observe.requests", "observe.doctor", "observe.services", "observe.resources", "observe.export", "scan.start", "scan.step", "scan.finish", "scan.list", "scan.get", "panic.now", "passwords.list", "passwords.reveal", "passwords.code", "passwords.save", "passwords.remove", "passwords.generate", "passwords.health", "passwords.import", "passwords.export", "office.list", "office.open", "office.new", "office.save", "office.compute", "office.export", "labs.open_test", "radios.status", "radios.off", "radios.on", "vps.list", "vps.power", "vps.snapshots", "vps.snapshot", "vps.rdp", "files.list", "files.add", "files.read", "files.rename", "files.remove", "explorer.roots", "explorer.list", "explorer.search", "explorer.stat", "explorer.preview", "explorer.mkdir", "explorer.rename", "explorer.trash", "explorer.restore", "social.draft", "social.edit", "social.discard", "office.import",
-  "settings.set", "settings.seal_secret", "settings.list_models", "system.read", "system.set", "system.panel", "update.check", "update.stage", "update.rollback", "update.view", "update.restart", "update.health",
+  "settings.set", "settings.seal_secret", "settings.list_models", "system.read", "system.set", "system.panel", "signin.remove", "update.check", "update.stage", "update.rollback", "update.view", "update.restart", "update.health",
   "lockdown.on", "lockdown.off", "sentinel.read", "redteam.run", "redteam.export", "selfaudit.read", "selfaudit.probe", "honey.plant", "tamper.read","agents.board", "agents.pause", "agents.resume", "migrate.scan", "migrate.import", "migrate.inventory", "migrate.progress", "welcome.skip", "welcome.check", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
+  "turnstone.status", "turnstone.stop", "turnstone.resume",
+  "paydemo.run",
 ] as const;
 export type CallId = (typeof CALL_IDS)[number];
 
@@ -32,6 +34,8 @@ const OPEN: Action[] = [
   ["cloud", "Purser Cloud", ALL, "Health, Sentinel's scores, approvals waiting; the console in a confined browser"],
   ["ask", "Ask Purser", ALL, "Questions about this machine and the notes, answered with citations"],
   ["agents", "Agents hub", ALL, "Purser's agents as a graph; start a task from the catalogue"],
+  ["paydemo", "Agent payments demo", ALL, "The proposal's story for an agent team (such as Turnstone's): a passport and KYA card, a small payment allowed, a big one waiting for the CFO, a sub-agent and a revoked passport refused, an outside check. Offline, test money; the CFO's Face ID simulated"],
+  ["hq", "Agent HQ", ALL, "Purser's agents as little characters in an office, each where its run state puts it; click one for its runs, spend and guards. Shows only: it cannot approve, pay or loosen a limit"],
   ["releases", "Release centre", ["operator", "auditor"], "Tags, releases, CI, notes from merged pull requests"],
   ["kb", "Knowledge", ALL, "The Markdown vault: search, backlinks, graph, the repository's docs"],
   ["brain", "Brain", ALL, "Every note as one picture, by time, space and link; where each line comes from"],
@@ -56,7 +60,7 @@ const OPEN: Action[] = [
   ["pilot", "Pilot", ALL, "Where the pilot stands: acceptance tests A1 to A7 from the committed record, the onboarding steps, the rollback"],
   ["print", "Print", ALL, "Reports of the OS from its own reads: the brain, the agents, the servers, the files; print or save as PDF"],
   ["vps", "VPS", OP, "Your servers at Contabo: status, snapshots, remote desktop; power only with PIN and key"],
-  ["terminal", "Terminal", ALL, "The commands Purser documents, each read-only and one Copy away (purser status, purser doctor, run0 bootc status); the system terminal, Ptyxis, in your home or the repository"],
+  ["terminal", "Terminal", ALL, "The commands Purser documents, each read-only and one Copy away (purser status, purser doctor, run0 bootc status); the system terminal, Purser Terminal, in your home or the repository"],
   ["files", "Files", ALL, "Your home, Purser's folders and your drives: browse, search, preview, details and hashes, the trash; and the sealed vault"],
   ["socials", "Socials", OP, "Draft posts with Claude; publish only what you confirm"],
   ["settings", "Settings", ALL, "Purser's settings and the whole machine: Claude, integrations, Wi-Fi, Bluetooth, display, sound, power, keyboard, sign-in, privacy, updates, apps, about"],
@@ -78,6 +82,7 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "ask.poll": { label: "Read the answer as it arrives", app: "ask", roles: ALL, gate: "none", hint: "the answer so far" },
   "ask.history": { label: "Ask Purser's conversations", app: "ask", roles: ALL, gate: "none", hint: "kept on this machine, encrypted at rest" },
   "ask.forget": { label: "Forget a conversation", app: "ask", roles: ALL, gate: "none", hint: "one by one, or all" },
+  "paydemo.run": { label: "Run the agent payments demo", app: "paydemo", roles: ALL, gate: "none", hint: "Purser's own passport code on fresh test keys, in memory: nothing is paid; the CFO's passkey is the test fake" },
   "agents.board": { label: "Show the agent army board", app: "agents", roles: ALL, gate: "none", hint: "Every agent of the registry as a card, its status from the run ledger, and the runs with filters" },
   "agents.pause": { label: "Pause an agent (or every agent)", app: "agents", roles: ["operator", "approver"], gate: "none", hint: "One press: a paused agent starts nothing and finishes nothing; only takes away, so no PIN is asked" },
   "agents.resume": { label: "Resume agents (PIN and key)", app: "agents", roles: OP, gate: "pin+key", hint: "On the secure screen, with your PIN and key: lifts the stop on one agent or on all" },
@@ -168,7 +173,7 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "observe.services": { label: "Services: Purser's units and restarts", app: "observe", roles: ALL, gate: "none", hint: "systemctl show, read-only" },
   "observe.resources": { label: "Resources: CPU, memory, GPU, battery", app: "observe", roles: ALL, gate: "none", hint: "from /proc and /sys, every few seconds while on screen" },
   "observe.export": { label: "Export traces as OTLP JSON", app: "observe", roles: ALL, gate: "none", hint: "to a file you name in your home, scrubbed; to a collector only if you configured one" },
-  "terminal.open": { label: "Open a terminal", app: "stack", roles: ALL, gate: "none", hint: "Ptyxis, in your home or in the repository" },
+  "terminal.open": { label: "Open a terminal", app: "stack", roles: ALL, gate: "none", hint: "Purser Terminal, in your home or in the repository" },
   "scan.start": { label: "Start a security scan", app: "scan", roles: ALL, gate: "none", hint: "reads only; each check runs on its own" },
   "scan.step": { label: "Run one check of the scan", app: "scan", roles: ALL, gate: "none", hint: "the check's real answer, or 'not checked'" },
   "scan.finish": { label: "Finish the scan: score, save, sign", app: "scan", roles: ALL, gate: "none", hint: "saved under ~/.local/share/purser/scans, signed with ML-DSA-65" },
@@ -215,6 +220,7 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "settings.list_models": { label: "Load my models", app: "settings", roles: OP, gate: "none", hint: "From the API's models endpoint, for your key" },
   "system.read": { label: "Read a settings page", app: "settings", roles: ALL, gate: "none", hint: "Wi-Fi, Bluetooth, display, sound, power, keyboard, sign-in, privacy, updates, apps or this machine, read now from its own commands" },
   "system.set": { label: "Change a system setting", app: "settings", roles: ["operator", "approver"], gate: "none", hint: "A saved network, a paired device, the panel's rate and scale, Night Light, volume, power profile, clock; never a radio on (PIN and key)" },
+  "signin.remove": { label: "Remove fingerprints or a login key", app: "settings", roles: ["operator", "approver"], gate: "none", hint: "Through the gate, which only removes: your fingerprints, or one security key for login and unlock (never the last one); audited" },
   "system.panel": { label: "Open GNOME's panel (advanced system settings)", app: "settings", roles: ["operator", "approver"], gate: "none", hint: "The exact GNOME Settings panel for what Purser's page does not change itself; admin changes ask through polkit" },
   "update.check": { label: "Check for updates", app: "security", roles: ALL, gate: "none", hint: "bootc upgrade --check: the signed image's metadata" },
   "update.stage": { label: "Stage the update", app: "security", roles: OP, gate: "none", hint: "bootc upgrade: downloads and verifies; applied at the next restart" },
@@ -233,6 +239,9 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "vault.status": { label: "Vault status", app: "security", roles: ALL, gate: "none", hint: "Asks the vault over its API" },
   "role.switch": { label: "Switch role", app: "settings", roles: ALL, gate: "pin+key", hint: "Operator, approver or auditor; switching to operator needs PIN and key" },
   "welcome.done": { label: "Finish setup", app: "welcome", roles: ALL, gate: "none", hint: "Close the welcome" },
+  "turnstone.status": { label: "Turnstone's sandbox", app: "settings", roles: ALL, gate: "none", hint: "Running or not, the app's recorded SHA-256 and its changes, the hosts it may reach, the read tools it may call" },
+  "turnstone.stop": { label: "Stop Turnstone now", app: "settings", roles: ALL, gate: "none", hint: "At once, no key: it only takes away; start it again from its launcher" },
+  "turnstone.resume": { label: "Let Turnstone start again (PIN and key)", app: "settings", roles: OP, gate: "pin+key", hint: "After Lockdown Mode (or root) stopped it: the gate lifts the stop on the secure screen" },
 };
 
 export const ACTIONS: readonly Action[] = [...OPEN, ...TASKS, ...(Object.keys(CALLS) as CallId[]).map((id) => ({ id: `call.${id}`, kind: "call" as const, ...CALLS[id] }))];

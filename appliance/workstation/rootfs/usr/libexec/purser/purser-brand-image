@@ -4,26 +4,72 @@
 # name in the desktop image, made Purser's or taken out, then purser-nofedora-check, which fails the build if a
 # visible name remains. Internal IDs stay (os-release ID=fedora for toolbox, Flatpak and dnf; \EFI\fedora for shim).
 #   - /etc/system-release: "Purser OS Workstation release <n>" (the same shape scripts parse);
-#   - Firefox: the distribution's About line and the default bookmarks are Purser's (the start page, bookmarks and
-#     first-run pages are /etc/firefox/policies/policies.json's); Chromium's first-run preferences, if they name Fedora;
+#   - the browser: Firefox is not in the image (the Containerfile removes it); Purser Browser is Chromium under
+#     /etc/chromium/policies/managed/purser.json (start page, bookmarks); the default bookmarks file and Chromium's
+#     first-run preferences, if they name Fedora, are Purser's;
 #   - GNOME Software shows Flatpaks only: its Fedora OS-upgrade plugin ("Fedora Linux N now available", which would
 #     rebase away from Purser OS) and its rpm-ostree plugin (bootc updates this system) are removed;
 #     flatpak-add-fedora-repos is masked, so the "fedora" remote does not come back;
 #   - Fedora's third-party repository offer and repository files, removed when nothing needs them (rpm -e --test);
 #   - GNOME Initial Setup's first-login pages ("Welcome to Fedora Linux") off: Purser's Welcome does that step. Its
 #     greeter mode stays, for a machine with no user yet;
-#   - Fedora-only launchers hidden; the boot menu's config checked with grub2-script-check.
+#   - Fedora-only launchers hidden; the boot menu's config checked with grub2-script-check;
+#   - every launcher a person sees shows a Purser icon: one whose Icon= the "Purser" icon theme does not draw (an app
+#     Fedora adds later, an icon given by path) gets the Purser category tile of its first main category (Utility when
+#     it names none), each one logged. Names stay the apps' own. `purser-brand-image --launcher-icons ROOT` runs only
+#     this step, on another root (the tests).
 set -euo pipefail
 B=/usr/share/purser/brand
 log() { echo "purser-brand-image: $*"; }
+
+# An icon name is Purser's when the Purser theme draws it, or it is one of Purser's own apps' icons (hicolor).
+purser_icon() {
+  local r=$1 i=$2 d
+  case $i in '' | */* | *.png | *.svg | *.xpm) return 1 ;; esac
+  for d in "$r"/usr/share/icons/Purser/*/*/; do [ -f "$d$i.svg" ] && return 0; done
+  case $i in os.purser.* | purser-*) [ -f "$r/usr/share/icons/hicolor/scalable/apps/$i.svg" ] ;; *) return 1 ;; esac
+}
+# The tile for a Categories= value: its first freedesktop main category.
+category_of() {
+  local c cats
+  IFS=';' read -ra cats <<<"$1"
+  for c in "${cats[@]}"; do
+    case $c in
+      Network) echo network; return ;; Office) echo office; return ;; Graphics) echo graphics; return ;;
+      AudioVideo | Audio | Video) echo audiovideo; return ;; Development) echo development; return ;;
+      Settings) echo settings; return ;; System) echo system; return ;; Utility) echo utility; return ;;
+      Game) echo game; return ;; Education) echo education; return ;; Science) echo science; return ;;
+    esac
+  done
+  echo utility
+}
+launcher_icons() {
+  local r=${1%/} d f entry icon cat n=0
+  for d in "$r/usr/share/applications" "$r/usr/local/share/applications"; do
+    for f in "$d"/*.desktop; do
+      [ -f "$f" ] || continue
+      entry=$(awk '/^\[/{g=($0=="[Desktop Entry]")} g' "$f")
+      grep -qiE '^(NoDisplay|Hidden)[[:space:]]*=[[:space:]]*true' <<<"$entry" && continue
+      grep -qE '^NotShowIn[[:space:]]*=.*\bGNOME\b' <<<"$entry" && continue
+      if grep -qE '^OnlyShowIn[[:space:]]*=' <<<"$entry" && ! grep -qE '^OnlyShowIn[[:space:]]*=.*\bGNOME\b' <<<"$entry"; then continue; fi
+      icon=$(sed -n 's/^Icon[[:space:]]*=[[:space:]]*//p' <<<"$entry" | head -n1)
+      purser_icon "$r" "$icon" && continue
+      cat=$(category_of "$(sed -n 's/^Categories[[:space:]]*=[[:space:]]*//p' <<<"$entry" | head -n1)")
+      if desktop-file-edit --set-icon="purser-category-$cat" "$f"; then
+        log "${f#"$r"}: icon ${icon:-(none)} is not in the Purser theme; now purser-category-$cat"; n=$((n + 1))
+      else
+        log "${f#"$r"}: icon ${icon:-(none)} is not in the Purser theme, and desktop-file-edit refused the file"
+      fi
+    done
+  done
+  log "$n launcher(s) given a Purser category tile"
+}
+if [ "${1:-}" = --launcher-icons ]; then launcher_icons "${2:-/}"; exit 0; fi
 
 ver=$(sed -n 's/^VERSION_ID=//p' /usr/lib/os-release | tr -d '"')
 rm -f /etc/system-release
 printf 'Purser OS Workstation release %s (Purser)\n' "${ver:-0}" >/etc/system-release
 
-for d in /usr/lib64/firefox/distribution /usr/lib/firefox/distribution; do
-  [ -d "$d" ] && install -m 0644 "$B/firefox-distribution.ini" "$d/distribution.ini" && log "$d/distribution.ini is Purser's"
-done
 if [ -e /usr/share/bookmarks/default-bookmarks.html ]; then
   rm -f /usr/share/bookmarks/default-bookmarks.html
   install -m 0644 "$B/default-bookmarks.html" /usr/share/bookmarks/default-bookmarks.html
@@ -50,6 +96,8 @@ for id in org.fedoraproject.MediaWriter fedora-welcome liveinst anaconda org.fed
   f="/usr/share/applications/$id.desktop"
   [ -f "$f" ] && desktop-file-edit --set-key=NoDisplay --set-value=true "$f"
 done
+
+launcher_icons /
 
 if command -v grub2-script-check >/dev/null; then grub2-script-check /usr/lib/purser/grub/custom.cfg; else log "grub2-script-check is not in the image; custom.cfg not parsed here"; fi
 

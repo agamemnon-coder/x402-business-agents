@@ -1,0 +1,108 @@
+#!/bin/bash
+# purser-turnstone: run the Turnstone desktop app (Crow Inc., myturnstone.ai) in Purser's sandbox, never as you.
+# What is isolated and what is not: appliance/workstation/TURNSTONE.md in Purser's repository.
+#
+#   purser-turnstone start [APP]   start it (APP: the program you installed as root, e.g. under /var/opt/turnstone;
+#                                  remembered for the next start). Runs as purser-turnstone in
+#                                  purser-turnstone@$USER.service: no home, no vault, no keys, no devices; the network
+#                                  only through its proxy to the hosts in /etc/purser/turnstone/egress.conf.
+#   purser-turnstone stop          stop it now (no key needed).
+#   purser-turnstone status        running or not, the app's recorded SHA-256 and its changes, the allowed hosts.
+#   purser-turnstone hosts         the allowlist (edit it as root; see the file's header).
+#   purser-turnstone unpack DEB DIR  unpack Turnstone's Linux .deb (you downloaded it) root-owned into /var/opt/<name>.
+#   purser-turnstone run           inside the unit only (as purser-turnstone): start the app the root step checked.
+#   purser-turnstone guard-stop guard|lockdown WHY   root only (Lockdown Mode, or an administrator; Purser's guard does not call it yet): stop it; starting again
+#                                  then needs the gate (Settings, Privacy: PIN and key).
+set -euo pipefail
+MJS=/usr/lib/purser/workstation/purser-turnstone.mjs
+ALLOW=/etc/purser/turnstone/egress.conf
+RECORD=/var/lib/purser/turnstone/app.json
+MARK=/var/lib/purser-gate/turnstone-stopped.json
+
+tell() {
+    # A launch from the app grid has no terminal: say it as a notification too.
+    echo "purser-turnstone: $*" >&2
+    if [ ! -t 2 ] && command -v notify-send >/dev/null 2>&1; then notify-send -a "Turnstone (sandboxed)" "Turnstone" "$*" || true; fi
+}
+
+me() {
+    local u
+    u=$(id -un)
+    [[ "$u" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { tell "not a user name Purser knows: $u"; exit 2; }
+    printf '%s' "$u"
+}
+
+cmd=${1:-start}
+case "$cmd" in
+    start)
+        [ "$(id -u)" -ne 0 ] || { tell "start it as yourself, not as root"; exit 2; }
+        conf="${XDG_CONFIG_HOME:-$HOME/.config}/purser/turnstone-app"
+        app=${2:-}
+        if [ -z "$app" ] && [ -r "$conf" ]; then app=$(head -n1 "$conf"); fi
+        if [ -z "$app" ]; then tell "install Turnstone's Linux build first, then: purser-turnstone start /var/opt/turnstone/<program> (TURNSTONE.md)"; exit 2; fi
+        [[ "$app" =~ ^/[A-Za-z0-9._+/-]+$ ]] || { tell "give the app's absolute path"; exit 2; }
+        if ! [[ "${WAYLAND_DISPLAY:-}" =~ ^wayland-[0-9]{1,2}$ ]]; then tell "Turnstone runs in a Wayland session only (never X11: an X11 app can read every key and window)"; exit 2; fi
+        [ -n "${XDG_RUNTIME_DIR:-}" ] || { tell "no XDG_RUNTIME_DIR: start it from your desktop session"; exit 2; }
+        if [ -e "$MARK" ]; then tell "stopped by Lockdown Mode or by root: lift the stop in Settings, Privacy (your PIN and key), then start again"; exit 1; fi
+        mkdir -p "$(dirname "$conf")" "$XDG_RUNTIME_DIR/purser"
+        chmod 0700 "$XDG_RUNTIME_DIR/purser"
+        printf '%s\n' "$app" > "$conf"
+        req="$XDG_RUNTIME_DIR/purser/turnstone.request"
+        rm -f "$req"
+        printf 'APP=%s\nWAYLAND=%s\n' "$app" "$WAYLAND_DISPLAY" > "$req"
+        chmod 0600 "$req"
+        unit="purser-turnstone@$(me).service"
+        # Purser's read-only MCP endpoint listens only while Turnstone may run (127.0.0.1:8481, purser-turnstone's alone).
+        systemctl --user start purser-turnstone-mcp.socket || tell "Purser's read-only MCP endpoint did not start: Turnstone runs without Purser's books"
+        if systemctl start "$unit"; then
+            echo "Turnstone started in its sandbox ($unit). Stop it with: purser-turnstone stop"
+        else
+            tell "it did not start: journalctl -u $unit -n 30 says why"
+            exit 1
+        fi
+        ;;
+    stop)
+        if [ "$(id -u)" -eq 0 ]; then systemctl stop 'purser-turnstone@*.service'; else systemctl stop "purser-turnstone@$(me).service"; fi
+        if [ "$(id -u)" -ne 0 ]; then systemctl --user stop purser-turnstone-mcp.socket purser-turnstone-mcp.service || true; fi
+        echo "Turnstone stopped."
+        ;;
+    status)
+        unit="purser-turnstone@$(me).service"
+        if systemctl is-active --quiet "$unit"; then echo "running: $unit"; else echo "not running: $unit"; fi
+        if [ -e "$MARK" ]; then echo "stopped by Lockdown Mode or by root: lifting it needs your PIN and key (Settings, Privacy)"; fi
+        if [ -r "$RECORD" ]; then echo "the app as recorded (SHA-256, first seen, changes):"; cat "$RECORD"; else echo "no app recorded yet"; fi
+        if [ -r /var/lib/purser/turnstone/blocked.json ]; then echo "blocked by its sandbox in the last run:"; cat /var/lib/purser/turnstone/blocked.json; fi
+        echo "allowed hosts (HTTPS only):"; grep -v '^[[:space:]]*\(#\|$\)' "$ALLOW" 2>/dev/null | sed 's/[[:space:]]*#.*$//; s/^/  /' || echo "  (none: $ALLOW is missing)"
+        ;;
+    hosts)
+        cat "$ALLOW"
+        ;;
+    unpack)
+        [ $# -eq 3 ] || { tell "usage: purser-turnstone unpack <Turnstone-amd64.deb> /var/opt/turnstone"; exit 2; }
+        if [ "$(id -u)" -eq 0 ]; then exec /usr/bin/node "$MJS" unpack "$2" "$3"; fi
+        exec run0 /usr/bin/node "$MJS" unpack "$(realpath -- "$2")" "$3"
+        ;;
+    run)
+        # Inside purser-turnstone@.service, as purser-turnstone: the root step (prepare) checked this path and wrote it.
+        [ "$(id -un)" = purser-turnstone ] || { echo "purser-turnstone run: only inside the sandbox unit" >&2; exit 2; }
+        app=${PURSER_TURNSTONE_APP:-}
+        if [ -z "$app" ] || [ ! -f "$app" ] || [ ! -x "$app" ]; then echo "purser-turnstone run: no checked app (the unit's root step did not pass)" >&2; exit 1; fi
+        # Its runtime directory, in its private /tmp (/run is empty and read-only in the sandbox).
+        rt="${XDG_RUNTIME_DIR:-/tmp/xdg-runtime}"
+        mkdir -p "$rt" && chmod 0700 "$rt"
+        case "$app" in
+            *.AppImage|*.appimage) export APPIMAGE_EXTRACT_AND_RUN=1 ;;  # no FUSE in the sandbox: AppImages unpack to the private /tmp
+        esac
+        exec "$app"
+        ;;
+    guard-stop)
+        [ "$(id -u)" -eq 0 ] || { tell "guard-stop is root's; to stop it yourself: purser-turnstone stop"; exit 2; }
+        exec /usr/bin/node "$MJS" guard-stop "${2:-guard}" "${3:-stopped by root}"
+        ;;
+    -h|--help|help)
+        sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+        ;;
+    *)
+        tell "unknown command: $cmd (start, stop, status, hosts, unpack)"; exit 2
+        ;;
+esac

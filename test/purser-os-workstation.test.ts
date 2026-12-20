@@ -723,10 +723,10 @@ describe("the image's files", () => {
   it("os-release says Purser OS Workstation; the browser, firewall, USB and key rules are what the docs say", () => {
     const f = readFileSync(join(WS, "rootfs/usr/libexec/purser/purser-brand-os-release"), "utf8");
     expect(f).toMatch(/NAME="Purser OS Workstation"/);
-    const ff = JSON.parse(readFileSync(join(WS, "rootfs/etc/firefox/policies/policies.json"), "utf8")) as { policies: Record<string, unknown> };
-    expect(ff.policies).toMatchObject({ DisableTelemetry: true, HttpsOnlyMode: "force_enabled", PostQuantumKeyAgreementEnabled: true });
-    const cr = JSON.parse(readFileSync(join(WS, "rootfs/etc/chromium/policies/managed/purser-cloud.json"), "utf8")) as Record<string, unknown>;
-    expect(cr).toMatchObject({ NativeMessagingAllowlist: ["com.purser.pq_key_host"], ProxySettings: { ProxyServer: "127.0.0.1:8452" }, DeveloperToolsAvailability: 2 });
+    const br = JSON.parse(readFileSync(join(WS, "rootfs/etc/chromium/policies/managed/purser.json"), "utf8")) as Record<string, unknown>;
+    expect(br).toMatchObject({ MetricsReportingEnabled: false, HttpsOnlyMode: "force_enabled", PostQuantumKeyAgreementEnabled: true, NativeMessagingAllowlist: ["com.purser.pq_key_host"] });
+    const cr = JSON.parse(readFileSync(join(WS, "rootfs/usr/lib/purser/cloud-browser/zz-purser-cloud-profile.json"), "utf8")) as Record<string, unknown>;
+    expect(cr).toMatchObject({ ProxySettings: { ProxyServer: "127.0.0.1:8452" }, DeveloperToolsAvailability: 2 });
     expect(readFileSync(join(WS, "rootfs/etc/firewalld/zones/purser.xml"), "utf8")).toMatch(/target="DROP"/);
     expect(readFileSync(join(WS, "rootfs/usr/lib/udev/rules.d/72-purser-security-keys.rules"), "utf8")).toMatch(/GROUP="purser-vaultui", MODE="0660", TAG-="uaccess"/);
     const pol = JSON.parse(readFileSync(join(WS, "rootfs/etc/containers/policy.json"), "utf8")) as { transports: { docker: Record<string, { type: string }[]> } };

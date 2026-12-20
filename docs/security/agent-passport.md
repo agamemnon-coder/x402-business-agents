@@ -243,7 +243,10 @@ request once keeps its `request_sha256`. The emergency stop refuses permission c
 (`src/agentpass/vc.ts`, `test/agentpass-vc.test.ts`):
 
 - the passport body, exactly as signed, is `credentialSubject.passport`;
-- the company's composite signature is the `proof`, a `DataIntegrityProof`;
+- the `issuer` is the company's DID, `did:web:<host>:companies:<company>` (see "Standard proofs and the company's DID"
+  below);
+- the `proof` is a proof set of two `DataIntegrityProof`s: the company's composite signature first (Purser's proof,
+  required by Purser's verifier), then a standard W3C `eddsa-jcs-2022` proof over the whole credential;
 - the CFO's passkey assertion is the `evidence`;
 - `credentialStatus` is a `BitstringStatusListEntry` in the company's list, with `purserEntrySignature`: the company's
   signed statement (context `purser.agent-status-entry/v1`) that this passport's status sits at exactly this list and
@@ -261,18 +264,21 @@ request once keeps its `request_sha256`. The emergency stop refuses permission c
 
 What this is not, honestly:
 
-- The proof's cryptosuite, `purser-ed25519-mldsa65-2026`, is Purser's own name. It is **not** a registered W3C Data
-  Integrity cryptosuite. No registered suite signs ML-DSA-65 yet. The Ed25519 leg signs Purser's context-prefixed
+- Purser's proof's cryptosuite, `purser-ed25519-mldsa65-2026`, is Purser's own name. It is **not** a registered W3C
+  Data Integrity cryptosuite. No registered suite signs ML-DSA-65 yet. Its Ed25519 leg signs Purser's context-prefixed
   canonical body, not `eddsa-jcs-2022`'s transform. A generic VC verifier will not verify it; `verifyPassportVc` does.
-- The proof covers `credentialSubject.passport` only. Every other field is a copy, and `passportFromVc` refuses a
-  credential whose copy differs from the signed body (`vc_mismatch`).
+  The standard `eddsa-jcs-2022` proof beside it is what a generic verifier checks, and it is classical (Ed25519) only:
+  the post-quantum half is in Purser's proof.
+- Purser's proof covers `credentialSubject.passport` only. Every other field is a copy, and `passportFromVc` refuses a
+  credential whose copy differs from the signed body (`vc_mismatch`). The standard proof covers every field.
 - It is JSON with only the VC 2.0 context (other terms fall under its issuer-dependent vocabulary). It is not an SD-JWT
-  VC, and it has no `did:` identifiers: the issuer is the company's trust address on Purser.
+  VC. The issuer is a `did:web` DID; the agents' own keys are still `urn:purser:agent-key:<key id>`, not DIDs.
 
 `GET /v1/agents/status-list?company=` is the company's **Bitstring Status List**: a `BitstringStatusListCredential`,
 GZIP and base64url multibase, 131,072 bits (the spec's minimum). Bit i is set when the passport or sub-passport with
-status index i is revoked, itself or by a passport above it. The company signs it (context
-`purser.agent-status-list/v1`, the same unregistered suite), and it is valid for ten minutes, so a stale list cannot be
+status index i is revoked, itself or by a passport above it. The company issues it (its DID) and signs it twice: Purser's
+proof (context `purser.agent-status-list/v1`, the same unregistered suite) and the standard `eddsa-jcs-2022` proof. It
+is valid for ten minutes, so a stale list cannot be
 replayed for long. A passport's index is given the first time its credential is asked for; a sub-passport's when it is
 registered (`agent_status_entries`, never moved). Indexes are drawn at random among the free ones, so the list says
 nothing about how many credentials a company has. The list is limited to 60 reads a minute per caller. A list too large to build in one read is refused (503), never shown
@@ -284,16 +290,78 @@ with a bit missing. `revokedInList` checks a credential's entry against the list
 own VC 2.0 credential (`subPassportVc`, `verifySubPassportVc`; `test/cloud-agentpass-chain-views.test.ts`):
 
 - the sub-passport body, exactly as signed, is `credentialSubject.subPassport`;
-- the parent agent's composite signature (context `purser.agent-delegation/v1`) is the `proof`; the issuer is that
-  agent's key (`urn:purser:agent-key:<key id>`), not the company, which did not sign the sub-passport;
+- the parent agent's composite signature (context `purser.agent-delegation/v1`) is Purser's proof, the first of the
+  proof set, and the parent agent is `credentialSubject.delegatedBy` (`urn:purser:agent-key:<key id>` and its agent id,
+  each checked against the signed body). The `issuer` is the company's DID: Purser gives this credential only for a
+  sub-passport registered under one of the company's CFO passports, after checking every link, and the company's
+  standard `eddsa-jcs-2022` proof is the second of the set. What the sub-agent may do is still granted by the parent
+  agent's signature, never wider than the passport above it; the company's proof says the credential, as a whole, is
+  the one it gave. (Until 20 Dec 2026 the issuer was the parent agent's key; an off-the-shelf verifier cannot resolve
+  that, so the issuer is the company now.) A standard verifier therefore sees the company vouching for names and ids
+  the parent agent chose (the sub-agent's name, id and delegation id): Purser checks that the limits, payees,
+  categories, scopes and window are no wider than the passport above, not what those names say. The issuer's name is
+  the company's name as the CFO's passport signed it (so a renamed company's credentials keep verifying), and
+  `verifySubPassportVc` refuses any other (`vc_mismatch`);
 - the links between the CFO's passport and this one are the `evidence` (`PurserDelegationChain`), so a verifier that
   holds the CFO's passport checks the whole chain with `verifyChain`;
 - `credentialStatus` follows the same rules as a passport's: the company's signed entry for exactly this sub-passport,
   kind `delegation` (`expect` is required). A credential with no entry is `no_status`; the root passport's live entry
   presented on a sub-passport, or a moved index, is `status_unsigned`.
 
-The verifier page takes such a credential alone: its company is the one whose status list it names, the CFO's passport
-is that company's own row, and the chain is the links it carries.
+The verifier page takes such a credential alone: its company is the one whose status list it names (and whose DID
+issued it), the CFO's passport is that company's own row, and the chain is the links it carries.
+
+## Standard proofs and the company's DID (20 December 2026)
+
+Purser's own proof stays, and Purser's verifiers still require it. Beside it, each of the three credentials (a
+passport's, a sub-passport's and the status list) carries a **W3C Data Integrity `eddsa-jcs-2022`** proof
+(`src/crypto/dataIntegrity.ts`, `withStandardProof` and `checkStandardProof` in `src/agentpass/vc.ts`;
+`test/agentpass-standard-proof.test.ts`, `test/cloud-agent-did.test.ts`), so an off-the-shelf Verifiable Credential
+verifier can check the Ed25519 part:
+
+- the transform is RFC 8785 (JCS) of the credential without its proofs; the proof configuration (the proof's options
+  without `proofValue`, carrying the credential's `@context`) is JCS too; the signed bytes are SHA-256(configuration) ‖
+  SHA-256(credential), 64 bytes; `proofValue` is multibase base58-btc (`z`). The implementation is checked against the
+  spec's own published vector (Appendix B.3: its hashes and its signature, with its public key only);
+- the key is the **Ed25519 half of the company's existing composite agent key**: no new secret
+  (`CompositeSigner.signDataIntegrity`);
+- domain separation: every composite signature's Ed25519 input is `purser.<kind>/v1`, a newline and the message, and
+  the signer refuses to make a Data Integrity signature over anything but 64 bytes, or over bytes that begin
+  `purser.`. The two sets of signed messages are disjoint by construction, so a proof's signature is never valid as
+  the other's; the tests move each signature into the other proof and see it refused;
+- the proof names `<issuer DID>#<key id>-ed25519`. Purser's verifiers accept it only for one of the company's
+  published keys under the credential's own issuer (`standard_not_trusted` otherwise) and refuse a credential whose
+  standard proof does not verify (`standard_bad_signature`), even where Purser's proof passes: a field outside the
+  passport (the evidence's text, the status entry) changed after the company signed it. A credential with Purser's
+  proof alone still verifies, its standard proof reported `absent`: a holder can drop the standard proof, and then
+  Purser's proof (over the passport) alone decides, so a field outside the passport is only as good as the standard
+  proof that comes with it. A proof set must be Purser's proof first, then the standard one; anything else, the
+  standard proof alone included, is `vc_malformed` (`malformed` for the status list).
+
+**The company's DID.** `did:web:<host>:companies:<company>` (a port in the host written `%3A`), which did:web resolves
+to `https://<host>/companies/<company>/did.json`. Purser Cloud serves it there (`GET /companies/{company}/did.json`,
+`src/agentpass/did.ts`): no sign-in, the company found by its address alone, public keys only, `cache-control: public,
+max-age=300`, readable from any origin, at most 60 a minute per caller as the status list is. It lists both halves of
+each of the company's agent keys (the current one, and during a key rotation the previous one):
+
+- the Ed25519 half as a `Multikey` (`publicKeyMultibase`, `z6Mk...`), `#<key id>-ed25519`, under `assertionMethod`:
+  the key the standard proofs name;
+- the ML-DSA-65 half (FIPS 204) as a `JsonWebKey` of `kty` `AKP`, `alg` `ML-DSA-65`, `#<key id>-ml-dsa-65`. It is
+  **not** under `assertionMethod`: no registered Data Integrity cryptosuite verifies with it yet;
+- the composite of the two, `#<key id>`, the method Purser's own proof names, so every company proof's
+  `verificationMethod` resolves in the document. Its type, `PurserCompositeKey2026`, is Purser's own (defined in the
+  document's inline `@context`, `compositeOf` naming the two halves); it carries no key material and is neither a
+  Multikey nor a JWK, so no standard verifier takes it for an Ed25519 key. It is under `assertionMethod` because the
+  company does assert with it: a verifier that checks every proof of a set dereferences it, finds the purpose right,
+  and stops at a cryptosuite it does not implement, never mis-verifying it. (A sub-passport credential's first proof
+  names its parent agent's key, `urn:purser:agent-key:`, not the company's DID.)
+
+The verifier page (`POST /v1/agents/verify`) checks both proofs of a credential and answers `proofs`: each
+cryptosuite, `passed`, `failed` or `absent`. A credential whose issuer is not the DID of the company it names, or whose
+standard proof is another company's or another document's, is shown as not valid.
+
+None of this approves a payment: a credential, a proof or a DID says who authorized an agent and within what. Above a
+passport, the CFO still signs the exact terms with a passkey.
 
 ## A sub-agent's receipt and KYA card
 
@@ -319,7 +387,8 @@ never in the console.
 `POST /v1/agents/a2a` (message/send) also answers `agent_permission_check` (as `POST /v1/agents/permission-check`),
 `agent_verify` (as `POST /v1/agents/verify`, nothing stored) and `agent_status_list` (as
 `GET /v1/agents/status-list`), and `agent_spend_check` takes a sub-agent's `chain`. Each is the same function as its
-route, on the agent card (`cloud/src/discovery.ts`); none approves a payment.
+route, on the agent card (`cloud/src/discovery.ts`) and on the site's card and `/for-agents` page
+(`src/redesign/forAgents.ts`, with every A2A skill); none approves a payment.
 
 ## The verifier page
 
@@ -330,7 +399,9 @@ chain) and it shows:
 - what it may do (limits, payees, categories, action scopes);
 - when it ends;
 - the chain's links and their status;
-- whether it is valid, revoked, expired or not valid, with why.
+- whether it is valid, revoked, expired or not valid, with why;
+- for a credential, each proof and whether it passed: Purser's (Ed25519 + ML-DSA-65) and the standard
+  `eddsa-jcs-2022` one (passed, failed or not included).
 
 `POST /v1/agents/verify` parses the input with zod and checks it against the company's published keys and its own rows.
 A credential names its company; a raw passport needs the company's address. A credential issued by another site is
@@ -339,7 +410,9 @@ refused. Nothing pasted is stored; only a per-address rate counter is written. T
 
 ## Not built yet
 
-- A registered Data Integrity cryptosuite (or an SD-JWT VC) and `did:web` documents for the issuer.
+- A registered Data Integrity cryptosuite for the post-quantum half (none exists for ML-DSA-65 yet), and an SD-JWT VC.
+  The registered `eddsa-jcs-2022` proof and the company's `did:web` document are built (20 Dec 2026, above).
+- `did:` identifiers for the agents themselves (their keys are `urn:purser:agent-key:` names).
 - The root passport's KYA record counts its own agent's spends only; its sub-agents' are on their own cards.
 
 ## Next

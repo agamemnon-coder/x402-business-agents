@@ -30,7 +30,7 @@ export const PORT = 8470;
  *  connections from net.read as arcs to a ring of endpoints placed by scope and service (never geolocated), and the
  *  firewall's refusals as pulses (data-orbit, written by the page). Wrapped so the page can draw it once the Home view
  *  exists (the CSP allows no inline script). */
-const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]];
+const PLACES: [number, number, string, boolean][] = [[4.9, 52.37, "ThinkPad · N2", true], [2.35, 48.86, "N1 · France", false]];
 export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: PLACES, view: [8, 40, 5], lift: 0.16, maxR: 240, live: "#globe", console: "#globe" })}};\n`
   // The opening screen's ground: the site's network over a dotted Earth (src/ui/netGlobe.ts), the same look as purseragent.com.
   + `window.__purserHomeNet = function () {${netScript({ selector: "#home-net", placement: "hero", intensity: 1 })}};\n`
@@ -63,7 +63,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** The files purser-desk serves: these, and nothing else. */
 export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const f of ["index.html", "perf.js", "motion.css", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "cockpit.js", "cockpit.css", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "key.js", "pqc.js", "sentinel.js", "redteam.js", "scan.js", "stack.js", "ai.js", "agents-board.js", "taskman.js", "vpn.js", "meet.js", "system.js", "look.js", "look.css", "observe.js", "observe.css", "askpurser.js", "ask.css", "terminal.js"]) { let body: Buffer; try { body = readFileSync(join(uiDir, f)); } catch { continue; /* named by checkUi (./bundleCheck.ts) on / and in /healthz, not a crash at start */ } m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body }); }
+  for (const f of ["index.html", "perf.js", "motion.css", "desk.js", "desk.css", "graph.js", "gestures.js", "brain-graph.js", "brain-flow.js", "brain-space.js", "brain.js", "office.js", "files.js", "vps.js", "print.js", "brain-command.js", "pilot.js", "cockpit.js", "cockpit.css", "passwords.js", "pulse.js", "forge.js", "net.js", "journal.js", "devices.js", "key.js", "pqc.js", "sentinel.js", "redteam.js", "scan.js", "stack.js", "ai.js", "agents-board.js", "taskman.js", "vpn.js", "meet.js", "system.js", "look.js", "look.css", "observe.js", "observe.css", "askpurser.js", "ask.css", "terminal.js", "hq.js", "paydemo.js"]) { let body: Buffer; try { body = readFileSync(join(uiDir, f)); } catch { continue; /* named by checkUi (./bundleCheck.ts) on / and in /healthz, not a crash at start */ } m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body }); }
   m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
   if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
   return m;

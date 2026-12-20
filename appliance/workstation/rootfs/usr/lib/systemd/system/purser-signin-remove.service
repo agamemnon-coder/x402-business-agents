@@ -1,0 +1,17 @@
+# Sign-in removals (src/signin.ts): started only by purser-gated (polkit, 50-purser.rules) after it checked the request.
+# Removes the owner's fingerprints or one login key that is not the last, and never adds one; it reads the gate's request
+# line (/var/lib/purser-gate, read only here) and writes its answer in its own root-owned directory, which the gate reads.
+[Unit]
+Description=Purser sign-in: remove fingerprints or one login key (asked by purser-gated)
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-signin-remove
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+StateDirectory=purser-signin
+StateDirectoryMode=0755
+ReadWritePaths=/etc/security
+ReadOnlyPaths=/var/lib/purser-gate

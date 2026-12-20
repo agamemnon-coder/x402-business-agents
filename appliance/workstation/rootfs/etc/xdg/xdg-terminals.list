@@ -1,0 +1,3 @@
+# Purser OS Workstation: the terminal xdg-terminal-exec (and GLib, for Terminal=true launchers) starts. Ptyxis is not
+# in the image; Purser Terminal (purser-terminal, VTE) is.
+os.purser.Terminal.desktop

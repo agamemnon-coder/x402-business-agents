@@ -76,7 +76,7 @@ export const SYSTEM_UNITS: readonly string[] = [
   "purser-efi-label.service", "purser-vault-prompt.service", "usbguard.service", "auditd.service",
 ];
 /** The desktop user's units (systemctl --global enable): the apps' socket and its service, the fetch proxy. */
-export const USER_UNITS: readonly string[] = ["purser-desk.socket", "purser-desk.service", "purser-fetch.socket"];
+export const USER_UNITS: readonly string[] = ["purser-desk.socket", "purser-desk.service", "purser-fetch.socket", "purser-filemanager1.service"];
 export const USER_SOCKETS: readonly string[] = ["purser-desk.socket", "purser-fetch.socket"];
 /** The keys purser-desk imports (ImportCredential=), each sealed from Settings: only whether its file exists. */
 export const CREDENTIALS: readonly { id: string; label: string }[] = [

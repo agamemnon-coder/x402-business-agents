@@ -1,17 +1,6 @@
 # Purser OS Workstation: no Fedora name or notice left on the desktop (ROADMAP P0 8, P1 121-149). Read after 00-purser;
 # dconf update compiles both at the image build. purser-nofedora-check reads these lines at the build too.
 
-# The terminal: one profile, named Purser, in the Purser palette (Ptyxis keeps palettes per profile; the fixed id
-# makes it the default profile for every user who has none yet).
-[org/gnome/Ptyxis]
-default-profile-uuid='5075727365724f53576f726b73746174'
-profile-uuids=['5075727365724f53576f726b73746174']
-
-[org/gnome/Ptyxis/Profiles/5075727365724f53576f726b73746174]
-label='Purser'
-palette='purser'
-use-custom-command=false
-
 # Software: Flatpaks only (purser-brand-image removes its OS-upgrade and rpm-ostree plugins; Purser OS updates the
 # system itself with bootc, purser-update-stage). App updates still download and apply by themselves, quietly: no
 # "updates ready" notices, no Fedora upgrade or pre-release offer, no first-run "third-party repositories" page.

@@ -1,0 +1,6 @@
+# Listens only while Turnstone may run: `purser-turnstone start` starts it, `stop` stops it (no [Install]: never enabled).
+# Reached only by the MCP relay's user (nftables), from inside Turnstone's network namespace.
+[Unit]
+Description=Purser's read-only MCP endpoint for Turnstone's sandbox (127.0.0.1:8481)
+[Socket]
+ListenStream=127.0.0.1:8481

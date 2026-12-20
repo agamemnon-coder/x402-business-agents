@@ -3,7 +3,7 @@
 // purser-desk's page for that app (http://127.0.0.1:8470/#<app>) and nothing else:
 //   - an ephemeral network session (no cookies, no cache on disk) that reaches only 127.0.0.1:8470;
 //   - navigation outside that origin is refused; a link to the Purser Cloud host opens in the confined Cloud profile
-//     (purser-cloud-browser), any other https link in the default browser (Firefox);
+//     (purser-cloud-browser), any other https link in the default browser (Purser Browser);
 //   - no developer tools, no permission (camera, microphone, location, notifications) is ever granted, no file chooser;
 //   - the page's own Content Security Policy is purser-desk's (the Purser OS shell's, byte for byte);
 //   - while purser-desk does not answer, a local "starting" screen (no network, no script) retries and offers fixes.
@@ -14,11 +14,19 @@ import Adw from "gi://Adw?version=1";
 import WebKit from "gi://WebKit?version=6.0";
 // The "starting" screen and its fixes (ROADMAP P0 12, 13): shared with the tests, no gi imports in it.
 import { FIXES, LOAD_TIMEOUT_MS, backoffMs, fixFor, startingPage } from "file:///usr/share/purser/app/starting.js";
+// purser-app files <folder> [<item>]: the folder (a file:// URI or a path; the inode/directory handler and
+// purser-filemanager1 pass one) as a query Purser Files reads; purser-desk's explorer.list confines it like any other.
+import { filesQuery } from "file:///usr/share/purser/app/files-open.js";
 
 const ORIGIN = "http://127.0.0.1:8470";
-const APPS = { cockpit: "Cockpit", terminal: "Terminal", security: "SecurityCenter", status: "Status", approvals: "Approvals", cloud: "Cloud", ask: "Ask", agents: "Agents", releases: "Releases", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "Vps", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", observe: "Observability", ai: "AI", taskman: "TaskManager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Migrate", audit: "Audit" };
-const TITLES = { cockpit: "Purser Cockpit", terminal: "Purser Terminal", security: "Purser Security Center", status: "Purser Status", approvals: "Purser Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Purser Agents", releases: "Purser Releases", kb: "Purser Knowledge", brain: "Purser Brain", office: "Purser Office", docs: "Purser Docs", sheets: "Purser Sheets", slides: "Purser Slides", files: "Purser Files", vps: "Purser VPS", passwords: "Purser Passwords", pulse: "Purser Pulse", net: "Purser Net", journal: "Purser Journal", devices: "Purser Devices", scan: "Purser Scan", stack: "Purser Stack", observe: "Purser Observability", ai: "Purser Local AI", taskman: "Purser Task Manager", vpn: "Purser VPN", meet: "Purser Meet", forge: "Purser Forge", pilot: "Purser Pilot", print: "Purser Print", socials: "Purser Socials", settings: "Purser Settings", welcome: "Welcome to Purser OS", migrate: "Move from Windows", audit: "Purser Audit log" };
-const app = ARGV[0] in APPS ? ARGV[0] : "security";
+const APPS = { cockpit: "Cockpit", terminal: "Terminal", hq: "HQ", paydemo: "PayDemo", security: "SecurityCenter", status: "Status", approvals: "Approvals", cloud: "Cloud", ask: "Ask", agents: "Agents", releases: "Releases", kb: "Knowledge", brain: "Brain", office: "Office", docs: "Docs", sheets: "Sheets", slides: "Slides", files: "Files", vps: "Vps", passwords: "Passwords", pulse: "Pulse", net: "Net", journal: "Journal", devices: "Devices", scan: "Scan", stack: "Stack", observe: "Observability", ai: "AI", taskman: "TaskManager", vpn: "VPN", meet: "Meet", forge: "Forge", pilot: "Pilot", print: "Print", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Migrate", audit: "Audit" };
+const TITLES = { cockpit: "Purser Cockpit", terminal: "Purser Terminal", hq: "Purser Agent HQ", paydemo: "Purser Agent payments demo", security: "Purser Security Center", status: "Purser Status", approvals: "Purser Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Purser Agents", releases: "Purser Releases", kb: "Purser Knowledge", brain: "Purser Brain", office: "Purser Office", docs: "Purser Docs", sheets: "Purser Sheets", slides: "Purser Slides", files: "Purser Files", vps: "Purser VPS", passwords: "Purser Passwords", pulse: "Purser Pulse", net: "Purser Net", journal: "Purser Journal", devices: "Purser Devices", scan: "Purser Scan", stack: "Purser Stack", observe: "Purser Observability", ai: "Purser Local AI", taskman: "Purser Task Manager", vpn: "Purser VPN", meet: "Purser Meet", forge: "Purser Forge", pilot: "Purser Pilot", print: "Purser Print", socials: "Purser Socials", settings: "Purser Settings", welcome: "Welcome to Purser OS", migrate: "Move from Windows", audit: "Purser Audit log" };
+// purser-app <app> or <app>/<view> (the launcher opens the red team as security/redteam, a settings page as
+// settings/wifi): the app must be an own key of APPS, the view one lowercase word; anything else is the Security Center.
+const [askedApp = "", askedSub = ""] = String(ARGV[0] ?? "").split("/", 2);
+const app = Object.hasOwn(APPS, askedApp) ? askedApp : "security";
+const sub = app === askedApp && /^[a-z]{1,24}$/.test(askedSub) ? askedSub : "";
+const opened = app === "files" && !sub ? filesQuery(ARGV[1], ARGV[2]) : "";
 
 function cloudHost() {
   try {
@@ -69,7 +77,7 @@ application.connect("activate", () => {
   box.append(view);
   win.set_content(box);
   // ?window=<app>: the page shows that app alone, without the rail of every app (it is its own window in the OS).
-  const target = `${ORIGIN}/?window=${app}#${app}`;
+  const target = `${ORIGIN}/?window=${app}${opened}#${app}${sub ? `/${sub}` : ""}`;
   // While purser-desk does not answer: the local starting screen, a retry with backoff (0.5 s up to 8 s), and after a
   // few seconds the fixes. A load that hangs is stopped after LOAD_TIMEOUT_MS and counts as no answer.
   let local = false, attempt = 0, since = 0, retryId = 0, loadTimer = 0, timedOut = false, output = null;

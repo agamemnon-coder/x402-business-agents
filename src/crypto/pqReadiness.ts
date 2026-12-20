@@ -7,7 +7,7 @@
 //   Purser OS's CBOM (docs/security/os-cbom.json, npm run os:cbom): the appliance image's keys and disks;
 //   the configuration itself: every committed SSH configuration (ops/go-live/sshPq.ts, checked line by line), the VPN
 //     tunnels (the appliance's Rosenpass, the Workstation's ML-KEM pre-shared key), the TLS settings (the runner's group
-//     list, the Workstation's crypto policy and Firefox policy), and the certificates and SSH signatures that stay
+//     list, the Workstation's crypto policy and Purser Browser's policy), and the certificates and SSH signatures that stay
 //     classical.
 //
 // A classical-only use is listed only with a reason and a plan: CLASSICAL_REASONS below, or the reason its own record
@@ -140,16 +140,18 @@ export function configUses(root: string): CryptoUse[] {
   const pmod = read(root, "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod") ?? "";
   const first = [...pmod.matchAll(/^group = \+(\S+)$/gm)].at(-1)?.[1];
   uses.push({ id: "config:workstation-crypto-policy", area: "tls", what: "Purser OS Workstation: the system crypto policy (OpenSSL, GnuTLS, NSS, libssh)", status: first === "MLKEM768-X25519" ? "hybrid" : "classical-only", basis: first ? `DEFAULT:PURSER-PQ, ${first} first; classical groups kept after it` : "no PURSER-PQ subpolicy", active: true, evidence: "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod" });
-  const ff = read(root, "appliance/workstation/rootfs/etc/firefox/policies/policies.json") ?? "{}";
-  const ffOn = (JSON.parse(ff) as { policies?: { PostQuantumKeyAgreementEnabled?: boolean } }).policies?.PostQuantumKeyAgreementEnabled === true;
-  uses.push({ id: "config:workstation-firefox", area: "tls", what: "Purser OS Workstation: Firefox", status: ffOn ? "hybrid" : "classical-only", basis: ffOn ? "policy PostQuantumKeyAgreementEnabled: ML-KEM hybrid offered" : "PostQuantumKeyAgreementEnabled is not set", active: true, evidence: "appliance/workstation/rootfs/etc/firefox/policies/policies.json" });
+  const br = read(root, BROWSER_POLICY) ?? "{}";
+  const brOn = (JSON.parse(br) as { PostQuantumKeyAgreementEnabled?: boolean }).PostQuantumKeyAgreementEnabled === true;
+  uses.push({ id: "config:workstation-browser", area: "tls", what: "Purser OS Workstation: Purser Browser (Chromium)", status: brOn ? "hybrid" : "classical-only", basis: brOn ? "managed policy PostQuantumKeyAgreementEnabled: ML-KEM hybrid offered" : "PostQuantumKeyAgreementEnabled is not set", active: true, evidence: BROWSER_POLICY });
   uses.push({ id: "config:workers-outbound-tls", area: "tls", what: "Purser Cloud's Workers to partners (subrequests)", status: "classical-only", basis: "not measured: Cloudflare's TLS client", active: true, evidence: "cloud/src/tlsProbe.ts" });
   uses.push({ id: "config:tls-certificates", area: "tls", what: "TLS server authentication on Purser's public hosts (WebPKI certificates)", status: "classical-only", basis: "ECDSA P-256 leaf, P-384 and RSA CAs", active: true, evidence: "docs/evidence/pq-tls-2026-12-04.jsonl" });
   return uses;
 }
 
 /** Every file the report reads (src/lib/pqTls.ts by import). */
-export const REPORT_SOURCES = ["docs/security/cbom.cdx.json", "docs/security/os-cbom.json", ...SSH_CONFIGS.map((x) => x.file), "appliance/mkosi.extra/usr/libexec/purser/purser-tunnel", "appliance/workstation/src/vpn.ts", "appliance/workstation/rootfs/usr/lib/systemd/system/purser-vpn-pqpsk@.service", "node-linux/wireguard/wg-purser.conf.example", "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod", "appliance/workstation/rootfs/etc/firefox/policies/policies.json", "src/lib/pqTls.ts"] as const;
+/** Purser Browser's managed policy (Chromium; Firefox is not in the Workstation image). */
+const BROWSER_POLICY = "appliance/workstation/rootfs/etc/chromium/policies/managed/purser.json";
+export const REPORT_SOURCES = ["docs/security/cbom.cdx.json", "docs/security/os-cbom.json", ...SSH_CONFIGS.map((x) => x.file), "appliance/mkosi.extra/usr/libexec/purser/purser-tunnel", "appliance/workstation/src/vpn.ts", "appliance/workstation/rootfs/usr/lib/systemd/system/purser-vpn-pqpsk@.service", "node-linux/wireguard/wg-purser.conf.example", "appliance/workstation/rootfs/etc/crypto-policies/policies/modules/PURSER-PQ.pmod", BROWSER_POLICY, "src/lib/pqTls.ts"] as const;
 
 export interface PqReadiness {
   format: "purser.pq-readiness/v1";

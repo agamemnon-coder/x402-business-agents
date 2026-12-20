@@ -1,13 +1,26 @@
 #!/bin/sh
 # purser-cloud-browser <https URL on the Purser Cloud host>: Purser Cloud in its own confined browser profile.
 # Chromium with its own profile directory and the Purser policies for that profile (only the Cloud host, through the
-# fetch proxy; the PQ authenticator extension forced in, its native host purser-vault-nm, so an approval goes to the
-# vault's own screen). The profile is separate from the everyday Firefox: no extension, cookie or history is shared.
+# fetch proxy; the PQ authenticator extension allowed, its native host purser-vault-nm, so an approval goes to the
+# vault's own screen). The profile is separate from the everyday Purser Browser: no extension, cookie or history is
+# shared.
+# Chromium's managed policies are machine-wide (/etc/chromium/policies/managed, read by every Chromium, so Purser
+# Browser's purser.json applies here too). The Cloud profile's stricter ones (the fetch proxy, no downloads, no
+# developer tools, no clipboard reads, no screen capture, no extension but the Purser Key) are bound, read-only and for
+# this process alone, over the image's empty zz-purser-cloud-profile.json with bubblewrap (bwrap, which Flatpak brings):
+# the last file by name wins in Chromium, so they override the everyday ones only here. No bwrap: refused, never opened
+# without them. bwrap adds no seccomp filter, so Chromium's own namespace sandbox still runs inside it.
 set -eu
 host=$(sed -n 's/.*"cloud_host": *"\([a-z0-9.-]*\)".*/\1/p' "${XDG_CONFIG_HOME:-$HOME/.config}/purser/settings.json" 2>/dev/null || true)
 case "${1:-}" in "https://$host/"*) ;; *) echo "purser-cloud-browser opens the Purser Cloud host only" >&2; exit 2 ;; esac
 [ -n "$host" ] || { echo "no Purser Cloud host is set (Settings)" >&2; exit 2; }
+pol=/usr/lib/purser/cloud-browser/zz-purser-cloud-profile.json
+slot=/etc/chromium/policies/managed/zz-purser-cloud-profile.json
+if ! command -v bwrap >/dev/null || [ ! -f "$pol" ] || [ ! -f "$slot" ]; then
+  echo "purser-cloud-browser: the Cloud profile's policies cannot be put in place (bwrap or $pol missing)" >&2; exit 2
+fi
 exec systemd-run --user --scope --unit="purser-cloud-browser-$$" -p MemoryMax=3G -- \
+  bwrap --dev-bind / / --ro-bind "$pol" "$slot" -- \
   chromium-browser --user-data-dir="${XDG_STATE_HOME:-$HOME/.local/state}/purser/cloud-profile" \
   --proxy-server=127.0.0.1:8452 --no-first-run --no-default-browser-check --disable-sync \
   --app="$1"

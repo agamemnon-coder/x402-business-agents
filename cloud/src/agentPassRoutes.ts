@@ -14,6 +14,8 @@
 //   GET  /v1/kya/{company}/{sha256}         public: the company's signed Know Your Agent card for one passport
 //   POST /v1/agents/spend-check             public: a receiver asks whether an agent's signed request is within its
 //                                           passport; reserved on Purser's one counter (cloud/src/agentPass.ts)
+//   GET  /companies/{company}/did.json      public: the company's did:web document (did:web:<host>:companies:<slug>),
+//                                           the issuer of its agents' credentials (20 Dec 2026, src/agentpass/did.ts)
 //
 // Nothing here approves a payment above a passport: over a limit the answer is needs_cfo, and the CFO signs the exact
 // terms with a passkey on Purser (invariant 1). Every company row is read and written through the tenant-scoped data
@@ -27,7 +29,9 @@ import * as passportCore from "../../src/agentpass/passportCore.js";
 import { approvalChallengeOf } from "../../src/agentpass/passportCore.js";
 import { ap2OpenMandateView } from "../../src/agentpass/ap2View.js";
 import { chainShas, chainView, checkAction, checkChainSpend, MAX_DELEGATION_DEPTH, subKyaCard, subPassportSha256, SubPassport, SubPassportBody, verifyChain, type DelegationStatus } from "../../src/agentpass/delegation.js";
-import { looksLikeSubPassportVc, looksLikeVc, passportFromVc, passportVc, signStatusEntry, statusListCredential, STATUS_LIST_BITS, subPassportFromVc, subPassportVc, verifyStatusEntry } from "../../src/agentpass/vc.js";
+import { checkStandardProof, looksLikeSubPassportVc, looksLikeVc, passportFromVc, passportVc, PURSER_CRYPTOSUITE, signStatusEntry, statusListCredential, STATUS_LIST_BITS, subPassportFromVc, subPassportVc, verifyStatusEntry, withStandardProof } from "../../src/agentpass/vc.js";
+import { companyDid, companyDidDocument, companyOfDid } from "../../src/agentpass/did.js";
+import { EDDSA_JCS_2022 } from "../../src/crypto/dataIntegrity.js";
 import { verifierPage } from "./agentPassVerify.js";
 import { personName, samePerson } from "../../src/lib/personName.js";
 import type { CfoVerify, ChainView, Passport, PassportBody as PassportBodyT, Trust, TrackRecord } from "../../src/agentpass/passportCore.js";
@@ -752,7 +756,8 @@ export async function permissionCheck(c: AgentPassCtx, b: z.infer<typeof Permiss
   return checkAction(passportOf(row), b.chain, b.request, b.signature, { now: c.now, trust: await trustOf(c, t.id), cfoVerify: issuedHere, revoked: () => row.revoked_at !== null, delegationStatus: statusIn(regs), expect: b.action });
 }
 
-const issuerOf = (c: AgentPassCtx, slug: string) => `${c.env.origin}/v1/agents/trust?company=${encodeURIComponent(slug)}`;
+/** The issuer of the company's credentials: its DID (did:web:<host>:companies:<slug>), served at GET /companies/{company}/did.json. */
+const issuerOf = (c: AgentPassCtx, slug: string) => companyDid(c.env.origin, slug);
 const listOf = (c: AgentPassCtx, slug: string) => `${c.env.origin}/v1/agents/status-list?company=${encodeURIComponent(slug)}`;
 
 /** Public: one passport as a W3C VC 2.0 credential, with its entry in the company's status list (given once, here). */
@@ -772,12 +777,18 @@ export async function passportCredential(c: AgentPassCtx, slug: string, sha: str
     const linkOf = (r: DelegationRow) => SubPassport.parse({ body: JSON.parse(r.body_json), parent_signature: JSON.parse(r.sig_json) });
     const index = await db.agentStatusIndex(sha, "delegation", c.now.toISOString());
     if (index === null) throw new AgentPassRefused(503, "status_list_full", "the company's status list is full: no credential can be given");
-    return subPassportVc(linkOf(ch.links[ch.links.length - 1]!), { above: ch.links.slice(0, -1).map(linkOf), status: signStatusEntry(signer, { sha256: sha, kind: "delegation", list: listOf(c, slug), index }) });
+    // The company issues it (its DID), as it registered it: the parent agent's signature stays Purser's proof of what is
+    // granted, and the company's standard proof (eddsa-jcs-2022) is what an off-the-shelf verifier checks.
+    // The issuer's name is the company's as its CFO's passport names it (signed), never today's tenant name: a renamed
+    // company's sub-passport credentials keep verifying against the passport above them (vc.ts verifySubPassportVc).
+    const rootName = (JSON.parse(ch.root.body_json) as PassportBodyT).company.name;
+    const vc = subPassportVc(linkOf(ch.links[ch.links.length - 1]!), { above: ch.links.slice(0, -1).map(linkOf), issuer: { id: issuerOf(c, slug), name: rootName }, status: signStatusEntry(signer, { sha256: sha, kind: "delegation", list: listOf(c, slug), index }) });
+    return withStandardProof(vc, signer, c.now);
   }
   const index = await db.agentStatusIndex(sha, "passport", c.now.toISOString());
   // No credential without a status entry the company signed: a verifier refuses one (src/agentpass/vc.ts).
   if (index === null) throw new AgentPassRefused(503, "status_list_full", "the company's status list is full: no credential can be given");
-  return passportVc(passportOf(row), { issuer: issuerOf(c, slug), status: signStatusEntry(signer, { sha256: sha, kind: "passport", list: listOf(c, slug), index }) });
+  return withStandardProof(passportVc(passportOf(row), { issuer: issuerOf(c, slug), status: signStatusEntry(signer, { sha256: sha, kind: "passport", list: listOf(c, slug), index }) }), signer, c.now);
 }
 
 /**
@@ -807,8 +818,38 @@ export async function companyStatusList(c: AgentPassCtx, slug: string) {
   const revoked = [...revokedPassports.map((p) => p.sha256), ...under.filter((d) => revokedChain(d.sha256, byHash, (r) => deadRoots.has(r))).map((d) => d.sha256)];
   const idx: number[] = [];
   for (let i = 0; i < revoked.length; i += 50) idx.push(...(await db.select<{ idx: number }>("agent_status_entries", { sha256: { in: revoked.slice(i, i + 50) } }, { limit: MAX })).map((e) => e.idx));
-  return statusListCredential({ url: listOf(c, slug), issuer: issuerOf(c, slug), issuerName: t.name, revoked: idx.filter((i) => i < STATUS_LIST_BITS), now: c.now, signer });
+  return withStandardProof(await statusListCredential({ url: listOf(c, slug), issuer: issuerOf(c, slug), issuerName: t.name, revoked: idx.filter((i) => i < STATUS_LIST_BITS), now: c.now, signer }), signer, c.now);
 }
+
+/** Whether a path is a company's did:web document (/companies/<address>/did.json): served by the API, not the console. */
+export const isCompanyDidPath = (p: string): boolean => /^\/companies\/[^/]{1,120}\/did\.json$/.test(p);
+
+/** How long a verifier may keep a company's DID document: its keys change only at a rotation, when both are listed. */
+export const DID_MAX_AGE_SEC = 300;
+
+/**
+ * Public: the company's did:web document (src/agentpass/did.ts), at the path did:web resolves did:web:<host>:companies:
+ * <slug> to. The company is found by its slug alone (no sign-in); only its agent keys' public halves are listed (the
+ * current one, and during a rotation the previous one). Limited per caller as the status list is; cacheable for five
+ * minutes, readable from any origin (a browser verifier resolves it).
+ */
+export async function companyDidDocumentResponse(c: AgentPassCtx, slugIn: string): Promise<Response> {
+  const headers = { "content-type": "application/did+ld+json", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" };
+  const fail = (status: number, code: string, error: string) => new Response(JSON.stringify({ error, code }), { status, headers: { ...headers, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  let fits: boolean;
+  try { fits = await withinRate(c.env.sql, `agentdid:${callerOf(c)}`, c.now, { windowSec: 60, max: RECEIPTS_PER_MINUTE }); } catch { fits = false; }
+  if (!fits) return fail(429, "rate_limited", `at most ${RECEIPTS_PER_MINUTE} DID documents a minute; try again in a minute`);
+  const slug = SLUG.safeParse(slugIn);
+  if (!slug.success) return fail(404, "not_found", "no such company");
+  let t: { id: string; name: string };
+  try { t = await companyBySlug(c.env.sql, slug.data); } catch (e) { if (e instanceof AgentPassRefused) return fail(e.status, e.code, e.message); throw e; }
+  const keys = companyVerifyKeys(t.id, "agentPassport");
+  if (!keys.length) return fail(503, "keys_unavailable", "this deployment has no company keys yet");
+  return new Response(JSON.stringify(companyDidDocument(issuerOf(c, slug.data), keys)), { status: 200, headers: { ...headers, "cache-control": `public, max-age=${DID_MAX_AGE_SEC}` } });
+}
+
+/** What the verifier page says of each proof of a credential: Purser's own, and the standard one. */
+type ProofLine = { cryptosuite: string; result: "passed" | "failed" | "absent"; why?: string };
 
 /**
  * The verifier page's check (public, nothing stored): a passport, or its VC, against the company's published keys and
@@ -820,6 +861,13 @@ export async function verifyDocument(c: AgentPassCtx, b: z.infer<typeof VerifyBo
   const invalid = (reason: string) => ({ status: "invalid", reason });
   let passport: unknown = b.document, slug = b.company, chainIn: unknown[] | undefined = b.chain;
   let vcStatus: unknown = null, subStatus: { entry: unknown; sha256: string; body: SubPassportBody } | null = null;
+  // A credential carries Purser's proof (required) and may carry the standard one (eddsa-jcs-2022): both are checked,
+  // and the answer says which passed. A bare passport has Purser's signatures only.
+  const isVc = looksLikeVc(b.document);
+  let purser: ProofLine = { cryptosuite: PURSER_CRYPTOSUITE, result: "passed" };
+  let standard: ProofLine | null = null;
+  const proofsNow = () => (isVc ? { proofs: [purser, ...(standard ? [standard] : [])] } : {});
+  const refuse = (reason: string) => ({ ...invalid(reason), ...proofsNow() });
   if (looksLikeSubPassportVc(b.document)) {
     // A sub-passport's credential (20 Dec 2026): its company is the one whose status list it names; the CFO's passport
     // is that company's own row (by the root hash the sub-passport names); the chain is the links it carries.
@@ -832,6 +880,8 @@ export async function verifyDocument(c: AgentPassCtx, b: z.infer<typeof VerifyBo
     if (u.origin !== c.env.origin || u.pathname !== "/v1/agents/status-list" || !from.success) return invalid("the credential was issued under another site: verify it there");
     if (slug && slug !== from.data) return invalid("the credential names another company");
     slug = from.data;
+    // Its issuer is that company's DID (src/agentpass/did.ts): never another company's.
+    if (companyOfDid(x.issuer.id, c.env.origin) !== slug) return invalid("the credential's issuer is not the company whose status list it names");
     let co: { id: string; name: string };
     try { co = await companyBySlug(c.env.sql, slug); } catch { return invalid("no such company"); }
     const root = await new TenantDb(c.env.sql, co.id).one<PassportRow>("agent_passports", { sha256: x.subPassport.body.root_sha256 });
@@ -842,12 +892,11 @@ export async function verifyDocument(c: AgentPassCtx, b: z.infer<typeof VerifyBo
   } else if (looksLikeVc(b.document)) {
     const x = passportFromVc(b.document);
     if (!x.ok) return invalid(x.reason);
-    let u: URL;
-    try { u = new URL(x.issuer); } catch { return invalid("the credential's issuer cannot be read"); }
-    const from = SLUG.safeParse(u.searchParams.get("company"));
-    if (u.origin !== c.env.origin || u.pathname !== "/v1/agents/trust" || !from.success) return invalid("the credential was issued by another site: verify it there");
-    if (slug && slug !== from.data) return invalid("the credential names another company");
-    slug = from.data;
+    // The issuer is a company's DID on this Purser (did:web:<host>:companies:<slug>).
+    const from = companyOfDid(x.issuer, c.env.origin);
+    if (!from) return invalid("the credential was issued by another site, or by no company's DID: verify it there");
+    if (slug && slug !== from) return invalid("the credential names another company");
+    slug = from;
     passport = x.passport;
     vcStatus = x.status;
   }
@@ -860,21 +909,30 @@ export async function verifyDocument(c: AgentPassCtx, b: z.infer<typeof VerifyBo
   const { verifyPassport, passportSha256 } = await lib();
   const v = verifyPassport(p.data, { now: c.now, trust: await trustOf(c, t.id), cfoVerify: issuedHere });
   // The window and revocation are checked after every signature: expired or not yet valid means the signatures held.
-  if (!v.ok && v.code !== "expired" && v.code !== "not_yet_valid") return invalid(v.reason);
+  if (!v.ok && v.code !== "expired" && v.code !== "not_yet_valid") {
+    if (!subStatus) purser = { ...purser, result: "failed", why: v.reason };
+    return refuse(v.reason);
+  }
   const body = p.data.body, sha = passportSha256(body);
   // A credential's status entry must be the company's own statement for this passport (src/agentpass/vc.ts): a forged
   // or moved credentialStatus is shown as not valid, never as active.
   if (vcStatus !== null) {
     const st = verifyStatusEntry(vcStatus, companyVerifyKeys(t.id, "agentPassport"), { sha256: sha, kind: "passport" });
-    if (!st.ok) return invalid(`the credential's status entry: ${st.reason}`);
+    if (!st.ok) return refuse(`the credential's status entry: ${st.reason}`);
   }
   // A sub-passport credential's entry: the company's own statement for exactly that sub-passport (kind delegation).
   if (subStatus !== null) {
     const st = verifyStatusEntry(subStatus.entry, companyVerifyKeys(t.id, "agentPassport"), { sha256: subStatus.sha256, kind: "delegation" });
-    if (!st.ok) return invalid(`the credential's status entry: ${st.reason}`);
+    if (!st.ok) return refuse(`the credential's status entry: ${st.reason}`);
+  }
+  // Then the standard proof, when the credential carries one: by one of this company's published keys, over every field.
+  if (isVc) {
+    const s = checkStandardProof(b.document, companyVerifyKeys(t.id, "agentPassport"));
+    standard = { cryptosuite: EDDSA_JCS_2022, result: s.result, ...(s.result === "failed" ? { why: s.why } : {}) };
+    if (s.result === "failed") return refuse(`the eddsa-jcs-2022 proof: ${s.why}`);
   }
   const row = await db.one<PassportRow>("agent_passports", { sha256: sha });
-  if (!row) return invalid("this is not one of the company's passports");
+  if (!row) return refuse("this is not one of the company's passports");
   let status: string = row.revoked_at ? "revoked" : v.ok ? "active" : v.code;
   let reason: string | undefined = row.revoked_at ? `revoked at ${row.revoked_at}` : undefined;
   const m = body.mandate;
@@ -886,6 +944,8 @@ export async function verifyDocument(c: AgentPassCtx, b: z.infer<typeof VerifyBo
     chain.push({ depth: 0, agent: body.agent.name, sha256: sha, status });
     if (parsed.success) for (const [i, l] of parsed.data.entries()) { const h = subPassportSha256(l.body); const r = regs.find((x) => x.sha256 === h); chain.push({ depth: i + 1, agent: l.body.agent.name, sha256: h, status: !r ? "unregistered" : r.revoked_at ? "revoked" : "active" }); }
     if (!ch.ok && status === "active") { status = ch.code === "revoked" ? "revoked" : ch.code === "expired" ? "expired" : "invalid"; reason = `the chain: ${ch.reason}`; }
+    // A sub-passport credential's own proof is the parent agents' signatures down the chain.
+    if (!ch.ok && subStatus && /^(delegation_|broken_link|chain_malformed)/.test(ch.code)) purser = { ...purser, result: "failed", why: ch.reason };
   }
   // A sub-passport's credential is about the sub-agent (money-path review, 20 Dec): the block shows the leaf's agent and
   // its own, narrower limits, and names the CFO's passport it was issued under, never the root's wider limits as its own.
@@ -898,6 +958,7 @@ export async function verifyDocument(c: AgentPassCtx, b: z.infer<typeof VerifyBo
     passport: { sha256: shown.sha256, agent: { id: shown.agent.id, name: shown.agent.name, key_id: shown.agent.key.key_id }, scopes: shown.scopes ?? [],
       mandate: { currency: sm.currency, per_payment_cents: sm.per_payment_cents, per_day_cents: sm.per_day_cents, per_month_cents: sm.per_month_cents, payees: sm.payees_sha256 ? `${sm.payees_sha256.length} named` : "Any", categories: sm.categories ?? [], valid_from: sm.valid_from, valid_until: sm.valid_until } },
     ...(chain.length ? { chain } : {}),
+    ...proofsNow(),
     above_limits: "the CFO approves each payment with a passkey over its exact terms",
   };
 }
@@ -922,10 +983,11 @@ export function agentPassRoutes<C extends AgentPassCtx>(kit: AgentPassKit<C>): A
     { method: "GET", path: "/v1/agents/delegations", summary: "The company's registered sub-passports (newest first, at most 500): each one's SHA-256, its root and parent passports, depth, sub-agent, mandate, action scopes, when registered, and its status (live; revoked when it or a passport above it was revoked; expired when its window or its passport's has ended). Reads only.", need: "read", run: go(async (c) => listDelegations(c)) },
     { method: "POST", path: "/v1/agents/delegations/{sha256}/revoke", summary: "Revokes a sub-passport for good: an owner or the CFO, signed in (a key is refused, 403). Every link below it is refused from then on, and the company's status list says so.", need: "read", run: go(async (c) => revokeDelegation(c, c.params[0] ?? "")) },
     { method: "POST", path: "/v1/agents/permission-check", summary: "Public: whether an agent holds a non-money action scope (read:invoices, propose:payment): { company, passport_sha256, chain? (for a sub-agent), request (the agent's own, purser.agent-action/v1: passport_sha256 of the acting passport, scope, resource?, nonce, at), signature (Ed25519 + ML-DSA-65), action: { scope, resource? } (what the receiver is about to allow) }. allowed, or refused with a code (scope_not_granted, no_scopes, revoked, stale, another action). Never approves a payment (approves_payment: false): no scope names a money verb. Refused under the emergency stop. At most 30 a minute per passport and caller.", need: "public", run: go(async (c) => permissionCheck(c, await kit.body(c, PermissionCheckBody, 64_000), (t) => kit.stopped(c, t))) },
-    { method: "GET", path: "/v1/agents/vc", summary: "Public: one passport as a W3C Verifiable Credential (VC Data Model 2.0) (?company=<address>&passport_sha256=): the signed passport as credentialSubject.passport, the company's composite signature as a DataIntegrityProof (cryptosuite purser-ed25519-mldsa65-2026, Purser's own: not a registered Data Integrity suite), the CFO's passkey assertion as evidence, and its entry in the company's Bitstring Status List. For a registered sub-passport's SHA-256, the sub-passport as its own credential: the parent agent's signature as the proof (the issuer is that agent's key, not the company), the links between the CFO's passport and it as evidence, and its own status entry (kind delegation), signed by the company. Check it against GET /v1/agents/trust.", need: "public", run: go(async (c) => passportCredential(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "")) },
-    { method: "GET", path: "/v1/agents/status-list", summary: "Public: the company's Bitstring Status List of revoked passports and sub-passports (?company=<address>), a BitstringStatusListCredential signed by the company (Ed25519 + ML-DSA-65), valid ten minutes: bit i is set when the credential with status index i is revoked, itself or by a passport above it. A verifier checks revocation without asking about one passport.", need: "public", run: go(async (c) => companyStatusList(c, SLUG.parse(c.url.searchParams.get("company") ?? ""))) },
+    { method: "GET", path: "/v1/agents/vc", summary: "Public: one passport as a W3C Verifiable Credential (VC Data Model 2.0) (?company=<address>&passport_sha256=): the signed passport as credentialSubject.passport, the CFO's passkey assertion as evidence, its entry in the company's Bitstring Status List, and a proof set of two: the company's composite signature (cryptosuite purser-ed25519-mldsa65-2026, Purser's own: not a registered Data Integrity suite; Purser's verifier requires it), then a W3C Data Integrity eddsa-jcs-2022 proof over the whole credential by the Ed25519 half of the same company key, which an off-the-shelf verifier checks. The issuer is the company's DID (did:web:<host>:companies:<company>, GET /companies/{company}/did.json). For a registered sub-passport's SHA-256, the sub-passport as its own credential, issued by the company that registered it: the parent agent's signature as Purser's proof (the parent named in credentialSubject.delegatedBy), the company's eddsa-jcs-2022 proof beside it, the links between the CFO's passport and it as evidence, and its own status entry (kind delegation), signed by the company. Check it against GET /v1/agents/trust or the DID document. No proof or credential approves a payment.", need: "public", run: go(async (c) => passportCredential(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "")) },
+    { method: "GET", path: "/v1/agents/status-list", summary: "Public: the company's Bitstring Status List of revoked passports and sub-passports (?company=<address>), a BitstringStatusListCredential issued by the company's DID and signed by it twice (Ed25519 + ML-DSA-65, Purser's suite; and eddsa-jcs-2022, the standard one), valid ten minutes: bit i is set when the credential with status index i is revoked, itself or by a passport above it. A verifier checks revocation without asking about one passport.", need: "public", run: go(async (c) => companyStatusList(c, SLUG.parse(c.url.searchParams.get("company") ?? ""))) },
+    { method: "GET", path: "/companies/{company}/did.json", summary: "Public: the company's DID document (did:web), at the path did:web resolves did:web:<host>:companies:<company> to: the issuer of its agents' credentials. Lists both halves of each of the company's agent keys (the current one, and during a rotation the previous one): the Ed25519 half as a Multikey (publicKeyMultibase), under assertionMethod, which the credentials' eddsa-jcs-2022 proofs name (#<key id>-ed25519); the ML-DSA-65 half (FIPS 204) as a JsonWebKey (kty AKP, alg ML-DSA-65; #<key id>-ml-dsa-65), not under assertionMethod: no registered Data Integrity cryptosuite signs with it yet; and their composite (#<key id>, type PurserCompositeKey2026 defined in the document's own @context, compositeOf naming both halves, no key material of its own), under assertionMethod, which Purser's own proof (purser-ed25519-mldsa65-2026) names, so every company proof's verificationMethod resolves. No sign-in, public keys only, cacheable five minutes; at most 60 a minute per caller. Approves nothing.", need: "public", run: (c) => companyDidDocumentResponse(c, c.params[0] ?? "") },
     { method: "GET", path: "/v1/agents/verify", summary: "Public: the passport verifier page. Paste an agent passport or its credential: who authorized it, what it may do, when it ends, its chain, and whether it is revoked. No sign-in; nothing pasted is kept.", need: "public", run: async () => verifierPage() },
-    { method: "POST", path: "/v1/agents/verify", summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport, its VC, or a sub-passport's VC, which carries its own chain), chain? }. For a sub-passport's VC the passport block is the sub-agent's own (its agent and narrower limits), with kind sub_passport and issued_under naming the CFO's passport. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. At most 30 a minute per caller.", need: "public", run: go(async (c) => verifyDocument(c, await kit.body(c, VerifyBody, 64_000))) },
+    { method: "POST", path: "/v1/agents/verify", summary: "Public: the verifier page's check, nothing stored: { company? (a credential names it), document (a passport, its VC, or a sub-passport's VC, which carries its own chain), chain? }. For a sub-passport's VC the passport block is the sub-agent's own (its agent and narrower limits), with kind sub_passport and issued_under naming the CFO's passport. Answers status (active, revoked, expired, not_yet_valid or invalid with why), who authorized it (company, CFO), the agent, its limits, action scopes and validity, and the chain's links with their status. For a credential, proofs: each proof and whether it passed (purser-ed25519-mldsa65-2026, required; eddsa-jcs-2022, passed or absent; a standard proof that fails makes the credential invalid). At most 30 a minute per caller.", need: "public", run: go(async (c) => verifyDocument(c, await kit.body(c, VerifyBody, 64_000))) },
     { method: "POST", path: "/v1/agents/a2a", summary: "Public: A2A task messaging (JSON-RPC 2.0, protocol 0.3). method message/send, one data part naming a skill: agent_spend_check { company, passport_sha256, request, signature, charge, chain? } (as POST /v1/agents/spend-check: reserved once on Purser's counter, needs_cfo over a limit), agent_kya { company, passport_sha256 } (as GET /v1/kya/{company}/{sha256}), agent_trust { company } (as GET /v1/agents/trust), payment_simulate { amount_eur, payee?, first_payment?, alone_limit_eur?, emergency_stop? } (a dry run of Purser Cloud's default rules: who must act before a payment is paid, and why; nothing is read, stored or paid), agent_receipt and agent_ap2_mandate, agent_permission_check { company, passport_sha256, chain?, request, signature, action } (as POST /v1/agents/permission-check: a non-money scope, never a payment), agent_verify { company?, document, chain? } (as POST /v1/agents/verify, nothing stored), agent_status_list { company } (as GET /v1/agents/status-list). The answer is Purser's message with one data part; another method is -32601, a part that does not read is -32602. Nothing here approves a payment.", need: "public", run: go(async (c) => a2a(c, await kit.body(c, A2aBody, 64_000), (t) => kit.stopped(c, t))) },
     { method: "GET", path: "/v1/agents/receipts", summary: "Public: the paying company's signed receipt for one reserved agent spend (?company=<address>&passport_sha256=&request_sha256=): the payer's passport and agent, the payee, the amount (integer cents), the currency, the request's SHA-256 as the terms, the spend's id, and who allowed it (passport, or cfo_passkey over an ask); for a sub-agent's spend (passport_sha256 its sub-passport's), the chain from the CFO's passport down to it. Signed with the company's composite key (Ed25519 + ML-DSA-65); check it against GET /v1/agents/trust. It says the spend was reserved within the company's controls, not that a merchant was paid.", need: "public", run: go(async (c) => receipt(c, SLUG.parse(c.url.searchParams.get("company") ?? ""), c.url.searchParams.get("passport_sha256") ?? "", c.url.searchParams.get("request_sha256") ?? "")) },
     { method: "GET", path: "/v1/agents/asks", summary: "The company's agent asks: spends over an agent's passport waiting for the CFO, and the decided ones (newest first, at most 200): the passport, the request's SHA-256, payee, amount (integer cents), currency, why it is over, status (waiting, approved, rejected), who decided and when. Reads only.", need: "read", run: go(async (c) => ({ asks: (await c.db!.select<AskRow>("agent_spend_asks", {}, { order: ["asked_at"], desc: true, limit: 200 })).map(({ request_json, ...a }) => ({ ...a, request: JSON.parse(request_json) as unknown })) })) },

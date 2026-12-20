@@ -1,7 +1,8 @@
 // The public passport verifier page (20 Dec 2026; GET /v1/agents/verify, cloud/src/agentPassRoutes.ts): paste an agent
 // passport or its Verifiable Credential, see who authorized it, what it may do, when it ends, its chain and whether it
 // is revoked. No sign-in. The page posts what was pasted to POST /v1/agents/verify, which parses it with zod, checks it
-// against the company's published keys and stores nothing of it. Everything shown is written with textContent: a
+// against the company's published keys and stores nothing of it. For a credential it shows each proof and whether it
+// passed (20 Dec 2026): Purser's own (Ed25519 + ML-DSA-65, required) and the standard W3C one (eddsa-jcs-2022). Everything shown is written with textContent: a
 // passport's names are the issuer's data, never markup. Its own nonce CSP: no other script, style or connection.
 
 const nonceOf = (): string => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
@@ -29,10 +30,13 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==u
 const money=(c,cur)=>new Intl.NumberFormat(undefined,{style:"currency",currency:cur}).format(c/100);
 const COLORS={active:"var(--ok)",revoked:"var(--bad)",expired:"var(--warn)",not_yet_valid:"var(--warn)",invalid:"var(--bad)"};
 const LABELS={active:"Valid",revoked:"Revoked",expired:"Expired",not_yet_valid:"Not valid yet",invalid:"Not valid"};
+const PROOFS={"purser-ed25519-mldsa65-2026":"Purser's proof (Ed25519 + ML-DSA-65)","eddsa-jcs-2022":"W3C Data Integrity (eddsa-jcs-2022)"};
+const RESULTS={passed:["Passed","var(--ok)"],failed:["Failed","var(--bad)"],absent:["Not included","var(--mute)"]};
 function grid(rows){const g=el("div","grid");for(const [k,v] of rows){if(v===undefined||v===null||v==="")continue;g.append(el("div","k",k),el("div","v",v));}return g;}
 function show(r){const out=$("#out");out.replaceChildren();out.style.display="block";
  const st=r.status||"invalid";const head=el("div","card");const p=el("span","pill",LABELS[st]||st);p.style.setProperty("--c",COLORS[st]||"var(--bad)");head.append(p);
  if(r.reason)head.append(el("div","why",r.reason));out.append(head);
+ if(r.proofs&&r.proofs.length){const c=el("div","card");const ul=el("ul","chain");for(const x of r.proofs){const li=el("li");const [w,col]=RESULTS[x.result]||[x.result,"var(--bad)"];const s=el("span","pill",w);s.style.setProperty("--c",col);li.append(el("span","",PROOFS[x.cryptosuite]||x.cryptosuite),s);ul.append(li);}c.append(ul);out.append(c);}
  if(!r.passport)return;const m=r.passport.mandate;
  const a=el("div","card");a.append(grid([["Authorized by",r.authorized_by.cfo+" · "+r.authorized_by.company],["Agent",r.passport.agent.name+" ("+r.passport.agent.id+")"],["Sub-passport",r.issued_under?r.issued_under.label:""],
   ["Per payment",money(m.per_payment_cents,m.currency)],["Per day",money(m.per_day_cents,m.currency)],["Per month",money(m.per_month_cents,m.currency)],
@@ -56,7 +60,7 @@ export function verifierPage(): Response {
 <form id="f"><textarea id="doc" spellcheck="false" placeholder="Paste a passport or credential (JSON)" aria-label="Passport or credential" required></textarea>
 <div class="row"><input id="co" placeholder="Company address (optional for a credential)" aria-label="Company address" autocomplete="off"><button id="go" type="submit">Verify</button></div></form>
 <section id="out" aria-live="polite"></section>
-<p class="foot">Checked against the company's published keys. Nothing you paste is kept.</p>
+<p class="foot">Checked against the company's published keys and its DID document. Nothing you paste is kept.</p>
 </main><script nonce="${nonce}">${JS}</script></body></html>`;
   return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
     "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });

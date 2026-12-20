@@ -1,0 +1,77 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-signin-remove (root, purser-signin-remove.service, started only by purser-gated): removes a sign-in method of
+# the desktop owner, and never adds one. Its whole input is one line the gate wrote (src/signin.ts planSigninRemoval):
+#   fingerprints <user>        fprintd-delete <user>: every finger of that user (they only ever unlock the screen)
+#   u2f <user> <id>            one login key from /etc/security/purser-u2f-keys, named by its short id: the first 16 hex
+#                              of SHA-256("purser/key-page/v1" NUL key handle), as the Sign-in page shows it
+# Anything else is refused, and so is any user but the desktop owner (purser-desktop's first member, uid >= 1000; never
+# root): the gate decides the user, and this checks it again. The LAST login key of a user is refused too: pam_u2f
+# runs with nouserok, so a user with no key signs in with the password alone (the PIN-plus-key rule would be off).
+# The answer is one JSON line for the gate, made of fixed words and a count only; the gate parses it with zod. No key
+# handle or public key is ever printed. The answer goes to root's own directory (/var/lib/purser-signin, the unit's
+# StateDirectory, 0755): nothing in it is the gate's to plant or swap, and root never writes into the gate's directory.
+# The gate's request is only read (bounded, checked word by word).
+set -euo pipefail
+umask 077
+MAP="${PURSER_U2F_MAPPINGS:-/etc/security/purser-u2f-keys}"
+REQ="${PURSER_SIGNIN_REQUEST:-/var/lib/purser-gate/signin-remove.req}"
+OUT="${PURSER_SIGNIN_RESULT:-/var/lib/purser-signin/signin-remove.json}"
+otmp="" tmp=""
+trap 'rm -f -- "${otmp:-}" "${tmp:-}"' EXIT
+# A stale answer is never read as this run's: the old one goes first.
+rm -f -- "$OUT"
+
+answer() { otmp="$(mktemp "$OUT.XXXXXX")"; printf '%s\n' "$1" >"$otmp"; chmod 0644 "$otmp"; mv -fT -- "$otmp" "$OUT"; otmp=""; }
+refuse() { answer "{\"v\":1,\"ok\":false,\"code\":\"$1\"}"; echo "refused: $1" >&2; exit 3; }
+
+line="$(head -c 200 -- "$REQ" 2>/dev/null | head -n 1 || true)"
+user_re='^[a-z_][a-z0-9_-]{0,31}$'
+read -r kind user id extra <<<"$line" || true
+[[ -z "${extra:-}" ]] || refuse not_removal
+[[ "${user:-}" =~ $user_re ]] || refuse not_removal
+case "$kind" in fingerprints|u2f) ;; *) refuse not_removal ;; esac
+pw="$(getent passwd "$user" || true)"
+[[ -n "$pw" ]] || refuse no_user
+uid="$(cut -d: -f3 <<<"$pw")"
+[[ "$uid" =~ ^[0-9]+$ && "$uid" -ge 1000 && "$uid" -lt 60000 && "$user" != root ]] || refuse not_owner
+owner="$(getent group purser-desktop | cut -d: -f4 | cut -d, -f1 || true)"
+[[ -n "$owner" && "$user" == "$owner" ]] || refuse not_owner
+
+case "$kind" in
+  fingerprints)
+    [[ -z "${id:-}" ]] || refuse not_removal
+    fprintd-delete "$user" >/dev/null 2>&1 || refuse failed
+    answer '{"v":1,"ok":true,"kind":"fingerprints","left":0}'
+    ;;
+  u2f)
+    [[ "${id:-}" =~ ^[0-9a-f]{16}$ ]] || refuse not_removal
+    [[ -f "$MAP" ]] || refuse not_enrolled
+    # Every line of the user is kept; only the one key whose id matches is taken out of the line that holds it. A line
+    # left with no key is dropped; every other line stays as it was.
+    tmp="$(mktemp "$MAP.XXXXXX")"
+    found=0 left=0
+    while IFS= read -r l || [[ -n "$l" ]]; do
+      if [[ "$l" == "$user:"* ]]; then
+        IFS=':' read -r -a creds <<<"${l#"$user":}"
+        keep=()
+        for c in "${creds[@]}"; do
+          [[ -n "$c" ]] || continue
+          kh="${c%%,*}"
+          sum="$(printf 'purser/key-page/v1\0%s' "$kh" | sha256sum | cut -c1-16)"
+          if [[ "$sum" == "$id" && "$found" == 0 ]]; then found=1; else keep+=("$c"); fi
+        done
+        left=$((left + ${#keep[@]}))
+        if [[ "${#keep[@]}" -ge 1 ]]; then printf '%s:%s\n' "$user" "$(IFS=':'; printf '%s' "${keep[*]}")"; fi
+      else
+        printf '%s\n' "$l"
+      fi
+    done <"$MAP" >"$tmp"
+    [[ "$found" == 1 ]] || refuse not_enrolled
+    [[ "$left" -ge 1 ]] || refuse last_key
+    chmod 0644 "$tmp"
+    mv -fT -- "$tmp" "$MAP"
+    tmp=""
+    answer "{\"v\":1,\"ok\":true,\"kind\":\"u2f\",\"left\":$left}"
+    ;;
+esac

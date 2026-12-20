@@ -103,11 +103,10 @@ export function scanRow(newest: { name: string; raw: string } | null, verify: (b
   let ok: boolean; try { ok = verify({ text: f.body, publicKey: f.publicKey, signature: f.signature }).valid; } catch { ok = false; }
   return ok ? { ...base, level: "pq", state: "Signed, verifies", detail: `the newest scan (${newest.name}) verifies with its ML-DSA-65 signature (FIPS 204)` } : { ...base, level: "bad", state: "Does not verify", detail: `the newest scan (${newest.name}) no longer verifies: it was changed after signing` };
 }
-export function browserRow(id: "firefox" | "chromium", policyJson: (string | null)[]): PqRow {
-  const label = id === "firefox" ? "Firefox (ML-KEM in TLS)" : "Chromium (ML-KEM in TLS)";
-  const ev = id === "firefox" ? ["/etc/firefox/policies/policies.json"] : ["/etc/chromium/policies/managed/*.json"];
-  const vals = policyJson.filter((x): x is string => x !== null).map((t) => { try { const j = JSON.parse(t) as Record<string, unknown>; return (id === "firefox" ? (j.policies as Record<string, unknown> | undefined)?.PostQuantumKeyAgreementEnabled : j.PostQuantumKeyAgreementEnabled); } catch { return undefined; } });
-  const base = { id, area: "Transport", label, evidence: ev, roadmap: "#443" };
+/** Purser Browser (Chromium under Purser's managed policies; Firefox is not in the image): ML-KEM in TLS by policy. */
+export function browserRow(policyJson: (string | null)[]): PqRow {
+  const vals = policyJson.filter((x): x is string => x !== null).map((t) => { try { return (JSON.parse(t) as Record<string, unknown>).PostQuantumKeyAgreementEnabled; } catch { return undefined; } });
+  const base = { id: "browser", area: "Transport", label: "Purser Browser (ML-KEM in TLS)", evidence: ["/etc/chromium/policies/managed/*.json"], roadmap: "#443" };
   if (vals.includes(false)) return { ...base, level: "classical", state: "Turned off by policy", detail: "a managed policy sets PostQuantumKeyAgreementEnabled to false" };
   if (vals.includes(true)) return { ...base, level: "pq", state: "On by policy", detail: "PostQuantumKeyAgreementEnabled: true in the managed policy: X25519MLKEM768 offered to every site" };
   if (!policyJson.some((x) => x !== null)) return { ...base, level: "unknown", state: "No policy", detail: "no managed policy file could be read" };
@@ -156,8 +155,7 @@ export function pqcReader(o: { root?: string; run?: Run; scansDir: string; vpnPq
         sshClientRow({ sshG: g.status === 0 ? g.stdout : null, supported, main: text("etc/ssh/ssh_config"), dropIns: dir("etc/ssh/ssh_config.d") }),
         sshServerRow({ active: active.stdout.trim() === "active" ? true : active.stdout.trim() ? false : null, supported, main: text("etc/ssh/sshd_config"), dropIns: dir("etc/ssh/sshd_config.d") }),
         vpnRow(o.vpnPq()),
-        browserRow("firefox", [text("etc/firefox/policies/policies.json")]),
-        browserRow("chromium", chromium),
+        browserRow(chromium),
         scanRow(newest, o.verify),
         keyRow(keys),
         imageRow(text("etc/containers/policy.json")),
@@ -177,8 +175,7 @@ export function samplePqc(nowIso: string) {
     sshClientRow({ sshG: "kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com\n", supported: sup, main: null, dropIns: [] }),
     sshServerRow({ active: false, supported: sup, main: "Include /etc/ssh/sshd_config.d/*.conf\n", dropIns: [["/etc/ssh/sshd_config.d/05-purser-pq.conf", pqKex]] }),
     vpnRow({ mode: "pq-psk", detail: "post-quantum: WireGuard with an ML-KEM-768 pre-shared key, renewed 21 s ago (sample)" }),
-    browserRow("firefox", ['{"policies":{"PostQuantumKeyAgreementEnabled":true}}']),
-    browserRow("chromium", ['{"PostQuantumKeyAgreementEnabled":true}']),
+    browserRow(['{"PostQuantumKeyAgreementEnabled":true}']),
     { ...scanRow(null, () => ({ valid: false })), level: "pq" as PqLevel, state: "Signed, verifies", detail: "the newest scan verifies with its ML-DSA-65 signature (sample)" },
     keyRow([{ info: { postQuantum: true, purserFirmware: true, algorithms: [{ name: "ML-DSA-65", pq: true }, { name: "ES256", pq: false }] } }]),
     imageRow('{"transports":{"docker":{"ghcr.io/agamemnon-coder/purser-os-workstation":[{"type":"sigstoreSigned"}]}}}'),

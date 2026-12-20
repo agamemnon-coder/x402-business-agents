@@ -1,0 +1,109 @@
+# Turnstone (Crow Inc., myturnstone.ai) in Purser's sandbox, for the desktop user %i (src/turnstone.ts, TURNSTONE.md).
+# Started by `purser-turnstone start` (polkit: the desktop user may start and stop its own instance only). It runs as
+# purser-turnstone, never as the owner: no home, no /run/user, no vault, no gate or desk socket, no sealed credential,
+# no USB or hidraw (no security key, no Purser Key), no camera, microphone or GPU, no capability, a seccomp filter,
+# memory and CPU caps. Its window: the owner's one Wayland socket, bound in by the root step below (never X11).
+# /run is an empty read-only tmpfs but for this owner's run directory: no resolved varlink (no DNS tunnel), no D-Bus,
+# no journal, avahi, CUPS or userdb socket, no other owner's run. Its network: its own namespace (purser-turnstone,
+# made by purser-turnstone-nft.service) with only loopback, where systemd binds two listeners for Purser: the HTTPS
+# proxy (127.0.0.1:8482, the owner's allowlist) and the MCP relay (127.0.0.1:8481, Purser's read tools). Anything else
+# is counted and dropped there (the count of each run is kept for Settings). Abstract Unix sockets are per namespace, so the session's are out of reach too.
+[Unit]
+Description=Turnstone in Purser's sandbox (for %i)
+# Stopped by Lockdown Mode or by root: it does not start again until the gate lifts the stop (PIN and key).
+ConditionPathExists=!/var/lib/purser-gate/turnstone-stopped.json
+Requires=purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket
+After=purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+# The root steps ("+": outside the sandbox): check the app (owner, mode, every directory above), record its SHA-256
+# (a change is warned about), refuse while Lockdown Mode is on, bind the owner's one Wayland socket; and undo it.
+ExecStartPre=+/usr/bin/node /usr/lib/purser/workstation/purser-turnstone.mjs prepare %i
+ExecStart=/usr/libexec/purser/purser-turnstone run
+ExecStopPost=+/usr/bin/node /usr/lib/purser/workstation/purser-turnstone.mjs cleanup %i
+EnvironmentFile=-/run/purser-turnstone/%i/launch.env
+Restart=no
+TimeoutStopSec=5s
+KillMode=control-group
+SendSIGKILL=yes
+
+User=purser-turnstone
+Group=purser-turnstone
+StateDirectory=purser-turnstone
+StateDirectoryMode=0700
+UMask=0077
+Environment=HOME=/var/lib/purser-turnstone
+Environment=XDG_RUNTIME_DIR=/tmp/xdg-runtime
+Environment=XDG_SESSION_TYPE=wayland
+Environment=ELECTRON_OZONE_PLATFORM_HINT=wayland
+Environment=LIBGL_ALWAYS_SOFTWARE=1
+# Chromium's own sandbox needs user namespaces or a set-uid helper, both refused here; this unit is the boundary.
+Environment=ELECTRON_DISABLE_SANDBOX=1
+# Every request through its proxy: the owner's allowlist, HTTPS on 443 only. Purser's MCP endpoint is direct.
+Environment=HTTPS_PROXY=http://127.0.0.1:8482
+Environment=https_proxy=http://127.0.0.1:8482
+Environment=HTTP_PROXY=http://127.0.0.1:8482
+Environment=http_proxy=http://127.0.0.1:8482
+Environment=ALL_PROXY=http://127.0.0.1:8482
+Environment=NO_PROXY=127.0.0.1:8481
+Environment=no_proxy=127.0.0.1:8481
+Environment=NODE_USE_ENV_PROXY=1
+Environment=PURSER_MCP_URL=http://127.0.0.1:8481/mcp
+UnsetEnvironment=DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK PULSE_SERVER PIPEWIRE_REMOTE
+
+# Privileges: none.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+KeyringMode=private
+RemoveIPC=yes
+# MemoryDenyWriteExecute= is not set: Electron's V8 compiles JavaScript at run time and would not start.
+# The file system: the OS read-only, the owner's homes and runtime directories gone, Purser's own state gone.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TemporaryFileSystem=/dev/shm:mode=1777
+# /run: empty and read-only, but for this owner's run directory (launch.env and the Wayland socket's bind).
+TemporaryFileSystem=/run:ro
+BindReadOnlyPaths=/run/purser-turnstone/%i
+InaccessiblePaths=-/var/home -/var/roothome -/var/lib/purser-gate -/var/lib/purser-vault -/var/lib/purser-vaultui -/var/lib/purser -/var/lib/purser-llm -/var/lib/purser-uptime
+InaccessiblePaths=-/etc/purser -/etc/credstore -/etc/credstore.encrypted -/var/lib/systemd/credential.secret -/etc/security -/etc/usbguard -/etc/ssh -/var/log
+# Devices: none (PrivateDevices: no USB, hidraw, video, sound or GPU node; DevicePolicy=closed).
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateIPC=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+# System calls: the service set, less the privileged, mount, debug, raw I/O and kernel-module groups.
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @mount @debug @raw-io @reboot @swap @module @clock @cpu-emulation @obsolete
+SystemCallErrorNumber=EPERM
+# The network: its own namespace, loopback only (and a second fence here); it may bind no port (SocketBindDeny), and has
+# no netlink (no sock_diag, no route listing; Chromium logs that it cannot watch the network and goes on).
+NetworkNamespacePath=/run/netns/purser-turnstone
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+SocketBindDeny=any
+# Resources.
+MemoryHigh=3G
+MemoryMax=4G
+MemorySwapMax=0
+CPUQuota=200%
+TasksMax=1024
+LimitNOFILE=8192
+LimitCORE=0

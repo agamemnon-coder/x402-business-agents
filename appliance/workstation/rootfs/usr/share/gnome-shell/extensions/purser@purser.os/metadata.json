@@ -1,7 +1,7 @@
 {
   "uuid": "purser@purser.os",
   "name": "Purser",
-  "description": "Purser OS Workstation: the guard, the vault and the N1 link, approvals waiting, Lockdown Mode, the Purser companion, a Purser section in Quick Settings, the launcher on Super+Space, the overview without its dock, and the Purser lock screen (a status line in words, nothing to click). Reads purser-desk's state file; approves nothing.",
+  "description": "Purser OS Workstation: the guard, the vault and the N1 link, approvals waiting, Lockdown Mode, the Purser companion, a Purser section in Quick Settings, the Purser launcher on Super, the hot corner and the Purser button (in place of GNOME's overview and Activities), the Purser bar in place of the dock (pins on Super+1..9), the palette on Super+Space, a session that starts on the desktop and the Cockpit, and the Purser lock screen (a status line in words, nothing to click). Reads purser-desk's state file; approves nothing.",
   "shell-version": [
     "49",
     "50",

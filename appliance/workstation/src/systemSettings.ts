@@ -17,11 +17,13 @@
 import { z } from "zod";
 import { lockView } from "./lockView.js";
 import { parseRadios, type Radios } from "./radios.js";
+import { SIGNIN_PATHS, signinKeys, signinOperator } from "./signin.js";
 
 export type Run = (cmd: string, args: string[]) => { status: number | null; stdout: string; stderr: string };
-export interface SystemDeps { run: Run; readText: (path: string) => string | null; user: string }
+/** `exists` (optional): whether a file is there, for a root-only file the desk may not read (the gate's PIN record). */
+export interface SystemDeps { run: Run; readText: (path: string) => string | null; user: string; exists?: (path: string) => boolean }
 
-export const PAGES = ["wifi", "bluetooth", "display", "sound", "power", "keyboard", "users", "privacy", "updates", "apps", "about"] as const;
+export const PAGES = ["wifi", "bluetooth", "display", "sound", "power", "keyboard", "users", "signin", "privacy", "updates", "apps", "about"] as const;
 export type Page = (typeof PAGES)[number];
 export const PageId = z.enum(PAGES);
 
@@ -349,6 +351,17 @@ export async function readPage(page: Page, d: SystemDeps): Promise<Record<string
     }
     case "users":
       return { page, user: d.user, fingerprints: /^[a-z_][\w.-]{0,31}$/.test(d.user) ? parse(out(d, "fprintd-list", [d.user]), parseFprintdList) : null };
+    case "signin": {
+      // Sign-in (signin.ts): fingers by name, keys by short id, the gate's key and PIN as enrolled or not. With no way to
+      // tell a missing file from an unreadable one (no `exists`), the keys and the operator are "not known".
+      const ex = d.exists, u2f = ex && !ex(SIGNIN_PATHS.u2fKeys) ? "" : d.readText(SIGNIN_PATHS.u2fKeys);
+      return {
+        page, user: d.user,
+        fingerprints: /^[a-z_][\w.-]{0,31}$/.test(d.user) ? parse(out(d, "fprintd-list", [d.user]), parseFprintdList) : null,
+        keys: signinKeys(u2f, d.user),
+        operator: ex ? signinOperator(d.readText(SIGNIN_PATHS.operatorKey), ex(SIGNIN_PATHS.operatorKey), ex(SIGNIN_PATHS.operatorPin)) : null,
+      };
+    }
     case "privacy":
       return { page, lock: lockView((s, k) => gs(d, s, k)?.trim() ?? null, (s, k) => { const r = out(d, "gsettings", ["writable", s, k]); return r === null ? null : r.trim() === "true"; }) };
     case "updates":
@@ -506,8 +519,13 @@ export const CONTROLS: readonly Control[] = [
   { id: "users.fingerprints_delete", page: "users", action: "call.system.set", loosens: false, does: "Remove your fingerprints" },
   { id: "users.panel", page: "users", action: "call.system.panel", loosens: false, does: "Enrol a fingerprint or change the password (polkit asks)" },
   { id: "users.key", page: "users", action: "call.key.enrol", loosens: false, does: "Enrol the Purser Key for sign-in (run0 asks)" },
+  { id: "signin.enrol_finger", page: "signin", action: "call.terminal.open", loosens: false, does: "Enrol a finger: fprintd-enroll in a terminal, where fprintd asks (it unlocks the screen only)" },
+  { id: "signin.fingerprints_remove", page: "signin", action: "call.signin.remove", loosens: false, does: "Remove your fingerprints, through the gate (only removes)" },
+  { id: "signin.key_remove", page: "signin", action: "call.signin.remove", loosens: false, does: "Remove one login key, through the gate; never the last one" },
   { id: "privacy.lockdown_on", page: "privacy", action: "call.lockdown.on", loosens: false, does: "Lockdown Mode on" },
   { id: "privacy.lockdown_off", page: "privacy", action: "call.lockdown.off", loosens: true, does: "Lockdown Mode off" },
+  { id: "privacy.turnstone_stop", page: "privacy", action: "call.turnstone.stop", loosens: false, does: "Stop Turnstone's sandbox now (no key)" },
+  { id: "privacy.turnstone_resume", page: "privacy", action: "call.turnstone.resume", loosens: true, does: "Let Turnstone start again after Lockdown Mode (or root) stopped it (PIN and key)" },
   { id: "privacy.panel", page: "privacy", action: "call.system.panel", loosens: false, does: "Location, recent files, trash and temporary files" },
   { id: "updates.check", page: "updates", action: "call.update.check", loosens: false, does: "Check for a newer signed image" },
   { id: "updates.stage", page: "updates", action: "call.update.stage", loosens: false, does: "Stage the signed image" },

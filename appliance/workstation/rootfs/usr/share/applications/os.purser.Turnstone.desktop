@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Turnstone Sandbox
+Comment=The Turnstone desktop app by Crow Inc., run as its own user in Purser's sandbox: no home, no vault, no keys; only the hosts you allow
+Exec=/usr/libexec/purser/purser-turnstone start
+Icon=os.purser.Turnstone
+Terminal=false
+Categories=Utility;
+Keywords=turnstone;agents;sandbox;ai;
+StartupWMClass=os.purser.Turnstone
+X-GNOME-UsesNotifications=true
+Actions=stop;
+
+[Desktop Action stop]
+Name=Stop Turnstone now
+Exec=/usr/libexec/purser/purser-turnstone stop

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Agent payments demo
+Comment=An agent team spends only what a person allowed: Purser's passport code, offline, with test money; the CFO's Face ID simulated
+Exec=/usr/libexec/purser/purser-app paydemo
+Icon=os.purser.PayDemo
+Terminal=false
+Categories=Office;Finance;
+Keywords=turnstone;passport;kya;spend;limits;receipt;cfo;revoke;demo;
+StartupWMClass=os.purser.PayDemo
+X-GNOME-UsesNotifications=false

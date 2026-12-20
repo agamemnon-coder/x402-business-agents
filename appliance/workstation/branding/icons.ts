@@ -1,5 +1,6 @@
-// Purser OS Workstation's icons, as SVG text (no rendering needed): the apps' icons (hicolor scalable), the top-bar
-// mark (symbolic) and the companion's frames. One module, used by render.ts --assets and by the screenshots.
+// Purser OS Workstation's icons, as SVG text (no rendering needed): the apps' icons (hicolor scalable), the "Purser"
+// icon theme (every system app, the category tiles, the shell's own icons), the top-bar mark (symbolic) and the
+// companion's frames. One module, used by render.ts --assets and by the screenshots.
 import { FEATHER, GRADIENT, markSvg, PALETTE, SHIELD } from "../../shell/src/brand.js";
 
 /** Lucide-style glyphs (24 x 24, stroke 1.8), the same the apps' rail uses (ui/desk.js ICON). */
@@ -19,35 +20,6 @@ export const GLYPHS: Record<string, string[]> = {
   Status: ["M3 12h4l3-8 4 16 3-8h4"],
 };
 const TINT: Record<string, string> = { SecurityCenter: PALETTE.ok, Approvals: PALETTE.warn, Cloud: PALETTE.info, Ask: "#a8c6ff", Agents: PALETTE.violet, Releases: PALETTE.warn, Knowledge: "#a8c6ff", Socials: PALETTE.info, Settings: PALETTE.muted, Welcome: PALETTE.ok, Migrate: PALETTE.info, Audit: PALETTE.ok };
-
-/** The system apps GNOME and Fedora bring, drawn as Purser tiles (the "Purser" icon theme, which inherits Adwaita for
- *  everything else): the app grid and the dock show one family of icons, no stock ones. Keyed by the icon name the
- *  app's .desktop file asks for; the same glyph style (Lucide, 24 x 24) as the apps' rail. */
-export const SYSTEM_ICONS: Record<string, { glyph: string[]; tint: string }> = {
-  "org.gnome.Settings": { glyph: GLYPHS.Settings!, tint: PALETTE.info },
-  "org.gnome.Nautilus": { glyph: ["M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"], tint: PALETTE.info },
-  "org.gnome.Ptyxis": { glyph: ["m4 17 6-6-6-6", "M12 19h8"], tint: PALETTE.ok },
-  "org.gnome.Calculator": { glyph: ["M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M8 6h8", "M16 14v4", "M16 10h.01", "M12 10h.01", "M8 10h.01", "M12 14h.01", "M8 14h.01", "M12 18h.01", "M8 18h.01"], tint: PALETTE.violet },
-  "org.gnome.Calendar": { glyph: ["M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 10h18", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01"], tint: PALETTE.bad },
-  "org.gnome.clocks": { glyph: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 6v6l4 2"], tint: PALETTE.warn },
-  "org.gnome.Snapshot": { glyph: ["M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z", "M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"], tint: PALETTE.violet },
-  "org.gnome.TextEditor": { glyph: ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"], tint: "#a8c6ff" },
-  "org.gnome.Loupe": { glyph: ["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M9 7.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z", "m21 15-5-5L5 21"], tint: PALETTE.ok },
-  "org.gnome.Papers": { glyph: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5"], tint: PALETTE.bad },
-  "org.gnome.SystemMonitor": { glyph: ["M3 3v18h18", "m7 14 4-4 3 3 5-6"], tint: PALETTE.ok },
-  "org.gnome.DiskUtility": { glyph: ["M22 12H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z", "M6 16h.01", "M10 16h.01"], tint: PALETTE.muted },
-  "org.gnome.Software": { glyph: ["M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z", "M3 6h18", "M16 10a4 4 0 0 1-8 0"], tint: PALETTE.info },
-  "org.gnome.Logs": { glyph: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 12h2", "M8 16h6"], tint: PALETTE.muted },
-  "org.gnome.baobab": { glyph: ["M21.21 15.89A10 10 0 1 1 8 2.83", "M22 12A10 10 0 0 0 12 2v10z"], tint: PALETTE.warn },
-  "org.mozilla.firefox": { glyph: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"], tint: PALETTE.warn },
-  "chromium-browser": { glyph: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"], tint: PALETTE.info },
-};
-/** Other names the same apps answer to (an older or a Flatpak .desktop file). */
-export const SYSTEM_ALIASES: Record<string, string> = {
-  firefox: "org.mozilla.firefox", "org.gnome.Evince": "org.gnome.Papers", "org.gnome.Console": "org.gnome.Ptyxis",
-  "org.gnome.Terminal": "org.gnome.Ptyxis", "gnome-control-center": "org.gnome.Settings", "system-file-manager": "org.gnome.Nautilus",
-  "org.gnome.Ptyxis.Devel": "org.gnome.Ptyxis", chromium: "chromium-browser",
-};
 
 /** A Purser tile: deep navy, the mark's gradient on the rim, a tint glow, the glyph in white. */
 export function tileIcon(g: readonly string[], tint: string, id: string): string {
@@ -73,11 +45,6 @@ export const FAMILY = {
   black: { bg: ["#151b2c", "#03050b"], edge: "#c6e2ff", glyph: ["#ffffff", "#c6e2ff"] },
   white: { bg: ["#0b2a33", "#040d14"], edge: "#2dd4bf", glyph: ["#d9fff8", "#2dd4bf"] },
 } as const;
-const SYSTEM_FAMILY: Record<string, keyof typeof FAMILY> = {
-  "org.gnome.Settings": "white", "org.gnome.SystemMonitor": "white", "org.gnome.DiskUtility": "white", "org.gnome.Software": "white",
-  "org.gnome.Logs": "white", "org.gnome.baobab": "white", "org.gnome.Ptyxis": "navy", "org.mozilla.firefox": "navy", "chromium-browser": "navy",
-};
-
 /** A tile in the shape and light of the apps' own icons (the squircle, a gloss from the top left, a hairline that fades
  *  down, the glyph in a two-colour gradient), so a system app sits in the grid as one of the family. The glyph's
  *  gradient is in the glyph's own 24 x 24 space (userSpaceOnUse): per path, a straight line has a bounding box of zero
@@ -93,10 +60,164 @@ export function familyTile(g: readonly string[], fam: keyof typeof FAMILY, id: s
     `<g transform="translate(34 34) scale(2.5)" fill="none" stroke="url(#${id}g)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${g.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`;
 }
 
+type Family = keyof typeof FAMILY;
+/** One app GNOME or Fedora ships, as Purser draws it. */
+export interface SystemApp {
+  /** The icon name its .desktop file asks for (reverse-DNS where the app has one). */
+  readonly id: string;
+  /** The app's own name, as GNOME shows it (never renamed: the tile is Purser's, the app is its project's). */
+  readonly name: string;
+  readonly family: Family;
+  /** Purser's own glyph (24 x 24, stroke): what the app does, never the project's logo. */
+  readonly glyph: readonly string[];
+  /** Other icon names the same app answers to (an older, a Flatpak or a generic .desktop file). */
+  readonly aliases?: readonly string[];
+}
+
+const DOC = "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", FOLD = "M14 2v6h6";
+const CIRCLE = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z";
+const FRAME = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
+const GLOBE = [CIRCLE, "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"];
+const PROMPT = ["m4 17 6-6-6-6", "M12 19h8"];
+const TOOLBOX = ["M4 9h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z", "M9 9V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3", "M3 14h7", "M14 14h7", "M10 13h4v2.5h-4z"];
+
+/** Every app the Fedora Silverblue 45 desktop image (and the Flatpaks Purser keeps) can put in the app grid, drawn as
+ *  a Purser family tile: security in red, the network and building in navy, the work apps in black, the system in
+ *  white (ui/desk.js FAMILY). The "Purser" icon theme carries one SVG per id and per alias (render.ts --icons); the
+ *  image build's check (purser-nofedora-check) fails when a launcher on this list would show another icon. */
+export const SYSTEM_APPS: readonly SystemApp[] = [
+  // The system: settings and the tools that look after the machine.
+  { id: "org.gnome.Settings", name: "Settings", family: "white", glyph: GLYPHS.Settings!, aliases: ["gnome-control-center", "preferences-desktop"] },
+  { id: "org.gnome.SystemMonitor", name: "System Monitor", family: "white", glyph: ["M3 3v18h18", "m7 14 4-4 3 3 5-6"], aliases: ["gnome-system-monitor", "utilities-system-monitor"] },
+  { id: "org.gnome.DiskUtility", name: "Disks", family: "white", glyph: ["M22 12H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z", "M6 16h.01", "M10 16h.01"], aliases: ["gnome-disks"] },
+  { id: "org.gnome.baobab", name: "Disk Usage Analyzer", family: "white", glyph: ["M21.21 15.89A10 10 0 1 1 8 2.83", "M22 12A10 10 0 0 0 12 2v10z"], aliases: ["baobab"] },
+  { id: "org.gnome.Logs", name: "Logs", family: "white", glyph: [DOC, FOLD, "M8 12h2", "M8 16h6"], aliases: ["gnome-logs"] },
+  { id: "org.gnome.Software", name: "Software", family: "white", glyph: ["M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z", "M3 6h18", "M16 10a4 4 0 0 1-8 0"], aliases: ["system-software-install", "gnome-software"] },
+  { id: "org.gnome.Extensions", name: "Extensions", family: "white", glyph: ["M4 4h6v2.2a2 2 0 1 0 4 0V4h6v6h-2.2a2 2 0 1 0 0 4H20v6H4z"] },
+  { id: "org.gnome.Tour", name: "Tour", family: "white", glyph: ["M5 21V4", "M5 4h12l-2.5 4.5L17 13H5"], aliases: ["gnome-tour"] },
+  { id: "org.gnome.Yelp", name: "Help", family: "white", glyph: [CIRCLE, "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7", "M12 17h.01"], aliases: ["yelp", "help-browser"] },
+  { id: "org.freedesktop.IBus.Setup", name: "IBus Preferences", family: "white", glyph: ["M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z", "M6 10h.01", "M10 10h.01", "M14 10h.01", "M18 10h.01", "M8 14h8"], aliases: ["ibus-setup", "ibus"] },
+  { id: "org.freedesktop.MalcontentControl", name: "Parental Controls", family: "white", glyph: ["M8 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", "M3.5 20v-3a4.5 4.5 0 0 1 9 0v3", "M17 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M14 20v-2a3 3 0 0 1 6 0v2"], aliases: ["malcontent-control"] },
+  { id: "nm-connection-editor", name: "Advanced Network Configuration", family: "white", glyph: ["M2 9a15 15 0 0 1 20 0", "M5 12.5a10 10 0 0 1 14 0", "M8.5 16a5 5 0 0 1 7 0", "M12 19.5h.01"], aliases: ["preferences-system-network"] },
+  { id: "htop", name: "Htop", family: "white", glyph: ["M4 20V11", "M9 20V4", "M14 20v-7", "M19 20V8"] },
+  // Security: the firewall, SELinux's troubleshooter, problem reports, keys.
+  { id: "firewall-config", name: "Firewall", family: "red", glyph: ["M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M3 9.33h18", "M3 14.67h18", "M9 4v5.33", "M15 4v5.33", "M6 9.33v5.34", "M12 9.33v5.34", "M18 9.33v5.34", "M9 14.67V20", "M15 14.67V20"], aliases: ["org.fedoraproject.FirewallConfig"] },
+  { id: "setroubleshoot_icon", name: "SELinux Troubleshooter", family: "red", glyph: [SHIELD, "M12 8v4", "M12 15.5h.01"], aliases: ["setroubleshoot", "org.fedoraproject.setroubleshoot"] },
+  { id: "org.freedesktop.GnomeAbrt", name: "Problem Reporting", family: "red", glyph: ["M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4", "M12 17h.01"], aliases: ["gnome-abrt", "abrt"] },
+  { id: "org.gnome.seahorse.Application", name: "Passwords and Keys", family: "red", glyph: ["M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M10.8 12.2 20 3", "M17 6l3 3", "M14.5 8.5l2 2"], aliases: ["seahorse"] },
+  // The network and building: the browsers, the terminal, machines and containers, places.
+  { id: "org.mozilla.firefox", name: "Firefox", family: "navy", glyph: GLOBE, aliases: ["firefox", "mozilla-firefox"] },
+  { id: "chromium-browser", name: "Chromium", family: "navy", glyph: [CIRCLE, "m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"], aliases: ["chromium", "org.chromium.Chromium"] },
+  { id: "org.gnome.Ptyxis", name: "Ptyxis", family: "navy", glyph: PROMPT, aliases: ["org.gnome.Console", "org.gnome.Terminal", "org.gnome.Ptyxis.Devel", "utilities-terminal"] },
+  { id: "org.gnome.Boxes", name: "Boxes", family: "navy", glyph: ["M12 2 3 7v10l9 5 9-5V7z", "m3 7 9 5 9-5", "M12 12v10"], aliases: ["gnome-boxes"] },
+  { id: "org.gnome.Connections", name: "Connections", family: "navy", glyph: ["M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M8 20h8", "M12 16v4", "M8.5 10h6.5", "m13 8 2 2-2 2"] },
+  { id: "toolbox", name: "Toolbx", family: "navy", glyph: TOOLBOX, aliases: ["com.github.containers.Toolbox", "io.podman_desktop.PodmanDesktop"] },
+  { id: "org.gnome.Maps", name: "Maps", family: "navy", glyph: ["M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z", "M9 3v15", "M15 6v15"], aliases: ["gnome-maps"] },
+  { id: "org.gnome.Weather", name: "Weather", family: "navy", glyph: ["M8 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", "M8 1.5v.5", "M3.4 3.4l.4.4", "M2 7h.5", "M12.6 3.4l-.4.4", "M7 20h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.3 1.6A3.2 3.2 0 0 0 7 20z"], aliases: ["gnome-weather"] },
+  // The work apps: files, documents, pictures, sound and time.
+  { id: "org.gnome.Nautilus", name: "Files", family: "black", glyph: ["M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"], aliases: ["system-file-manager", "org.gnome.Nautilus.Devel"] },
+  { id: "org.gnome.TextEditor", name: "Text Editor", family: "black", glyph: ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"], aliases: ["org.gnome.gedit", "accessories-text-editor"] },
+  { id: "org.gnome.Calculator", name: "Calculator", family: "black", glyph: ["M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M8 6h8", "M16 14v4", "M16 10h.01", "M12 10h.01", "M8 10h.01", "M12 14h.01", "M8 14h.01", "M12 18h.01", "M8 18h.01"], aliases: ["accessories-calculator", "gnome-calculator"] },
+  { id: "org.gnome.Calendar", name: "Calendar", family: "black", glyph: ["M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 10h18", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01"], aliases: ["gnome-calendar"] },
+  { id: "org.gnome.clocks", name: "Clocks", family: "black", glyph: [CIRCLE, "M12 6v6l4 2"], aliases: ["gnome-clocks"] },
+  { id: "org.gnome.Contacts", name: "Contacts", family: "black", glyph: ["M5 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5z", "M5 3v18", "M12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", "M8 17a4 4 0 0 1 8 0", "M19 7h2", "M19 12h2", "M19 17h2"], aliases: ["gnome-contacts"] },
+  { id: "org.gnome.Characters", name: "Characters", family: "black", glyph: ["M3 19 8 5l5 14", "M5 14h6", "M17.5 11a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", "M20 11v8"], aliases: ["gnome-characters"] },
+  { id: "org.gnome.font-viewer", name: "Fonts", family: "black", glyph: [FRAME, "M8 8h8", "M12 8v9", "M10 17h4"], aliases: ["gnome-font-viewer", "preferences-desktop-font"] },
+  { id: "org.gnome.Loupe", name: "Image Viewer", family: "black", glyph: [FRAME, "M9 7.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z", "m21 15-5-5L5 21"], aliases: ["org.gnome.eog", "eog"] },
+  { id: "org.gnome.Papers", name: "Document Viewer", family: "black", glyph: [DOC, FOLD, "M8 13h8", "M8 17h5"], aliases: ["org.gnome.Evince", "evince"] },
+  { id: "org.gnome.Showtime", name: "Video Player", family: "black", glyph: [FRAME, "M10 8.5v7l6-3.5z"], aliases: ["org.gnome.Totem", "totem"] },
+  { id: "org.gnome.Decibels", name: "Audio Player", family: "black", glyph: ["M3 12h1.5", "M7 9v6", "M10.5 5v14", "M14 8v8", "M17.5 10.5v3", "M21 12h-.5"] },
+  { id: "org.gnome.Music", name: "Music", family: "black", glyph: ["M9 18V5l11-2v13", "M6.5 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", "M17.5 13.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"], aliases: ["gnome-music"] },
+  { id: "org.gnome.Snapshot", name: "Camera", family: "black", glyph: ["M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z", "M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"], aliases: ["org.gnome.Cheese"] },
+  { id: "org.gnome.SimpleScan", name: "Document Scanner", family: "black", glyph: ["M3 13h18v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z", "M4 13 18 5", "M7 16.5h4", "M17 16.5h.01"], aliases: ["simple-scan"] },
+  { id: "system-config-printer", name: "Print Settings", family: "black", glyph: ["M6 9V3h12v6", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v7H6z"], aliases: ["printer"] },
+];
+
+/** The tiles the image build gives a launcher whose icon the theme does not draw (purser-brand-image), by the first
+ *  main category its .desktop file names (freedesktop's main categories; Utility when it names none). */
+export const CATEGORY_TILES: Readonly<Record<string, { name: string; family: Family; glyph: readonly string[] }>> = {
+  network: { name: "Network", family: "navy", glyph: [CIRCLE, "M2 12h20", "M4.5 7h15", "M4.5 17h15", "M12 2v20"] },
+  office: { name: "Office", family: "black", glyph: [DOC, FOLD, "M8 9h2", "M8 13h8", "M8 17h8"] },
+  graphics: { name: "Graphics", family: "black", glyph: ["M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A4.7 4.7 0 0 0 22 10.7C22 5.9 17.5 2 12 2z", "M7.5 11.5h.01", "M10 7h.01", "M15 7.5h.01"] },
+  audiovideo: { name: "Sound and Video", family: "black", glyph: ["M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M7 3v18", "M17 3v18", "M3 8h4", "M3 16h4", "M17 8h4", "M17 16h4", "M10.5 9.5v5l4-2.5z"] },
+  development: { name: "Development", family: "navy", glyph: ["m8 7-5 5 5 5", "m16 7 5 5-5 5", "m14 4-4 16"] },
+  system: { name: "System", family: "white", glyph: ["M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z", "M10 10h4v4h-4z", "M9 2v4", "M15 2v4", "M9 18v4", "M15 18v4", "M2 9h4", "M2 15h4", "M18 9h4", "M18 15h4"] },
+  settings: { name: "Settings", family: "white", glyph: ["M4 6h9", "M17 6h3", "M15 4v4", "M4 12h3", "M11 12h9", "M9 10v4", "M4 18h11", "M19 18h1", "M17 16v4"] },
+  utility: { name: "Utilities", family: "black", glyph: ["M15 3a6 6 0 0 0-5.6 8.1L3 17.5 6.5 21l6.4-6.4A6 6 0 0 0 21 9l-3.5 3.5-3-3L18 6a6 6 0 0 0-3-3z"] },
+  game: { name: "Games", family: "black", glyph: ["M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-7.2 2.4L14 14h-4l-.8 1.4A4 4 0 0 1 2 13v-1a4 4 0 0 1 4-4z", "M6 11v3", "M4.5 12.5h3", "M16 11.5h.01", "M18.5 13h.01"] },
+  education: { name: "Education", family: "black", glyph: ["M2 9l10-5 10 5-10 5z", "M6 11v5c2 2 10 2 12 0v-5", "M22 9v6"] },
+  science: { name: "Science", family: "black", glyph: ["M9 2h6", "M10 2v6.5L4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 8.5V2", "M7 15h10"] },
+};
+export const categoryIconName = (cat: string) => `purser-category-${cat}`;
+
+/** The system apps by their icon name, and the other names they answer to (alias to the app's own id). */
+export const SYSTEM_ICONS: Readonly<Record<string, SystemApp>> = Object.fromEntries(SYSTEM_APPS.map((a) => [a.id, a]));
+export const SYSTEM_ALIASES: Readonly<Record<string, string>> = Object.fromEntries(SYSTEM_APPS.flatMap((a) => (a.aliases ?? []).map((x) => [x, a.id])));
+
+const tileId = (name: string) => `p${name.replace(/[^A-Za-z0-9]/g, "")}`;
 /** A system app's icon in the Purser theme. */
 export function systemIcon(name: string): string {
-  return familyTile(SYSTEM_ICONS[name]!.glyph, SYSTEM_FAMILY[name] ?? "black", `p${name.replace(/[^A-Za-z0-9]/g, "")}`);
+  const a = SYSTEM_ICONS[name]!;
+  return familyTile(a.glyph, a.family, tileId(name));
 }
+/** A category's tile in the Purser theme. */
+export function categoryIcon(cat: string): string {
+  const c = CATEGORY_TILES[cat]!;
+  return familyTile(c.glyph, c.family, tileId(`category${cat}`));
+}
+
+// The shell's own icons, symbolic (one colour that GNOME Shell and GTK recolour): filled shapes only, because both
+// recolour a symbolic SVG by setting its paths' fill (a stroked outline would fill in).
+const SYM = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><g fill="#bebebe">${body}</g></svg>`;
+const SHIELD16 = "M8 .8C10 2.2 12.2 3 14.2 3v5c0 3.8-2.6 6-6.2 7.3C4.4 14 1.8 11.8 1.8 8V3C3.8 3 6 2.2 8 .8Z" +
+  "M8 2.75C6.4 3.85 4.8 4.4 3.4 4.55V8c0 2.8 1.8 4.6 4.6 5.6 2.8-1 4.6-2.8 4.6-5.6V4.55C11.2 4.4 9.6 3.85 8 2.75Z";
+const FEATHER16 = "M10.8 5.1C8.3 5.3 6.5 7.1 6.1 10.1l-.8 1.4.8.3.7-1.1c2.9-.4 4.2-2.6 4-5.6Z";
+/** Purser's mark as a symbolic icon: the shield's rim and the feather. */
+const markSymbolic = () => SYM(`<path fill-rule="evenodd" d="${SHIELD16}"/><path d="${FEATHER16}"/>`);
+/** The app grid's button: Purser's grid of tiles, the shield at its centre. */
+const appGridSymbolic = () => {
+  const cells = [1, 6.3, 11.6].flatMap((y) => [1, 6.3, 11.6].map((x) => [x, y] as const)).filter(([x, y]) => !(x === 6.3 && y === 6.3));
+  return SYM(cells.map(([x, y]) => `<rect x="${x}" y="${y}" width="3.4" height="3.4" rx="1.1"/>`).join("") +
+    `<path d="M8 5.9c.8.6 1.6.9 2.4.9v1.6c0 1.4-1 2.3-2.4 2.8-1.4-.5-2.4-1.4-2.4-2.8V6.8c.8 0 1.6-.3 2.4-.9Z"/>`);
+};
+/** Settings' gear (the Quick Settings button and the Settings window's own symbolic icon): eight teeth, a hole. */
+const gearSymbolic = () => {
+  const pts: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 === 0 ? 7.2 : 5.5;
+    for (const d of [-0.13, 0.13]) {
+      const t = ((i + 0.5) * Math.PI) / 8 + d;
+      pts.push(`${(8 + r * Math.cos(t)).toFixed(2)} ${(8 + r * Math.sin(t)).toFixed(2)}`);
+    }
+  }
+  return SYM(`<path fill-rule="evenodd" d="M${pts.join("L")}ZM8 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2Z"/>`);
+};
+
+/** The shell's own icons the owner sees, by the theme folder and icon name GNOME asks for: the app grid's button, the
+ *  distribution's logo wherever GNOME, GNOME Initial Setup or an extension asks for it (start-here, distributor-logo,
+ *  and the name Fedora's logo package gave it), and Settings' symbolic gear. */
+export function shellIcons(): Record<string, string> {
+  const mark = markSymbolic(), logo = markSvg(128, "pstart");
+  return {
+    "symbolic/actions/view-app-grid-symbolic.svg": appGridSymbolic(),
+    "symbolic/apps/org.gnome.Settings-symbolic.svg": gearSymbolic(),
+    "symbolic/places/start-here-symbolic.svg": mark,
+    "symbolic/places/distributor-logo-symbolic.svg": mark,
+    "symbolic/places/fedora-logo-icon-symbolic.svg": mark,
+    "scalable/places/start-here.svg": logo,
+    "scalable/places/distributor-logo.svg": logo,
+    "scalable/places/fedora-logo-icon.svg": logo,
+  };
+}
+
+/** The theme's index: scalable tiles for the apps and the logo, symbolic icons for the shell. */
+export const THEME_INDEX = [
+  "[Icon Theme]", "Name=Purser",
+  "Comment=Purser OS: every app in the grid as a Purser tile, the shell's own icons Purser's; everything else from Adwaita",
+  "Inherits=Adwaita,hicolor", "Directories=scalable/apps,scalable/places,symbolic/actions,symbolic/apps,symbolic/places", "",
+  ...[["scalable/apps", 128, 16, "Applications"], ["scalable/places", 128, 16, "Places"], ["symbolic/actions", 16, 8, "Actions"], ["symbolic/apps", 16, 8, "Applications"], ["symbolic/places", 16, 8, "Places"]]
+    .flatMap(([dir, size, min, ctx]) => [`[${dir}]`, `Size=${size}`, `MinSize=${min}`, "MaxSize=512", "Type=Scalable", `Context=${ctx}`, ""]),
+].join("\n");
 
 /** The top bar's mark (symbolic: one colour, GNOME tints it). */
 export function symbolicMark(): string {

@@ -112,7 +112,7 @@ export function migrateOps(d: OpsDeps) {
         progress: WHATS.map(progress), wifi: wifi(), summary: readMigrateSummary(d.read(summaryFile)).imports.slice(-12).reverse(),
         items: [
           { id: "documents", title: "Documents", detail: "Documents, Desktop, Pictures, Music and Videos into ~/Windows" },
-          { id: "bookmarks", title: "Bookmarks", detail: "Edge's or Chrome's Bookmarks as a file Firefox imports (~/Windows/bookmarks.html)" },
+          { id: "bookmarks", title: "Bookmarks", detail: "Edge's or Chrome's Bookmarks as a file Purser Browser imports (~/Windows/bookmarks.html)" },
           { id: "wifi", title: "Wi-Fi", detail: "The networks you exported to the stick (netsh wlan export profile key=clear)" },
         ],
       };

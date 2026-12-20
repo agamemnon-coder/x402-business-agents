@@ -45,7 +45,7 @@ export interface SecurityDeps {
   integrity: () => unknown;
   honeyScript: () => string | null;
   connect: Connect;
-  /** Opens a terminal running argv (Ptyxis), for what needs the administrator's password (run0 asks in it). */
+  /** Opens a terminal running argv (Purser Terminal), for what needs the administrator's password (run0 asks in it). */
   terminal: (argv: readonly string[]) => boolean;
   /** Writes an export and says where; absent: the export is returned, not written (the sample). */
   write?: (name: string, text: string) => string;
@@ -156,8 +156,14 @@ export const connectLocal: Connect = (host, port, timeoutMs) => new Promise((res
   const done = (v: boolean) => { s.destroy(); resolve(v); };
   s.once("connect", () => done(true)); s.once("timeout", () => done(false)); s.once("error", () => done(false));
 });
-/** The live back end's terminal: Ptyxis in a new window, detached. */
-export const ptyxis = (argv: readonly string[]): boolean => { try { const c = spawn("ptyxis", ["--new-window", "--", ...argv], { detached: true, stdio: "ignore" }); c.on("error", () => undefined); c.unref(); return true; } catch { return false; } };
+/** The system's terminal: Purser Terminal (purser-terminal, VTE), which replaced Ptyxis in the image. */
+export const PURSER_TERMINAL = "/usr/libexec/purser/purser-terminal";
+/** purser-terminal's argv for a new window in `dir`, running `command` there when given (else the login shell). */
+export const terminalArgs = (dir: string | null, command?: readonly string[]): string[] => ["--new-window", ...(dir ? ["--working-directory", dir] : []), ...(command?.length ? ["--", ...command] : [])];
+/** Starts purser-terminal with `args`, detached; false when it could not be started. */
+export const openTerminal = (args: readonly string[]): boolean => { try { const c = spawn(PURSER_TERMINAL, [...args], { detached: true, stdio: "ignore" }); c.on("error", () => undefined); c.unref(); return true; } catch { return false; } };
+/** The live back end's terminal: Purser Terminal in a new window running argv, detached. */
+export const purserTerminal = (argv: readonly string[]): boolean => openTerminal(terminalArgs(null, argv));
 
 /** The live back end's writer: ~/Purser/Exports, 0600, never over an existing file. */
 export function exportWriter(dir: string) {

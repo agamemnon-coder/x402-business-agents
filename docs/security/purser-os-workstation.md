@@ -42,7 +42,7 @@ holds two worlds that meet at one narrow door:
 
 ```
  ┌───────────────────────────── the desktop (Purser OS Workstation) ─────────────────────────────┐
- │ GNOME, Firefox, Flatpak apps, Ptyxis       Purser's apps (purser-desk, 127.0.0.1:8470, strict CSP) │
+ │ GNOME, Purser Browser, Flatpaks, Ptyxis    Purser's apps (purser-desk, 127.0.0.1:8470, strict CSP) │
  │ the indicator and the companion            the confined Purser Cloud profile (Chromium)            │
  │          │ typed requests only                         │ an approval's exact terms                 │
  │          ▼                                             ▼                                           │
@@ -141,6 +141,27 @@ If the words are missing or wrong, or the screen looks off: press Esc and pull t
 5. The assertion goes back through the native host to the page and to Purser Cloud, whose execution guard checks it as
    it checks every passkey (CLAUDE.md invariants 1 and 2). Nothing on the desktop can approve.
 
+### The everyday browser: Purser Browser
+
+Firefox is not in the image (the Containerfile removes it and fails if it is still there). The browser is **Purser
+Browser** (`/usr/libexec/purser/purser-browser`, `os.purser.Browser.desktop`, the default for http, https and HTML in
+`/etc/xdg/mimeapps.list`): the Chromium the image installs, because it has full WebAuthn and passkey support, in its own
+profile (`~/.local/share/purser-browser`, 0700), on Wayland, with no flag that loosens its sandbox. Its managed policy
+(`/etc/chromium/policies/managed/purser.json`) carries over what Firefox's policy did and more: Purser's start page and
+bookmarks, HTTPS-Only, ML-KEM in TLS, no metrics, crash upload, feedback or sync, no password manager or card autofill
+(Purser Passwords exists), third-party cookies blocked, no Privacy Sandbox, DuckDuckGo as the search engine with no
+suggestions, DNS-over-HTTPS off (DNS stays with the system resolver, which the VPN kill switch, the firewall and Purser
+Net see), extensions blocked except uBlock Origin Lite and the Purser Key, native messaging only to
+`com.purser.pq_key_host`, location, notifications and device APIs blocked. Safe Browsing stays on its standard level:
+Chromium checks hashed URL prefixes against a downloaded list and sends no full address; the enhanced level (which
+does) is off. Phishing invoices are the money path's most likely attack, so a warning page is worth that list.
+
+Managed policies are machine-wide, so the Cloud profile's stricter ones (the fetch proxy, no downloads, no developer
+tools, no clipboard reads, no screen capture, no extension but the Purser Key) live in
+`/usr/lib/purser/cloud-browser/zz-purser-cloud-profile.json` and `purser-cloud-browser` binds them with bubblewrap,
+read-only and for that process alone, over the image's empty `zz-purser-cloud-profile.json`; Chromium keeps the last
+file's value on a conflict, so they win there and nowhere else.
+
 ### Outward actions: the operator's PIN and key, on the secure screen, through purser-gated
 
 Anything that changes something outside the machine (starting the release workflow, publishing packages, publishing a
@@ -173,7 +194,7 @@ tag -s`, which `release.yml`'s gate then checks.
 | Lock | GNOME's lock screen over the timed wallpaper; notifications hidden on the lock screen (dconf, locked) | |
 | Wallpaper | `usr/share/backgrounds/purser/`: four stills of the trust globe at 00, 06, 12 and 18 UTC, cross-faded by GNOME's own timed background | The "live" variant at no cost: no process runs for it |
 | Look | dconf: dark, blue accent, Inter 11, JetBrains Mono 11; app icons (hicolor, scalable); the Ptyxis palette `purser` | |
-| Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Firefox (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Status (the security panel, Uptime), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log; since 5 December also Brain, Office (Docs, Sheets, Slides), Files, Passwords, Print, Pilot, VPS, Pulse, Forge, Net, Journal, Devices, Scan, Stack, Local AI, Task Manager, VPN and Meet: each with its `.desktop` entry (`rootfs/usr/share/applications/`), each listed with its files in [appliance/workstation/README.md](../../appliance/workstation/README.md) |
+| Apps | `purser-app <app>`: a GTK 4 / libadwaita window with a WebKitGTK 6 view of purser-desk's page: an ephemeral session that reaches only 127.0.0.1:8470, no developer tools, every permission denied, outside links to Purser Browser (or the Cloud profile) | Security Center (Home with the globe, Guard, Defense, Updates, Keys, Activity), Status (the security panel, Uptime), Approvals, Purser Cloud, Ask Purser, Agents hub, Release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, Audit log; since 5 December also Brain, Office (Docs, Sheets, Slides), Files, Passwords, Print, Pilot, VPS, Pulse, Forge, Net, Journal, Devices, Scan, Stack, Local AI, Task Manager, VPN and Meet: each with its `.desktop` entry (`rootfs/usr/share/applications/`), each listed with its files in [appliance/workstation/README.md](../../appliance/workstation/README.md) |
 | purser-desk | `desk.ts`, `live.ts`: the user's service on 127.0.0.1:8470 (only that user: `workstation.nft`) | The same Content Security Policy as the Purser OS shell, byte for byte; Host, Origin and header checks; zod on every body; the role checked again |
 | Indicator and companion | GNOME Shell extension `purser@purser.os` (`state.js`, `extension.js`) | The guard, the vault and the N1 link, approvals waiting (a badge), notifications for a new approval or incident. The companion: calm, alert, a note, a nudge or asleep; two frames swapped at its period (a few redraws a minute), still under reduced motion, off with one switch; a click opens Ask Purser. Green only on a live answer |
 | Command palette | Ctrl+K in every app | Every action of the role, from one registry (`actions.ts`): the palette, the buttons and the server all use it, so nothing is a dead button |
@@ -196,7 +217,7 @@ Written and tested here, not booted on the ThinkPad yet. Each app's files: [appl
   Since 12 December a WireGuard tunnel can carry a post-quantum pre-shared key, and each connected tunnel is shown as
   post-quantum or **classical only** ([below](#post-quantum-ssh-vpn-tls)).
 - **Meet** (`src/meet.ts`): camera and microphone off for every app (GNOME's privacy switches) until a meeting starts,
-  the meeting in its own Firefox profile, off again when it closes; who holds the camera, live.
+  the meeting in its own Chromium profile, off again when it closes; who holds the camera, live.
 - **Scan, Net, Devices, Task Manager** read the machine (`/proc`, `/sys`, the kernel log, USBGuard). A scan is signed
   with ML-DSA-65; Task Manager ends only the owner's own processes, never Purser's or the session's.
 - **Stack and Claude Code** (`src/stack/`, `rootfs/usr/bin/purser-claude`): GitHub and Cloudflare with read-only tokens;
@@ -215,6 +236,55 @@ Written and tested here, not booted on the ThinkPad yet. Each app's files: [appl
   `journalctl --verify` from the first minute; the guard locked the screen every minute for it. Now the first pass
   takes a per-file baseline, and only a file that verified clean before and fails now is `journal-integrity` (critical,
   locks), once, when it turns (`test/purser-os-ws-sentinel.test.ts`).
+
+### The shell, the lock screen, Files, Terminal and the Cockpit (19 and 20 December)
+
+Written and tested here (the tests named), not yet seen on the ThinkPad's GNOME.
+
+- **The lock screen's status line** (`purser@purser.os/lockscreen.js`, `state.js` `lockStatus`): one line under the
+  top bar while the screen is locked: the guard, the vault and updates in words, and "Lockdown Mode on" when it is.
+  It never shows approvals, counts, names, amounts or a version, and says "Not checked" for anything without a live
+  answer. It is top chrome outside the input region and not reactive: no click, no key, no app, no process; it reads
+  only the local state file, every 30 s. Tests: `test/purser-os-ws-lock.test.ts`.
+- **The top bar's Lockdown indicator** (`extension.js`, `state.js` `lockdownView`): a shield with the word "Lockdown"
+  while it is on, a dim shield when off, grey without a live answer; on only when a live state says exactly `true`. It
+  shows and switches nothing: Lockdown goes off only with the PIN and the key, through the gate.
+- **The extension on the lock screen** (`metadata.json` `session-modes`: `user`, `unlock-dialog`): it stays loaded so
+  its styling holds there, but on lock `_stopSession()` removes everything of the user session (the indicator and its
+  menu, Quick Settings, the Super+Space keybinding, the dash, the Meet idle hold, notifications) and only the status
+  line is drawn; unlock builds them again. Nothing opens an app or approves from a locked screen.
+- **The launcher (Super+Space)** (`palette.js` `DESK_APPS`, `DESK_PANES`): every app of the desk, also before GNOME
+  has indexed its desktop file, and the desk's inner views (the red team, the self-audit, the tamper timeline, each
+  settings page), opened as `purser-app <app>/<view>` only when the id is in `DESK_PANES`; `purser-app` takes only an
+  own key of its app table and one lowercase word. `test/purser-os-ws-palette.test.ts` holds `DESK_APPS`, `actions.ts`
+  `APPS` and `ui/desk.js` `APPS` equal, and parses every `os.purser.*.desktop` (registered categories, Keywords, an
+  icon in the image, a folder in `00-purser`'s app grid; `desktop-file-validate` too where it is installed).
+- **Files** (`src/files/explorer.ts`, `ui/files.js`): the home, Purser's folders, the user's drives and the trash.
+  Every path is absolute, without `.` or `..` or a control character, and its real path must stay in the home (or,
+  read-only, under `/run/media/<user>`); a link that leads out is listed and never followed; changes only in the home,
+  never through a final link; keys, sealed stores and browser profiles (`SEALED`) are listed, marked and refused.
+  Nothing is run or rendered: text as text, images only as PNG, JPEG, GIF or WebP bytes into a canvas, a PDF as its
+  metadata. Nothing is handed to another app: **Copy path** (Ctrl+Shift+C) copies the exact path, and that is how a
+  file leaves. Tests: `test/purser-os-ws-files.test.ts`, `test/purser-os-files-explorer.test.ts`.
+- **Terminal** (`ui/terminal.js`, `live.ts` `terminal.open`): a launcher page, not a terminal. The commands Purser
+  documents, each read-only, each one Copy away (nothing is run), and Ptyxis opened through the registry's
+  `terminal.open`, in the home or the repository only (zod: `home` or `repo`); with Claude Code only when a Claude key
+  is sealed. Tests: `test/purser-os-ws-files.test.ts`.
+- **Cockpit** (`src/cockpit.ts`, `ui/cockpit.js`): the owner's day from Purser Cloud through the sealed read-only
+  connector. Every figure is from an answer (or marked "sample"); a source not read shows no figure, never a zero;
+  money is integer cents read digit by digit; supplier text is data, never read aloud; each tile only opens the app
+  where a person acts. Nothing approves or pays. Tests: `test/purser-os-ws-cockpit.test.ts`.
+- **No Fedora on screen**: `purser-nofedora-check` (run by `purser-brand-image` at the image build) fails the build
+  when "Fedora" is in a visible launcher, os-release's names, `/etc/system-release`, a greeting, GDM's or the desktop's
+  dconf, a Purser unit's description, the boot menu or the splash; internal IDs (`ID=fedora`,
+  `org.fedoraproject.*`, `\EFI\fedora`) stay. `purser-brand-machine` (`purser-brand-machine.service`, every boot) does
+  what the image cannot reach: the installer's host name, Fedora's unused Flatpaks and remotes, the boot menu's
+  colours (an owner's own `custom.cfg` kept) and the root file system's label; each step stands alone and it never
+  fails the boot. Tests: `test/purser-os-ws-nofedora.test.ts`.
+- **GDM's accent** (`purser-gdm-background`, at the image build): GNOME's accent keywords in the shell theme
+  (`-st-accent-color`, `-st-accent-fg-color`) are replaced by Purser's blue and navy in every stylesheet of
+  `gnome-shell-theme.gresource`, so the login, the lock screen, the top bar and Quick Settings carry no GNOME blue; the
+  build fails if the resource moved or any accent keyword is left.
 
 ### Agents hub: the catalogue, and nothing else
 
@@ -349,7 +419,7 @@ and `test/pq-vpn-psk.test.ts`; every use is also in [pq-readiness.md](../evidenc
 | **SSH client, system-wide** | `etc/ssh/ssh_config.d/05-purser-pq.conf` | `ssh`, `scp`, `sftp` and `git` over SSH offer only `mlkem768x25519-sha256` and `sntrup761x25519-sha512`. **A server with neither is refused** ("no matching key exchange method"); `~/.ssh/config` can still override it per host. It sorts before Fedora's crypto-policy drop-ins, and in ssh_config the first value read wins |
 | **SSH server** (off: Silverblue leaves `sshd` disabled, and the image does not enable it) | `etc/ssh/sshd_config.d/05-purser-pq.conf` | The same two exchanges only; keys only (no password, no keyboard-interactive, no root). go-live's `ssh-pq` layer checks both files with the others |
 | **TLS, system crypto policy** | `etc/crypto-policies/policies/modules/PURSER-PQ.pmod`; the Containerfile runs `update-crypto-policies --set DEFAULT:PURSER-PQ` and checks it took | Order only: `MLKEM768-X25519` (X25519MLKEM768) first, then the other ML-KEM hybrids, then every classical group as before, in OpenSSL, GnuTLS, NSS and libssh; the hybrid key-exchange method first and SNTRUP allowed. A server without ML-KEM still gets X25519 |
-| **Firefox** | `etc/firefox/policies/policies.json` (`PostQuantumKeyAgreementEnabled`, since 5 December) | ML-KEM hybrid offered |
+| **Purser Browser** (Chromium; Firefox is not in the image) | `etc/chromium/policies/managed/purser.json` (`PostQuantumKeyAgreementEnabled`) | ML-KEM hybrid offered |
 | **VPN: a post-quantum pre-shared key** | `src/vpn.ts`, `bin/purser-vpn-pqpsk.ts`, `purser-vpn-pqpsk@.service`; `wireguard-tools` in the image | See below |
 
 **The VPN's pre-shared key.** WireGuard's handshake is X25519; its pre-shared key is mixed into every handshake, so a

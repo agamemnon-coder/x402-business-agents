@@ -1,0 +1,10 @@
+# Turnstone's HTTPS proxy, listening INSIDE its network namespace (the proxy itself runs in the host's and dials out).
+[Unit]
+Description=Turnstone sandbox's HTTPS proxy (127.0.0.1:8482 in its namespace)
+Requires=purser-turnstone-nft.service
+After=purser-turnstone-nft.service
+[Socket]
+NetworkNamespacePath=/run/netns/purser-turnstone
+ListenStream=127.0.0.1:8482
+[Install]
+WantedBy=sockets.target

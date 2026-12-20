@@ -2,6 +2,10 @@
 // commands' own output, as a ThinkPad X1 Carbon on Fedora Silverblue would print it, through the real parsers and the
 // real planSet(). Changes are kept in memory, so a press on a page shows its effect. Made up; nothing is run.
 import type { Run, SystemDeps } from "../src/systemSettings.js";
+import { SIGNIN_PATHS, signinKeys } from "../src/signin.js";
+
+/** The sample's login keys (pam_u2f's format): two made-up credentials for "owner", none of them a real key. */
+const SAMPLE_U2F = ["c2FtcGxlLWtleS1oYW5kbGUtcHJpbWFyeQ,c2FtcGxlLXB1YmxpYy1rZXktcHJpbWFyeQ,es256,+presence", "c2FtcGxlLWtleS1oYW5kbGUtc3BhcmU,c2FtcGxlLXB1YmxpYy1rZXktc3BhcmU,es256,+presence+pin"];
 
 /** One answer per read command, as the program prints it (tests parse these too). */
 export const SAMPLE_OUT = {
@@ -22,7 +26,7 @@ export const SAMPLE_OUT = {
   fprintd: "found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\nFingerprints for user owner on Synaptics Sensors (press):\n - #0: right-index-finger\n",
   bootc: JSON.stringify({ apiVersion: "org.containers.bootc/v1", kind: "BootcHost", status: { staged: null, booted: { image: { image: { image: "ghcr.io/agamemnon-coder/purser-os-workstation:stable", transport: "registry", signature: { ostreeRemote: "purser" } }, version: "45.20261218.0", timestamp: "2026-12-18T04:12:09Z", imageDigest: "sha256:5f1d7a0e4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e" } }, rollback: { image: { image: { image: "ghcr.io/agamemnon-coder/purser-os-workstation:stable", transport: "registry", signature: { ostreeRemote: "purser" } }, version: "45.20261211.0", timestamp: "2026-12-11T04:10:44Z", imageDigest: "sha256:0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b" } } } }),
   remotes: "flathub\thttps://dl.flathub.org/repo/\tverified\n",
-  apps: "org.mozilla.firefox\tFirefox\t146.0.1\tflathub\norg.signal.Signal\tSignal\t7.82.0\tflathub\norg.libreoffice.LibreOffice\tLibreOffice\t25.8.4.2\tflathub\n",
+  apps: "org.mozilla.Thunderbird\tThunderbird\t140.6.0esr\tflathub\norg.signal.Signal\tSignal\t7.82.0\tflathub\norg.libreoffice.LibreOffice\tLibreOffice\t25.8.4.2\tflathub\n",
   osRelease: 'NAME="Purser OS Workstation"\nPRETTY_NAME="Purser OS Workstation 45"\nVERSION_ID=45\nIMAGE_VERSION="45.20261218.0"\nID=fedora\n',
 };
 
@@ -37,7 +41,7 @@ export function displayStateJson(mode: string, scale: number): string {
 
 /** The sample machine's commands; `rfkill` is the sample backend's own radio state, so Radios and these pages agree. */
 export function sampleSystem(rfkill: () => string): SystemDeps {
-  const st = { wifiActive: true as boolean, saved: SAMPLE_OUT.wifiSaved, paired: SAMPLE_OUT.btPaired, connected: SAMPLE_OUT.btConnected, mode: "2880x1800@120.000", scale: 1.75, night: true, out: 45, outMuted: false, inMuted: true, sink: SAMPLE_OUT.defaultSink.trim(), profile: "balanced", clock: "24h", fingers: true };
+  const st = { wifiActive: true as boolean, saved: SAMPLE_OUT.wifiSaved, paired: SAMPLE_OUT.btPaired, connected: SAMPLE_OUT.btConnected, mode: "2880x1800@120.000", scale: 1.75, night: true, out: 45, outMuted: false, inMuted: true, sink: SAMPLE_OUT.defaultSink.trim(), profile: "balanced", clock: "24h", fingers: true, u2f: [...SAMPLE_U2F] };
   const ok = (stdout: string) => ({ status: 0, stdout, stderr: "" }), fail = (stderr: string) => ({ status: 1, stdout: "", stderr });
   const run: Run = (cmd, a) => {
     const k = `${cmd} ${a.join(" ")}`;
@@ -81,6 +85,9 @@ export function sampleSystem(rfkill: () => string): SystemDeps {
     if (k === "localectl status") return ok(SAMPLE_OUT.localectl);
     if (cmd === "fprintd-list") return ok(st.fingers ? SAMPLE_OUT.fprintd : SAMPLE_OUT.fprintd.replace(/Fingerprints for user (\S+) on (.*) \(press\):\n.*\n/, "User $1 has no fingers enrolled for $2.\n"));
     if (cmd === "fprintd-delete") { st.fingers = false; return ok(""); }
+    // The root helper (purser-signin-remove), as the gate would start it: the request line's words; it only removes.
+    if (cmd === "purser-signin-remove" && a[0] === "fingerprints") { st.fingers = false; return ok(""); }
+    if (cmd === "purser-signin-remove" && a[0] === "u2f" && st.u2f.length > 1) { const keep = st.u2f.filter((c) => signinKeys(`owner:${c}`, "owner")?.keys[0]?.id !== a[2]); if (keep.length === st.u2f.length - 1) { st.u2f = keep; return ok(""); } }
     if (k === "bootc status --json") return ok(SAMPLE_OUT.bootc);
     if (cmd === "systemctl") return ok("active\n");
     if (cmd === "flatpak" && a[0] === "remotes") return ok(SAMPLE_OUT.remotes);
@@ -88,5 +95,6 @@ export function sampleSystem(rfkill: () => string): SystemDeps {
     return fail(`not in the sample: ${cmd}`);
   };
   const files: Record<string, string> = { "/usr/lib/os-release": SAMPLE_OUT.osRelease, "/sys/class/dmi/id/sys_vendor": "LENOVO\n", "/sys/class/dmi/id/product_name": "21KC0045MH\n", "/sys/class/dmi/id/product_version": "ThinkPad X1 Carbon Gen 12\n", "/sys/class/dmi/id/bios_version": "N3YET62W (1.27 )\n", "/proc/cpuinfo": "processor\t: 0\nmodel name\t: Intel(R) Core(TM) Ultra 7 155U\n", "/proc/meminfo": "MemTotal:       32480128 kB\n", "/etc/hostname": "purser-x1\n" };
-  return { run, user: "owner", readText: (p) => files[p] ?? null };
+  const signin = (p: string) => p === SIGNIN_PATHS.u2fKeys ? `owner:${st.u2f.join(":")}\n` : p === SIGNIN_PATHS.operatorKey ? `${JSON.stringify({ rp_id: "purser-os.settings", credential_id: "c2FtcGxlLW9wZXJhdG9yLWNyZWRlbnRpYWw", type: "es256" })}\n` : null;
+  return { run, user: "owner", readText: (p) => files[p] ?? signin(p), exists: (p) => p in files || signin(p) !== null || p === SIGNIN_PATHS.operatorPin };
 }

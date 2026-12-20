@@ -19,6 +19,76 @@ export const QUICK_APPS = [
 ];
 
 /**
+ * Every app the desk has, in the desk's own order (ui/desk.js APPS; appliance/workstation/src/actions.ts APPS): the
+ * launcher lists each one whether or not GNOME has indexed its desktop file yet. `desktop` is the file
+ * /usr/libexec/purser/purser-app <id> runs from; test/purser-os-ws-palette.test.ts holds the three lists equal.
+ */
+export const DESK_APPS = [
+  ["cockpit", "Cockpit", "Cockpit", "home cash brief dashboard owner today"],
+  ["security", "SecurityCenter", "Security Center", "guard vault firewall selinux updates keys trust"],
+  ["status", "Status", "Status", "uptime hosts monitor tpm"],
+  ["approvals", "Approvals", "Approvals", "approve payment cfo vault face id"],
+  ["cloud", "Cloud", "Purser Cloud", "console sentinel"],
+  ["audit", "Audit", "Audit log", "signed hash chain log"],
+  ["agents", "Agents", "Agents hub", "tasks catalogue graph"],
+  ["hq", "HQ", "Agent HQ", "agents office characters runs kill switch"],
+  ["paydemo", "PayDemo", "Agent payments demo", "turnstone passport kya spend limits receipt cfo face id revoke demo"],
+  ["ask", "Ask", "Ask Purser", "question claude help citations"],
+  ["kb", "Knowledge", "Knowledge", "notes markdown vault wiki backlinks obsidian"],
+  ["brain", "Brain", "Brain", "notes graph memory recall"],
+  ["docs", "Docs", "Docs", "document markdown writer word"],
+  ["sheets", "Sheets", "Sheets", "spreadsheet formula excel"],
+  ["slides", "Slides", "Slides", "presentation deck powerpoint"],
+  ["files", "Files", "Files", "folders home drives trash preview explorer bestanden"],
+  ["vps", "Vps", "VPS", "server contabo snapshot remote desktop rdp"],
+  ["passwords", "Passwords", "Passwords", "logins 2fa totp generator wachtwoorden"],
+  ["pulse", "Pulse", "Pulse", "cpu memory load disk temperature battery"],
+  ["net", "Net", "Net", "network connections wifi ports"],
+  ["journal", "Journal", "Journal", "log systemd events"],
+  ["devices", "Devices", "Devices", "usb usbguard battery boot purser key"],
+  ["scan", "Scan", "Scan", "security scan report score"],
+  ["meet", "Meet", "Meet", "video call camera microphone meeting"],
+  ["taskman", "TaskManager", "Task Manager", "processes cpu memory end kill"],
+  ["vpn", "VPN", "VPN", "wireguard tunnel"],
+  ["ai", "AI", "Local AI", "qwen llm model chat advisor"],
+  ["stack", "Stack", "Stack", "github ci cloudflare workers d1 schema"],
+  ["terminal", "Terminal", "Terminal", "shell commands console tabs doctor bootc"],
+  ["observe", "Observability", "Observability", "traces opentelemetry otlp requests services resources"],
+  ["forge", "Forge", "Forge", "hash base64 uuid jwt cidr unix time"],
+  ["pilot", "Pilot", "Pilot", "acceptance onboarding rollback"],
+  ["print", "Print", "Print", "pdf report paper"],
+  ["office", "Office", "Office", "documents sheets slides"],
+  ["releases", "Releases", "Release centre", "tags releases ci notes"],
+  ["socials", "Socials", "Socials", "linkedin post draft"],
+  ["settings", "Settings", "Settings", "claude integrations instellingen"],
+  ["migrate", "Migrate", "Move from Windows", "import bookmarks wifi windows"],
+  ["welcome", "Welcome", "Welcome", "first run setup"],
+].map(([id, file, title, keywords]) => ({ id, desktop: `os.purser.${file}.desktop`, title, keywords: `${id} ${keywords}` }));
+
+/**
+ * The desk's views that live inside an app (ui/desk.js: the Security Center's red team, self-audit and tamper
+ * timeline; ui/system.js: the whole machine's settings pages). The launcher opens one as `purser-app <app>/<sub>`,
+ * which shows #<app>/<sub>; `sub` is a lowercase word only.
+ */
+export const DESK_PANES = [
+  ["security", "redteam", "Red team", "Security Center", "redteam prompt injection attack corpus"],
+  ["security", "selfaudit", "Self-audit", "Security Center", "self audit ports setuid selinux honeyfiles"],
+  ["security", "tamper", "Tamper timeline", "Security Center", "tamper changed refused forced seal integrity"],
+  ["settings", "wifi", "Wi-Fi", "System", "wifi wireless network wlan"],
+  ["settings", "bluetooth", "Bluetooth", "System", "bluetooth paired devices"],
+  ["settings", "display", "Display", "System", "display screen refresh scale night light"],
+  ["settings", "sound", "Sound", "System", "sound volume audio microphone output"],
+  ["settings", "power", "Power and battery", "System", "power battery profile"],
+  ["settings", "keyboard", "Keyboard and language", "System", "keyboard layout language clock"],
+  ["settings", "users", "Users and sign-in", "System", "users sign in fingerprint purser key password"],
+  ["settings", "signin", "Sign-in", "System", "sign in login fingerprint keys gate pin"],
+  ["settings", "privacy", "Privacy and lock", "System", "privacy lock screen lockdown"],
+  ["settings", "updates", "Updates", "System", "updates image bootc rollback"],
+  ["settings", "apps", "Apps", "System", "apps flathub installed software"],
+  ["settings", "about", "About this machine", "System", "about version digest hardware system"],
+].map(([app, sub, title, under, keywords]) => ({ id: `${app}/${sub}`, app, sub, title, subtitle: `Purser ${under}`, keywords }));
+
+/**
  * Power, in one place (roadmap 120). `run` names what extension.js does:
  *   lock       Main.screenShield.lock(true) (also Super+L, lid close, suspend and removing the security key)
  *   restart    gnome-session-quit --reboot     (GNOME's dialog: it asks, and lists apps with unsaved work)
@@ -36,7 +106,7 @@ export const POWER = [
 
 /** Shell actions the launcher offers besides apps. */
 export const ACTIONS = [
-  { id: "apps", title: "All apps", subtitle: "The app grid (Super+A)", keywords: "apps grid launcher programs alle", icon: "view-app-grid-symbolic", run: "apps" },
+  { id: "apps", title: "All apps", subtitle: "Purser's launcher (Super)", keywords: "apps grid launcher programs start alle", icon: "view-app-grid-symbolic", run: "apps" },
   { id: "overview", title: "Windows and workspaces", subtitle: "The overview", keywords: "overview workspaces windows activities vensters", icon: "focus-windows-symbolic", run: "overview" },
   { id: "display", title: "Sharp screen and highest refresh", subtitle: "The panel's own scale and its fastest rate (120 Hz)", keywords: "display scale 120hz hz refresh sharp 4k scherm beeld", icon: "video-display-symbolic", run: "display" },
   ...POWER.map((p) => ({ id: p.id, title: p.label, subtitle: p.confirm ? "Asks first; the next start is Windows, once" : p.run === "lock" ? "Super+L" : "GNOME asks first", keywords: `power ${p.id} ${p.run}`, icon: p.icon, run: p.run })),
@@ -59,13 +129,14 @@ export function score(query, text) {
   return j === q.length ? s : -1;
 }
 
-/** Rank items {title, subtitle?, keywords?} for a query: the best match of title, keywords and subtitle. */
+/** Rank items {title, subtitle?, keywords?, penalty?} for a query: the best match of title, keywords and subtitle. */
 export function rank(query, items, limit = 8) {
   const q = String(query ?? "").trim();
   const list = Array.isArray(items) ? items : [];
   if (!q) return list.slice(0, limit);
   return list
     .map((it, i) => ({ it, i, s: Math.max(score(q, it.title), score(q, it.keywords ?? "") - 50, score(q, it.subtitle ?? "") - 100) }))
+    .map((x) => (x.s >= 0 ? { ...x, s: Math.max(0, x.s - (x.it.penalty ?? 0)) } : x))
     .filter((x) => x.s >= 0)
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .slice(0, limit)
@@ -118,14 +189,70 @@ export function calc(input) {
  */
 export function paletteResults(query, apps, limit = 8) {
   const q = String(query ?? "").trim().slice(0, MAX_Q);
-  const appItems = (Array.isArray(apps) ? apps : [])
-    .filter((a) => a && typeof a.id === "string" && typeof a.name === "string")
+  const installed = (Array.isArray(apps) ? apps : []).filter((a) => a && typeof a.id === "string" && typeof a.name === "string");
+  const own = new Map(installed.filter((a) => a.id.startsWith("os.purser.")).map((a) => [a.id, a]));
+  // Purser's apps: every desk app (DESK_APPS, also the ones GNOME has not indexed), then any other os.purser.* file,
+  // then the desk's inner views; other installed apps after them.
+  const desk = DESK_APPS.map((d) => ({ id: `app:${d.desktop}`, title: d.title, subtitle: "Purser app", keywords: `${d.keywords} ${own.get(d.desktop)?.name ?? ""} ${own.get(d.desktop)?.keywords ?? ""}`.trim(), icon: null, run: "app", app: d.desktop }));
+  const known = new Set(DESK_APPS.map((d) => d.desktop));
+  const rest = installed
+    .filter((a) => !known.has(a.id))
     .map((a) => ({ id: `app:${a.id}`, title: a.name, subtitle: a.id.startsWith("os.purser.") ? "Purser app" : "App", keywords: String(a.keywords ?? ""), icon: null, run: "app", app: a.id }))
     .sort((a, b) => Number(b.app.startsWith("os.purser.")) - Number(a.app.startsWith("os.purser.")));
+  const panes = DESK_PANES.map((p) => ({ id: `pane:${p.id}`, title: p.title, subtitle: p.subtitle, keywords: p.keywords, icon: p.app === "security" ? "security-high-symbolic" : "emblem-system-symbolic", run: "pane", pane: p.id, penalty: 10 }));
+  const appItems = [...desk, ...rest.filter((a) => a.app.startsWith("os.purser.")), ...panes, ...rest.filter((a) => !a.app.startsWith("os.purser."))];
   const out = [];
   const c = calc(q);
   if (c !== null) out.push({ id: "calc", title: `= ${c}`, subtitle: "Enter copies the answer", keywords: "", icon: "accessories-calculator-symbolic", run: "copy", text: String(c) });
-  out.push(...rank(q, q ? [...ACTIONS, ...appItems] : [...appItems.filter((a) => a.app.startsWith("os.purser.")), ...ACTIONS], limit - out.length - (q ? 1 : 0)));
+  out.push(...rank(q, q ? [...ACTIONS, ...appItems] : [...desk, ...ACTIONS], limit - out.length - (q ? 1 : 0)));
   if (q) out.push({ id: "search", title: `Search everything for “${q}”`, subtitle: "Apps, files, settings and Purser's search", keywords: "", icon: "system-search-symbolic", run: "search", text: q });
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Purser launcher (Super, the hot corner, the top bar's Purser button; launcher.js) and the Purser bar (bar.js).
+
+const PURSER_APP = /^os\.purser\.[A-Za-z0-9]+\.desktop$/;
+
+/**
+ * The launcher's sections: GNOME's app folders (dconf 00-purser: Security, Work, Build, System) in their order, each with
+ * its apps that are installed or are desk apps (purser-app opens a desk app before GNOME has indexed it). Every desk app
+ * in no folder joins Work (or a "Purser" section when there are no folders at all); an app is listed once, in its first
+ * folder. `installed` is [{id, name}] from the installed desktop files.
+ */
+export function launcherSections(folders, installed) {
+  const names = new Map((Array.isArray(installed) ? installed : []).filter((a) => a && typeof a.id === "string" && typeof a.name === "string").map((a) => [a.id, a.name]));
+  const desk = new Map(DESK_APPS.map((d) => [d.desktop, d]));
+  const seen = new Set();
+  const item = (id) => {
+    seen.add(id);
+    const d = desk.get(id);
+    return d ? { desktop: id, title: d.title, desk: d.id } : { desktop: id, title: names.get(id), desk: null };
+  };
+  const sections = [];
+  for (const f of Array.isArray(folders) ? folders : []) {
+    if (!f || typeof f.id !== "string" || !Array.isArray(f.apps)) continue;
+    const apps = [];
+    for (const id of f.apps) if (typeof id === "string" && !seen.has(id) && (desk.has(id) || names.has(id))) apps.push(item(id));
+    if (apps.length) sections.push({ id: f.id, title: String(f.name || f.id).slice(0, 40), apps });
+  }
+  const loose = DESK_APPS.filter((d) => !seen.has(d.desktop)).map((d) => item(d.desktop));
+  if (loose.length) {
+    const work = sections.find((s) => s.title === "Work");
+    if (work) work.apps.push(...loose); else sections.push({ id: "purser", title: "Purser", apps: loose });
+  }
+  // Two tiles with one name in a section (Purser's Settings beside GNOME's): Purser's says it is Purser's.
+  for (const s of sections) {
+    const count = new Map();
+    for (const a of s.apps) count.set(a.title, (count.get(a.title) ?? 0) + 1);
+    for (const a of s.apps) if (a.desk && count.get(a.title) > 1) a.title = `Purser ${a.title}`;
+  }
+  return sections;
+}
+
+/** The Purser bar's pins: GNOME's favourites (dconf favorite-apps), Purser's own apps only, in order, at most 10. */
+export function pinnedApps(favorites) {
+  const out = [];
+  for (const id of Array.isArray(favorites) ? favorites : []) if (typeof id === "string" && PURSER_APP.test(id) && !out.includes(id)) out.push(id);
+  return out.slice(0, 10);
 }

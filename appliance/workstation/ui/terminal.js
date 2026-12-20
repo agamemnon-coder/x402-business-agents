@@ -1,5 +1,6 @@
-// Purser Terminal: a launcher page, not a terminal. The commands Purser already documents, each read-only, each one
-// Copy away, with where it is documented; the system terminal (Ptyxis) opened through the registry's terminal.open, in
+// Purser Terminal's cheat-sheet (its menu's "Commands cheat-sheet"; the terminal itself is purser-terminal, VTE). The
+// commands Purser already documents, each read-only, each one Copy away, with where it is documented; the system
+// terminal (Purser Terminal) opened through the registry's terminal.open, in
 // your home or in the repository; and the purser-* programs this machine has (stack.commands, read-only).
 //   - Nothing here runs a command: a command is copied to the clipboard, or selected for Ctrl+C when the window has no
 //     clipboard; a terminal is opened for you and you type there.
@@ -33,7 +34,7 @@
     if (home) row.appendChild(home);
     if (repo) row.appendChild(repo);
     open.appendChild(row);
-    open.appendChild(h("p", { cls: "faint", text: home ? "Ptyxis, the image's terminal, opens in its own window. Anything that changes the system still asks for run0 and your key there." : "This role cannot open a terminal from here." }));
+    open.appendChild(h("p", { cls: "faint", text: home ? "Purser Terminal, the image's terminal, opens in its own window. Anything that changes the system still asks for run0 and your key there." : "This role cannot open a terminal from here." }));
 
     // ---- the commands -----------------------------------------------------------------------------------------------
     var cmds = h("section", { cls: "sc-card tm-cmds" }, h("div", { cls: "sc-h", text: "SAFE COMMANDS · READ-ONLY" }));
