@@ -22,6 +22,10 @@ export const SANCTIONS_STALE_HOLD_DEFAULT = "above_limit";
 
 /** Whether a change of a sanctions setting loosens the policy; null for any other key. Unreadable values loosen. */
 export function sanctionsLoosens(key: string, from: string, to: string): boolean | null {
+  // An unset (or empty) value is the default in force, as src/policy/fraudDefenseRule.ts reads it: from "" to a looser
+  // value than the default loosens.
+  const fallback = key === SANCTIONS_THRESHOLD_KEY ? SANCTIONS_THRESHOLD_DEFAULT : key === SANCTIONS_MAX_AGE_KEY ? SANCTIONS_MAX_AGE_DEFAULT : SANCTIONS_STALE_HOLD_DEFAULT;
+  if (from.trim() === "") from = fallback;
   const num = (v: string) => (/^\d+(\.\d+)?$/.test(v) ? Number(v) : null);
   if (key === SANCTIONS_THRESHOLD_KEY || key === SANCTIONS_MAX_AGE_KEY) {
     const [a, b] = [num(from), num(to)];

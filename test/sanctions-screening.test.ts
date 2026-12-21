@@ -204,6 +204,13 @@ describe("the CFO policy over the screening", () => {
     expect(loosens({ key: "sanctions.stale_hold", from: "above_limit", to: "off" })).toBe(true);
     expect(loosens({ key: "sanctions.stale_hold", from: "above_limit", to: "all" })).toBe(false);
     expect(loosens({ key: "sanctions.stale_hold", from: "all", to: "nonsense" })).toBe(true);
+    // Unset (or empty) is the default in force (money-path review, 21 Dec): a looser value from it loosens; a stricter one does not.
+    expect(loosens({ key: "sanctions.match_threshold", from: "", to: "0.95" })).toBe(true);
+    expect(loosens({ key: "sanctions.max_age_days", from: "", to: "30" })).toBe(true);
+    expect(loosens({ key: "sanctions.stale_hold", from: "", to: "off" })).toBe(true);
+    expect(loosens({ key: "sanctions.match_threshold", from: "", to: "0.85" })).toBe(false);
+    expect(loosens({ key: "sanctions.max_age_days", from: "", to: "3" })).toBe(false);
+    expect(loosens({ key: "sanctions.stale_hold", from: "", to: "all" })).toBe(false);
   });
 });
 
