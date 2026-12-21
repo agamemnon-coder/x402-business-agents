@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "3124aa1018a077731c0ce8627e9f6c563f69ce9c",
           "release": null
         },
         {
@@ -275,7 +275,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "3124aa1018a077731c0ce8627e9f6c563f69ce9c",
           "release": null
         },
         {
@@ -330,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "3124aa1018a077731c0ce8627e9f6c563f69ce9c",
           "release": null
         },
         {
@@ -484,12 +484,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
+          "last_commit": "ef4de8985de5fb8b00caf2b179865f3c414ca687",
           "release": null
         },
         {
           "file": "src/ap/vendors.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
           "release": null
         },
         {
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "3124aa1018a077731c0ce8627e9f6c563f69ce9c",
           "release": null
         },
         {
@@ -524,7 +524,7 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
           "release": null
         }
       ],
@@ -556,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "3124aa1018a077731c0ce8627e9f6c563f69ce9c",
           "release": null
         },
         {
@@ -636,14 +636,27 @@
           "file": "src/policy/vop.ts"
         },
         {
+          "fn": "askPayeeBankAgain",
+          "file": "src/policy/vop.ts"
+        },
+        {
           "fn": "codeFindings",
           "file": "src/ap/checkerCore.ts"
+        },
+        {
+          "fn": "cloneHoldRefusal",
+          "file": "src/policy/cloneHold.ts"
+        },
+        {
+          "fn": "releaseCloneMatch",
+          "file": "src/ap/inbox.ts"
         }
       ],
       "tests": [
         "test/invoice-duplicate-key.test.ts",
         "test/ap-cloned-invoice.test.ts",
         "test/payee-change-verification.test.ts",
+        "test/payee-add-verification.test.ts",
         "test/vop-wired.test.ts",
         "test/fraud.test.ts",
         "test/payee-change.test.ts",
@@ -671,7 +684,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
+          "last_commit": "ef4de8985de5fb8b00caf2b179865f3c414ca687",
+          "release": null
+        },
+        {
+          "file": "src/ap/inbox.ts",
+          "last_commit": "ef4de8985de5fb8b00caf2b179865f3c414ca687",
           "release": null
         },
         {
@@ -681,7 +699,12 @@
         },
         {
           "file": "src/policy/changeVerification.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "c3423b2263a6fbca6431ee01f13958a56237a4ee",
+          "release": null
+        },
+        {
+          "file": "src/policy/cloneHold.ts",
+          "last_commit": "ef4de8985de5fb8b00caf2b179865f3c414ca687",
           "release": null
         },
         {
@@ -696,7 +719,7 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
           "release": null
         },
         {
@@ -706,7 +729,7 @@
         },
         {
           "file": "src/policy/vop.ts",
-          "last_commit": "9b52713a30e63e296428a974c5351d19c92a7eff",
+          "last_commit": "b827c910299b5254ab56d5f2ae98978999f486ec",
           "release": null
         }
       ],
