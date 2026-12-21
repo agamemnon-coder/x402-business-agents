@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:093f702d-c5fc-5392-b99e-8b244cac3858",
+  "serialNumber": "urn:uuid:8f47fdfc-cbaa-5238-aba6-efb0d36aed24",
   "version": 1,
   "metadata": {
     "component": {
@@ -516,6 +516,9 @@
             "location": "src/redesign/agentFacts.ts"
           },
           {
+            "location": "src/redesign/agentSkills.ts"
+          },
+          {
             "location": "src/redesign/business.ts"
           },
           {
@@ -741,7 +744,13 @@
             "location": "cloud/src/walletPass.ts"
           },
           {
+            "location": "worker/src/cfErrors.ts"
+          },
+          {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/edgeLimit.ts"
           },
           {
             "location": "worker/src/inboxSession.ts"
@@ -766,6 +775,9 @@
           },
           {
             "location": "worker/src/trySign.ts"
+          },
+          {
+            "location": "worker/src/webBotAuth.ts"
           },
           {
             "location": "worker/src/webPush.ts"
@@ -1312,6 +1324,9 @@
             "location": "worker/src/core.ts"
           },
           {
+            "location": "worker/src/edgeLimit.ts"
+          },
+          {
             "location": "worker/src/inboxSession.ts"
           },
           {
@@ -1848,6 +1863,9 @@
             "location": "cloud/src/tenant.ts"
           },
           {
+            "location": "worker/src/webBotAuth.ts"
+          },
+          {
             "location": "notary/src/bankKey.ts"
           },
           {
@@ -1983,6 +2001,9 @@
           },
           {
             "location": "src/proof/verifyIndependent.ts"
+          },
+          {
+            "location": "cloud/src/cardSignature.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -4229,6 +4250,9 @@
           },
           {
             "location": "worker/src/trySign.ts"
+          },
+          {
+            "location": "worker/src/webBotAuth.ts"
           },
           {
             "location": "worker/src/webPush.ts"

@@ -10,7 +10,7 @@
 // the REST API, which are what an agent calls.
 
 import { randomToken } from "./crypto.js";
-import { CARD_SIGNATURE_HEADER, cardSignatureWords, cardSigner, signAgentCard, type CardSigner } from "./cardSignature.js";
+import { CARD_SIGNATURE_HEADER, cardSignatureWords, cardSigner, loadCardPq, signAgentCard, type CardSigner } from "./cardSignature.js";
 import { TAG_DESCRIPTIONS } from "./apiSpec.js";
 
 /** agentCardKey: the Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A card (./cardSignature.ts); absent: unsigned. */
@@ -213,6 +213,8 @@ const pageHeaders = (nonce: string) => ({
 
 export function discoveryRoutes<C extends DiscoveryCtx>(kit: DiscoveryKit): DiscoveryRoute<C>[] {
   const card = async (c: C) => {
+    // The ML-DSA-65 half (./cardSignature.ts), loaded only when a key would sign: without it the Ed25519 JWS alone, as before.
+    if (c.env.agentCardKey) await loadCardPq();
     const signer = cardSigner(c.env.agentCardKey);
     const r = kit.json(200, agentCard(c.env.origin, c.env.version ?? "dev", signer));
     // v1.7.0: whether this card is signed (A2A 0.3 signatures; ./cardSignature.ts).
