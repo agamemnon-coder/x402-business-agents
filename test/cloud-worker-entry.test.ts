@@ -289,6 +289,32 @@ describe("the Worker with its bindings", () => {
     expect((b.DB.db.prepare("SELECT COUNT(*) AS n FROM inbound_mail").get() as { n: number }).n).toBe(2);
   });
 
+  it("during the platform freeze: e-mail is stored but not queued to the engine; a queued message comes back in 300 s; the engine is never called", async () => {
+    const { ns, calls } = engineNs();
+    const b = bindings({ MAIL_DOMAIN: "in.cloud.test", ENGINE: ns as never, ENGINE_MODE });
+    const sent: unknown[] = [];
+    b.INBOX_QUEUE = { send: async (m) => { sent.push(m); } };
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
+    b.DB.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)");
+    b.DB.db.prepare("INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', '2026-12-21T10:00:00Z', 'ops', 'drill', '2026-12-21T10:00:00Z')").run();
+    const before = calls.length;
+    await worker.email({ from: "s@x.test", to: "acme@in.cloud.test", raw: new TextEncoder().encode("Subject: hi\r\n\r\nbody"), rawSize: 22, setReject: () => undefined }, b);
+    expect(b.DB.db.prepare("SELECT tenant_id, status FROM inbound_mail").all()).toEqual([{ tenant_id: "t_acme01", status: "queued" }]);
+    expect(sent).toEqual([]);
+    const acked: number[] = [], retried: { i: number; delay: number | undefined }[] = [];
+    const messages = [0, 1].map((i) => ({ body: { mailId: `m_${i}`, to: "acme@in.cloud.test", domain: "in.cloud.test" }, attempts: 1, ack: () => { acked.push(i); }, retry: (o?: { delaySeconds?: number }) => { retried.push({ i, delay: o?.delaySeconds }); } }));
+    await worker.queue({ messages }, b);
+    expect(acked).toEqual([]);
+    expect(retried).toEqual([{ i: 0, delay: 300 }, { i: 1, delay: 300 }]);
+    // Nothing reached the engine: nothing filed, nothing paid.
+    expect(calls.slice(before)).toEqual([]);
+    // Lifted: the next mail is queued again as usual.
+    b.DB.db.prepare("UPDATE platform_freeze SET on_since = NULL").run();
+    await worker.email({ from: "s@x.test", to: "acme@in.cloud.test", raw: new TextEncoder().encode("Subject: hi\r\n\r\nother"), rawSize: 23, setReject: () => undefined }, b);
+    expect(sent).toHaveLength(1);
+  });
+
   it("with an engine, the queue's consumer files each message, and one it cannot find is not retried forever", async () => {
     const { ns } = engineNs();
     const b = bindings({ ENGINE: ns as never, ENGINE_MODE });

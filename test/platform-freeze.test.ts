@@ -161,7 +161,14 @@ describe("with a company's engine: the CFO can still tighten while the freeze st
     expect((await e.req("POST", "/v1/engine/documents", { key: B.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } })).status).toBe(200);
     expect((await e.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: B.session })).status).toBe(200);
     const payment = await proposal("P-0001");
-    const loosen = (await e.req("POST", "/v1/engine/policy/second-key", { key: B.session, body: { changes: [{ key: "approval.second_key_new_payee", to: "off" }] } })).json.proposal as Proposal | undefined;
+    // The rule is off by default: switched on first (it tightens; signed now), so switching it off again loosens.
+    const on = await e.req("POST", "/v1/engine/policy/second-key", { key: B.session, body: { changes: [{ key: "approval.second_key_new_payee", to: "on" }] } });
+    expect(on.status, JSON.stringify(on.json)).toBe(200);
+    expect((await approve(on.json.proposal as Proposal)).json).toMatchObject({ status: "approved" });
+    const asked = await e.req("POST", "/v1/engine/policy/second-key", { key: B.session, body: { changes: [{ key: "approval.second_key_new_payee", to: "off" }] } });
+    expect(asked.status, JSON.stringify(asked.json)).toBe(200);
+    const loosen = asked.json.proposal as Proposal;
+    expect(loosen).toMatchObject({ kind: "policy_change", status: "PENDING_APPROVAL" });
     await setFreeze(e.env.sql, { on: true, by: "test", reason: "drill", now: e.clock.now });
     const pull = await e.req("POST", "/v1/engine/emergency-stop", { key: B.session, body: { on: true } });
     expect(pull.status, JSON.stringify(pull.json)).toBe(200);
@@ -170,7 +177,9 @@ describe("with a company's engine: the CFO can still tighten while the freeze st
     expect([lift.status, lift.json.code]).toEqual([503, "platform_frozen"]);
     const pay = await approve(payment);
     expect([pay.status, pay.json.code]).toEqual([503, "platform_frozen"]);
-    if (loosen) expect((await approve(loosen)).status).toBe(503);
+    const loose = await approve(loosen);
+    expect([loose.status, loose.json.code]).toEqual([503, "platform_frozen"]);
+    expect((await proposal(loosen.id)).status).toBe("PENDING_APPROVAL");
     // The payment is still waiting, unapproved; a cancel passes the freeze gate (only its own checks answer it).
     expect((await proposal("P-0001")).status).toBe("PENDING_APPROVAL");
     expect((await e.req("POST", "/v1/engine/proposals/P-0001/cancel", { key: B.session, body: {} })).status).not.toBe(503);
