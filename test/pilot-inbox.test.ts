@@ -9,6 +9,7 @@ import { PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH }
 import { noticeRequest, type Notice } from "../src/ops/uptime.js";
 import { inboxPage, INBOX_PATH } from "../src/ops/inboxPage.js";
 import { INBOX_CSP, INBOX_PAGE } from "../src/servers/dashboard.js";
+import { GROWTH_JS } from "../src/ops/inboxGrowth.js";
 
 const BASE = "https://kit11.example.workers.dev";
 const TOKEN = "relay-token-for-tests";
@@ -105,6 +106,16 @@ describe("/inbox", () => {
     expect(INBOX_PAGE).not.toMatch(/localStorage\.setItem\(KEY/);
     expect([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1])).toEqual(expect.arrayContaining(["SEEN", "ALERTS"]));
     expect(new Set([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1]))).toEqual(new Set(["SEEN", "ALERTS"]));
+  });
+
+  it("has the Growth tab: buttons to copy and to say it was sent, never one that sends, and Copy only on a draft the Worker calls ready", () => {
+    expect(INBOX_PAGE).toContain('"/api/growth"');
+    expect(INBOX_PAGE).toContain("I sent this");
+    expect(INBOX_PAGE).toMatch(/copy = d\.ready \? gwB\("Copy"/);
+    const buttons = [...INBOX_PAGE.matchAll(/gwB\("([^"]+)"/g)].map((m) => m[1]!);
+    expect(buttons.length).toBeGreaterThan(10);
+    expect(buttons.filter((b) => /^(send|post|e-?mail|publish)\b/i.test(b))).toEqual([]);
+    expect(GROWTH_JS).not.toMatch(/mailto:|linkedin\.com/i);
   });
 
   it("has the owner's tools: status tabs, search, CSV with the formula guard, the test notice and desktop alerts", () => {

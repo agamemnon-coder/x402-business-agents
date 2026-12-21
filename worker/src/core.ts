@@ -3,6 +3,7 @@
 // phone submits, and shows the runner's verdict. It holds no key and approves nothing: the runner verifies every
 // signature itself. Its own checks (origin, hash, queue and rate limits, the enrolment code) only refuse early.
 
+import type { MergedWork } from "../../src/growth/content.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
@@ -141,6 +142,8 @@ export interface Pages {
   adminKey?: string;
   /** /inbox: the owner's pilot inbox (src/ops/inboxPage.ts); absent in older bundles. */
   inbox?: string;
+  /** The latest merged pull requests by title (CHANGELOG.md), for the Growth desk's outlines; absent in older bundles. */
+  growthWork?: MergedWork[];
   /** /verify/samples/<file>: the committed sample proof bundles, byte for byte (docs/proof/), as downloads. */
   proofSamples?: Record<string, string>;
   /** /trace: any payment of the main run, step by step (no script); absent in a bundle built before it. */

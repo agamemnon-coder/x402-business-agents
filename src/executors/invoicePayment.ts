@@ -86,7 +86,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
   const resumedAfterConversion = begun("conversion") && !begun("transfer");
   // The balances are read and judged, and what this payment speaks for is held, under the one payout lock shared with
   // the supplier payments (src/policy/payoutLock.ts): a payment executed at the same time, by either executor, counts it.
-  const terms = await exclusive(async () => {
+  const terms = await exclusive(db, async () => {
     const pre = treasuryState(db, await snapshot(db, rail, `pre-exec:${proposalId}`));
     return closedIfRefusedBeforeAnyStep(db, proposalId, () => beginExecution<InvoicePaymentTerms>(db, proposalId, (t) => {
       // Its own kind only (zero-trust matrix, 12 November): this executor sends euros, so another kind's signed terms
@@ -159,7 +159,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
         return { conversionId: made.conversionId, buyAmountCents: made.buyAmountCents, sellAmountCents: made.sellAmountCents, status: made.status, adopted: !!found };
       }, now);
       // Recorded, and the hold moved onto the balance it is now in, before any other payment reads the balances.
-      await exclusive(() => db.transaction(() => {
+      await exclusive(db, () => db.transaction(() => {
         const added = db.prepare("INSERT OR IGNORE INTO fx_conversions (conversion_id, quote_id, request_id, buy_amount, sell_amount, status, approval_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .run(conv.conversionId, c.quote_id, c.request_id, fromCents(conv.buyAmountCents), fromCents(conv.sellAmountCents), conv.status, sha);
         if (added.changes === 1) {
@@ -173,7 +173,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
 
     if (resumedAfterConversion) {
       // Resumed between the conversion and the payout: the euro check on a fresh balance, now the conversion is in it.
-      await exclusive(async () => {
+      await exclusive(db, async () => {
         const fresh = treasuryState(db, await snapshot(db, rail, `resume:${proposalId}`));
         if (fresh.eurAvailableCents - outCents(terms) < fresh.eurFloorCents + fresh.eurObligationsCents + eurInFlightCents(db, terms.transfer_request_id, proposalId)) {
           throw new Error("EUR would now drop under its floor, commitments and payouts under way; a new proposal is needed");
@@ -276,7 +276,7 @@ export function payeeReason(db: DB, t: InvoicePaymentTerms): string | null {
 /** The EUR floor, commitments and other payouts under way, on a fresh balance (as on a resume after the conversion). */
 async function floorReason(db: DB, rail: AirwallexRail, t: InvoicePaymentTerms): Promise<string | null> {
   // Under the payout lock, like every other balance read a payment is judged on.
-  return exclusive(() => floorReasonNow(db, rail, t));
+  return exclusive(db, () => floorReasonNow(db, rail, t));
 }
 
 /** The same, for a caller that already holds the payout lock (src/executors/replaceFailed.ts). */
@@ -322,7 +322,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
     // Written before the call: the partial unique index allows one live payout per invoice. Its hold goes in the same
     // transaction, under the payout lock: from now on the SUBMITTING row counts it. A hold set since the execution
     // began (the emergency stop, a pause, a revocation, a blocked payee) stops it before anything is written.
-    await exclusive(() => {
+    await exclusive(db, () => {
       refuseIfHeld(db, t, sha, "transfer", false, now());
       db.transaction(() => {
         db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, 'EUR', ?, ?, 'SUBMITTING', ?, ?, ?)")

@@ -191,7 +191,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   const held = holdNow();
   if (held) return stop("held", held);
   const fee = kind === "supplier_payment" ? (t as SupplierPaymentTerms).fee_reserve : (t as InvoicePaymentTerms).fee_max;
-  const written = await exclusive(async (): Promise<string | null> => {
+  const written = await exclusive(db, async (): Promise<string | null> => {
     if (kind === "invoice_payment") {
       const why = await floorReasonNow(db, rail as unknown as AirwallexRail, t as InvoicePaymentTerms);
       if (why) return why;

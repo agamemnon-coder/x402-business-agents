@@ -8,7 +8,7 @@
 
 [![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-30](https://img.shields.io/badge/review_by-2027--05--30-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![GDPR Art. 6(1)(f)](https://img.shields.io/badge/GDPR-Art._6%281%29%28f%29-0ea5e9?style=flat-square&labelColor=1f2937)](gdpr.md#record-of-processing-activities-art-30)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-475569?style=flat-square&labelColor=1f2937)](#document-control)
 
-[How](#how-each-is-assessed) · [R1](#r1) · [R2](#r2) · [R5](#r5) · [R6](#r6) · [R8](#r8) · [R11](#r11) · [R12](#r12) · [Not on (f)](#not-on-f)
+[How](#how-each-is-assessed) · [R1](#r1) · [R2](#r2) · [R5](#r5) · [R6](#r6) · [R8](#r8) · [R11](#r11) · [R12](#r12) · [R18](#r18) · [Not on (f)](#not-on-f)
 
 </div>
 
@@ -16,14 +16,14 @@
 
 | Owner | Version | Written | Review by | Reviewed by an adviser |
 |---|---|---|---|---|
-| The owner of Purser (eenmanszaak, KvK 99470160); for R1, R2 and R5, the deploying company (the controller) adopts or replaces it | 1.1 (21 December 2026: R12 after the logs change, R16 added) | 30 November 2026 | 30 May 2027, and when an activity's purpose, data or recipients change | No |
+| The owner of Purser (eenmanszaak, KvK 99470160); for R1, R2 and R5, the deploying company (the controller) adopts or replaces it | 1.1 (21 December 2026: R12 after the logs change, R16 and R18 added) | 30 November 2026 | 30 May 2027, and when an activity's purpose, data or recipients change | No |
 
 > [!IMPORTANT]
 > **A draft, not legal advice; not reviewed by an adviser.** Test money only: no real company's data is held. The
 > activities and their interests are those of the record of processing
 > ([gdpr.md](gdpr.md#record-of-processing-activities-art-30), from
 > [`src/compliance/gdpr.ts`](../../src/compliance/gdpr.ts)); `test/compliance-gdpr.test.ts` fails when an activity on
-> Art. 6(1)(f) has no assessment here. Where Purser is controller (R6, R8, R11, R12, R14, R16) these are Purser's own; where
+> Art. 6(1)(f) has no assessment here. Where Purser is controller (R6, R8, R11, R12, R14, R16, R18) these are Purser's own; where
 > the company using Purser is controller (R1, R2, R5) they are a starting point for that company, which must make its
 > own.
 
@@ -162,6 +162,21 @@ Cloudflare Email Routing to the owner's mailbox, and GitHub's private vulnerabil
 | **Necessity test** | The reporter's address or GitHub account, the name they choose to give and the report. Without an address there is no answer; nothing else is asked for. |
 | **Balancing test** | The reporter chooses to write and expects to be answered and, if they wish, credited. A report may describe someone else's data only if the reporter puts it in; it is read by the owner alone and not shared, except a fix's advisory, which names the reporter only with their consent. |
 | **Outcome** | Passes. Kept while the report is open and a year after it is closed (proposed; the owner to confirm), then only the published advisory. |
+
+<a id="r18"></a>
+
+## R18: writing to companies
+
+Controller: Purser. The owner's Growth desk behind /inbox ([docs/growth/growth-desk.md](../growth/growth-desk.md)), under
+the [outreach rules](marketing-outreach.md). Recital 47 says direct marketing may be a legitimate interest; the
+Telecommunicatiewet's own rules on e-mail apply beside this ([marketing-outreach.md](marketing-outreach.md#e-mail)).
+
+| Step | Assessment |
+|---|---|
+| **Purpose test** | Telling a company that likely has many supplier invoices that a free test exists. A real and lawful commercial interest, for one product, by one person. |
+| **Necessity test** | One company at a time: its own page, one address it published for contact, the message and its date. No list is bought or collected, no address guessed, no profile read by software; a person's own address only where they invited contact. Less would not let the owner write relevantly or show where the address came from. |
+| **Balancing test** | The message goes to a company's published contact address about its own trade, so the reader can expect it. It says who writes, where the address was found and how to stop; two follow-ups at most. The words of the page may go to Claude in the United States only while the owner has switched the agents on, with addresses and numbers taken out; an answer never does. An objection is absolute (Art. 21(3)): one tap erases everything and a hash remembers the stop. |
+| **Outcome** | Passes for the desk as built, by hand and one at a time. Bulk or automated sending, a list from elsewhere or writing to consumers is not covered: assess again and ask counsel first. |
 
 ## Not on (f)
 

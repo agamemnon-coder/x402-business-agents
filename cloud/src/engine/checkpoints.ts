@@ -549,6 +549,7 @@ export async function anchorSignerFrom(env: AnchorSignerEnv, access?: Pick<Signe
   if (!aws) return new Error("PURSER_SIGNER is aws-kms: set the Worker secrets PURSER_SIGNER_AWS_ACCESS_KEY_ID and PURSER_SIGNER_AWS_SECRET_ACCESS_KEY");
   const spec = JSON.stringify([cfg, id ?? "", access ? "test" : ""]);
   if (anchorCache?.spec === spec) return anchorCache.signer;
+  anchorCache = null; // another setting: the signer of the one before is not kept, also where this one fails to open
   const r = await openHybridSigner(cfg, { aws, ...(access?.fetch ? { fetch: access.fetch } : {}), ...(access?.now ? { now: access.now } : {}) }).then(kmsAnchorSigner, (e: unknown) => (e instanceof Error ? e : new Error(String(e))));
   if (!(r instanceof Error)) anchorCache = { spec, signer: r };
   return r;
@@ -563,6 +564,7 @@ async function gcpAnchorSigner(gcp: { keyVersion: string; credentialJson: string
   // The cache key holds the credential's hash, never the credential.
   const spec = JSON.stringify([gcp.keyVersion, createHash("sha256").update(gcp.credentialJson).digest("hex"), access ? ["test", access.pins ?? null] : ""]);
   if (kmsCache?.spec === spec) return kmsCache.signer;
+  kmsCache = null; // another setting: the signer of the one before is not kept, also where this one fails to open
   const open = async (): Promise<KmsSigner> => {
     const pins = parseKmsPins(access?.pins ?? COMMITTED_PINS);
     const now = access?.now;
