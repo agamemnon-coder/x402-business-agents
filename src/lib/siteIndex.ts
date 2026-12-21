@@ -8,6 +8,7 @@
 import { SITE_URL } from "../ui/siteUrl.js";
 import { HREFLANG_PAGES, HREFLANG_PATHS } from "./seo.js";
 import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
+import { ANSWER_PATHS } from "./answerPaths.js";
 
 /** The Kit 11 agents, each with a public page at /agents/<id> (src/redesign/agents.ts). */
 export const AGENT_PAGE_IDS = ["sourcing", "support", "treasury"] as const;
@@ -35,6 +36,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/legal", "/subprocessors", "/retention", "/incidents",
   // 21 Dec 2026 (the owner: found in English and Dutch): the Dutch landing page (src/redesign/nl.ts), Home's hreflang pair.
   "/nl",
+  // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
+  ...ANSWER_PATHS,
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);

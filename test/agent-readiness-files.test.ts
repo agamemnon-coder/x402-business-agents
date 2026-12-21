@@ -141,9 +141,10 @@ describe("/.well-known/api-catalog (RFC 9727)", () => {
 });
 
 describe("the Link header on public pages (RFC 8288)", () => {
-  it("Home sends its canonical address, the API catalog, llms.txt, and Purser Cloud's OpenAPI and API reference", () => {
+  it("Home sends its canonical address, the API catalog, the AI Catalog, llms.txt, and Purser Cloud's OpenAPI and API reference", () => {
     const links = parseLink(get("/").headers.get("link")!);
-    expect(links.map((l) => l.params.rel)).toEqual(["canonical", "alternate", "api-catalog", "describedby", "service-desc", "service-doc"]);
+    expect(links.map((l) => l.params.rel)).toEqual(["canonical", "alternate", "api-catalog", "ai-catalog", "describedby", "service-desc", "service-doc"]);
+    expect(links.find((l) => l.params.rel === "ai-catalog")!.href).toBe("/.well-known/ai-catalog.json");
     expect(links.find((l) => l.params.rel === "api-catalog")!.href).toBe("/.well-known/api-catalog");
     expect(links.find((l) => l.params.rel === "describedby")).toEqual({ href: "/llms.txt", params: { rel: "describedby", type: "text/plain" } });
     expect(links.find((l) => l.params.rel === "service-desc")).toEqual({ href: `${CLOUD}/v1/openapi.json`, params: { rel: "service-desc", type: "application/json" } });
@@ -153,7 +154,8 @@ describe("the Link header on public pages (RFC 8288)", () => {
   it("every target exists, and it claims no author, license or Markdown alternate it does not have", () => {
     for (const l of parseLink(AGENT_LINKS)) expect(exists(l.href), l.href).toBe(true);
     expect(AGENT_LINKS).not.toMatch(/rel="(?:author|license|alternate)"/);
-    expect(AGENT_LINKS.length).toBeLessThan(300);
+    // Short: five targets (the AI Catalog, src/lib/aiCatalog.ts, since 21 Dec 2026).
+    expect(AGENT_LINKS.length).toBeLessThan(340);
   });
 
   it("is on every public page and on no private one: the dashboard, the approval page, the APIs keep none", () => {

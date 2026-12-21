@@ -12,10 +12,11 @@ import { loadRecord } from "../redesign/run.js";
 import { proofData, RECEIPT_SAMPLE_FILE } from "../redesign/agentData.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import ts from "typescript";
-import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, homeWithTrySign, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES } from "../servers/dashboard.js";
+import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, homeWithTrySign, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES } from "../servers/dashboard.js";
 import { agentCard, llmsFull, pilotOffer } from "../redesign/forAgents.js";
 import { mcpCard, serverCard } from "../redesign/agentDiscovery.js";
 import { agentSkills } from "../redesign/agentSkills.js";
+import { aiCatalog } from "../lib/aiCatalog.js";
 import { agentFiles } from "../redesign/agentFiles.js";
 import type { Pages } from "../../worker/src/core.js";
 import { trySignOn } from "../try/sign.js";
@@ -39,7 +40,10 @@ import { tryPage as cloudTryPage } from "../../cloud/src/tryPage.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 /** The Agent Skills discovery index and the SKILL.md files it names (src/redesign/agentSkills.ts), from the repository. */
-const AGENT_SKILLS = (() => { const k = agentSkills((p) => read(`../../${p}`)); return { index: JSON.stringify(k.index, null, 2), files: k.files }; })();
+const SKILLS_BUILT = (() => { const k = agentSkills((p) => read(`../../${p}`)); return { index: JSON.stringify(k.index, null, 2), files: k.files, list: k.index.skills }; })();
+const AGENT_SKILLS = { index: SKILLS_BUILT.index, files: SKILLS_BUILT.files };
+/** /.well-known/ai-catalog.json (src/lib/aiCatalog.ts): every agent surface, each skill with the index's own digest. */
+const AI_CATALOG = JSON.stringify(aiCatalog(SKILLS_BUILT.list), null, 2);
 
 /**
  * The installed app's start page loads its script and stylesheet from the Worker itself; nothing inline, nothing else.
@@ -167,7 +171,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     proofJson: JSON.stringify(proofData(), null, 2),
     // For AI assistants and buying agents (12 Dec 2026; src/redesign/forAgents.ts): the guide, the A2A card, the pilot
     // offer, the checkable facts and llms-full.txt.
-    agentGuide: { page: flow(FOR_AGENTS_PAGE), csp: FOR_AGENTS_CSP, card: JSON.stringify(agentCard(), null, 2), pilot: JSON.stringify(pilotOffer(), null, 2), facts: read("../../docs/evidence/agent-facts.json"), mcp: JSON.stringify(mcpCard(), null, 2), serverCard: JSON.stringify(serverCard(), null, 2), skills: AGENT_SKILLS, files: agentFiles(), ...(LLMS ? { llmsFull: llmsFull(LLMS) } : {}) },
+    agentGuide: { page: flow(FOR_AGENTS_PAGE), csp: FOR_AGENTS_CSP, card: JSON.stringify(agentCard(), null, 2), pilot: JSON.stringify(pilotOffer(), null, 2), facts: read("../../docs/evidence/agent-facts.json"), mcp: JSON.stringify(mcpCard(), null, 2), serverCard: JSON.stringify(serverCard(), null, 2), skills: AGENT_SKILLS, aiCatalog: AI_CATALOG, files: agentFiles(), ...(LLMS ? { llmsFull: llmsFull(LLMS) } : {}) },
     receiptSample: RECEIPT_SAMPLE,
     // IndexNow (src/lib/indexNow.ts): the site's key, public by design, served at /<key>.txt.
     indexNowKey: readIndexNowKey(),
@@ -201,6 +205,8 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     legal: Object.fromEntries(Object.entries(LEGAL_PAGES).map(([k, v]) => [k, { page: flow(v.page), csp: v.csp }])) as NonNullable<Pages["legal"]>,
     // /nl (21 Dec 2026, src/redesign/nl.ts): Purser in Dutch, Home's hreflang pair.
     nl: flow(NL_PAGE),
+    // The answer pages (21 Dec 2026, src/redesign/answers.ts): /answers and /answers/<slug>, each from docs/growth/answers/.
+    answers: Object.fromEntries(Object.entries(ANSWER_PAGES).map(([k, v]) => [k, { page: flow(v.page), csp: v.csp }])),
     status: flow(STATUS_PAGE),
     books: flow(BOOKS_PAGE),
     home: flow(home.page),
@@ -261,7 +267,9 @@ export function publicMarkdown(p: Pages): Record<string, string> {
     const agent = /^\/agents\/([a-z]+)$/.exec(path)?.[1];
     // The always-public legal pages (src/redesign/legal.ts) are their own entries; /terms and /dpa are not indexed here.
     const legalKey = ({ "/legal": "index", "/subprocessors": "subprocessors", "/retention": "retention", "/incidents": "incidents" } as const)[path as "/legal"];
+    const answerKey = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]+)$/.exec(path)?.[1];
     const html = legalKey ? p.legal?.[legalKey]?.page
+      : answerKey ? p.answers?.[answerKey]?.page
       : path === "/try" ? cloudTryPage("markdown", { origin: SITE_URL, rpId: new URL(SITE_URL).hostname })
       : path === "/for-agents" ? p.agentGuide?.page
       : agent ? p.agents?.[agent]?.page

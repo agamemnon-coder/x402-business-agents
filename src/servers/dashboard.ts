@@ -70,6 +70,7 @@ import { pilotScopePage } from "../redesign/pilotScope.js";
 import { pressPage } from "../redesign/press.js";
 import { trustPage } from "../redesign/trust.js";
 import { dpaPage, incidentsPage, legalIndexPage, retentionPage, subprocessorsPage, termsPage } from "../redesign/legal.js";
+import { answerPages } from "../redesign/answers.js";
 import { fillLegal, parseLegalEntity } from "../lib/legalEntity.js";
 import { nlPage } from "../redesign/nl.js";
 import { withSeo } from "../redesign/seoHead.js";
@@ -391,6 +392,8 @@ export const LEGAL_PAGES = {
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");
 export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
+/** /answers and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
+export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, k === "index" ? "/answers" : `/answers/${k}`))]));
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
 export const FOR_AGENTS_PAGE = withSeo(forAgentsPage(), "/for-agents");
 export const FOR_AGENTS_CSP = FOR_AGENTS_PAGE.includes("<script>") ? styleAndScriptCsp(FOR_AGENTS_PAGE) : styleOnlyCsp(FOR_AGENTS_PAGE);
@@ -645,6 +648,12 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", NL_CSP);
     res.type("html").send(NL_PAGE);
   });
+  for (const [key, entry] of Object.entries(ANSWER_PAGES)) {
+    app.get(key === "index" ? "/answers" : `/answers/${key}`, (_req, res) => {
+      res.setHeader("Content-Security-Policy", entry.csp);
+      res.type("html").send(entry.page);
+    });
+  }
   app.get("/pilot-scope", (_req, res) => {
     res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
     res.type("html").send(PILOT_SCOPE_PAGE);

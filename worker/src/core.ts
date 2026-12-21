@@ -8,6 +8,7 @@ import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
 import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
 import { fillLegal, parseLegalEntity, type LegalEntity } from "../../src/lib/legalEntity.js";
+import { AI_CATALOG_PATH, AI_CATALOG_TYPE } from "../../src/lib/aiCatalog.js";
 import { AGENT_LINKS, API_CATALOG_JSON, API_CATALOG_PATH, API_CATALOG_SELF_LINK, API_CATALOG_TYPE, AUTH_MD, AUTH_MD_PATH, AUTH_MD_TYPE } from "../../src/lib/agentReadiness.js";
 import { fitFromQuery } from "../../src/lib/agentFit.js";
 import { simulateFromQuery } from "../../src/lib/policySimulator.js";
@@ -75,7 +76,7 @@ export interface Pages {
   /** /proof.json: the runs, guarantees and agents' limits as data (src/redesign/agentData.ts); absent in older bundles. */
   proofJson?: string;
   /** For AI assistants and buying agents (12 Dec 2026; src/redesign/forAgents.ts). */
-  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string; /** /.well-known/mcp.json (13 Dec 2026, src/redesign/agentDiscovery.ts mcpCard). */ mcp?: string; /** /agents/<name>.json (13 Dec 2026, site v2: src/redesign/agentFiles.ts), each built from a record. */ files?: Record<string, string>; /** /.well-known/mcp/server-card.json (21 Dec 2026, SEP-2127; src/redesign/agentDiscovery.ts serverCard). */ serverCard?: string; /** /.well-known/agent-skills/ (21 Dec 2026, src/redesign/agentSkills.ts): the index and each SKILL.md by name. */ skills?: { index: string; files: Record<string, string> } };
+  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string; /** /.well-known/mcp.json (13 Dec 2026, src/redesign/agentDiscovery.ts mcpCard). */ mcp?: string; /** /agents/<name>.json (13 Dec 2026, site v2: src/redesign/agentFiles.ts), each built from a record. */ files?: Record<string, string>; /** /.well-known/mcp/server-card.json (21 Dec 2026, SEP-2127; src/redesign/agentDiscovery.ts serverCard). */ serverCard?: string; /** /.well-known/agent-skills/ (21 Dec 2026, src/redesign/agentSkills.ts): the index and each SKILL.md by name. */ skills?: { index: string; files: Record<string, string> }; /** /.well-known/ai-catalog.json (21 Dec 2026, src/lib/aiCatalog.ts): every surface above in one AI Catalog (ARD). */ aiCatalog?: string };
   /** /receipt-sample.json: one signed receipt, byte for byte, to verify offline; absent in older bundles. */
   receiptSample?: string;
   /** /t0-readback.json: T:0's read-back of Purser's journal entries, byte for byte (docs/runs/2026-11-14-t0-readback.json); absent in older bundles. */
@@ -113,6 +114,8 @@ export interface Pages {
    * bundle): answered at <path>.md, and at the page's own address to an Accept header that prefers text/markdown.
    */
   markdown?: Record<string, string>;
+  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, each other key the slug at /answers/<slug>; absent in older bundles. */
+  answers?: Record<string, { page: string; csp: string }>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -420,6 +423,9 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/nl" && pages.nl && pages.csp.nl) return page(pages.nl, pages.csp.nl);
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
+  // The answer pages (src/redesign/answers.ts): only the slugs the build carries.
+  const answer = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]{1,80})$/.exec(path)?.[1];
+  if (answer && pages.answers && Object.hasOwn(pages.answers, answer)) return page(pages.answers[answer]!.page, pages.answers[answer]!.csp);
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
   if (path === "/books" && pages.books && pages.csp.books) return page(pages.books, pages.csp.books);
@@ -441,6 +447,8 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
     // 21 Dec 2026 (Cloudflare Agent Readiness): the MCP Server Card (SEP-2127) and the Agent Skills index (v0.2.0) with its SKILL.md files.
     if (path === "/.well-known/mcp/server-card.json" && ag.serverCard) return json(ag.serverCard, 200, "application/mcp-server-card+json");
     if (path === "/.well-known/agent-skills/index.json" && ag.skills) return json(ag.skills.index);
+    // The AI Catalog (ARD 1.0, AI Catalog 0.9; src/lib/aiCatalog.ts): the cards, the skills, the API catalog, /auth.md and x402's OpenAPI in one list.
+    if (path === AI_CATALOG_PATH && ag.aiCatalog) return json(ag.aiCatalog, 200, AI_CATALOG_TYPE);
     const skill = /^\/\.well-known\/agent-skills\/([a-z0-9-]{1,64})\/SKILL\.md$/.exec(path)?.[1];
     if (skill && ag.skills && Object.hasOwn(ag.skills.files, skill)) return json(ag.skills.files[skill]!, 200, "text/markdown; charset=utf-8");
     if (path === "/pilot.json") return json(ag.pilot);
@@ -492,7 +500,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
 
 /**
  * The one place core.ts allows any origin (test/zap-rules.test.ts pins it): the public files for AI agents, the same for
- * every visitor, no session, never with credentials allowed. The agent guide's JSON, the API catalog, /auth.md.
+ * every visitor, no session, never with credentials allowed. The agent guide's JSON (the AI Catalog too), the API catalog, /auth.md.
  */
 const ANY_ORIGIN = { "access-control-allow-origin": "*" } as const;
 

@@ -28,9 +28,11 @@ export const AUTH_MD_PATH = "/auth.md";
 export const API_CATALOG_TYPE = 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"';
 export const AUTH_MD_TYPE = "text/markdown; charset=utf-8";
 
-/** The Link header a public page sends after its canonical address (RFC 8288; short: four targets that exist). */
+/** The Link header a public page sends after its canonical address (RFC 8288; short: five targets that exist). */
 export const AGENT_LINKS = [
   `<${API_CATALOG_PATH}>; rel="api-catalog"`,
+  // The AI Catalog (src/lib/aiCatalog.ts): the relation AI Catalog registers, which ARD 1.0 section 5.1 asks a publisher to send.
+  `</.well-known/ai-catalog.json>; rel="ai-catalog"`,
   `</llms.txt>; rel="describedby"; type="text/plain"`,
   `<${CLOUD}/v1/openapi.json>; rel="service-desc"; type="application/json"`,
   `<${CLOUD}/api>; rel="service-doc"; type="text/html"`,

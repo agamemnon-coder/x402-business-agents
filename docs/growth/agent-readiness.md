@@ -16,6 +16,7 @@ endpoint, the REST API, OAuth) is there; purseragent.com is the public site that
 | MCP Server Card | `/.well-known/mcp/server-card.json` (`application/mcp-server-card+json`), and the same fields in `/.well-known/mcp.json` | `src/redesign/agentDiscovery.ts` `serverCard()`, from `server.json` | SEP-2127 shape: `$schema`, reverse-DNS `name`, `version`, `description`, `remotes` (Purser Cloud's `/mcp`, its protocol versions) |
 | A2A Agent Card | `/.well-known/agent-card.json` (and `/.well-known/agent.json`) | `src/redesign/forAgents.ts` `agentCard()` | A2A 1.0's required fields, `supportedInterfaces` naming Purser Cloud's `/v1/agents/a2a` (JSON-RPC, protocol 0.3, which is what that endpoint speaks), with the 0.3 fields beside them |
 | Agent Skills index | `/.well-known/agent-skills/index.json`, each skill at `/.well-known/agent-skills/<name>/SKILL.md` | `src/redesign/agentSkills.ts` | Discovery index v0.2.0: `show-my-books`, `pay-an-invoice`, `agent-decisions` (the Claude plugin's) and `purser-spend`, each digest the SHA-256 of the exact bytes served |
+| ARD (AI Catalog) | `/.well-known/ai-catalog.json` (`application/ai-catalog+json`), named in every public page's `Link` header as `rel="ai-catalog"` | `src/lib/aiCatalog.ts`, built in `src/relay/assets.ts` | AI Catalog `specVersion` 0.9 as ARD 1.0 reads it: `host`, and one entry per surface above (the MCP Server Card, the A2A Agent Card, each skill with the index's digest, the API catalog, `/auth.md`, and `/openapi.json` for the x402 testnet endpoint), each a `urn:air:purseragent.com:…` identifier, a media type, a `url`, a `displayName` and 2 to 5 `representativeQueries`; no version, trust manifest or signature claimed |
 | Web Bot Auth | `/.well-known/http-message-signatures-directory` | `worker/src/webBotAuth.ts` | Needs the secret `WEB_BOT_AUTH_KEY` (below). Without it: 404, and nothing is signed |
 | OAuth discovery, OAuth Protected Resource | not on purseragent.com, on purpose | see below | Served by Purser Cloud at its own host |
 | DNS-AID | DNS, not the Worker | below | The owner adds the records |
@@ -120,12 +121,42 @@ What these records do not do:
   served from `app.purseragent.com`, change the two TargetNames (and the cards) together.
 - They carry no TLSA record. The draft makes TLSA optional and needs DNSSEC for it; Cloudflare can sign the zone
   (**DNS** → **Settings** → **DNSSEC**, then the DS record at the registrar), which the draft recommends anyway.
-- `_index._agents` (an organisation's index of agents) is left out: it points at a catalogue document (for example
-  ARD's `/.well-known/ai-catalog.json`), which purseragent.com does not serve. Add it only once one exists:
-  `_index._agents.purseragent.com. 3600 IN SVCB 1 purseragent.com. alpn="h2,h3"` with a TXT `"well-known=ai-catalog.json"`.
+- `_index._agents` is the next section: it points at the AI Catalog, which purseragent.com serves since 21 December 2026.
+
+### `_index._agents`: the organisation's index, pointing at the AI Catalog
+
+DNS-AID section 3.2: an SVCB query for `_index._agents.<domain>` returns a pointer to the organisation's own index of
+agents, here the AI Catalog at `https://purseragent.com/.well-known/ai-catalog.json` (`src/lib/aiCatalog.ts`). Its
+TargetName must be a real host name (no underscores), and the record should carry what a client needs to reach the
+index; `well-known` and `desc-ref` have no IANA code points yet, so, as above, they go in a TXT record at the same name
+(the draft's section 4 fallback). Add exactly these two records in the `purseragent.com` zone:
+
+```dns
+_index._agents.purseragent.com. 3600 IN SVCB 1 purseragent.com. alpn="h2,h3" port=443
+_index._agents.purseragent.com. 3600 IN TXT  "well-known=ai-catalog.json" "desc-ref=https://purseragent.com/.well-known/ai-catalog.json"
+```
+
+In the Cloudflare dashboard (**DNS** → **Records** → **Add record**): type **SVCB**, name `_index._agents`, priority
+`1`, target `purseragent.com`, value `alpn="h2,h3" port=443`, TTL 1 hour; then type **TXT**, name `_index._agents`,
+content `"well-known=ai-catalog.json" "desc-ref=https://purseragent.com/.well-known/ai-catalog.json"`, TTL 1 hour. Both
+**DNS only**. Then check:
+
+```sh
+dig +short _index._agents.purseragent.com SVCB
+dig +short _index._agents.purseragent.com TXT
+curl -sI https://purseragent.com/.well-known/ai-catalog.json | grep -i content-type   # application/ai-catalog+json
+```
+
+This is a ServiceMode record at `_index._agents`, which is one of the three names the scanner's DNS-AID check reads, so
+it passes that check on its own; the `_a2a` and `_mcp` records above add the two agents' own entries. The scanner's ARD
+check passes from the well-known address and the `Link` header alone, with no DNS. Its documentation also names a
+`_catalog._agents` TXT record as one more way to find the catalog; ARD 1.0 defines no format for that name (its
+examples are `_entries._agents` and `_search._agents`), so none is proposed here.
 
 ## Checks
 
+`test/ai-catalog.test.ts` holds the AI Catalog: its media type and CORS, each entry against ARD's rules, that each
+`url` is served here with the type the entry declares, and that each skill's digest is the index's.
 `test/agent-readiness.test.ts` holds every address above: status, content type and shape; the server card against
 `server.json` and the cloud server's protocol versions; the card's A2A 1.0 fields; each skill's digest against the bytes
 served; the directory's keys, media type and signatures, and each request signature, checked against signature bases
