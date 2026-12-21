@@ -9,7 +9,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { pageResponse } from "../worker/src/core.js";
 import { NET_GROUND_CLASS, NET_GROUND_CSS, NET_GROUND_JS, netGroundHtml } from "../src/redesign/netGround.js";
 import { netScript } from "../src/ui/netGlobe.js";
-import { scriptBlocks } from "./support/scriptBlocks.js";
+import { scriptBlocks, scriptBody } from "./support/scriptBlocks.js";
 
 const pages = buildPages();
 const get = (path: string) => pageResponse(new Request(`https://relay.example.test${path}`), pages)!;
@@ -56,7 +56,8 @@ describe("the network ground", () => {
       const scripts = scriptBlocks(html);
       expect(scripts).toHaveLength(1);
       expect(scripts[0]).toContain(NET_GROUND_JS);
-      const inner = scripts[0]!.replace(/^<script>/, "").replace(/<\/script>$/, "");
+      // The body by position (scriptBody), not by an HTML-filtering regular expression (CodeQL js/bad-tag-filter).
+      const inner = scriptBody(scripts[0]!);
       const hash = createHash("sha256").update(inner).digest("base64");
       expect(res.headers.get("content-security-policy")).toContain(`script-src 'sha256-${hash}'`);
       expect(html).toContain(NET_GROUND_CSS);

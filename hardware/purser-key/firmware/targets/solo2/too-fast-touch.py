@@ -65,10 +65,22 @@ def b64u(b: bytes) -> str:
 
 
 def sha256(*parts: bytes) -> bytes:
+    """SHA-256 of public bytes (terms, client data, credential ids). Never the PIN: that is ctap_pin_hash."""
     h = hashlib.sha256()
     for p in parts:
         h.update(p)
     return h.digest()
+
+
+def ctap_pin_hash(pin: str) -> bytes:
+    """The PIN as the key's clientPIN getPinToken takes it (key 0x06, pinHash): SHA-256(PIN), by protocol.
+
+    Not a password store: the key keeps SHA-256(PIN) and compares this value with it under its 8-try counter
+    (purser-key-app authenticator.rs, purser_key_core::pin), which is what guards the PIN. A slow key-derivation
+    function here would not be the value the key checks. Nothing is stored or printed; the PIN is read with getpass.
+    """
+    # codeql[py/weak-sensitive-data-hashing] CTAP2's pinHash is SHA-256(PIN) by protocol; the device's try counter guards the PIN, nothing is stored.
+    return hashlib.sha256(pin.encode()).digest()
 
 
 class Key:
@@ -82,7 +94,7 @@ class Key:
         return status, (cbor.decode(rest) if status == 0 and rest else {})
 
     def pin_auth(self, pin: str, cdh: bytes) -> bytes:
-        s, a = self.call(CLIENT_PIN, {1: 2, 2: 5, 6: sha256(pin.encode())})
+        s, a = self.call(CLIENT_PIN, {1: 2, 2: 5, 6: ctap_pin_hash(pin)})
         if s != 0:
             sys.exit(f"getPinToken refused: 0x{s:02X} ({STATUS.get(s, '?')}); check the PIN (each wrong one costs a try)")
         return hmac.new(a[2], cdh, hashlib.sha256).digest()
