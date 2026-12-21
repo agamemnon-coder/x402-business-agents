@@ -13,7 +13,7 @@ export const GROWTH_CSS = `
 .gw, .ib-desk { --gb: #17181a; --gc: #212225; --gr: #2b2c30; --gl: #313237; --gt: #f3f3f5; --gm: #a5a8b0; --ga: #62a8ff; --gw: #f0b35a; }
 :root[data-theme="light"] .gw, :root[data-theme="light"] .ib-desk { --gb: #f6f6f7; --gc: #fff; --gr: #f0f0f2; --gl: #e3e3e7; --gt: #17181b; --gm: #5d6068; --ga: #2469db; --gw: #8a5300; }
 .ib-desk { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 20px; border-radius: 999px; background: var(--gc); border: 1px solid var(--gl); }
-.ib-desk button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--gm); font: 600 16px/1 inherit; font-family: inherit; cursor: pointer; }
+.ib-desk button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--gm); font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; }
 .ib-desk button[aria-pressed="true"] { background: var(--gr); color: var(--gt); }
 .gw[hidden], .ib-req[hidden], .gw [hidden] { display: none !important; }
 .gw { color: var(--gt); font-size: 16px; line-height: 1.45; letter-spacing: 0; }
@@ -23,7 +23,7 @@ export const GROWTH_CSS = `
 .gw-card { background: var(--gc); border: 1px solid var(--gl); border-radius: 18px; overflow: hidden; }
 .gw-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 20px; border: 0; border-top: 1px solid var(--gl); width: 100%; background: none; color: inherit; font: inherit; text-align: left; }
 .gw-card > .gw-row:first-child, .gw-card > .gw-lead:first-child > .gw-row, .gw-body > .gw-row:first-child { border-top: 0; }
-button.gw-row { cursor: pointer; min-height: 64px; }
+button.gw-row { cursor: pointer; min-height: 64px; scroll-margin-top: 84px; }
 button.gw-row:focus-visible, .gw button:focus-visible, .gw input:focus-visible, .gw select:focus-visible, .gw textarea:focus-visible { outline: 3px solid var(--ga); outline-offset: -3px; }
 .gw-lab { font-weight: 600; overflow-wrap: anywhere; } .gw-sub { color: var(--gm); font-size: 14px; overflow-wrap: anywhere; }
 .gw-val { color: var(--gm); text-align: right; font-size: 14px; } .gw-num { color: var(--gt); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -31,12 +31,14 @@ button.gw-row:focus-visible, .gw button:focus-visible, .gw input:focus-visible, 
 .gw-body { border-top: 1px solid var(--gl); background: var(--gb); }
 .gw-part { padding: 18px 20px; border-top: 1px solid var(--gl); display: grid; gap: 12px; } .gw-body > .gw-part:first-child { border-top: 0; }
 .gw-form { padding: 20px; display: grid; gap: 14px; }
-.gw label { display: grid; gap: 6px; font-size: 14px; color: var(--gm); }
-.gw input, .gw select, .gw textarea { width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--gl); background: var(--gr); color: var(--gt); font: 400 16px/1.45 inherit; font-family: inherit; box-sizing: border-box; }
+.gw label { display: grid; gap: 6px; font-size: 14px; font-weight: 400; color: var(--gm); }
+.gw details > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; list-style: none; } .gw details > summary::-webkit-details-marker { display: none; } .gw details > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: auto; border: solid var(--gm); border-width: 0 2px 2px 0; transform: rotate(45deg); } .gw details[open] > summary::after { transform: rotate(-135deg); } .gw details[open] > summary { margin-bottom: 12px; }
+.gw input, .gw select, .gw textarea { width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--gl); background: var(--gr); color: var(--gt); font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.45; box-sizing: border-box; }
 .gw textarea { min-height: 120px; resize: vertical; } .gw textarea.gw-msg { min-height: 440px; }
 .gw-two { display: grid; gap: 14px; }
 .gw-acts { display: flex; flex-wrap: wrap; gap: 10px; }
-.gw-b { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--gr); color: var(--gt); font: 600 16px/1 inherit; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.gw details .gw-acts { margin-top: 14px; }
+.gw-b { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--gr); color: var(--gt); font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
 .gw-b.solid { background: var(--gt); color: var(--gb); } .gw-b[disabled] { opacity: .5; cursor: default; }
 .gw-body .gw-b:not(.solid) { background: var(--gc); border: 1px solid var(--gl); }
 .gw-warn { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; color: var(--gw); font-size: 16px; } .gw-warn svg { width: 20px; height: 20px; margin-top: 2px; } .gw-warn span { overflow-wrap: anywhere; }
@@ -47,7 +49,8 @@ button.gw-row:focus-visible, .gw button:focus-visible, .gw input:focus-visible, 
 .gw-toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 14px; background: var(--gt); color: var(--gb); font-size: 16px; }
 .gw-toast:empty { display: none; }
 @media (min-width: 720px) { .gw-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gw textarea.gw-msg { min-height: 380px; } }
-body.gw-on { background: #17181a; } :root[data-theme="light"] body.gw-on { background: #f6f6f7; }
+/* The site's own background art stays off this desk. */
+:root[data-theme] body.gw-on { background: #17181a; } body.gw-on::before, body.gw-on::after { display: none; } :root[data-theme="light"] body.gw-on { background: #f6f6f7; }
 `;
 
 const warnIcon = icon("triangle-alert", 20);
@@ -55,6 +58,8 @@ const warnIcon = icon("triangle-alert", 20);
 export const GROWTH_HTML = `<section class="gw" id="gw" aria-label="Growth" hidden>
   <h2 id="gw-monday">This week</h2>
   <div class="gw-card" id="gw-brief"></div>
+  <h2>Companies</h2>
+  <div class="gw-card" id="gw-leads"></div>
   <h2>Check a company</h2>
   <form class="gw-card gw-form" id="gw-check">
     <div class="gw-two">
@@ -62,12 +67,10 @@ export const GROWTH_HTML = `<section class="gw" id="gw" aria-label="Growth" hidd
       <label>Its website<input id="gw-site" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="500" required></label>
       <label>Write to them in<select id="gw-lang"><option value="nl">Dutch</option><option value="en">English</option></select></label>
     </div>
-    <label>Or paste the page's text (then the site is not visited)<textarea id="gw-paste" maxlength="20000"></textarea></label>
     <p class="gw-sub">Reads this one page, once, when its robots.txt allows it.</p>
+    <details><summary>Paste the text instead</summary><label>The page's text. The site is then not visited.<textarea id="gw-paste" maxlength="20000"></textarea></label></details>
     <div class="gw-acts"><button class="gw-b" type="submit" id="gw-go">Check</button></div>
   </form>
-  <h2>Companies</h2>
-  <div class="gw-card" id="gw-leads"></div>
   <h2>This week's posts</h2>
   <div class="gw-card" id="gw-week"></div>
   <h2>Do not contact</h2>
@@ -135,14 +138,16 @@ export const GROWTH_JS = `
     var c = l.contact || { channel: "email", address: "", found: "website", found_where: "", legal_form: "unknown" }, p = el("div", "gw-part");
     var ch = gwPick(c.channel, [["email", "E-mail"], ["linkedin", "LinkedIn"]]), ad = gwInput(c.address, 254), fo = gwPick(c.found, [["website", "On their website"], ["kvk", "In their KvK listing"], ["linkedin", "On LinkedIn"], ["invited", "They invited contact"]]);
     var wh = gwInput(c.found_where, 300), lf = gwPick(c.legal_form, [["unknown", "Not looked up yet"], ["company", "A company (bv, nv, GmbH, Ltd)"], ["person", "Eenmanszaak, vof or maatschap"]]), la = gwPick(l.lang, [["nl", "Dutch"], ["en", "English"]]);
-    var whL = gwField("", wh), words = function () { whL.firstChild.textContent = fo.value === "invited" ? "When and how they invited contact" : "The page it stands on"; whL.hidden = fo.value === "kvk" || fo.value === "linkedin"; };
+    var whL = gwField("The page it stands on", wh), words = function () { whL.firstChild.textContent = fo.value === "invited" ? "When and how they invited contact" : "The page it stands on"; whL.hidden = fo.value === "kvk" || fo.value === "linkedin"; };
     fo.addEventListener("change", words); words();
     var g = el("div", "gw-two"); g.append(gwField("Write by", ch), gwField("Address, or whom on LinkedIn", ad), gwField("Where you found it", fo), whL, gwField("Legal form (look it up at kvk.nl)", lf), gwField("Language", la));
-    p.append(el("h3", "", "Where to write"), g);
+    // Known and allowed: one line, open only to change it.
+    var box = el("details"); box.open = !l.contact || l.contact_refusals.length > 0; box.append(el("summary", "", l.contact ? "Write to " + c.address : "Where to write"), g); p.append(box);
     l.contact_refusals.forEach(function (r) { p.append(gwWarn(r.why)); });
-    p.append(gwActs(gwB("Keep", function () {
+    var keep = gwActs(gwB("Keep", function () {
       gwDo({ action: "contact", id: l.id, channel: ch.value, address: ad.value, found: fo.value, found_where: whL.hidden ? "" : wh.value, legal_form: lf.value, lang: la.value });
-    }, l.waits === "contact"), l.waits === "write" ? gwB("Write the message", function () { gwDo({ action: "write", id: l.id }); }, true) : null));
+    }, l.waits === "contact")); box.append(keep);
+    if (l.waits === "write") p.append(gwActs(gwB("Write the message", function () { gwDo({ action: "write", id: l.id }); }, true)));
     return p;
   };
 
@@ -189,7 +194,7 @@ export const GROWTH_JS = `
     if (l.fit === "fit" && l.state === "open") b.append(gwContact(l));
     b.append(gwFacts(l));
     var end = el("div", "gw-part");
-    end.append(gwActs(gwB("They said stop", function () { delete gwOpen[l.id]; gwDo({ action: "stop", id: l.id }); }), gwB("Erase", function () { delete gwOpen[l.id]; gwDo({ action: "erase", id: l.id }); })), el("p", "gw-sub", "Both erase everything here at once. After stop, Purser also refuses to write to them again. Otherwise deleted on " + gwDay(l.delete_after) + "."));
+    end.append(gwActs(gwB("They said stop", function () { delete gwOpen[l.id]; gwDo({ action: "stop", id: l.id }); }), gwB("Erase", function () { delete gwOpen[l.id]; gwDo({ action: "erase", id: l.id }); })), el("p", "gw-sub", "Both erase everything here at once. After stop, Purser also refuses to write to them again. Otherwise deleted on " + new Date(l.delete_after).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + "."));
     b.append(end); box.append(b); return box;
   };
 
@@ -229,10 +234,10 @@ export const GROWTH_JS = `
     var week = $("gw-week"); week.textContent = "";
     if (s.week) { s.week.drafts.forEach(function (d) { week.append(gwPost(d)); }); if (s.week.note) { var n = el("div", "gw-part"); n.append(el("p", "gw-sub", s.week.note)); week.append(n); } }
     else { var m = el("div", "gw-next"); m.append(el("span", "gw-sub", "One LinkedIn post, one article outline and one answer page idea, from committed records only."), gwB("Make them", function () { gwDo({ action: "week" }); })); week.append(m); }
-    $("gw-blocked").textContent = "Kept as a code that cannot be read back: " + s.blocked + " on the list.";
+    $("gw-blocked").textContent = s.blocked + " on the list, kept as codes instead of names.";
     var ag = $("gw-agents"); ag.textContent = "";
     ag.append(gwRow(s.agents.on ? "Claude reads and drafts" : "Claude is not used", s.agents.why || "The first message's opening, the fit questions and the week's theme.", s.agents.on ? "On" : "Off"),
-      gwRow("Spent today", "Stops at $" + s.agents.budget_usd.toFixed(2) + " a day.", "$" + s.agents.spent_usd.toFixed(2)), gwRow("Every message is from", "", s.sender.name + ", KvK " + s.sender.kvk));
+      gwRow("Spent today", "Stops at $" + s.agents.budget_usd.toFixed(2) + " a day.", "$" + s.agents.spent_usd.toFixed(2)), gwRow("Every message is from", s.sender.name + ", KvK " + s.sender.kvk));
   };
   var gwLoad = function () {
     api(GROWTH).then(function (x) {

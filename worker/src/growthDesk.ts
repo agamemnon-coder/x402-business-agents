@@ -58,7 +58,7 @@ export const growthSender = (env: { PURSER_LEGAL_ENTITY?: string }): Sender => (
 
 export interface GrowthOptions {
   agents: GrowthAsk | "off" | null;
-  read: PageReader;
+  page: PageReader;
   sender: Sender;
   work: readonly MergedWork[];
 }
@@ -245,7 +245,7 @@ export class GrowthDesk {
     const source = a.pasted?.trim() ? "pasted" : "site";
     if (source === "pasted") text = tidy(a.pasted!).slice(0, MAX_PAGE_CHARS);
     else {
-      const page = await this.o.read(site.url);
+      const page = await this.o.page(site.url);
       if (!page.ok) throw new Refused(422, `Not read: ${page.why}.`);
       text = page.text; url = page.url;
     }

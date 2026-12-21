@@ -29,7 +29,7 @@ function setup(o: Setup = {}) {
   const ask: GrowthAsk = async (p) => { prompts.push(p); await Promise.resolve(); o.during?.(); const value = answers.shift(); if (value instanceof Error) throw value; return { value, ms: 1, costUsd: o.cost ?? 0.01 }; };
   const desk = new PilotDesk(sqlOver(db), {
     adminToken: TOKEN, inboxKey: INBOX, now: () => clock, log: (l) => logs.push(l),
-    growth: { agents: o.agents === undefined ? ask : o.agents, read: async (a) => { read.push(a); return o.page ?? { ok: true, url: a, text: PAGE }; }, sender: growthSender({}), work: [] },
+    growth: { agents: o.agents === undefined ? ask : o.agents, page: async (a) => { read.push(a); return o.page ?? { ok: true, url: a, text: PAGE }; }, sender: growthSender({}), work: [] },
   });
   const raw = (init: RequestInit & { headers?: Record<string, string> }) => desk.fetch(new Request(`${BASE}${GROWTH_PATH}`, { ...init, headers: { "cf-connecting-ip": `192.0.2.${++ip % 250}`, ...init.headers } }));
   const post = async (body: unknown) => { const r = await raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json", origin: BASE }, body: JSON.stringify(body) }); return { status: r.status, j: (await r.json()) as { error?: string; say?: string; rule?: string; lead?: string; stopped?: boolean; blocked?: boolean; state: GrowthState } }; };

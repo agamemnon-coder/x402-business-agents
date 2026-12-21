@@ -251,6 +251,30 @@ reference, or erases it with every row beside it, through `POST /api/pilot-reque
 the count only. Copies outside the desk (the notices in the owner's channels and mailbox, the confirmation e-mail) are
 deleted by hand; the answer lists them. How a request is answered: [data-subject-requests.md](data-subject-requests.md).
 
+## The Growth desk (the site's Worker)
+
+Since 21 December 2026 the owner's inbox has a second desk ([docs/growth/growth-desk.md](../growth/growth-desk.md),
+[worker/src/growthDesk.ts](../../worker/src/growthDesk.ts)): it helps the owner decide which company to write to and
+drafts the message. Its data lives in the same private store as the pilot requests, behind the same key and Cloudflare
+Access, and nowhere else: never in this repository, never in a log line (a line names the action and whether it worked).
+The record of processing names it (R18, [docs/compliance/gdpr.md](../compliance/gdpr.md)).
+
+| Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
+|---|---|---|---|---|---|
+| `growth_leads` | A company the owner checked: its name, website, the facts read on its own page with the passage, the one address the owner typed in, where it was found, the legal form, and where the conversation stands | Business; personal where the address or the company is a person's | Writing to a company about a pilot that may fit it: Art. 6(1)(f) ([the assessment](../compliance/legitimate-interest.md#r18)) | 90 days when nothing was sent; 12 months after the last message | `prune`, hourly and at each look at the desk; at once with *Erase* or *They said stop* |
+| `growth_drafts` | The one message being prepared | The same | The same | As long as its company, or until it is sent | With its company; when marked as sent |
+| `growth_sent` | What the owner says was sent: the words, the address and the day | The same | The same, and showing what was sent | As long as its company | With its company |
+| `growth_blocked` | The do-not-contact list: the SHA-256 of an address and of the company's domain, why and the day; no name, no address in the clear. Whoever holds this store could test a guess against it | Pseudonymous | Honouring an objection (Art. 21(3)) | As long as Purser writes to companies | Not deleted: it is what remembers the stop |
+| `growth_weeks` | The week's drafts for Purser's own channels: theme and questions | None of a person | Purser's own posts | 180 days | `prune` |
+| `growth_spend` | What the desk's agents cost per UTC day | Technical | The day's budget | 30 days | `prune` |
+
+Where it comes from (Art. 14): the company's own website, its KvK listing, LinkedIn as the owner read it, or the person's
+own invitation; every first message says which, and links [/privacy](../../src/redesign/privacy.ts). What people write
+back is read once, by code, for a request to stop, and is not kept. With the agents switched on (`GROWTH_AGENTS`), the
+words of the one page the owner asked for go to Anthropic with e-mail addresses, phone numbers and account numbers taken
+out, and the company's name; the address, the messages and the answers never do. A person's rights: the export and the
+erasure by e-mail address above cover this desk too.
+
 ## Page views (Cloudflare Web Analytics, the site's Worker)
 
 Since 20 December 2026 the site's Worker (kit11, [worker/src/webAnalytics.ts](../../worker/src/webAnalytics.ts)) can
