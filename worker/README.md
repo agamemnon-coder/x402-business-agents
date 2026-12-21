@@ -132,3 +132,16 @@ The script prints the private key only into the pipe and the key's id (its JWK t
 put a new key in `WEB_BOT_AUTH_KEY_NEXT` (both are published), wait a day, move it to `WEB_BOT_AUTH_KEY`, delete the
 `_NEXT` secret. Policy: [docs/security/key-management.md](../docs/security/key-management.md). Tests:
 [test/agent-readiness.test.ts](../test/agent-readiness.test.ts).
+
+## Rate limits per network address
+
+Defence in depth behind the zone's one rate rule ([src/edgeLimit.ts](src/edgeLimit.ts)): the pilot form (20 a minute
+per address: the request, its counter and the bot check's challenge together), the sign-in (30), x402 (60) and the
+Markdown twin (120). Past its bucket an address gets 429 before the route runs. Two counters, the stricter wins:
+Cloudflare's rate limiting bindings `EDGE_LIMIT_PILOT`, `EDGE_LIMIT_SIGNIN`, `EDGE_LIMIT_X402` and
+`EDGE_LIMIT_MARKDOWN` ([wrangler.jsonc](wrangler.jsonc), namespaces 4406 to 4409; nothing to set, they come with the
+deploy) and a token bucket in the isolate's memory, which holds alone when a binding is missing or errors.
+
+No network address is kept: each counter's key is HMAC-SHA256 of the address (an IPv6 address by its /64) under a key
+that rotates every UTC day, derived from `RELAY_TOKEN` (no new secret). The pilot form's own ten-minute window receives
+that key in place of the address. Tests: [test/edge-rate-limit.test.ts](../test/edge-rate-limit.test.ts).

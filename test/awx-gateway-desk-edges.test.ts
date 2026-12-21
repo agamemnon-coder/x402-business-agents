@@ -117,6 +117,6 @@ describe("the gateway's own cap per minute (AWX_GATEWAY_LIMIT, 20 Nov)", () => {
   it("is declared in kit11's wrangler config at 120 calls a minute", async () => {
     const { readFileSync } = await import("node:fs");
     const cfg = readFileSync(new URL("../worker/wrangler.jsonc", import.meta.url), "utf8");
-    expect(cfg).toMatch(/"ratelimits":\s*\[\{\s*"name":\s*"AWX_GATEWAY_LIMIT",\s*"namespace_id":\s*"\d+",\s*"simple":\s*\{\s*"limit":\s*120,\s*"period":\s*60\s*\}\s*\}\]/);
+    expect(cfg).toMatch(/"ratelimits":\s*\[\{\s*"name":\s*"AWX_GATEWAY_LIMIT",\s*"namespace_id":\s*"\d+",\s*"simple":\s*\{\s*"limit":\s*120,\s*"period":\s*60\s*\}\s*\}[,\]]/);
   });
 });
