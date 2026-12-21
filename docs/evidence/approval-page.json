@@ -29,7 +29,7 @@
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "9b5b5a73cd65df24711b35aadf016412b6e66c587a3d651ffbe5e3a0d8eaef83",
+      "sha256": "eeed195ecfa3ffbe319ec4f81a78d9798104ec0b2edbebb721078a6cd8794a9f",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     }
   ]
