@@ -390,6 +390,7 @@
     "voice-takes": "tsx src/cli/voiceTakes.ts",
     "social:github": "tsx scripts/social-github.ts",
     "ct-watch": "tsx src/ops/ctWatch.ts",
+    "cloud:oauth-check": "tsx cloud/scripts/oauthCheck.ts",
     "cloud:mail-route": "tsx scripts/cloud-mail-route.ts"
   },
   "dependencies": {

@@ -4026,7 +4026,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.sandbox.bar": "Alleen testgeld. Er wordt niets echts betaald.",
   "cs.sandbox.pilot": "Pilot",
   "cs.sandbox.tools": "Sandbox-tools",
-  "cs.pp.h": "Uw pilot",
+  "cs.pp.h": "Jouw pilot",
   "cs.pp.open": "Open het pilotprogramma",
   "cs.pp.not": "Dit bedrijf is geen pilotbedrijf: de 100 facturen van het pilotprogramma zijn alleen voor een pilotbedrijf.",
   "cs.pp.lede": "100 testfacturen in 30 dagen, elk gelezen, gecontroleerd en geboekt door Purser. Alleen testgeld: boven je limiet wordt niets betaald zonder de passkey van de CFO.",
