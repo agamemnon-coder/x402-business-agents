@@ -90,10 +90,22 @@ describe("the Worker routes each outside path to its own instance", () => {
     const ns = namespace();
     const where = async (p: string) => ((await (await worker.fetch(go(p), env(ns))).json()) as { instance: string }).instance;
     expect(await where(X402_PATH)).toBe("x402");
+    // /api is the same x402 desk (worker/src/x402.ts), where an agent-readiness scan looks; /api/... stays the relay's.
+    expect(await where("/api")).toBe("x402");
     expect(await where(METAL_INSPECTOR_PATH)).toBe("metal-inspector");
     expect(await where("/api/try")).toBe("try");
     expect(await where(AWX_BOOKS_JSON_PATH)).toBe("awx-books");
     expect(await where(AWX_BOOKS_SVG_PATH)).toBe("awx-books");
+  });
+
+  it("answers /openapi.json and /.well-known/x402 itself, with no instance called (worker/src/agentCommerce.ts)", async () => {
+    const ns = namespace();
+    for (const p of ["/openapi.json", "/.well-known/x402"]) {
+      const res = await worker.fetch(go(p), env(ns));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    }
+    expect(ns.calls).toEqual([]);
   });
 
   it("sends /try/sign's paths to its own instance only when the feature is built in; otherwise each is a 404 the relay never sees", async () => {

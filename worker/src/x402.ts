@@ -15,6 +15,10 @@ import receipt from "../../docs/runs/2026-11-07-awx-1/receipt-P-0002.json" with 
 import { CHAIN_ID, FACILITATOR_URL, USDZ } from "../../src/metal/network.js";
 
 export const X402_PATH = "/x402/proof";
+/** The same paid receipt at /api, where an agent-readiness scan looks for an x402 answer. */
+export const X402_API_PATH = "/api";
+export const X402_PATHS: readonly string[] = [X402_PATH, X402_API_PATH];
+export const isX402Path = (path: string): boolean => X402_PATHS.includes(path);
 export const NETWORK = `eip155:${CHAIN_ID}`;
 /** 0.01 test *USDZ, in base units (18 decimals). */
 export const PRICE_BASE_UNITS = "10000000000000000";
@@ -93,10 +97,10 @@ export class X402Desk {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname !== X402_PATH) return json(404, { error: "not found" });
+    if (!isX402Path(url.pathname)) return json(404, { error: "not found" });
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...HEADERS, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": "PAYMENT-SIGNATURE" } });
     if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "method not allowed: GET" });
-    const resourceUrl = `${url.origin}${X402_PATH}`;
+    const resourceUrl = `${url.origin}${url.pathname}`;
     const header = req.headers.get("payment-signature");
     if (!header) return this.ask(resourceUrl, 402);
     if (header.length > 8192) return this.ask(resourceUrl, 402, "the payment header is too long");

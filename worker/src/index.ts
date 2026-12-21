@@ -18,7 +18,8 @@ import { AwxPayoutDesk, SandboxPayouts, type PayoutAnswer, type PayoutAsk, type 
 import { invoiceReaderSource, treasuryAdvisorSource } from "./agentLine.js";
 import { talkSource } from "./talkRound.js";
 import { PAGES } from "./pages.gen.js";
-import { X402Desk, X402_PATH } from "./x402.js";
+import { X402Desk, isX402Path } from "./x402.js";
+import { agentCommerceResponse } from "./agentCommerce.js";
 import { METAL_INSPECTOR_PATH, MetalInspector, inspectorOff } from "./metalInspector.js";
 import { AltaTxDesk, altaTxOff, isAltaTxPath } from "./altaTx.js";
 import { tryEngineResponse } from "./tryEngine.js";
@@ -328,7 +329,7 @@ export class RelayObject extends DurableObject<Env> {
     // /business's pilot requests (./pilotDesk.ts): their own instance, their own tables.
     if (isPilotPath(path)) return this.pilotDesk().fetch(req);
     if (isTrySignPath(path)) return this.trySignDesk().fetch(req);
-    if (path === X402_PATH) return (this.x402 ??= new X402Desk(this.ctx.storage.sql, { settle: this.env.X402_TESTNET_SETTLE, payTo: this.env.X402_PAY_TO })).fetch(req);
+    if (isX402Path(path)) return (this.x402 ??= new X402Desk(this.ctx.storage.sql, { settle: this.env.X402_TESTNET_SETTLE, payTo: this.env.X402_PAY_TO })).fetch(req);
     // The mandate inspector's own instance holds only the RPC URL and the switch, inside the desk.
     if (path === METAL_INSPECTOR_PATH) return (this.metal ??= new MetalInspector(this.ctx.storage.sql, { rpcUrl: this.env.METAL_RPC_URL, off: inspectorOff(this.env.METAL_INSPECTOR) ? "switched off" : null, recorded: PAGES.metalRecorded ?? null })).fetch(req);
     // "Check it on chain" (./altaTx.ts): its own instance holds the same RPC URL, its own cache and count of calls.
@@ -465,6 +466,9 @@ export default {
     // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
     const uptime = await uptimeResponse(req, env);
     if (uptime) return uptime;
+    // /openapi.json and /.well-known/x402: where an agent finds the paid x402 endpoints, test money (./agentCommerce.ts).
+    const commerce = agentCommerceResponse(req);
+    if (commerce) return commerce;
     const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
     // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
     if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
@@ -473,7 +477,8 @@ export default {
     // the feature off every one of its paths is a 404, before the relay sees it.
     const trySign = trySignRoute(path, PAGES);
     if (trySign) return trySign === "desk" ? env.RELAY.get(env.RELAY.idFromName("try-sign")).fetch(req) : trySignNotFound();
-    if (path === X402_PATH) return env.RELAY.get(env.RELAY.idFromName("x402")).fetch(req);
+    // /x402/proof and /api: one x402 desk, one nonce table (./x402.ts).
+    if (isX402Path(path)) return env.RELAY.get(env.RELAY.idFromName("x402")).fetch(req);
     // /metal's mandate inspector in its own instance: its cache and its daily count of calls stay apart.
     if (path === METAL_INSPECTOR_PATH) return env.RELAY.get(env.RELAY.idFromName("metal-inspector")).fetch(req);
     // /proof's "Check it on chain" in its own instance: its cache and its daily count stay apart.
