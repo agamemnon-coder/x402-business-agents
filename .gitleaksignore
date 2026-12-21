@@ -715,3 +715,8 @@ a62689896f9b950c27fb72f7d076951216724084:docs/evidence/sanctions/sanctions-list.
 # (KIT11_ANTHROPIC_API_KEY: env.X ?? process.env.X), no value.
 3487be1d1594d7a5aed260a7c73c4b45378ef118:cloud/src/engine/hostWorker.ts:generic-api-key:379
 e2e151a00b09eff17e6252f69eb22a4e82a42d35:cloud/src/engine/hostWorker.ts:generic-api-key:374
+# test/a2a-card-pq.test.ts in df68d51: a fixed test value, base64 of "secret-for-the-agent-card-only-a-test", no key.
+df68d51b23d7c772a7fb9ff359b2fca939bfdb4c:test/a2a-card-pq.test.ts:generic-api-key:16
+# test/secret-paths.test.ts in 9e56f94: sentinel OAuth client ids ("Ov23liSENTINELID", "1234-sentinel..."), made up so the
+# test can see they never reach a page or a log; no real id or secret.
+9e56f94715128c8e3e56e23cf46a69c93b544770:test/secret-paths.test.ts:generic-api-key:51

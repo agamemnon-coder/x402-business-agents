@@ -60,10 +60,15 @@ export function sectionTable(md: string, heading: string): { head: string[]; row
   return { head: cells(block[0]!), rows: block.slice(2).map(cells) };
 }
 
+/** The text without HTML comments, removed until none is left (a comment cut out cannot leave a new one behind). */
+function withoutComments(md: string): string {
+  for (let s = md; ;) { const t = s.replace(/<!--[\s\S]*?-->/g, ""); if (t === s) return t; s = t; }
+}
+
 /** A Markdown block (several sections, say) as HTML. Headings get GitHub's anchors as ids, so in-page links still work. */
 export function mdToHtml(md: string, docPath: string, siteLinks: Readonly<Record<string, string>> = {}): string {
   const inline = (t: string) => mdInline(t, docPath, siteLinks);
-  const lines = md.replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  const lines = withoutComments(md).split("\n");
   const out: string[] = [];
   let para: string[] = [];
   let list: { tag: "ol" | "ul"; items: string[] } | null = null;

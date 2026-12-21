@@ -44,4 +44,5 @@ footer.foot .fnav a.flink { min-height: 36px; overflow-wrap: anywhere; }
 footer.foot .fnav a.flink:hover { color: var(--text); }
 footer.foot .fbottom { flex-basis: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; padding-top: 6px; border-top: 1px solid var(--border); }
 footer.foot .fbottom > span { display: inline-flex; align-items: center; min-height: 40px; }
-@media (max-width: 400px) { footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; } }`;
+@media (max-width: 400px) { footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; } }
+@media (max-width: 430px) { footer.foot .fnav a.flink { min-height: 44px; } }`;

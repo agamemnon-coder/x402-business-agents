@@ -349,11 +349,14 @@ export interface AiStatus {
   scope: "isolate";
 }
 
+/** The host of a base address, or "" when it is not one (compared whole, never as a substring). */
+const hostOf = (u: string): string => { try { return new URL(u).hostname; } catch { return ""; } };
+
 export function aiStatus(env: (AiChainEnv & { AI_FALLBACK_WORKERS_AI_MODEL?: string | undefined }) | undefined, o: { claude: boolean; workersAi: boolean; now?: number }): AiStatus {
   const now = o.now ?? Date.now();
   const silent: AiLog = () => undefined;
   const bedrock = o.claude && bedrockConfig(env, silent) !== null;
-  const via = anthropicBaseUrl(env, silent).includes("gateway.ai.cloudflare.com") ? "gateway" as const : "direct" as const;
+  const via = hostOf(anthropicBaseUrl(env, silent)) === "gateway.ai.cloudflare.com" ? "gateway" as const : "direct" as const;
   const hops: AiStatus["hops"] = [
     { hop: "anthropic", configured: o.claude, state: breakerState("anthropic", now), via },
     { hop: "bedrock", configured: bedrock, state: breakerState("bedrock", now) },
