@@ -194,7 +194,7 @@ describe("an invoice already filed for payment when its clone arrives (second re
     const { genuine, proposal } = await filed();
     const clone = await add(CLONE, "weber.pdf");
     expect(openCloneHolds(db, genuine)).toMatchObject([{ invoice_id: genuine, other_invoice_id: clone, proposal_id: proposal }]);
-    expect(cloneHoldWarnings(db, proposal).join(" ")).toMatch(new RegExp(`invoice ${genuine} has the same number and total as another supplier's invoice ${clone}`));
+    expect(cloneHoldWarnings(db, proposal)).toEqual([`Another invoice has the same number and total. Check both before you sign. (${genuine}, ${clone})`]);
     approve(proposal);
     await expect(executeInvoicePayment(db, awx, awx, proposal)).rejects.toThrow(/held as a possible invoice clone \(CH-0001\)/);
     expect(awx.transfers).toHaveLength(0);
