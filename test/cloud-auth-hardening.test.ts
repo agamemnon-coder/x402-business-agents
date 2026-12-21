@@ -50,6 +50,32 @@ describe("sign-in challenges cannot be used up", () => {
   });
 });
 
+describe("rows a sign-in writes go once their end is past (review 1.7)", () => {
+  const junk = { authenticatorData: "AAAA", clientDataJSON: "AAAA", signature: "AAAA" };
+  const count = async (table: string) => (await c.env.sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))?.n ?? 0;
+
+  it("the platform admin's: a junk sign-in writes one row; after its end the next sign-in deletes it", async () => {
+    const ch = (await c.req("POST", "/v1/admin/signin/challenge", {})).json;
+    expect((await c.req("POST", "/v1/admin/signin", { body: { challenge_id: ch.challenge_id, credential_id: "nobody", assertion: junk } })).status).toBe(401);
+    expect(await count("platform_admin_challenges")).toBe(1);
+    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
+    const ch2 = (await c.req("POST", "/v1/admin/signin/challenge", {})).json;
+    await c.req("POST", "/v1/admin/signin", { body: { challenge_id: ch2.challenge_id, credential_id: "nobody", assertion: junk } });
+    expect(await count("platform_admin_challenges")).toBe(1);
+  });
+
+  it("a company's: the same", async () => {
+    const before = await challengeRows();
+    const ch = await challenge();
+    await c.req("POST", "/v1/auth/login", { body: { tenant: "alpha", challenge_id: ch.challenge_id, credential_id: "nobody", assertion: junk } });
+    expect(await challengeRows()).toBe(before + 1);
+    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
+    const ch2 = await challenge();
+    await c.req("POST", "/v1/auth/login", { body: { tenant: "alpha", challenge_id: ch2.challenge_id, credential_id: "nobody", assertion: junk } });
+    expect(await challengeRows()).toBe(1);
+  });
+});
+
 describe("the platform admin's sign-in path is rate limited per address", () => {
   it("past the sign-in limit an address gets 429, another address does not", async () => {
     c.close();

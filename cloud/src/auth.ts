@@ -342,6 +342,7 @@ const ROWLESS_SESSIONS = (tenantId: string) => TRY_TENANT_ID.test(tenantId) || t
 /**
  * A session token's payload under the session secret, or under the previous one while a rotation is under way
  * (SESSION_SECRET_PREVIOUS: set it to the old secret, put the new one in SESSION_SECRET, remove the old after 8 hours).
+ * For a planned rotation only: after a leak, rotate WITHOUT it, so every session signed with the leaked secret ends at once.
  */
 export async function sessionPayload(secret: string, token: string, previous?: string | null): Promise<unknown> {
   return (await signedPayload(secret, "pcs", token, 4096)) ?? (previous ? await signedPayload(previous, "pcs", token, 4096) : null);
@@ -569,6 +570,8 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId:
     // A stateless challenge (newChallenge): taken by writing its row, used at once; a second take of the same id meets
     // the row (its primary key) and is refused. The row goes with the housekeeping once its end is past.
     const end = new Date(parseInt(STATELESS_CHALLENGE_ID.exec(a.challengeId)![2]!, 36)).toISOString();
+    // The rows takes write go once their end is past: anyone may post a sign-in, so none stays for good (review 1.7).
+    await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [a.tenantId, iso]);
     const taken = await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at, used_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING", [a.challengeId, a.tenantId, "stateless", end, iso]);
     if (taken.changes !== 1) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
     ch = { challenge: derived };

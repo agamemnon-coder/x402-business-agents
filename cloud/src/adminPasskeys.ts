@@ -149,6 +149,8 @@ async function takeSignIn(sql: Sql, secret: string, challengeId: string, now: Da
   const refused = () => new AdminPasskeyRefused(401, "admin_challenge", "the passkey challenge is unknown, used, expired or another admin's");
   if (!Number.isSafeInteger(end) || end <= now.getTime() || end > now.getTime() + CHALLENGE_TTL_MS) throw refused();
   const bytes = await signInBytes(secret, challengeId);
+  // The rows a take writes go once their end is past (review 1.7): anyone may post a sign-in, so none may stay for good.
+  await sql.run("DELETE FROM platform_admin_challenges WHERE expires_at < ?", [now.toISOString()]);
   const r = await sql.run("INSERT INTO platform_admin_challenges (id, admin_id, purpose, challenge, expires_at, used_at) VALUES (?, ?, 'signin', ?, ?, ?) ON CONFLICT(id) DO NOTHING", [challengeId, SIGN_IN_ADMIN, "stateless", new Date(end).toISOString(), now.toISOString()]);
   if (r.changes !== 1) throw refused();
   return bytes;
