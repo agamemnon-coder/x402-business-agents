@@ -297,6 +297,7 @@
     "purser-security": "tsx src/cli/purserSecurity.ts",
     "sentinel": "tsx src/cli/sentinel.ts",
     "purser-key:emulate": "tsx scripts/purser-key/emulate.ts",
+    "purser-key:pilot": "tsx scripts/purser-key/pilot.ts",
     "submission": "tsx src/cli/submission.ts",
     "social-preview": "tsx src/cli/socialPreview.ts",
     "visuals": "tsx src/cli/visuals.ts",

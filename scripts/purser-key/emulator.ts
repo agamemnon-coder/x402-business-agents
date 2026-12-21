@@ -10,41 +10,15 @@
 // screen. Test money only: this drives a software emulator, never a payment rail.
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createHash, createHmac } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
-import { isoCBOR } from "@simplewebauthn/server/helpers";
+import { PurserKeyClient } from "./client.js";
 
+export { CMD, PurserKeyError, STATUS } from "./client.js";
 export const FIRMWARE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "hardware", "purser-key", "firmware");
-const CMD = { makeCredential: 0x01, getAssertion: 0x02, getInfo: 0x04, clientPin: 0x06 } as const;
-
-/** The device's refusal statuses (purser-key-app/src/ctap.rs), by name. */
-export const STATUS: Record<number, string> = {
-  0x02: "invalid_parameter", 0x12: "invalid_cbor", 0x14: "missing_parameter", 0x26: "unsupported_algorithm", 0x27: "operation_denied", 0x2b: "unsupported_option",
-  0x2e: "no_credentials", 0x2f: "user_action_timeout", 0x31: "pin_invalid", 0x32: "pin_blocked", 0x33: "pin_auth_invalid", 0x35: "pin_not_set", 0x36: "puat_required",
-  0xf1: "challenge_mismatch", 0xf2: "cannot_show", 0xf3: "unsafe_text", 0xf4: "client_data", 0xf5: "too_fast", 0xf6: "blind_signing", 0xf7: "client_data_hash", 0xf8: "rp", 0xf9: "counter",
-};
-
-export class PurserKeyError extends Error {
-  constructor(readonly status: number, readonly code: string) {
-    super(`the Purser Key refused: ${code} (0x${status.toString(16)})`);
-    this.name = "PurserKeyError";
-  }
-}
 
 export interface Screen { kind: string; footer: string; reason: string | null; png: Buffer }
-
-const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
-const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest();
-type CborMap = Map<number | string, unknown>;
-
-function field(m: CborMap, k: number | string): Uint8Array {
-  const v = m.get(k);
-  if (!(v instanceof Uint8Array)) throw new Error(`the Purser Key's answer has no bytes at ${String(k)}`);
-  return v;
-}
 
 /** The emulator binary: a release or debug build, built (offline, two jobs) when neither exists. Null when it cannot be built. */
 export function emulatorBinary(o: { build?: boolean } = {}): string | null {
@@ -70,7 +44,7 @@ export interface StartOptions {
   timeoutMs?: number;
 }
 
-export class PurserKeyEmulator {
+export class PurserKeyEmulator extends PurserKeyClient {
   /** Every screen the device drew, in order. */
   readonly screens: Screen[] = [];
   /** When set, the scripted finger presses this many (simulated) milliseconds after each screen that asks for a press. */
@@ -85,6 +59,7 @@ export class PurserKeyEmulator {
   private exited: Error | null = null;
 
   private constructor(private readonly child: ChildProcessWithoutNullStreams) {
+    super();
     child.stdout.on("data", (d: Buffer) => this.onData(d));
     child.on("exit", (code) => {
       this.exited = new Error(`the Purser Key emulator exited (${code})`);
@@ -153,77 +128,19 @@ export class PurserKeyEmulator {
     }
   }
 
-  /** One CTAP command; the answer's CBOR map, or a PurserKeyError with the device's status. */
-  async ctap(cmd: number, body?: Map<number, unknown>): Promise<CborMap> {
+  /** One raw exchange on channel 1 (CTAP), the device's answer as it came. */
+  protected async exchange(request: Buffer): Promise<Buffer> {
     if (this.exited) throw this.exited;
     if (this.waiting) throw new Error("one command at a time");
     const answer = new Promise<Buffer>((resolve, reject) => {
       this.waiting = { resolve, reject };
     });
-    this.send(1, Buffer.concat([Buffer.of(cmd), body ? Buffer.from(isoCBOR.encode(body as never)) : Buffer.alloc(0)]));
-    const a = await answer;
-    if (a[0] !== 0) throw new PurserKeyError(a[0]!, STATUS[a[0]!] ?? "error");
-    return a.length > 1 ? isoCBOR.decodeFirst<CborMap>(new Uint8Array(a.subarray(1))) : new Map();
+    this.send(1, request);
+    return answer;
   }
 
-  async getInfo(): Promise<CborMap> {
-    return this.ctap(CMD.getInfo);
-  }
-
-  async setPin(pin: string): Promise<void> {
-    await this.ctap(CMD.clientPin, new Map<number, unknown>([[1, 2], [2, 3], [5, Buffer.from(pin, "utf8")]]));
-  }
-
-  /** pinUvAuthParam over `cdh` with a fresh one-use PIN token (the emulator's plain PIN transport; see authenticator.rs). */
-  async pinAuth(pin: string, cdh: Uint8Array): Promise<Uint8Array> {
-    const a = await this.ctap(CMD.clientPin, new Map<number, unknown>([[1, 2], [2, 5], [6, sha256(pin)]]));
-    return createHmac("sha256", field(a, 2)).update(cdh).digest();
-  }
-
-  /** navigator.credentials.create through the device: an approval credential (ES256 or ML-DSA) made inside it. */
-  async makeCredential(o: { rpId: string; origin: string; challenge: string; alg: -7 | -49 | -50; pin: string; approval?: boolean; userId?: Uint8Array }): Promise<RegistrationResponseJSON> {
-    const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.create", challenge: o.challenge, origin: o.origin, crossOrigin: false }));
-    const cdh = sha256(clientDataJSON);
-    const body = new Map<number, unknown>([
-      [1, cdh], [2, new Map([["id", o.rpId]])], [3, new Map([["id", o.userId ?? Buffer.from("cfo")]])],
-      [4, [new Map<string, unknown>([["alg", o.alg], ["type", "public-key"]])]],
-      [6, new Map([["purser-approval", o.approval !== false]])], [8, await this.pinAuth(o.pin, cdh)], [9, 2],
-    ]);
-    const a = await this.ctap(CMD.makeCredential, body);
-    const authData = field(a, 2);
-    const idLen = Buffer.from(authData).readUInt16BE(53);
-    const id = b64u(authData.subarray(55, 55 + idLen));
-    const attestationObject = isoCBOR.encode(new Map<string, unknown>([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]) as never);
-    return { id, rawId: id, type: "public-key", clientExtensionResults: {}, authenticatorAttachment: "cross-platform",
-      response: { clientDataJSON: b64u(clientDataJSON), attestationObject: b64u(attestationObject), transports: ["usb"] } };
-  }
-
-  /**
-   * The Purser approval: getAssertion with the ES256 credential and the `purser` extension. The device draws the terms
-   * (or the binding of its two keys), recomputes the hash, refuses unless `challenge` is SHA-256("purser/approve/v1" ‖ it),
-   * waits for the press and signs both legs. `terms`: the canonical terms bytes (src/lib/terms.ts canonicalTerms).
-   */
-  async approve(o: { rpId: string; origin: string; challenge: string; hwId: string; pqId: string; pin: string } & ({ terms: string } | { bind: true })): Promise<{ credential: AuthenticationResponseJSON; pq: AuthenticationResponseJSON }> {
-    const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: o.challenge, origin: o.origin, crossOrigin: false }));
-    const cdh = sha256(clientDataJSON);
-    const pqId = Buffer.from(o.pqId, "base64url");
-    const ext = "terms" in o
-      ? new Map<string, unknown>([["pq", pqId], ["terms", Buffer.from(o.terms, "utf8")], ["clientDataJSON", clientDataJSON]])
-      : new Map<string, unknown>([["bind", pqId], ["clientDataJSON", clientDataJSON]]);
-    const body = new Map<number, unknown>([
-      [1, o.rpId], [2, cdh], [3, [new Map<string, unknown>([["id", Buffer.from(o.hwId, "base64url")], ["type", "public-key"]])]],
-      [4, new Map([["purser", ext]])], [5, new Map([["up", true]])], [6, await this.pinAuth(o.pin, cdh)], [7, 2],
-    ]);
-    const a = await this.ctap(CMD.getAssertion, body);
-    const pq = (a.get(8) as CborMap | undefined)?.get("purser") as CborMap | undefined;
-    if (!pq) throw new Error("the Purser Key's answer has no post-quantum leg");
-    const leg = (id: Uint8Array, authenticatorData: Uint8Array, signature: Uint8Array): AuthenticationResponseJSON => ({
-      id: b64u(id), rawId: b64u(id), type: "public-key", clientExtensionResults: {}, authenticatorAttachment: "cross-platform",
-      response: { clientDataJSON: b64u(clientDataJSON), authenticatorData: b64u(authenticatorData), signature: b64u(signature) },
-    });
-    return {
-      credential: leg(field(a.get(1) as CborMap, "id"), field(a, 2), field(a, 3)),
-      pq: leg(field(pq, "id"), field(pq, "authData"), field(pq, "signature")),
-    };
+  /** The raw channel-1 exchange, for a transport that relays to the emulator (a fake HID device in tests). */
+  relay(request: Buffer): Promise<Buffer> {
+    return this.exchange(request);
   }
 }
