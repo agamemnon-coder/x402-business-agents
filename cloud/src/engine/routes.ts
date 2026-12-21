@@ -67,6 +67,8 @@ export interface EngineKit<C extends EngineCtx> {
    * A policy change is never gated (the CFO's emergency stop and pause must work in an incident).
    */
   guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<{ status: number; code: string; error: string } | null>;
+  /** Whether the platform freeze stands (cloud/src/platformFreeze.ts): the emergency stop may then be pulled, never lifted. */
+  frozen?(c: C): Promise<boolean>;
 }
 
 /** The default cooling-off of a new approval key (src/engine/host.ts APPROVAL_KEY_COOLING_OFF_MS), and its floor in production. */
@@ -686,6 +688,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "POST", path: "/v1/engine/emergency-stop", summary: "The CFO's emergency stop (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { on: true } pulls it, { on: false } lifts it. Answers { proposal }, a policy change the CFO approves with the passkey (POST /v1/engine/proposals/{id}/approve); nothing changes before that, and a key cannot ask. Once approved, nothing of this company is paid: proposals are still filed, but every payment executor refuses when it begins and again immediately before each create at the bank (the rail asks too), the agent pays nothing alone and nothing is sent to the Airwallex sandbox. GET /v1/engine says { emergency_stop: { on, since, proposal_id } }; both directions are in the audit log (policy.changed) and told to every owner. 409 when it already stands as asked.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const b = await kit.body(c, EmergencyStop, 1_000);
+      // During a platform freeze the stop may be pulled (it only tightens), never lifted.
+      if (!b.on && (await kit.frozen?.(c))) return kit.json(503, { error: "the platform is frozen by its operator: the emergency stop can be pulled, not lifted, until the freeze is lifted", code: "platform_frozen" });
       const out = await e.emergencyStop(b.on, await displayName(c, user), user);
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, b.on ? "emergency_stop.requested" : "emergency_stop.lift_requested", { person: user, proposal: out.proposal.id });

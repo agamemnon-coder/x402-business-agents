@@ -7,11 +7,15 @@
 // over all of them through a port that records every call: nothing but tightening is ever asked for.
 import { describe, expect, it } from "vitest";
 import { auditRowEvent, securityLogEvent } from "../src/guard/events.js";
-import { IMPOSSIBLE_TRAVEL_MS, runDetectors } from "../src/guard/detectors.js";
+import { IMPOSSIBLE_TRAVEL_MS, parseWorkHours, runDetectors, WORK_HOURS_SETTING } from "../src/guard/detectors.js";
+import { audit } from "../src/audit/log.js";
+import { openDb } from "../src/db/open.js";
+import { runnerGuardPass } from "../src/guard/runner.js";
 import { guardPass, type GuardPort } from "../src/guard/guard.js";
 import { playbook, proposeFor, stopWorthy } from "../src/guard/plan.js";
 import { toGuardEvent, type GuardEvent, type GuardEventIn } from "../src/guard/types.js";
 import { ALARM_PAUSE_TRIGGERS } from "../src/policy/alarmPause.js";
+import { blockedCheck } from "../src/policy/blocked.js";
 
 const NOW = new Date("2026-12-21T12:00:00Z");
 const A = "t_alpha_company", B = "t_bravo_company";
@@ -34,6 +38,21 @@ describe("signed-terms-tamper", () => {
     expect(kinds([ev({ kind: "execution.refused_unsigned", proposal: "P-1" })])).toContain(`${A}|signed-terms-tamper|high`);
     const three = [1, 2, 3].map((i) => ev({ kind: "execution.blocked", reason: "terms_changed", proposal: `P-${i}` }));
     expect(kinds(three)).toContain(`${A}|signed-terms-tamper|critical`);
+  });
+
+  it("counts payments, not log rows: one payment refused and retried many times stays high, never critical", () => {
+    const one = Array.from({ length: 8 }, (_, i) => ev({ kind: i % 2 ? "execution.blocked" : "execution.refused_unsigned", reason: "unsigned", proposal: "P-7", at: ago(30 - i) }));
+    const f = runDetectors(one, NOW).find((x) => x.kind === "signed-terms-tamper")!;
+    expect(f.severity).toBe("high");
+    expect(f.summary).toMatch(/^1 payment\(s\)/);
+    expect(runDetectors(one, NOW).some(stopWorthy)).toBe(false);
+  });
+
+  it("a notary outage is not tampering: notaries that did not co-sign give no finding, however many payments", () => {
+    expect(blockedCheck("execution_refused_unsigned: P-1: the notaries co-signed 0 of 2 needed; no money moves on it")).toBe("notary_unsigned");
+    expect(blockedCheck("execution_refused_unsigned: no passkey signature is stored for its terms; no money moves on it")).toBe("unsigned");
+    const down = [1, 2, 3, 4, 5].flatMap((i) => [ev({ kind: "execution.refused_unsigned", reason: "notary_unsigned", proposal: `P-${i}` }), ev({ kind: "execution.blocked", reason: "notary_unsigned", proposal: `P-${i}` })]);
+    expect(runDetectors(down, NOW).filter((x) => x.kind === "signed-terms-tamper")).toEqual([]);
   });
 
   it("supports holding the payments it names and a step-up; at critical it arms the alarm pause and proposes the stop, never pulls it", () => {
@@ -86,6 +105,22 @@ describe("off-hours-control-change", () => {
     expect(kinds([at("2026-12-20T11:00:00Z"), at("2026-12-20T11:05:00Z", "key.created"), at("2026-12-20T11:06:00Z", "alert.target_removed")], hours)).toContain(`${A}|off-hours-control-change|high`);
     // A payment is not a control change.
     expect(kinds([at("2026-12-21T02:10:00Z", "proposal.created")], hours).filter((k) => k.includes("off-hours"))).toEqual([]);
+  });
+});
+
+describe("off-hours on the runner: its setting sentinel.work_hours", () => {
+  it("is read in exactly its shape; anything else leaves the detector dormant", () => {
+    expect(parseWorkHours("60,7,19")).toEqual({ utcOffsetMinutes: 60, start: 7, end: 19 });
+    expect(parseWorkHours("-300,8,18")).toEqual({ utcOffsetMinutes: -300, start: 8, end: 18 });
+    for (const bad of [null, "", "7-19", "60,19,7", "60,7,25", "9999,7,19", "60,7,19;DROP"]) expect(parseWorkHours(bad)).toBeNull();
+  });
+
+  it("the runner's pass reads it from its settings and runs the detector", async () => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").run(WORK_HOURS_SETTING, "0,7,19", NOW.toISOString());
+    audit(db, "human", "approval_key.added", "cred-x", { credential_id: "cred-x" }, new Date("2026-12-21T02:10:00Z"));
+    const r = await runnerGuardPass(db, { now: NOW, recordsPath: "/nonexistent-records-for-this-test" });
+    expect(r.report.tenants.flatMap((t) => t.findings.map((f) => f.kind))).toContain("off-hours-control-change");
   });
 });
 

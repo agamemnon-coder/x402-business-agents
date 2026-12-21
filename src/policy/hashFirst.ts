@@ -10,7 +10,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { audit } from "../audit/log.js";
 import { REFUSED_UNSIGNED, resuming, unsignedRefusal } from "./approvals.js";
 import { approvalSignatureRefusal } from "./signedApproval.js";
-import { notaryRefusal } from "../notary/guard.js";
+import { notaryRefusalDetail } from "../notary/guard.js";
 import { recordBlocked } from "./blocked.js";
 import { cooldownRefusal } from "./cooldown.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
@@ -83,9 +83,11 @@ export function hashFirst(db: DB, proposalId: string, now = new Date(), o: { not
     throw new Error(`${proposalId}: ${payee}`);
   }
   // 4 Dec: and, above the first tier of the company's notary policy, enough approval notaries' co-signatures (src/notary/guard.ts).
-  const unsigned = approvalSignatureRefusal(db, proposalId) ?? (o.notaries === false ? null : notaryRefusal(db, proposalId, now));
+  const sig = approvalSignatureRefusal(db, proposalId);
+  const notary = sig || o.notaries === false ? null : notaryRefusalDetail(db, proposalId, now);
+  const unsigned = sig ?? notary?.reason ?? null;
   if (unsigned) {
-    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call" }); }).immediate();
+    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call", check: sig ? "unsigned" : notary!.check }); }).immediate();
     recordBlocked(db, proposalId, unsignedRefusal(unsigned));
     throw new Error(unsignedRefusal(unsigned));
   }

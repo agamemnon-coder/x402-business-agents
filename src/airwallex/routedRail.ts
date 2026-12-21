@@ -13,6 +13,7 @@
 // Nothing here falls back on its own after a signature: the signed terms name the bank's own ids (payee, quote), so a
 // payment whose Airwallex call fails stays failed, with its reason; a new plan may go to the simulated bank, labelled.
 
+import { frozenBeforeSend } from "../lib/platformFreeze.js";
 import type { AnyQuote, AirwallexRail, Balance, Beneficiary, Conversion, Currency, Deposit, MarketRate, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayoutRail, Quote, SandboxSim, Transfer } from "./port.js";
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "./batchTransfers.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -81,6 +82,18 @@ const DUPLICATE_CODES: ReadonlySet<string> = new Set(["duplicate_request_id", "r
 export const refusedOutright = (e: unknown): boolean =>
   e instanceof AirwallexError && e.status >= 400 && e.status < 500 && !(e.code && DUPLICATE_CODES.has(e.code))
   && !(e.code === "invalid_argument" && e.path.endsWith("/fx/conversions/create"));
+
+/**
+ * The platform freeze's definite refusal before the bank was called (the Cloud's guard, or kit11's gateway): nothing was
+ * sent, so it is HeldBeforeCreate, and the executor closes a first send's row instead of leaving it under way (review 1.5).
+ * A resend after an ambiguous answer keeps its row SUBMITTING whatever it is told (the executors decide that).
+ */
+async function heldIfFrozen<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run(); } catch (e) {
+    if (frozenBeforeSend(e)) throw new HeldBeforeCreate(String((e as { reason?: unknown }).reason ?? (e as Error).message));
+    throw e;
+  }
+}
 
 /** Words for an Airwallex-side failure: its code or reason, never Airwallex's own message (it can name a payee). */
 export function failureWords(e: unknown): string {
@@ -176,11 +189,14 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   /** A money call at Airwallex: spoken for first; freed only when Airwallex refused it outright (or it was never sent). */
   private async money<T>(key: string, kind: SpendKind, currency: string, cents: number, fn: () => Promise<T>): Promise<T> {
     if (!ACT_CURRENCIES.has(currency)) { const e = new ActOff(`${currency} is not moved at the Airwallex sandbox from Cloud (EUR, USD, GBP only)`); this.ctx.failure ??= e.reason; throw e; }
-    try { await this.guard.spend({ key, kind, currency, cents }); } catch (e) { this.ctx.failure ??= failureWords(e); throw e; }
+    let fresh: boolean;
+    try { fresh = (await this.guard.spend({ key, kind, currency, cents })) === true; } catch (e) { this.ctx.failure ??= failureWords(e); throw e; }
     try {
       return await fn();
     } catch (e) {
-      if (refusedOutright(e) || e instanceof HeldBeforeCreate) await this.guard.release(key);
+      // Held back before the bank: the amount is freed only when THIS call newly counted it (review C2), as the batch
+      // path does. A retry of a key spoken for before (an earlier attempt that may have landed) keeps it counted.
+      if (refusedOutright(e) || (e instanceof HeldBeforeCreate && fresh)) await this.guard.release(key);
       throw e;
     }
   }
@@ -225,8 +241,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   private async convert(requestId: string, quoteId: string, sell: string, sellCents: number, fn: (r: Rails3) => Promise<Conversion>): Promise<Conversion> {
     const bank = this.bankOfId("quote", quoteId);
     this.routes.set(`req:${requestId}`, { bank, twin: null });
-    const r = await this.on(bank);
-    const send = () => { this.halt("conversion", requestId); return fn(r); };
+    const r = await heldIfFrozen(() => this.on(bank));
+    const send = () => { this.halt("conversion", requestId); return heldIfFrozen(() => fn(r)); };
     const c = bank === "airwallex" ? await this.money(requestId, "conversion", sell, sellCents, send) : await send();
     this.routes.set(`conv:${c.conversionId}`, { bank, twin: null });
     return c;
@@ -287,8 +303,8 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const bank = this.routes.get(`req:${requestId}`)?.bank ?? this.ctx.bank;
     const payee = this.payeeAt(bank, beneficiaryId);
     this.routes.set(`req:${requestId}`, { bank, twin: null });
-    const r = await this.on(bank);
-    const send = () => { this.halt("transfer", requestId); return fn(r, payee); };
+    const r = await heldIfFrozen(() => this.on(bank));
+    const send = () => { this.halt("transfer", requestId); return heldIfFrozen(() => fn(r, payee)); };
     const tr = bank === "airwallex" ? await this.money(requestId, "transfer", currency, cents, send) : await send();
     this.routes.set(`tr:${tr.id}`, { bank, twin: null });
     // The signed payee, as the ledger knows it, whichever bank's id paid it.

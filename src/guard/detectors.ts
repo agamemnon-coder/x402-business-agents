@@ -225,13 +225,21 @@ const injection: Detector = (tenant, all) => {
 };
 
 /**
- * Refused because what was signed was changed (21 Dec): an execution refused for changed terms, a missing signature or a
- * rewritten ledger, or the submit seal at the create. One is already high (it never happens in honest use), three critical.
+ * Refused because what was signed was changed (21 Dec): an execution refused for changed terms, a missing approval
+ * signature or a rewritten ledger, or the submit seal at the create. Counted by PAYMENT (distinct proposals), never by log
+ * row: one refusal writes two rows and a retry adds more. Notaries that did not co-sign (check notary_unsigned, an outage
+ * looks the same) are not tampering and are not counted; a notary refusal for something wrong on record (notary_tampered:
+ * a forged or unpinned co-signature, a broken policy chain) is, and is critical at once. One payment: high; three: critical.
  */
 const signedTermsTamper: Detector = (tenant, all) => {
-  const xs = all.filter((e) => has(SIGNALS.tamperedTerms, e.kind) || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create")));
-  const s = xs.length ? level(xs.length, THRESHOLDS.tamperedTerms) : null;
-  return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${xs.length} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
+  const xs = all.filter((e) => (has(SIGNALS.tamperedTerms, e.kind) && e.reason !== "notary_unsigned")
+    || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create" || e.kind === "transfer.retry_stopped")));
+  const payments = new Set(xs.map((e) => e.proposal ?? `event:${e.id}`));
+  // A notary co-signature on record that is forged, from an unpinned key, or a policy chain that does not stand: critical
+  // at once (review C4), whatever the count.
+  const forged = xs.some((e) => e.reason === "notary_tampered");
+  const s = forged ? "critical" : payments.size ? level(payments.size, THRESHOLDS.tamperedTerms) : null;
+  return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${payments.size} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
 };
 
 /** Two countries for one passkey within this long: no one travels that fast (a flight between neighbours is longer). */
@@ -259,6 +267,17 @@ const impossibleTravel: Detector = (tenant, all) => {
 
 /** A company's working hours, as its adapter hands them: its offset from UTC, and the hours a day starts and ends. */
 export interface WorkHours { utcOffsetMinutes: number; start: number; end: number }
+
+/** The runner's setting for its hours (`sentinel.work_hours`): "<offset from UTC in minutes>,<start hour>,<end hour>", as "60,7,19". */
+export const WORK_HOURS_SETTING = "sentinel.work_hours";
+
+/** Working hours from their setting's text, or null (not set, or not exactly that shape: the detector then stays dormant). */
+export function parseWorkHours(v: string | null | undefined): WorkHours | null {
+  const m = /^(-?\d{1,3}),(\d{1,2}),(\d{1,2})$/.exec((v ?? "").trim());
+  if (!m) return null;
+  const [off, start, end] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return off >= -720 && off <= 840 && start >= 0 && start < end && end <= 24 ? { utcOffsetMinutes: off, start, end } : null;
+}
 
 /**
  * Who can do what changed outside the company's working hours (21 Dec): a passkey or key added or removed, a person or

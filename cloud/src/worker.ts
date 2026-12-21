@@ -1,6 +1,7 @@
 // The Worker's entry point: HTTP (the API), e-mail (Cloudflare Email Routing) and the scheduled job (retention purge,
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
+import { freezeState } from "./platformFreeze.js";
 import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
 import { purgeExpired } from "./privacy.js";
@@ -64,7 +65,10 @@ export interface Bindings {
   /** The documents' R2 bucket. Absent (a deployment without R2, cloud/wrangler.try.jsonc): they are kept in D1 (./blobsSql.ts). */
   DOCS?: R2Like;
   SESSION_SECRET: string;
-  /** The session secret before a rotation, while sessions it signed may still be live (8 hours at most). */
+  /**
+   * The session secret before a PLANNED rotation, while sessions it signed may still be live (8 hours at most). Never set
+   * it when rotating after a leak: it keeps the leaked secret valid. After a leak, rotate without it, so every session ends.
+   */
   SESSION_SECRET_PREVIOUS?: string;
   /** The legacy platform admin token's SHA-256; works, logged as legacy, until deleted (cloud/src/adminKeys.ts). */
   ADMIN_TOKEN_SHA256: string;
@@ -389,7 +393,9 @@ export default {
     const got = await receiveEmail(env.sql, env.blobs, msg, { domain: b.MAIL_DOMAIN ?? "", now: new Date() });
     // Where the cloud runs the engine, the stored e-mail goes on the queue to be filed there (cloud/src/edge/inbox.ts).
     // A send that fails is logged; the daily job puts e-mail still waiting after an hour on the queue again.
-    if (got.queued && got.id && env.engine && b.INBOX_QUEUE) {
+    // During the platform freeze (./platformFreeze.ts) the mail is kept but not filed into the engine: the daily job puts
+    // mail still waiting after an hour on the queue again once the freeze is lifted.
+    if (got.queued && got.id && env.engine && b.INBOX_QUEUE && !(await freezeState(env.sql)).on) {
       try { await enqueueMail(env.sql, b.INBOX_QUEUE, { to: msg.to, domain: b.MAIL_DOMAIN ?? "", mailId: got.id }); } catch (e) {
         logEvent("warn", "inbox_not_queued", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
       }
@@ -402,6 +408,8 @@ export default {
     await ensureSchema(env.sql);
     // No engine here (switched off since): the e-mail stays queued in the database for the company's runner.
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
+    // During the platform freeze nothing is filed: each message comes back in five minutes.
+    if ((await freezeState(env.sql)).on) { for (const m of batch.messages) m.retry({ delaySeconds: 300 }); return; }
     await consumeMail({ sql: env.sql, blobs: env.blobs, engine: env.engine }, batch.messages);
   },
   async scheduled(event: unknown, b: Bindings): Promise<void> {
@@ -437,8 +445,11 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); await drip(); return; }
-    await drip();
+    // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
+    // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
+    const frozen = (await freezeState(env.sql)).on;
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); if (!frozen) await drip(); return; }
+    if (!frozen) await drip();
     await recoveryRevocations();
     await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
@@ -449,6 +460,7 @@ export default {
         logEvent("error", "try_sweep_failed", { error: e instanceof Error ? e.message : String(e) });
       }
     }
+    if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
     await purgeExpired(env.sql, env.blobs, new Date(), env.engine);
     // Staged exports past their day lose their parts (a request for the company does the same on its way).
     await sweepExports(env.sql, env.blobs, new Date());

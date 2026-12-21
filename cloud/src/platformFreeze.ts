@@ -4,8 +4,15 @@
 //
 //   - Set and lifted by a platform admin, POST /v1/admin/freeze { on, reason }, with a fresh passkey step-up of that admin
 //     (./adminPasskeys.ts ADMIN_PASSKEY_ROUTES), in production too; or by `npx tsx scripts/freeze.ts on|off`.
-//   - While it stands, every request but a read (GET, HEAD, OPTIONS) answers 503 platform_frozen, except the sign-in
-//     (/v1/auth/*) and the platform admin's own routes (/v1/admin/*), so the admin can sign in and lift it.
+//   - While it stands, every request but a read (GET, HEAD, OPTIONS) answers 503 platform_frozen, except an exact list
+//     (FREEZE_THROUGH): signing in and out, the admin's own sign-in and the freeze route, and what only TIGHTENS, so a
+//     company can still protect itself while the clocks run (review 1.1): the emergency stop pulled (never lifted), its
+//     approval when the stored terms only tighten, a cancel in the cancel window, a passkey revoked or vetoed in its
+//     cooling-off, a recovery cancelled, a key or a session ended, a device reported lost, a card frozen. Enrolment, new
+//     companies, recovery approval and every other admin write wait (review 1.6).
+//   - The Worker's email, queue and scheduled handlers ask it too (./worker.ts): reads and the safety jobs go on.
+//   - A freeze that cannot be read counts as standing for every write and every bank call (review 1.4: fail closed);
+//     reads go on.
 //   - kit11's gateways (worker/src/index.ts AwxGateway, AwxFx, AwxCards) refuse everything but a read while their own
 //     PLATFORM_FREEZE is "on" (the script sets it), and this cloud's side of the gateway asks this switch before it sends.
 
@@ -16,17 +23,17 @@ export const FREEZE_SCHEMA = "CREATE TABLE IF NOT EXISTS platform_freeze (id TEX
 export const FROZEN_CODE = "platform_frozen";
 export const FROZEN_WORDS = "Purser Cloud is frozen by its operator for a platform incident: nothing is written, approved or paid until it is lifted; reading still works";
 
-export interface FreezeState { on: boolean; since: string | null; by: string | null; reason: string | null }
+export interface FreezeState { on: boolean; since: string | null; by: string | null; reason: string | null; unreadable?: true }
 
 const table = oncePerDb([FREEZE_SCHEMA]);
 
-/** Whether the freeze stands. A table that cannot be read is not frozen (reads must keep working); the gateway's own switch still holds. */
+/** Whether the freeze stands. One that cannot be read stands (fail closed): writes and bank calls refuse, reads go on. */
 export async function freezeState(sql: Sql): Promise<FreezeState> {
   try {
     await table(sql);
     const r = await sql.first<{ on_since: string | null; by: string | null; reason: string | null }>("SELECT on_since, by, reason FROM platform_freeze WHERE id = 'freeze'");
     return { on: !!r?.on_since, since: r?.on_since ?? null, by: r?.by ?? null, reason: r?.reason ?? null };
-  } catch { return { on: false, since: null, by: null, reason: null }; }
+  } catch { return { on: true, since: null, by: null, reason: "the platform freeze could not be read, so it counts as standing", unreadable: true }; }
 }
 
 /** Sets or lifts the freeze; answers the state it left. */
@@ -38,7 +45,39 @@ export async function setFreeze(sql: Sql, a: { on: boolean; by: string; reason: 
   return freezeState(sql);
 }
 
-/** Whether a request passes a standing freeze: a read, the sign-in, or the platform admin's own routes. */
-export function passesFreeze(method: string, path: string): boolean {
-  return method === "GET" || method === "HEAD" || method === "OPTIONS" || path.startsWith("/v1/auth/") || path.startsWith("/v1/admin/");
+/**
+ * The writes that pass a standing freeze, by "METHOD pattern": signing in and out, the admin's sign-in and the freeze
+ * itself, and what only tightens. Two of them pass only in their tightening form, checked in the route: the emergency
+ * stop only when it is pulled (never lifted), and an approval only of a policy change that only tightens.
+ */
+export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
+  // Signing in, stepping up and signing out.
+  "POST /v1/auth/challenge", "POST /v1/auth/login", "POST /v1/auth/step-up/start", "POST /v1/auth/step-up", "POST /v1/auth/logout", "DELETE /v1/sessions/{id}",
+  // The platform admin's sign-in and step-up, and the freeze route (to lift it).
+  "POST /v1/admin/signin/challenge", "POST /v1/admin/signin", "POST /v1/admin/passkey/challenge", "POST /v1/admin/step-up", "POST /v1/admin/freeze",
+  // What only tightens.
+  "POST /v1/engine/emergency-stop", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/cancel",
+  "POST /v1/engine/passkeys/{credential}/revoke", "POST /v1/engine/passkey/pq/{credential}/revoke", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
+  "POST /v1/engine/notary/devices/reenrolments/{id}/cancel", "POST /v1/recovery/{request}/cancel", "DELETE /v1/keys/{id}",
+  "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
+  "POST /v1/agents/passports/{id}/revoke", "POST /v1/agents/delegations/{sha256}/revoke", "POST /v1/headless/delegations/{id}/revoke", "POST /v1/headless/auditor-links/{id}/revoke",
+  "POST /v1/cards/actions", "POST /v1/cards/actions/{id}/sign",
+]);
+
+/**
+ * Reads that do not pass a standing freeze (review C5, the owner's decision): the company's runner fetching a fresh access
+ * token for its connected bank account would let it act at the bank while the platform is frozen.
+ */
+export const FREEZE_BLOCKED_READS: ReadonlySet<string> = new Set(["GET /v1/connect/{provider}/token"]);
+
+/** Whether a request passes a standing freeze: a read (but FREEZE_BLOCKED_READS), or a write on FREEZE_THROUGH (by its route's pattern). */
+export function passesFreeze(method: string, pattern: string): boolean {
+  if (FREEZE_BLOCKED_READS.has(`${method} ${pattern}`)) return false;
+  return method === "GET" || method === "HEAD" || method === "OPTIONS" || FREEZE_THROUGH.has(`${method} ${pattern}`);
 }
+
+/** The card actions that pass a standing freeze: a freeze of a card only (it stops spending). */
+export const cardActionThroughFreeze = (kind: string | undefined): boolean => kind === "freeze";
+
+/** What a refused write answers while the freeze stands. */
+export const frozenAnswer = (st: FreezeState) => ({ error: st.unreadable ? `${FROZEN_WORDS} (the switch could not be read, so it counts as standing)` : FROZEN_WORDS, code: FROZEN_CODE });

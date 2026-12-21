@@ -29,8 +29,13 @@ import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
 import type { ResumeReport } from "../../../src/engine/host.js";
-// The one runtime import beside the engine's types: every line goes through the cloud's redaction (../log.ts).
+// Every line goes through the cloud's redaction (../log.ts).
 import { logEvent } from "../log.js";
+import { freezeState } from "../platformFreeze.js";
+import { d1Sql } from "../store.js";
+
+/** While the platform freeze stands, how soon the engine's alarm asks again. */
+export const FROZEN_RECHECK_MS = 5 * 60_000;
 
 /** retry_ms: the object asks to be read less often (its limit on the events); come back after that many milliseconds. */
 export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number };
@@ -136,6 +141,14 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     const tenant = sql.exec("SELECT value FROM do_state WHERE key = 'tenant'").toArray()[0]?.value;
     if (typeof tenant !== "string") return;
     const now = Date.now();
+    // The platform freeze (../platformFreeze.ts, review 1.1): no due payment is retried and no action resumed while it
+    // stands (or cannot be read); the windows stay, and the alarm asks again in five minutes. The reconciliation, which
+    // only looks payouts up and adopts exactly them, goes on.
+    if (this.env.DB && (await freezeState(d1Sql(this.env.DB))).on) {
+      await this.reconcileIfDue(tenant);
+      await this.ctx.storage.setAlarm(now + FROZEN_RECHECK_MS);
+      return;
+    }
     const rows = sql.exec("SELECT key, value FROM do_state WHERE key LIKE 'window:%'").toArray() as { key: string; value: string }[];
     for (const r of rows.filter((x) => Date.parse(x.value) <= now)) {
       sql.exec("DELETE FROM do_state WHERE key = ?", r.key);

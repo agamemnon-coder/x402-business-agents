@@ -82,7 +82,12 @@ export async function sandboxPayout(o: {
   }
   // A timeout or an unclear answer is not kept: the same proposal asked again asks again (Airwallex's request_id is the
   // same, so it never pays twice). Every other answer is final for this proposal.
-  if (!(note.source === "simulated" && (note.reason === "timeout" || note.reason === "ambiguous" || note.reason === "unavailable"))) o.keep.set(o.proposalId, JSON.stringify(note));
+  // Review 1.8 (21 Dec): after an unclear ask the sandbox may hold the transfer, so a later "not asked" (switched off, the
+  // platform freeze, the stop) is not final either: only a transfer or a definite refusal of a proposal never asked unclearly is.
+  const unclearKey = `unclear:${o.proposalId}`;
+  const unclear = note.source === "simulated" && (note.reason === "timeout" || note.reason === "ambiguous" || note.reason === "unavailable");
+  if (unclear) o.keep.set(unclearKey, "1");
+  else if (note.source === "airwallex-sandbox" || !o.keep.get(unclearKey)) o.keep.set(o.proposalId, JSON.stringify(note));
   if (note.source === "airwallex-sandbox") {
     audit(o.db, "awx-executor", "airwallex.transfer", o.proposalId, { transfer_id: note.transfer_id, status: note.status, amount: `${note.currency} ${note.amount}`, request_id: note.request_id, approval_sha256: o.termsSha256 });
   } else {
