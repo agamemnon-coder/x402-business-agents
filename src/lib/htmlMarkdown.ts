@@ -67,6 +67,8 @@ const textOf = (n: Node): string => (isEl(n) ? (hidden(n) ? "" : n.kids.map(text
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 /** "<" outside code would read as HTML to a Markdown reader: escaped; a "|" inside a table cell too. */
 const escText = (s: string) => s.replace(/\\/g, "\\\\").replace(/</g, "\\<");
+/** A backslash before each of `chars` in text escText has already escaped (its backslashes are doubled there). */
+const escMore = (s: string, chars: RegExp) => s.replace(chars, (c) => `\\${c}`);
 
 interface Ctx { url: string }
 
@@ -85,7 +87,7 @@ function inline(n: Node, ctx: Ctx): string {
     case "br": return " ";
     case "a": {
       const t = squash(inner()), to = href(n.attrs.href ?? "", ctx);
-      return !t ? "" : to ? `[${t.replace(/[[\]]/g, "\\$&")}](${to.replace(/[()\s]/g, encodeURIComponent)})` : t;
+      return !t ? "" : to ? `[${escMore(t, /[[\]]/g)}](${to.replace(/[()\s]/g, encodeURIComponent)})` : t;
     }
     case "strong": case "b": { const t = squash(inner()); return t ? `**${t}**` : ""; }
     case "em": case "i": { const t = squash(inner()); return t ? `*${t}*` : ""; }
@@ -134,7 +136,7 @@ function list(e: El, ctx: Ctx, depth: number): string[] {
 
 function table(e: El, ctx: Ctx): string[] {
   const rows: string[][] = [];
-  const walk = (n: El) => { for (const k of n.kids) if (isEl(k) && !hidden(k)) { if (k.tag === "tr") rows.push(k.kids.filter(isEl).filter((c) => c.tag === "td" || c.tag === "th").map((c) => squash(blocks(c, ctx).join(" ")).replace(/\|/g, "\\|"))); else walk(k); } };
+  const walk = (n: El) => { for (const k of n.kids) if (isEl(k) && !hidden(k)) { if (k.tag === "tr") rows.push(k.kids.filter(isEl).filter((c) => c.tag === "td" || c.tag === "th").map((c) => escMore(squash(blocks(c, ctx).join(" ")), /\|/g))); else walk(k); } };
   walk(e);
   const width = Math.max(0, ...rows.map((r) => r.length));
   if (!width) return [];

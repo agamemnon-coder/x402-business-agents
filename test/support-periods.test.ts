@@ -8,7 +8,8 @@ import { securityPage } from "../src/redesign/security.js";
 import { checkedSupportPeriods, SUPPORT_PERIODS, SUPPORT_PERIODS_DOC, SUPPORT_YEARS } from "../src/redesign/supportPeriods.js";
 import { SECURITY_TXT } from "../src/lib/securityTxt.js";
 
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
+// &amp; last, so an escaped "&amp;quot;" reads back as "&quot;", not as a quote.
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("security support periods", () => {
   it("names the four products, each pre-release with no period yet and five years at first release", () => {

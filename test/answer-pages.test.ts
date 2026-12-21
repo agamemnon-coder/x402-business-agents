@@ -45,7 +45,7 @@ describe("the answer pages", () => {
     for (const p of ANSWER_PATHS) {
       const res = get(p)!;
       const html = await res.text();
-      expect(html.match(/<script>/g)?.length, p).toBe(1);
+      expect(html.split("<script>").length - 1, p).toBe(1);
       expect(html.match(/<style>/g)?.length, p).toBe(1);
     }
   });

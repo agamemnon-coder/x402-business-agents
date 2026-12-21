@@ -17,7 +17,7 @@ describe("How Purser uses AI, on /trust", () => {
     expect(html).toContain(`<section class="tr-sec" id="${TRUST_AI_ID}" aria-labelledby="tr-ai">`);
     expect(html).toContain(section.slice(section.indexOf('<ul class="tr-qs">')));
     const h2 = html.slice(html.indexOf('<h2 id="tr-ai">'), html.indexOf("</h2>", html.indexOf('<h2 id="tr-ai">')));
-    expect(h2.replace(/<[^>]+>/g, "")).toBe(TRUST_AI_TITLE);
+    expect([...h2.matchAll(/>([^<]*)/g)].map((m) => m[1]).join("")).toBe(TRUST_AI_TITLE);
     for (const p of TRUST_AI_POINTS) expect(section).toContain(`id="${p.id}"`);
   });
 
