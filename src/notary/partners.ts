@@ -271,7 +271,7 @@ export function partnerTierOf(p: PartnersDoc | undefined, currency: string, term
 export const bandOf = (currency: string, t: PartnerTier): string => `${currency}>${t.above}`;
 
 /** The operators (distinct) whose stored co-signatures count for this payment in `tier`, and the first problem. */
-export function countedPartnerOperators(standing: PartnerStanding[], stored: string[], tier: PartnerTier, expected: Omit<PartnerExpectation, "tenant" | "enrolment_sha256">, now: Date): { operators: Set<string>; problem: string | null; forged: boolean } {
+export function countedPartnerOperators(standing: PartnerStanding[], stored: string[], tier: PartnerTier, expected: Omit<PartnerExpectation, "tenant" | "enrolment_sha256">, now: Date, past: readonly PartnerEntry[] = []): { operators: Set<string>; problem: string | null; forged: boolean } {
   const operators = new Set<string>();
   let problem: string | null = null;
   // Unreadable, an unknown or revoked key, a signature that fails, a date in the future: a forgery, not an outage (review C4).
@@ -280,7 +280,13 @@ export function countedPartnerOperators(standing: PartnerStanding[], stored: str
     let c: PartnerCosignature;
     try { c = JSON.parse(json) as PartnerCosignature; } catch { problem ??= "a stored partner co-signature cannot be read"; forged = true; continue; }
     const p = standing.find((x) => x.key_id === c.key_id);
-    if (!p) { problem ??= `a partner co-signature is from key ${String(c.key_id).slice(0, 16)}, which the policy in force does not register as an active partner (unknown or revoked)`; forged = true; continue; }
+    if (!p) {
+      // A partner a verified version named and has since revoked or dropped, whose co-signature verifies with the key and
+      // enrolment that version pinned: old, not forged (sentinel-notary). It never counts. Any other: forged.
+      const was = past.find((x) => x.key_id === c.key_id);
+      if (was && verifyPartnerCosignature(c, was, { ...expected, tenant: was.tenant, enrolment_sha256: was.enrolment_sha256 }).ok) { problem ??= `${was.name} is no longer an active partner (revoked since): its co-signature does not count; not enough partner co-signatures yet`; continue; }
+      problem ??= `a partner co-signature is from key ${String(c.key_id).slice(0, 16)}, which the policy in force does not register as an active partner (unknown or revoked)`; forged = true; continue;
+    }
     if (!tier.from.includes(p.name)) { problem ??= `${p.name} does not count in this partner tier`; continue; }
     if (now.getTime() < Date.parse(p.counts_from)) { problem ??= `${p.name} is in its cooling-off until ${p.counts_from}`; continue; }
     const v = verifyPartnerCosignature(c, p, { ...expected, tenant: p.tenant, enrolment_sha256: p.enrolment_sha256 });

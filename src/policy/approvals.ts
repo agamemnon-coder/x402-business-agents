@@ -683,7 +683,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   // preconditions: the EUR floor, a hold, a changed payee) is recorded with its reason and time (src/policy/blocked.ts),
   // so the CFO sees it blocked and /health raises approved_blocked, instead of it waiting silently until it expires.
   // Nothing is recorded for a failed run's retry or a restart's resume (not APPROVED), nor for the hub gate (a wait).
-  let run: { terms: T } | { unsigned: string };
+  let run: { terms: T } | { unsigned: string; check: string };
   try {
     run = guard();
   } catch (e) {
@@ -693,13 +693,13 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     throw e;
   }
   if ("unsigned" in run) {
-    recordBlocked(db, proposalId, unsignedRefusal(run.unsigned), now);
+    recordBlocked(db, proposalId, unsignedRefusal(run.unsigned), now, run.check);
     throw new Error(unsignedRefusal(run.unsigned));
   }
   return run.terms;
 
-  function guard(): { terms: T } | { unsigned: string } {
-    return db.transaction((): { terms: T } | { unsigned: string } => {
+  function guard(): { terms: T } | { unsigned: string; check: string } {
+    return db.transaction((): { terms: T } | { unsigned: string; check: string } => {
       const p = get(db, proposalId);
       // A restart resumes an action a crash left EXECUTING: same hash checks and preconditions, no new transition.
       const resume = p.status === "EXECUTING" && resuming.has(db, proposalId);
@@ -724,7 +724,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
           // Its check code says which (src/policy/blocked.ts): a missing or bad approval signature, or notaries that did not
           // co-sign (an outage looks the same), so Sentinel Guard does not read a notary outage as tampering.
           audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : notary!.check }, now);
-          return { unsigned };
+          return { unsigned, check: sig ? "unsigned" : notary!.check };
         }
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);

@@ -38,7 +38,7 @@ import type { DB } from "../db/open.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { verifyCosignature, type Cosignature, type PolicyReceipt } from "./cosignature.js";
 import { cents, genesisPins, readPolicyDoc, verifyChain, type NotaryPolicyDoc, type PolicyLink, type QuorumTier } from "./policyChain.js";
-import { bandOf, countedPartnerOperators, notaryKeyLog, partnerTierOf, PARTNER_ENROLMENT_KIND, type NotaryKeyLog, type PartnerReceipt, type PartnerStanding, type PartnerTier } from "./partners.js";
+import { bandOf, countedPartnerOperators, notaryKeyLog, partnerTierOf, PARTNER_ENROLMENT_KIND, type NotaryKeyLog, type PartnerEntry, type PartnerReceipt, type PartnerStanding, type PartnerTier } from "./partners.js";
 
 export { readPolicyDoc, type NotaryPolicyDoc, type QuorumTier };
 
@@ -99,6 +99,10 @@ export interface NotarySetting {
   partners: PartnerStanding[];
   /** The notary-key log of the chain (RFC 9162; every notary key registered or revoked); null when it does not stand. */
   keyLog: NotaryKeyLog | null;
+  /** The verified versions before the one in force: each one's hash and the owner notaries it pinned (none when it does not stand). */
+  earlier: { sha256: string; notaries: NotaryPolicyDoc["quorum"]["notaries"] }[];
+  /** Every partner a verified version named, the since revoked ones too (none when it does not stand). */
+  pastPartners: PartnerEntry[];
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -133,8 +137,8 @@ export function notaryRequirement(db: DB): NotarySetting | null {
 }
 
 function settingOf(c: ReturnType<typeof verifyChain>, urls: Record<string, string>): NotarySetting {
-  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason, partners: [], keyLog: null };
-  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null, partners: c.partners, keyLog: notaryKeyLog(c.genesis, c.keyEvents) };
+  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason, partners: [], keyLog: null, earlier: [], pastPartners: [] };
+  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null, partners: c.partners, keyLog: notaryKeyLog(c.genesis, c.keyEvents), earlier: c.earlier, pastPartners: c.pastPartners };
 }
 
 /** Why the policy in force does not stand at `now`, or null: its chain verifies from the genesis pin, and it counts by now. */
@@ -182,17 +186,34 @@ function storedCosignatures(db: DB, proposalId: string, sha: string, rid: string
 export function countedNotaries(s: NotarySetting, stored: string[], tier: QuorumTier, expected: { terms_sha256: string; request_id: string; expires_at: string }, now: Date): { names: Set<string>; problem: string | null; forged: boolean } {
   const names = new Set<string>();
   let problem: string | null = null;
-  // A co-signature that cannot be read, is from a key outside the pinned set, does not verify, or is dated in the future:
-  // not an outage, a forgery or a tamper (Sentinel Guard's signed-terms-tamper counts it: review C4).
+  // A co-signature that cannot be read, is from a key no verified version of the chain ever pinned, does not verify, or is
+  // dated in the future: a forgery or a tamper (Sentinel Guard's signed-terms-tamper counts it, critical: review C4).
+  // One made under an EARLIER verified version of the policy, by a key that version pinned, and verifying there, is old,
+  // not forged (sentinel-notary): after a policy change a notary that was offline may still hold the old version. It does
+  // not count either way; the payment waits for enough co-signatures under the policy in force.
   let forged = false;
+  /** An old co-signature: under an earlier verified version, from a key it pinned, verifying under it. */
+  const old = (c: Cosignature): string | null => {
+    const v = s.earlier.find((e) => e.sha256 === c.policy_sha256);
+    const n = v?.notaries.find((x) => x.key_id === c.key_id);
+    if (!v || !n) return null;
+    return verifyCosignature(c, n, { terms_sha256: expected.terms_sha256, request_id: expected.request_id, policy_sha256: v.sha256 }).ok ? n.name : null;
+  };
   for (const json of stored) {
     let c: Cosignature;
     try { c = JSON.parse(json) as Cosignature; } catch { problem ??= "a stored co-signature cannot be read"; forged = true; continue; }
     const n = s.doc.quorum.notaries.find((x) => x.key_id === c.key_id);
-    if (!n) { problem ??= `a co-signature is from notary key ${String(c.key_id).slice(0, 16)}, which is not in the pinned set`; forged = true; continue; }
+    if (!n) {
+      const was = old(c);
+      if (was) { problem ??= `${was}'s co-signature is under an earlier version of the notary policy: not enough co-signatures under the one in force yet`; continue; }
+      problem ??= `a co-signature is from notary key ${String(c.key_id).slice(0, 16)}, which is not in the pinned set`; forged = true; continue;
+    }
     if (!tier.from.includes(n.name)) { problem ??= `${n.name} does not count above ${s.doc.policy.currency} ${tier.above}`; continue; }
     const v = verifyCosignature(c, n, { terms_sha256: expected.terms_sha256, request_id: expected.request_id, policy_sha256: s.policySha256 });
-    if (!v.ok) { problem ??= `${n.name}: ${v.reason}`; forged = true; continue; }
+    if (!v.ok) {
+      if (c.policy_sha256 !== s.policySha256 && old(c)) { problem ??= `${n.name}'s co-signature is under an earlier version of the notary policy: not enough co-signatures under the one in force yet`; continue; }
+      problem ??= `${n.name}: ${v.reason}`; forged = true; continue;
+    }
     const at = Date.parse(c.notarized_at);
     if (!(at <= now.getTime() + SKEW_MS)) { problem ??= `${n.name}'s co-signature is dated in the future`; forged = true; continue; }
     if (!(at < Date.parse(expected.expires_at))) { problem ??= `${n.name} co-signed after the terms expired`; continue; }
@@ -382,7 +403,7 @@ function partnerRefusal(db: DB, s: NotarySetting, proposalId: string, terms: { a
   const need = partnerNeed(s, terms);
   if (!need) return null;
   const stored = storedPartnerCosignatures(db, proposalId, sha, rid);
-  const { operators, problem, forged } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now);
+  const { operators, problem, forged } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now, s.pastPartners);
   if (operators.size >= Number(need.tier.k)) return null;
   const did = operators.size === 0 ? "none did" : `only ${[...operators].sort().join(" and ")} did`;
   const reason = `${proposalId}: above the partner threshold (${need.band}), ${need.tier.k} distinct partner operator${need.tier.k === "1" ? "" : "s"} of ${need.tier.from.join(", ")} must also co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}; ${PARTNER_LIVENESS}`;

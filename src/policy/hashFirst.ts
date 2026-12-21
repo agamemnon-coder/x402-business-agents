@@ -88,7 +88,7 @@ export function hashFirst(db: DB, proposalId: string, now = new Date(), o: { not
   const unsigned = sig ?? notary?.reason ?? null;
   if (unsigned) {
     db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call", check: sig ? "unsigned" : notary!.check }); }).immediate();
-    recordBlocked(db, proposalId, unsignedRefusal(unsigned));
+    recordBlocked(db, proposalId, unsignedRefusal(unsigned), new Date(), sig ? "unsigned" : notary!.check);
     throw new Error(unsignedRefusal(unsigned));
   }
 }

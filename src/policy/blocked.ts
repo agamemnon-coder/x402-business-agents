@@ -39,22 +39,27 @@ export function blockedCheck(reason: string): string {
   return rules.find(([re]) => re.test(reason))?.[1] ?? "other";
 }
 
-/** Terms changed or an approval with no signature behind it: a possible tamper, critical. The rest: a warning. */
-const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered"]);
+/**
+ * Terms changed, an approval with no signature behind it, or a notary co-signature on record that is forged or a policy
+ * chain that does not stand (notary_tampered, sentinel-notary): a possible tamper, critical. The rest: a warning.
+ */
+const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]);
 
 /**
  * Records that the executor refused `proposalId` before it began, while it is APPROVED (not a failed run's retry, not a
  * restart's resume). Committed on its own, so it survives the error the caller throws. A refusal for the same reason
- * as the last one recorded is not written again. Never throws: recording must not hide the refusal itself.
+ * as the last one recorded is not written again. Never throws: recording must not hide the refusal itself. `check`: the
+ * refusing check's own code when the caller knows it (a notary refusal: notary_unsigned or notary_tampered, which the
+ * words alone cannot tell apart); else it is read from the words (blockedCheck).
  */
-export function recordBlocked(db: DB, proposalId: string, reason: string, now = new Date()): void {
+export function recordBlocked(db: DB, proposalId: string, reason: string, now = new Date(), check?: string): void {
   try {
     db.transaction(() => {
       const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
       if (p?.status !== "APPROVED") return;
       const last = lastBlock(db, proposalId);
       if (last?.reason === reason.slice(0, 400)) return;
-      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: blockedCheck(reason), terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
+      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: check ?? blockedCheck(reason), terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
     }).immediate();
   } catch {
     // The refusal stands whatever happens here; a ledger that cannot be written is its own alarm.
