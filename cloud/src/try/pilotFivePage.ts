@@ -13,7 +13,8 @@ import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { SITE_ORIGIN } from "../siteHeader.js";
 import { SIGN_JS } from "../tryPage.js";
-import { PQ_HYBRID_JS } from "../pqHybridUi.js";
+import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "../pqHybridUi.js";
+import { ttDefaultJs } from "../../../src/ui/trustedTypes.js";
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
 import { PILOT_FIVE_REPORT_DAYS, VERDICT_WORDS, type ReportBody } from "./pilotFive.js";
 
@@ -94,7 +95,7 @@ export const PILOT_CSS = `
 @media(prefers-color-scheme:dark){:root{--bg:#17181a;--card:#212225;--raise:#2b2c30;--line:#313237;--text:#f3f3f5;--muted:#a5a8b0;--accent:#62a8ff;--on:#0b1220;--solid:#f3f3f5;--solid-t:#17181b;--warn:#f0b35a;--track:#46484f}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit}h1,h2,h3,p{margin:0}h2{font-size:28px;line-height:1.2;letter-spacing:-.03em;font-weight:600}
-.m{color:var(--muted)}.s{font-size:14px}.w{max-width:1200px;margin:0 auto;padding:0 32px}
+h2:focus{outline:none}.m{color:var(--muted)}.s{font-size:14px}.w{max-width:1200px;margin:0 auto;padding:0 32px}
 header{height:72px;display:flex;align-items:center;gap:28px}header .logo{display:flex;gap:10px;align-items:center;font-weight:600;font-size:18px;text-decoration:none;margin-right:auto}header a.n{color:var(--muted);text-decoration:none;font-size:15px}
 .logo i{width:30px;height:30px;border-radius:9px;background:var(--solid);display:grid;place-items:center}.logo svg{width:20px;stroke:var(--solid-t);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .b{font:600 15px/1 Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:0;background:var(--raise);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}.b.p{background:var(--solid);color:var(--solid-t)}.b.a{background:var(--accent);color:var(--on)}.b.big{min-height:52px;border-radius:26px;padding:0 24px;font-size:16px}.b[disabled]{opacity:.55;cursor:default}
@@ -135,12 +136,20 @@ const I = {
   face: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.7 1.3 4.3 1.3 6 0"/></svg>',
 };
 
+/** The same icons as node specs for the page's script. */
+const I_NODES = {
+  ok: [["path", { d: "m5 12 5 5L20 7" }]],
+  hold: [["path", { d: "M12 8v5M12 16.5v.01" }], ["circle", { cx: "12", cy: "12", r: "9" }]],
+  face: [["path", { d: "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.7 1.3 4.3 1.3 6 0" }]],
+} as const;
+
 /** The page's script: the five steps, drawn from the routes' answers. Every answer's text goes in as text, never markup. */
 const SCRIPT = String.raw`
 __SIGN__
 const C=__COPY__,CFG=__CFG__,I=__ICONS__;
 const {fromB64u,b64u}=signKit;
-// Face ID and a post-quantum key (the console's own helper, ./pqHybridUi.ts, unchanged): the passkey asks for its PRF
+// Face ID and a post-quantum key (the console's own helper, ./pqHybridUi.ts, unchanged): the passkey (ES256, as the
+// owner set it: the device's passkey and an ML-DSA-87 leg beside it, not an ML-DSA passkey) asks for its PRF
 // output in each ceremony; a dedicated worker holds the ML-DSA-87 key wrapped under it and signs the same challenge.
 // What the helper needs of its page: the engine's call (its JSON, or an Error with the refusal's code), its words.
 class Expired extends Error{}
@@ -153,7 +162,9 @@ const registrationOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b6
 const signedOf=(c)=>{const r=c.response;return credOf(c,Object.assign({clientDataJSON:b64u(r.clientDataJSON),authenticatorData:b64u(r.authenticatorData),signature:b64u(r.signature)},r.userHandle?{userHandle:b64u(r.userHandle)}:{}))};
 const $=(s)=>document.querySelector(s);
 const el=(tag,cls,kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;for(const k of [].concat(kids==null?[]:kids)){if(k==null)continue;n.append(typeof k==='string'?document.createTextNode(k):k)}return n};
-const icon=(k)=>{const t=document.createElement('template');t.innerHTML=I[k];return t.content.firstChild};
+// Icons built as SVG nodes (the page's Trusted Types policy allows no HTML from strings).
+const icon=(k)=>{const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ic');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  for(const [tag,attrs] of I[k]){const n=document.createElementNS(NS,tag);for(const [a,v] of Object.entries(attrs))n.setAttribute(a,v);svg.append(n)}return svg};
 const btn=(cls,text,fn,ic)=>{const b=el('button','b '+cls,ic?[icon(ic),text]:text);b.type='button';if(fn)b.addEventListener('click',fn);return b};
 const money=(cur,amt)=>{const n=Number(amt);if(!isFinite(n))return cur+' '+amt;const s=n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return cur==='EUR'?'€'+s:cur==='USD'?'$'+s:cur+' '+s};
 const eur0=(c)=>'€'+(c/100).toLocaleString('en-US',{minimumFractionDigits:c%100?2:0});
@@ -317,14 +328,15 @@ function step4(){
       try{
         if(!pk){const q=await api('POST','/v1/engine/passkey/start');
           const made=await navigator.credentials.create({publicKey:{rp:{id:q.json.rp.id,name:q.json.rp.name},user:{id:new TextEncoder().encode(q.json.user.id),name:q.json.user.name,displayName:q.json.user.displayName},challenge:fromB64u(q.json.challenge),
-            pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(q.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
+            pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(q.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
             authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()}});
           const f=await api('POST','/v1/engine/passkey/finish',{code:q.json.code,credential:registrationOf(made)});
           if(f.status!==200)throw new Error(words(f.json,'Face ID couldn\'t be set up.'));
           pk=f.json.credential_id;
           // A passkey with a PRF gets its post-quantum key now (one more Face ID); one without stays Face ID alone, said so.
           const k=await pqAfterCreate(pk,made);
-          kind.replaceChildren(note(k.kind==='hybrid'?C.pqMade:C.pqNone+(k.why?' '+k.why:''),k.kind!=='hybrid'));
+          const hyb=k.kind==='hybrid';kind.className='x'+(hyb?'':' w1');
+          kind.replaceChildren(el('div','',[el('b','',hyb?'Face ID and a post-quantum key':'Face ID alone'),el('div','m s',hyb?C.pqMade:C.pqNone)]));
           act.replaceChildren(icon('face'),C.sign);busy=false;act.disabled=false;tell(k.kind==='hybrid'?C.pqMade:C.pqNone);return}
         tell(C.signing);
         // One Face ID: the passkey signs the unchanged challenge and, where it holds one, unlocks the post-quantum key,
@@ -358,7 +370,7 @@ function step5(){
     const url=location.origin+r.json.path;try{await navigator.clipboard.writeText(url);msg.replaceChildren(note(C.copied))}catch(e){const i=el('input');i.type='text';i.value=url;i.readOnly=true;msg.replaceChildren(note('Copy this link. It works for 30 days.'),i);i.select()}});
   main.append(head(C.reportHead,(st.invoices.length===1?'One invoice':st.invoices.length+' invoices')+' from '+st.company+', '+day(new Date().toISOString()),share));
   const msg=el('div','noprint');main.append(msg);
-  const T=st.totals;main.append(el('div','card sum',[el('div','',[el('span','m s','Would pay itself'),el('b','',eur0(T.would_pay.cents))]),el('div','',[el('span','m s','Needs your signature'),el('b','',eur0(T.needs_you.cents))]),el('div','',[el('span','m s','Held'),el('b','',eur0(T.held.cents))])]));
+  const T=st.totals;main.append(el('div','card sum',[el('div','',[el('span','m s','Would pay itself'),el('b','',money('EUR',(T.would_pay.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Needs your signature'),el('b','',money('EUR',(T.needs_you.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Held'),el('b','',money('EUR',(T.held.cents/100).toFixed(2)))])]));
   main.append(el('div','lab',[el('span','','Why')]));const why=el('div','card');for(const i of st.invoices)why.append(invoiceRow(i,i.why));main.append(why);
   const sg=st.standins.find((x)=>x.paid);
   if(sg)main.append(el('div','lab',[el('span','','The signature')]),el('div','card',el('div','row',[el('div','',[el('b','',sg.signatures==='passkey_and_pq'?C.signedBoth:C.signedPasskey),el('span','m s',(sg.one_cent&&sg.one_cent.outcome==='refused'?'One cent changed after signing: refused, nothing paid. ':'')+'The test copy, '+money(sg.currency,sg.total)+', was paid on the simulated bank: test money.')]),el('span','st',[icon('ok'),'Signed'])])));
@@ -366,7 +378,7 @@ function step5(){
   main.append(el('div','lab',[el('span','',C.dataHead)]));
   const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
   main.append(el('div','card',el('div','row',[el('div','',[el('b','','Deleted on '+day(st.expires_at)),el('span','m s','PDFs, results and the report link')]),del])));
-  const book=el('a','b big p',C.book);book.href=CFG.site+'/business#pilot';
+  const book=el('a','b big',C.book);book.href=CFG.site+'/business#pilot';
   main.append(el('div','acts',[book,btn('',C.print,()=>print())]));
 }
 
@@ -392,7 +404,8 @@ const PQ_WORDS: Record<string, string> = {
 
 export function pilotPage(n: string, cfg: PilotPageCfg): string {
   const config = { steps: STEPS, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
-  const script = SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(PQ_WORDS)).replace("__COPY__", () => json(COPY)).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I));
+  // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
+  const script = ttDefaultJs([PQ_WORKER_PATH]) + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(PQ_WORDS)).replace("__COPY__", () => json(COPY)).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(COPY.lede)}"><meta name="robots" content="noindex">
@@ -424,11 +437,11 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
 <style nonce="${n}">${PILOT_CSS}.pilot{grid-template-columns:minmax(0,1fr)}</style></head><body><div class="w">${HEADER}
 <main class="pilot" id="main"><section>
 <div class="pt"><div><h2>What Purser would have done</h2><p class="m">${b.invoices.length === 1 ? "One invoice" : `${b.invoices.length} invoices`} from ${esc(b.company)}, ${esc(longDay(b.made_at))}. A ${PILOT_FIVE_DAYS}-day trial in a sandbox: nothing was paid to a real account.</p></div><button class="b p" type="button" id="print">Print</button></div>
-<div class="card sum"><div><span class="m s">Would pay itself</span><b>${eur0(b.totals.would_pay)}</b></div><div><span class="m s">Needs your signature</span><b>${eur0(b.totals.needs_you)}</b></div><div><span class="m s">Held</span><b>${eur0(b.totals.held)}</b></div></div>
+<div class="card sum"><div><span class="m s">Would pay itself</span><b>${esc(money("EUR", (b.totals.would_pay / 100).toFixed(2)))}</b></div><div><span class="m s">Needs your signature</span><b>${esc(money("EUR", (b.totals.needs_you / 100).toFixed(2)))}</b></div><div><span class="m s">Held</span><b>${esc(money("EUR", (b.totals.held / 100).toFixed(2)))}</b></div></div>
 <div class="lab"><span>Why</span><span>Limit to pay alone ${esc(eur0(Math.round(Number(b.limit) * 100)))}</span></div><div class="card">${rows}</div>
 ${signed}
 <p class="note">Read by ${b.reader === "claude" ? "Claude (Anthropic) and Purser's checks" : "Purser's parser and checks, without AI"}. This page shows no supplier, invoice number, bank account or file. It works until ${esc(longDay(r.expires_at))}, or until the trial is deleted.</p>
-<div class="acts"><a class="b big p" href="${site("/business#pilot")}">Book a real pilot</a><a class="b big" href="${site("/pilot")}">Try it on your own invoices</a></div>
+<div class="acts"><a class="b big" href="${site("/business#pilot")}">Book a real pilot</a><a class="b big" href="${site("/pilot")}">Try it on your own invoices</a></div>
 </section></main>${FOOTER}</div>
 <script nonce="${n}">document.getElementById('print').addEventListener('click',function(){print()});</script>
 </body></html>`;
