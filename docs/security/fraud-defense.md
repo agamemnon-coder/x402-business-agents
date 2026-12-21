@@ -355,21 +355,42 @@ payment waits for the CFO, is approved and not begun, or expired, closed or was 
   back to a person after its payment expired is ready again, not stuck; one whose payment went out (EXECUTING,
   EXECUTED, FAILED) is never put back to ready this way.
 
-**In Purser Cloud** (fourth review P1, [routes.ts](../../cloud/src/engine/routes.ts)): three routes of the company's own
-engine, each in `ASSERTION_ROUTES` and `SESSION_ONLY_ROUTES` ([stepUp.ts](../../cloud/src/stepUp.ts)): a signed-in
-owner with a fresh passkey assertion (`x-purser-step-up`); a key (an agent's), a clerk, a stale sign-in or a federated
-sign-in is refused, another company reaches only its own engine, and the platform freeze refuses them (they loosen).
-Every owner is told. Tests: [cloud-clone-routes.test.ts](../../test/cloud-clone-routes.test.ts).
+**In Purser Cloud** (fourth review P1; fifth review items 1 to 4; [routes.ts](../../cloud/src/engine/routes.ts),
+[holdActions.ts](../../cloud/src/holdActions.ts)): three routes of the company's own engine and the one-time
+confirmation they take. A signed-in owner only (`SESSION_ONLY_ROUTES`; a key, an agent's or a clerk's session is
+refused); another company reaches only its own engine; the platform freeze refuses them (they loosen). Instead of a
+five-minute step-up, which would cover any action in its window, each takes the person's passkey over a one-time
+challenge bound to the action, the company, the invoice or payee, the other invoice and the SHA-256 of the text, used
+once (as the lost-laptop report does): a confirmation made for another invoice, action or text, a second use, or another
+company's is refused. Every owner is told. Tests: [cloud-clone-routes.test.ts](../../test/cloud-clone-routes.test.ts),
+including the main path end to end (a signed payment held when a copy arrives, the owner rejects the copy, the
+signature closes, the bill is signed again).
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/engine/invoices/{id}/rejection` | `{ reason }` | 200 `{ invoice }`; 409 `{ error }` with the reason |
-| `POST /v1/engine/invoices/{id}/release-copy` | `{ other: "AP-…", note }` | 200 `{ invoice }`; 409 `{ error }` |
-| `POST /v1/engine/payees/{id}/ask-bank` | `{ iban }` (the payee's account on file) | 200 `{ check_id, result, matched_name }`; 409 `{ error }` (no provider set up, another account) |
+| `POST /v1/engine/hold-actions/challenge` | `{ action: "reject" \| "release_copy" \| "ask_bank", target, other?, text }` | 200 `{ challenge_id, statement_sha256, nonce }` (five minutes, once). The passkey signs SHA-256("purser/hold-action/v1" ‖ 0x01 ‖ statement_sha256 ‖ nonce) |
+| `POST /v1/engine/invoices/{id}/rejection` | `{ reason, challenge_id, credential_id, assertion }` (`text` = the reason) | 200 `{ invoice }`; 409 `{ error }`; 403 for a confirmation that does not stand |
+| `POST /v1/engine/invoices/{id}/release-copy` | `{ other: "AP-…", note, challenge_id, credential_id, assertion }` (`text` = the note) | 200 `{ invoice }`; 409 `{ error }`; 403 |
+| `POST /v1/engine/payees/{id}/ask-bank` | `{ iban, challenge_id, credential_id, assertion }` (`text` = the IBAN) | 200 `{ check_id, result, matched_name }`; 409 `{ error }`; 403 |
 
+`assertion` is `{ authenticatorData, clientDataJSON, signature }` (base64url) from the person's own sign-in passkey.
 The signing page shows the proposal view's `warnings`; for a held payment they carry, in plain words, "Another invoice
 has the same number and total. Check both before you sign." with the two invoices named (`CLONE_WARNING`). The console
 pages themselves are the portal's.
+
+**Asking the bank again in Purser Cloud** (fifth review item 3): the engine asks through its own Airwallex wiring (the
+kit11 gateway, [awxWire.ts](../../cloud/src/engine/awxWire.ts)), the same verifier a new payee is checked with, never
+the Worker's environment (which holds no Airwallex keys). When the gateway is not deployed, or the company's Airwallex
+account is not connected, or the call fails, the engine's verifier falls back to a stand-in; a stand-in's answer is
+never the payee's bank's (`vopProviderFromNames` records it as not possible, `BANK_NOT_ASKED`), so it never lifts a no
+match, and the route answers 409 saying the payee's bank could not be asked through Airwallex here. The payables flow
+in the engine uses the same provider when `payee.vop` is on. Live answers through the gateway have not been seen.
+
+**On /try** (fifth review item 4): a visitor's Reject of an invoice that another supplier's invoice names answers 409
+`{ code: "passkey_needed", challenge }` with plain words ("Another invoice has the same number and total. Rejecting …
+lets … be paid, so confirm with your passkey (Face ID)"); the page signs that challenge with the demo company's own
+passkey and sends `{ credential }` to the same route; used once, for that invoice only (`rejectHold`,
+[try-clone-reject.test.ts](../../test/try-clone-reject.test.ts)). No terminal code is ever asked of a visitor.
 
 **Tests, refusals first** ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts)): held with the other
 named and no twin to clear; with hashes only and the number in another case; whatever the other's state, paid

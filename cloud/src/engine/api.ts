@@ -210,7 +210,7 @@ export interface EngineApi {
   /** A signed-in owner asks the payee's bank again after a no match (src/engine/host.ts askPayeeBank). */
   askPayeeBank(a: { person: string; beneficiary_id: string; iban: string }): Promise<{ ok: true; check_id: string; result: string; matched_name: string | null } | { ok: false; reason: string }>;
   /** The hands-on demo's Reject of a held invoice (src/engine/host.ts rejectHold). */
-  rejectHold(id: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
+  rejectHold(id: string, credential?: unknown): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string; code?: "passkey_needed"; challenge?: string }>;
   /** The suppliers the seed put on file (test IBANs). */
   suppliers(): Promise<SupplierOnFile[]>;
   /** The visitor's typed invoice, checked, rendered to a PDF and filed; a refused field comes back naming it. */

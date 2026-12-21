@@ -239,12 +239,17 @@ export async function vopBeforePaying(db: DB, provider: VopProvider, a: { propos
  * vopFromAirwallex. A stand-in verifier (a test world's bank) is recorded as "stand-in", never as Airwallex.
  */
 export function vopProviderFromNames(verifier: PayeeNameVerifier): VopProvider {
-  const id = verifier.source === "stand-in" ? "stand-in" : "airwallex";
+  // Read after each call: a verifier that falls back (src/engine/awxActions.ts ActVerifier) says which answered.
+  const idNow = () => (verifier.source === "stand-in" ? "stand-in" : "airwallex");
   return {
-    id,
+    get id() { return idNow(); },
     async verify(r: VopRequest): Promise<unknown> {
       const c = await verifier.verifyAccount({ name: r.name, entity: "COMPANY", country: r.iban.slice(0, 2), currency: "EUR", iban: r.iban });
-      return vopFromAirwallex(c, `${id}:${createHash("sha256").update(`${r.name}\n${r.iban}`).digest("hex").slice(0, 24)}`);
+      const ref = `${idNow()}:${createHash("sha256").update(`${r.name}\n${r.iban}`).digest("hex").slice(0, 24)}`;
+      // A stand-in's answer (a test world's bank, or a fallback when Airwallex was not asked) is never the payee's bank's:
+      // recorded as not possible, so it never counts as a match nor lifts a no match.
+      if (idNow() === "stand-in") return { result: "not_possible", matchedName: null, reason: "BANK_NOT_ASKED", providerRef: ref };
+      return vopFromAirwallex(c, ref);
     },
   };
 }

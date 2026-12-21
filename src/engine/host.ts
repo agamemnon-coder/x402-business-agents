@@ -27,8 +27,11 @@ import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf } from "../ap/docStore.js";
 import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IngestResult } from "../ap/inbox.js";
 import { cloneHoldWarnings } from "../policy/cloneHold.js";
-import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
-import { earlyPayer, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
+import { createHash, randomBytes } from "node:crypto";
+import { verifyStoredSignature } from "../passkey/storedSignature.js";
+import { holdsNaming } from "../policy/cloneHold.js";
+import { askPayeeBankAgain, vopProviderFromNames, type VopProvider } from "../policy/vop.js";
+import { earlyPayer, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "../ap/store.js";
@@ -860,7 +863,7 @@ export class EngineHost {
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
         const early = this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}) })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(early ? { early } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // The agent pays it alone: approved by code within the limit, run now as any approved payment is.
         const settled = out.alone ? await this.pay(out.proposal.proposal_id) : null;
@@ -2237,11 +2240,37 @@ export class EngineHost {
   }
 
   /** The hands-on demo's Reject of a held invoice: the inbox's own rejection, with its reason kept; nothing is paid. */
-  rejectHold(id: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+  rejectHold(id: string, credential?: unknown): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string; code?: "passkey_needed"; challenge?: string }> {
     return this.act(async () => {
+      const db = this.deps.db;
+      const now = this.now();
+      const why = "rejected by the visitor on the hands-on demo (sandbox)";
       try {
-        const next = await rejectApInvoice(this.deps.db, id, "rejected by the visitor on the hands-on demo (sandbox)", {}, this.now());
-        return { ok: true as const, invoice: this.view(next) };
+        // The fifth review's item 4: rejecting an invoice that another supplier's invoice names as a possible copy ends
+        // that one's hold. The visitor confirms with the demo company's own passkey (Face ID) over a one-time challenge
+        // for this rejection; a visitor has no terminal, so no terminal code is ever asked for here.
+        const named = [...new Set([...holdsNaming(db, id).map((h) => h.invoice_id), ...namingInvoices(db, id)])];
+        if (!named.length) return { ok: true as const, invoice: this.view(await rejectApInvoice(db, id, why, {}, now)) };
+        db.exec("CREATE TABLE IF NOT EXISTS demo_reject_challenges (invoice_id TEXT PRIMARY KEY, challenge TEXT NOT NULL, issued_at TEXT NOT NULL)");
+        const row = db.prepare("SELECT challenge, issued_at FROM demo_reject_challenges WHERE invoice_id = ?").get(id) as { challenge: string; issued_at: string } | undefined;
+        if (!credential) {
+          const challenge = createHash("sha256").update("purser/demo-reject/v1", "utf8").update(id, "utf8").update(randomBytes(32)).digest("base64url");
+          db.prepare("INSERT INTO demo_reject_challenges (invoice_id, challenge, issued_at) VALUES (?, ?, ?) ON CONFLICT(invoice_id) DO UPDATE SET challenge = excluded.challenge, issued_at = excluded.issued_at").run(id, challenge, now.toISOString());
+          return { ok: false as const, code: "passkey_needed" as const, challenge, reason: `Another invoice has the same number and total. Rejecting ${id} lets ${named.join(", ")} be paid, so confirm with your passkey (Face ID); then the rejection goes through.` };
+        }
+        const refuse = (reason: string) => ({ ok: false as const, reason });
+        if (!row || now.getTime() - Date.parse(row.issued_at) > 5 * 60_000) return refuse("the passkey confirmation expired or was not asked for: press Reject again and confirm with your passkey");
+        const signed = signedSha256(credential);
+        if (!signed) return refuse("the passkey answer is incomplete: confirm with your passkey again");
+        if (assertionTaken(db, signed)) return refuse("this passkey confirmation was already used: confirm with your passkey again");
+        const keyId = (credential as { id?: unknown }).id;
+        const pk = typeof keyId === "string" ? passkeyById(db, keyId) : undefined;
+        if (!pk || pk.status !== "ACTIVE") return refuse("the confirmation was not signed with this company's passkey");
+        const v = verifyStoredSignature(credential as AuthenticationResponseJSON, "0".repeat(64), { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin }, { exact: row.challenge });
+        if (!v.ok) return refuse(`the passkey did not sign this rejection (${v.reason}): confirm with your passkey again`);
+        takeAssertion(db, signed, `demo-reject:${id}`, "REJECT", now);
+        db.prepare("DELETE FROM demo_reject_challenges WHERE invoice_id = ?").run(id);
+        return { ok: true as const, invoice: this.view(await rejectApInvoice(db, id, why, {}, now, { person: "the visitor, with the demo company's passkey", stepUp: () => undefined })) };
       } catch (e) {
         return { ok: false as const, reason: message(e) };
       }
@@ -2286,13 +2315,31 @@ export class EngineHost {
   askPayeeBank(a: { person: string; beneficiary_id: string; iban: string }): Promise<{ ok: true; check_id: string; result: string; matched_name: string | null } | { ok: false; reason: string }> {
     return this.act(async () => {
       if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person asks the payee's bank again" };
-      const provider = await vopProviderFromEnv();
+      // The fifth review's item 3: in Purser Cloud the payee's bank is asked through the engine's own Airwallex wiring
+      // (the kit11 gateway, cloud/src/engine/awxWire.ts), the same verifier a new payee is checked with; never the
+      // Worker's environment, which holds no Airwallex keys.
+      const provider = this.vopProvider();
       if (!provider) return { ok: false as const, reason: "no Verification of Payee provider is set up for this company: the bank cannot be asked" };
       try {
         const row = await askPayeeBankAgain(this.deps.db, provider, { beneficiaryId: a.beneficiary_id, iban: a.iban, person: a.person }, "human", this.now());
+        // Not through Airwallex (no gateway in this deployment, the company's Airwallex not connected, or it failed): the
+        // stand-in never answers for the payee's bank, so the check is recorded as not possible and the no match stands.
+        if (row.provider === "stand-in") return { ok: false as const, reason: `the payee's bank could not be asked through Airwallex here (no gateway in this deployment, or the company's Airwallex account is not connected): recorded as not possible (${row.check_id}); the no match stands` };
         return { ok: true as const, check_id: row.check_id, result: row.result, matched_name: row.matched_name };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
+  }
+
+  /** The Verification of Payee provider of this engine: its Airwallex verifier through the gateway, else the environment's. */
+  private vopProvider(): VopProvider | null {
+    const v = this.deps.payeeVerifier?.();
+    return v ? vopProviderFromNames(v) : null;
+  }
+
+  /** The payables flow's Verification of Payee provider (src/ap/pay.ts agents.vop): this engine's, when it has one. */
+  private vopAgent(): { vop?: VopProvider } {
+    const p = this.vopProvider();
+    return p ? { vop: p } : {};
   }
 
   /**
