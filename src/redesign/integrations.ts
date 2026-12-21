@@ -87,15 +87,12 @@ export const LOGO_BAND_CSS = `
 .lb-i.wm img { height: 20px; } .lb-i.wm img[src*="alta"] { height: 26px; }
 .lb-i.tx { font-size: 16px; font-weight: 600; }
 .lb-note { margin: 16px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
-.lb-note a { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
+.lb-note a { color: var(--text); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 .lb-note a:hover { text-decoration: underline; }
 /* As served: one still list, wrapped and centred. With the script's copy (and no wish for less motion) it drifts. */
 .lband:not(.loop) .lb-view { -webkit-mask-image: none; mask-image: none; }
 .lband:not(.loop) .lb-track { width: auto; } .lband:not(.loop) .lb-row { flex-wrap: wrap; justify-content: center; row-gap: 10px; }
-@media (prefers-reduced-motion: no-preference) {
-  .lband.loop .lb-view:hover .lb-track, .lband.loop .lb-view:focus-within .lb-track { animation-play-state: paused; }
-}
-@keyframes lb-drift { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
 @media (max-width: 640px) { .lb-i { height: 44px; padding: 0 14px; font-size: 14px; border-radius: 12px; } .lb-i img { height: 19px; } .lb-i.wm img { height: 17px; } .lb-row { gap: 10px; } }
 `;
 

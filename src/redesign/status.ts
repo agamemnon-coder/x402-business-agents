@@ -143,12 +143,11 @@ const STATUS_CSS = `${KIT_CSS}
 /* 13 Dec 2026 (the owner: an enterprise status page): up is Purser's blue, down red, not known grey; thin type. */
 main.sp.sk { --st-up: var(--muted); --st-down: #ff5d6c; --st-unknown: #8494b8; }
 #now { padding: clamp(20px, 3vw, 32px); border-radius: 24px; }
-#now h2 { font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; align-items: center; }
+#now h2 {  letter-spacing: -.02em; align-items: center; }
 #now h2 .ic { width: 46px; height: 46px; border-radius: 50%; position: relative; color: var(--st-unknown); background: rgba(132, 148, 184, .14); }
 #now[data-tone="ok"] h2 .ic, #now[data-tone="quiet"] h2 .ic { color: var(--st-up) !important; background: var(--raise); }
 #now[data-tone="alarm"] h2 .ic { color: var(--st-down) !important; background: rgba(255, 93, 108, .14); }
-@media (prefers-reduced-motion: no-preference) { }
-@keyframes st-pulse { }
+
 .kv dd.good { color: var(--st-up) !important; } .kv dd.bad { color: var(--st-down) !important; }
 .st-comps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 .st-comps > li { display: grid; gap: 6px; align-content: start; padding: 16px 18px; border-radius: 18px; min-width: 0; }
@@ -156,7 +155,7 @@ main.sp.sk { --st-up: var(--muted); --st-down: #ff5d6c; --st-unknown: #8494b8; }
 .st-comps .sk-ic { width: 36px; height: 36px; border-radius: 11px; }
 .st-comps b { font-size: 16px; color: var(--text); }
 .st-comps small { color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
-.st-comps small a { color: var(--sk-pale); }
+.st-comps small a { color: var(--muted); }
 .st-chip { justify-self: start; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid rgba(132, 148, 184, .35); color: #b9c3d9; }
 .st-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st-unknown); }
 .st-chip.up { border-color: var(--line); color: var(--muted); } .st-chip.up::before { background: var(--st-up); }

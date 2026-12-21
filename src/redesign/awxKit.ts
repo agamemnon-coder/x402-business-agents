@@ -64,9 +64,9 @@ export const AWX_KIT_CSS = `
 .aw-files a { color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; gap: 4px; } .aw-files code { font-size: 14px; }
 h3.aw-tlh { margin: 18px 0 0; font-size: 16px; color: var(--text); }
 main.sk .awc-get { color: var(--muted) !important; } main.sk .awc-post { color: var(--muted) !important; }
-main.sk .awc .big { font-weight: 400 !important; font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.02em; }
-main.sk .awc h1 { font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -.04em; margin-top: clamp(12px, 3vw, 32px); }
-main.sk .awc .sum li, main.sk .awc .hashes { background: var(--sk-glass); border-color: var(--sk-line); }
+main.sk .awc .big { font-weight: 400; font-size: 28px; letter-spacing: -.02em; }
+main.sk .awc h1 {  line-height: 1.05; letter-spacing: -.04em; margin-top: clamp(12px, 3vw, 32px); }
+main.sk .awc .sum li, main.sk .awc .hashes { background: var(--card); border-color: var(--line); }
 .tv { align-items: stretch; } .tv-f { margin: 0; padding: 18px 20px; border-radius: 20px; display: grid; gap: 10px; align-content: start; min-width: 0; }
 .tv-f figcaption { color: var(--muted); font-size: 14px; }
 svg.tv-s { display: block; width: 100%; height: auto; overflow: visible; }
@@ -75,6 +75,5 @@ svg.tv-s { display: block; width: 100%; height: auto; overflow: visible; }
 .tl-a { stroke: var(--line); stroke-width: 1.5; }
 .tl-d { fill: var(--raise); stroke: var(--muted); stroke-width: 1.2; }
 .tl-t { fill: #c6d3ec; font-size: 24px; }
-@media (prefers-reduced-motion: no-preference) { .tb-b { transform-box: fill-box; transform-origin: left; animation: tb-grow 1.1s cubic-bezier(.2, .7, .2, 1) both; } .tl-d { animation: tl-pop .8s ease-out both; } }
-@keyframes tb-grow { from { transform: scaleX(0); } } @keyframes tl-pop { from { opacity: 0; } }
+
 `;

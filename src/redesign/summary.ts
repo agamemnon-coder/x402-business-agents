@@ -30,8 +30,8 @@ export const SUMMARY_CSS = `
 ul.sumc { list-style: none; margin: 14px 0 18px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 @media (max-width: 520px) { ul.sumc { grid-template-columns: 1fr; } }
 ul.sumc a { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; height: 100%; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: inherit; text-decoration: none; }
-ul.sumc a:hover, ul.sumc a:focus-visible { border-color: var(--accent); }
-ul.sumc .sc-ic { grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+ul.sumc a:hover, ul.sumc a:focus-visible { border-color: var(--track); }
+ul.sumc .sc-ic { grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); }
 ul.sumc li.ok .sc-ic { background: var(--ok-soft); color: var(--ok); } ul.sumc li.bad .sc-ic { background: var(--bad-soft); color: var(--bad); }
 ul.sumc .sc-f { font-size: 24px; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
 ul.sumc .sc-t { font-size: 16px; line-height: 1.25; }
@@ -42,6 +42,6 @@ details.sumd > summary { cursor: pointer; list-style: none; display: flex; align
 details.sumd > summary::-webkit-details-marker { display: none; }
 details.sumd > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); background: none; border-radius: 0; }
 details.sumd[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
-details.sumd > summary:hover, details.sumd > summary:focus-visible { border-color: var(--accent); }
+details.sumd > summary:hover, details.sumd > summary:focus-visible { border-color: var(--track); }
 details.sumd[open] > summary { margin-bottom: 14px; }
 `;

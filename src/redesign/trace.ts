@@ -190,7 +190,7 @@ export function chains(r: RunRecord, t: RunTrace): Chain[] {
 }
 
 const CSS = `.tracep { padding-top: 26px; padding-bottom: 40px; }
-.tracep h1 { font-size: clamp(28px, 3.2vw, 40px); font-weight: 600; margin: 0 0 8px; }
+.tracep h1 {  font-weight: 600; margin: 0 0 8px; }
 .tracep .lead2 { font-size: 18px; font-weight: 600; margin: 0 0 4px; max-width: 46em; }
 .tracep .sub { color: var(--muted); margin: 0 0 6px; font-size: 16px; max-width: 52em; }
 .tracep .label { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
@@ -198,12 +198,12 @@ const CSS = `.tracep { padding-top: 26px; padding-bottom: 40px; }
 .picker h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips a { font: 600 14px/1 Inter, system-ui, sans-serif; padding: 9px 10px; min-width: 40px; text-align: center; border-radius: 10px; background: var(--sunken); color: var(--text); text-decoration: none; border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
-.chips a:hover, .chips a:focus-visible { border-color: var(--accent); color: var(--accent); }
+.chips a:hover, .chips a:focus-visible { border-color: var(--track); color: var(--text); }
 .pay { display: none; padding: 18px 20px; scroll-margin-top: 80px; }
 .pay:target, .pays:not(:has(.pay:target)) .pay.first { display: block; }
 .pay h2 { font-size: 18px; margin: 0 0 12px; overflow-wrap: anywhere; }
 ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-ol.steps li { border-left: 3px solid var(--ok); padding: 2px 0 2px 12px; }
+ol.steps li { border-left: 1px solid var(--line); padding: 2px 0 2px 12px; }
 ol.steps li.none { border-left-color: var(--border); }
 ol.steps b { display: block; font-size: 16px; }
 ol.steps b small { font-weight: 600; color: var(--muted); font-size: 14px; margin-left: 6px; }
@@ -211,11 +211,11 @@ ol.steps p { margin: 2px 0 0; font-size: 16px; line-height: 1.45; }
 ol.steps dl { margin: 4px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; font-size: 14px; }
 ol.steps dt { color: var(--muted); }
 ol.steps dd { margin: 0; font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
-ol.steps dd a { color: var(--accent); }
+ol.steps dd a { color: var(--text); }
 .chainnote { margin: 22px 0 0; padding: 14px 18px; font-size: 16px; display: grid; gap: 6px; }
 .chainnote p { margin: 0; }
 .backl { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; }
-.backl a { color: var(--accent); font-weight: 600; text-decoration: none; }`;
+.backl a { color: var(--text); font-weight: 600; text-decoration: none; }`;
 
 const GROUPS: [PaymentKind, string][] = [["transfer", "SWIFT transfer"], ["card", "Card charge"], ["sweep", "Sweep"], ["refund", "Refunds (by sale)"], ["purchase", "Supplier purchases (by query)"], ["sale", "Sales (by sale)"]];
 

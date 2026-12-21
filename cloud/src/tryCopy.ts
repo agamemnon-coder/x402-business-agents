@@ -50,17 +50,13 @@ export const CHOOSE = {
   back: "The start",
   current: "You are in",
   cfo: {
-    n: "Demo 1", title: "The CFO signs", line: "Above an agent's limit, you sign with Face ID.",
-    meta: "4 steps · about 2 min · one passkey",
-    pv: { read: "An agent reads it", check: "Above {limit}: to you", signed: "Signed · the exact terms", hash: "sha256 of the terms", refused: "Refused: nothing moves", scan: "Face ID" },
+    title: "Pay an invoice", line: "Pick a sample or write your own. Sign it, change a cent, then open the books, the files and the proof.",
   },
   agents: {
-    n: "Demo 2", title: "Agent to agent", line: "Your agent pays other agents, within its passport.",
-    meta: "7 steps · a second device, or one passkey", button: "Start agent to agent",
+    title: "Agent to agent", line: "Give your agent a passport with limits, let it pay a shop's agent, and approve what goes over.",
+    button: "Start",
     /** 13 Dec 2026: the CFO demo's last step, the way into this one (tryPage.ts, the finish). */
     next: { eb: "One more step", h: "The same rule works between agents.", p: "Your agent pays a shop's agent within its passport; over the limit, it asks you.", go: "Agent to agent" },
-    pv: { passport: "Passport signed", per: "Payment", day: "Day", month: "Month", you: "Your agent", shop: "A shop's agent", request: "Signed request", c1: "Passport", c2: "Signature", c3: "Limit",
-      gate: "Gate", limit: "Passport limit", within: "Within · paid", over: "Over the limit", ask: "Asks you", scan: "Face ID" },
   },
 };
 
@@ -70,11 +66,11 @@ export const START = {
    * pill, a short headline and one line; one centred card that is the demo (its steps, the engine's sample invoice, the
    * checks it will run, the button that starts the real run); three key numbers from the evidence wall; one tiny line.
    */
-  heading: "Try an AI payment end-to-end.",
+  heading: "The full demo",
   // 12 Dec 2026 (the owner: "remove a lot of text, just thin clean text"): one short line, the card's rows short.
   // 13 Dec 2026 (the owner: "unclear whether to click one or two"): the line says there are two, and to pick one.
   // 13 Dec 2026 (the owner: one demo, agent to agent as its last step): the line says so, and that it is test money.
-  text: "One live demo on test money. Agents paying agents comes last.",
+  text: "Every step of a payment, in a test company of your own: read, checked, signed, paid and booked. Test money only.",
   /**
    * The card's stepper (the run's four stages): 2 Dec (site audit), one set of names on every screen, the card's rows and
    * the run's rail (./try/presentMode.ts PRESENT_STAGES) the same four words.
@@ -544,6 +540,7 @@ export const APPROVE = {
   /** On the button, each only while its step runs: the browser's passkey prompt is open, finish runs, approve runs. */
   waiting: "Waiting for your passkey…",
   saving: "Saving your passkey…",
+  second: "Adding the post-quantum key…",
   approving: "Approving…",
   /** Under the button when a request is still out after 30 s (screens 3 and 4). */
   slow: "This is taking longer than usual.",
@@ -957,10 +954,8 @@ export const PILOT_INVITE = {
 
 /** Agent to agent's seven stages: every title on its rail, and one stage's caption at a time (counted at its longest). */
 const AGENT_STEP_WORDS = [...Object.values(AGENTS.steps).map((x) => x.title), AGENTS.steps.over.line];
-/** The two cards' words on the start (13 Dec 2026): each its number, title, line, size and preview words; the second
- * card's own Start button (the first card's is START.button). */
-// 13 Dec 2026 (the owner: one demo): the start shows the CFO's card only; agent to agent is its last step (AGENTS_NEXT).
-const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.n, CHOOSE.cfo.title, CHOOSE.cfo.line, ...Object.values(CHOOSE.cfo.pv).map((w) => w.replace("{limit}", ALONE))];
+/** The start's two rows: each its title, its line and its Start button. */
+const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.title, CHOOSE.cfo.line, CHOOSE.agents.title, CHOOSE.agents.line, CHOOSE.agents.button];
 /** The finish's way into agent to agent (tryPage.ts agentsNext()). */
 const AGENTS_NEXT = [CHOOSE.agents.next.eb, CHOOSE.agents.next.h, CHOOSE.agents.next.p, CHOOSE.agents.next.go];
 /** Inside a demo, the small way back to the choice: "Both demos", "You are in" and the demo's title. */

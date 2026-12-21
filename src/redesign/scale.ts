@@ -161,8 +161,8 @@ export const SCALE_CSS = `
 ul.scale { list-style: none; margin: 12px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 760px) { ul.scale { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 ul.scale a { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; height: 100%; min-height: 44px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: inherit; text-decoration: none; }
-ul.scale a:hover, ul.scale a:focus-visible { border-color: var(--accent); }
-ul.scale .sk-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+ul.scale a:hover, ul.scale a:focus-visible { border-color: var(--track); }
+ul.scale .sk-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); }
 ul.scale li.ok .sk-ic { background: var(--ok-soft); color: var(--ok); } ul.scale li.bad .sk-ic { background: var(--bad-soft); color: var(--bad); }
 ul.scale b { font-size: 28px; line-height: 1.05; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 ul.scale small { grid-column: 1 / -1; margin-top: 6px; font-size: 14px; line-height: 1.35; color: var(--muted); }

@@ -881,7 +881,7 @@ ${o.folded ? `<details class="more"><summary aria-label="${esc(label)}">${more ?
 
 /** The filtering, CSS only: a filter's anchor, once it is the target, hides the entries without its class (the newest too, review 12 Nov). */
 const FILTER_CSS = `${FILTERS.map((f) => `#${f.id}:target ~ ol.tl > li.run:not(.f-${f.id}) { display: none; }`).join("\n")}
-.runsp nav.flt a.all, ${FILTERS.map((f) => `#${f.id}:target ~ nav.flt a[href="#${f.id}"]`).join(", ")} { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.runsp nav.flt a.all, ${FILTERS.map((f) => `#${f.id}:target ~ nav.flt a[href="#${f.id}"]`).join(", ")} { background: var(--accent-soft); border-color: var(--track); color: var(--text); }
 .runsp .fa:not(#all):target ~ nav.flt a.all { background: var(--surface); border-color: var(--border); color: var(--muted); }`;
 
 const CSS = `.runsp h1 { margin: 24px 0 6px; }
@@ -897,29 +897,29 @@ ${FILTER_CSS}
 .runsp ol.tl::before { content: ""; position: absolute; left: 5px; top: 20px; bottom: 20px; width: 2px; background: var(--border); }
 .runsp li.run { position: relative; scroll-margin-top: 72px; }
 .runsp li.run + li.run { border-top: 1px solid var(--border); }
-.runsp li.run::before { content: ""; position: absolute; left: -20px; top: 16px; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; background: var(--bg); border: 3px solid var(--accent); }
+.runsp li.run::before { content: ""; position: absolute; left: -20px; top: 16px; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; background: var(--bg); border: 1px solid var(--track); }
 .runsp li.run.k-rehearsal::before, .runsp li.run.k-nothing::before, .runsp li.run.k-simulated::before { border-color: var(--faint); }
-.runsp li.run.prod::before { background: var(--accent); }
+.runsp li.run.prod::before { background: var(--muted); }
 .runsp article { position: relative; padding: 11px 0 0; }
 .runsp .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; min-height: 22px; }
 .runsp article.fd .meta { padding-right: 104px; }
 .runsp time { font-size: 14px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .runsp .kd, .runsp .mk { font: 600 14px/1.3 Inter, system-ui, sans-serif; padding: 2px 9px; border-radius: 999px; white-space: nowrap; background: var(--sunken); color: var(--muted); }
 .runsp .kd.sandbox, .runsp .kd.testnet, .runsp .kd.both { background: var(--ok-soft); color: var(--ok); }
-.runsp .mk.prod { background: var(--accent); color: var(--bg); }
+.runsp .mk.prod { background: var(--muted); color: var(--bg); }
 .runsp h2 { font-size: 16px; font-weight: 600; line-height: 1.3; margin: 3px 0 0; letter-spacing: -.01em; }
 .runsp .ln { margin: 3px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .runsp a.f { display: inline-block; padding: 12px 0; margin: -12px 2px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .runsp .ch { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 5px 0 0; }
 .runsp .rl { display: inline-flex; align-items: center; gap: 4px; font: 600 14px/1.3 Inter, system-ui, sans-serif; padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
 .runsp .rl.awx { background: var(--awx-soft); color: var(--awx); } .runsp .rl.metal { background: var(--metal-soft); color: var(--metal); }
-.runsp .rl.claude { background: var(--claude-soft); color: var(--claude); } .runsp .rl.visa { background: var(--accent-soft); color: var(--accent); }
+.runsp .rl.claude { background: var(--claude-soft); color: var(--claude); } .runsp .rl.visa { background: var(--accent-soft); color: var(--text); }
 .runsp .rt { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; font: 600 14px/1.3 Inter, system-ui, sans-serif; color: var(--muted); white-space: nowrap; }
 .runsp .rt.ok { color: var(--ok); }
 .runsp .idc { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 44px; font-size: 14px; }
 .runsp .idc .k { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .runsp .idc .v { font: 400 14px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); overflow-wrap: anywhere; min-width: 0; }
-.runsp .idc a.v { color: var(--accent); text-decoration: none; padding: 14px 0; } .runsp .idc a.v:hover { text-decoration: underline; }
+.runsp .idc a.v { color: var(--text); text-decoration: none; padding: 14px 0; } .runsp .idc a.v:hover { text-decoration: underline; }
 .runsp .ch .idc { flex: 0 1 auto; } .runsp .ch .idc .k { flex: 0 1 auto; white-space: normal; }
 .runsp .fold .idc { flex-wrap: wrap; row-gap: 0; } .runsp .fold .idc .k { white-space: normal; }
 .runsp .ch .idc .v { flex: 0 1000 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 9ch; }
@@ -955,8 +955,7 @@ const FTP_CSS = `.runsp details.ftp { margin: 4px 0 14px; } .runsp details.ftp s
 /* The newest run's pulsing dot (src/ui/motion.ts .live-dot), drawn by CSS on its "Newest" mark: no extra line. */
 .runsp li.newest .mk.new { position: relative; }
 .runsp li.newest .mk.new::before { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
-@media (prefers-reduced-motion: no-preference) { }
-@keyframes mo-pulse-in { }
+
 .runsp details.ftp ul { margin: 6px 0 0; padding-left: 24px; font-size: 14px; } .runsp details.ftp .mo-count { font-variant-numeric: tabular-nums; }`;
 
 /** The copy buttons (button.cp with data-copy): hidden without a clipboard. Shared with /docs (14 Nov). */
@@ -1043,13 +1042,9 @@ export function runsStrip(live: RunRow[]): string {
 const STRIP_CSS = `.runsp .rstrip { display: block; width: 100%; max-width: 760px; height: auto; margin: 6px 0 10px; }
 .runsp .rstrip line { stroke: var(--border); stroke-width: 3; stroke-linecap: round; }
 .runsp .rstrip text { fill: var(--muted); font: 600 22px Inter, system-ui, sans-serif; }
-.runsp .rstrip .rd { fill: var(--accent); stroke: var(--surface); stroke-width: 3; }
+.runsp .rstrip .rd { fill: var(--muted); stroke: var(--surface); stroke-width: 3; }
 .runsp .rstrip .rd.k-testnet { fill: var(--metal); } .runsp .rstrip .rd.k-sandbox { fill: var(--awx); } .runsp .rstrip .rd.k-nothing { fill: var(--muted); }
-@media (prefers-reduced-motion: no-preference) {
-  .runsp .rstrip .rd { animation: rd-in .4s ease-out both; transform-box: fill-box; transform-origin: center; }
-${Array.from({ length: 30 }, (_, i) => `  .runsp .rstrip g:nth-of-type(${i + 1}) .rd { animation-delay: ${(i * 0.05).toFixed(2)}s; }`).join("\n")}
-}
-@keyframes rd-in { from { opacity: 0; transform: translateY(14px) scale(.6); } to { opacity: 1; transform: none; } }`;
+`;
 
 /**
  * The four cards at the top of /runs (jury pass, 13 Nov): the live count and its span, the newest live run, Face ID to

@@ -56,30 +56,30 @@ ${KIT_CSS}
 main.sk.lg { padding-bottom: 64px; }
 .lg .sk-card a.lg-go { font-size: 18px; color: var(--text); text-decoration: none; }
 .lg .sk-card a.lg-go:hover { text-decoration: underline; }
-.lg .sk-card a.lg-go::after { content: " →"; color: var(--sk-pale); }
+.lg .sk-card a.lg-go::after { content: " →"; color: var(--muted); }
 .lg-grid { list-style: none; margin: 0; padding: 0; }
 .lg-tw { overflow-x: auto; min-width: 0; }
 .lg-t td, .lg-t th { font-size: 14px; line-height: 1.45; }
 .lg-t td code, .lg-t th code, .lg-doc code { font: 400 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .lg-doc { padding: clamp(18px, 3vw, 36px); border-radius: 22px; display: grid; gap: 12px; min-width: 0; max-width: 860px; }
-.lg-doc h2 { margin: 18px 0 0; font-size: clamp(21px, 2vw, 26px); letter-spacing: -.02em; }
+.lg-doc h2 { margin: 18px 0 0; font-size: 24px; letter-spacing: -.02em; }
 .lg-doc h2:first-child { margin-top: 0; }
 .lg-doc h3 { margin: 10px 0 0; font-size: 18px; }
 .lg-doc p, .lg-doc li { margin: 0; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
 .lg-doc ol, .lg-doc ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
 .lg-doc a.pf, .lg-open a.pf, .lg-t a.pf { display: inline; font-size: inherit; }
-.lg-note { margin: 0; padding: 12px 16px; border-left: 3px solid var(--sk-blue); border-radius: 0 12px 12px 0; background: var(--raise); }
+.lg-note { margin: 0; padding: 12px 16px; border-left: 1px solid var(--line); border-radius: 0 12px 12px 0; background: var(--raise); }
 .lg-note p { margin: 0; font-size: 16px; line-height: 1.55; }
-.lg-pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--raise); border: 1px solid var(--sk-line); overflow-x: auto; font: 400 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
+.lg-pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--raise); border: 1px solid var(--line); overflow-x: auto; font: 400 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
 .lg-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; color: var(--muted); font-size: 16px; }
 .lg-meta b { color: var(--text); }
 .lg-steps { list-style: none; margin: 0; padding: 0; }
 .lg-steps .sk-card h3 { display: flex; align-items: center; gap: 10px; }
-.lg-steps .sk-card h3 .i { color: var(--sk-pale); flex: none; }
+.lg-steps .sk-card h3 .i { color: var(--muted); flex: none; }
 .lg-open { margin: 0; padding: 16px 20px 16px 38px; border-radius: 18px; line-height: 1.55; }
 .lg-open li + li { margin-top: 6px; }
-dl.lg-imprint { display: grid; gap: 0; margin: 0; padding: 6px 20px; border-radius: 18px; background: var(--sk-glass); border: 1px solid var(--sk-line); max-width: 720px; }
-dl.lg-imprint > div { display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--sk-line); }
+dl.lg-imprint { display: grid; gap: 0; margin: 0; padding: 6px 20px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); max-width: 720px; }
+dl.lg-imprint > div { display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 dl.lg-imprint > div:first-child { border-top: 0; }
 dl.lg-imprint dt { color: var(--muted); font-size: 14px; }
 dl.lg-imprint dd { margin: 0; font-size: 16px; overflow-wrap: anywhere; }

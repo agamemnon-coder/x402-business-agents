@@ -73,6 +73,13 @@ async function approvalBody(c,p){const id=b64u(c.rawId);await pqWraps();const re
   const w=pqWorker();try{body.pq=await w.call('assert',{record:rec,prf,challenge:p.challenge,rp:pqRp()},[prf])}finally{w.end()}return body}
 `;
 
+/** What PQ_LEG_JS asks of a page that has its own api(method, path, body), answering { status, json } (the full demo, the negotiation). */
+export const PQ_API_JS = String.raw`
+class Expired extends Error{}
+const engineStale=()=>{},t=(k)=>k;
+const engineCall=async(path,o)=>{const r=await api(o&&o.method||'GET',path,o&&o.body);if(r.status<200||r.status>299)throw new Error(r.json.message||r.json.error||'refused');return r.json};
+`;
+
 export const PQ_HYBRID_JS = String.raw`${PQ_LEG_JS}
 // A key just created (./console.ts approvalPasskey): hybrid at once when its passkey reported a PRF; else classical, labelled.
 async function pqAfterCreate(credId,made){if(!prfReported(made))return {kind:'classical'};

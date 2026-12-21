@@ -80,9 +80,8 @@ const CSS = `
 .pa-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; font-size: 16px; }
 .pa-bars b { font-variant-numeric: tabular-nums; }
 .pa-bars svg { grid-column: 1 / -1; display: block; width: 100%; height: 8px; border-radius: 4px; background: var(--raise); overflow: hidden; }
-.pa-bars rect { fill: url(#pa-g); transform-box: fill-box; transform-origin: left center; }
-@media (prefers-reduced-motion: no-preference) { .pa-bars rect { animation: pa-grow 1s cubic-bezier(.2, .7, .2, 1) both; } }
-@keyframes pa-grow { from { transform: scaleX(0); } }
+.pa-bars rect { fill: var(--track); transform-box: fill-box; transform-origin: left center; }
+
 .pa-two { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 860px) { .pa-two { grid-template-columns: minmax(0, 1fr); } }
 .pa-box { padding: 22px; border-radius: 20px; display: grid; gap: 14px; min-width: 0; }
@@ -95,7 +94,7 @@ ol.pa-runs li::before { content: ""; position: absolute; left: -23px; top: 7px; 
 ol.pa-runs small { color: var(--muted); font-size: 14px; }
 .pa-asks { list-style: none; margin: 0; padding: 0; counter-reset: ask; }
 .pa-asks li { counter-increment: ask; }
-.pa-asks .sk-ic::before { content: counter(ask); font-size: 16px; color: var(--sk-pale); }
+.pa-asks .sk-ic::before { content: counter(ask); font-size: 16px; color: var(--muted); }
 .pa-why, .pa-src { font-size: 14px !important; }
 .pa-partners { list-style: none; margin: 0; padding: 0; }
 .pa-partners .fig { font-size: 16px; color: var(--text) !important; }
@@ -148,7 +147,7 @@ export function integrationLayouts(): { wide: Layout; narrow: Layout } {
 function familyBars(t: Trail): string {
   const rows = FAMILIES.filter((f) => t.byFamily[f]).map((f) => ({ f, n: t.byFamily[f] })).sort((a, b) => b.n - a.n);
   const max = Math.max(1, ...rows.map((r) => r.n));
-  return `<svg width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="pa-g" x1="0" x2="1"><stop offset="0" stop-color="#5996f9"/><stop offset="1" stop-color="#a8c6ff"/></linearGradient></defs></svg><ul class="pa-sum pa-bars" aria-label="Calls per endpoint family">${rows.map((r) => `<li>${esc(FAMILY_LABEL[r.f])} <b>${r.n}</b><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="${Math.max(1.5, (100 * r.n) / max).toFixed(2)}" height="8" rx="2"/></svg></li>`).join("")}</ul>`;
+  return `<ul class="pa-sum pa-bars" aria-label="Calls per endpoint family">${rows.map((r) => `<li>${esc(FAMILY_LABEL[r.f])} <b>${r.n}</b><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="${Math.max(1.5, (100 * r.n) / max).toFixed(2)}" height="8" rx="2"/></svg></li>`).join("")}</ul>`;
 }
 
 /** The other services Purser is built on: each a card with what Purser uses from it and its proof, from the records. */

@@ -173,7 +173,7 @@ export const VISA_STORY_CSS = `
 .vs h2 { margin: 0 0 12px; font-size: 18px; }
 .vs-asks, .vs-rows, .vs-list { margin: 0; padding: 0 0 0 20px; display: grid; gap: 8px; }
 .vs-rows { list-style: none; padding: 0; gap: 10px; }
-.vs-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 10px 0 10px 12px; border-left: 3px solid var(--border); }
+.vs-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 10px 0 10px 12px; border-left: 1px solid var(--line); }
 .vs-ok { border-left-color: var(--ok); } .vs-no { border-left-color: var(--vwarn); }
 .vs-k { font-weight: 600; } .vs-r { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
 /* Long codes (PURSER_CREDENTIAL_AMOUNT_MISMATCH) and record names break inside the screen (360 px, 14 Nov). */

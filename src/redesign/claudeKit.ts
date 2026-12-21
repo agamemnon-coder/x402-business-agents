@@ -81,5 +81,5 @@ export const CLAUDE_KIT_CSS = `
 .ck-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; }
 .ck-links a, main.sk .sk-links a.pf { color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
 main.pp.sk > .wrap > .phd, main.pp.sk > .wrap > figure:first-of-type { margin-top: clamp(16px, 4vw, 40px); }
-main.pp.sk .phd h1 { font-size: clamp(40px, 6vw, 76px); line-height: 1.03; }
+main.pp.sk .phd h1 {  line-height: 1.03; }
 `;

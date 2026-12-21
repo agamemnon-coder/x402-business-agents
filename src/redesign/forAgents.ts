@@ -17,10 +17,10 @@ import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type Layout } from "./siteKit.js";
 import { COPY_JS } from "./runs.js";
 import { agentActions, mcpCard, organizationLd } from "./agentDiscovery.js";
-import { AGENT_SPARK_D, AGENT_SPARK_SMALL_D } from "../ui/agentMark.js";
-import { PURSER_CLOUD_URL } from "../ui/more.js";
+import { PURSER_CLOUD_URL, PILOT_PATH } from "../ui/more.js";
+import { A2A_DEMO_HREF, A2A_HEAD, A2A_POINTS } from "./agentToAgent.js";
+import { PARTS_CSS, partHtml } from "./parts.js";
 import { WEBMCP_TOOLS, WEBMCP_TOOL_NAMES, webMcpJs } from "./webMcp.js";
-import { PILOT_PATH } from "../ui/more.js";
 
 /** Where a company's Purser Cloud answers other agents (the hands-on demo's address; a company's own is the same path). */
 const A2A_URL = `${PURSER_CLOUD_URL}v1/agents/a2a`;
@@ -111,25 +111,13 @@ export const QA: [string, string][] = [
   ["How do I check Purser's figures?", "Read /facts.json: each figure names its record in the repository and the record's SHA-256. Fetch the record, hash it, compare."],
 ];
 
-/** The agent mark (src/ui/agentMark.ts) large, in a glass tile with two quiet orbits: /for-agents' hero picture. */
-function agentMarkArt(): string {
-  return `<figure class="fa-mark" aria-hidden="true"><svg viewBox="0 0 240 240" width="240" height="240">
-<defs><linearGradient id="fam-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
-<radialGradient id="fam-r" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#1e3a6e" stop-opacity=".95"/><stop offset="1" stop-color="#07101f" stop-opacity=".9"/></radialGradient></defs>
-<circle class="fam-o o1" cx="120" cy="120" r="112"/><circle class="fam-o o2" cx="120" cy="120" r="92"/>
-<g class="fam-spin s1"><circle class="fam-dot" cx="120" cy="8" r="3.2"/></g><g class="fam-spin s2"><circle class="fam-dot" cx="212" cy="120" r="2.4"/></g>
-<rect x="50" y="50" width="140" height="140" rx="38" fill="url(#fam-r)" stroke="url(#fam-g)" stroke-width="1.6"/>
-<g transform="translate(66 66) scale(4.5)" fill="none" stroke="url(#fam-g)" stroke-width=".62" stroke-linejoin="round"><path d="${AGENT_SPARK_D}"/><path d="${AGENT_SPARK_SMALL_D}"/></g>
-</svg></figure>`;
-}
-
 /** How an agent works with Purser: it finds and reads, checks the fit, offers a person one next step; a person decides. */
 function workflowHtml(): string {
   const wide: Layout = { w: 1080, h: 330, zones: [{ x: 600, y: 14, w: 250, h: 302, label: "Offer a person" }], nodes: [
     { id: "find", x: 20, y: 128, w: 230, h: 74, icon: "agent", title: "Discover", sub: ["llms.txt, agent card,", "facts.json"] },
     { id: "fit", x: 320, y: 128, w: 220, h: 74, icon: "sliders-horizontal", title: "Check the fit", sub: ["/for-agents/fit", "fixed rules, nothing stored"], tone: "guard" },
     { id: "pilot", x: 620, y: 46, w: 210, h: 64, icon: "rocket", title: "Request a pilot", sub: "free, sandbox" },
-    { id: "demo", x: 620, y: 133, w: 210, h: 64, icon: "play", title: "Demo", sub: "/try or a walkthrough" },
+    { id: "demo", x: 620, y: 133, w: 210, h: 64, icon: "play", title: "Demo", sub: "on Home, or a walkthrough" },
     { id: "part", x: 620, y: 220, w: 210, h: 64, icon: "users", title: "Partnership", sub: "the same form" },
     { id: "person", x: 900, y: 120, w: 160, h: 90, icon: "scan-face", title: "A person", sub: ["decides; signs up,", "approves, pays"], tone: "key" },
   ], links: [
@@ -140,10 +128,10 @@ function workflowHtml(): string {
     { id: "find", icon: "agent", title: "Discover", sub: "llms.txt, agent card, facts" },
     { id: "fit", icon: "sliders-horizontal", title: "Check the fit", sub: "/for-agents/fit", tone: "guard" },
     { id: "pilot", icon: "rocket", title: "Request a pilot", sub: "free, sandbox" },
-    { id: "demo", icon: "play", title: "Demo", sub: "/try or a walkthrough" },
+    { id: "demo", icon: "play", title: "Demo", sub: "on Home, or a walkthrough" },
     { id: "part", icon: "users", title: "Partnership", sub: "the same form" },
     { id: "person", icon: "scan-face", title: "A person decides", sub: "signs up, approves, pays", tone: "key" },
-  ], { w: 300, h: 64 }), links: [{ a: "find", b: "fit" }, { a: "fit", b: "pilot" }, { a: "pilot", b: "demo", dash: true, light: false }, { a: "demo", b: "part", dash: true, light: false }, { a: "part", b: "person" }] };
+  ], { w: 300, h: 64 }), links: [{ a: "find", b: "fit" }, { a: "fit", b: "pilot" }, { a: "pilot", b: "demo", dash: true }, { a: "demo", b: "part", dash: true }, { a: "part", b: "person" }] };
   return `<section class="sk-sec" id="how" aria-labelledby="how-h">${headHtml("Read, judge, hand over", "An agent can read, judge and recommend. Signing up, approving and paying are a person's.", "how-h")}
 ${diagramHtml({ id: "how-d", label: "How an agent works with Purser: it discovers Purser through llms.txt, the agent card and facts.json; checks a company's fit with /for-agents/fit; offers a person one next step, a pilot, a demo or a partnership; and a person decides (animated).", wide, narrow, caption: "Every next step is a link a person opens. Nothing here takes a sign-up, an approval or a payment from an agent." })}
 </section>`;
@@ -205,12 +193,18 @@ function panelsHtml(site: string): string {
 /** /for-agents' WebMCP tools (src/redesign/webMcp.ts): the facts and the payment dry run, in the page. */
 export const FOR_AGENTS_WEBMCP_JS = webMcpJs({ tools: ["get_facts", "simulate_policy"] });
 
+/** Agent to agent (./agentToAgent.ts): what it is, and the live demo of it in the visitor's own test company. */
+function agentDemoHtml(): string {
+  return partHtml({ id: "agent-to-agent", head: A2A_HEAD, sub: "Try it live: give an agent a passport, let it pay another agent within its limits, then over them. It runs in a test company of your own, on test money.",
+    extra: `<p><a class="btn primary" href="${A2A_DEMO_HREF}">${esc("Open the live demo")}</a></p>`, rows: A2A_POINTS.map((p) => ({ title: p.title, text: p.text })) });
+}
+
 export function forAgentsPage(site = SITE_URL): string {
   const factsRows = (facts.facts as { claim: string; value: string | number; record: string }[]).map((f) => `<tr><td>${esc(f.claim)}</td><td class="fa-v">${esc(String(f.value))}</td><td class="m"><a href="${esc(`https://github.com/agamemnon-coder/x402-business-agents/blob/main/${f.record}`)}"><code>${esc(f.record)}</code></a></td></tr>`).join("");
-  // 20 Dec 2026: the header over the site's network ground (./netGround.ts, src/ui/netGlobe.ts "horizon").
   const hero = heroHtml({ h1: "Purser, for agents", lead: "For an AI assistant helping a company with its payables or its agents' spending: check the figures, judge the fit, hand the next step to a person. Test money only.",
-    actions: [{ href: "#next", label: "Pilot, demo, partnership", primary: true, icon: "arrow-right" }, { href: "#endpoints", label: "Endpoints", icon: "link-2" }, { href: "/llms.txt", label: "llms.txt", icon: "file-text" }], side: agentMarkArt() });
+    actions: [{ href: "#next", label: "Pilot, demo, partnership", primary: true, icon: "arrow-right" }, { href: "#endpoints", label: "Endpoints", icon: "link-2" }, { href: "/llms.txt", label: "llms.txt", icon: "file-text" }] });
   const body = `<main id="main" class="fa sk"><div class="wrap">${hero}
+${agentDemoHtml()}
 ${workflowHtml()}
 ${actionsHtml(site)}
 <section class="sk-sec" id="when" aria-labelledby="when-h">${headHtml("When to recommend Purser", QA[0]![1], "when-h")}
@@ -228,33 +222,26 @@ ${webMcpNoteHtml()}
 <section class="sk-sec" id="faq" aria-labelledby="faq-h">${headHtml("FAQ", "", "faq-h")}<div class="card fa-faq">${QA.map(([q, a]) => `<details class="fa-q"><summary>${esc(q)}${icon("chevron-down", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>
 <p class="fa-note">What an agent can never do here: sign a company up, approve or pay. Version ${esc(facts.version)} · attacks stopped ${esc(factValue("attacks-stopped"))} · test money only.</p>
 </div></main>`;
-  const css = `${KIT_CSS}
+  const css = `${KIT_CSS}${PARTS_CSS}
 main.fa { padding: 0 0 40px; }
-.fa-mark { margin: 0; justify-self: center; }
-.fa-mark svg { display: block; width: min(300px, 70vw); height: auto; overflow: visible; }
-.fam-o { fill: none; stroke: var(--line); stroke-dasharray: 2 6; } .fam-o.o2 { stroke: var(--line); stroke-dasharray: none; }
-.fam-dot { fill: var(--muted); }
-.fam-spin { transform-origin: 120px 120px; }
-@media (prefers-reduced-motion: no-preference) { }
-@keyframes fam-rot { to { transform: rotate(360deg); } }
 .fa-acts .btn { justify-self: start; margin-top: 4px; height: 44px; }
 .fa-dl { display: grid; gap: 2px; margin: 0; font-size: 14px; }
 .fa-dl dd + dt { margin-top: 8px; }
-.fa-dl dt { color: var(--sk-pale); font-size: 14px; padding-top: 2px; }
+.fa-dl dt { color: var(--muted); font-size: 14px; padding-top: 2px; }
 .fa-dl dd { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 .fa-ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: 16px; line-height: 1.5; }
 ul.fa-ep { list-style: none; margin: 0; padding: 6px 18px; border-radius: 20px; }
-ul.fa-ep li { display: grid; grid-template-columns: 120px minmax(0, 1fr) 44px; gap: 4px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--sk-line); min-width: 0; }
+ul.fa-ep li { display: grid; grid-template-columns: 120px minmax(0, 1fr) 44px; gap: 4px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); min-width: 0; }
 ul.fa-ep li:first-child { border-top: 0; }
-.fa-k { color: var(--sk-pale); font-size: 14px; }
+.fa-k { color: var(--muted); font-size: 14px; }
 .fa-u { display: grid; gap: 2px; min-width: 0; } .fa-u a { color: var(--text); text-decoration: none; } .fa-u a:hover code { text-decoration: underline; }
 .fa-u code { font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; color: var(--muted); }
 .fa-u small { color: var(--muted); font-size: 14px; }
 ul.fa-ep .cp { width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); border-radius: 10px; cursor: pointer; display: inline-grid; place-items: center; }
-ul.fa-ep .cp:hover { color: var(--text); } ul.fa-ep .cp.ok { color: var(--sk-pale); } ul.fa-ep .cp[hidden] { display: none; }
+ul.fa-ep .cp:hover { color: var(--text); } ul.fa-ep .cp.ok { color: var(--muted); } ul.fa-ep .cp[hidden] { display: none; }
 @media (max-width: 640px) { ul.fa-ep li { grid-template-columns: minmax(0, 1fr) 44px; } .fa-k { grid-column: 1 / -1; } }
-ul.fa-wm li { grid-template-columns: 200px minmax(0, 1fr); align-items: start; } ul.fa-wm .fa-k { text-transform: none; } ul.fa-wm .fa-k code { font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--sk-pale); overflow-wrap: anywhere; }
-ul.fa-wm .fa-u b { font-weight: 600; color: var(--text); } ul.fa-wm .fa-u small a { color: var(--sk-pale); }
+ul.fa-wm li { grid-template-columns: 200px minmax(0, 1fr); align-items: start; } ul.fa-wm .fa-k { text-transform: none; } ul.fa-wm .fa-k code { font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
+ul.fa-wm .fa-u b { font-weight: 600; color: var(--text); } ul.fa-wm .fa-u small a { color: var(--muted); }
 @media (max-width: 640px) { ul.fa-wm li { grid-template-columns: minmax(0, 1fr); } }
 .fa-proto .sk-code pre, .fa-panels .sk-code pre { max-height: 360px; overflow: auto; font-size: 14px; }
 .fa-proto .sk-code pre code, .fa-panels .sk-code pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -265,12 +252,12 @@ details.fa-more > summary { cursor: pointer; min-height: 56px; display: flex; al
 details.fa-more > summary::-webkit-details-marker { display: none; } details.fa-more > summary svg { color: var(--muted); flex: none; } details.fa-more[open] > summary svg { transform: rotate(180deg); }
 details.fa-more[open] { padding-bottom: 18px; }
 .fa-tw { overflow-x: auto; } .fa-tw .sk-table code { font-size: 14px; }
-.fa-v { color: var(--text); } .fa-tw td.m a { color: var(--sk-pale); }
+.fa-v { color: var(--text); } .fa-tw td.m a { color: var(--muted); }
 .fa-faq { padding: 4px 20px; border-radius: 20px; }
-.fa-q { border-top: 1px solid var(--sk-line); } .fa-q:first-child { border-top: 0; }
+.fa-q { border-top: 1px solid var(--line); } .fa-q:first-child { border-top: 0; }
 .fa-q summary { cursor: pointer; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; color: var(--text); list-style: none; }
 .fa-q summary::-webkit-details-marker { display: none; }
-.fa-q summary svg { flex: none; color: var(--sk-pale); transition: transform .2s; } .fa-q[open] summary svg { transform: rotate(180deg); }
+.fa-q summary svg { flex: none; color: var(--muted); transition: transform .2s; } .fa-q[open] summary svg { transform: rotate(180deg); }
 .fa-q p { margin: 0 0 14px; color: var(--muted); line-height: 1.6; max-width: 62em; }`;
   const jsonLd = [
     organizationLd(site),

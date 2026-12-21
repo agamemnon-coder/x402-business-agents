@@ -69,10 +69,10 @@ ${rows.map((r) => `<tr><th scope="row">${esc(r.risk)}</th><td>${esc(r.control)} 
 
 export const RISKS_CSS = `
 .prisk { margin: 24px 0 8px; padding: 20px; }
-.prisk h2 { font-size: clamp(20px, 2.2vw, 26px); margin: 0; }
+.prisk h2 { font-size: 24px; margin: 0; }
 .prisk summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-height: 44px; }
 .prisk summary::-webkit-details-marker { display: none; }
-.prisk summary::after { content: "▾"; margin-left: auto; color: var(--accent); } .prisk details[open] summary::after { content: "▴"; }
+.prisk summary::after { content: "▾"; margin-left: auto; color: var(--text); } .prisk details[open] summary::after { content: "▴"; }
 .prisk .prisk-s { font-size: 14px; color: var(--muted); }
 .prisk details[open] > p { margin-top: 12px; }
 .prisk > p { margin: 0 0 12px; color: var(--muted); font-size: 16px; }

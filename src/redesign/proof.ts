@@ -9,7 +9,6 @@ import { KIT_CSS, headHtml } from "./siteKit.js";
 import { CALM_CSS, runsTimelineHtml } from "./partnerKit.js";
 import { AWX_LIVE_CSS, AWX_LIVE_JS, awxLiveHtml } from "./awxLive.js";
 import { VISA_MEETS_ID } from "./visaStory.js";
-import { COUNT_JS } from "./stats.js";
 import { TWO_LOCKS_LOG, airwallexHold } from "../visuals/facts.js";
 import { ownersRun, ownersSteps, type OwnersRun } from "./metalOnchain.js";
 import { SUMMARY_CSS, detailsFold, type SummaryCard } from "./summary.js";
@@ -60,39 +59,39 @@ const CSS = `/* The deep proof, one closed line each (Max, 7 Nov: less text in s
 details.deep { margin-top: 14px; border-top: 1px solid var(--border); }
 details.deep > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 details.deep > summary::-webkit-details-marker { display: none; }
-details.deep > summary::after { content: "▾"; font-size: 16px; color: var(--accent); } details.deep[open] > summary::after { content: "▴"; }
+details.deep > summary::after { content: "▾"; font-size: 16px; color: var(--text); } details.deep[open] > summary::after { content: "▴"; }
 details.deep h2.sec { display: none; }
 .cnote { margin: 12px 0 0; font-size: 14px; color: var(--muted); max-width: 60em; }
-.clink { margin: 14px 0 0; } .clink a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.clink { margin: 14px 0 0; } .clink a { color: var(--text); font-weight: 600; text-decoration: none; }
 .company { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 60em; }
-.company li { font-size: 16px; line-height: 1.45; border-left: 3px solid var(--accent); padding-left: 12px; }
-.company a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.company li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--track); padding-left: 12px; }
+.company a { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
 details.deep section.band { padding: 8px 0 20px; border-top: 0; } details.deep section.band .wrap { padding: 0; } details.deep .sechead { display: none; }
 /* The jury's order (12 Nov): the heading, then the guarantees at once; the partners; the run's label with its numbers. */
 .proofp { padding: 18px 0 24px; }
-.proofp h1 { font-size: clamp(30px, 3vw, 40px); font-weight: 600; letter-spacing: -.02em; margin: 8px 0 6px; }
+.proofp h1 {  font-weight: 600; letter-spacing: -.02em; margin: 8px 0 6px; }
 /* The walkthrough at the top (Max, 14 Nov). */
 .proofp .pwatch { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 18px; }
-.proofp .pwatch a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 16px; text-decoration: none; }
+.proofp .pwatch a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--track); background: var(--accent-soft); color: var(--text); font-weight: 600; font-size: 16px; text-decoration: none; }
 .proofp .pwatch a:hover { text-decoration: underline; }
 .proofp .plead { margin: 0 0 18px; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 46em; }
 .proofp .wrap { max-width: 1280px; }
 @media (min-width: 2000px) { .proofp .wrap { max-width: 1680px; } }
 .proofp [id] { scroll-margin-top: 80px; }
 .runline { margin: 26px 0 10px; }
-.split { margin: 0 0 14px; font-size: clamp(17px, 1.8vw, 21px); font-weight: 600; max-width: 46em; }
+.split { margin: 0 0 14px; font-size: 24px; font-weight: 600; max-width: 46em; }
 .nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 900px) { .nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .num { padding: 14px 16px; text-decoration: none; display: flex; flex-direction: column; gap: 2px; transition: border-color .2s; }
-.num:hover { border-color: var(--accent); }
-.num .v { font-size: clamp(30px, 3vw, 40px); font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.num:hover { border-color: var(--track); }
+.num .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .num .l { font-size: 16px; font-weight: 600; color: var(--muted); line-height: 1.3; }
 .num .note, .more p.note, .pcard p.note { font-size: 14px; font-weight: 400; color: var(--muted); line-height: 1.35; margin-top: 4px; }
 /* The stops by cause, under their figure: one short line each. */
 .num .parts { display: grid; gap: 1px; margin-top: 6px; font-size: 14px; font-weight: 400; color: var(--muted); line-height: 1.35; }
 .num .parts b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .num.claude .v { color: var(--claude); } .num.code .v { color: var(--metal); } .num.awx .v { color: var(--awx); } .num.stop .v { color: var(--bad); }
-h2.sec { font-size: clamp(22px, 2.2vw, 28px); font-weight: 600; margin: 24px 0 10px; }
+h2.sec { font-size: 24px; font-weight: 600; margin: 24px 0 10px; }
 .partners { display: grid; gap: 10px; align-items: start; }
 @media (min-width: 900px) { .partners { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* A partner card, closed: its name, its strongest claim as its one link, and the fold's header in the name's row. */
@@ -103,8 +102,8 @@ h2.sec { font-size: clamp(22px, 2.2vw, 28px); font-weight: 600; margin: 24px 0 1
 .pcard .ph h3 { font-size: 18px; }
 .noend { display: block; font-size: 14px; color: var(--muted); margin: 6px 0 0; }
 /* The card's main claim reads as a link, the same on all three cards (review 12 Nov): the accent colour, an accent underline. */
-.pcard > ul.lead a.c { font-size: 16px; color: var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-.pcard > ul.lead a.c:hover { text-decoration-color: var(--accent); }
+.pcard > ul.lead a.c { font-size: 16px; color: var(--text); text-decoration-color: var(--track); }
+.pcard > ul.lead a.c:hover { text-decoration-color: var(--track); }
 .pcard .what { font-size: 16px; }
 .pcard > details.fold { border-top: 0; padding-top: 0; }
 .pcard > details.fold > summary { position: absolute; top: 6px; right: 14px; min-height: 44px; font-size: 16px; }
@@ -118,31 +117,31 @@ h2.sec { font-size: clamp(22px, 2.2vw, 28px); font-weight: 600; margin: 24px 0 1
 .logo.tname { font-weight: 600; font-size: 16px; color: #111827; }
 .logo.txt { background: var(--surface); color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap; }
 details.fold { border-top: 1px solid var(--border); padding-top: 6px; }
-details.fold > summary { cursor: pointer; font-weight: 600; font-size: 16px; color: var(--accent); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }
+details.fold > summary { cursor: pointer; font-weight: 600; font-size: 16px; color: var(--text); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::after { content: "▾"; font-size: 14px; }
 details.fold[open] > summary::after { content: "▴"; }
 ul.pl { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 8px; }
-ul.pl li { font-size: 16px; line-height: 1.45; border-left: 3px solid var(--border); padding-left: 11px; overflow-wrap: anywhere; }
-ul.pl li.no { border-left-color: var(--bad); } ul.pl li.ok { border-left-color: var(--ok); } ul.pl li.face { border-left-color: var(--accent); }
+ul.pl li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--line); padding-left: 11px; overflow-wrap: anywhere; }
+ul.pl li.no { border-left-color: var(--bad); } ul.pl li.ok { border-left-color: var(--ok); } ul.pl li.face { border-left-color: var(--track); }
 ul.pl small { display: block; color: var(--faint); font-size: 14px; }
 ul.pl code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
-a.pf { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 16px; }
-.claim { margin: 0; font-size: 16px; line-height: 1.5; border-left: 4px solid var(--accent); padding: 4px 0 4px 12px; }
-.open { font-size: 16px; font-weight: 600; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+a.pf { color: var(--text); font-weight: 600; text-decoration: none; font-size: 16px; }
+.claim { margin: 0; font-size: 16px; line-height: 1.5; border-left: 1px solid var(--track); padding: 4px 0 4px 12px; }
+.open { font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .more { display: grid; gap: 12px; }
 @media (min-width: 900px) { .more { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .more .card { padding: 16px 20px; scroll-margin-top: 80px; display: grid; gap: 6px; align-content: start; }
 .more h3 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
-.more h3 .n { font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; flex: none; }
+.more h3 .n { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; flex: none; }
 .more p { margin: 0; color: var(--muted); font-size: 16px; }
 /* The archive, its own closed line: one link a row. */
 #archive ul.pl { margin: 4px 4px 16px; gap: 0; } #archive ul.pl li { border-left: 0; padding-left: 0; }
 #archive ul.pl a.pf { display: flex; align-items: center; min-height: 44px; padding-block: 0; }
 /* The utility links, last: one quiet row. */
 .util { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
-.util .open { color: var(--muted); font-weight: 600; min-height: 44px; } .util .open:hover { color: var(--accent); }
+.util .open { color: var(--muted); font-weight: 600; min-height: 44px; } .util .open:hover { color: var(--text); }
 ${READBACK_CSS}
 ${AIRI_CSS}
 ${LEAD_CSS}
@@ -452,7 +451,7 @@ const POLISH = `
 .nums .num::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--text); opacity: .7; }
 .nums .num.claude::before { background: var(--claude); } .nums .num.code::before { background: var(--metal); } .nums .num.awx::before { background: var(--awx); } .nums .num.stop::before { background: var(--bad); }
 .partners .pcard { transition: border-color .2s ease-out, transform .2s ease-out; }
-.partners .pcard:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.partners .pcard:hover { border-color: var(--track); }
 .facts .fact { border: 1px solid var(--border); }
 details.deep > summary { padding: 0 4px; border-radius: 12px; }
 details.deep > summary:hover { background: var(--sunken); }
@@ -582,7 +581,7 @@ ul.sumc[data-look="metric"] a { display: flex; flex-direction: column; align-ite
 ul.sumc[data-look="metric"] .sc-f { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
 ul.sumc[data-look="metric"] .sc-t { font-size: 16px; font-weight: 600; line-height: 1.3; }
 ul.sumc[data-look="metric"] small { margin: 0; flex: 1; font-size: 14px; line-height: 1.45; }
-ul.sumc[data-look="metric"] .sc-l { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--accent); }
+ul.sumc[data-look="metric"] .sc-l { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
 ul.sumc[data-look="metric"] a:hover .sc-l, ul.sumc[data-look="metric"] a:focus-visible .sc-l { text-decoration: underline; }
 `;
 
@@ -649,7 +648,7 @@ const PFACTS_CSS = `
 .pfacts ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 1100px) { .pfacts ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .pfacts ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pfacts li:last-child { grid-column: 1 / -1; } }
-.pfacts li { --pc: var(--accent); --ps: var(--accent-soft); min-width: 0; }
+.pfacts li { --pc: var(--muted); --ps: var(--accent-soft); min-width: 0; }
 .pfacts li.awx { --pc: var(--awx); --ps: var(--awx-soft); }
 .pfacts li.metal { --pc: var(--metal); --ps: var(--metal-soft); }
 .pfacts li.claude { --pc: var(--claude); --ps: var(--claude-soft); }
@@ -706,7 +705,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
       charts: [chartHtml(liveRunsChart(groups, recordsOf(groups.flatMap((g) => g.runs)).split(" ").filter(Boolean)))],
       folds: [
         detailsFold("runs-fold", "Every live run, by partner", `${partnerStripHtml(undefined, liveRunCount())}
-  <p class="pawx" data-rec="${esc(LIVE_FX_RECORD)}"><a href="try">${esc(AWX_LIVE_LINE)}</a></p>
+  <p class="pawx" data-rec="${esc(LIVE_FX_RECORD)}"><a href="/try/full">${esc(AWX_LIVE_LINE)}</a></p>
   ${proofRunsHtml()}
   ${awxLiveHtml()}`),
         detailsFold("details", "Each partner's strongest proof", `<h2 class="sec">The partners</h2>${partnerCards(run)}
@@ -773,7 +772,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // No footer link to /visa since 12 Nov (before: "Extra, not an award entry", jury review, 6 Nov, #7): Visa is a
   // section of its own now ("Built on", the Airi run's fold); Home drops it too.
   return page({
-    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS + PROOF_GLASS_CSS + KIT_CSS + CALM_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${VERIFY_TERMS_JS}\n${COUNT_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false, invite: PILOT_PATH,
+    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS + PROOF_GLASS_CSS + KIT_CSS + CALM_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${VERIFY_TERMS_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false, invite: PILOT_PATH,
     source: `Source: ${run.file} (${run.name}) and the run records in docs/runs and docs/evals.`,
   });
 }

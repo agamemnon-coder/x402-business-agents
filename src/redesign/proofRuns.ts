@@ -200,7 +200,7 @@ export const PROOF_CHAIN_CSS = `
 /* The proof chain (the owner, 13 Nov). */
 ol.pchain { list-style: none; margin: 4px 0 24px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 ol.pchain li { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-ol.pchain .pc-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+ol.pchain .pc-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); }
 ol.pchain b { font-size: 16px; font-weight: 600; }
 ol.pchain small { font-size: 14px; line-height: 1.45; color: var(--muted); }
 ol.pchain .pc-arr { position: absolute; right: -16px; top: 24px; z-index: 1; color: var(--faint); background: var(--bg); border-radius: 50%; }
@@ -212,7 +212,7 @@ export const PROOF_RUNS_CSS = `${PROOF_CHAIN_CSS}
 ul.ptiles { list-style: none; margin: 0 0 24px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 900px) { ul.ptiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } ul.ptiles li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 ul.ptiles a { display: grid; gap: 2px; align-content: start; height: 100%; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); text-decoration: none; }
-ul.ptiles a:hover { border-color: var(--accent); }
+ul.ptiles a:hover { border-color: var(--track); }
 ul.ptiles .pt-n { font-size: 14px; font-weight: 600; color: var(--muted); }
 ul.ptiles .pt-c { font-size: 28px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 ul.ptiles small { font-size: 14px; color: var(--muted); }
@@ -226,23 +226,23 @@ ul.prl li:first-child::before { top: 18px; } ul.prl li:last-child::before { bott
 section.pruns .cp { flex: none; width: 32px; height: 32px; margin: -6px 0; vertical-align: middle; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 8px; display: inline-grid; place-items: center; }
 section.pruns .cp:hover { color: var(--text); } section.pruns .cp.ok { color: var(--ok); } section.pruns .cp[hidden] { display: none; }
 @media (max-width: 520px) { section.pruns .cp { width: 44px; height: 44px; margin: 0 -6px; } }
-details.prall { margin: 6px 0 0; } details.prall > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--accent); }
+details.prall { margin: 6px 0 0; } details.prall > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text); }
 details.prall > summary::-webkit-details-marker { display: none; } details.prall > summary::after { content: "▾"; margin-left: 6px; } details.prall[open] > summary::after { content: "▴"; }
 details.prall > ul.prl { margin-top: 4px; }
 /* The receipt anyone can check offline. */
-section.pverify { display: flex; gap: 14px; align-items: flex-start; margin: 0 0 28px; padding: 16px 18px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-soft); }
-section.pverify > svg { flex: none; color: var(--accent); margin-top: 2px; }
+section.pverify { display: flex; gap: 14px; align-items: flex-start; margin: 0 0 28px; padding: 16px 18px; border: 1px solid var(--track); border-radius: 14px; background: var(--accent-soft); }
+section.pverify > svg { flex: none; color: var(--text); margin-top: 2px; }
 section.pverify h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
 section.pverify p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
 section.pverify .cmdl { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 section.pverify code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
-section.pverify a { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+section.pverify a { color: var(--text); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 /* What ran live, by partner. */
 section.pruns { margin: 0 0 28px; }
 section.pruns h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 section.pruns h2 svg { color: var(--muted); }
 .pr-note { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
-.pr-more { margin: 10px 0 0; font-size: 14px; } .pr-more a { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.pr-more { margin: 10px 0 0; font-size: 14px; } .pr-more a { color: var(--text); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 section.pruns h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: var(--faint); }
 ul.prl { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
 ul.prl li { display: grid; grid-template-columns: 64px minmax(0, 1fr) 200px minmax(0, 220px) 200px; column-gap: 14px; align-items: baseline; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.45; }
@@ -256,8 +256,8 @@ ul.prl li:first-child { border-top: 0; }
 .pr-id { min-width: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .pr-id .k { display: block; }
 .pr-id code, .pr-id .mono { font: 400 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
-.pr-id a.mono { color: var(--accent); text-decoration: none; }
-.pr-v a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; display: inline-block; padding: 4px 0; }
+.pr-id a.mono { color: var(--text); text-decoration: none; }
+.pr-v a { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; display: inline-block; padding: 4px 0; }
 .pr-v code.cmd { display: inline-block; margin-top: 4px; white-space: nowrap; font: 400 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 1px 6px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--border); }
 @media (max-width: 1000px) { ul.prl li { grid-template-columns: 64px minmax(0, 1fr); row-gap: 4px; } .pr-c, .pr-id, .pr-v { grid-column: 2; } }
 @media (max-width: 520px) {

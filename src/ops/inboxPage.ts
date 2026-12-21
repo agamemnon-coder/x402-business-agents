@@ -157,10 +157,10 @@ const JS = `
   };
   // The form's counter (15 Dec 2026): the last 7 days, opened, started and sent, and how many who opened it sent it.
   var funnel = function (days) {
-    var t = { open: 0, start: 0, sent: 0 };
-    days.slice(0, 7).forEach(function (d) { t.open += Number(d.open) || 0; t.start += Number(d.start) || 0; t.sent += Number(d.sent) || 0; });
+    var t = { home: 0, pilot: 0, open: 0, start: 0, sent: 0 };
+    days.slice(0, 7).forEach(function (d) { t.home += Number(d.home) || 0; t.pilot += Number(d.pilot) || 0; t.open += Number(d.open) || 0; t.start += Number(d.start) || 0; t.sent += Number(d.sent) || 0; });
     var rate = t.open ? Math.round((t.sent / t.open) * 100) + "% of those who opened it sent it" : "no opens yet";
-    $("ib-funnel").textContent = "Pilot form, last 7 days: " + t.open + " opened · " + t.start + " started · " + t.sent + " sent · " + rate + ".";
+    $("ib-funnel").textContent = "Last 7 days: Home opened " + t.home + " times, the trial " + t.pilot + ". Pilot form: " + t.open + " opened · " + t.start + " started · " + t.sent + " sent · " + rate + ".";
   };
   var stats = function () {
     var c = { new: 0, replied: 0, done: 0, spam: 0 }, week = 0, now = Date.now();

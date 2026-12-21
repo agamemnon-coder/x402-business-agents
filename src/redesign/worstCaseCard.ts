@@ -41,6 +41,6 @@ article.wcase .wcn { font-size: 14px; font-weight: 600; }
 article.wcase .wcw { font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 article.wcase ul.wcc small { font-size: 14px; color: var(--muted); line-height: 1.4; }
 article.wcase .wcf { margin: 0; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
-article.wcase .wcf a { color: var(--accent); font-weight: 600; }
+article.wcase .wcf a { color: var(--text); font-weight: 600; }
 article.wcase .wcf span { color: var(--muted); }
 `;

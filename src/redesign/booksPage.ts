@@ -11,7 +11,6 @@
 //   5. Two small charts, the invoices Claude sorted, and the details folded.
 // A record that is missing or does not balance leaves its block out; nothing here is typed in as a figure.
 import { readFileSync } from "node:fs";
-import { COUNT_JS } from "./stats.js";
 import { DEMO_JS, LEDGER_CSS, demoHtml } from "./booksLedger.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { T0_JOURNAL_RECORD, T0_READBACK_RECORD, t0Journal, type T0Journal } from "./t0Page.js";
@@ -28,7 +27,7 @@ export const MONEYBIRD_RECORD = "docs/runs/2026-11-12-moneybird-sandbox.md";
 /** The hands-on demo, whose end screen shows the books of the visitor's own invoice. */
 export const BOOKS_LIVE_URL = "https://purser-try.max-31b.workers.dev/try";
 /** The page's own script: the key figures count up once (src/redesign/stats.ts), and the one-cent demo. */
-export const BOOKS_JS = `${COUNT_JS}\n${DEMO_JS}`;
+export const BOOKS_JS = DEMO_JS;
 
 const read = (file: string): string | null => { try { return readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"); } catch { return null; } };
 
@@ -70,13 +69,13 @@ export function booksOf(json: string | null, md: { moneybird: string | null; t0:
 export const booksData = (): BooksData => booksOf(read(RUN_FILE), { moneybird: read(MONEYBIRD_RECORD), t0: read(T0_JOURNAL_RECORD) });
 
 export const BOOKS_CSS = `.bkp .wrap { gap: 16px; }
-.bkp .wrap > * { animation: bk-in .5s cubic-bezier(.2,.7,.2,1) both; }
-.bkp .wrap > :nth-child(2) { animation-delay: .06s; } .bkp .wrap > :nth-child(3) { animation-delay: .12s; } .bkp .wrap > :nth-child(4) { animation-delay: .18s; }
-.bkp .wrap > :nth-child(5) { animation-delay: .24s; } .bkp .wrap > :nth-child(n+6) { animation-delay: .3s; }
-@keyframes bk-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.bkp .wrap > * {  }
+.bkp .wrap > :nth-child(2) {  } .bkp .wrap > :nth-child(3) {  } .bkp .wrap > :nth-child(4) {  }
+.bkp .wrap > :nth-child(5) {  } .bkp .wrap > :nth-child(n+6) {  }
+
 .bk-hd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: end; }
 .bk-hd-t { display: grid; gap: 8px; justify-items: start; min-width: 0; }
-.bk-hd h1 { margin: 0; font-size: clamp(34px, 4.4vw, 54px); font-weight: 600; letter-spacing: -.035em; }
+.bk-hd h1 { margin: 0;  font-weight: 600; letter-spacing: -.035em; }
 .bk-hd .line { margin: 0; max-width: 34em; }
 .bk-acts { display: flex; gap: 10px; flex-wrap: wrap; }
 .bk-doc { display: flex; gap: 16px; align-items: center; padding: 16px 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--border); }
@@ -85,13 +84,12 @@ export const BOOKS_CSS = `.bkp .wrap { gap: 16px; }
 .bk-page em { position: absolute; left: -6px; bottom: 10px; font: 600 14px/1 system-ui, sans-serif; font-style: normal; color: var(--text); background: #d92d20; border-radius: 4px; padding: 4px 6px; }
 .bk-doc-t { display: grid; gap: 4px; justify-items: start; }
 .bk-doc-t b { font-size: 16px; } .bk-doc-t small { color: var(--muted); font-size: 14px; } .bk-doc-t .btn { margin-top: 6px; }
-@media (prefers-reduced-motion: no-preference) { .bk-page { animation: bk-doc 1s .4s cubic-bezier(.2,.7,.2,1) both; } }
-@keyframes bk-doc { from { transform: rotate(-12deg) translateY(8px); opacity: 0; } to { transform: rotate(-4deg); opacity: 1; } }
+
 .bk-folds { padding: 6px 20px 10px; gap: 0; }
 .bk-kpi { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .bk-kpi li { display: flex; }
 .bk-kpi a { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; color: var(--text); text-decoration: none; }
-.bk-kpi a:hover, .bk-kpi a:focus-visible { border-color: var(--accent); }
+.bk-kpi a:hover, .bk-kpi a:focus-visible { border-color: var(--track); }
 .bk-kpi small { color: var(--muted); font-size: 14px; font-weight: 600; }
 .bk-kpi b { font-size: 24px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bk-kpi b .cur { font-size: 14px; font-weight: 600; color: var(--muted); margin-right: 4px; }
@@ -114,13 +112,12 @@ table.bk-st tr.tot td { font-weight: 600; border-top: 3px double var(--text); }
 .bk-chart .ax { fill: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .bk-chart .val { fill: var(--text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bk-chart .area { fill: var(--accent-soft); }
-.bk-chart .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: bk-draw 1.1s .3s ease-out both; }
-.bk-chart .pt { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
-.bk-bar .bar { fill: var(--accent); transform-box: fill-box; transform-origin: left center; animation: bk-grow .8s cubic-bezier(.2,.7,.2,1) both; }
-.bk-bar .bar.b2 { animation-delay: .08s; } .bk-bar .bar.b3 { animation-delay: .16s; } .bk-bar .bar.b4 { animation-delay: .24s; }
+.bk-chart .ln { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0;  }
+.bk-chart .pt { fill: var(--muted); stroke: var(--surface); stroke-width: 2; }
+.bk-bar .bar { fill: var(--muted); transform-box: fill-box; transform-origin: left center;  }
+.bk-bar .bar.b2 {  } .bk-bar .bar.b3 {  } .bk-bar .bar.b4 {  }
 .bk-chart g.hit:hover .pt { opacity: .8; }
-@keyframes bk-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes bk-grow { from { transform: scaleX(0); } to { transform: none; } }
+
 ul.bk-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 ul.bk-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 10px; align-items: baseline; font-size: 14px; }
 ul.bk-bars b { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -145,7 +142,7 @@ ul.bk-inv > li:first-child { border-top: 0; padding-top: 4px; }
 .bk-inv .why { grid-column: 2 / -1; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
 .bk-inv .why b { color: var(--text); font-weight: 600; }
 .bk-pdf { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.bk-pdf .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.bk-pdf .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); flex: none; }
 .bk-pdf .t { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .bk-pdf .t span { display: grid; gap: 2px; } .bk-pdf .t small { color: var(--muted); font-size: 14px; }
 ul.bk-sync { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -169,15 +166,15 @@ table.bk-t0 td:first-child, table.bk-t0 th:first-child { text-align: left; }
 ${LEDGER_CSS}
 ${KIT_CSS}
 /* The site kit on /books (13 Dec 2026): glass cards, Purser's blues for the balance's two sides. */
-main.bkp.sk .bk-card, main.bkp.sk .bk-kpi a, main.bkp.sk .bk-doc { background: var(--sk-glass); border-color: var(--sk-line); border-radius: 20px; }
-main.bkp.sk .bk-kpi b { font-size: clamp(24px, 2.6vw, 32px); letter-spacing: -.03em; }
+main.bkp.sk .bk-card, main.bkp.sk .bk-kpi a, main.bkp.sk .bk-doc { background: var(--card); border-color: var(--line); border-radius: 20px; }
+main.bkp.sk .bk-kpi b { font-size: 28px; letter-spacing: -.03em; }
 main.bkp.sk .bk-card h2 { font-size: 18px; letter-spacing: -.02em; }
 main.bkp.sk .lgd-bars rect.l { fill: #2c5aa8; } main.bkp.sk .lgd-bars rect.e { fill: color-mix(in srgb, var(--muted) 70%, var(--surface)); }
 main.bkp.sk .bk-chart .area { fill: var(--raise); } main.bkp.sk .bk-chart .ln { stroke: var(--muted); } main.bkp.sk .bk-chart .pt { fill: var(--muted); }
-main.bkp.sk .bk-bar .bar { fill: var(--muted); } main.bkp.sk .bk-inv .chip.ai { background: var(--raise); color: var(--sk-pale); }
+main.bkp.sk .bk-bar .bar { fill: var(--muted); } main.bkp.sk .bk-inv .chip.ai { background: var(--raise); color: var(--muted); }
 main.bkp.sk .sk-hero { padding-bottom: 8px; }
 main.bkp.sk .bk-doc { align-self: center; }
-main.bkp.sk ul.bl-pay .rl.awx, main.bkp.sk ul.bl-pay .rl.metal { color: var(--sk-pale); background: var(--raise); }
+main.bkp.sk ul.bl-pay .rl.awx, main.bkp.sk ul.bl-pay .rl.metal { color: var(--muted); background: var(--raise); }
 .sk-sec > .bk-recs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -6px 0 0; }`;
 
 const rec = (file: string, label = "record") => `<a class="bk-rec" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;

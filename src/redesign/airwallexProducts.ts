@@ -661,7 +661,7 @@ export const PRODUCTS_CSS = `.awflag { margin: 18px 0 8px; color: var(--muted); 
 .awt p, .awt ol { grid-column: 1 / -1; margin: 0; }
 .awt .w { font-size: 16px; font-weight: 400; line-height: 1.45; color: var(--text); }
 .awt .d { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); }
-.awt .d a.pr { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.awt .d a.pr { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-weight: 600; text-decoration: none; }
 .awt details.awdet { grid-column: 1 / -1; margin: 0 0 8px; } .awt details.awdet > summary { font-size: 14px; color: var(--muted); }
 .awt details.awdet .v { display: block; margin: 6px 0 2px; }
 .awt .y { font-size: 14px; color: var(--muted); line-height: 1.4; }
@@ -673,7 +673,7 @@ export const PRODUCTS_CSS = `.awflag { margin: 18px 0 8px; color: var(--muted); 
 .awt details.awdet > summary, .awt details.awdet a { position: relative; z-index: 1; }
 .awt:has(.d a.pr:hover), .awt:has(.d a.pr:focus-visible) { border-color: var(--awx); }
 .awt a.vl { display: flex; align-items: center; min-height: 44px; color: inherit; text-decoration: none; } .awt details.awdet a.vl .v { margin: 0; } .awt a.vl:hover .v, .awt a.vl:focus-visible .v { color: var(--awx); }
-.awt .i a { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; color: var(--accent); text-decoration: none; } .awt time { white-space: nowrap; }
+.awt .i a { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; color: var(--text); text-decoration: none; } .awt time { white-space: nowrap; }
 .awt code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 ol.aws { list-style: none; padding: 2px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 ol.aws li { display: inline-flex; align-items: center; gap: 6px; font: 600 14px/1.35 Inter, system-ui, sans-serif; color: var(--faint); }
@@ -683,7 +683,7 @@ ol.aws li.ok b { background: var(--ok-soft); color: var(--ok); } ol.aws li.bad b
 @media (min-width: 560px) { .awp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .awt.wide, .awp > :last-child { grid-column: span 2; }
   .awt { grid-template-columns: minmax(0, 1fr); padding: 16px 18px 4px; } }
 @media (min-width: 900px) { .awp { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .awp > :last-child:not(.wide) { grid-column: auto; } }
-.awrb p.awswift { font-size: 16px; color: var(--muted); padding: 0 20px; } .awswift a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.awrb p.awswift { font-size: 16px; color: var(--muted); padding: 0 20px; } .awswift a { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .folds .awrb .card { border: 0; border-radius: 0; box-shadow: none; background: none; padding: 0 0 10px; }
 .folds .flow { padding: 6px 0 10px; } .folds > details > p.src { margin: 0 0 10px; color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
 details#${PLATFORM_FOLD_ID}, details#${MAIN_RUN_FOLD_ID}, li#${MAIN_RUN_FX_ID}, details#${AWX_RUN_STEPS_ID}, details#${AIRI_RUN_STEPS_ID} { scroll-margin-top: 80px; }

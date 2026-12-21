@@ -37,7 +37,7 @@ function readRecord(): string | null {
 
 
 
-export const T0_CLOSE_CSS = `.t0c { padding: 16px 18px; display: grid; gap: 6px; border-left: 4px solid var(--ok); }
+export const T0_CLOSE_CSS = `.t0c { padding: 16px 18px; display: grid; gap: 6px; border-left: 1px solid var(--line); }
 .t0c.bad { border-left-color: var(--bad, #b42318); }
 .t0c h2 { font-size: 18px; line-height: 1.25; margin: 0; display: flex; align-items: center; gap: 8px; }
 .t0c .t0c-says { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }

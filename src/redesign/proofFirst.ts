@@ -31,7 +31,7 @@ export const PROOF_FIRST_CSS = `
 /* The three facts first (judge panel, 15 Nov). */
 ol.pfirst { list-style: none; margin: 8px 0 24px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 ol.pfirst li { display: flex; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); min-width: 0; }
-ol.pfirst .pf-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+ol.pfirst .pf-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); }
 ol.pfirst div { min-width: 0; display: grid; gap: 4px; align-content: start; }
 ol.pfirst b { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 ol.pfirst p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }

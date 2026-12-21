@@ -85,7 +85,12 @@ h3 { font-size: 16px; line-height: 1.4; letter-spacing: 0; }
  * what is test money or simulated in plain neutral words.
  */
 export const LOOK_CSS = String.raw`
-:root :is(h1, h2, h3, h4, b, strong, th, summary, .h-hero, .h-sec, .btn) { font-weight: 600; }
+:root :is(h1, h2, h3, h4, b, strong, th, summary, .h-hero, .h-sec, .btn) { font-weight: 600 !important; }
+:root main h1 { font-size: 40px; line-height: 1.06; letter-spacing: -.03em; }
+@media (min-width: 760px) { :root main:not(.pp) h1 { font-size: 60px; } }
+:root main h2 { letter-spacing: -.02em; }
+/* A link inside a sentence says so with a line, not with the accent. */
+:root main :is(p, dd, td, figcaption, blockquote) > a:not([class]), :root main a.pf { text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 :root :is(.eyebrow, .pill, .tag) { font-family: Inter, system-ui, sans-serif; font-weight: 400; letter-spacing: 0; text-transform: none; }
 `;
 

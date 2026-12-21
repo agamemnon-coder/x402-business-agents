@@ -17,7 +17,7 @@ import { ARCH_CSS, archHtml } from "./securityArch.js";
 import { EV_TAG_WORDS, evidenceItems, itemHref, securityEvidence, type EvGroup } from "./securityEvidence.js";
 import { CATEGORIES_CSS, categoriesHtml, categoryNavHtml, securityCategories, type SecCategory } from "./securityCategories.js";
 import { NOT_FINISHED_CSS, notFinishedHtml } from "./notFinished.js";
-import { securityLayers } from "./securityHero.js";
+import { pqFacts } from "./securityHero.js";
 import { DEFENCES_CSS, classicalHtml, defencesHtml, reportHtml } from "./securityDefences.js";
 import { picon } from "./proofIcons.js";
 import { sentinelCss, sentinelHtml } from "./securitySentinel.js";
@@ -94,7 +94,17 @@ export const HERO_ITEMS: readonly { id: string; label?: string }[] = [
 ];
 export const SECURITY_H1 = "Security and trust";
 
-/** The hero: the heading, the lead, two ways on; beside them the four layers around the record. Then four figures. */
+/** Beside the heading: what signs an approval, the records and the connections, each read from post-quantum.md and the CBOM. */
+export function heroRows(f = pqFacts()): [title: string, line: string][] {
+  return [
+    ["Two signatures on an approval", `Your passkey (${f.passkey}) and a post-quantum key (${f.leg}), both over the exact terms`],
+    ["Two signatures on the records", `${f.schemeWords}, on the audit log's checkpoints`],
+    ["Post-quantum connections", `${f.tlsGroup}, measured on ${f.tlsHosts === f.tlsOf ? (f.tlsOf === 2 ? "both" : `all ${f.tlsOf}`) : `${f.tlsHosts} of ${f.tlsOf}`} public hosts`],
+    ["Every algorithm, listed", `In a public inventory (${f.cbom})`],
+  ];
+}
+
+/** The hero: the heading, the lead, two ways on; beside them what signs what. Then four figures. */
 export function heroHtml(lead: string, cs: SecCategory[]): string {
   const all = cs.flatMap((c) => c.items);
   const stats = HERO_ITEMS.map((h) => {
@@ -107,9 +117,9 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
 <div class="wrap sxh-g">
 <div class="sxh-t"><h1 id="sxh-h">${esc(SECURITY_H1)}</h1>
 <p class="lead">${esc(lead)}</p>
-<p class="sxh-go"><a class="btn" href="#invariants">${esc("The seven rules")}</a><a class="btn" href="#report">${esc("Report a vulnerability")}</a></p>
+<p class="sxh-go"><a class="btn" href="#hybrid">${esc("The two signatures")}</a><a class="btn" href="#report">${esc("Report a vulnerability")}</a></p>
 <p class="sxh-more"><a href="#not-finished">${esc("What is not finished")}</a><a href="#classical">${esc("What is not post-quantum yet")}</a>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p></div>
-<ul class="card rows sxh-l" aria-label="${esc("The four layers around the record")}">${securityLayers().map((l) => `<li class="row sxm-l t-${l.tone}"><span class="t"><b>${esc(l.title)}</b><span>${esc(l.line)}</span></span></li>`).join("")}</ul>
+<ul class="card rows sxh-l" aria-label="${esc("How approvals, records and connections are signed")}">${heroRows().map(([title, line]) => `<li class="row"><span class="t"><b>${esc(title)}</b><span>${esc(line)}</span></span></li>`).join("")}</ul>
 </div>
 <div class="wrap"><ul class="sxstats card" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul></div>
 </section>`;
@@ -140,7 +150,7 @@ ul.sxstats a:hover .sxs-l { text-decoration: underline; text-underline-offset: 3
 .sec-lim .pc p { font-size: 16px; }
 .sec-lim .pc.notyet-c, .sec-lim .nf { border-left: 0; }
 .sec-lim .nf { padding: 20px; display: flex; flex-direction: column; gap: 6px; }
-.sec-lim .nf h2 { font-size: 16px; font-weight: 600; } .sec-lim .nf h2 .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--sunken); color: var(--accent); flex: none; }
+.sec-lim .nf h2 { font-size: 16px; font-weight: 600; } .sec-lim .nf h2 .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--sunken); color: var(--text); flex: none; }
 .sec-lim .nf ul { font-size: 16px; line-height: 1.45; }
 .sec-lim .nf details.jq { margin-top: auto; }
 .sec-lim a.pf, .sec-lim ul.pl a.pf, .sec-lim .nf .links a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -176,9 +186,9 @@ export const NEW_CSS = `
 .sec-new h2 { margin: 4px 0 18px; }
 .sec-newgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
 .sec-newgrid a { display: grid; gap: 6px; height: 100%; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: inherit; text-decoration: none; transition: transform .2s ease, border-color .2s ease; }
-.sec-newgrid a:hover { border-color: var(--accent); }
+.sec-newgrid a:hover { border-color: var(--track); }
 .sec-newgrid span:last-child { color: var(--muted); font-size: 14px; line-height: 1.45; }
-.sec-newic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
+.sec-newic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .sec-newgrid a { transition: none; } .sec-newgrid a:hover { transform: none; } }
 `;
 function newHtml(): string {
@@ -194,8 +204,8 @@ main.secp .sxh .sxm, main.secp .sxh-grid .sxm-ls { --sxm-copper: #8494b8; --sxa-
 .sxh::before { display: none; }
 .secp > section.sxh > .wrap { grid-template-areas: "t" "m"; }
 @media (min-width: 1000px) { .secp > section.sxh > .wrap { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "t m"; } }
-.sxh h1 { font-size: clamp(44px, 6.6vw, 86px); line-height: 1.02; letter-spacing: -.045em; margin: 14px 0 14px; }
-.sxh .lead .sx-strong { display: block; font-size: clamp(20px, 2vw, 26px); font-weight: 400 !important; color: var(--text); }
+.sxh h1 {  line-height: 1.02; letter-spacing: -.045em; margin: 14px 0 14px; }
+.sxh .lead .sx-strong { display: block; font-size: 24px; font-weight: 400; color: var(--text); }
 .sxh .lead .sx-att { display: block; margin-top: 6px; font-size: 16px; color: var(--muted); }
 .sxh-go { gap: 12px; } .sxh-go .btn { height: 48px; }
 figure.sxm-solo { justify-self: center; margin: 0; }
@@ -210,7 +220,7 @@ figure.sxm-solo .sxm-art svg { width: min(300px, 64vw); height: auto; overflow: 
 .sxh-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-size: 16px; }
 .sxh-more a:hover { text-decoration: underline; }
 ul.sxstats a { background: color-mix(in srgb, var(--surface) 62%, transparent); border-color: var(--line); }
-.sxs-f { font-weight: 400 !important; letter-spacing: -.04em; }
+.sxs-f { font-weight: 400; letter-spacing: -.04em; }
 .sxs-ic { background: var(--card); color: var(--muted); }
 .sxs-k { color: var(--muted); }
 main.secp > .wrap { grid-template-columns: minmax(0, 1fr); }

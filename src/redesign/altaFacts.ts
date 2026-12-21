@@ -184,7 +184,7 @@ export const ALTA_TILES_CSS = `.atiles { margin: 0; }
 .atiles li .alinks a { position: relative; z-index: 1; }
 .atiles li:has(a.at-v:hover), .atiles li:has(a.at-v:focus-visible) { border-color: var(--metal); }
 .atiles li:has(a.at-v:focus-visible) { outline: 2px solid var(--metal); outline-offset: 2px; }
-.atiles .at-v { font-size: clamp(28px, 3vw, 36px); font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.atiles .at-v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .atiles p { font-size: 14px; }
 @media (max-width: 760px) { .atiles ol { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .atiles li { grid-template-columns: 92px minmax(0, 1fr); column-gap: 12px; padding: 10px 14px 2px; } .atiles li > * { grid-column: 2; }

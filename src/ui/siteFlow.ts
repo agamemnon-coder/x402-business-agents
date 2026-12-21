@@ -1,4 +1,4 @@
-// The pilot's invitation: the last part of a page (21 Dec 2026, the owner's new design), one flat card with one line and
+// The trial's invitation (/pilot, on the visitor's own invoices): the last part of a page (21 Dec 2026, the owner's new design), one flat card with one line and
 // one button. The light behind the page, the accent words and the sections' fades that lived here are gone.
 import { PILOT_LABEL, PILOT_PATH } from "./more.js";
 
@@ -14,7 +14,8 @@ export function pilotInviteHtml(href = PILOT_HREF): string {
 }
 
 export const INVITE_CSS = `main > section.invite { max-width: 1200px; margin: 0 auto; padding: 0 var(--gut) 88px; }
-main.plain > section.invite, .wrap > section.invite { padding-left: 0; padding-right: 0; }
+main.plain > section.invite { padding-left: 0; padding-right: 0; }
+main .wrap > section.invite { padding: 56px 0 72px; }
 .invite .go { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 36px 40px; }
 .invite .go h2 { margin: 0 0 6px; } .invite .go p { margin: 0; color: var(--muted); }
 .invite .go .btn { flex: none; }

@@ -49,17 +49,12 @@ export const CLAUDE_CSS = `:root { --cv-code: #646d7e; --cv-claude: #a84d2b; --c
 /* 21 Nov (the owner: "really good, clear, correct visuals"): the split lights up once, code first, then Claude, then
    Face ID. Every frame shows the whole drawing (a width change that swaps the two drawings restarts an animation), and
    nothing moves under reduced motion. */
-@media (prefers-reduced-motion: no-preference) {
-  .csplit .wid .sk-rib { animation: ck-glow 1.1s ease-in-out both; } .csplit .wid .sk-rib.sk-code { animation-delay: .2s; } .csplit .wid .sk-rib.sk-claude { animation-delay: 1s; } .csplit .wid .sk-rib.sk-face { animation-delay: 1.8s; }
-  .csplit .nar .sb-n { animation: ck-pop 1s ease-in-out both; } .csplit .nar li:nth-child(2) .sb-n { animation-delay: .6s; } .csplit .nar li:nth-child(3) .sb-n { animation-delay: 1.2s; }
-}
-@keyframes ck-glow { 50% { fill-opacity: .6; } }
-@keyframes ck-pop { 50% { color: var(--cv-claude); } }
+
 .sk-src { fill: var(--muted); }
 .sk-t { fill: var(--muted); font: 600 16px Inter, system-ui, sans-serif; }
 .sk-n { fill: var(--text); font: 600 34px Inter, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .sk-l { fill: var(--text); font: 600 16px Inter, system-ui, sans-serif; }
-h2.csec { font-size: clamp(21px, 2.1vw, 26px); font-weight: 600; letter-spacing: -.01em; margin: 10px 0 -6px; scroll-margin-top: 80px; }
+h2.csec { font-size: 24px; font-weight: 600; letter-spacing: -.01em; margin: 10px 0 -6px; scroll-margin-top: 80px; }
 .cagents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 760px) { .cagents { grid-template-columns: minmax(0, 1fr); } }
 .cag { padding: 16px 18px; display: grid; gap: 8px; align-content: start; }
@@ -67,17 +62,17 @@ h2.csec { font-size: clamp(21px, 2.1vw, 26px); font-weight: 600; letter-spacing:
 .cag .ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--claude-soft); color: var(--claude); flex: none; }
 .cag h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .cag .fam { margin-left: auto; }
-.cag .v { font-size: clamp(30px, 3vw, 40px); font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.cag .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .cag .v small { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 6px; }
 .cag .s { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 svg.bar { display: block; width: 100%; height: 10px; }
 .bar .trk { fill: var(--sunken); } .bar .fil { fill: var(--cv-claude); } .bar .fil.alt { fill: var(--cv-code); }
 .cev.tiles { padding: 18px 20px; display: grid; gap: 12px; }
-.cev.tiles h2 { font-size: clamp(21px, 2.1vw, 26px); font-weight: 600; margin: 0; }
+.cev.tiles h2 { font-size: 24px; font-weight: 600; margin: 0; }
 .ctiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .ctiles .ctile { padding: 14px; border-top: 0; border-radius: 16px; background: var(--sunken); display: grid; gap: 4px; align-content: start; min-width: 0; }
 .ctile .ic { color: var(--claude); display: flex; }
-.ctile .tv { font-size: clamp(28px, 2.8vw, 36px); font-weight: 600; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.ctile .tv { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .ctile .tl { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .ctile .r { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .ctile .r a.pf { min-height: 44px; display: inline-flex; align-items: center; }
@@ -275,7 +270,7 @@ export const HELD_OUT_CSS = `.chold { padding: 18px 20px; display: grid; grid-te
 .chold { position: relative; } .chold a.ch-fig::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .chold .r a { position: relative; z-index: 1; }
 .chold:has(a.ch-fig:hover), .chold:has(a.ch-fig:focus-visible) { border-color: var(--claude); } .chold:has(a.ch-fig:focus-visible) { outline: 2px solid var(--claude); outline-offset: 2px; }
-.ch-v { font-size: clamp(40px, 5vw, 56px); font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ch-v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chold { --amb: #a15c00; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chold { --amb: #ffb547; } } :root[data-theme="dark"] .chold { --amb: #ffb547; }
 .ch-v b { color: var(--ok); } .ch-v b.was { color: var(--amb); } .ch-v b.no { color: var(--bad); } .ch-v span { font-size: .45em; color: var(--muted); font-weight: 600; }
 .ch-k { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; color: var(--muted); }

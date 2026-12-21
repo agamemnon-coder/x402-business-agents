@@ -10,13 +10,13 @@ import { agentRun, callBadge, callTip, highlights, moments, runSpan, type AgentR
 import { AVATAR, esc, icon, iconSet, page, stageHtml, TRY_URL } from "./ui.js";
 
 const CSS = `/* The way on from the replay: try it yourself. */
-.filmlink { color: var(--accent); font-weight: 600; font-size: 16px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.filmlink { color: var(--text); font-weight: 600; font-size: 16px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .wside { display: grid; gap: 14px; align-content: start; min-width: 0; }
-.nextstep { display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; gap: 12px; padding: 14px 16px; text-decoration: none; color: var(--text); border: 2px solid var(--accent); }
-.nextstep b { display: block; font-size: 16px; } .nextstep small { color: var(--muted); font-size: 14px; } .nextstep .i { color: var(--accent); }
+.nextstep { display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; gap: 12px; padding: 14px 16px; text-decoration: none; color: var(--text); border: 1px solid var(--track); }
+.nextstep b { display: block; font-size: 16px; } .nextstep small { color: var(--muted); font-size: 14px; } .nextstep .i { color: var(--text); }
 .watch { padding: 26px 0 24px; }
 .whead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; }
-.whead h1 { font-size: clamp(30px, 3.2vw, 40px); font-weight: 600; margin-right: auto; }
+.whead h1 {  font-weight: 600; margin-right: auto; }
 .setup { font-size: 16px; color: var(--muted); margin: 0 0 16px; max-width: 60em; }
 .wgrid { display: grid; gap: 16px; }
 @media (min-width: 1000px) { .wgrid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } }
@@ -26,7 +26,7 @@ const CSS = `/* The way on from the replay: try it yourself. */
 .seg button { border: 0; background: none; font: 600 16px/1 Inter, system-ui, sans-serif; color: var(--muted); padding: 11px 14px; border-radius: 999px; cursor: pointer; min-width: 44px; }
 .seg button.on { background: var(--surface); color: var(--text); }
 .progress { position: relative; height: 6px; border-radius: 6px; background: var(--sunken); margin-top: 14px; }
-.progress i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--accent); width: 0; transition: width .4s; }
+.progress i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--muted); width: 0; transition: width .4s; }
 .progress em { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--text); opacity: .5; }
 .count { font-size: 16px; color: var(--faint); font-variant-numeric: tabular-nums; margin-left: auto; }
 .logp { padding: 6px 0; max-height: 700px; overflow: auto; }
@@ -43,21 +43,21 @@ ol.log .av { width: 36px; height: 36px; font-size: 14px; }
 ol.log .ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--sunken); color: var(--muted); }
 ol.log li:first-child .ic { background: var(--surface); }
 ol.log .ic.metal { background: var(--metal-soft); color: var(--metal); } ol.log .ic.airwallex { background: var(--awx-soft); color: var(--awx); }
-ol.log .ic.face { background: var(--accent-soft); color: var(--accent); } ol.log .ic.bad { background: var(--bad-soft); color: var(--bad); } ol.log .ic.shield { background: var(--ok-soft); color: var(--ok); }
+ol.log .ic.face { background: var(--accent-soft); color: var(--text); } ol.log .ic.bad { background: var(--bad-soft); color: var(--bad); } ol.log .ic.shield { background: var(--ok-soft); color: var(--ok); }
 ol.log .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: var(--faint); }
 ol.log .meta b { color: var(--text); font-size: 16px; }
 ol.log p { margin: 4px 0 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 ol.log p.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-ol.log button.more { border: 0; background: none; padding: 2px 0; font: 600 14px/1.4 Inter, system-ui, sans-serif; color: var(--accent); cursor: pointer; }
+ol.log button.more { border: 0; background: none; padding: 2px 0; font: 600 14px/1.4 Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; }
 ol.log .res { display: inline-flex; font: 600 14px/1.35 Inter, system-ui, sans-serif; border-radius: 999px; padding: 3px 10px; }
-ol.log .res.ok { background: var(--ok-soft); color: var(--ok); } ol.log .res.bad { background: var(--bad-soft); color: var(--bad); } ol.log .res.face { background: var(--accent-soft); color: var(--accent); }
-ol.log .pf { font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+ol.log .res.ok { background: var(--ok-soft); color: var(--ok); } ol.log .res.bad { background: var(--bad-soft); color: var(--bad); } ol.log .res.face { background: var(--accent-soft); color: var(--text); }
+ol.log .pf { font-size: 14px; font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 ol.log span.pf { color: var(--muted); }
 ol.log p.by { font-size: 14px; color: var(--faint); margin-top: 2px; }
 ol.log .call { margin-top: 6px; }
 @media (max-width: 999px) { .logp { max-height: 560px; } }
 /* Readable pace (Max, 10 Nov: "too fast to read"): a caption per step, a speed switch, step buttons, named chapters. */
-.cap { margin: 0 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); border-left: 4px solid var(--accent); font-size: clamp(17px, 1.6vw, 21px); font-weight: 600; line-height: 1.4; min-height: 3.2em; overflow-wrap: anywhere; }
+.cap { margin: 0 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); border-left: 1px solid var(--track); font-size: 24px; font-weight: 600; line-height: 1.4; min-height: 3.2em; overflow-wrap: anywhere; }
 .cap small { display: block; font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 .sbtn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: grid; place-items: center; cursor: pointer; flex: none; }
 .sbtn:disabled { opacity: .4; cursor: default; }
@@ -65,7 +65,7 @@ ol.log .call { margin-top: 6px; }
 .seg.speed button { padding: 11px 10px; }
 .chapters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .chapters button { border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 600 14px/1 Inter, system-ui, sans-serif; padding: 8px 12px; border-radius: 999px; cursor: pointer; }
-.chapters button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.chapters button.on { border-color: var(--track); color: var(--text); background: var(--accent-soft); }
 ol.log p { font-size: 16px; }`;
 
 const JS = `

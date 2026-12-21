@@ -138,10 +138,10 @@ export const VISA_HERO_CSS = `
 .vh-arr { align-self: flex-start; display: flex; padding-top: 11px; }
 .vh-s { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .vh-n { display: inline-block; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--sunken); font-size: 14px; font-weight: 600; }
-.vh-key .vh-n { background: var(--accent-soft); border-color: var(--accent); }
+.vh-key .vh-n { background: var(--accent-soft); border-color: var(--track); }
 .vh-lanes { display: grid; gap: 12px; }
-.vh-lane { border-left: 3px solid var(--border); padding: 2px 0 2px 12px; }
-.vh-l-ok { border-left-color: var(--ok); } .vh-l-face { border-left-color: var(--accent); } .vh-l-bad { border-left-color: var(--bad); }
+.vh-lane { border-left: 1px solid var(--line); padding: 2px 0 2px 12px; }
+.vh-l-ok { border-left-color: var(--ok); } .vh-l-face { border-left-color: var(--track); } .vh-l-bad { border-left-color: var(--bad); }
 .vh-lt { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .vh-none { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 .vh-at { display: flex; flex-wrap: wrap; gap: 6px; }

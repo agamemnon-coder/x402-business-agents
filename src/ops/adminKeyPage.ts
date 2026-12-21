@@ -72,7 +72,7 @@ ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 16
 code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
 .box { margin-left: 0; margin-right: auto; max-width: 760px; }
 .box { padding: 22px; border-radius: 18px; }
-.box h2 { display: flex; gap: 10px; align-items: center; } .box h2 .n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 600; background: var(--accent-soft); color: var(--accent-ink); }
+.box h2 { display: flex; gap: 10px; align-items: center; } .box h2 .n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 600; background: var(--accent-soft); color: var(--text); }
 #k-make { min-height: 52px; padding: 0 26px; font-size: 16px; }
 details.opts { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; } details.opts summary { cursor: pointer; font-weight: 600; color: var(--muted); } details.opts[open] summary { margin-bottom: 12px; } details.opts > * + * { margin-top: 12px; }
 .next { display: flex; flex-wrap: wrap; gap: 10px; }

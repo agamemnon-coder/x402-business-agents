@@ -11,7 +11,7 @@ import { esc, icon, page } from "./ui.js";
 export const PRODUCT_CSS = `.sp { padding: 26px 0 24px; }
 .sp .wrap { max-width: 1040px; display: grid; gap: 18px; }
 .shd { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.shd h1 { font-size: clamp(30px, 4vw, 48px); font-weight: 600; letter-spacing: -.03em; flex: 1 1 100%; }
+.shd h1 {  font-weight: 600; letter-spacing: -.03em; flex: 1 1 100%; }
 .pill.note { white-space: normal; }
 .sp .lead { max-width: 40em; }
 .cols { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
@@ -19,28 +19,28 @@ export const PRODUCT_CSS = `.sp { padding: 26px 0 24px; }
 .pc { display: flex; flex-direction: column; gap: 10px; padding: 20px; min-width: 0; }
 .pc.fd { padding-bottom: 8px; }
 .pc h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
-.pc h2 .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--sunken); color: var(--accent); flex: none; }
+.pc h2 .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--sunken); color: var(--text); flex: none; }
 .pc p { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .pc p.sub { font-size: 16px; color: var(--muted); }
 .pc code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
-.pc .v { font-size: clamp(32px, 3.4vw, 42px); font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.pc .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .pc .v small { font-size: 16px; font-weight: 600; color: var(--muted); }
 .pc .v.words { font-size: 24px; letter-spacing: -.02em; line-height: 1.2; }
 ul.ticks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 ul.ticks li { display: flex; align-items: flex-start; gap: 8px; font-size: 16px; line-height: 1.4; }
 ul.ticks li .i { color: var(--ok); margin-top: 3px; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-a.pf { display: inline-flex; align-items: center; min-height: 24px; color: var(--accent); font-weight: 600; text-decoration: none; font-size: 16px; }
+a.pf { display: inline-flex; align-items: center; min-height: 24px; color: var(--text); font-weight: 600; text-decoration: none; font-size: 16px; }
 a.pf:hover { text-decoration: underline; }
 details.fold { margin-top: auto; border-top: 1px solid var(--border); padding-top: 4px; }
 details.fold[id] { scroll-margin-top: 80px; }
-details.fold > summary { cursor: pointer; font-weight: 600; font-size: 16px; color: var(--accent); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 40px; }
+details.fold > summary { cursor: pointer; font-weight: 600; font-size: 16px; color: var(--text); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 40px; }
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::after { content: "▾"; font-size: 14px; } details.fold[open] > summary::after { content: "▴"; }
 ul.pl { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 8px; }
-ul.pl li { font-size: 16px; line-height: 1.45; border-left: 3px solid var(--border); padding-left: 11px; overflow-wrap: anywhere; }
+ul.pl li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--line); padding-left: 11px; overflow-wrap: anywhere; }
 ul.pl a.pf { display: inline; font-size: 16px; }
-.notyet { margin: 0; font-size: 16px; line-height: 1.5; border-left: 4px solid var(--accent); padding: 4px 0 4px 12px; max-width: 52em; }`;
+.notyet { margin: 0; font-size: 16px; line-height: 1.5; border-left: 1px solid var(--track); padding: 4px 0 4px 12px; max-width: 52em; }`;
 
 /** A repository file as text, read where the page is built; missing: an error, so no page is built on a guess. */
 export const repoText = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");

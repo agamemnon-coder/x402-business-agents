@@ -14,8 +14,8 @@ import { FILM_URL } from "../config/brand.js";
 import { PURSER_CLOUD_URL, type PageKey } from "../ui/more.js";
 import { ICONS, type Icon } from "../ui/icons.js";
 
-/** The hands-on demo at the site's own /try (src/redesign/ui.ts TRY_URL; test/judge-tour.test.ts holds the two equal). */
-const TRY_URL = "/try";
+/** The live demo on Home (src/redesign/ui.ts TRY_URL; test/judge-tour.test.ts holds the two equal). */
+const TRY_URL = "/home#demo";
 /** Lucide icons (src/ui/icons.ts), and three more in the same style, drawn as ui.ts icon() draws them. */
 const MORE_ICONS: Record<string, Icon> = {
   route: [["circle", { cx: "6", cy: "19", r: "3" }], ["path", { d: "M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" }], ["circle", { cx: "18", cy: "5", r: "3" }]],
@@ -63,8 +63,8 @@ aside.tbar[hidden] { display: none; }
 html.touring body { padding-bottom: 132px; }
 aside.tbar .tb-prog { position: absolute; left: 18px; right: 18px; top: 0; height: 3px; display: grid; grid-auto-flow: column; gap: 4px; transform: translateY(-1px); }
 aside.tbar .tb-prog i { border-radius: 3px; background: var(--border); }
-aside.tbar .tb-prog i.on { background: var(--accent); }
-aside.tbar .tb-k { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--accent); }
+aside.tbar .tb-prog i.on { background: var(--muted); }
+aside.tbar .tb-k { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
 aside.tbar .tb-k .i { flex: none; }
 aside.tbar .tb-k span { color: var(--faint); }
 aside.tbar .tb-t { margin: 4px 0 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
@@ -72,7 +72,7 @@ aside.tbar .tb-l { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 aside.tbar .tb-b { display: flex; align-items: center; gap: 8px; }
 aside.tbar .tb-b a, aside.tbar .tb-b button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 16px/1 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; white-space: nowrap; }
 aside.tbar .tb-b .tb-next { background: var(--text); color: var(--bg); border-color: var(--text); }
-aside.tbar .tb-b .tb-open { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+aside.tbar .tb-b .tb-open { background: var(--muted); border-color: var(--track); color: var(--surface); }
 aside.tbar .tb-b .tb-x { padding: 0; border-color: transparent; color: var(--faint); }
 aside.tbar .tb-b a:hover, aside.tbar .tb-b button:hover { border-color: var(--text); }
 aside.tbar .tb-b .tb-x:hover { color: var(--text); border-color: transparent; }

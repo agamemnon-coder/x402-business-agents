@@ -39,7 +39,7 @@ export function supportPeriodsHtml(): string {
 export const SUPPORT_PERIODS_CSS = `
 /* 21 Dec 2026: the CRA support period of each product. */
 .sec-lim .sp-c { padding: 20px; }
-.sp-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; font-size: 15px; line-height: 1.45; }
+.sp-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; font-size: 16px; line-height: 1.45; }
 .sp-list li { display: grid; gap: 2px; }
 .sp-st { color: var(--muted); font-size: 14px; }
 `;

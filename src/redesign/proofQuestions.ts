@@ -232,15 +232,15 @@ export const PROOF_QUESTIONS_CSS = `
 .pq-nav { position: sticky; top: 65px; z-index: 30; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; padding: 6px 0; background: var(--bg); }
 .pq-nav::-webkit-scrollbar { display: none; }
 .pq-nav a { flex: 1 0 auto; justify-content: center; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.pq-nav a:hover, .pq-nav a:focus-visible { border-color: var(--accent); color: var(--accent); }
-.pq-nav .pq-nn, .pq .pq-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 14px; font-weight: 600; flex: none; }
+.pq-nav a:hover, .pq-nav a:focus-visible { border-color: var(--track); color: var(--text); }
+.pq-nav .pq-nn, .pq .pq-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--text); font-size: 14px; font-weight: 600; flex: none; }
 section.pq { margin: 0; padding: 26px 0 18px; border-top: 1px solid var(--border); scroll-margin-top: 120px; }
 section.pq .pq-h { display: flex; align-items: center; gap: 10px; }
 section.pq .pq-n { width: 32px; height: 32px; font-size: 16px; }
 /* The questions' numbers are counters (CSS), not text: a figure in the page would need a record. */
 .pq-nav { counter-reset: pqn; } .pq-nav .pq-nn::before { counter-increment: pqn; content: counter(pqn); }
 .pqs { counter-reset: pqs; } section.pq .pq-n::before { counter-increment: pqs; content: counter(pqs); }
-section.pq h2 { font-size: clamp(22px, 2.4vw, 30px); font-weight: 600; letter-spacing: -.015em; margin: 0; }
+section.pq h2 {  font-weight: 600; letter-spacing: -.015em; margin: 0; }
 section.pq .pq-a { margin: 8px 0 14px; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 52em; }
 section.pq .pq-b { padding: 10px 0 6px; scroll-margin-top: 120px; }
 section.pq .pq-bh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
@@ -251,7 +251,7 @@ section.pq .ew-d { font-size: 14px; font-weight: 600; color: var(--muted); font-
 section.pq details.pq-fold { margin: 10px 0 0; }
 section.pq details.pq-fold > summary { font-size: 16px; }
 section.pq ul.pq-list { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--muted); max-width: 64em; }
-section.pq ul.pq-list li { border-left: 3px solid var(--border); padding-left: 10px; }
+section.pq ul.pq-list li { border-left: 1px solid var(--line); padding-left: 10px; }
 section.pq ul.pq-list b { color: var(--text); font-variant-numeric: tabular-nums; }
 section.pq .pq-was { font-weight: 600; color: var(--text); }
 section.pq .pq-sup { margin: 6px 0 4px; font-size: 14px; line-height: 1.45; color: var(--muted); max-width: 64em; }
@@ -259,13 +259,13 @@ section.pq .pq-day { white-space: nowrap; font-weight: 600; color: var(--text); 
 section.pq ul.scale { margin: 6px 0 12px; }
 @media (max-width: 760px) { section.pq ul.ew-ts { grid-template-columns: repeat(2, minmax(0, 1fr)); } section.pq .pq-a { font-size: 16px; } }
 /* 21 Nov (Max, his mockup): each category a card; its figures a compact grid of tiles, each figure with its drawing. */
-.pq-nav .pq-nn { background: var(--accent-soft); color: var(--accent); }
+.pq-nav .pq-nn { background: var(--accent-soft); color: var(--text); }
 .pq-nav .pq-nn::before { content: none; }
 .pqs { display: grid; gap: 18px; margin: 4px 0 18px; }
 section.pq { padding: 24px 24px 18px; border: 1px solid var(--border); border-radius: 24px; scroll-margin-top: 120px;
   background: var(--card); }
 section.pq .pq-h { gap: 14px; }
-section.pq .pq-ic { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
+section.pq .pq-ic { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--accent-soft); color: var(--text); }
 section.pq .pq-a { margin: 10px 0 12px; font-size: 16px; }
 section.pq .pq-b { padding: 12px 0 4px; }
 section.pq .pq-bh h3 { font-size: 14px; font-weight: 600; color: var(--muted); }

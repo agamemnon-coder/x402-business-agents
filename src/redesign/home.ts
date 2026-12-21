@@ -17,6 +17,7 @@ import { VIC3_RUN_FILE, VIC4_FILE, vic3Run, type Vic3Record } from "./vic3Run.js
 import { esc, page } from "./ui.js";
 import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
 import { PILOT_PATH } from "../ui/more.js";
+import { pageViewJs } from "../business/pilotRequest.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { TOUR_ID } from "./tour.js";
 import { DEMO_CSS, DEMO_JS, demoHtml } from "./homeDemo.js";
@@ -64,7 +65,7 @@ export function homeHeadingHtml(): string {
 /** The README's opening sentence (test/first-screen.test.ts holds the two equal). */
 export const HOME_SUB = IDEA;
 export const HOME_LEAD = "Purser reads your supplier invoices and pays the small ones. Above your limit, nothing moves until you sign with your face or fingerprint.";
-export const HOME_CTA = "Try it with my invoices";
+export const HOME_CTA = "Try your invoices";
 export const HOME_CTA_NOTE = "5 minutes, no bank connection";
 /** The award, as the committed record of Airwallex's announcement has it (./awards.ts): the count in words, the event's name. */
 const COUNT_WORDS = ["", "One award", "Two awards", "Three awards", "Four awards", "Five awards"];
@@ -199,7 +200,7 @@ ${partHtml(DATA)}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${PARTS_CSS}${DEMO_CSS}`, body, invite: PILOT_PATH, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${PARTS_CSS}${DEMO_CSS}`, body, invite: PILOT_PATH, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

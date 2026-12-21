@@ -42,7 +42,7 @@ const ANSWERS_CSS = `${PRODUCT_CSS}
 ${KIT_CSS}
 main.sk.an { padding-bottom: 64px; }
 .an-doc { padding: clamp(18px, 3vw, 36px); border-radius: 22px; display: grid; gap: 12px; min-width: 0; max-width: 860px; }
-.an-doc h2 { margin: 18px 0 0; font-size: clamp(21px, 2vw, 26px); letter-spacing: -.02em; }
+.an-doc h2 { margin: 18px 0 0; font-size: 24px; letter-spacing: -.02em; }
 .an-doc h2:first-child { margin-top: 0; }
 .an-doc h3 { margin: 10px 0 0; font-size: 18px; }
 .an-doc p, .an-doc li { margin: 0; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -51,8 +51,8 @@ main.sk.an { padding-bottom: 64px; }
 .an-doc code { font: 400 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .an-doc .lg-tw { overflow-x: auto; min-width: 0; }
 .an-doc .lg-t td, .an-doc .lg-t th { font-size: 14px; line-height: 1.45; vertical-align: top; }
-.an-doc .lg-note { margin: 0; padding: 12px 16px; border-left: 3px solid var(--sk-blue); border-radius: 0 12px 12px 0; background: var(--raise); }
-.an-doc .lg-pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--raise); border: 1px solid var(--sk-line); overflow-x: auto; font: 400 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
+.an-doc .lg-note { margin: 0; padding: 12px 16px; border-left: 1px solid var(--line); border-radius: 0 12px 12px 0; background: var(--raise); }
+.an-doc .lg-pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--raise); border: 1px solid var(--line); overflow-x: auto; font: 400 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
 .an-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 860px; }
 .an-list li { padding: 16px 20px; border-radius: 18px; }
 .an-list a { font-size: 18px; color: var(--text); text-decoration: none; }

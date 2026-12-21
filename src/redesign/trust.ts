@@ -61,7 +61,7 @@ main.sk.pr-trust { padding-bottom: 72px; }
 .tr-qs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .tr-qs > li { padding: 20px 22px; border-radius: 18px; }
 .tr-qs h3 { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; font-size: 16px; letter-spacing: -.01em; }
-.tr-qs h3 .i { color: var(--sk-pale); flex: none; }
+.tr-qs h3 .i { color: var(--muted); flex: none; }
 .tr-qs p { margin: 0 0 10px; line-height: 1.55; font-size: 16px; }
 .tr-qs .l { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
 .tr-open { margin: 0; padding: 18px 22px 18px 40px; border-radius: 18px; line-height: 1.55; }

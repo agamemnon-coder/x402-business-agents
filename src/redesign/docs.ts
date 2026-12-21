@@ -236,10 +236,10 @@ function buildCardsHtml(): string {
 export const DOCS_KIT_CSS = `.sk-qs { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sk-qs > :first-child { grid-column: 1 / -1; }
 @media (max-width: 860px) { .sk-qs { grid-template-columns: minmax(0, 1fr); } }
 #quick-start .sk-code pre { white-space: pre; }
-main.sk .dband { border-color: var(--sk-line); }
+main.sk .dband { border-color: var(--line); }
 main.sk .pc.card { border-radius: 20px; }
 main.sk .pc h2 { font-size: 18px; }
-main.sk .cchip { background: var(--raise); border-color: var(--sk-line); }`;
+main.sk .cchip { background: var(--raise); border-color: var(--line); }`;
 
 export function docsPage(o: { cloudDemoUrl?: string | null } = {}): string {
   const tools = agentTools(), env = envNames();

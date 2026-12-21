@@ -193,24 +193,24 @@ export function notLiveLine(cover: { endpoints: { endpoint: string; status: stri
 
 export const EVIDENCE_WALL_CSS = `
 .ewall { margin: 6px 0 28px; }
-.ewall > h2 { font-size: clamp(22px, 2.2vw, 28px); font-weight: 600; letter-spacing: -.01em; margin: 0 0 4px; }
+.ewall > h2 { font-size: 24px; font-weight: 600; letter-spacing: -.01em; margin: 0 0 4px; }
 .ewall .ew-lead { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: var(--muted); max-width: 60em; }
 /* The groups' nav, sticky under the site's header; it scrolls sideways inside itself on a phone. */
 .ewall .ew-nav { position: sticky; top: 64px; z-index: 30; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 12px; padding: 6px 0; background: var(--bg); }
 .ewall .ew-nav::-webkit-scrollbar { display: none; }
 .ewall .ew-nav a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.ewall .ew-nav a:hover, .ewall .ew-nav a:focus-visible { border-color: var(--accent); color: var(--accent); }
+.ewall .ew-nav a:hover, .ewall .ew-nav a:focus-visible { border-color: var(--track); color: var(--text); }
 .ewall .ew-g { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--border); scroll-margin-top: 130px; }
 .ewall .ew-g h3 { font-size: 16px; font-weight: 600; line-height: 1.3; margin: 4px 0 2px; }
-.ewall details.ew-more > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--accent); list-style: none; }
+.ewall details.ew-more > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text); list-style: none; }
 .ewall details.ew-more > summary::-webkit-details-marker { display: none; }
 .ewall details.ew-more > summary::after { content: " ▾"; } .ewall details.ew-more[open] > summary::after { content: " ▴"; }
 .ewall details.ew-more ul { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .ewall details.ew-more b { color: var(--text); font-variant-numeric: tabular-nums; }
 .ewall ul.ew-ts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-.ewall li.ew-t { --pc: var(--accent); min-width: 0; }
+.ewall li.ew-t { --pc: var(--muted); min-width: 0; }
 .ewall li.ew-t.awx { --pc: var(--awx); } .ewall li.ew-t.metal { --pc: var(--metal); } .ewall li.ew-t.claude { --pc: var(--claude); } .ewall li.ew-t.ok { --pc: var(--ok); }
-.ewall li.ew-t a { display: flex; flex-direction: column; gap: 2px; height: 100%; min-height: 44px; padding: 10px 12px 8px; border: 1px solid var(--border); border-left: 3px solid var(--pc); border-radius: 10px; background: var(--surface); color: inherit; text-decoration: none; }
+.ewall li.ew-t a { display: flex; flex-direction: column; gap: 2px; height: 100%; min-height: 44px; padding: 10px 12px 8px; border: 1px solid var(--border); border-left: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; text-decoration: none; }
 .ewall li.ew-t a:hover, .ewall li.ew-t a:focus-visible { border-color: var(--pc); }
 .ewall .ew-f { font-size: 24px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ewall .ew-l { font-size: 14px; font-weight: 600; line-height: 1.3; flex: 1; }
@@ -227,7 +227,7 @@ export const EVIDENCE_WALL_CSS = `
 .ewall.pstrip { margin: 14px 0 22px; }
 .ewall.pstrip .ps-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .ewall.pstrip .ps-h h2 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
-.ewall.pstrip .ps-h a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.ewall.pstrip .ps-h a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text); text-decoration: none; }
 .ewall.pstrip ul.ew-ts { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .ewall.pstrip .ps-n { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 @media (max-width: 420px) { .ewall li.ew-t a { padding: 9px 10px 7px; } .ewall .ew-f { font-size: 18px; } .ewall .ew-l { font-size: 14px; } }
@@ -235,7 +235,7 @@ export const EVIDENCE_WALL_CSS = `
 .plead { display: grid; gap: 6px; margin: 2px 0 6px; }
 .plead p { margin: 0; font-size: 14px; color: var(--muted); }
 .plead ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.plead a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-left: 3px solid var(--awx); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.plead a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-left: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
 .plead a:hover, .plead a:focus-visible { border-color: var(--awx); }
 .plead b { font-size: 16px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 /* On a phone, two chips a row, the figure over its words, so the page's own path stays on the first screen. */

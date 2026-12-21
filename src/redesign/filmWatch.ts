@@ -26,31 +26,31 @@ const CSS = `.film { padding: 0 0 48px; }
 .film .wrap { max-width: 1160px; }
 /* The hero is dark in both themes: a cinema, not a card. */
 .hero { background: var(--card); color: #eef1f6; padding: 34px 0 30px; border-bottom: 1px solid #1d2230; }
-.hero h1 { font-size: clamp(30px, 4vw, 52px); font-weight: 600; letter-spacing: -.035em; margin: 0 0 20px; max-width: 18em; }
+.hero h1 {  font-weight: 600; letter-spacing: -.035em; margin: 0 0 20px; max-width: 18em; }
 .player { position: relative; aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #0a0c11; isolation: isolate; }
 .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .poster { position: absolute; inset: 0; display: block; padding: 0; border: 0; margin: 0; width: 100%; color: #eef1f6; text-decoration: none; background: #0a0c11; cursor: default; text-align: left; font: inherit; }
 button.poster, a.poster { cursor: pointer; }
 .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; transform-origin: 60% 40%; }
 .poster::after { content: ""; position: absolute; inset: 0; background: none; }
-@keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.09) translate(-1.5%, -1%); } }
+
 .poster .over { position: absolute; z-index: 1; right: clamp(12px, 3vw, 36px); bottom: clamp(12px, 3vw, 32px); }
 .pb { position: absolute; z-index: 1; left: 50%; top: 50%; width: clamp(64px, 9vw, 104px); height: clamp(64px, 9vw, 104px); transform: translate(-50%, -50%); border-radius: 50%; background: #eef1f6; color: #0a0c11; display: grid; place-items: center; transition: transform .25s ease; }
 .pb .i { width: 40%; height: 40%; margin-left: 6%; }
 .pb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(238,241,246,.6); }
-@keyframes ping { from { transform: scale(1); opacity: .9; } to { transform: scale(1.65); opacity: 0; } }
+
 .len { font: 600 16px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 999px; background: rgba(10,12,17,.6); white-space: nowrap; }
 ul.labels { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; }
 ul.labels li { font: 600 14px/1 Inter, system-ui, sans-serif; color: #c3c9d6; padding: 8px 12px; border-radius: 999px; border: 1px solid #2c3242; background: rgba(18,21,29,.7); }
 /* The runs behind it, each with its record. */
 ul.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 ul.runs a { display: grid; gap: 6px; height: 100%; padding: 16px 16px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color .2s ease, transform .2s ease; }
-ul.runs a:hover, ul.runs a:focus-visible { border-color: var(--accent); }
+ul.runs a:hover, ul.runs a:focus-visible { border-color: var(--track); }
 ul.runs .rl { display: flex; align-items: center; gap: 8px; font: 600 14px/1 Inter, system-ui, sans-serif; }
 ul.runs .rl .i { color: var(--ok); }
 ul.runs .rl time { margin-left: auto; font-weight: 600; color: var(--faint); font-size: 14px; }
 ul.runs span.tx { font-size: 16px; color: var(--muted); line-height: 1.45; }
-ul.runs span.go { font: 600 14px/1 Inter, system-ui, sans-serif; color: var(--accent); margin-top: auto; padding-top: 4px; }
+ul.runs span.go { font: 600 14px/1 Inter, system-ui, sans-serif; color: var(--text); margin-top: auto; padding-top: 4px; }
 .sec { margin-top: 30px; }
 .sec h2 { font-size: 16px; font-weight: 600; color: var(--faint); margin: 0 0 12px; }
 .hero .about { color: #c3c9d6; font-size: 16px; line-height: 1.5; margin: 14px 0 0; max-width: 60em; }

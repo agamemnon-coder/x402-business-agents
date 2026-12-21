@@ -98,35 +98,6 @@ export const ARCH_BOUNDARIES: readonly string[] = [
 /** The files the controls and rules name, for a test that each exists. */
 export const archFiles = (): string[] => [...new Set(ARCH_LAYERS.flatMap((l) => [...l.controls.map((c) => c.code), ...(l.rules ?? []).map((r) => r.code)]))];
 
-// The motion: one green dot runs the whole path, layer by layer and across each boundary; a red one follows half a step
-// behind and stops at the signature. Each segment's dot is its own element, so a dot always runs its own layer's
-// height, whatever the width; every delay is a rule here, never an inline style.
-const CYCLE = 12; // seconds
-const LAYER_S = 0.9, BOUNDARY_S = 0.45, RED_LAG = 0.45;
-const pct = (s: number) => `${((s / CYCLE) * 100).toFixed(2)}%`;
-
-function motionCss(): string {
-  const segs: { child: number; kind: "layer" | "boundary"; start: number }[] = [];
-  let t = 0;
-  for (let i = 0; i < ARCH_LAYERS.length; i++) {
-    segs.push({ child: 2 * i + 1, kind: "layer", start: t });
-    t += LAYER_S;
-    if (i < ARCH_BOUNDARIES.length) { segs.push({ child: 2 * i + 2, kind: "boundary", start: t }); t += BOUNDARY_S; }
-  }
-  const signAt = 2 * ARCH_LAYERS.findIndex((l) => l.refuse) + 1;
-  const rules = segs.map((s) => {
-    const sel = `.ar-flow > li:nth-child(${s.child})`;
-    const red = s.child < signAt ? `\n${sel} > .ar-dot.r { animation-name: ar-run-${s.kind === "layer" ? "l" : "b"}; animation-delay: ${(s.start + RED_LAG).toFixed(2)}s; }`
-      : s.child === signAt ? `\n${sel} > .ar-dot.r { animation-name: ar-stop; animation-delay: ${(s.start + RED_LAG).toFixed(2)}s; }` : "";
-    return `${sel} > .ar-dot.g { animation-name: ar-run-${s.kind === "layer" ? "l" : "b"}; animation-delay: ${s.start.toFixed(2)}s; }${red}${s.kind === "layer" ? `\n${sel} > .ar-card { animation-name: ar-lit; animation-delay: ${s.start.toFixed(2)}s; }` : ""}`;
-  }).join("\n");
-  return `${rules}
-@keyframes ar-run-l { 0% { top: 0; opacity: 0; } .4% { opacity: 1; } ${pct(LAYER_S)} { top: 100%; opacity: 1; } ${pct(LAYER_S + 0.02)}, 100% { top: 100%; opacity: 0; } }
-@keyframes ar-run-b { 0% { top: 0; opacity: 0; } .4% { opacity: 1; } ${pct(BOUNDARY_S)} { top: 100%; opacity: 1; } ${pct(BOUNDARY_S + 0.02)}, 100% { top: 100%; opacity: 0; } }
-@keyframes ar-stop { 0% { top: 0; opacity: 0; transform: scale(1); } .4% { opacity: 1; } ${pct(0.4)} { top: 30px; opacity: 1; transform: scale(1); } ${pct(0.7)} { top: 30px; transform: scale(1.7); } ${pct(1.0)} { top: 30px; transform: scale(1); } ${pct(1.3)} { top: 30px; transform: scale(1.7); opacity: 1; } ${pct(1.8)}, 100% { top: 30px; transform: scale(1); opacity: 0; } }
-@keyframes ar-lit { 0% { border-color: var(--zc); outline-color: color-mix(in srgb, var(--zc) 22%, transparent); } ${pct(LAYER_S + 0.3)}, 100% { border-color: var(--ar-edge); outline-color: transparent; } }`;
-}
-
 /** The section's own rules, after the product pages' (./productPage.ts). Every text at 14 px or more. */
 export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-width: 0; --ar-edge: var(--border); }
 .ar h2.ar-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 18px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
@@ -134,18 +105,15 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
 .ar-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 16px; }
 .ar-key li { display: inline-flex; align-items: center; gap: 8px; }
 .ar-key i { width: 12px; height: 12px; border-radius: 50%; flex: none; } .ar-key i.g { background: var(--ok); } .ar-key i.r { background: var(--bad); }
-.ar-key i.tb { width: 22px; height: 0; border-radius: 0; border-top: 2px dashed var(--accent); }
+.ar-key i.tb { width: 22px; height: 0; border-radius: 0; border-top: 1px dashed var(--track); }
 .ar-flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .ar-flow > li { position: relative; padding-left: 36px; min-width: 0; }
-.ar-flow > li::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.ar-flow > li::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--raise); }
 .ar-flow > li:first-child::before { top: 26px; } .ar-flow > li:last-child::before { bottom: auto; height: 26px; }
-.ar-band { --zc: var(--accent); }
+.ar-band { --zc: var(--muted); }
 .ar-band.z-untrusted { --zc: var(--muted); } .ar-band.z-person { --zc: var(--ok); } .ar-band.z-rails { --zc: var(--text); }
 .ar-card { display: grid; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--sunken); border: 1.5px solid var(--ar-edge); outline: 3px solid transparent; min-width: 0; }
 .ar-node { position: absolute; left: 6px; top: 19px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 3px solid var(--zc); z-index: 1; }
-.ar-dot { position: absolute; left: 7.5px; top: 0; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; opacity: 0; z-index: 2; pointer-events: none; }
-.ar-dot.g { background: var(--ok); }
-.ar-dot.r { background: var(--bad); }
 .ar-main { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .ar-zone { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--zc); }
 .ar-band.z-untrusted .ar-zone, .ar-band.z-rails .ar-zone { color: var(--muted); }
@@ -154,8 +122,8 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
 .ar .ar-line { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .ar-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .ar-rules a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; padding: 2px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
-.ar-rules a .i { color: var(--accent); }
-.ar-rules a:hover { border-color: var(--accent); }
+.ar-rules a .i { color: var(--text); }
+.ar-rules a:hover { border-color: var(--track); }
 .ar-locks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 600px) { .ar-locks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ar-locks a { display: grid; gap: 4px; align-content: start; height: 100%; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--lc); color: var(--text); text-decoration: none; }
@@ -169,23 +137,23 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
 .ar-ctl > p { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
 .ar-ctl ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .ar-ctl a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; box-sizing: border-box; padding: 0 14px 0 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; }
-.ar-ctl a:hover, .ar-ctl a:focus-visible { border-color: var(--accent); }
-.ar-ctl a .i { color: var(--accent); flex: none; }
+.ar-ctl a:hover, .ar-ctl a:focus-visible { border-color: var(--track); }
+.ar-ctl a .i { color: var(--text); flex: none; }
 .ar-ctl a b { font-size: 14px; font-weight: 600; line-height: 1.3; }
 .ar .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .ar .links a.pf { min-height: 44px; }
 .ar-tb { padding-top: 12px; padding-bottom: 12px; }
 .ar-tb > div { position: relative; display: flex; align-items: center; }
-.ar-tb > div::before { content: ""; position: absolute; left: -20px; right: 0; top: 50%; border-top: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); }
-.ar-tb p { position: relative; margin: 0 0 0 10px; display: inline-flex; align-items: flex-start; gap: 6px; padding: 4px 12px; border-radius: 12px; background: var(--surface); border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); font-size: 14px; line-height: 1.4; color: var(--muted); }
-.ar-tb p .i { color: var(--accent); flex: none; margin-top: 1px; }
+.ar-tb > div::before { content: ""; position: absolute; left: -20px; right: 0; top: 50%; border-top: 1px dashed var(--line); }
+.ar-tb p { position: relative; margin: 0 0 0 10px; display: inline-flex; align-items: flex-start; gap: 6px; padding: 4px 12px; border-radius: 12px; background: var(--surface); border: 1px dashed var(--line); font-size: 14px; line-height: 1.4; color: var(--muted); }
+.ar-tb p .i { color: var(--text); flex: none; margin-top: 1px; }
 .ar-tb p b { color: var(--text); font-weight: 600; white-space: nowrap; }
 @media (min-width: 900px) {
   .ar { padding: 22px 24px; }
   .ar-card { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px 22px; padding: 16px 18px; }
   .ar-card > .ar-main { grid-column: 1; grid-row: 1; } .ar-card > .ar-ctl { grid-column: 2; grid-row: 1; } .ar-card > .ar-locks { grid-column: 1 / -1; grid-row: 2; }
   .ar-flow > li { padding-left: 54px; }
-  .ar-flow > li::before { left: 24px; } .ar-node { left: 17px; } .ar-dot { left: 18.5px; }
+  .ar-flow > li::before { left: 24px; } .ar-node { left: 17px; }
   .ar-tb > div::before { left: -28px; }
 }
 /* 21 Nov (Max: "security page is still not upgraded"; on a phone, less text): the panel in /proof's look, and under
@@ -195,7 +163,7 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
   .ar { padding: 16px 12px; border-radius: 18px; }
   .ar .ar-sub { font-size: 16px; }
   .ar-flow > li { padding-left: 30px; }
-  .ar-flow > li::before { left: 10px; } .ar-node { left: 3px; } .ar-dot { left: 4.5px; }
+  .ar-flow > li::before { left: 10px; } .ar-node { left: 3px; }
   .ar-card { padding: 12px; gap: 10px; border-radius: 14px; }
   .ar h3 { font-size: 16px; }
   .ar .ar-line { font-size: 16px; line-height: 1.45; }
@@ -203,10 +171,9 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
   .ar-tb > div::before { left: -20px; }
   .ar-tb p { margin-left: 6px; }
 }
-${motionCss()}
 @media (prefers-reduced-motion: reduce) {
   .ar-card { animation: none !important; }
-  .ar-dot { animation: none !important; display: none; }
+ 
 }`;
 
 // 21 Nov (Max: "far less text"): each control a chip, its name linked to its code; what it does is the chip's title.
@@ -217,13 +184,13 @@ function layerHtml(l: ArchLayer): string {
   const locks = l.locks ? `<ul class="ar-locks">${l.locks.map((k) => `<li class="${k.tone}"><a href="${esc(k.href)}"><b>${icon(k.icon, 16)}${esc(k.name)}</b><span>${esc(k.held)}</span></a></li>`).join("")}</ul>` : "";
   const refuse = l.refuse ? `<p class="ar-refuse">${icon("octagon-x", 15)}${esc(l.refuse)}</p>` : "";
   const links = l.links?.length ? `<div class="links">${l.links.join("")}</div>` : "";
-  return `<li class="ar-band z-${l.tone}" id="${esc(l.id)}"><span class="ar-node" aria-hidden="true"></span><i class="ar-dot g" aria-hidden="true"></i><i class="ar-dot r" aria-hidden="true"></i><div class="ar-card">
+  return `<li class="ar-band z-${l.tone}" id="${esc(l.id)}"><span class="ar-node" aria-hidden="true"></span><div class="ar-card">
       <div class="ar-main"><p class="ar-zone"><span class="ar-ic">${icon(l.icon, 16)}</span>${esc(l.zone)}</p><h3>${esc(l.title)}</h3><p class="ar-line">${esc(l.line)}</p>${rules}${refuse}${links}</div>${locks}
       <div class="ar-ctl"><p>Controls here</p><ul>${l.controls.map(ctlHtml).join("")}</ul></div>
     </div></li>`;
 }
 
-const boundaryHtml = (words: string) => `<li class="ar-tb"><i class="ar-dot g" aria-hidden="true"></i><i class="ar-dot r" aria-hidden="true"></i><div><p>${icon("lock", 15)}<span><b>Trust boundary.</b> ${esc(words)}</span></p></div></li>`;
+const boundaryHtml = (words: string) => `<li class="ar-tb"><div><p>${icon("lock", 15)}<span><b>Trust boundary.</b> ${esc(words)}</span></p></div></li>`;
 
 /** The section, as markup. */
 export function archHtml(): string {

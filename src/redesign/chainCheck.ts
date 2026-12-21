@@ -78,7 +78,7 @@ export const CHAIN_CHECK_CSS = `
 .ccx-h a { display: inline-flex; align-items: center; min-height: 44px; }
 .ccx-s { margin: 2px 0 8px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .ccx-b { font: 600 14px/1 Inter, system-ui, sans-serif; padding: 7px 14px; min-height: 44px; min-width: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.ccx-b:hover { border-color: var(--accent); } .ccx-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ccx-b[disabled] { opacity: .6; cursor: progress; }
+.ccx-b:hover { border-color: var(--track); } .ccx-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ccx-b[disabled] { opacity: .6; cursor: progress; }
 .ccx-r { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); gap: 4px 12px; margin: 10px 0 0; }
 .ccx-r dt { color: var(--muted); } .ccx-r dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .ccx-r .m { font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

@@ -1,9 +1,7 @@
-// The partner pages in the site kit's style (13 Dec 2026, the owner: bring /claude, /visa, /airwallex, /airwallex/calls
-// and /proof to the level of the new Home and /try). Two parts:
+// The partner pages in the site kit's style. Two parts:
 //
-//   CALM_CSS    scoped to <main class="... sk">: the design system's partner colours (Claude's copper, Airwallex's orange,
-//               Alta's teal, the green "ok", the amber "was") become Purser's blues and a muted grey-blue; red stays
-//               red, for a refusal only. With KIT_CSS (./siteKit.ts) it makes the text thin.
+//   CALM_CSS    scoped to <main class="... sk">: the partner pages' own colour names, on the site's neutral ones; held
+//               or refused stays --warn.
 //   modelName   a model id from config as a person reads it ("claude-haiku-5-5" → "Claude Haiku 5.5").
 //
 //   runsTimelineHtml  the live runs of /runs' list with one partner, as a timeline: each its day, its name, its label
@@ -17,18 +15,7 @@ import { esc, icon } from "./ui.js";
 
 /** Purser's colours for the partner pages, over the design system's tokens. */
 export const CALM_CSS = `
-main.sk { --claude: var(--muted); --claude-soft: rgba(110, 160, 255, .14); --awx: var(--muted); --awx-soft: rgba(110, 160, 255, .12);
-  --metal: var(--muted); --metal-soft: rgba(168, 198, 255, .12); --visa: var(--muted); --warn: #8494b8; --warn-soft: rgba(132, 148, 184, .14);
-  --cv-code: #8494b8; --cv-claude: var(--muted); --cv-face: var(--muted); --amb: #8494b8; --accent: var(--muted); }
-main.sk .chold, :root:not([data-theme="light"]) main.sk .chold, :root[data-theme="dark"] main.sk .chold { --amb: var(--muted); }
-main.sk .pill.run, main.sk .pill.live { color: var(--muted); }
-main.sk .phd h1, main.sk .sk-hero h1 { font-weight: 400 !important; letter-spacing: -.04em; }
-main.sk :is(.ch-v, .num, .big, .fig, .n) { font-weight: 400 !important; }
-main.sk :is(svg text) { font-weight: 400; }
-:root main.pp.sk, :root[data-theme="dark"] main.pp.sk { --vwarn: var(--muted); --vwarn-soft: rgba(110, 160, 255, .12); }
-main.sk .vc-chip { background: var(--card); }
-main.sk .vc-stamp { color: var(--card); }
-main.sk .emap { --held: #8494b8; }
+main.sk { --visa: var(--text); --warn-soft: var(--raise); --cv-code: var(--track); --cv-claude: var(--muted); --cv-face: var(--text); --amb: var(--warn); --held: var(--warn); --vwarn: var(--warn); --vwarn-soft: var(--raise); }
 /* A partner's runs as a timeline: across on a wide screen, down on a phone. */
 ol.pk-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); position: relative; }
 @media (min-width: 900px) { ol.pk-tl::before { content: ""; position: absolute; left: 20px; right: 20px; top: 27px; height: 1px; background: var(--line); } }

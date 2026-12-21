@@ -114,7 +114,7 @@ export const VISA_CARD_SCENE_CSS = `.vcs { padding: 16px 18px; display: grid; ga
 .vcs code { font-size: 14px; overflow-wrap: anywhere; }
 .vcs .ok { color: var(--ok); font-weight: 600; } .vcs .no { color: var(--bad, #b42318); font-weight: 600; }
 .vcs a.pf { display: inline-flex; align-items: center; min-height: 44px; }
-@media (prefers-reduced-motion: no-preference) { .vcs ol li { animation: vcs-in .5s ease-out both; } .vcs ol li:nth-child(2) { animation-delay: .15s; } .vcs ol li:nth-child(3) { animation-delay: .3s; } .vcs ol li:nth-child(4) { animation-delay: .45s; } }
+
 #vcs-try { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; }
 #vcs-try h3 { margin: 0; font-size: 16px; }
 #vcs-try .vcs-btns { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -123,7 +123,7 @@ export const VISA_CARD_SCENE_CSS = `.vcs { padding: 16px 18px; display: grid; ga
 #vcs-try .vcs-out { margin: 0; min-height: 1.45em; font-size: 14px; overflow-wrap: anywhere; }
 #vcs-try .vcs-out.no { color: var(--bad, #b42318); } #vcs-try .vcs-out.ok { color: var(--ok); }
 .vcs .vcs-sub { margin: 4px 0 0; font-size: 16px; font-weight: 600; }
-@keyframes vcs-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }`;
+`;
 
 const link = (file: string, label: string) => `<a class="pf" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
 const code = (s: string) => `<code>${esc(s)}</code>`;

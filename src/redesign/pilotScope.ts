@@ -132,40 +132,40 @@ const ANNEX_JS = `(function () {
 const box = (name: string, items: [string, string][]) => items.map(([v, l]) => `<label class="ps-c"><input type="checkbox" name="${name}" value="${esc(v)}"><span>${esc(l)}</span></label>`).join("");
 
 const CSS = `${KIT_CSS}
-.ps{padding:0 0 40px}
-ol.ps-tl{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));position:relative}
-ol.ps-tl li{position:relative;display:grid;gap:6px;align-content:start;padding:18px;border-radius:18px;background:var(--sk-glass);border:1px solid var(--sk-line)}
-ol.ps-tl li b{font-size:17px;color:var(--text)} ol.ps-tl li span:last-child{color:var(--muted);font-size:14.5px;line-height:1.45}
-.ps-n{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:#cfe0ff;font-size:14px;background:radial-gradient(120% 120% at 30% 20%,rgba(110,160,255,.35),rgba(30,58,110,.5));border:1px solid rgba(168,198,255,.3)}
-@media (min-width:900px){ol.ps-tl::before{content:"";position:absolute;left:24px;right:24px;top:33px;height:1px;background:linear-gradient(90deg,rgba(110,160,255,.1),rgba(110,160,255,.6),rgba(110,160,255,.1));z-index:-1}}
-.ps-ul{margin:0;padding-left:18px;display:grid;gap:6px;color:var(--muted);font-size:15.5px;line-height:1.5}
-.ps a.sk-card code{font-size:12.5px;color:var(--sk-pale)}
-ul.ps-sc{list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-ul.ps-sc li{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;font-size:15.5px;color:var(--text)}
-.ps-faq{padding:4px 20px;border-radius:20px}.ps-faq details{border-top:1px solid var(--sk-line)}.ps-faq details:first-child{border-top:0}
-.ps-faq summary{cursor:pointer;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:16.5px;color:var(--text);list-style:none}
-.ps-faq summary::-webkit-details-marker{display:none}.ps-faq summary svg{flex:none;color:var(--sk-pale)}
-.ps-faq p{margin:0 0 14px;color:var(--muted);line-height:1.6}
-.ps-go{margin:16px 0 0}
-.ps-g{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:32px;align-items:start}
-@media (max-width:920px){.ps-g{grid-template-columns:1fr}}
-.ps form{display:grid;gap:16px;min-width:0}
-.ps fieldset{border:1px solid var(--border);border-radius:14px;padding:16px;margin:0;display:grid;gap:8px;min-width:0}
-.ps legend{padding:0 6px;color:var(--faint);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase}
-.ps label{display:grid;gap:6px;font-size:13px;color:var(--muted);min-width:0}
-.ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{width:100%;box-sizing:border-box;min-width:0;background:var(--sunken);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px 12px;font:inherit;font-size:14px}
-.ps input:focus,.ps select:focus,.ps textarea:focus{outline:none;border-color:color-mix(in srgb,var(--accent,#7cc4ff) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#7cc4ff) 18%,transparent)}
-.ps .ps-c{display:grid;grid-template-columns:18px 1fr;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:14px;cursor:pointer;transition:border-color .15s,background .15s}
-.ps .ps-c:hover{border-color:color-mix(in srgb,var(--accent,#7cc4ff) 35%,var(--border))}
-.ps .ps-c:has(input:checked){border-color:color-mix(in srgb,var(--accent,#7cc4ff) 55%,transparent);background:color-mix(in srgb,var(--accent,#7cc4ff) 8%,transparent)}
-.ps .ps-c input{width:16px;height:16px;margin:0;accent-color:var(--accent,#7cc4ff)}
-.ps .ps-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,110px);gap:10px}
-.ps-side{position:sticky;top:88px;display:grid;gap:12px;min-width:0}
-.ps-side .ps-h{color:var(--faint);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase}
-.ps pre{background:var(--sunken);border:1px solid var(--border);border-radius:14px;padding:18px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6;min-height:360px;max-height:70vh;overflow:auto;margin:0}
-.ps pre:empty::before{content:"Annex A appears here as you fill in the form.";color:var(--faint)}
-.ps .ps-act{display:flex;gap:8px}.ps .ps-act .btn{padding:9px 16px;font-size:14px;border-radius:10px}
-.ps .note{color:var(--faint);font-size:12.5px;margin:0}`;
+.ps{padding: 0 0 40px;}
+ol.ps-tl{list-style: none;margin: 0;padding: 0;display: grid;gap: 12px;grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));position: relative;}
+ol.ps-tl li{position: relative;display: grid;gap: 6px;align-content: start;padding: 18px;border-radius: 18px;background: var(--card);border: 1px solid var(--line);}
+ol.ps-tl li b{font-size: 16px;color: var(--text);} ol.ps-tl li span:last-child{color: var(--muted);font-size: 14px;line-height: 1.45;}
+.ps-n{display: grid;place-items: center;width: 30px;height: 30px;border-radius: 50%;color: var(--muted);font-size: 14px;background: var(--card);border: 1px solid var(--line);}
+@media (min-width:900px){ol.ps-tl::before{content: "";position: absolute;left: 24px;right: 24px;top: 33px;height: 1px;background: var(--line);z-index: -1;}}
+.ps-ul{margin: 0;padding-left: 18px;display: grid;gap: 6px;color: var(--muted);font-size: 16px;line-height: 1.5;}
+.ps a.sk-card code{font-size: 14px;color: var(--muted);}
+ul.ps-sc{list-style: none;margin: 0;padding: 0;display: grid;gap: 10px;grid-template-columns: repeat(auto-fill,minmax(min(100%,300px),1fr));}
+ul.ps-sc li{display: flex;align-items: center;gap: 12px;padding: 14px 16px;border-radius: 16px;font-size: 16px;color: var(--text);}
+.ps-faq{padding: 4px 20px;border-radius: 20px;}.ps-faq details{border-top: 1px solid var(--line);}.ps-faq details:first-child{border-top: 0;}
+.ps-faq summary{cursor: pointer;min-height: 52px;display: flex;align-items: center;justify-content: space-between;gap: 12px;font-size: 16px;color: var(--text);list-style: none;}
+.ps-faq summary::-webkit-details-marker{display: none;}.ps-faq summary svg{flex: none;color: var(--muted);}
+.ps-faq p{margin: 0 0 14px;color: var(--muted);line-height: 1.6;}
+.ps-go{margin: 16px 0 0;}
+.ps-g{display: grid;grid-template-columns: minmax(0,1.05fr) minmax(0,.95fr);gap: 32px;align-items: start;}
+@media (max-width:920px){.ps-g{grid-template-columns: 1fr;}}
+.ps form{display: grid;gap: 16px;min-width: 0;}
+.ps fieldset{border: 1px solid var(--border);border-radius: 14px;padding: 16px;margin: 0;display: grid;gap: 8px;min-width: 0;}
+.ps legend{padding: 0 6px;color: var(--faint);font-size: 14px;}
+.ps label{display: grid;gap: 6px;font-size: 14px;color: var(--muted);min-width: 0;}
+.ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{width: 100%;box-sizing: border-box;min-width: 0;background: var(--sunken);border: 1px solid var(--border);border-radius: 10px;color: var(--text);padding: 10px 12px;font: inherit;font-size: 14px;}
+.ps input:focus,.ps select:focus,.ps textarea:focus{outline: none;border-color: color-mix(in srgb,var(--accent,var(--muted)) 60%,transparent);}
+.ps .ps-c{display: grid;grid-template-columns: 18px 1fr;gap: 12px;align-items: center;padding: 10px 12px;border: 1px solid var(--border);border-radius: 10px;color: var(--text);font-size: 14px;cursor: pointer;transition: border-color .15s,background .15s;}
+.ps .ps-c:hover{border-color: color-mix(in srgb,var(--accent,var(--muted)) 35%,var(--border));}
+.ps .ps-c:has(input:checked){border-color: color-mix(in srgb,var(--accent,var(--muted)) 55%,transparent);background: color-mix(in srgb,var(--accent,var(--muted)) 8%,transparent);}
+.ps .ps-c input{width: 16px;height: 16px;margin: 0;accent-color: var(--accent,#7cc4ff);}
+.ps .ps-row{display: grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,110px);gap: 10px;}
+.ps-side{position: sticky;top: 88px;display: grid;gap: 12px;min-width: 0;}
+.ps-side .ps-h{color: var(--faint);font-size: 14px;}
+.ps pre{background: var(--sunken);border: 1px solid var(--border);border-radius: 14px;padding: 18px;white-space: pre-wrap;word-break: break-word;font-size: 14px;line-height: 1.6;min-height: 360px;max-height: 70vh;overflow: auto;margin: 0;}
+.ps pre:empty::before{content: "Annex A appears here as you fill in the form.";color: var(--faint);}
+.ps .ps-act{display: flex;gap: 8px;}.ps .ps-act .btn{padding: 9px 16px;font-size: 14px;border-radius: 10px;}
+.ps .note{color: var(--faint);font-size: 14px;margin: 0;}`;
 
 export function pilotScopePage(): string {
   const offer = pilotOffer();

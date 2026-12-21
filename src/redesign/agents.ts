@@ -82,7 +82,7 @@ const CSS = `.agentp h1 { margin: 0; }
 .agentp .label { font-size: 14px; color: var(--muted); margin: 0 0 16px; }
 .agentp .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin-bottom: 14px; }
 .agentp .tiles .tile { padding: 16px 18px; } .agentp .tiles .tile:hover { transform: none; border-color: var(--border); }
-.agentp .tiles .v { font-size: clamp(26px, 2.8vw, 34px); }
+.agentp .tiles .v { font-size: 28px; }
 .agentp .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-bottom: 14px; }
 .agentp .card { padding: 16px 18px; }
 .agentp h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
@@ -102,7 +102,7 @@ const CSS = `.agentp h1 { margin: 0; }
 .agentp ol.tl details summary { cursor: pointer; list-style: none; } .agentp ol.tl details summary::-webkit-details-marker { display: none; }
 .agentp ol.tl .t { font-size: 14px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
 .agentp ol.tl .s { overflow-wrap: anywhere; }
-.agentp ol.tl .m { color: var(--accent); font-size: 14px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
+.agentp ol.tl .m { color: var(--text); font-size: 14px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
 .agentp ol.tl details[open] .m { display: none; }
 .agentp ol.tl .rest { margin: 4px 0 0; color: var(--muted); font-size: 16px; overflow-wrap: anywhere; }
 .agentp ol.tl code { font-size: 14px; }

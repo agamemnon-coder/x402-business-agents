@@ -33,48 +33,44 @@ const EXPENSE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(
 export const VIS_CSS = `
 /* The visual layer (cloud/src/try/visuals.ts). */
 .vflow { display: flex; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: v; }
-.vflow li { flex: 1 1 0; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11.5px; line-height: 1.2; color: var(--faint); text-align: center; }
+.vflow li { flex: 1 1 0; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; line-height: 1.2; color: var(--faint); text-align: center; }
 .vflow li::before { content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
 .vflow li:first-child::before { display: none; }
 .vflow li.done::before, .vflow li.cur::before { background: var(--ok); }
 .vflow li.bad::before { background: var(--bad); }
 .vflow .vd { position: relative; z-index: 1; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--border); }
 .vflow .vd svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.vflow li.done { color: var(--muted); } .vflow li.done .vd { border-color: var(--ok); background: var(--ok); color: #fff; }
-.vflow li.done .vd path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: vdraw .45s ease-out forwards; }
-.vflow li.cur { color: var(--text); font-weight: 650; } .vflow li.cur .vd { border-color: var(--accent); animation: vglow 1.4s ease-in-out infinite alternate; }
-.vflow li.cur .vd::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.vflow li.bad { color: var(--bad); font-weight: 650; } .vflow li.bad .vd { border-color: var(--bad); background: var(--bad); color: #fff; }
+.vflow li.done { color: var(--muted); } .vflow li.done .vd { border-color: var(--ok); background: var(--ok); color: var(--text); }
+.vflow li.done .vd path { stroke-dasharray: 24; stroke-dashoffset: 24;  }
+.vflow li.cur { color: var(--text); font-weight: 600; } .vflow li.cur .vd { border-color: var(--track); }
+.vflow li.cur .vd::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.vflow li.bad { color: var(--bad); font-weight: 600; } .vflow li.bad .vd { border-color: var(--bad); background: var(--bad); color: var(--text); }
 .vflow li.after { opacity: .55; }
-@media (max-width: 520px) { .vflow li { font-size: 10px; } .vflow .vl { overflow-wrap: anywhere; } }
-.vis-charts { margin-top: 16px; animation: vfade .4s ease-out both; }
-.vis-charts h2 { margin: 0 0 2px; font-size: 17px; }
-.vis-charts > p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+@media (max-width: 520px) { .vflow li { font-size: 14px; } .vflow .vl { overflow-wrap: anywhere; } }
+.vis-charts { margin-top: 16px;  }
+.vis-charts h2 { margin: 0 0 2px; font-size: 16px; }
+.vis-charts > p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 .vis-grid { display: grid; gap: 14px; }
 /* One chart per row (14 Nov, live QA: side by side, their labels shrank to about 7 px at 1440); each chart at most 440 px wide. */
-.vis-c { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); animation: vfade .4s ease-out both; }
-.vis-c:nth-child(2) { animation-delay: .1s; } .vis-c:nth-child(3) { animation-delay: .2s; }
+.vis-c { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);  }
+.vis-c:nth-child(2) {  } .vis-c:nth-child(3) {  }
 .vis-c h3 { margin: 0 0 6px; font-size: 14px; }
-.vis-c figcaption { margin-top: 6px; font-size: 12px; color: var(--faint); }
+.vis-c figcaption { margin-top: 6px; font-size: 14px; color: var(--faint); }
 .vis-c svg { display: block; width: 100%; max-width: 440px; margin: 0 auto; height: auto; overflow: visible; font-variant-numeric: tabular-nums; }
 .vis-c text { fill: var(--muted); font-size: 12px; font-family: inherit; }
-.vis-c text.v { fill: var(--text); font-weight: 650; font-size: 12px; }
+.vis-c text.v { fill: var(--text); font-weight: 600; font-size: 12px; }
 .vis-c svg.dn { max-width: 150px; margin: 0 auto; }
-.vis-c .b { fill: var(--accent); } .vis-c .b.neg { fill: var(--bad); } .vis-c .b.pos { fill: var(--ok); } .vis-c .b.base { fill: var(--muted); }
+.vis-c .b { fill: var(--muted); } .vis-c .b.neg { fill: var(--bad); } .vis-c .b.pos { fill: var(--ok); } .vis-c .b.base { fill: var(--muted); }
 .vis-c .k { stroke: var(--border); stroke-dasharray: 3 3; }
 .vis-c .bar, .vis-c .seg { transition: opacity .15s; } .vis-c svg:hover .bar, .vis-c svg:hover .seg { opacity: .55; } .vis-c svg .bar:hover, .vis-c svg .seg:hover { opacity: 1; }
-.vis-c .bar rect { transform-box: fill-box; transform-origin: bottom; animation: vgrow .6s cubic-bezier(.2,.7,.2,1) both; }
-.vis-c .hb rect { transform-origin: left; animation-name: vgrowx; }
+.vis-c .bar rect { transform-box: fill-box; transform-origin: bottom;  }
+.vis-c .hb rect { transform-origin: left;  }
 .vis-c .seg { fill: none; stroke-width: 18; } .vis-c .seg.ok { stroke: var(--ok); } .vis-c .seg.held { stroke: var(--bad); } .vis-c .seg.none { stroke: var(--sunken); }
-.vis-c .dl { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 14px; font-size: 13px; }
+.vis-c .dl { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 14px; font-size: 14px; }
 .vis-c .dl i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; } .vis-c .dl .ok i { background: var(--ok); } .vis-c .dl .held i { background: var(--bad); }
-.screen:not(.start) .card, .screen .blk { animation: vfade .35s ease-out both; }
-.screen .bal.ok .i > *, .did .dic .i > * { stroke-dasharray: 60; stroke-dashoffset: 60; animation: vdraw .6s ease-out .2s forwards; }
-@keyframes vdraw { to { stroke-dashoffset: 0; } }
-@keyframes vglow { from { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent); } to { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent); } }
-@keyframes vfade { from { opacity: .01; transform: translateY(6px); } }
-@keyframes vgrow { from { transform: scaleY(.02); } }
-@keyframes vgrowx { from { transform: scaleX(.02); } }
+.screen:not(.start) .card, .screen .blk {  }
+.screen .bal.ok .i > *, .did .dic .i > * { stroke-dasharray: 60; stroke-dashoffset: 60;  }
+
 @media (prefers-reduced-motion: reduce) {
   .vflow *, .vis-charts, .vis-c, .vis-c *, .screen:not(.start) .card, .screen .blk, .screen .bal.ok .i > *, .did .dic .i > * { animation: none !important; transition: none !important; stroke-dashoffset: 0 !important; }
 }`;

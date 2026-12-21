@@ -1,7 +1,7 @@
 // Cloudflare Web Analytics on the public site (20 Dec 2026, the owner: how many real people visit; Cloudflare's own
 // "unique visitors" counts every address, crawlers included). Manual snippet mode, off unless the Worker variable
-// WEB_ANALYTICS_TOKEN holds the site's token: then each public page (src/lib/siteIndex.ts INDEXABLE_PATHS, minus the
-// two below) gets Cloudflare's beacon, and that one answer's CSP names its two hosts. Unset, empty or malformed: no
+// WEB_ANALYTICS_TOKEN holds the site's token: then each public page (src/lib/siteIndex.ts INDEXABLE_PATHS, minus
+// NOT_COUNTED below, the pages where a person signs among them) gets Cloudflare's beacon, and that one answer's CSP names its two hosts. Unset, empty or malformed: no
 // script and the CSP unchanged, byte for byte. The token is public by design (it is in every counted page); it is set
 // as a Worker secret only so that a deploy keeps it (wrangler.jsonc has no keep_vars). It is still checked against its
 // shape before it goes into a page, so nothing else can.
@@ -10,7 +10,7 @@
 // no localStorage or sessionStorage, no DOM sink (Trusted Types, which most pages require, holds), one POST of the page
 // view and its load timings to cloudflareinsights.com/cdn-cgi/rum by sendBeacon. It sends the page's address and the
 // referrer with the query, the fragment and any user name or password removed: the CFO's viewer key after "#" on "/"
-// never goes (Home's own script also takes it off the address before a deferred script runs, src/redesign/home.ts).
+// never goes (and since 21 Dec 2026 Home carries no beacon at all).
 // No Subresource Integrity: Cloudflare changes the file in place and publishes no hash, so its host is what the CSP
 // trusts. A page whose policy this cannot extend safely (one with 'strict-dynamic', which makes a browser ignore host
 // lists, or with a script-src-elem) or that has no </body> is sent as it was, without the beacon.
@@ -27,10 +27,16 @@ export const WEB_ANALYTICS_REPORT_HOST = "https://cloudflareinsights.com";
 const TOKEN = /^[0-9a-f]{32}$/;
 
 /**
- * Public pages that are not counted: /verify checks a visitor's own proof bundle in the browser and /pilot-scope drafts
- * a company's pilot terms in it; both promise to send nothing (connect-src 'none'), and keep that promise.
+ * Public pages that never carry the beacon. /verify checks a visitor's own proof bundle in the browser and /pilot-scope
+ * drafts a company's pilot terms in it; both promise to send nothing (connect-src 'none'), and keep that promise. Home
+ * ("/", "/home"), the trial (/pilot) and the full demo (/try/full) are pages where a person signs with a passkey: they
+ * load no script from another host, since one that Cloudflare can change in place could change what is signed
+ * (21 Dec 2026). Their views are counted by the site itself, the page's name and the day only (worker/src/pilotDesk.ts).
  */
-export const NOT_COUNTED: ReadonlySet<string> = new Set(["/verify", "/pilot-scope"]);
+export const NOT_COUNTED: ReadonlySet<string> = new Set(["/verify", "/pilot-scope", "/", "/home", "/pilot", "/try/full"]);
+
+/** A page whose script asks for a passkey, whatever its address: the beacon is refused there too (withWebAnalytics). */
+export const signsWithPasskey = (html: string): boolean => /navigator\.credentials\b/.test(html);
 
 /** The token from WEB_ANALYTICS_TOKEN when it has a token's shape (trimmed, lowercased), else null: off. */
 export function webAnalyticsToken(raw: unknown): string | null {
@@ -76,7 +82,7 @@ export function withBeaconCsp(csp: string): string | null {
 
 /** The page with the beacon before its last </body>, and its CSP to match; null when either cannot be done (sent as it was). */
 export function withWebAnalytics(html: string, csp: string, token: string): { html: string; csp: string } | null {
-  if (!TOKEN.test(token)) return null;
+  if (!TOKEN.test(token) || signsWithPasskey(html)) return null;
   const at = html.lastIndexOf("</body>");
   const extended = withBeaconCsp(csp);
   if (at < 0 || !extended) return null;

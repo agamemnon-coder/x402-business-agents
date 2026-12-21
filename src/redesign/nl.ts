@@ -43,7 +43,7 @@ main.sk.pr-nl { padding-bottom: 72px; }
 .nl-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .nl-steps > li { padding: 20px 22px; border-radius: 18px; }
 .nl-steps h3 { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; font-size: 16px; letter-spacing: -.01em; }
-.nl-steps h3 .i { color: var(--sk-pale); flex: none; }
+.nl-steps h3 .i { color: var(--muted); flex: none; }
 .nl-steps p, .nl-p { margin: 0; line-height: 1.55; font-size: 16px; }
 .nl-p + .nl-p { margin-top: 10px; }
 .nl-card { padding: 20px 22px; border-radius: 18px; }
@@ -53,7 +53,7 @@ main.sk.pr-nl { padding-bottom: 72px; }
 .nl-faq p { margin: 0; color: var(--muted); line-height: 1.6; }
 .nl-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .nl-links li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; }
-.nl-links .i { color: var(--sk-pale); flex: none; }
+.nl-links .i { color: var(--muted); flex: none; }
 .nl-honest { margin-top: 24px; color: var(--muted); font-size: 14px; }
 `;
 

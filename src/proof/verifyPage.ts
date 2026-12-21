@@ -38,7 +38,7 @@ const CSS = `main { padding: 22px 0 28px; }
 .box { max-width: 820px; padding: 18px; display: grid; gap: 14px; }
 .box > * { min-width: 0; }
 .drop { display: grid; gap: 10px; justify-items: start; padding: 18px; border: 2px dashed var(--border); border-radius: 14px; background: var(--sunken); }
-.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop.over { border-color: var(--track); background: var(--accent-soft); }
 .drop p { margin: 0; }
 .pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .pick input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
@@ -46,7 +46,7 @@ const CSS = `main { padding: 22px 0 28px; }
 textarea { width: 100%; min-height: 96px; box-sizing: border-box; font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; resize: vertical; }
 .muted { color: var(--muted); } .small { font-size: 16px; }
 .nofile { margin: 0; overflow-wrap: anywhere; } .nofile a { font-weight: 600; }
-.vv { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 14px; border-radius: 14px; font-size: clamp(19px, 2.2vw, 23px); font-weight: 600; }
+.vv { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 14px; border-radius: 14px; font-size: 24px; font-weight: 600; }
 .vv svg { width: 34px; height: 34px; }
 .vv[hidden] { display: none; }
 .vv.ok { background: var(--sunken); color: var(--ok); } .vv.bad { background: var(--bad-soft); color: var(--bad); }
@@ -64,7 +64,7 @@ ol.checks li.unk .i, ol.checks li.unk b { color: var(--muted); } ol.checks li.un
 ol.checks li span { overflow-wrap: anywhere; min-width: 0; } ol.checks li em { font-style: normal; font-weight: 600; }
 ol.checks:empty { display: none; }
 details.more { font-size: 14px; color: var(--muted); }
-details.more > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; color: var(--accent); }
+details.more > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; color: var(--text); }
 details.more > ul { margin: 4px 0 0; }
 .status { margin: 0; font-size: 16px; color: var(--muted); } .status.bad { color: var(--bad); font-weight: 600; } .status:empty { display: none; }
 code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
@@ -123,7 +123,7 @@ const JS = `
   function load(text, name) {
     var b;
     if (text.length > D.max) { status("That is too large to be a proof bundle.", true); return; }
-    try { b = JSON.parse(text); } catch (e) { status("That is not JSON: drop the " + D.file + " file /try gave you, or paste its text.", true); return; }
+    try { b = JSON.parse(text); } catch (e) { status("That is not JSON: drop the " + D.file + " file the demo gave you, or paste its text.", true); return; }
     show(b, name);
   }
   if (!window.crypto || !crypto.subtle) { status("This browser offers no WebCrypto here (it needs HTTPS), so it cannot check the signature.", true); $("v-file").disabled = true; return; }
@@ -147,7 +147,7 @@ export function verifyBundlePage(samples: ProofSamples): string {
   <p class="eyebrow">Verify it yourself</p>
   <h1 class="h-sec">Check a payment's signature</h1>
   <p class="lead" id="v-lead">${esc(VERIFY_BUNDLE_LEAD)}</p>
-  <p class="muted">Drop the proof file from a /try payment. Your browser checks it with WebCrypto, on this device: this page sends nothing to any server.</p>
+  <p class="muted">Drop the proof file you saved from the live demo. Your browser checks it with WebCrypto, on this device: this page sends nothing to any server.</p>
 </section>
 <section class="card box" aria-live="polite">
   <div class="drop" id="v-drop">
@@ -155,7 +155,7 @@ export function verifyBundlePage(samples: ProofSamples): string {
     <div class="pick"><label class="btn primary" for="v-file">${icon("file-check", 18)}Pick the file</label><input type="file" id="v-file" accept="application/json,.json">
     <button class="btn" type="button" id="v-sample">${icon("receipt", 18)}Load a sample bundle</button><button class="btn" type="button" id="v-sample-refused">${icon("triangle-alert", 18)}Load the refused sample</button></div>
   </div>
-  <p class="nofile small" id="v-nofile">No file yet? <a href="${proofSamplePath("paid")}" download="${PROOF_SAMPLES.paid}">Download a paid sample</a> · <a href="${proofSamplePath("refused")}" download="${PROOF_SAMPLES.refused}">Download the refused sample</a> · or make your own on <a href="/try">/try</a> (2 minutes): the finish hands you the proof file.</p>
+  <p class="nofile small" id="v-nofile">No file yet? <a href="${proofSamplePath("paid")}" download="${PROOF_SAMPLES.paid}">Download a paid sample</a> · <a href="${proofSamplePath("refused")}" download="${PROOF_SAMPLES.refused}">Download the refused sample</a> · or make your own in <a href="/home#demo">the live demo</a>: it hands you the proof file.</p>
   <label class="small muted" for="v-paste">Or paste the bundle's text</label>
   <textarea id="v-paste" spellcheck="false" autocomplete="off"></textarea>
   <div><button class="btn" type="button" id="v-check">${icon("shield-check", 18)}Check the pasted text</button></div>
@@ -166,14 +166,14 @@ export function verifyBundlePage(samples: ProofSamples): string {
   <p class="purser" id="v-purser"></p>
   <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li id="v-means-signed" hidden>${esc(PROOF_SIGNED_MEANS)} This browser checks its Ed25519 half; <code>npm run verify-bundle</code> checks both halves.</li><li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
 </section>
-<p class="small muted"><a href="/try">${icon("arrow-right", 16)}Make a payment on /try, then download its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
+<p class="small muted"><a href="/home#demo">${icon("arrow-right", 16)}Make a payment in the live demo, then save its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
 </div></main>`;
   const html = page({
     title: "Verify a payment", description: "Drop a /try proof bundle and your browser checks the passkey signature, the terms hash, the rpId, user verification and the ledger with WebCrypto. No server call.",
     tab: "proof", css: CSS, body, js: JS, stage: false,
     data: { icons: iconSet(["circle-check", "octagon-x", "check", "triangle-alert"]), verdict: VERIFY_BUNDLE_VERDICT, samples, max: VERIFY_BUNDLE_MAX, file: "purser-proof.json", format: PROOF_FORMAT },
     source: "Source: src/proof/verifyPage.ts (the checks of src/proof/bundle.ts, in the browser).",
-    real: ["Real: the checks run in your browser with WebCrypto, on the file you give; nothing is sent to any server. A /try test company: test money only."],
+    real: ["Real: the checks run in your browser with WebCrypto, on the file you give; nothing is sent to any server. A test company: test money only."],
   });
   return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
 }

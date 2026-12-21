@@ -93,20 +93,20 @@ export function visaArchHtml(): string {
 }
 
 export const VISA_CARD_HERO_CSS = `.vcard { padding: 18px 20px 14px; display: grid; gap: 14px; }
-.vc-h { margin: 0; font-size: clamp(19px, 2vw, 23px); font-weight: 600; letter-spacing: -.01em; }
+.vc-h { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
 .vc-grid { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 22px; align-items: center; }
 @media (max-width: 760px) { .vc-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
 .vc-card { position: relative; aspect-ratio: 1.586; width: 100%; max-width: 340px; margin: 0 auto; border-radius: 18px; padding: 18px 20px; box-sizing: border-box; color: var(--text);
-  background: var(--card); display: grid; grid-template-rows: auto 1fr auto auto; gap: 6px; overflow: hidden; }
+  background: var(--raise); border: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr auto auto; gap: 6px; overflow: hidden; }
 .vc-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; } .vc-top b { font-size: 16px; letter-spacing: -.01em; } .vc-top span { opacity: .85; }
-.vc-chip { width: 42px; height: 30px; border-radius: 7px; background: var(--card); align-self: center; }
+.vc-chip { width: 42px; height: 30px; border-radius: 7px; background: var(--track); align-self: center; }
 .vc-num { font: 600 clamp(16px, 2.2vw, 20px)/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
-.vc-bot { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: clamp(10.5px, 3vw, 12.5px); opacity: .9; }
+.vc-bot { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: 14px; }
 .vc-mid { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vc-stamp { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #fff; color: #0f7a43; font-weight: 600; font-size: 16px; }
+.vc-stamp { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 600; font-size: 16px; }
 .vc-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .vc-s { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 8px 12px; border-radius: 14px; background: var(--sunken); min-width: 0; }
-.vc-s .vc-ic { grid-row: span 3; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); color: var(--accent); }
+.vc-s .vc-ic { grid-row: span 3; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); color: var(--text); }
 .vc-s.warn .vc-ic { color: var(--vwarn, #b45309); } .vc-s.ok { background: var(--ok-soft); } .vc-s.ok .vc-ic { color: var(--ok); }
 .vc-k { font-size: 14px; font-weight: 600; color: var(--muted); }
 .vc-s b { font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -117,15 +117,6 @@ export const VISA_CARD_HERO_CSS = `.vcard { padding: 18px 20px 14px; display: gr
 .vc-chipno { display: inline-flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--bad-soft); color: var(--bad); min-width: 0; max-width: 100%; }
 .vc-chipno svg { flex: none; margin-top: 2px; }
 .vc-chipno span { display: grid; gap: 2px; min-width: 0; } .vc-chipno b { color: var(--text); font-size: 14px; } .vc-chipno code { font-size: 14px; overflow-wrap: anywhere; }
-.vc-note { margin: 0; font-size: 14px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 10px; } .varch .aa-ic { color: var(--accent); }
-@media (prefers-reduced-motion: no-preference) {
-  .vcard .vc-card { animation: vc-card .7s cubic-bezier(.2,.8,.2,1) both; }
-  .vcard .vc-s { animation: vc-in .45s ease-out both; }
-  .vcard .v1 { animation-delay: .5s; } .vcard .v2 { animation-delay: 1.2s; } .vcard .v3 { animation-delay: 1.9s; } .vcard .v4 { animation-delay: 2.6s; }
-  .vcard .vc-stamp { animation: vc-stamp .45s cubic-bezier(.2,1.4,.4,1) 3s both; }
-  .vcard .vc-chipno { animation: vc-in .4s ease-out both; } .vcard .vc-chipno:nth-child(1) { animation-delay: 3.4s; } .vcard .vc-chipno:nth-child(2) { animation-delay: 3.6s; }
-  .varch .aa-n { animation: vc-in .45s ease-out both; } .varch .aa-n:nth-child(2) { animation-delay: .12s; } .varch .aa-n:nth-child(3) { animation-delay: .24s; } .varch .aa-n:nth-child(4) { animation-delay: .36s; }
-}
-@keyframes vc-card { from { opacity: 0; transform: translateY(14px) rotate(-3deg); } to { opacity: 1; transform: none; } }
-@keyframes vc-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes vc-stamp { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }`;
+.vc-note { margin: 0; font-size: 14px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 10px; } .varch .aa-ic { color: var(--text); }
+
+`;

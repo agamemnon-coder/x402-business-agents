@@ -40,7 +40,7 @@ export function judgeQuestions(): { id: string; q: string; a: string; links: [st
   ];
 }
 
-export const NOT_FINISHED_CSS = `.nf { padding: 18px 20px; margin-top: 16px; border-left: 4px solid var(--warn, #b54708); } .nf h2 { margin: 0; display: flex; gap: 8px; align-items: center; } .nf ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+export const NOT_FINISHED_CSS = `.nf { padding: 18px 20px; margin-top: 16px; border-left: 1px solid var(--line); } .nf h2 { margin: 0; display: flex; gap: 8px; align-items: center; } .nf ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .jq { display: grid; gap: 8px; } .jq details { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; } .jq summary { font-weight: 600; cursor: pointer; }
 .jq p { margin: 6px 0 0; }`;
 

@@ -80,12 +80,12 @@ ${featherGroup(`class="sxa-fe" transform="${tr(S.at, S.scale)}" stroke-width="${
 export const MARK_ART_CSS = `.sxa-tile { fill: var(--sxa-tile); stroke: var(--sxa-tile-line); stroke-width: .3; }
 .sxa-fe { stroke: #ffffff; transform-origin: 0 0; animation: sxa-fe 1.6s .2s cubic-bezier(.65,0,.35,1) both; }
 .sxa-sh { animation: sxa-draw 1.5s 1s cubic-bezier(.45,0,.2,1) both; }
-.sxa-glow { opacity: .55; }
+.sxa-glow { opacity: .55; animation: sxa-draw 1.5s 1s cubic-bezier(.45,0,.2,1) both, sxa-breathe 4s 2.6s ease-in-out infinite; }
 .sxa-pop { transform-box: fill-box; transform-origin: center; animation: sxa-pop .7s cubic-bezier(.2,.7,.2,1) both; }
 .sxa-halo { opacity: var(--sxa-halo); animation: sxa-in 1s 2.1s both; }
-.sxa-ring { fill: none; stroke: var(--sxa-copper); stroke-opacity: .5; stroke-width: 1; stroke-dasharray: 1.5 7; transform-box: fill-box; transform-origin: center; }
+.sxa-ring { fill: none; stroke: var(--sxa-copper); stroke-opacity: .5; stroke-width: 1; stroke-dasharray: 1.5 7; transform-box: fill-box; transform-origin: center; animation: sxa-in 1s 2.1s both, sxa-turn 60s 2.1s linear infinite; }
 .sxa-node { fill: var(--sxa-copper); animation: sxa-in .6s 2.4s both; }
-.sxa-scan { opacity: 0; }
+.sxa-scan { opacity: 0; animation: sxa-scan 7s 2.4s ease-in-out infinite; }
 @keyframes sxa-pop { 0% { opacity: 0; transform: scale(.82); } 60% { opacity: 1; } 100% { opacity: 1; transform: scale(1); } }
 @keyframes sxa-fe { 0%, 30% { transform: translate(${P.at[0] - S.shieldAt[0]}px, ${P.at[1] - S.shieldAt[1]}px) scale(${P.scale}); stroke-width: ${P.stroke}; } 100% { transform: translate(${S.at[0]}px, ${S.at[1]}px) scale(${S.scale}); stroke-width: ${S.stroke}; } }
 @keyframes sxa-draw { 0% { stroke-dasharray: 100 100; stroke-dashoffset: 100; stroke-opacity: 0; } 3% { stroke-opacity: 1; } 100% { stroke-dasharray: 100 100; stroke-dashoffset: 0; stroke-opacity: 1; } }
@@ -112,6 +112,8 @@ const flat = (text: string) => text.replace(/\*\*|`/g, "").replace(/\s+/g, " ");
 export interface PqFacts {
   /** The passkey algorithm every approval is signed with (classical). */
   passkey: string;
+  /** The second signature of an approval where the passkey can hold its key (the hybrid approval's default leg). */
+  leg: string;
   /** The hybrid signature scheme of the audit checkpoints and manifests, as the records write it. */
   scheme: string;
   /** The same, as people write it (each half capitalised, joined by " + "). */
@@ -135,6 +137,8 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const f = flat(text);
   const passkey = /Every approval is a WebAuthn passkey signature over the hash of the exact terms\. Today that signature is (ES\d+) \(ECDSA P-256\)/.exec(f)?.[1];
   if (!passkey) throw new Error(`${PQ_DOC} no longer says which algorithm every approval's passkey signs with`);
+  const leg = /^\| Hybrid post-quantum approval[^|\n]*\| The passkey's (?:ES\d+) \*\*and\*\* an (ML-DSA-\d+) leg \(FIPS 204/m.exec(text)?.[1];
+  if (!leg) throw new Error(`${PQ_DOC} no longer says which key signs an approval beside the passkey`);
   const scheme = /sig_scheme: "([a-z0-9-]+\+[a-z0-9-]+)"/.exec(f)?.[1];
   if (!scheme) throw new Error(`${PQ_DOC} no longer names the hybrid sig_scheme`);
   if (!f.includes("A hybrid record verifies only when both do")) throw new Error(`${PQ_DOC} no longer says a hybrid record needs both signatures`);
@@ -151,7 +155,7 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const intent = im[2] ? `${im[1]} + ${im[2]}` : im[1]!;
   const bom = JSON.parse(cbom) as { bomFormat?: string; specVersion?: string };
   if (bom.bomFormat !== "CycloneDX" || !bom.specVersion) throw new Error(`${CBOM} is not a CycloneDX file`);
-  return { passkey, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
+  return { passkey, leg, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
 }
 
 /** The four layers the picture names, top to bottom, each a short title and one line of what holds it. */

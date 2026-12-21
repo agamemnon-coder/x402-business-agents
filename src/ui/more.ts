@@ -56,9 +56,12 @@ export type PageKey = "home" | "watch" | "try" | "runs" | MoreKey;
 /** The header item a page marks: its own, when it is one of the four; no other page marks anything. */
 export const menuItemOf = (page: string | null): MoreKey | null => MORE_LINKS.find((l) => l.key === page && l.tab)?.key ?? null;
 
-/** The one button of the header: the pilot (built at /pilot). */
+/**
+ * The one button of the header: the trial at /pilot, on the visitor's own invoices. Two words kept apart: the trial there
+ * is seven days in the sandbox; "a pilot" is 30 days under a written agreement, and is booked on /business.
+ */
 export const PILOT_PATH = "/pilot";
-export const PILOT_LABEL = "Start a pilot";
+export const PILOT_LABEL = "Try your invoices";
 export const MENU_LABEL = "Menu";
 /** Purser Cloud's sign-in (21 Dec 2026, the owner: "Log in" beside the pilot). */
 export const LOGIN_URL = "https://app.purseragent.com/";

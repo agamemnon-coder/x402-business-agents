@@ -33,7 +33,7 @@ export const OFFLINE_WORDS: readonly (readonly [hosted: string, offline: string]
   // offline word; its fine line is the one sandbox disclosure (cloud/src/try/presentMode.ts V2_COPY start.fine).
   // 13 Dec 2026 (the owner: no sandbox line under the hosted demo): the offline copy adds its own fine line after the
   // start's line (cloud/src/try/entry.ts draws START.fine only when there is one).
-  ['"text":"One live demo on test money. Agents paying agents comes last."', `"text":"One offline demo on test money. Agents paying agents comes last.","fine":${JSON.stringify(OFFLINE_TRY_NOTE)}`],
+  ['"text":"Every step of a payment, in a test company of your own: read, checked, signed, paid and booked. Test money only."', `"text":"Every step of a payment, in a test company of your own: read, checked, signed, paid and booked. Test money only.","fine":${JSON.stringify(OFFLINE_TRY_NOTE)}`],
   ["Test money only · Airwallex sandbox", "Test money only · simulated bank (offline)"],
   ["Claude reads the PDF; code checks what it read.", "In this offline copy code reads the PDF (no Claude call) and checks what it read."],
   ["'Claude reads the PDF'", "'code reads the PDF (offline: no Claude)'"],

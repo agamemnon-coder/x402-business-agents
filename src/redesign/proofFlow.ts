@@ -264,10 +264,10 @@ export const FLOW_JS = `
 const stageOf = FLOW_STEPS.map((s, i) => `.ps-panel#${s.id} .pp-n::before { content: "Stage ${i + 1} of ${FLOW_STEPS.length} · "; }`).join("\n");
 
 export const FLOW_CSS = `
-.pstage { --pc: var(--accent); --ps: var(--accent-soft); margin: 6px 0 22px; }
+.pstage { --pc: var(--muted); --ps: var(--accent-soft); margin: 6px 0 22px; }
 .pstage .claude { --pc: var(--claude); --ps: var(--claude-soft); } .pstage .ok { --pc: var(--ok); --ps: var(--ok-soft); }
 .pstage .awx { --pc: var(--awx); --ps: var(--awx-soft); } .pstage .bad { --pc: var(--bad); --ps: var(--bad-soft); }
-.pstage .ink { --pc: var(--text); --ps: var(--sunken); } .pstage .accent { --pc: var(--accent); --ps: var(--accent-soft); }
+.pstage .ink { --pc: var(--text); --ps: var(--sunken); } .pstage .accent { --pc: var(--muted); --ps: var(--accent-soft); }
 /* The strip: eight pills in one rounded bar; the chosen one filled. */
 .ps-tabs { display: flex; gap: 4px; padding: 6px; margin: 0 0 14px; border: 1px solid var(--border); border-radius: 18px; background: color-mix(in srgb, var(--surface) 80%, transparent); overflow-x: auto; scrollbar-width: none; counter-reset: pst; }
 .ps-tabs::-webkit-scrollbar { display: none; }
@@ -276,7 +276,7 @@ export const FLOW_CSS = `
 .ps-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ps-tabs .ps-n::before { counter-increment: pst; content: counter(pst); }
 .pstage .ps-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sunken); color: var(--muted); font-size: 14px; font-weight: 600; flex: none; font-variant-numeric: tabular-nums; }
-.ps-tabs a[aria-selected="true"] { background: var(--btn-bg, var(--accent)); color: var(--btn-ink, var(--text)); }
+.ps-tabs a[aria-selected="true"] { background: var(--btn-bg); color: var(--btn-ink, var(--text)); }
 .ps-tabs a[aria-selected="true"] .ps-n { background: color-mix(in srgb, var(--btn-ink, #fff) 16%, transparent); color: inherit; }
 /* The body: the list on the left, the panel on the right. */
 .ps-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -286,9 +286,9 @@ ol.ps-list::before { content: ""; position: absolute; left: 21px; top: 34px; bot
 .ps-row > a.ps-sel { display: grid; grid-template-columns: 14.5em minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 56px; padding: 8px 128px 8px 14px; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--sunken) 40%, var(--surface)); color: inherit; text-decoration: none; transition: border-color .2s, background .2s; }
 .ps-row > a.ps-sel:hover { border-color: color-mix(in srgb, var(--pc) 45%, var(--border)); }
 .ps-row > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ps-row.on > a.ps-sel { border-color: var(--accent); background: var(--card); }
+.ps-row.on > a.ps-sel { border-color: var(--track); background: var(--card); }
 .ps-dot { position: absolute; left: -24px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--surface); border: 2px solid color-mix(in srgb, var(--muted) 70%, transparent); transition: all .3s; }
-.ps-row.on .ps-dot { left: -26px; width: 16px; height: 16px; margin-top: -8px; background: var(--accent); border-color: var(--accent); }
+.ps-row.on .ps-dot { left: -26px; width: 16px; height: 16px; margin-top: -8px; background: var(--muted); border-color: var(--track); }
 .ps-t { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 .ps-list .ps-n { background: transparent; width: auto; height: auto; color: var(--muted); font-size: 16px; }
 .ps-list .ps-n::before { counter-increment: psl; content: counter(psl) "."; }
@@ -298,13 +298,12 @@ ol.ps-list::before { content: ""; position: absolute; left: 21px; top: 34px; bot
 .ps-chip.all { background: var(--ok-soft); color: var(--ok); }
 /* The panel: the chosen stage, what was verified, the four links. */
 .ps-panels { position: sticky; top: 84px; }
-.ps-panel { display: none; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: 22px; scroll-margin-top: 90px;
+.ps-panel { display: none; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: 22px; scroll-margin-top: 90px;
   background: var(--card); }
 .ps-panel:first-child, .ps-panel:target { display: flex; }
 .ps-panels:has(> .ps-panel:target) > .ps-panel:first-child:not(:target) { display: none; }
 .pstage.js .ps-panel { display: none; } .pstage.js .ps-panel.on { display: flex; }
-@media (prefers-reduced-motion: no-preference) { .pstage.js .ps-panel.on { animation: pp-in .35s ease-out both; } }
-@keyframes pp-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
 .pp-h { display: flex; align-items: center; gap: 14px; }
 .pp-ic { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--ps); color: var(--pc); }
 .pp-h h3 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
@@ -315,32 +314,32 @@ ${stageOf}
 ul.pp-ok { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .pp-c > a { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; gap: 10px; min-height: 44px; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; }
 .pp-c > a:hover, .pp-c > a:focus-visible { background: var(--sunken); }
-.pp-ck { display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.pp-ck { display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: var(--accent-soft); color: var(--text); }
 .pp-ct { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; line-height: 1.4; }
 .pp-ct .pf-f { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pp-st { font-size: 14px; color: var(--muted); }
 .pp-k { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; color: var(--muted); }
 .pstage .pf-tag { font-size: 14px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
 .pstage .pf-tag.sandbox, .pstage .pf-tag.testnet { background: var(--ok-soft); color: var(--ok); }
-.pp-r { color: var(--accent); font-weight: 600; }
-details.pp-more > summary, details.pp-lim > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--accent); }
+.pp-r { color: var(--text); font-weight: 600; }
+details.pp-more > summary, details.pp-lim > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text); }
 details.pp-more > summary::-webkit-details-marker, details.pp-lim > summary::-webkit-details-marker { display: none; }
 details.pp-more > summary::after, details.pp-lim > summary::after { content: "▾"; font-size: 14px; } details.pp-more[open] > summary::after, details.pp-lim[open] > summary::after { content: "▴"; }
 details.pp-lim > .pf-lim { margin-top: 8px; }
 .pp-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
 .pp-b { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--sunken) 50%, var(--surface)); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; transition: border-color .2s, transform .2s; }
 .pp-b svg { color: var(--muted); flex: none; } .pp-b span:first-of-type { flex: 1; }
-.pp-b:hover, .pp-b:focus-visible { border-color: var(--accent); }
+.pp-b:hover, .pp-b:focus-visible { border-color: var(--track); }
 .pstage .pf-ref { margin: 0; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; border: 1px dashed var(--bad); background: var(--bad-soft); color: var(--bad); font-size: 14px; font-weight: 600; }
 .pstage .pf-lim { padding: 10px 12px; border-radius: 10px; background: var(--sunken); }
 .pstage .pf-lim h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .pstage .pf-lim ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 14px; line-height: 1.45; }
 .pstage .pf-lim.pf-pro { background: var(--ok-soft); }
 .pstage a.pf-try { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--bad); background: var(--bad-soft); color: var(--bad); font-weight: 600; font-size: 14px; text-decoration: none; }
-.pstage a.pf-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); font-weight: 600; font-size: 14px; text-decoration: none; }
+.pstage a.pf-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text); font-weight: 600; font-size: 14px; text-decoration: none; }
 .pstage a.pf-more:hover { text-decoration: underline; }
 .ps-cap { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
-.ps-cap a.pf-nf { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.ps-cap a.pf-nf { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--text); font-weight: 600; text-decoration: none; }
 @media (max-width: 1180px) { .ps-row > a.ps-sel { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 899px) {
   .ps-body { grid-template-columns: minmax(0, 1fr); }

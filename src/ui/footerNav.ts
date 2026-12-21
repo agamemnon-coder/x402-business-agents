@@ -20,7 +20,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/partners/airwallex", "For Airwallex"]] },
   { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
   { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy", "Privacy"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/acceptable-use", "Acceptable use"], ["/responsible-disclosure", "Responsible disclosure"], ["/cookies", "Cookies"], ["/.well-known/security.txt", "security.txt"]] },
-  { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot", "Start a pilot"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Contact"]] },
+  { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot", "Try your invoices"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Book a pilot"]] },
 ];
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

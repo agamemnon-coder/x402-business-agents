@@ -202,7 +202,7 @@ a.verdict:hover { text-decoration: underline; }
 /* Number tile. */
 .tile { display: flex; flex-direction: column; gap: 4px; padding: 22px; text-decoration: none; transition: transform .2s, border-color .2s; }
 .tile:hover { border-color: var(--accent); }
-.tile .v { font-size: clamp(34px, 3.6vw, 46px); font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.tile .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .tile .l { color: var(--text); font-size: 16px; font-weight: 600; line-height: 1.3; }
 .tile .x { color: var(--muted); font-size: 16px; line-height: 1.45; margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tile .parts { display: block; font-size: 16px; font-weight: 600; color: var(--muted); margin-top: 2px; line-height: 1.4; }

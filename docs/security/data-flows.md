@@ -32,7 +32,8 @@ flowchart LR
 The site's Worker (`kit11`, purseragent.com) serves the pages. Only when the owner sets `WEB_ANALYTICS_TOKEN`, each
 public page also loads Cloudflare Web Analytics' beacon, which reports the page view straight to Cloudflare: the
 address and referrer without query or fragment, the user agent and load timings; no cookie, no browser storage. Never
-on the CFO's dashboard, the phone pages, `/inbox`, `/verify` or `/pilot-scope`; each counted page's CSP names the two
+on a page where a person signs with a passkey (Home, `/pilot`, the full demo), the CFO's dashboard, the phone pages,
+`/inbox`, `/verify` or `/pilot-scope`; each counted page's CSP names the two
 hosts and nothing else (the Worker's `webAnalytics.ts`; [worker/README.md](../../worker/README.md#cloudflare-web-analytics)).
 
 ```mermaid

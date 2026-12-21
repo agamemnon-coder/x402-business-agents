@@ -270,9 +270,9 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
 export const evidenceItems = (groups: EvGroup[] = securityEvidence()): EvItem[] => groups.flatMap((g) => g.items);
 
 export const EVIDENCE_CSS = `.ev { padding: 18px; display: grid; gap: 14px; min-width: 0; }
-.ev h2.ev-h { font-size: 21px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
-.ev .ev-sub { margin: 0; font-size: 15.5px; color: var(--muted); line-height: 1.5; max-width: 48em; }
-.ev h3 { margin: 6px 0 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.ev h2.ev-h { font-size: 18px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
+.ev .ev-sub { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.5; max-width: 48em; }
+.ev h3 { margin: 6px 0 0; font-size: 16px; font-weight: 600; color: var(--muted); }
 .ev-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 600px) { .ev-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
 .ev-grid > li { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 14px; background: var(--sunken); border: 1px solid var(--border); min-width: 0; }
@@ -280,16 +280,16 @@ export const EVIDENCE_CSS = `.ev { padding: 18px; display: grid; gap: 14px; min-
    figure, its words and the whole tile around them; the second link stays a link of its own, above it. */
 .ev-grid a.ev-a { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; outline: none; }
 .ev-grid a.ev-a::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
-.ev-grid > li:has(a.ev-a:hover), .ev-grid > li:has(a.ev-a:focus-visible) { border-color: var(--accent); background: var(--surface); }
+.ev-grid > li:has(a.ev-a:hover), .ev-grid > li:has(a.ev-a:focus-visible) { border-color: var(--track); background: var(--surface); }
 .ev-grid > li:has(a.ev-a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ev-grid > li .links a { position: relative; z-index: 1; }
 .ev-grid .ev-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.ev-grid .ev-fig { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ev-grid .ev-tag { flex: none; font-size: 14px; font-weight: 650; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+.ev-grid .ev-fig { font-size: 28px; font-weight: 600; letter-spacing: -.025em; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ev-grid .ev-tag { flex: none; font-size: 14px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
 .ev-grid .ev-tag.t-test, .ev-grid .ev-tag.t-check { color: var(--ok); }
-.ev-grid .ev-tag.t-ci, .ev-grid .ev-tag.t-external { color: var(--accent); }
-.ev-grid .ev-lab { margin: 0; font-size: 15.5px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
-.ev-grid .ev-note { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.ev-grid .ev-tag.t-ci, .ev-grid .ev-tag.t-external { color: var(--text); }
+.ev-grid .ev-lab { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ev-grid .ev-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 .ev-grid .links { margin-top: auto; padding-top: 2px; }`;
 
 /** Where an item's tile leads: its own `go`, else its record. */

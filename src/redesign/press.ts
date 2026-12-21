@@ -37,13 +37,13 @@ main.sk.pr-press { padding-bottom: 72px; }
 .pp-facts dt { color: var(--muted); font-size: 14px; margin: 0 0 6px; }
 .pp-facts dd { margin: 0; font-size: 16px; line-height: 1.45; }
 .pp-sec { margin-top: 56px; }
-.pp-quote { margin: 0; padding: 22px 24px; border-radius: 18px; border-left: 3px solid var(--sk-blue); }
+.pp-quote { margin: 0; padding: 22px 24px; border-radius: 18px; border-left: 1px solid var(--line); }
 .pp-quote p { margin: 0 0 10px; font-size: 18px; line-height: 1.55; }
 .pp-quote footer { color: var(--muted); font-size: 14px; }
 .pp-quote + .pp-quote { margin-top: 14px; }
 .pp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .pp-list li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; }
-.pp-list .i { color: var(--sk-pale); flex: none; }
+.pp-list .i { color: var(--muted); flex: none; }
 .pp-honest { margin-top: 28px; color: var(--muted); font-size: 14px; }
 `;
 
@@ -60,7 +60,7 @@ export function pressPage(): string {
   const quotes = [LEAD_QUOTE, ...a.quotes.filter((q) => q.startsWith("Purser,") || q.startsWith("Purser used"))];
   const links: [string, string, string][] = [
     ["external-link", a.source.url, "Airwallex's announcement of the winners"],
-    ["play", `${SITE_URL}/try`, "Try Purser yourself, with test money"],
+    ["play", `${SITE_URL}/home#demo`, "Try Purser yourself, with test money"],
     ["file-check", `${SITE_URL}/proof`, "The proof: every figure with its record"],
     ["database", REPO, "The code, open on GitHub"],
     ["feather", `${REPO}/tree/main/docs/assets/brand`, "Logo and brand files"],

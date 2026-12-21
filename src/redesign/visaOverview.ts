@@ -100,8 +100,8 @@ export const VISA_OVERVIEW_CSS = `.vo { padding: 18px 20px; display: grid; gap: 
 .vo h2 { font-size: 18px; margin: 0; }
 .vo-runs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .vo-run { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; min-width: 0; }
-a.vo-run:hover, a.vo-run:focus-visible { border-color: var(--accent); }
-.vo-tag { font-size: 14px; font-weight: 600; color: var(--accent); }
+a.vo-run:hover, a.vo-run:focus-visible { border-color: var(--track); }
+.vo-tag { font-size: 14px; font-weight: 600; color: var(--text); }
 .vo-t { font-size: 16px; line-height: 1.3; }
 .vo-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .vo-stats > span { display: grid; } .vo-stats b { font-size: 24px; line-height: 1.1; } .vo-stats small { font-size: 14px; color: var(--muted); }

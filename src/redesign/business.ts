@@ -26,7 +26,7 @@ import { residency } from "./privacy.js";
 import { TERMS_FIELD, legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { INVITE_CSS } from "../ui/siteFlow.js";
-import { PILOT_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
+import { PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
 import { PARTS_CSS, partHtml, rowsHtml, type Part } from "./parts.js";
 import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
@@ -70,9 +70,8 @@ export const TRY_TAG = "2 minutes, and your test company is deleted after 24 hou
 export const BUSINESS_HEAD = "Invoices on autopilot. Within your limits.";
 export const BUSINESS_LINE = "A 30-day pilot in the sandbox, on test money: your team measures how many checks it still does by hand, and the time they take.";
 export const BUSINESS_RUN = "Agents read, check and prepare every supplier invoice. The small ones are paid. For the rest you sign, and only for exactly what you saw.";
-export const PILOT_START = "Start a pilot";
-/** The form on this page: a request a person answers. */
-export const PILOT_ASK = "Talk to us first";
+/** The form on this page: a pilot, 30 days under a written agreement; a person answers. The trial is /pilot's. */
+export const PILOT_BOOK = "Book a pilot";
 export const TRY_LABEL = "See the live demo";
 export const END_HEAD = "Start with one workflow";
 /** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
@@ -126,7 +125,7 @@ export const BUSINESS_CSS = `.bz-sub { margin: 0; color: var(--muted); font-size
 .bz-proof { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
 .bz-proof a { display: grid; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--sunken); color: inherit; text-decoration: none; min-height: 44px; min-width: 0; }
 .bz-proof a:hover { outline: 2px solid var(--accent); }
-.bz-proof .k { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--accent); }
+.bz-proof .k { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text); }
 .bz-proof .v { font-size: 18px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bz-proof .t { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .bz-proof .g { justify-self: start; font-size: 14px; font-weight: 600; color: var(--muted); background: var(--surface); border-radius: 999px; padding: 1px 8px; margin-top: 4px; }`;
@@ -156,7 +155,7 @@ export const PILOT_COMMENTS_HINT = "Invoices a month, your bank, what you want t
  */
 export const PILOT_NEXT: readonly string[] = [`A person replies within ${PILOT_REPLY_WORKING_DAYS} working days`, "We set up your sandbox company", "Face ID for the CFO, test money"];
 /** The popover's title and its one line (20 Dec 2026, the owner: "a tight screen, as little text as possible"). */
-export const PILOT_TITLE = "Start your pilot";
+export const PILOT_TITLE = "Book a pilot";
 export const PILOT_LEAD = "Free 30-day pilot. Test money only.";
 /** The optional fields' fold. */
 export const PILOT_MORE = "Add details";
@@ -386,7 +385,7 @@ small.pr-n { justify-self: end; }
 .pr-drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .pr-drop.has label, .pr-drop.has input[type="file"] { pointer-events: none; }
 .pr-dz, .pr-pick { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--track); }
-.pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: var(--accent); }
+.pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: var(--track); }
 .pr-dz > span:last-child, .pr-pick > span:nth-child(2) { display: grid; min-width: 0; }
 .pr-dz b, .pr-pick b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pr-dz small, .pr-pick small { color: var(--muted); font-size: 14px; }
@@ -484,7 +483,7 @@ export function businessPage(): string {
   const body = `<main class="plain">
 <section class="hero" aria-labelledby="bzh-h"><div class="hero-t"><h1 id="bzh-h">${esc(BUSINESS_HEAD)}</h1>
 <p class="l">${esc(BUSINESS_RUN)}</p>
-<div class="acts"><a class="btn big primary" href="${PILOT_PATH}">${esc(PILOT_START)}</a><button class="btn big" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_ASK)}</button></div>
+<div class="acts"><button class="btn big primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn big" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a></div>
 <p class="quiet"><a href="${TRY_URL}">${esc(TRY_LABEL)}</a></p></div>
 <div>${rowsHtml(PILOT_STEPS.map((x) => ({ title: x.title, text: x.line })), true)}</div></section>
 ${problem && now ? partHtml({ id: "why", head: "A limit in a prompt is not a control", sub: WHY_COMPANY_NOTE_LAST, rows: [problem, now].map((w) => ({ title: w.label, text: sentence(w.text), href: blobOf(w.page), external: true, rec: `docs/business/${w.page}` })) }) : ""}
@@ -492,7 +491,7 @@ ${partHtml(TEAM)}
 ${partHtml({ id: "rules", head: "Seven rules no agent can talk its way past", sub: "They are code, not instructions to an AI, and each has a test that tries to break it.", rows: GUARANTEES.map((g) => ({ title: g.title, text: g.line })), extra: `<p><a href="security">${esc("Security, in full")}</a></p>` })}
 ${proofPart()}
 ${partHtml({ id: "rails", head: "What it works with", sub: BUSINESS_HONEST, rows: RAILS_ROW.map((r) => ({ title: r.name, text: r.what, href: r.href })) })}
-<section class="invite" aria-labelledby="bz-end-h"><div class="card go"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><a class="btn big primary" href="${PILOT_PATH}">${esc(PILOT_START)}</a></div></section>
+<section class="invite" aria-labelledby="bz-end-h"><div class="card go"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn big primary" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>
 <div class="bzr" id="pilot" popover>
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
@@ -544,9 +543,9 @@ const ONE_CSS = `.op { padding: 22px 0 28px; }
 .sheet header.sh { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; border-bottom: 2px solid var(--text); padding-bottom: 10px; }
 .sheet header.sh b { font-size: 28px; font-weight: 600; letter-spacing: -.02em; display: inline-flex; align-items: center; gap: 8px; }
 .sheet header.sh span { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.sheet h1 { margin: 0; font-size: clamp(22px, 3vw, 28px); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.sheet h1 { margin: 0;  font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
 .sheet p { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
-.sheet h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--accent); }
+.sheet h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--text); }
 .sheet .two { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 700px) { .sheet .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sheet ul.t { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
@@ -559,7 +558,7 @@ const ONE_CSS = `.op { padding: 22px 0 28px; }
 .sheet ol.s li b { font-size: 14px; }
 .sheet .bz-proof .v { font-size: 16px; }
 .sheet footer.sf { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between; font-size: 14px; }
-.sheet footer.sf a { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.sheet footer.sf a { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .sheet small.n { color: var(--muted); font-size: 14px; line-height: 1.4; }
 @media print {
   @page { size: A4; margin: 10mm; }

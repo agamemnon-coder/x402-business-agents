@@ -122,12 +122,12 @@ export const ARCH_CSS = `.aarch { padding: 16px 20px; display: grid; gap: 12px; 
   .aa-n + .aa-n::before { left: 28px; top: -16px; width: 2px; height: 14px; } .aa-n + .aa-n::after { left: 24px; top: -6px; border: 5px solid transparent; border-top-color: var(--faint); border-bottom: 0; } }
 `;
 export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid; gap: 12px; }
-.as-h { margin: 0; font-size: clamp(19px, 2vw, 23px); font-weight: 600; letter-spacing: -.01em; }
+.as-h { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
 .as-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: center; }
 @media (max-width: 760px) { .as-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; } .as-fig { order: -1; } }
 .as-rise line { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 4; } .as-rise text { fill: var(--muted); font: 600 13px Inter, system-ui, sans-serif; }
 .as-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.as-s { display: grid; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--sunken); border-left: 4px solid var(--border); min-width: 0; }
+.as-s { display: grid; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--sunken); border-left: 1px solid var(--line); min-width: 0; }
 .as-s.s1 { border-left-color: var(--metal); } .as-s.s2 { border-left-color: var(--faint); } .as-s.s3 { border-left-color: var(--bad); background: var(--bad-soft); }
 .as-k { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .as-s.s3 .as-k { color: var(--bad); }
@@ -136,8 +136,8 @@ export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid;
 .as-s a.pf, .as-then a.pf { font-size: 14px; display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; }
 /* The link on the red tint: the accent read 4.46:1 there (axe, 30 Nov); one step darker in light, the accent in dark. */
 .as-s.s3 a.pf { color: #1d4ed8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .as-s.s3 a.pf { color: var(--accent); } }
-:root[data-theme="dark"] .as-s.s3 a.pf { color: var(--accent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .as-s.s3 a.pf { color: var(--text); } }
+:root[data-theme="dark"] .as-s.s3 a.pf { color: var(--text); }
 .as-fig { margin: 0; min-width: 0; }
 .as-chart { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; overflow: visible; }
 .as-base { stroke: var(--border); stroke-width: 2; }
@@ -152,20 +152,5 @@ export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid;
 ${ARCH_CSS}
 /* Played once (the owner, 21 Nov): the mandate, the paid bars, the price rise, then the refusal. Nothing moves under
    reduced motion: the scene is its final frame. */
-@media (prefers-reduced-motion: no-preference) {
-  .ascene .as-s, .ascene .as-then { animation: as-in .5s ease-out both; }
-  .ascene .s1 { animation-delay: .1s; } .ascene .s2 { animation-delay: 1.5s; } .ascene .s3 { animation-delay: 2.6s; } .ascene .as-then { animation-delay: 3.4s; }
-  .ascene .as-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: as-grow .45s ease-out both; }
-  .ascene .as-b.b1 .as-bar { animation-delay: .4s; } .ascene .as-b.b2 .as-bar { animation-delay: .6s; } .ascene .as-b.b3 .as-bar { animation-delay: .8s; } .ascene .as-b.b4 .as-bar { animation-delay: 1s; }
-  .ascene .as-b.no .as-bar { animation: as-grow .6s ease-out 1.8s both, as-flash .5s ease-out 2.6s 2; }
-  .ascene .as-b .as-v, .ascene .as-b .as-r, .ascene .as-tick { animation: as-in .35s ease-out both; }
-  .ascene .as-b.b1 .as-v, .ascene .as-b.b1 .as-r, .ascene .as-b.b1 .as-tick { animation-delay: .7s; } .ascene .as-b.b2 .as-v, .ascene .as-b.b2 .as-r, .ascene .as-b.b2 .as-tick { animation-delay: .9s; }
-  .ascene .as-b.b3 .as-v, .ascene .as-b.b3 .as-r, .ascene .as-b.b3 .as-tick { animation-delay: 1.1s; } .ascene .as-b.b4 .as-v, .ascene .as-b.b4 .as-r, .ascene .as-b.b4 .as-tick { animation-delay: 1.3s; }
-  .ascene .as-b.no .as-v, .ascene .as-b.no .as-r { animation: as-in .35s ease-out 2.2s both; }
-  .ascene .as-x { animation: as-in .3s ease-out 2.6s both; }
-  .ascene .as-cap, .ascene .as-capl { animation: as-in .5s ease-out .2s both; } .ascene .as-rise { animation: as-in .4s ease-out 1.5s both; }
-  .aarch .aa-n { animation: as-in .45s ease-out both; } .aarch .aa-n:nth-child(2) { animation-delay: .12s; } .aarch .aa-n:nth-child(3) { animation-delay: .24s; } .aarch .aa-n:nth-child(4) { animation-delay: .36s; }
-}
-@keyframes as-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes as-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-@keyframes as-flash { 50% { opacity: .45; } }`;
+
+`;
