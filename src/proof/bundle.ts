@@ -48,7 +48,7 @@ export const PROOF_MEANS = [
  * What Purser's signature adds, for a bundle that carries one (4 Dec): word for word on /verify and in the command line.
  * It says who made the file, not that the engine decided well.
  */
-export const PROOF_SIGNED_MEANS = "Purser's signature (Ed25519 and ML-DSA-65, the company's audit checkpoint keys) covers the whole file: the decision and the ledger entries are as Purser's engine made them, not changed since. It proves who made the file, not that the decision was right.";
+export const PROOF_SIGNED_MEANS = "Purser's signature (Ed25519 and ML-DSA, the company's audit checkpoint keys) covers the whole file: the decision and the ledger entries are as Purser's engine made them, not changed since. It proves who made the file, not that the decision was right.";
 /** The line of PROOF_MEANS that only a refusal's bundle (one with asked terms) bears out. */
 export const PROOF_REFUSAL_MEANS = PROOF_MEANS[1];
 /** What a valid bundle proves, for this bundle: the refusal line only when it carries the asked terms. */
@@ -114,6 +114,13 @@ export interface ProofBundle {
    * and -50 are ML-DSA-44, -65 and -87 (a post-quantum passkey, COSE key type AKP, RFC 9964).
    */
   public_key: { format: "cose"; cose: string; alg: number | null };
+  /**
+   * Since 21 Dec 2026, an approval with two signatures (docs/security/post-quantum.md): the assertion of the post-quantum
+   * key bound to this passkey (ML-DSA-87 or -65, a WebAuthn assertion), over the same terms, and that key. Its signature
+   * is checked like the passkey's own. That the key is bound to this passkey is the engine's record. A file without it
+   * was signed by the passkey alone, or the field was taken off: the checks say so (ProofResult.approval).
+   */
+  pq_approval?: ProofAssertion & { public_key: { format: "cose"; cose: string; alg: number | null } };
   /** What the engine decided, in its own words. */
   decision: {
     outcome: string;
@@ -167,12 +174,14 @@ export interface ProofResult {
   complete: boolean;
   /** Purser's signature: verified (both halves), unchecked (a half not checked here), failed, or none (labelled). */
   purser: { state: "verified" | "unchecked" | "failed" | "none"; words: string };
+  /** Who signed these terms: the passkey and its post-quantum key, or the passkey alone. Absent when the file is no bundle. */
+  approval?: { state: "hybrid" | "unchecked" | "failed" | "passkey-alone"; words: string };
 }
 
 /** What the caller can add to the checks: an ML-DSA verifier (npm run verify-bundle's), and keys it pins. */
 export interface ProofVerifyOptions {
   /** ML-DSA (FIPS 204) of the signature's suite (sig_scheme) under the context, over the message (UTF-8): true, false, or "unavailable". */
-  pqVerify?: (context: string, message: string, signature: string, publicKey: string, sigScheme: string) => boolean | "unavailable";
+  pqVerify?: (context: string, message: string, signature: string, publicKey: string, sigScheme: string) => boolean | "unavailable" | Promise<boolean | "unavailable">;
   /** The crypto-agility switch (src/config/cryptoAgility.ts), handed in by Node: why a suite is refused, or null. */
   suiteRefusal?: (sigScheme: string) => string | null;
   /** Public keys (base64url, raw) Purser's signature must be made with: the Ed25519 one and the ML-DSA-65 one. */
@@ -295,9 +304,47 @@ function pvMoney(c) { var n = Math.abs(c); return (c < 0 ? "-" : "") + Math.floo
 function verifyProofBundle(b, o) {
   var r;
   try { r = pvVerify(b); } catch (e) { r = Promise.resolve({ ok: false, checks: [{ check: "error", ok: false, detail: e && typeof e.message === "string" ? e.message : "the file could not be read" }] }); }
-  return r.then(function (x) { return pvStark(b, pvIsObj(o) ? o : {}, x); }).then(function (x) { return pvPurser(b, pvIsObj(o) ? o : {}, x); }).catch(function (e) {
+  return r.then(function (x) { return pvPqApproval(b, x); }).then(function (x) { return pvStark(b, pvIsObj(o) ? o : {}, x); }).then(function (x) { return pvPurser(b, pvIsObj(o) ? o : {}, x); }).catch(function (e) {
     return { ok: false, complete: true, purser: { state: "failed", words: "not checked" }, checks: [{ check: "error", ok: false, detail: e && e.message ? e.message : String(e) }] };
   });
+}
+// The approval's second signature (21 Dec 2026), when the bundle carries one: the post-quantum key bound to the passkey
+// signed the same terms, for the same site, with its user verified. Checked like the passkey's: the challenge from the
+// terms' own hash, never from the file. ML-DSA that nothing here can check is NOT checked: never a pass.
+var PV_ALONE = "signed by the passkey alone: this file carries no post-quantum signature";
+function pvPqApproval(b, r) {
+  if (!(r.checks.length > 0 && r.checks[0].check === "format" && r.checks[0].ok)) return r;
+  if (b.pq_approval === undefined) { r.approval = { state: "passkey-alone", words: PV_ALONE }; return r; }
+  function add(ok, detail, unchecked) {
+    r.checks.push(unchecked ? { check: "post-quantum signature", ok: false, detail: detail, unchecked: true } : { check: "post-quantum signature", ok: !!ok, detail: detail });
+    r.ok = r.checks.every(function (c) { return c.ok || c.unchecked === true; });
+    r.approval = { state: unchecked ? "unchecked" : ok ? "hybrid" : "failed", words: detail };
+    return r;
+  }
+  var q = b.pq_approval, S = ["credential_id", "authenticatorData", "clientDataJSON", "signature"], pk = pvIsObj(q) ? q.public_key : null;
+  var shaped = pvIsObj(q) && Object.keys(q).every(function (k) { return k === "public_key" || S.indexOf(k) >= 0; }) && S.every(function (k) { return typeof q[k] === "string" && /^[A-Za-z0-9_-]+$/.test(q[k]); })
+    && pvIsObj(pk) && typeof pk.cose === "string" && /^[A-Za-z0-9_-]+$/.test(pk.cose);
+  var ad = shaped ? pvB64u(q.authenticatorData) : null, cdj = shaped ? pvB64u(q.clientDataJSON) : null, sig = shaped ? pvB64u(q.signature) : null, cose = shaped ? pvB64u(pk.cose) : null;
+  if (!ad || !cdj || !sig || !cose) return add(false, "pq_approval is not a WebAuthn assertion with its public key: a field is missing, unknown or not base64url");
+  if (q.credential_id === b.assertion.credential_id || pk.cose === b.public_key.cose) return add(false, "the second signature is by the passkey itself, not by a second key");
+  var cd, text;
+  try { cd = JSON.parse(new TextDecoder().decode(cdj)); } catch (e) { cd = null; }
+  try { text = pvNoNumbers(b.terms) ? pvJcs(b.terms) : null; } catch (e) { text = null; }
+  if (text === null) return add(false, "the terms have no canonical form to check it over");
+  return pvShaHex(text).then(function (h) {
+    return Promise.all([pvSha(pvConcat(pvUtf8(PV_APPROVE_TAG), pvFromHex(h))).then(pvHex), pvShaHex(b.rp_id), pvSha(cdj), pvKey(cose)]).then(function (x) {
+      var ch = pvIsObj(cd) && typeof cd.challenge === "string" && /^[A-Za-z0-9_-]+$/.test(cd.challenge) ? pvB64u(cd.challenge) : null, k = x[3];
+      if (!k.mlDsa || k.alg === "ML-DSA-44") return add(false, "the second key is " + k.alg + ", not ML-DSA-65 or ML-DSA-87: no post-quantum signature");
+      if (!ch || pvHex(ch) !== x[0]) return add(false, k.alg + " signed other terms: its challenge is not derived from the terms hash " + pvShort(h));
+      if (cd.type !== "webauthn.get" || cd.origin !== b.origin || cd.crossOrigin === true) return add(false, "its client data is not an approval for " + b.origin);
+      if (ad.length < 37 || pvHex(ad.slice(0, 32)) !== x[1]) return add(false, "it was made for another site than " + b.rp_id);
+      if ((ad[32] & 5) !== 5) return add(false, "its flags do not say the user was present and verified");
+      return pvMlDsa(k.mlDsa, sig, pvConcat(ad, x[2])).then(function (ok) {
+        if (ok === null) return add(false, k.alg + " NOT checked here: nothing on this page can check " + k.alg + "; npm run verify-bundle checks it", true);
+        return add(ok, k.alg + (ok ? " verifies over the same terms (" + pvShort(h) + "), beside the passkey; that this key is bound to this passkey is the engine's record" : " does not verify over these terms with its public key"));
+      });
+    });
+  }).catch(function (e) { return add(false, e && e.message ? e.message : String(e)); });
 }
 // The STARK proof (4 Dec; docs/security/stark-proofs.md), when the bundle carries one: checked only by the verifier the
 // caller hands in (o.starkVerify, the pinned WebAssembly build), else NOT checked: never a pass. A proof about other terms,
@@ -369,8 +416,7 @@ function pvPurser(b, o, r) {
     var h = x[0], msg = PV_SIG_V + "\n" + h, keys = "Ed25519 key " + s.key_id + " and " + PQ + " key " + s.pq_key_id;
     if (x[1].slice(0, 16) !== s.key_id || x[2].slice(0, 16) !== s.pq_key_id) return add(false, "the key ids do not match the keys (" + keys + ")");
     return pvEd(pub, sig, pvUtf8(msg)).then(function (ed) {
-      var pq;
-      try { pq = typeof o.pqVerify === "function" ? o.pqVerify(PV_SIG_V, msg, s.pq_sig, s.pq_public_key, s.sig_scheme) : "unavailable"; } catch (e) { pq = false; }
+      return Promise.resolve().then(function () { return typeof o.pqVerify === "function" ? o.pqVerify(PV_SIG_V, msg, s.pq_sig, s.pq_public_key, s.sig_scheme) : "unavailable"; }).then(function (v) { return v; }, function () { return false; }).then(function (pq) {
       var over = " over SHA-256 " + pvShort(h) + " of the whole file";
       if (ed === false) return add(false, "Ed25519 (key " + s.key_id + ") does not verify" + over + ": the file was changed after Purser signed it, or another key signed it");
       if (pq === false) return add(false, PQ + " (key " + s.pq_key_id + ") does not verify" + over + ": the file was changed after Purser signed it (a forger of Ed25519 alone cannot make this half)");
@@ -382,6 +428,7 @@ function pvPurser(b, o, r) {
       }
       return add(true, "Purser's signature verifies, both halves, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ": the decision and the ledger entries are as the engine made them"
         + (pins ? "; both keys pinned" : "; compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys)"));
+      });
     });
   });
 }

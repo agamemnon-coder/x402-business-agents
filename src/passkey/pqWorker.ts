@@ -10,6 +10,7 @@
 //
 // handle() is the whole protocol, so the tests run it in Node exactly as the worker runs it.
 
+import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { bindLeg, createLeg, revokeChallenge, signWithLeg, zeroize, type LegRecord, type NewLeg, type Rp } from "./pqClient.js";
 
 export type PqRequest =
@@ -17,7 +18,9 @@ export type PqRequest =
   | { id: number; op: "bind"; handle: string; prf: ArrayBuffer | null; company_id: string; previous?: LegRecord }
   | { id: number; op: "assert"; record: LegRecord; prf: ArrayBuffer | null; challenge: string; rp: Rp }
   | { id: number; op: "revoke_challenge"; credential_id: string }
-  | { id: number; op: "forget"; handle: string };
+  | { id: number; op: "forget"; handle: string }
+  /** /verify (21 Dec): check an ML-DSA signature with this library; public data only, no key of this worker's. */
+  | { id: number; op: "verify"; name: string; public_key: Uint8Array; signature: Uint8Array; data: Uint8Array; context?: string };
 
 export type PqResponse = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: string };
 
@@ -45,6 +48,14 @@ function checkRp(rp: Rp): void {
   if (own && rp.origin !== own) throw new Error("this worker signs for its own origin only");
 }
 
+const VERIFIERS = new Map([["ML-DSA-65", ml_dsa65], ["ML-DSA-87", ml_dsa87]]);
+/** true or false; it throws for an algorithm this worker does not have, so the page says "not checked", never "pass". */
+function verifyMlDsa(name: string, publicKey: Uint8Array, signature: Uint8Array, data: Uint8Array, context?: string): boolean {
+  const lib = VERIFIERS.get(name);
+  if (!lib) throw new Error(`${name} cannot be checked here`);
+  try { return lib.verify(signature, data, publicKey, context ? { context: new TextEncoder().encode(context) } : {}) === true; } catch { return false; } // malformed input is not a signature
+}
+
 /** One request of the page, answered with what it may know: never a seed, a secret key or a PRF output. */
 export async function handle(m: PqRequest): Promise<PqResponse> {
   try {
@@ -67,6 +78,7 @@ export async function handle(m: PqRequest): Promise<PqResponse> {
       case "assert": checkRp(m.rp); return { id: m.id, ok: true, value: await signWithLeg(m.record, bytesOf(m.prf), m.challenge, m.rp) };
       case "revoke_challenge": return { id: m.id, ok: true, value: { challenge: await revokeChallenge(m.credential_id) } };
       case "forget": drop(m.handle); return { id: m.id, ok: true, value: null };
+      case "verify": return { id: m.id, ok: true, value: verifyMlDsa(m.name, m.public_key, m.signature, m.data, m.context) };
       default: return { id: (m as { id: number }).id, ok: false, error: "unknown request" };
     }
   } catch (e) {

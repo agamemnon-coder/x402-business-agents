@@ -237,13 +237,14 @@ describe("the sample proof bundles as downloads (Max, 15 Nov: \"I don't have any
     }
   });
 
-  it("/verify offers them under the drop zone with /try, and /proof's verify aside links them", async () => {
+  it("/verify offers them under the drop zone with the live demo, and /proof's verify aside links them", async () => {
     const { VERIFY_BUNDLE_PAGE } = await import("../src/servers/dashboard.js");
     const line = /<p class="nofile small" id="v-nofile">([\s\S]*?)<\/p>/.exec(VERIFY_BUNDLE_PAGE)?.[1] ?? "";
     expect(line).toMatch(/^No file yet\? /);
     expect(line).toContain('<a href="/verify/samples/try-paid.json" download="try-paid.json">Download a paid sample</a>');
     expect(line).toContain('<a href="/verify/samples/try-refused.json" download="try-refused.json">Download the refused sample</a>');
-    expect(line).toContain('or make your own on <a href="/try">/try</a> (2 minutes): the finish hands you the proof file.');
+    // 21 Dec 2026: the demo is on Home, so the line links there.
+    expect(line).toContain('or make your own in <a href="/home#demo">the live demo</a>: it hands you the proof file.');
     // Right under the drop zone, and the sample buttons are still there.
     expect(VERIFY_BUNDLE_PAGE.indexOf('id="v-nofile"')).toBeGreaterThan(VERIFY_BUNDLE_PAGE.indexOf('id="v-drop"'));
     expect(VERIFY_BUNDLE_PAGE.indexOf('id="v-nofile"')).toBeLessThan(VERIFY_BUNDLE_PAGE.indexOf('id="v-paste"'));

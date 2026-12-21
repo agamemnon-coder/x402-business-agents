@@ -9,6 +9,7 @@ import type { DB } from "../db/open.js";
 import { ledgerRows, type LedgerEntry } from "../ledger/core.js";
 import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
 import type { PasskeyRow } from "../passkey/ledger.js";
+import { legAssertionsFor, legById } from "../passkey/pqLeg.js";
 import { CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { PROOF_FORMAT, type ProofBundle, type ProofLedgerEntry } from "../proof/bundle.js";
 import { signProofBundle } from "../proof/bundleSignature.js";
@@ -29,6 +30,13 @@ function assertionOf(credential: unknown): ProofBundle["assertion"] | null {
   const f = [c?.id, r?.authenticatorData, r?.clientDataJSON, r?.signature];
   if (!f.every((x) => typeof x === "string" && B64U.test(x))) return null;
   return { credential_id: f[0] as string, authenticatorData: f[1] as string, clientDataJSON: f[2] as string, signature: f[3] as string };
+}
+
+/** The signature of the post-quantum key bound to this passkey over the signed terms, when the approval had one (src/passkey/pqLeg.ts). */
+function pqApprovalOf(db: DB, proposalId: string, sha: string, passkey: PasskeyRow): ProofBundle["pq_approval"] | null {
+  const pq = assertionOf(legAssertionsFor(db, proposalId, sha, [passkey.credential_id])[0]);
+  const leg = pq ? legById(db, pq.credential_id) : null;
+  return pq && leg && leg.partner_credential_id === passkey.credential_id ? { ...pq, public_key: { format: "cose", cose: leg.public_key, alg: leg.alg } } : null;
 }
 
 /** COSE's alg (key 3) of the stored key: -7 is ES256, -257 RS256, -48/-49/-50 ML-DSA-44/65/87 (RFC 9964). */
@@ -87,10 +95,12 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
   const chain = storedChain(db, p.proposalId);
   // The AI provenance of the invoice it pays (docs/security/ai-provenance.md), when the ledger shows an AI step or holds a record.
   const aiProvenance = (() => { try { return aiProvenanceBundle(db, p.proposalId, ledgerTenant(db)); } catch { return null; } })();
+  const pqApproval = pqApprovalOf(db, p.proposalId, sha, p.passkey);
   const bundle: ProofBundle = {
     format: PROOF_FORMAT, note: PROOF_NOTE, made_at: p.now.toISOString(), proposal_id: p.proposalId, challenge_scheme: CHALLENGE_SCHEME,
     terms: p.stored, canonical, terms_sha256: sha, rp_id: p.passkey.rp_id, origin: p.passkey.origin, assertion,
     public_key: { format: "cose", cose: p.passkey.public_key, alg: coseAlg(p.passkey.public_key) },
+    ...(pqApproval ? { pq_approval: pqApproval } : {}),
     decision: p.decision,
     ...(asked ? { asked } : {}),
     ...(negotiation ? { negotiation } : {}),

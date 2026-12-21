@@ -2,11 +2,14 @@
 // on this device. The checks are src/proof/bundle.ts's PROOF_VERIFY_JS, the very text `npm run verify-bundle` runs in
 // Node. The page makes no server call at all (its CSP says connect-src 'none'); the sample bundles are in the page
 // itself (docs/proof/, from a /try run). Every check is one line: pass or fail, with the values it compared.
-// 4 Dec: Purser's signature on a bundle (Ed25519 + ML-DSA-65). This browser checks its Ed25519 half with WebCrypto; it
-// has no ML-DSA-65, so that half is shown NOT CHECKED (never a pass), and npm run verify-bundle checks both.
+// 4 Dec: Purser's signature on a bundle (Ed25519 + ML-DSA). 21 Dec: this page checks both halves, and the post-quantum
+// signature beside the passkey's (pq_approval), with the site's own ML-DSA worker (/assets/pq-approval-worker.mjs, code
+// of this origin). Where the worker cannot start, that half is shown NOT CHECKED, never a pass; npm run verify-bundle
+// checks it.
 
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { webMcpJs } from "../redesign/webMcp.js";
+import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { REPO_URL } from "../submission/deck.js";
 import { PROOF_BUNDLE_MAX_BYTES, PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_SIGNED_MEANS, PROOF_VERIFY_JS, proofSamplePath } from "./bundle.js";
 
@@ -15,8 +18,8 @@ export const VERIFY_BUNDLE_LEAD = "Don't trust our server: check the payment you
 /** The verdicts, word for word. */
 export const VERIFY_BUNDLE_VERDICT = {
   valid: "VALID", validRefused: "Proof valid · payment refused", invalid: "NOT VALID", count: "every check passes ({n} of {n})",
-  /** 4 Dec: a bundle with Purser's signature, whose ML-DSA-65 half this browser cannot check. */
-  partial: "{p} of {n} checks pass; Purser's ML-DSA-65 signature is NOT checked in this browser (npm run verify-bundle checks it)",
+  /** 4 Dec: a bundle whose ML-DSA signature this browser could not check (21 Dec: only when the worker cannot start). */
+  partial: "{p} of {n} checks pass; the ML-DSA signature is NOT checked in this browser (npm run verify-bundle checks it)",
 } as const;
 
 /**
@@ -78,12 +81,39 @@ code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 export const VERIFY_WEBMCP_JS = webMcpJs({ tools: ["verify_payment_proof", "get_facts"],
   hooks: `{ verify: verifyProofBundle, verdict: function (ok, b) { return verdictWords(ok, b, D.verdict); }, show: function (b) { show(b, "the file your AI agent passed"); } }` });
 
+/**
+ * The ML-DSA checks PROOF_VERIFY_JS takes from its caller, by the site's own worker: loaded when a file needs it, given
+ * public data only. No answer (no worker, an error, 20 seconds) is "not checked".
+ */
+export const VERIFY_PQ_JS = `var pqw = null, pqn = 0, pqa = {};
+  function pqAsk(name, pub, sig, data, context) {
+    return new Promise(function (done) {
+      try {
+        if (!pqw) {
+          pqw = new Worker("${PQ_WORKER_PATH}", { type: "module", name: "purser-verify" });
+          pqw.onmessage = function (e) { var f = pqa[e.data.id]; delete pqa[e.data.id]; if (f) f(e.data.ok ? e.data.value === true : null); };
+          pqw.onerror = function () { pqw = null; Object.keys(pqa).forEach(function (k) { var f = pqa[k]; delete pqa[k]; f(null); }); };
+        }
+        var id = ++pqn; pqa[id] = done;
+        setTimeout(function () { if (pqa[id]) { delete pqa[id]; done(null); } }, 20000);
+        pqw.postMessage({ id: id, op: "verify", name: name, public_key: pub, signature: sig, data: data, context: context });
+      } catch (e) { done(null); }
+    });
+  }
+  function pvMlDsaVerify(name, pub, sig, data) { return pqAsk(name, pub, sig, data).then(function (v) { if (v === null) throw new Error("not checked"); return v; }); }
+  function pvPurserVerify(context, message, sig, pub, scheme) {
+    return pqAsk((PV_HYBRIDS[scheme] || [""])[0], pvB64u(pub), pvB64u(sig), pvUtf8(message), context).then(function (v) { return v === null ? "unavailable" : v; });
+  }`;
+
 const JS = `
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("run-data").textContent);
   var $ = function (id) { return document.getElementById(id); };
   ${PROOF_VERIFY_JS}
+  ${VERIFY_PQ_JS}
+  var pvAll = verifyProofBundle;
+  verifyProofBundle = function (b) { return pvAll(b, { pqVerify: pvPurserVerify }); };
   var verdictWords = ${verdictWords.toString()};
   function el(tag, cls, kids) { var n = document.createElement(tag); if (cls) n.className = cls; (kids || []).forEach(function (k) { if (k !== null && k !== undefined) n.appendChild(typeof k === "string" ? document.createTextNode(k) : k); }); return n; }
   function ic(name) { var s = document.createElement("span"); s.innerHTML = D.icons[name]; var n = s.firstChild; n.setAttribute("class", "i"); return n; }
@@ -104,7 +134,9 @@ const JS = `
         li.dataset.check = c.check; return li;
       }));
       // A bundle without Purser's signature says so (4 Dec): made before hybrid bundles, or made or left without one.
-      $("v-purser").textContent = v.purser && v.purser.state === "none" && v.checks.length > 1 ? v.purser.words.charAt(0).toUpperCase() + v.purser.words.slice(1) + "." : "";
+      // And one without the post-quantum signature says the passkey signed alone (21 Dec).
+      var notes = v.checks.length > 1 ? [v.approval && v.approval.state === "passkey-alone" ? v.approval.words : "", v.purser && v.purser.state === "none" ? v.purser.words : ""] : [];
+      $("v-purser").textContent = notes.filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1) + "."; }).join(" ");
       var t = b && typeof b.terms === "object" && b.terms ? b.terms : {}, d = b && b.decision ? b.decision : {};
       $("v-terms").replaceChildren.apply($("v-terms"), [].concat(row("Decision", d.outcome), row("Payee", t.beneficiary_name || t.vendor), row("Amount", eur(t.currency, t.amount)),
         row("Account", t.iban_last4 ? "···· " + t.iban_last4 : null), row("Proposal", b && b.proposal_id), row("Site (rpId)", b && b.rp_id),
@@ -164,13 +196,13 @@ export function verifyBundlePage(samples: ProofSamples): string {
   <dl class="terms" id="v-terms" hidden></dl>
   <ol class="checks" id="v-checks"></ol>
   <p class="purser" id="v-purser"></p>
-  <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li id="v-means-signed" hidden>${esc(PROOF_SIGNED_MEANS)} This browser checks its Ed25519 half; <code>npm run verify-bundle</code> checks both halves.</li><li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
+  <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li id="v-means-signed" hidden>${esc(PROOF_SIGNED_MEANS)} This page checks both halves.</li><li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
 </section>
 <p class="small muted"><a href="/home#demo">${icon("arrow-right", 16)}Make a payment in the live demo, then save its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
 </div></main>`;
   const html = page({
     title: "Verify a payment", description: "Drop a /try proof bundle and your browser checks the passkey signature, the terms hash, the rpId, user verification and the ledger with WebCrypto. No server call.",
-    tab: "proof", css: CSS, body, js: JS, stage: false,
+    tab: "proof", css: CSS, body, js: JS, stage: false, workers: [PQ_WORKER_PATH],
     data: { icons: iconSet(["circle-check", "octagon-x", "check", "triangle-alert"]), verdict: VERIFY_BUNDLE_VERDICT, samples, max: VERIFY_BUNDLE_MAX, file: "purser-proof.json", format: PROOF_FORMAT },
     source: "Source: src/proof/verifyPage.ts (the checks of src/proof/bundle.ts, in the browser).",
     real: ["Real: the checks run in your browser with WebCrypto, on the file you give; nothing is sent to any server. A test company: test money only."],

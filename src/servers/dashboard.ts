@@ -458,7 +458,8 @@ export const TRY_VERIFY_CSP = cspFor(TRY_VERIFY_PAGE).replace("connect-src 'self
 /** The samples' own text, byte for byte: in the page, and served as downloads at /verify/samples/<file> (one source). */
 export const PROOF_SAMPLE_TEXT: Record<string, string> = Object.fromEntries(Object.values(PROOF_SAMPLES).map((f) => [f, readFileSync(new URL(`../../docs/proof/${f}`, import.meta.url), "utf8")]));
 export const VERIFY_BUNDLE_PAGE = withSeo(verifyBundlePage({ paid: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.paid]!), refused: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.refused]!) }), "/verify");
-export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'");
+// worker-src 'self': the ML-DSA check runs in the site's own worker (src/proof/verifyPage.ts VERIFY_PQ_JS).
+export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'").replace(/(; worker-src [^;]+)?$/, "; worker-src 'self'");
 // /tools/admin-key: a Purser Cloud platform admin key made in the owner's browser (src/ops/adminKeyPage.ts), with the
 // code of npm run cloud:admin-key. No server call at all: connect-src 'none', as /verify.
 export const ADMIN_KEY_PAGE = adminKeyPage();
@@ -466,11 +467,6 @@ export const ADMIN_KEY_CSP = cspFor(ADMIN_KEY_PAGE).replace("connect-src 'self'"
 // /inbox: the owner's pilot inbox (src/ops/inboxPage.ts); it reads /api/pilot-requests on this origin only.
 export const INBOX_PAGE = inboxPage();
 export const INBOX_CSP = cspFor(INBOX_PAGE);
-/** Home with its "Sign with your own Face ID" button: only in a bundle that also carries /try/sign. */
-export function homeWithTrySign(): { page: string; csp: string } {
-  const page = withSeo(homePage(undefined, { trySign: true }), "/home");
-  return { page, csp: homeCsp(page) };
-}
 export const WATCH_CSP = cspFor(WATCH_PAGE);
 /**
  * /watch: the published demo (src/redesign/filmWatch.ts WATCH_VIDEO, 30 Nov): its few lines of script and

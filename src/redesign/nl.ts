@@ -62,9 +62,9 @@ const DATE = (iso: string) => new Intl.DateTimeFormat("nl-NL", { day: "numeric",
 export function nlPage(): string {
   const a = AWARDS;
   const hero = heroHtml({ h1: NL_H1, lead: `${NL_WHAT} Alleen testgeld.`,
-    actions: [{ href: "/try", label: "Probeer het met testgeld", primary: true, icon: "play" }, { href: "/business#pilot", label: "Vraag een pilot aan", icon: "rocket" }] });
+    actions: [{ href: "/home#demo", label: "Probeer het met testgeld", primary: true, icon: "play" }, { href: "/business#pilot", label: "Vraag een pilot aan", icon: "rocket" }] });
   const links: [string, string, string][] = [
-    ["play", "/try", "Probeer Purser zelf: een testbedrijf, testgeld, geen account nodig (Engels)"],
+    ["play", "/home#demo", "Probeer Purser zelf: een testbedrijf, testgeld, geen account nodig (Engels)"],
     ["play", "/watch", "Bekijk de demovideo (Engels)"],
     ["file-check", "/proof", "Het bewijs: elk cijfer met zijn record (Engels)"],
     ["lock", "/privacy", "Privacy: gebouwd in Nederland (EU), voor de AVG (Engels)"],
