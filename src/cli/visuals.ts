@@ -29,13 +29,13 @@ if (check) {
   console.log(`visuals: ${Object.keys(files).length} files match the code`);
 } else if (!process.argv.includes("--no-png")) {
   const { chromium } = await import("playwright");
-  const font = `data:font/woff2;base64,${readFileSync(new URL("src/ui/inter.woff2", root)).toString("base64")}`;
+  const font = `data:font/woff2;base64,${readFileSync(new URL("src/ui/mona-sans.woff2", root)).toString("base64")}`;
   const svg = readFileSync(new URL("docs/assets/social-preview.svg", root), "utf8");
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: SOCIAL_SIZE, deviceScaleFactor: 1 });
-  await page.setContent(`<!doctype html><style>@font-face{font-family:Inter;src:url("${font}") format("woff2");font-weight:100 900}html,body{margin:0}</style>${svg}`, { waitUntil: "load" });
+  await page.setContent(`<!doctype html><style>@font-face{font-family:Inter;src:url("${font}") format("woff2");font-weight:200 900;font-stretch:75% 125%}html,body{margin:0}</style>${svg}`, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
-  // 21 Nov (Max: "keep the file small"): the dark card's gradients come out of Chromium dithered in the lowest bits,
+  // 21 Nov (Max: "keep the file small"): the card's soft edges come out of Chromium dithered in the lowest bits,
   // which a PNG cannot compress; each channel is rounded to a step of 4 (invisible on the card) and written at the
   // highest compression, so a chat app fetches it quickly (test/site-meta.test.ts: under 300 KB).
   const shot = PNG.sync.read(await page.locator("svg.pv-social").screenshot({ type: "png" }));

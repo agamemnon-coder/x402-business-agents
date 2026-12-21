@@ -113,7 +113,8 @@ describe("every public page's head", () => {
     const served: [string, string, string][] = [["home", pages.home!, csp.home!], ["nl", pages.nl!, csp.nl!], ["press", pages.press!, csp.press!], ["business", pages.business!, csp.business!], ["for-agents", pages.agentGuide!.page, pages.agentGuide!.csp], ["proof", pages.proof!, csp.proof!], ["try", pages.try, csp.try!]];
     const hash = (s: string) => `'sha256-${createHash("sha256").update(s, "utf8").digest("base64")}'`;
     for (const [name, h, policy] of served) {
-      const scripts = scriptBlocks(h).filter((b) => !b.startsWith('<script type="application/json"'));
+      // Home's motion is a file of the site's own (21 Dec 2026), named in the policy by its hash (test/motion-seal.test.ts).
+      const scripts = scriptBlocks(h).filter((b) => !b.startsWith('<script type="application/json"') && !b.startsWith('<script src="/assets/'));
       for (const b of scripts) expect({ name, inCsp: policy.includes(hash(b.slice(b.indexOf(">") + 1, b.lastIndexOf("</script")))) }).toEqual({ name, inCsp: true });
       const style = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!;
       expect({ name, styleInCsp: policy.includes(hash(style)) }).toEqual({ name, styleInCsp: true });
@@ -257,14 +258,12 @@ describe("llms.txt and /facts.json", () => {
   });
 });
 
-describe("/try on Purser Cloud", () => {
-  it("carries the same search title, its canonical on the site, and the shared JSON-LD", () => {
+describe("/try/full on Purser Cloud", () => {
+  it("carries the same search title, its canonical on the site, and no JSON-LD of its own (Home carries the site's)", () => {
     const t = tryPage("bm9uY2U=", { origin: "https://x.test", rpId: "x.test" });
     expect(t).toContain(`<title>${TRY_TITLE}</title>`);
-    expect(TRY_TITLE).toBe(SEO_PAGES["/try"]!.title);
-    expect(t).toContain(`<link rel="canonical" href="${SITE_URL}/try">`);
-    const ld = ldOf(t);
-    expect(one(ld, "WebPage")).toMatchObject({ url: `${SITE_URL}/try` });
-    expect(one(ld, "Organization")).toMatchObject({ alternateName: ["Purser AI", "Purser Agent"] });
+    expect(SEO_PAGES["/try"]).toBeUndefined(); // 21 Dec 2026: /try leads to Home's demo
+    expect(t).toContain(`<link rel="canonical" href="${SITE_URL}/try/full">`);
+    expect(ldOf(t)).toEqual([]);
   });
 });

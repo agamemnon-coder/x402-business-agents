@@ -27,7 +27,7 @@ afterAll(() => { c.close(); });
 const workerPaths = (): string[] => [
   ...ROUTES.map((r) => r.path.replace(/\{[^}]+\}/g, "x")).filter((p) => !EDGE_ASSETS[p]),
   "/", "/try", "/try/stage", NEGOTIATE_PATH, "/pdfview", "/offline", "/sw.js", "/manifest.webmanifest", ASK_PATH, ASK_BUTTON_PATH,
-  "/card/pcd.x.y.z.mac", "/assets/pdfjs.mjs", "/assets/inter.woff2", "/.well-known/security.txt", ...Object.keys(CONSOLE_PATHS),
+  "/card/pcd.x.y.z.mac", "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/mona-sans.woff2", "/.well-known/security.txt", ...Object.keys(CONSOLE_PATHS),
 ];
 
 describe("run_worker_first: the Worker's routes only", () => {

@@ -50,9 +50,9 @@ export const DEMO_INVOICES: readonly DemoInvoice[] = (["within", "clean", "unkno
   return { key, vendor: r.vendor, no: r.invoice_no, cents: Math.round(Number(r.amount) * 100), due: due({}), dueLong: due({ year: "numeric" }), ...(held ? { held } : {}) };
 });
 export const SIGNED = DEMO_INVOICES.find((i) => i.key === "clean")!;
-/** What the seal rests on before the engine has written any terms: the sample invoice's own row. */
-/** The engine's own sample invoices: the record behind every amount in the demo and in the window. */
+/** The record the sample bills on Home come from. */
 const SAMPLES_REC = "cloud/src/engine/samples.gen.ts";
+/** What the seal rests on before the engine has written any terms: the sample invoice's own row. */
 export const SAMPLE_SHA256 = createHash("sha256").update(JSON.stringify(SAMPLES.find((s) => s.key === "clean")!.row)).digest("hex");
 
 export const euros = (cents: number) => `€${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

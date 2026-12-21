@@ -341,7 +341,7 @@ const PurserMotion = (() => {
 export const MOTION_BODY = Buffer.from(MOTION_JS);
 /** The file's own hash: what the page's tag asks for, and the one thing its policy allows beside the page's own script. */
 export const MOTION_SRI = `sha256-${createHash("sha256").update(MOTION_BODY).digest("base64")}`;
-export const motionTag = (): string => `<script src="/assets/${versioned(MOTION_FILE)}" integrity="${MOTION_SRI}" defer></script>`;
+export const motionTag = (): string => `<script src="/assets/${versioned(MOTION_FILE)}" integrity="${MOTION_SRI}" crossorigin="anonymous" defer></script>`;
 
 /** The moving drawings' boxes. */
 export const MOVING_CSS = `

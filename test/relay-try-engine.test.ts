@@ -22,13 +22,16 @@ const req = (method: string, path: string) => new Request(`${SITE}${path}`, { me
 
 /** Every request the demo's page makes, with a sample id where the path has one. */
 const PAGE_CALLS: [string, string][] = [
-  ["GET", "/try"], ["HEAD", "/try"],
+  ["GET", "/try/full"], ["HEAD", "/try/full"], // 21 Dec 2026: /try itself leads to Home's demo
   ["POST", "/v1/try/start"], ["POST", "/v1/try/session"],
   ["GET", "/v1/engine"], ["GET", "/v1/engine/events?after=0&limit=200"], ["GET", "/v1/engine/samples"], ["POST", "/v1/engine/samples/clean"],
   ["GET", "/v1/engine/suppliers"], ["POST", "/v1/engine/compose"], ["GET", "/v1/engine/invoices"], ["POST", "/v1/engine/invoices/AP-0001/pay"], ["POST", "/v1/engine/invoices/AP-0001/clear"], ["POST", "/v1/engine/invoices/AP-0001/reject"],
   ["GET", "/v1/engine/proposals/P-0001"], ["GET", "/v1/engine/proposals/P-0001/terms"], ["POST", "/v1/engine/proposals/P-0001/approve"],
   ["POST", "/v1/engine/proposals/P-0001/pay"], ["POST", "/v1/engine/proposals/P-0001/retry"], ["POST", "/v1/engine/passkey/start"],
-  ["POST", "/v1/engine/passkey/finish"], ["GET", "/v1/engine/vault"], ["GET", "/v1/engine/vault/file?path=a.pdf"], ["GET", "/v1/engine/export"], ["GET", "/v1/engine/export.pdf"],
+  ["POST", "/v1/engine/passkey/finish"],
+  // 21 Dec 2026: the approval's post-quantum half (cloud/src/pqHybridUi.ts): its binding, its wrapped seed, the worker that signs.
+  ["POST", "/v1/engine/passkey/pq/start"], ["POST", "/v1/engine/passkey/pq/finish"], ["GET", "/v1/engine/passkey/pq/wraps"], ["GET", "/assets/pq-approval-worker.mjs"],
+  ["GET", "/v1/engine/vault"], ["GET", "/v1/engine/vault/file?path=a.pdf"], ["GET", "/v1/engine/export"], ["GET", "/v1/engine/export.pdf"],
   ["GET", "/v1/payments?cursor=x"], ["GET", "/v1/transactions"], ["GET", "/v1/ledger/entries"],
   // 12 Dec 2026: agent to agent (cloud/src/try/agentsDemo.ts), in the visitor's own test company.
   ["GET", "/v1/try/agents"], ["POST", "/v1/try/agents/passport/draft"], ["POST", "/v1/try/agents/passport"], ["POST", "/v1/try/agents/pay"], ["POST", "/v1/try/agents/pay/again"],
@@ -41,7 +44,7 @@ const PAGE_CALLS: [string, string][] = [
 
 /** The site's own: never passed on, bound or not. */
 const SITE_OWN: [string, string][] = [
-  ["GET", "/"], ["GET", "/home"], ["GET", "/proof"], ["GET", "/runs"], ["GET", "/try/"], ["POST", "/try"], ["GET", "/try/sign"], ["GET", "/try/sign/x"], ["GET", "/try/verify"],
+  ["GET", "/"], ["GET", "/home"], ["GET", "/proof"], ["GET", "/runs"], ["GET", "/try/"], ["GET", "/try"], ["POST", "/try"], ["POST", "/try/full"], ["POST", "/v1/engine/passkey/pq/remove"], ["GET", "/try/sign"], ["GET", "/try/sign/x"], ["GET", "/try/verify"],
   ["POST", "/api/try-sign/sign"], ["POST", "/api/try-sign/passkey"], ["POST", "/api/try"], ["GET", "/api/state"], ["POST", "/hooks/airwallex"], ["GET", "/health"], ["GET", "/health/live"],
   ["GET", "/go"], ["POST", X402_PATH], ["GET", METAL_INSPECTOR_PATH], ["GET", "/assets/inter.woff2"], ["GET", "/assets/approve.js"], ["GET", "/favicon.ico"],
   // The cloud's other routes: not the demo page's, so not on the site's address.
@@ -61,8 +64,8 @@ describe("the paths the site passes to purser-try", () => {
     const html = tryPage("n", { origin: "https://x.test", rpId: "x.test" });
     const named = [...new Set([...html.matchAll(/['"`(](\/(?:v1|try|assets)\/?[A-Za-z0-9_./-]*)/g)].map((m) => m[1]!))].sort();
     expect(named).toEqual([
-      "/assets/inter.woff2", "/assets/logo-alta.svg", "/assets/logo-claude-slate.svg", "/try", "/try/negotiate", "/v1/engine", "/v1/engine/compose", "/v1/engine/events", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/invoices", "/v1/engine/invoices/",
-      "/v1/engine/passkey/finish", "/v1/engine/passkey/start", "/v1/engine/proposals/", "/v1/engine/samples", "/v1/engine/samples/", "/v1/engine/suppliers",
+      "/assets/mona-sans.woff2", "/assets/pq-approval-worker.mjs", "/try", "/try/negotiate", "/v1/engine", "/v1/engine/compose", "/v1/engine/events", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/invoices", "/v1/engine/invoices/",
+      "/v1/engine/passkey/finish", "/v1/engine/passkey/pq/finish", "/v1/engine/passkey/pq/start", "/v1/engine/passkey/pq/wraps", "/v1/engine/passkey/start", "/v1/engine/proposals/", "/v1/engine/samples", "/v1/engine/samples/", "/v1/engine/suppliers",
       "/v1/engine/vault", "/v1/engine/vault/file", "/v1/ledger/entries", "/v1/payments", "/v1/transactions", "/v1/try/agents", "/v1/try/agents/asks/", "/v1/try/agents/passport", "/v1/try/agents/passport/draft", "/v1/try/agents/pay", "/v1/try/agents/pay/again", "/v1/try/agents/rule", "/v1/try/negotiate", "/v1/try/negotiate/agreed", "/v1/try/negotiate/recorded", "/v1/try/second/approve", "/v1/try/second/open", "/v1/try/session", "/v1/try/start",
     ]);
     // The start's partner logos (14 Nov) are the site's own files too, the same bytes purser-try serves (logos.gen.ts).
@@ -73,7 +76,7 @@ describe("the paths the site passes to purser-try", () => {
       const site = LOGOS[p.slice("/assets/".length)]!.body;
       expect(ours.equals(site), p).toBe(true);
     }
-    for (const p of named) if (!p.endsWith("/") && !p.startsWith("/assets/")) expect(PAGE_CALLS.some(([, c]) => new URL(c, SITE).pathname === p), p).toBe(true);
+    for (const p of named) if (!p.endsWith("/") && !p.startsWith("/assets/") && p !== "/try") expect(PAGE_CALLS.some(([, c]) => new URL(c, SITE).pathname === p), p).toBe(true);
   });
 
   it("leaves /try/sign and everything under it to the site", () => {
@@ -84,10 +87,10 @@ describe("the paths the site passes to purser-try", () => {
     for (const [m, p] of PAGE_CALLS) expect(isTrySignPath(new URL(p, SITE).pathname), `${m} ${p}`).toBe(false);
   });
 
-  it("collides with the site's pages only at /try, on purpose; the page's font is the site's own file, the same bytes", () => {
+  it("collides with none of the site's pages (21 Dec 2026: /try is the site's own redirect); the page's font is the site's own file, the same bytes", () => {
     const pages = { csp: {}, images: {}, font: "", try: "the site's /try", client: "", css: "" } as unknown as Pages;
     const hits = PAGE_CALLS.filter(([m, p]) => pageResponse(req(m, p), pages) !== null).map(([m, p]) => `${m} ${p}`);
-    expect(hits).toEqual(["GET /try", "HEAD /try"]);
+    expect(hits).toEqual([]);
     expect(INTER_WOFF2_SHA256).toBe(createHash("sha256").update(readFileSync(new URL("../src/ui/inter.woff2", import.meta.url))).digest("hex"));
   });
 });
@@ -109,7 +112,7 @@ describe("tryEngineResponse", () => {
     expect(seen[0]!.url).toBe(`${SITE}/v1/engine/passkey/start`);
     expect(seen[0]!.headers.get("origin")).toBe(SITE);
     expect(await res.text()).toBe("purser-try /v1/engine/passkey/start");
-    expect(await (await tryEngineResponse(req("GET", "/try"), engine)!).text()).toBe("purser-try /try");
+    expect(await (await tryEngineResponse(req("GET", "/try/full"), engine)!).text()).toBe("purser-try /try/full");
   });
 
   it("is null for the site's own paths, and for every path without the binding (the site answers as today)", () => {

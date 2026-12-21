@@ -285,7 +285,7 @@ function done(proof,terms){
   if(proof){const b=el('button','btn primary',C.download);b.type='button';b.addEventListener('click',()=>download(CFG.proofFile,proof));row.append(b)}
   const d=el('button','btn',C.downloadDeal);d.type='button';d.addEventListener('click',()=>download('purser-negotiation.json',{note:'A negotiation on Purser\'s demo: test money, a simulated supplier played by Claude.',mode:N.mode,label:N.label,reason:N.reason,id:N.id,keys:N.keys,policy:N.policy,turns:N.turns,outcome:N.outcome,escalation:N.escalation,agreement:N.agreement,canonical:N.canonical,sha256:N.sha256,transcript_sha256:N.transcript_sha256,saving:N.saving,signed_terms:terms,terms_sha256:F.p&&F.p.terms_sha256}));row.append(d);
   const v=el('a','btn',C.verify);v.href=CFG.verify;v.rel='noopener';row.append(v);
-  const back=el('a','btn',C.back);back.href='/try';row.append(back);
+  const back=el('a','btn',C.back);back.href='/try/full';row.append(back);
   end.replaceChildren(h,row);h.focus();say(C.paidHead);
 }
 

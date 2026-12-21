@@ -2911,14 +2911,17 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   }
   // Site audit, 19 Nov: a file asked for with its content version (src/ui/assetVersions.ts) is cached for a year; else a day.
   const cacheFor = (name: VersionedAsset) => (url.searchParams.get("v") === ASSET_VERSIONS[name] ? IMMUTABLE_CACHE : DAY_CACHE);
-  // The console's font (Inter, src/ui/inter.woff2), not base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB
-  // compressed limit): env.asset serves it from the site Worker (the SITE binding, cloud/src/worker.ts).
-  if (url.pathname === "/assets/inter.woff2" && env.asset) {
-    const r = await env.asset("/assets/inter.woff2");
-    if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
+  // The fonts (the console's Inter; the full demo's Mona Sans, the site's own since 21 Dec 2026), not base64 in the Worker
+  // (26 Nov: the bundle reached Cloudflare's 3 MiB compressed limit): env.asset serves them from the site Worker (the SITE
+  // binding, cloud/src/worker.ts).
+  const fontName = url.pathname === "/assets/inter.woff2" ? "inter.woff2" : url.pathname === "/assets/mona-sans.woff2" ? "mona-sans.woff2" : null;
+  if (fontName) {
+    const headers = { "content-type": "font/woff2", "cache-control": cacheFor(fontName), "x-content-type-options": "nosniff" };
+    const r = env.asset ? await env.asset(`/assets/${fontName}`) : null;
+    if (r && r.ok) return new Response(r.body, { status: 200, headers });
+    const localFont = localAsset(`/assets/${fontName}`);
+    if (localFont) return new Response(new Uint8Array(localFont), { status: 200, headers });
   }
-  const localFont = url.pathname === "/assets/inter.woff2" ? localAsset("/assets/inter.woff2") : null;
-  if (localFont) return new Response(new Uint8Array(localFont), { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
   // The partners' official logos for /try's start screen (cloud/src/try/logos.gen.ts, the files unaltered): the paths and
   // bytes the site serves, so the page shows them on kit11 (the site's own /assets) and on purser-try alike.
   // The Airwallex logo of the "Built on" badge, from this origin (17 Nov: from the live site, it made every page's load wait

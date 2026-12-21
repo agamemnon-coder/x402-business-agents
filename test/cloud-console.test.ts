@@ -88,6 +88,9 @@ describe("the console page", () => {
     expect(f.headers.get("content-type")).toBe("font/woff2");
     expect(Buffer.from(await f.arrayBuffer()).equals(readFileSync("src/ui/inter.woff2"))).toBe(true);
     expect(INTER_WOFF2_SHA256).toBe(createHash("sha256").update(readFileSync("src/ui/inter.woff2")).digest("hex"));
+    // 21 Dec 2026: the full demo's typeface too (the site's own), so /try/full looks the same on this address.
+    const m = await c.fetch(`${ORIGIN}/assets/mona-sans.woff2`);
+    expect(Buffer.from(await m.arrayBuffer()).equals(readFileSync("src/ui/mona-sans.woff2"))).toBe(true);
     expect((await c.fetch(`${ORIGIN}/admin`)).status).toBe(404);
     expect((await c.fetch(`${ORIGIN}/.env`)).status).toBe(404);
     expect((await c.fetch(`${ORIGIN}/`, { method: "POST" })).status).toBe(405);

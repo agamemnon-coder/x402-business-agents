@@ -32,8 +32,8 @@ export const WORKER_FIRST: readonly string[] = [
   "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai",
   // A company's did:web document (cloud/src/agentPassRoutes.ts): /companies/<address>/did.json.
   "/companies/*",
-  // pdf.js (its own CORS headers) and the console's font (from the site Worker): the Worker reads them and answers.
-  "/assets/pdfjs.mjs", "/assets/inter.woff2",
+  // pdf.js (its own CORS headers) and the fonts (the console's and the full demo's, from the site Worker): the Worker reads them and answers.
+  "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/mona-sans.woff2",
 ];
 
 /** Whether a path is one the Worker answers first, as Cloudflare matches run_worker_first. */

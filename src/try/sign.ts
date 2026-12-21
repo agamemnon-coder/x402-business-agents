@@ -1785,7 +1785,7 @@ ${scr(7, `  <h2 tabindex="-1" id="d-head">${esc(W.done.head)}</h2>
   </div></details></div></div>\n`);
   // One "What's real?" on this page (Max, 6 Nov): the one in the band at the top. The footer's copy is cut out, by position.
   const foot = html.indexOf('<footer class="foot">');
-  const a = html.indexOf('<details class="real"', foot), b = html.indexOf("</details>", a);
+  const a = html.indexOf('<details class="real" id="real"', foot), b = html.indexOf("</details>", a);
   if (foot < 0 || a < 0 || b < 0) throw new Error("/try/sign: the footer's What's real? was not found");
   const one = html.slice(0, a) + html.slice(b + "</details>".length);
   // Relative links and assets made absolute: the page answers one level down, at /try/sign.

@@ -33,7 +33,7 @@ describe("every page's head (Q5)", () => {
       expect({ name, missing }).toEqual({ name, missing: [] });
       expect({ name, relative: /og:image" content="(?!https:)/.test(h) }).toEqual({ name, relative: false });
     }
-    expect(OG_IMAGE).toBe("https://purseragent.com/assets/og-1128.png"); // 21 Nov (Max): the new banner, a new address
+    expect(OG_IMAGE).toBe("https://purseragent.com/assets/og-1221.png"); // 21 Dec 2026: the card in the second design, a new address
   });
 
   // The owner, 13 Nov: the preview in a chat looked messy (a cropped image, a long description). Every page of the site
@@ -91,16 +91,16 @@ describe("every page's head (Q5)", () => {
       '<meta property="og:site_name" content="Purser">',
       '<meta property="og:title" content="Purser · AI pays your invoices. You hold the pen. Built on Airwallex.">',
       '<meta property="og:description" content="Your AI agents pay suppliers; above their limit, each payment needs your Face ID. Built on Airwallex.">',
-      '<meta property="og:image" content="https://purseragent.com/assets/og-1128.png">',
+      '<meta property="og:image" content="https://purseragent.com/assets/og-1221.png">',
       '<meta property="og:image:type" content="image/png">',
       '<meta property="og:image:width" content="1200">',
       '<meta property="og:image:height" content="630">',
-      '<meta property="og:image:alt" content="Purser. Payment operations for AI agents. Agents pay suppliers within your rules. The CFO signs with Face ID. Built on Airwallex. Test money only.">',
+      '<meta property="og:image:alt" content="Purser. AI pays your invoices. You hold the pen. Agents pay suppliers within your rules. The CFO signs with Face ID. Built on Airwallex. Test money only.">',
       '<meta name="twitter:card" content="summary_large_image">',
       '<meta name="twitter:title" content="Purser · AI pays your invoices. You hold the pen. Built on Airwallex.">',
       '<meta name="twitter:description" content="Your AI agents pay suppliers; above their limit, each payment needs your Face ID. Built on Airwallex.">',
-      '<meta name="twitter:image" content="https://purseragent.com/assets/og-1128.png">',
-      '<meta name="twitter:image:alt" content="Purser. Payment operations for AI agents. Agents pay suppliers within your rules. The CFO signs with Face ID. Built on Airwallex. Test money only.">',
+      '<meta name="twitter:image" content="https://purseragent.com/assets/og-1221.png">',
+      '<meta name="twitter:image:alt" content="Purser. AI pays your invoices. You hold the pen. Agents pay suppliers within your rules. The CFO signs with Face ID. Built on Airwallex. Test money only.">',
     ]);
     expect(previewTags({ url: "https://purseragent.com/home" })).toContain('<meta property="og:url" content="https://purseragent.com/home">');
     for (const t of previewTags()) { const c = /content="([^"]*)"/.exec(t)![1]!; if (/\.png|assets\//.test(c)) expect({ t, absolute: c.startsWith("https://") }).toEqual({ t, absolute: true }); }
@@ -110,9 +110,9 @@ describe("every page's head (Q5)", () => {
     // What the card says, in the site's words: the one line large, the small line, the payment's path and the row.
     const svg = readFileSync(new URL("../docs/assets/social-preview.svg", import.meta.url), "utf8");
     // 21 Nov (Max: "the banner looks dated"): the new design's line, its small line, the badge and the quiet tag.
-    for (const words of ["Purser", "Payment operations", "for AI agents.", "Agents pay suppliers within your rules.", "The CFO signs with Face ID.", "Built on", "Test money only"]) expect({ words, in: svg.includes(`>${words}<`) }).toEqual({ words, in: true });
+    for (const words of ["Purser", "AI pays your invoices.", "You hold the pen.", "Agents pay suppliers within your rules.", "The CFO signs with Face ID.", "Built on", "Test money only"]) expect({ words, in: svg.includes(`>${words}<`) }).toEqual({ words, in: true });
     // The alt text says what the image says.
-    for (const words of ["Payment operations for AI agents.", "Agents pay suppliers within your rules.", "The CFO signs with Face ID.", "Built on Airwallex.", "Test money only."]) expect(OG_ALT).toContain(words);
+    for (const words of ["AI pays your invoices. You hold the pen.", "Agents pay suppliers within your rules.", "The CFO signs with Face ID.", "Built on Airwallex.", "Test money only."]) expect(OG_ALT).toContain(words);
     // 14 Nov (owner): "Built on" and the official Airwallex logo, the file's own bytes (no recolour, no crop), smaller
     // than Purser's 60 px mark; no other partner on the card.
     const logo = readFileSync(new URL(`../${SOCIAL_BUILT_ON.logo}`, import.meta.url)).toString("base64");

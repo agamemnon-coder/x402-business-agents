@@ -34,7 +34,7 @@ describe("Subresource Integrity everywhere (X-PLAN-043)", () => {
   // Cloudflare changes that file in place and publishes no hash, so it cannot carry integrity; each counted page's CSP
   // names its one host instead. Held here so that no other script by address can ride on it.
   it("has one runtime exception: Cloudflare's beacon, added by the Worker only with its token, its host pinned by the CSP", () => {
-    const home = site.home as string;
+    const home = site.trust as string; // 21 Dec 2026: a counted page; Home has the signing demo and is never counted (test/web-analytics.test.ts)
     expect(byAddress(home)).toEqual([]);
     const counted = withWebAnalytics(home, "default-src 'none'; script-src 'sha256-x'", "0123456789abcdef0123456789abcdef")!;
     expect(byAddress(counted.html)).toEqual([beaconTag("0123456789abcdef0123456789abcdef").replace("</script>", "")]);

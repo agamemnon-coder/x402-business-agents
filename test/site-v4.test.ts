@@ -3,6 +3,7 @@
 // a text budget per page; no forbidden words on any public page; one Face ID number from one source; the split between
 // Claude's decisions and code's routine payments, both counted from the record; the Claude call badge from each trace;
 // every internal link answers (old addresses redirect, anything else gets the clean 404).
+import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { LIVE_CARDS_JS } from "../src/redesign/cardCent.js";
 import { WATCH_IN_MENU } from "../src/config/film.js";
 import { cardSceneData, VISA_CARD_SCENE_JS } from "../src/redesign/visaCardScene.js";
@@ -11,7 +12,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { notFoundResponse, pageResponse, type Pages } from "../worker/src/core.js";
 import { agentRun, callBadge, faceIdDecisions, highlights, loadRecord, payments, split, tapRun } from "../src/redesign/run.js";
 import { OPEN_TARGET_JS } from "../src/redesign/ui.js";
-import { LOGIN_LABEL, MENU_LABEL, MORE_LINKS, moreLinks, PILOT_LABEL, tabLinks } from "../src/ui/more.js";
+import { LOGIN_LABEL, MENU_LABEL, MORE_LINKS, moreLinks, PILOT_LABEL, PILOT_PATH, tabLinks } from "../src/ui/more.js";
 import { tourJs } from "../src/redesign/tour.js";
 import { hostileClaimText } from "../src/redesign/partners.js";
 import { claudeEvidence } from "../src/redesign/claudeEvidence.js";
@@ -141,7 +142,9 @@ describe("the site after v4", () => {
     // 13 Dec 2026 (the owner: "a full cinematic enterprise upgrade" of For companies): /business 850, a story for a finance
     // team (the chain, the problem, the answer, passports, the books, the proof, seven guarantees, the rails; 790 as built).
     // 15 Dec 2026 (the owner: "the 3× winner line"): /business 860, the award line under the pill, linked to /press (851 as built).
-    Object.assign(budget, { business: 860, onePager: 600 });
+    // 21 Dec 2026 (the owner's second design): Home 690, every state of the live demo's bill and seal counted, though one shows
+    // at a time (681 as built).
+    Object.assign(budget, { home: 690, business: 860, onePager: 600 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 
@@ -201,8 +204,10 @@ describe("the site after v4", () => {
         if (name === "business" && /^\/auth\/pilot\/(github|google|microsoft)\/start$/.test(href)) continue;
         const path = new URL(href, "https://x.test/").pathname;
         seen.add(path);
+        // 21 Dec 2026: the full demo is the engine's page, answered before the page router (test/relay-try-engine.test.ts).
+        if (isTryEngineRequest("GET", path)) continue;
         const res = pageResponse(new Request(`https://x.test${path}`), p);
-        expect({ name, href, status: res?.status ?? 404 }).toEqual({ name, href, status: res && res.status === 302 ? 302 : 200 });
+        expect({ name, href, status: res?.status ?? 404 }).toEqual({ name, href, status: res && (res.status === 302 || (res.status === 301 && href === PILOT_PATH)) ? res.status : 200 }); // 21 Dec 2026: /pilot leads to the form on /business until its own page is live
       }
     }
     // "/try" is no longer linked: since 12 Nov the Try tab and every Try button open the hands-on demo (TRY_URL).
@@ -329,7 +334,7 @@ describe("the site after v4", () => {
       // 21 Nov: /alta and /visa are stops of the judge tour (src/redesign/tour.ts): the bar's script follows the page's own.
       // 21 Dec 2026 (the owner's second design): the silk light and the count-up are gone; /claude has no script at all.
       if (name === "claude") { expect(scriptBlocks(html)).toEqual([]); continue; }
-      expect(scriptBlocks(html)).toEqual(name === "airwallex" ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS}${LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards read live from its own origin */ : name === "metal" ? [`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS}${OPEN_TARGET_JS}\n${tourJs()}</script>`] : name === "visa" ? [`<script type="application/json" id="run-data">${JSON.stringify(cardSceneData()).replace(/</g, "\\u003c")}</script>`, `<script>${ttDefaultJs()}\n\n${OPEN_TARGET_JS}\n${VISA_CARD_SCENE_JS}\n${tourJs()}</script>`] /* partner scan, 14 Nov: the live credential check, its data block and its script */ : []);
+      expect(scriptBlocks(html)).toEqual(name === "airwallex" ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS}${LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards read live from its own origin */ : name === "metal" ? [`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS}${OPEN_TARGET_JS}\n${tourJs()}</script>`] : name === "visa" ? [`<script type="application/json" id="run-data">${JSON.stringify(cardSceneData()).replace(/</g, "\\u003c")}</script>`, `<script>${ttDefaultJs()}\n${OPEN_TARGET_JS}\n${VISA_CARD_SCENE_JS}\n${tourJs()}</script>`] /* partner scan, 14 Nov: the live credential check, its data block and its script */ : []);
       // Each page is labelled with the run it shows: the main run; on /visa that label sits inside the TAP fold, with
       // the main run's own TAP-signed card buy (the separate TAP run of 2 Nov is named there too, under its own label).
       // (/airwallex shows several runs, each dated on its own block: its label is true for all of them.)
@@ -349,7 +354,7 @@ describe("the site after v4", () => {
     for (const name of ["home", "watch", "proof", "security", "metal", "airwallex", "visa", "claude"]) {
       expect(PUBLIC[name]).toMatch(/<link rel="icon" href="assets\/favicon\.svg\?v=1211a"/);
       // Absolute since 6 Nov (jury QA, Q5): a relative image was a 404 from /try/sign and not read by every link preview.
-      expect(PUBLIC[name]).toMatch(/<meta property="og:image" content="https:\/\/purseragent\.com\/assets\/og-1128\.png">/); // 21 Nov (Max): the new banner
+      expect(PUBLIC[name]).toMatch(/<meta property="og:image" content="https:\/\/purseragent\.com\/assets\/og-1221\.png">/); // 21 Nov (Max): the new banner
     }
     for (const a of ["favicon.svg", "og.png"]) expect(pageResponse(new Request(`https://x.test/assets/${a}`), pages as Pages)?.status).toBe(200);
   });

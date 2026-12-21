@@ -49,7 +49,7 @@ describe("the moving seal is the drawn seal", () => {
 
 describe("how the page loads it", () => {
   it("one file of this site, by its hash; the policy names the hash and no address", () => {
-    const tag = /<script src="([^"]+)" integrity="([^"]+)" defer><\/script>/.exec(HOME_PAGE)!; expect(HOME_PAGE.match(/<script[^>]+src=/g)).toHaveLength(1);
+    const tag = /<script src="([^"]+)" integrity="([^"]+)" crossorigin="anonymous" defer><\/script>/.exec(HOME_PAGE)!; expect(HOME_PAGE.match(/<script[^>]+src=/g)).toHaveLength(1);
     expect(tag[1]).toBe(`/assets/${MOTION_FILE}?v=${ASSET_VERSIONS[MOTION_FILE]}`); expect(tag[2]).toBe(MOTION_SRI);
     expect(MOTION_SRI).toBe(`sha256-${createHash("sha256").update(LOGOS[MOTION_FILE]!.body).digest("base64")}`);
     expect(createHash("sha256").update(MOTION_BODY).digest("hex").slice(0, 12)).toBe(ASSET_VERSIONS[MOTION_FILE]);

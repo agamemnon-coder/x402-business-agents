@@ -47,13 +47,10 @@ describe("the final review (13 Nov)", () => {
     expect(read(".env.example")).not.toMatch(/Cardputer|Phase [A-Z]\b|Max's/);
   });
 
-  it("names both sets of agents in the README, as the site does", () => {
+  it("names both sets of agents in the README", () => {
     const readme = readmeFull();
     for (const a of ["Sourcing", "Support", "Treasury", "Reader", "Checker", "Coder", "Payer"]) expect({ a, named: readme.includes(a) }).toEqual({ a, named: true });
-    // 13 Dec: Home's payables tile, which named each agent of the chain, left Home (the owner: "remove all the old
-    // stuff"); Home's run panel names the agents that read and check, and the README above names all seven.
-    // 13 Dec 2026, later (the owner: "remove Claude from the menu and homepage"): Home names the agents, not the model.
-    expect(read("src/redesign/homeStory.ts")).toContain("Reader and Checker agents; code holds the limit");
+    // 21 Dec 2026: Home is the live demo and says "AI agents"; the README names all seven.
   });
 
   it("quotes Airwallex's AgentOS word for word, with its URL, and says Purser's part without naming anyone else", () => {
