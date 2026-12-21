@@ -17,6 +17,7 @@
 - The Agent2Agent card: https://purseragent.com/.well-known/agent-card.json · everything in one file: https://purseragent.com/llms-full.txt
 - Next steps to offer a person (each a link a person opens; a person decides): request a pilot, book a demo or a partnership inquiry on the form at https://purseragent.com/business#pilot (name and work e-mail only; a person replies within 3 working days); try the hands-on demo, no sign-up, test money: https://purseragent.com/try
 - The MCP server (read-only for the demo company): https://purseragent.com/.well-known/mcp.json says where it is and what it cannot do
+- How an AI agent authenticates (what is public, connector tokens, API keys, OAuth for MCP clients, agent passports; no agent can approve or pay): https://purseragent.com/auth.md · every API with its OpenAPI and docs (RFC 9727): https://purseragent.com/.well-known/api-catalog
 - An agent can read, judge and recommend; it can never sign a company up, approve or pay.
 
 ## Agent passports, Know Your Agent and agent to agent (A2A)

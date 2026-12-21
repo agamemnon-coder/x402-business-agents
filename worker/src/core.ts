@@ -8,6 +8,7 @@ import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
 import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
 import { fillLegal, parseLegalEntity, type LegalEntity } from "../../src/lib/legalEntity.js";
+import { AGENT_LINKS, API_CATALOG_JSON, API_CATALOG_PATH, API_CATALOG_SELF_LINK, API_CATALOG_TYPE, AUTH_MD, AUTH_MD_PATH, AUTH_MD_TYPE } from "../../src/lib/agentReadiness.js";
 import { fitFromQuery } from "../../src/lib/agentFit.js";
 import { simulateFromQuery } from "../../src/lib/policySimulator.js";
 import { SITE_URL } from "../../src/ui/siteUrl.js";
@@ -286,7 +287,8 @@ export function pageResponse(req: Request, pages: Pages, build: { sha?: string |
   const indexable = isIndexable(url.pathname, url.search) || (!!entity && LEGAL_GATED_PATHS.includes(url.pathname) && !url.search);
   if (!res || res.status !== 200 || !indexable || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
   res.headers.delete("x-robots-tag");
-  res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical"`);
+  // Its canonical address, then where an agent goes next (RFC 8288; src/lib/agentReadiness.ts AGENT_LINKS).
+  res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical", ${AGENT_LINKS}`);
   return res;
 }
 
@@ -312,6 +314,10 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // What crawlers may read, and the public pages' canonical addresses (src/lib/siteIndex.ts; the owner, 20 Nov).
   if (path === "/robots.txt") return new Response(ROBOTS_TXT, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   if (path === "/sitemap.xml") return new Response(sitemapXml(!!entity), { headers: { ...COMMON_HEADERS, "content-type": "application/xml; charset=utf-8" } });
+  // For agents (src/lib/agentReadiness.ts): the API catalog (RFC 9727; its own Link header, which RFC 9727 asks for on
+  // HEAD) and how an agent authenticates (/auth.md). Anyone may read both, from any origin.
+  if (path === API_CATALOG_PATH) return new Response(API_CATALOG_JSON, { headers: { ...COMMON_HEADERS, "content-type": API_CATALOG_TYPE, ...ANY_ORIGIN, link: API_CATALOG_SELF_LINK } });
+  if (path === AUTH_MD_PATH) return new Response(AUTH_MD, { headers: { ...COMMON_HEADERS, "content-type": AUTH_MD_TYPE, ...ANY_ORIGIN } });
   // "/" is Home itself, so a reader without script (a link preview, a fetch) sees it too. With a query (?recorded,
   // ?autonomy, ?signin, ?dashboard…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
   // which never reaches a server: Home's script hands a device with a key to ?dashboard (src/redesign/home.ts).
@@ -387,7 +393,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   const ag = pages.agentGuide;
   if (ag) {
     // Public files any origin may read (no credentials): JSON by default; the server card and the SKILL.md files name their own type.
-    const json = (b: string, status = 200, type = "application/json; charset=utf-8") => new Response(b, { status, headers: { ...COMMON_HEADERS, "content-type": type, "access-control-allow-origin": "*" } });
+    const json = (b: string, status = 200, type = "application/json; charset=utf-8") => new Response(b, { status, headers: { ...COMMON_HEADERS, "content-type": type, ...ANY_ORIGIN } });
     if (path === "/for-agents") return page(ag.page, ag.csp);
     if (path === "/.well-known/agent-card.json" || path === "/.well-known/agent.json") return json(ag.card);
     if (path === "/.well-known/mcp.json" && ag.mcp) return json(ag.mcp);
@@ -442,6 +448,12 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   }
   return null;
 }
+
+/**
+ * The one place core.ts allows any origin (test/zap-rules.test.ts pins it): the public files for AI agents, the same for
+ * every visitor, no session, never with credentials allowed. The agent guide's JSON, the API catalog, /auth.md.
+ */
+const ANY_ORIGIN = { "access-control-allow-origin": "*" } as const;
 
 /** Paths someone may try on this site for Purser Cloud's MCP server or its connect page, and where they go. */
 export const CONNECT_PATHS: ReadonlySet<string> = new Set(["/mcp", "/connect"]);

@@ -84,14 +84,27 @@ export const ROBOTS_DISALLOW: readonly string[] = ["/api/", "/hooks/", "/v1/", "
  */
 export const AI_CRAWLERS: readonly string[] = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "CCBot", "Amazonbot", "meta-externalagent", "DuckAssistBot", "MistralAI-User"];
 
-/** /robots.txt: every crawler, then the AI crawlers by name, each with the private paths disallowed; the sitemap named. */
+/**
+ * Content Signals (contentsignals.org, Cloudflare; read by its Agent Readiness scan): what crawlers may do with the
+ * public pages once fetched, one line in each user-agent group. The owner, 21 Dec 2026: maximum visibility in search
+ * and in AI answers, so search=yes and ai-input=yes; ai-train=yes is the owner's choice too.
+ */
+export const CONTENT_SIGNAL = "Content-Signal: search=yes, ai-input=yes, ai-train=yes";
+
+/** /robots.txt: the content signals, every crawler, then the AI crawlers by name, each with the private paths disallowed; the sitemap named. */
 export const ROBOTS_TXT = [
+  "# Content Signals (https://contentsignals.org/): search = building a search index and showing links and snippets;",
+  "# ai-input = using the content as input to an AI model's answer (grounding, retrieval); ai-train = training or fine-tuning AI models.",
+  "# yes allows that use of the public pages. ai-train=yes is the site owner's choice: Purser's public pages may be used to train AI models.",
+  "",
   "User-agent: *",
+  CONTENT_SIGNAL,
   ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
   "Allow: /",
   "",
-  "# AI assistants and agents: welcome to the public pages. Start at /for-agents, /llms.txt and /facts.json; the agent card is /.well-known/agent-card.json, the MCP card /.well-known/mcp.json.",
+  "# AI assistants and agents: welcome to the public pages. Start at /for-agents, /llms.txt and /facts.json; the agent card is /.well-known/agent-card.json, the MCP card /.well-known/mcp.json, the API catalog /.well-known/api-catalog, how to authenticate /auth.md.",
   ...AI_CRAWLERS.map((ua) => `User-agent: ${ua}`),
+  CONTENT_SIGNAL,
   ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
   "Allow: /",
   "",

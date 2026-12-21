@@ -33,7 +33,8 @@
 10109	IGNORE	(Modern Web Application)
 # Medium 10098 (13 Dec 2026, issue #655; IGNORE since 15 Dec 2026, issue #668): Access-Control-Allow-Origin: * on the
 # public files for AI agents and the paid x402 API. By design: an agent in a browser reads them from any origin (the A2A
-# agent card, the MCP card, facts, the pilot offer, the fit check and the simulator, /agents/*.json). Each is the same for
+# agent card, the MCP card, facts, the pilot offer, the fit check and the simulator, /agents/*.json, the API catalog and
+# /auth.md, 21 Dec 2026). Each is the same for
 # every visitor, needs no session, and is answered with no Access-Control-Allow-Credentials, so a browser never sends a
 # cookie on such a cross-origin read (worker/src/core.ts json(), worker/src/x402.ts HEADERS). An OUTOFSCOPE filter on
 # these URLs removed every instance, yet zap-baseline.py still counted "WARN-NEW [10098] x 0" and failed the nightly.
