@@ -3,12 +3,13 @@
 // in the Cf-Access-Jwt-Assertion header of the page's request. This file checks that token itself, never trusting the
 // header alone: RS256 only, signed by a key from the team's own certs, its issuer the team, its audience this Access
 // app, not expired. Then the page's answer sets a short session cookie (HttpOnly, Secure, SameSite=Strict, host-only,
-// signed with a key derived from RELAY_TOKEN), and the page's same-origin calls to the three owner paths with that
+// signed with a key derived from RELAY_TOKEN), and the page's same-origin calls to the owner's paths with that
 // cookie get the inbox key added inside the Worker. The key itself never reaches the browser. Off unless the Worker
 // has ACCESS_TEAM_DOMAIN and ACCESS_AUD (neither is a secret: the Access app's audience tag and team domain); the
 // typed inbox key keeps working either way.
 import { z } from "zod";
 import { PILOT_INVOICE_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH, PILOT_TEST_NOTICE_PATH } from "../../src/business/pilotRequest.js";
+import { GROWTH_PATH } from "../../src/growth/api.js";
 
 export const INBOX_SESSION_COOKIE = "__Host-purser-inbox";
 /** Eight hours: shorter than the Access session (24 h); a new visit to /inbox makes a new one. */
@@ -122,7 +123,7 @@ export async function sessionValid(cookieHeader: string | null, secret: string, 
   }
 }
 
-const OWNER_PATHS = new Set([PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH, PILOT_INVOICE_PATH, PILOT_SUBJECT_PATH]);
+const OWNER_PATHS = new Set([PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH, PILOT_INVOICE_PATH, PILOT_SUBJECT_PATH, GROWTH_PATH]);
 
 /** An owner-path call with a valid session gets the inbox key added here; any other request goes on as it came. */
 export async function inboxSessionRequest(req: Request, env: Env, now: number): Promise<Request> {

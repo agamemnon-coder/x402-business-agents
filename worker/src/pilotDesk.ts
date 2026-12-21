@@ -35,6 +35,9 @@ import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQU
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
+import { GROWTH_PATH } from "../../src/growth/api.js";
+import { mondayOf } from "../../src/growth/content.js";
+import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
@@ -122,7 +125,7 @@ const MAX_BODY_BYTES = 3_000_000;
 export const INVOICE_DAY_CAP = 20;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH || path === GROWTH_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
 export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; terms_accepted?: { version: string; sha256: string; at: string } }
@@ -159,6 +162,11 @@ export interface PilotOptions {
    * (pilot_terms); nothing else of the person. Missing or null, as before: no acceptance asked, none stored.
    */
   terms?: LegalTermsStamp | null;
+  /**
+   * The Growth desk (21 Dec 2026, ./growthDesk.ts): its agents, its page reader and who sends. Its tables are this
+   * instance's, its one path is behind this desk's own key check. Missing (the local relay): the path answers 404.
+   */
+  growth?: GrowthOptions;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -179,6 +187,7 @@ async function sha256Hex(text: string): Promise<string> {
 export class PilotDesk {
   private readonly now: () => Date;
   private readonly reference: () => string;
+  private readonly growth: GrowthDesk | null;
 
   constructor(private readonly sql: Sql, private readonly o: PilotOptions) {
     this.now = o.now ?? (() => new Date());
@@ -210,6 +219,16 @@ export class PilotDesk {
     // The terms accepted with a request (21 Dec 2026): their version, the SHA-256 of the accepted set and the time; a row
     // only while the terms are live, deleted with its request.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
+    this.growth = o.growth ? new GrowthDesk(sql, { ...o.growth, now: this.now, log: o.log ?? ((l) => console.log(JSON.stringify(l))), requests: () => this.waiting() }) : null;
+  }
+
+  /** For the Growth desk's Monday brief: the pilot requests not answered yet, and this week's. Counts only. */
+  private waiting(): { new: number; this_week: number } {
+    const n = (q: string, ...b: (string | number)[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
+    return {
+      new: n("SELECT COUNT(*) AS n FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref WHERE COALESCE(s.status, 'new') = 'new'"),
+      this_week: n("SELECT COUNT(*) AS n FROM pilot_requests WHERE at >= ?", Date.parse(`${mondayOf(this.now().getTime())}T00:00:00Z`)),
+    };
   }
 
   /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
@@ -226,6 +245,8 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
     this.sql.exec("DELETE FROM pilot_pow_used WHERE at <= ?", t - POW_TTL_MS);
     this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
+    // The Growth desk's own deletions: a fault there never stops a pilot request.
+    try { this.growth?.prune(); } catch { (this.o.log ?? ((l) => console.error(JSON.stringify(l))))({ level: "error", event: "growth_desk", action: "prune", ok: false, status: 500 }); }
     return { requests: old.n };
   }
 
@@ -239,6 +260,7 @@ export class PilotDesk {
     if (url.pathname === PILOT_INVOICE_PATH) return req.method === "GET" ? this.invoice(req, url) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === PILOT_SUBJECT_PATH) return req.method === "POST" ? this.subject(req) : json(405, { error: "method not allowed: POST" });
+    if (url.pathname === GROWTH_PATH) return this.growth ? (await this.refuseUnlessOwner(req)) ?? this.growth.fetch(req) : json(404, { error: "not found" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
@@ -478,7 +500,7 @@ export class PilotDesk {
    * the owner, with the inbox key, asks for everything held for one e-mail address (compared without case) or one
    * reference, as a copy (`export`, JSON: the person's portable copy) or to be erased (`erase`: the request, its status,
    * its optional fields, its sign-in provider, its sample invoice and its key against duplicates, in one go, before the
-   * 12 months). Nothing of another person is read or touched. The log line names the action and how many requests,
+   * 12 months). By e-mail address the Growth desk's outreach to it goes with it (./growthDesk.ts). Nothing of another person is read or touched. The log line names the action and how many requests,
    * never the address. Copies outside this desk (the notices already sent to the owner's own channels and mailbox) are
    * listed in the answer for the owner to delete by hand.
    */
@@ -518,7 +540,7 @@ export class PilotDesk {
         };
       });
       log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
-      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, elsewhere });
+      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...(this.growth && ask.email !== undefined ? { outreach: this.growth.exportFor(ask.email) } : {}), elsewhere });
     }
     const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0 };
     // Counted, then deleted, table by table: the Sql interface answers rows, not how many a statement changed.
@@ -530,8 +552,9 @@ export class PilotDesk {
         this.sql.exec(`DELETE FROM ${table} WHERE ref = ?`, ref);
       }
     }
+    const outreach = this.growth && ask.email !== undefined ? { outreach: this.growth.eraseFor(ask.email) } : {};
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
-    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, elsewhere });
+    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...outreach, elsewhere });
   }
 
   /** One test notice to every channel set (no person's data in it), and what each answered; TEST_MAX a window. */

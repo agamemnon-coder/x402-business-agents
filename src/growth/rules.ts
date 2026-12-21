@@ -109,6 +109,8 @@ const FORBIDDEN: readonly { re: RegExp; why: string }[] = [
 ];
 /** Sentences about Purser, by the words they are written with; each must be on the list. */
 const ABOUT_PURSER = /\bpurser\b|\b(?:We|we|Our|our|ours|us|Wij|wij|Ons|ons|Onze|onze)\b|^(?:It|This|That|The (?:product|tool|software|platform|system|app|agents?)|Het|Dit|Dat|De (?:tool|software|app|agents?)|Onze)\b/;
+/** A question may say "we", but one that names Purser is a claim with a question mark ("Did you know Purser…?"). */
+const NAMES_PURSER = /\bpurser\b|\b(?:our|ours|ons|onze)\b/i;
 const NUMBER_WORDS = /\b(?:half|twice|double|triple|tenfold|dozens?|hundreds?|thousands?|millions?|billions?|per ?cent|percent|procent|helft|dubbel|tientallen|honderden|duizenden|miljoenen|miljarden)\b/gi;
 const DAY = String.raw`(?:january|february|march|april|may|june|july|august|september|october|november|december|januari|februari|maart|mei|juni|juli|augustus|oktober)`;
 /** Figures that are no claim: a day, a clock time, the length of a call. */
@@ -129,7 +131,7 @@ export function wordRefusals(text: string, o: { known: string; fixed?: readonly 
     // Words quoted from the company's own page are theirs, not a claim of Purser's.
     const own = s.replace(/["“„]([^"“”„]{3,300})["”]/g, (m, q: string) => (known.includes(plain(q)) ? " " : m));
     for (const f of FORBIDDEN) if (f.re.test(own)) add({ rule: "Do 7", why: `${f.why} ("${clip(own.match(f.re)![0])}")` });
-    if (ABOUT_PURSER.test(own) && !/\?\W*$/.test(own)) add({ rule: "Do 7", why: `No record in the list backs this sentence about Purser: "${clip(s, 120)}" Use a line from the list, or leave it out.` });
+    if ((/\?\W*$/.test(own) ? NAMES_PURSER : ABOUT_PURSER).test(own)) add({ rule: "Do 7", why: `No record in the list backs this sentence about Purser: "${clip(s, 120)}" Use a line from the list, or leave it out.` });
     const left = own.replace(/https?:\/\/\S+/g, " ").replace(HARMLESS_FIGURE, " ");
     for (const n of [...left.matchAll(/\d[\d.,]*(?:\s?%)?/g)].map((m) => m[0].replace(/[.,]+$/, "")).concat(left.match(NUMBER_WORDS) ?? [])) {
       if (!hasFigure(known, plain(n))) add({ rule: "Do 7", why: `"${clip(n)}" is a figure no committed record and no page of theirs shows.` });
@@ -194,8 +196,9 @@ export function textRefusals(subject: string, text: string, ctx: TextContext): R
 
 // ── What they answered ──
 
-const STOP = /^\W*(?:please )?stop\b|\bplease stop\b|\bstop (?:with|sending|writing|e-?mailing|contacting|met|a\.?u\.?b|alstublieft)\b|\bunsubscribe\b|\bopt[- ]?out\b|\bremove (?:me|us|my|our)\b|\b(?:do not|don't|never) (?:contact|write|e-?mail|message|call) (?:me|us)\b|\bno (?:more|further) (?:e-?mails|messages|contact)\b|\bnot interested\b|\bno interest\b|\bgeen (?:interesse|belangstelling|berichten|e-?mails?|contact)\b|\bniet (?:geïnteresseerd|geinteresseerd|meer (?:mailen|schrijven|benaderen|contacten))\b|\b(?:afmelden|uitschrijven)\b|\bverwijder (?:mij|ons|mijn|onze)\b/i;
+const STOP = /^\W*(?:please )?stop\b(?! by\b)|\bplease stop\b|\bstop (?:with|sending|writing|e-?mailing|contacting|met|a\.?u\.?b|alstublieft)\b|\bunsubscribe\b|\bopt[- ]?out\b|\bremove (?:me|us|my|our)\b|\b(?:do not|don't|never) (?:contact|write|e-?mail|message|call) (?:me|us)\b|\bno (?:more|further) (?:e-?mails|messages|contact)\b|\bnot interested\b|\bno interest\b|\bgeen (?:interesse|belangstelling|berichten|e-?mails?|contact)\b|\bniet (?:geïnteresseerd|geinteresseerd|meer (?:mailen|schrijven|benaderen|contacten))\b|\b(?:afmelden|uitschrijven)\b|\bverwijder (?:mij|ons|mijn|onze)\b/i;
 /** Whether an answer asks to stop. The lines quoted from Purser's own message are not read. A plain "no" counts as a stop. */
 export function asksToStop(answer: string): boolean {
-  return answer.split("\n").filter((l) => !/^\s*>/.test(l)).some((l) => STOP.test(l.trim()) && !plain(stopLine("en")).includes(plain(l)) && !plain(stopLine("nl")).includes(plain(l)));
+  const own = (l: string) => l.length > 15 && (plain(stopLine("en")).includes(l) || plain(stopLine("nl")).includes(l));
+  return answer.split("\n").filter((l) => !/^\s*>/.test(l)).some((l) => STOP.test(l.trim()) && !own(plain(l)));
 }
