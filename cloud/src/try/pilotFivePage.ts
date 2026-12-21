@@ -78,6 +78,8 @@ export const COPY = {
   pqNone: "This device's passkey can't hold a post-quantum key, so you'll sign with Face ID alone.",
   signedBoth: "You signed exactly these terms with Face ID and a post-quantum key.",
   signedPasskey: "You signed exactly these terms with Face ID (no post-quantum key on this device).",
+  likedIt: "Liked it? A real pilot runs on your own sandbox account at Airwallex, with your team, for 30 days, under a written agreement.",
+  askPilot: "Ask for a pilot",
   aloneLine: "This test copy is under your limit, so the agent paid it alone on the simulated bank: test money, no Face ID needed.",
   toReport: "See your report",
   reportHead: "What Purser would have done",
@@ -218,8 +220,10 @@ function sealSlot(sha,state,sigs,asked){const d=el('div','seal-slot');d.dataset.
 // the data it carries (branch site-new); until it is on the page, the same facts as plain words.
 const atWords=(iso)=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC'};
 function noteCard(n){const card=el('div','card note-card'),paper=el('div','purser-note');paper.dataset.purserNote='payment';
+  const ask=el('a','b p',C.askPilot);ask.href=CFG.site+'/business#pilot';
   const row=(k,v)=>[el('dt','',k),el('dd','',v)];
-  card.append(paper,el('details','',[el('summary','','The note in words'),el('dl','',[].concat(row('Amount',money(n.currency,n.amount)),row('Payee',n.payee),row('Invoice',n.invoice),n.account?row('Account','ending '+n.account):[],row('Signed with',n.sigs==='passkey,pq'?'Face ID and a post-quantum key':'Face ID'),n.at?row('Signed',atWords(n.at)):[],row('Fingerprint',n.sha),row('Money','Sandbox. Test money, not legal tender.')))]));
+  card.append(paper,el('details','',[el('summary','','The note in words'),el('dl','',[].concat(row('Amount',money(n.currency,n.amount)),row('Payee',n.payee),row('Invoice',n.invoice),n.account?row('Account','ending '+n.account):[],row('Signed with',n.sigs==='passkey,pq'?'Face ID and a post-quantum key':'Face ID'),n.at?row('Signed',atWords(n.at)):[],row('Fingerprint',n.sha),row('Money','Sandbox. Test money, not legal tender.')))]),
+    el('div','x',[el('div','',[el('b','',C.askPilot),el('div','m s',C.likedIt)]),ask]));
   // The site's module draws the note (src/ui/seal.ts): what a proof file shows, always marked test money.
   try{PurserSeal.note(paper,{sha:n.sha,signatures:n.sigs,amount:money(n.currency,n.amount),payee:n.payee,invoice:n.invoice,...(n.account?{account:n.account}:{}),at:atWords(n.at)})}catch(e){paper.remove()}
   return card}
@@ -262,7 +266,7 @@ function step2(){
   let tick=null;
   if(P&&P.terms){tick=el('input');tick.type='checkbox';const a=el('a','','terms of service');a.href=CFG.site+'/terms';a.target='_blank';a.rel='noopener';
     main.append(el('label','tick',[tick,el('span','',['I accept Purser\'s ',a,' (version '+P.terms.version+') for this trial.'])]))}
-  if(P&&P.email)main.append(note('Signed in as '+P.email+'.'));
+  if(P&&CFG.labels[P.provider])main.append(note('Signed in with '+CFG.labels[P.provider]+'.'));
   const msg=el('div','');const create=btn('p big',C.create,()=>start(false));
   main.append(el('div','acts',[create]),msg);
   async function start(resume){
@@ -391,7 +395,7 @@ function step4(){
         said.textContent=sigs==='passkey,pq'?C.signedBoth:C.signedPasskey;
         for(const d of card.querySelectorAll('[data-purser-seal]'))d.dataset.signatures=sigs;
         try{PurserSeal.slots(card)}catch(e){}
-        if(paid.json.outcome==='paid')box.append(el('div','lab',[el('span','','Your payment note')]),noteCard({sha:prop.terms_sha256,amount:signed.amount,currency:signed.currency,payee:s.vendor+' (test supplier)',invoice:'Test copy of '+(i.vendor||i.label),account:s.account_ending,sigs,at:sg&&sg.paid?sg.paid.at:new Date().toISOString()}));
+        if(paid.json.outcome==='paid')box.append(el('div','lab',[el('span','','Your payment note: a test copy of '+(i.vendor||i.label)+'\'s invoice')]),noteCard({sha:prop.terms_sha256,amount:signed.amount,currency:signed.currency,payee:s.vendor+' (test supplier)',invoice:s.invoice_no,account:s.account_ending,sigs,at:sg&&sg.paid?sg.paid.at:new Date().toISOString()}));
         tell(C.refused);finish();
       }catch(e){act.disabled=false;tell(e&&e.message?e.message:'Face ID didn\'t finish.');box.append(note(e&&e.name==='NotAllowedError'?'Face ID was cancelled. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.',true))}
       finally{busy=false}
@@ -412,7 +416,7 @@ function step5(){
   main.append(el('div','lab',[el('span','','Why')]));const why=el('div','card');for(const i of st.invoices)why.append(invoiceRow(i,i.why));main.append(why);
   const sg=st.standins.find((x)=>x.paid);
   const so=sg?st.invoices.find((i)=>i.id===sg.original_id):null;
-  if(sg&&sg.paid&&sg.paid.signed_sha256)main.append(el('div','lab',[el('span','','Your payment note')]),noteCard({sha:sg.paid.signed_sha256,amount:sg.total,currency:sg.currency,payee:sg.vendor+' (test supplier)',invoice:'Test copy of '+(so?so.vendor||so.label:'your invoice'),account:sg.account_ending,sigs:sigsOf(sg),at:sg.paid.at}));
+  if(sg&&sg.paid&&sg.paid.signed_sha256)main.append(el('div','lab',[el('span','','Your payment note: a test copy of '+(so?so.vendor||so.label:'your')+'\'s invoice')]),noteCard({sha:sg.paid.signed_sha256,amount:sg.total,currency:sg.currency,payee:sg.vendor+' (test supplier)',invoice:sg.invoice_no,account:sg.account_ending,sigs:sigsOf(sg),at:sg.paid.at}));
   if(sg)main.append(el('div','lab',[el('span','','The signature')]),el('div','card',el('div','row',[sg.paid&&sg.paid.signed_sha256?sealSlot(sg.paid.signed_sha256,'signed',sigsOf(sg),sg.one_cent&&sg.one_cent.sent_sha256):null,el('div','',[el('b','',sg.signatures==='passkey_and_pq'?C.signedBoth:C.signedPasskey),el('span','m s',(sg.one_cent&&sg.one_cent.outcome==='refused'?'One cent changed after signing: refused, nothing paid. ':'')+'The test copy, '+money(sg.currency,sg.total)+', was paid on the simulated bank: test money.')]),el('span','st',[icon('ok'),'Signed'])])));
   main.append(note('Nothing was paid to a real account. Amounts in euros; other currencies are listed but not added up. Your limit: '+eur0(st.limit.cents)+'.'));
   main.append(el('div','lab',[el('span','',C.dataHead)]));
@@ -425,7 +429,7 @@ function step5(){
 
 (async()=>{
   try{const r=await fetch('/api/pilot-signin',{credentials:'same-origin'});const j=r.ok?await r.json():null;providers=j&&Array.isArray(j.providers)?j.providers.filter((p)=>CFG.labels[p]):[];
-    if(j&&j.profile&&typeof j.profile.pilot_ticket==='string'){P={ticket:j.profile.pilot_ticket,email:j.profile.email,name:j.profile.name,terms:j.profile.terms||null};write(PKEY,P)}}catch(e){providers=[]}
+    if(j&&j.profile&&typeof j.profile.pilot_ticket==='string'){P={ticket:j.profile.pilot_ticket,provider:j.profile.provider,email:j.profile.email,name:j.profile.name,terms:j.profile.terms||null};write(PKEY,P)}}catch(e){providers=[]}
   if(S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200){state=r.json;return go(state.standins.some((s)=>s.paid||s.alone)?4:state.invoices.length?2:2)}gone()}
   go(P&&P.ticket?1:0);
 })();
@@ -474,8 +478,8 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
   const s = b.signed;
   const dl = (rows: [string, string][]) => `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
   const at = s?.signed_at ? `${new Date(s.signed_at).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC` : "";
-  const noteFields = s ? { sha: s.terms_sha256, signatures: s.signatures === "passkey_and_pq" ? "passkey,pq" : "passkey", amount: money(s.currency, s.total), payee: "A test supplier", invoice: `Test copy of ${s.of}`, ...(s.account_ending ? { account: s.account_ending } : {}), at } : null;
-  const paperNote = s ? `<div class="lab"><span>The payment note</span></div><div class="card note-card"><div class="purser-note" id="note" data-purser-note="payment"></div><details><summary>The note in words</summary>${dl([["Amount", money(s.currency, s.total)], ["Payee", "A test supplier"], ["Invoice", `Test copy of ${s.of}`], ...(s.account_ending ? [["Account", `ending ${s.account_ending}`] as [string, string]] : []), ["Signed with", s.signatures === "passkey_and_pq" ? "Face ID and a post-quantum key" : "Face ID"], ...(at ? [["Signed", at] as [string, string]] : []), ["Fingerprint", s.terms_sha256], ["Money", "Sandbox. Test money, not legal tender."]])}</details></div>` : "";
+  const noteFields = s ? { sha: s.terms_sha256, signatures: s.signatures === "passkey_and_pq" ? "passkey,pq" : "passkey", amount: money(s.currency, s.total), payee: "A test supplier", invoice: `${s.of.replace(/^Invoice /, "")}, a test copy`, ...(s.account_ending ? { account: s.account_ending } : {}), at } : null;
+  const paperNote = s ? `<div class="lab"><span>The payment note: a test copy of ${esc(s.of)}</span></div><div class="card note-card"><div class="purser-note" id="note" data-purser-note="payment"></div><details><summary>The note in words</summary>${dl([["Amount", money(s.currency, s.total)], ["Payee", "A test supplier"], ["Invoice", `${s.of}, a test copy`], ...(s.account_ending ? [["Account", `ending ${s.account_ending}`] as [string, string]] : []), ["Signed with", s.signatures === "passkey_and_pq" ? "Face ID and a post-quantum key" : "Face ID"], ...(at ? [["Signed", at] as [string, string]] : []), ["Fingerprint", s.terms_sha256], ["Money", "Sandbox. Test money, not legal tender."]])}</details><div class="x"><div><b>Ask for a pilot</b><div class="m s">Liked it? A real pilot runs on your own sandbox account at Airwallex, with your team, for 30 days, under a written agreement.</div></div><a class="b p" href="${site("/business#pilot")}">Ask for a pilot</a></div></div>` : "";
   const signed = b.signed ? `${paperNote}<div class="lab"><span>The signature</span></div><div class="card"><div class="row">${seal}<div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.terms_sha256.slice(0, 12))}…${b.signed.one_cent_refused ? " One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""} ${b.signed.signatures === "passkey_and_pq" ? "Signed with Face ID and a post-quantum key (ML-DSA-87), both verified." : b.signed.signatures === "passkey" ? "Signed with Face ID alone: that device's passkey can't hold a post-quantum key." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}

@@ -250,7 +250,7 @@ export interface PilotFiveInvoice {
  * signatures: what the signed payment carried, "passkey_and_pq" (Face ID and a post-quantum key, ML-DSA-87) or
  * "passkey" (Face ID alone: this device's passkey gives no PRF, so no post-quantum key could be bound); null unsigned.
  */
-export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean; signatures: "passkey_and_pq" | "passkey" | null; account_ending: string | null }
+export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean; signatures: "passkey_and_pq" | "passkey" | null; account_ending: string | null; invoice_no: string }
 export interface PilotFiveState {
   company: string; created_at: string; expires_at: string; limit: { currency: "EUR"; amount: string; cents: number };
   reader: { mode: "claude" | "parser"; used: number; allowance: number };
@@ -305,7 +305,7 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
     if (!s) continue;
     const pid = s.proposal?.id ?? null;
     const t = pid ? await engine.terms(pid) : null;
-    standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved, account_ending: s.account_ending ?? null,
+    standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved, account_ending: s.account_ending ?? null, invoice_no: s.invoice_no,
       one_cent: events.find((e) => e.proposal_id === pid && e.kind === "one_cent") ?? null, paid: events.find((e) => e.proposal_id === pid && e.kind === "paid") ?? null,
       alone: s.status === "paid" && !events.some((e) => e.proposal_id === pid && e.kind === "paid"),
       signatures: ((p) => (p ? (pid && pqSigned.has(pid) ? "passkey_and_pq" : "passkey") : null))(events.find((e) => e.proposal_id === pid && e.kind === "paid")) });

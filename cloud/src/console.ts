@@ -2914,6 +2914,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   const cacheFor = (name: VersionedAsset) => (url.searchParams.get("v") === ASSET_VERSIONS[name] ? IMMUTABLE_CACHE : DAY_CACHE);
   // The console's font (Inter, src/ui/inter.woff2), not base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB
   // compressed limit): env.asset serves it from the site Worker (the SITE binding, cloud/src/worker.ts).
+  // The public pages' headline face (Mona Sans, src/ui/mona-sans.woff2, served by the site): the trial's pages on this
+  // deployment's own address read it through the site too (/pilot, cloud/src/try/pilotFivePage.ts).
+  if (url.pathname === "/assets/mona-sans.woff2" && env.asset) {
+    const r = await env.asset("/assets/mona-sans.woff2");
+    if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("mona-sans.woff2"), "x-content-type-options": "nosniff" } });
+  }
   if (url.pathname === "/assets/inter.woff2" && env.asset) {
     const r = await env.asset("/assets/inter.woff2");
     if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
