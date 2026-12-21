@@ -51,27 +51,83 @@ const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
 /** The shortest digit window compared: 8 digits, the shortest phone number with its area code that this check reads. */
 export const PHONE_WINDOW = 8;
 
-/** A date (2026-12-04, 04.12.2026, 4/12/26) or a time (10:15, 10:15:30), checked for its values, replaced by a break. */
-function withoutDatesAndTimes(text: string): string {
-  const day = (d: string, m: string) => Number(d) >= 1 && Number(d) <= 31 && Number(m) >= 1 && Number(m) <= 12;
-  return text
-    .replace(/(?<!\d)(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g, (all, _y: string, m: string, d: string) => (day(d, m) ? " | " : all))
-    .replace(/(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)/g, (all, d: string, m: string) => (day(d, m) || day(m, d) ? " | " : all))
-    .replace(/(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g, " | ");
-}
-
 /**
- * The digit runs of a text: digits that people write as one number or as numbers side by side (spaces, brackets, dots,
- * dashes, a plus between them); anything else (a letter, a comma, a line break) ends a run. NFKC first, so full-width
- * digits are digits.
+ * The digits of a document, every other character dropped (NFKC first, so full-width digits are digits; real IBANs out):
+ * whatever separator the document prints (a dash of any kind, a bar, a line break) joins nothing and hides nothing.
  */
-export function digitRuns(text: string): string[] {
-  return text.normalize("NFKC").split(/[^0-9 ()./+\-\u00A0]+/).map((r) => r.replace(/\D/g, "")).filter((r) => r.length > 0);
+export function documentDigits(text: string): string {
+  return withoutIbans(text.normalize("NFKC")).replace(/\D/g, "");
 }
 
 /** The addresses a sentence names, in lower case. */
 export function addressesIn(text: string): string[] {
   return (text.normalize("NFKC").match(EMAIL) ?? []).map((m) => normaliseContact("email", m));
+}
+
+/**
+ * The digit runs of a sentence: everything between two words. Any character that is not a letter or a digit (a space, a
+ * dash of any kind, a bar, a slash, a comma, a line break) joins the digit groups around it into one run. `before` is
+ * the word just before the run (a label such as "invoice" or "VAT").
+ */
+export function sentenceRuns(text: string): { text: string; before: string }[] {
+  const out: { text: string; before: string }[] = [];
+  let before = "";
+  for (const m of text.normalize("NFKC").matchAll(/(\p{L}+)|([^\p{L}]+)/gu)) {
+    if (m[1]) { before = m[1]; continue; }
+    if (/\d/.test(m[2]!)) out.push({ text: m[2]!, before });
+  }
+  return out;
+}
+
+interface Group { digits: string; start: number; end: number }
+const groupsOf = (run: string): Group[] => [...run.matchAll(/\d+/g)].map((m) => ({ digits: m[0], start: m.index, end: m.index + m[0].length }));
+
+/** The groups of a run that a date (2026-12-04, 04.12.2026, 4/12/26) or a time (10:15) covers, by plausible values. */
+function dateGroups(run: string, groups: Group[]): Set<number> {
+  const day = (d: string, m: string) => Number(d) >= 1 && Number(d) <= 31 && Number(m) >= 1 && Number(m) <= 12;
+  const spans: [number, number][] = [];
+  for (const m of run.matchAll(/(?<!\d)(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g)) if (day(m[3]!, m[2]!)) spans.push([m.index, m.index + m[0].length]);
+  for (const m of run.matchAll(/(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)/g)) if (day(m[1]!, m[2]!) || day(m[2]!, m[1]!)) spans.push([m.index, m.index + m[0].length]);
+  for (const m of run.matchAll(/(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g)) spans.push([m.index, m.index + m[0].length]);
+  const out = new Set<number>();
+  groups.forEach((g, i) => { if (spans.some(([a, b]) => g.start >= a && g.end <= b)) out.add(i); });
+  return out;
+}
+
+/** The groups of a run that a known number covers (its last nine digits), with a "+49"-style country code before it. */
+function knownGroups(run: string, groups: Group[], known: string[]): Set<number> {
+  const out = new Set<number>();
+  const all = groups.map((g) => g.digits).join("");
+  const at: number[] = [];
+  groups.forEach((g, i) => { for (let k = 0; k < g.digits.length; k++) at.push(i); });
+  for (const norm of known) {
+    for (let idx = all.indexOf(norm); idx >= 0; idx = all.indexOf(norm, idx + 1)) {
+      const first = at[idx]!;
+      for (let k = idx; k < idx + norm.length; k++) out.add(at[k]!);
+      const prev = groups[first - 1];
+      if (prev && prev.digits.length <= 4 && (run[prev.start - 1] === "+" || prev.digits.startsWith("00") || /^0+$/.test(prev.digits))) out.add(first - 1);
+    }
+  }
+  return out;
+}
+
+/** A label before a number that says it is the invoice's own (its number, VAT number, account or reference). */
+const LABEL = /^(?:invoice|inv|factuur|factuurnummer|rechnung|rechnungsnummer|facture|fattura|number|nummer|no|nr|vat|btw|ust|ustidnr|tva|iva|account|acct|konto|kontonummer|rekening|rekeningnummer|ref|reference|kenmerk|betalingskenmerk)$/i;
+
+/** The digits of the invoice's own number, VAT number and account number, as Purser read them from the document. */
+function ownIdentifiers(db: DB, source: string): { digits: string; written: string }[] {
+  const out: { digits: string; written: string }[] = [];
+  const add = (v: unknown) => { if (typeof v === "string" && v.replace(/\D/g, "").length >= 4) out.push({ digits: v.replace(/\D/g, ""), written: v.replace(/[^0-9A-Za-z]/g, "").toUpperCase() }); };
+  const q = (sql: string) => { try { return db.prepare(sql).all(source, source) as Record<string, string | null>[]; } catch { return []; } };
+  for (const r of q("SELECT invoice_no, reading_json AS j FROM ap_invoices WHERE id = ? OR invoice_no = ?")) {
+    add(r.invoice_no);
+    try { const j = JSON.parse(r.j ?? "{}") as Record<string, unknown>; add(j.invoice_no); add(j.vat_id); add(j.account_number); } catch { /* no reading */ }
+  }
+  for (const r of q("SELECT invoice_no, extracted_json AS j FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?")) {
+    add(r.invoice_no);
+    try { const j = JSON.parse(r.j ?? "{}") as Record<string, unknown>; add(j.invoice_no); add(j.vat_id); add(j.account_number); } catch { /* no extraction */ }
+  }
+  return out;
 }
 
 /** The change a verification is for: the document it came with, whose supplier, and when it was requested. */
@@ -89,35 +145,51 @@ function knownBefore(db: DB, change: VerifiedChange): ContactRow[] {
 
 /**
  * Why a person's sentence cannot stand as the verification of a change, or null: a number or address it names appears
- * in the document the change came with, and is not one of the supplier's contacts from before the change. Read on the
- * whole sentence and the whole document, NFKC, with real IBANs, dates and times taken out of the sentence; every
- * 8-digit window of every digit run of the sentence is looked for in every digit run of the document, so a date, a time
- * or a second number beside it hides nothing. The refusal names the number by its last four digits only.
+ * in the document the change came with, and is not one of the supplier's contacts from before the change.
+ *
+ * Read on the whole sentence and the whole document, NFKC, real IBANs out of both. The document is read as its digits
+ * alone, so no separator it prints hides a number. The sentence is cut into runs at its words only: any other character
+ * joins the digit groups around it. A run is passed over only when nothing is left in it once the supplier's known
+ * numbers, and dates and times that stand alone, are taken out; otherwise every 8-digit window of the run (with its
+ * dates left in, a known number taken out) is looked for in the document. A run that is exactly the invoice's own
+ * number, VAT number or account number, written after its label or as the document writes it, is passed over too.
+ * The refusal names the number by its last four digits only.
  */
 export function verificationRefusal(db: DB, how: string, change: VerifiedChange): string | null {
   if (!change.source) return null;
-  const arrived = withoutIbans(textOfSource(db, change.source).normalize("NFKC"));
-  if (!arrived.trim()) return null;
+  const arrivedText = textOfSource(db, change.source).normalize("NFKC");
+  if (!arrivedText.trim()) return null;
   const known = knownBefore(db, change);
   const say = (shown: string) => `${shown} in your verification appears in the document the change came with (${change.source}): a number or address from the same invoice or email may be the fraudster's. Call the supplier on a contact from your own records (a contract, the onboarding call), then record that`;
   const sentence = how.normalize("NFKC");
-  const lower = arrived.toLowerCase();
+  const lower = arrivedText.toLowerCase();
   for (const a of addressesIn(sentence)) {
     if (lower.includes(a) && !known.some((k) => k.kind === "email" && k.value_norm === a)) return say("the address");
   }
-  const docRuns = digitRuns(arrived);
+  const doc = documentDigits(arrivedText);
   const knownDigits = known.filter((k) => k.kind === "phone" && k.value_norm.length >= PHONE_WINDOW).map((k) => k.value_norm);
-  for (const run of digitRuns(withoutDatesAndTimes(withoutIbans(sentence.replace(EMAIL, " | "))))) {
-    // A known number of the supplier's own is taken out of the run; what is left beside it is still read.
-    let pieces = [run];
-    for (const k of knownDigits) pieces = pieces.flatMap((x) => x.split(k));
+  const ids = ownIdentifiers(db, change.source);
+  const plain = sentence.replace(EMAIL, " ").normalize("NFKC");
+  const flat = withoutIbans(plain).replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+  for (const run of sentenceRuns(withoutIbans(plain))) {
+    const groups = groupsOf(run.text);
+    const digits = groups.map((g) => g.digits).join("");
+    // The invoice's own number, VAT number or account number, named as such: no phone number.
+    if (ids.some((x) => x.digits === digits && (LABEL.test(run.before) || (x.written !== x.digits && flat.includes(x.written))))) continue;
+    const knownSet = knownGroups(run.text, groups, knownDigits);
+    const dates = dateGroups(run.text, groups);
+    if (groups.every((_, i) => knownSet.has(i) || dates.has(i))) continue;
+    // Pieces of the run with the known numbers taken out; dates are left in.
+    const pieces: string[] = [];
+    let cur = "";
+    groups.forEach((g, i) => { if (knownSet.has(i)) { if (cur) pieces.push(cur); cur = ""; } else cur += g.digits; });
+    if (cur) pieces.push(cur);
     for (const piece of pieces) {
       for (let i = 0; i + PHONE_WINDOW <= piece.length; i++) {
-        const w = piece.slice(i, i + PHONE_WINDOW);
-        if (!docRuns.some((d) => d.includes(w))) continue;
+        if (!doc.includes(piece.slice(i, i + PHONE_WINDOW))) continue;
         // The longest stretch from here that the document carries: its last four digits name the number.
         let j = i + PHONE_WINDOW;
-        while (j < piece.length && docRuns.some((d) => d.includes(piece.slice(i, j + 1)))) j++;
+        while (j < piece.length && doc.includes(piece.slice(i, j + 1))) j++;
         return say(`the number ending ${piece.slice(j - 4, j)}`);
       }
     }

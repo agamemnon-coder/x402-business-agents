@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { addSupplierContact, changeOfPayeeChange, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome } from "../src/policy/callbackVerify.js";
-import { addressesIn, digitRuns, verificationRefusal } from "../src/policy/changeVerification.js";
+import { addressesIn, documentDigits, sentenceRuns, verificationRefusal } from "../src/policy/changeVerification.js";
 import { checkThenProposePayeeChange, executePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -90,7 +90,8 @@ describe("the person's verification of a bank-detail change", () => {
   });
 
   it("reads digit runs and addresses out of a sentence; with no document, nothing is refused", () => {
-    expect(digitRuns("Tel ０３０ １２３４５６７８, Fax 030-1234-5679")).toEqual(["03012345678", "03012345679"]);
+    expect(documentDigits("Tel ０３０ １２３４５６７８, Fax 030\u20131234 | 5679")).toEqual("0301234567803012345679");
+    expect(sentenceRuns("Called 030\u20131234 | 5678, then 0711 on 04.12.2026").map((r) => [r.before, r.text.replace(/\D/g, "")])).toEqual([["Called", "03012345678"], ["then", "0711"], ["on", "04122026"]]);
     expect(addressesIn("mail Ok@X.example")).toEqual(["ok@x.example"]);
     const db = openDb(":memory:");
     expect(verificationRefusal(db, `called ${INVOICE_PHONE}`, { source: null, vendor: VENDOR, requestedAt: T0.toISOString() })).toBeNull();
@@ -129,6 +130,58 @@ describe("the number beside a date, a time or another number (second review, B1)
     const db = openDb(":memory:");
     const id = printed(db);
     expect(recordVerification(db, id, { by: "max", how: "Called +49 7121 555 0199 on 04.12.2026 at 10:15, from our 2025 framework contract; confirmed", actor: "human" }, at(1)).status).toBe("VERIFIED");
+  });
+});
+
+describe("numbers in pairs and separators a fraudster chooses (third review, F1)", () => {
+  const refusedOn = (phone: string, how: string, ending: string) => {
+    const db = openDb(":memory:");
+    const id = printed(db, phone);
+    expect(() => recordVerification(db, id, { by: "max", how, actor: "human" }, at(1)), `${phone} / ${how}`).toThrow(new RegExp(`the number ending ${ending} in your verification appears`));
+  };
+
+  it("is refused when the number is written in pairs that look like a date", () => {
+    refusedOn("01 23 45 67 89", "Called 01.23.45.67.89, they confirmed", "6789");
+    refusedOn("06 12 34 56 78", "Called 06-12-34-56-78, they confirmed", "5678");
+    refusedOn("06 12 34 56", "Called 06.12.34.56 and they confirmed", "3456");
+  });
+
+  it("is refused whatever separator the document prints: an en dash, a typographic hyphen, a bar, a line break", () => {
+    refusedOn("030 1234\u20135678", "Called 030 12345678, they confirmed", "5678");
+    refusedOn("030 1234\u20105678", "Called 030 12345678, they confirmed", "5678");
+    refusedOn("030 | 1234 | 5678", "Called 030 12345678, they confirmed", "5678");
+    refusedOn("030\n1234\n5678", "Called 030 12345678, they confirmed", "5678");
+  });
+
+  it("is refused whatever separator the sentence uses between the parts", () => {
+    refusedOn("030 12345678", "Called 030\u20131234\u20135678, they confirmed", "5678");
+    refusedOn("030 12345678", "Called 030 / 1234 | 5678; they confirmed", "5678");
+  });
+});
+
+describe("the invoice's own number, VAT number and account number (third review, F7)", () => {
+  /** A change whose document's reading names its invoice number, VAT number and account number. */
+  function own(db: DB, invoiceNo = "2026-00123"): string {
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
+    db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, extracted_json, status) VALUES (?, ?, '1850.00', 'EUR', '2026-12-30', ?, 'PBNKDEFFXXX', 'd4', ?, 'BLOCKED')")
+      .run(invoiceNo, VENDOR, ibanSha(NEW), JSON.stringify({ invoice_no: invoiceNo, vat_id: "DE123456789", account_number: "0532013000", footer: "Tel 030 12345678" }));
+    return requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: invoiceNo }, "treasury", T0).change_id;
+  }
+
+  it("stands when the sentence names the invoice, its VAT number or its account number beside a known number", () => {
+    const db = openDb(":memory:");
+    const id = own(db);
+    addSupplierContact(db, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "contract" }, "human", BEFORE);
+    expect(recordVerification(db, id, { by: "max", how: `About invoice 2026-00123 (VAT DE123456789, account 0532013000): called +49 7121 555 0199 from our contract; confirmed`, actor: "human" }, at(1)).status).toBe("VERIFIED");
+  });
+
+  it("is still refused for the document's phone number, also when the invoice number is that number and it is not written as one", () => {
+    const db = openDb(":memory:");
+    const id = own(db);
+    expect(() => recordVerification(db, id, { by: "max", how: "About invoice 2026-00123: called 030 12345678, they confirmed", actor: "human" }, at(1))).toThrow(/the number ending 5678/);
+    const trick = openDb(":memory:");
+    const t = own(trick, "03012345678");
+    expect(() => recordVerification(trick, t, { by: "max", how: "Called 030 12345678, they confirmed", actor: "human" }, at(1))).toThrow(/the number ending 5678/);
   });
 });
 
