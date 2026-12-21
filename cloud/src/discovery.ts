@@ -132,6 +132,8 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
     description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers eight skills for other agents: an agent passport's spend check (a sub-agent's too, with its delegation chain), Know Your Agent, a company's agent trust, an agent-to-agent receipt, a dry run of a payment, an agent's non-money permission check, the verifier's check of a passport or its credential, and a company's revocation status list.",
     url: `${origin}/mcp`,
     additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }],
+    // A2A 1.0's name for the same thing (21 Dec 2026): where A2A task messaging answers, its binding and protocol version.
+    supportedInterfaces: [{ url: `${origin}/v1/agents/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }],
     version,
     provider: { organization: "Purser (open source, MIT)", url: REPO },
     documentationUrl: `${origin}/api`,

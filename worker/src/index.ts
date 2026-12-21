@@ -44,6 +44,7 @@ import { cfErrorResponse } from "./cfErrors.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+import { directoryResponse, signedFetch } from "./webBotAuth.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
 instrumentFetch((event, f) => console.warn(JSON.stringify({ level: "warn", event, ...f })));
@@ -134,6 +135,13 @@ export interface Env extends GatewayEnv {
    * /dpa appear only while it parses. Unset or malformed: none of them, and /terms and /dpa answer 404.
    */
   PURSER_LEGAL_ENTITY?: string;
+  /**
+   * Web Bot Auth (./webBotAuth.ts): an Ed25519 private JWK that signs the hourly status checks and is published, public
+   * part only, at /.well-known/http-message-signatures-directory; the _NEXT key while one is rotated in. Worker secrets the
+   * owner makes with scripts/web-bot-auth-key.ts; no script or config here sets them. Unset: nothing signed, directory 404.
+   */
+  WEB_BOT_AUTH_KEY?: string;
+  WEB_BOT_AUTH_KEY_NEXT?: string;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
   GIT_SHA?: string;
   BUILT_AT?: string;
@@ -234,7 +242,7 @@ export class RelayObject extends DurableObject<Env> {
   private statusDesk(): StatusDesk {
     // The Worker's global fetch: with global_fetch_strictly_public (wrangler.jsonc) it goes over the public internet,
     // as a visitor's request does, even to this Worker's own address.
-    return (this.status ??= new StatusDesk(this.ctx.storage.sql, { fetch: (url, init) => fetch(url, init) }));
+    return (this.status ??= new StatusDesk(this.ctx.storage.sql, { fetch: signedFetch((url, init) => fetch(url, init), this.env.WEB_BOT_AUTH_KEY) }));
   }
   /** One round of the hourly checks, by RPC from the cron trigger only (no HTTP path reaches it). */
   async statusRun(): Promise<{ checks: number; passed: number }> {
@@ -472,6 +480,9 @@ export default {
     // /openapi.json and /.well-known/x402: where an agent finds the paid x402 endpoints, test money (./agentCommerce.ts).
     const commerce = agentCommerceResponse(req);
     if (commerce) return commerce;
+    // Web Bot Auth's key directory, signed by its keys at request time (./webBotAuth.ts); 404 while no key is set.
+    const botKeys = await directoryResponse(req, env);
+    if (botKeys) return botKeys;
     const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
     // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
     if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());

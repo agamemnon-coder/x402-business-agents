@@ -108,3 +108,20 @@ To switch it on (the owner, once):
 
 To switch it off, delete the variable (`npx wrangler secret delete WEB_ANALYTICS_TOKEN`): the next request is served
 without the beacon and with the CSP as before. Tests: [test/web-analytics.test.ts](../test/web-analytics.test.ts).
+
+## Web Bot Auth (signed status checks and the key directory)
+
+The site's hourly status checks can sign their requests with HTTP Message Signatures (RFC 9421, the IETF webbotauth
+drafts), and the site publishes the public key at `/.well-known/http-message-signatures-directory`
+([src/webBotAuth.ts](src/webBotAuth.ts)). Nothing else is signed: no Airwallex, Alta or passkey request. Until the
+secret is set the directory answers 404 and no request is signed. To switch it on (the owner, once, from the repo root):
+
+```sh
+npx tsx scripts/web-bot-auth-key.ts | (cd worker && npx wrangler secret put WEB_BOT_AUTH_KEY)
+curl -sI https://purseragent.com/.well-known/http-message-signatures-directory   # 200, the directory's media type, Signature
+```
+
+The script prints the private key only into the pipe and the key's id (its JWK thumbprint) on the terminal. To rotate,
+put a new key in `WEB_BOT_AUTH_KEY_NEXT` (both are published), wait a day, move it to `WEB_BOT_AUTH_KEY`, delete the
+`_NEXT` secret. Policy: [docs/security/key-management.md](../docs/security/key-management.md). Tests:
+[test/agent-readiness.test.ts](../test/agent-readiness.test.ts).

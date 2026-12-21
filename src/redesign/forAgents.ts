@@ -23,6 +23,8 @@ import { PURSER_CLOUD_URL } from "../ui/more.js";
 
 /** Where a company's Purser Cloud answers other agents (the hands-on demo's address; a company's own is the same path). */
 const A2A_URL = `${PURSER_CLOUD_URL}v1/agents/a2a`;
+/** The A2A protocol version that endpoint speaks (cloud/src/agentPassRoutes.ts: JSON-RPC 2.0, protocol 0.3). */
+const A2A_PROTOCOL_VERSION = "0.3";
 /** The skills that endpoint answers (cloud/src/agentPassRoutes.ts A2A_SKILLS; test/agent-guide.test.ts holds them equal). */
 export const A2A_SKILL_IDS = ["agent_spend_check", "agent_kya", "agent_trust", "agent_receipt", "agent_ap2_mandate", "payment_simulate", "agent_permission_check", "agent_verify", "agent_status_list"] as const;
 
@@ -46,12 +48,22 @@ export function pilotOffer(site = SITE_URL) {
   };
 }
 
-/** Purser's Agent2Agent card (the A2A protocol's agent card): what an agent can ask Purser's public site. */
+/**
+ * Purser's Agent2Agent card (the A2A protocol's agent card): what an agent can ask Purser's public site. A2A 1.0's
+ * required fields (21 Dec 2026, Cloudflare Agent Readiness: name, description, supportedInterfaces, version,
+ * capabilities, the default modes, skills), with the 0.3 fields beside them (url, preferredTransport, protocolVersion),
+ * because the one A2A endpoint, Purser Cloud's /v1/agents/a2a, speaks JSON-RPC protocol 0.3 (cloud/src/agentPassRoutes.ts).
+ * Unsigned, as before: the signed card is Purser Cloud's own (cloud/src/discovery.ts, PURSER_CLOUD_CARD_KEY).
+ */
 export function agentCard(site = SITE_URL) {
   return {
     name: "Purser",
     description: "Agentic banking for a company's money out: AI agents read supplier invoices and propose payments within the CFO's limits; above a limit the CFO signs SHA-256 of the exact terms with a passkey. Post-quantum signatures beside the passkey. Test money only.",
-    url: `${site}/for-agents`,
+    supportedInterfaces: [{ url: A2A_URL, protocolBinding: "JSONRPC", protocolVersion: A2A_PROTOCOL_VERSION }],
+    url: A2A_URL,
+    preferredTransport: "JSONRPC",
+    protocolVersion: `${A2A_PROTOCOL_VERSION}.0`,
+    iconUrl: `${site}/icon.png`,
     version: facts.version,
     provider: { organization: "Purser", url: site },
     documentationUrl: `${site}/for-agents`,
