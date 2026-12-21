@@ -181,6 +181,10 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/callbacks/open": "openCallbackTask",
   "GET /v1/engine/callbacks/{id}/statement": "getCallbackStatement",
   "POST /v1/engine/callbacks/{id}/outcome": "recordCallbackOutcome",
+  // A person ends a possible invoice clone's hold, or asks the payee's bank again (round 7).
+  "POST /v1/engine/invoices/{id}/rejection": "rejectInvoiceAsOwner",
+  "POST /v1/engine/invoices/{id}/release-copy": "releaseCopyMatch",
+  "POST /v1/engine/payees/{id}/ask-bank": "askPayeeBankAgain",
   "GET /v1/security/settings": "getSecuritySettings",
   "GET /v1/security/sync-pq": "getSyncPqSetting",
   "POST /v1/security/sync-pq": "setSyncPqSetting",

@@ -41,7 +41,7 @@ import { processPdfReader } from "../ap/pdfTextProcess.js";
 import { apJournal, invoicesCsv, journalCsv, payablesSink } from "../ap/books.js";
 import { clearPossibleDuplicate, ingestDocument, recheck, releaseCloneMatch, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { insights } from "../ap/insights.js";
-import { payApInvoice, rejectApInvoice, syncPayments } from "../ap/pay.js";
+import { namingInvoices, payApInvoice, rejectApInvoice, syncPayments } from "../ap/pay.js";
 import { holdsNaming } from "../policy/cloneHold.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
@@ -169,9 +169,9 @@ async function main(): Promise<void> {
     const i = apInvoice(db, args[1] ?? "");
     if (!i) throw new Error(`no payables invoice ${args[1]}`);
     const by = (flag("--by") ?? "").trim();
-    const ends = holdsNaming(db, i.id);
+    const ends = [...new Set([...holdsNaming(db, i.id).map((h) => h.invoice_id), ...namingInvoices(db, i.id)])];
     if (ends.length) {
-      console.log(`${i.id}: rejecting it ends the hold on ${ends.map((h) => h.invoice_id).join(", ")} (held as a possible copy of it); a payment signed before is signed again by the CFO`);
+      console.log(`${i.id}: rejecting it ends the hold on ${ends.join(", ")} (held as a possible copy of it); a payment signed before is signed again by the CFO`);
       // The person at this terminal is the step-up (the page asks for the code shown here instead).
       await typedBack(`Type the total of ${i.id} (${i.vendor} ${i.invoice_no}) to confirm the rejection: `, i.total);
     }

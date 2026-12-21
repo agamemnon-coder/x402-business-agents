@@ -355,11 +355,21 @@ payment waits for the CFO, is approved and not begun, or expired, closed or was 
   back to a person after its payment expired is ready again, not stuck; one whose payment went out (EXECUTING,
   EXECUTED, FAILED) is never put back to ready this way.
 
-**What Purser Cloud's portal must call** (the engine side is written; the routes and page are the portal's): three
-routes, each in `ASSERTION_ROUTES` and `SESSION_ONLY_ROUTES` (a signed-in person with a fresh passkey assertion; a
-key, an agent or a model never), each tenant-scoped to the caller's own company's engine: reject an invoice
-(`rejectInvoice` with the person's id), release a pair (`releaseCopyMatch`), ask the payee's bank again
-(`askPayeeBank`). The signing page shows the proposal view's `warnings`, which now carry the match.
+**In Purser Cloud** (fourth review P1, [routes.ts](../../cloud/src/engine/routes.ts)): three routes of the company's own
+engine, each in `ASSERTION_ROUTES` and `SESSION_ONLY_ROUTES` ([stepUp.ts](../../cloud/src/stepUp.ts)): a signed-in
+owner with a fresh passkey assertion (`x-purser-step-up`); a key (an agent's), a clerk, a stale sign-in or a federated
+sign-in is refused, another company reaches only its own engine, and the platform freeze refuses them (they loosen).
+Every owner is told. Tests: [cloud-clone-routes.test.ts](../../test/cloud-clone-routes.test.ts).
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /v1/engine/invoices/{id}/rejection` | `{ reason }` | 200 `{ invoice }`; 409 `{ error }` with the reason |
+| `POST /v1/engine/invoices/{id}/release-copy` | `{ other: "AP-…", note }` | 200 `{ invoice }`; 409 `{ error }` |
+| `POST /v1/engine/payees/{id}/ask-bank` | `{ iban }` (the payee's account on file) | 200 `{ check_id, result, matched_name }`; 409 `{ error }` (no provider set up, another account) |
+
+The signing page shows the proposal view's `warnings`; for a held payment they carry, in plain words, "Another invoice
+has the same number and total. Check both before you sign." with the two invoices named (`CLONE_WARNING`). The console
+pages themselves are the portal's.
 
 **Tests, refusals first** ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts)): held with the other
 named and no twin to clear; with hashes only and the number in another case; whatever the other's state, paid
