@@ -793,3 +793,10 @@ CREATE TABLE IF NOT EXISTS headless_delegations (tenant_id TEXT NOT NULL, id TEX
 CREATE TABLE IF NOT EXISTS headless_auditor_links (tenant_id TEXT NOT NULL, id TEXT NOT NULL, label TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE TABLE IF NOT EXISTS headless_push_subs (tenant_id TEXT NOT NULL, id TEXT NOT NULL, user_id TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL, removed_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE TABLE IF NOT EXISTS headless_kyb (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'kyb'), company_json TEXT NOT NULL, ubos_json TEXT NOT NULL, status TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- The pilot in 5 minutes (21 Dec 2026, 0040_pilot_five.sql; cloud/src/try/pilotFive.ts): a signed-in visitor's sandbox company, its stand-ins, its one-cent change and its shared report.
+CREATE TABLE IF NOT EXISTS pilot_five (tenant_id TEXT NOT NULL PRIMARY KEY, identity_sha256 TEXT NOT NULL, company TEXT NOT NULL, limit_cents INTEGER NOT NULL CHECK (limit_cents > 0), created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pilot_five_by_identity ON pilot_five (identity_sha256, expires_at);
+CREATE TABLE IF NOT EXISTS pilot_five_standins (tenant_id TEXT NOT NULL, original_id TEXT NOT NULL, standin_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, original_id));
+CREATE TABLE IF NOT EXISTS pilot_five_events (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL, signed_sha256 TEXT, sent_sha256 TEXT, changed TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, proposal_id, kind));
+CREATE TABLE IF NOT EXISTS pilot_five_reports (id TEXT NOT NULL PRIMARY KEY, tenant_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, body_json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pilot_five_reports_by_tenant ON pilot_five_reports (tenant_id);

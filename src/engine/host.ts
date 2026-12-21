@@ -328,6 +328,11 @@ export interface InvoiceView {
    * the invoice stays blocked and nothing is proposed, signed or paid.
    */
   would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
+  /**
+   * 21 Dec 2026 (the pilot in 5 minutes, cloud/src/try/pilotFive.ts): a sandbox company's own invoice shows the last
+   * four characters of the account it names, never the whole IBAN, so its visitor knows which invoice is which.
+   */
+  account_ending?: string;
 }
 
 /** What a negotiation agreed, as the hands-on demo's route hands it to the engine (EngineHost.negotiated). */
@@ -815,6 +820,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
+      ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
   }
 

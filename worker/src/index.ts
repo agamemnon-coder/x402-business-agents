@@ -125,6 +125,11 @@ export interface Env extends GatewayEnv {
   OAUTH_GOOGLE_CLIENT_SECRET?: string;
   OAUTH_MICROSOFT_CLIENT_ID?: string;
   OAUTH_MICROSOFT_CLIENT_SECRET?: string;
+  /**
+   * The pilot in 5 minutes (src/business/pilotTicket.ts, 21 Dec 2026): the secret shared with purser-try (the same value
+   * there) that signs the ticket a signed-in visitor's page takes to /v1/pilot/start. Unset: no ticket, no pilot.
+   */
+  PILOT_TICKET_KEY?: string;
   /** The security log's sink (src/ops/logShip.ts; worker/src/logShipDesk.ts): a Logpush-compatible HTTPS endpoint and its
    *  bearer token, secrets the owner sets. Unset: nothing is shipped, and /status/uptime.json says log_shipping is off. */
   LOG_SINK_URL?: string;
@@ -543,7 +548,8 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
   if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
   // Sign-in to fill in the pilot form (./pilotSignin.ts): stateless, its state in a signed cookie; no Durable Object.
-  const signin = await pilotSigninResponse(req, env as unknown as Record<string, unknown>, { secret: env.RELAY_TOKEN, fetch: (url, init) => fetch(url, init) });
+  // The trial's ticket carries the site's terms while they are live, so its start records the same clickwrap (21 Dec 2026).
+  const signin = await pilotSigninResponse(req, env as unknown as Record<string, unknown>, { secret: env.RELAY_TOKEN, fetch: (url, init) => fetch(url, init), terms: parseLegalEntity(env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null });
   if (signin) return signin;
   // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
   // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.

@@ -67,6 +67,7 @@ import { railStop } from "../../../src/policy/emergencyStop.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
+import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
 
 /** What the host needs of the object: its storage. */
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
@@ -223,6 +224,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const defaults = companyDefaultsFor(tenantId, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS);
   // A sandbox company (../pilot.ts): test IBANs only, also on what is uploaded or mailed. Read when the engine opens;
   // a company never leaves the sandbox, so what was read stays true.
+  const pilotFive = await pilotFiveEngineOptions(sql, tenantId);
   const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
     ...sandbox,
@@ -234,6 +236,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
     // Open item A: a try company's approvals are held for its Pay step (cloud/src/engine/routes.ts), so its resume never begins one.
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, approvalsHeldForPay: true } : {}),
+    // The pilot in 5 minutes (../try/pilotFiveCompany.ts): its document cap, no seeded history, the visitor's own limit.
+    ...pilotFive,
     companyDefaults: defaults,
     demoCompany: isDemoCompany(tenantId),
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is

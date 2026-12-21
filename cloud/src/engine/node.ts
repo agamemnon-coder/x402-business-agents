@@ -37,6 +37,7 @@ import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
+import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
@@ -109,6 +110,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
   const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: railStop(db) });
   // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
+  const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId);
   const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
     ...sandbox,
@@ -116,6 +118,8 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
+    // The pilot in 5 minutes (../try/pilotFiveCompany.ts): its document cap, no seeded history, the visitor's own limit.
+    ...pilotFive,
     companyDefaults: companyDefaultsFor(tenantId, env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS),
     demoCompany: isDemoCompany(tenantId),
     notaryGenesis: notaryGenesisFor(env.notaryGenesisByTenant, tenantId),

@@ -11,6 +11,7 @@ import { signedPayload } from "../crypto.js";
 import type { Sql } from "../store.js";
 import { isTryTenant, TryRefused } from "./start.js";
 import { on, readSwitches } from "./switches.js";
+import { isPilotFive } from "./pilotFiveCompany.js";
 
 export const TRY_ROUTES: readonly string[] = [
   "POST /v1/auth/logout",
@@ -71,8 +72,13 @@ export const TRY_ROUTES: readonly string[] = [
   "POST /v1/try/agents/asks/{id}/invite",
   "POST /v1/try/agents/rule",
 ];
-/** In the list only while the switch own_upload is on. */
+/** In the list only while the switch own_upload is on, or for a pilot company (./pilotFiveCompany.ts). */
 export const UPLOAD_ROUTE = "POST /v1/engine/documents";
+/**
+ * The pilot in 5 minutes (21 Dec 2026, ./pilotFive.ts): a pilot company's own routes, and the upload of its own
+ * invoices, for a pilot company's session only; any other test company is refused them (403 try_only).
+ */
+export const PILOT_FIVE_ROUTES: readonly string[] = ["GET /v1/pilot/state", "POST /v1/pilot/standin", "POST /v1/pilot/share", "POST /v1/pilot/delete"];
 
 /**
  * Whether a try company's session may call this route (its method and its pattern in the route table), and whether the
@@ -83,6 +89,7 @@ export async function tryGate(sql: Sql, tenantId: string, method: string, patter
   if (!row || row.wiped_at || row.expires_at <= now.toISOString()) throw new TryRefused(410, "gone", "Your test company was deleted after 24 hours.");
   const route = `${method} ${pattern}`;
   if (TRY_ROUTES.includes(route)) return;
+  if ((route === UPLOAD_ROUTE || PILOT_FIVE_ROUTES.includes(route)) && (await isPilotFive(sql, tenantId))) return;
   if (route === UPLOAD_ROUTE) {
     let upload: boolean;
     try { upload = on(await readSwitches(sql), "own_upload"); } catch { upload = false; }

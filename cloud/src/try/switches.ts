@@ -17,7 +17,12 @@ export const AWX_ACT_SWITCHES = ["awx_act", "awx_act_try"] as const;
 export type Switches = Record<string, string>;
 
 /** On or off; a missing row is off. */
-export const ON_OFF = ["starts", "claude", "agents", "rail_awx", "rail_metal", "own_upload", ...EXTRA_SWITCHES, ...AWX_ACT_SWITCHES] as const;
+/**
+ * pilot_five (21 Dec 2026, ./pilotFive.ts): the pilot in 5 minutes, a signed-in visitor's own sandbox company that reads
+ * their own invoices; off while missing. Its company's upload needs no own_upload: the gate lets a pilot company's
+ * session upload, and nobody else's (./gate.ts).
+ */
+export const ON_OFF = ["starts", "claude", "agents", "rail_awx", "rail_metal", "own_upload", "pilot_five", ...EXTRA_SWITCHES, ...AWX_ACT_SWITCHES] as const;
 
 /** Whole numbers with a ceiling no `set` may pass; a missing row is 0 unless it has a default here. */
 export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {

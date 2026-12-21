@@ -25,6 +25,7 @@
 import { z } from "zod";
 import { EMAIL_SHAPE, PILOT_LIMITS, PILOT_SIGNIN_PATH, SIGNIN_PROVIDERS, signinCallbackPath, type SigninProvider } from "../../src/business/pilotRequest.js";
 import { COMMON_HEADERS, sameSecret } from "./core.js";
+import { sealPilotTicket, usableTicketKey } from "../../src/business/pilotTicket.js";
 
 /** How long a started sign-in may take, and how long its result waits for the page. */
 export const FLOW_TTL_MS = 10 * 60_000;
@@ -39,6 +40,13 @@ export const IDENTITY_COOKIE = "__Host-pilot_id";
 /** Where the person lands after a sign-in, and after one that did not finish. */
 export const SIGNIN_DONE = "/business#pilot";
 export const SIGNIN_FAILED = "/business?signin=failed#pilot";
+/**
+ * The pilot in 5 minutes (21 Dec 2026, cloud/src/try/pilotFive.ts): a sign-in started from /pilot
+ * (/auth/pilot/<provider>/start?to=pilot) comes back to /pilot, and /api/pilot-signin then also hands the page a ticket
+ * for its sandbox company (src/business/pilotTicket.ts): the provider and a keyed hash of the e-mail, never the e-mail.
+ */
+export const PILOT_FIVE_DONE = "/pilot#signed-in";
+export const PILOT_FIVE_FAILED = "/pilot?signin=failed";
 
 export interface ProviderSpec {
   authorize: string;
@@ -98,7 +106,7 @@ export async function signinKey(secret: string): Promise<CryptoKey> {
 }
 
 const Provider = z.enum(SIGNIN_PROVIDERS);
-const Flow = z.strictObject({ k: z.literal("flow"), p: Provider, s: z.string().regex(/^[A-Za-z0-9_-]{43}$/), v: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/), n: z.string().regex(/^[A-Za-z0-9_-]{22,64}$/), exp: z.number().int() });
+const Flow = z.strictObject({ k: z.literal("flow"), p: Provider, s: z.string().regex(/^[A-Za-z0-9_-]{43}$/), v: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/), n: z.string().regex(/^[A-Za-z0-9_-]{22,64}$/), exp: z.number().int(), r: z.literal("pilot").optional() });
 const Identity = z.strictObject({ k: z.literal("id"), p: Provider, name: z.string().max(PILOT_LIMITS.name), email: z.string().max(PILOT_LIMITS.email).regex(EMAIL_SHAPE), exp: z.number().int() });
 const Ticket = z.strictObject({ k: z.literal("ticket"), p: Provider, email: z.string().max(PILOT_LIMITS.email).regex(EMAIL_SHAPE), exp: z.number().int() });
 type Sealable = z.infer<typeof Flow> | z.infer<typeof Identity> | z.infer<typeof Ticket>;
@@ -196,6 +204,8 @@ export interface SigninDeps {
   secret: string;
   fetch: FetchFn;
   now?: () => number;
+  /** The site's terms while live (the pilot form's clickwrap), carried in the trial's ticket (src/business/pilotTicket.ts). */
+  terms?: { version: string; sha256: string } | null;
   /** One line per finished or failed sign-in: the provider, ok, and the fault's word; never a token, name or address. */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -262,8 +272,11 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
     const id = await unseal(key, Identity, cookies(req)[IDENTITY_COOKIE], now);
     if (!id) return json(200, { providers, profile: null });
     const ticket = await seal(key, { k: "ticket", p: id.p, email: id.email, exp: now + TICKET_TTL_MS });
+    // The pilot in 5 minutes: its own ticket, only while the shared secret is set (src/business/pilotTicket.ts).
+    const pilotKey = env.PILOT_TICKET_KEY;
+    const pilot = usableTicketKey(pilotKey) ? { pilot_ticket: await sealPilotTicket(pilotKey, { provider: id.p, email: id.email, now, terms: deps.terms ?? null }), ...(deps.terms ? { terms: { version: deps.terms.version, sha256: deps.terms.sha256 } } : {}) } : {};
     // Read once: the cookie goes with this answer.
-    return json(200, { providers, profile: { provider: id.p, name: id.name, email: id.email, ticket } }, [["set-cookie", clearCookie(IDENTITY_COOKIE)]]);
+    return json(200, { providers, profile: { provider: id.p, name: id.name, email: id.email, ticket, ...pilot } }, [["set-cookie", clearCookie(IDENTITY_COOKIE)]]);
   }
 
   const [, name, step] = PATH.exec(url.pathname)!;
@@ -276,13 +289,14 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   if (step === "start") {
     // Only from this site's own page (or typed by the person): another site may not start a sign-in, which would send
     // the pilot request in the visitor's name. Back to the form, nothing set, one word in the log.
+    const back = url.searchParams.get("to") === "pilot" ? { r: "pilot" as const } : {};
     if (!startedHere(req)) {
       log({ level: "warn", event: "pilot_signin", provider, ok: false, fault: "cross-site" });
-      return redirect(SIGNIN_FAILED);
+      return redirect(back.r ? PILOT_FIVE_FAILED : SIGNIN_FAILED);
     }
     const verifier = randomB64u(48), state = randomB64u(32), nonce = randomB64u(24);
     const challenge = b64u(await crypto.subtle.digest("SHA-256", enc.encode(verifier)));
-    const flow = await seal(key, { k: "flow", p: provider, s: state, v: verifier, n: nonce, exp: now + FLOW_TTL_MS });
+    const flow = await seal(key, { k: "flow", p: provider, s: state, v: verifier, n: nonce, exp: now + FLOW_TTL_MS, ...back });
     const to = new URL(spec.authorize);
     const q: Record<string, string> = { client_id: client.id, redirect_uri: redirectUri, response_type: "code", scope: spec.scope, state, code_challenge: challenge, code_challenge_method: "S256" };
     if (spec.oidc) q.nonce = nonce;
@@ -292,12 +306,13 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
     return redirect(to.toString(), [["set-cookie", setCookie(FLOW_COOKIE, flow, Math.floor(FLOW_TTL_MS / 1000))]]);
   }
 
-  // The callback: whatever happens, the flow's cookie goes.
+  // The callback: whatever happens, the flow's cookie goes. A sign-in started from /pilot goes back there.
+  const flow = await unseal(key, Flow, cookies(req)[FLOW_COOKIE], now);
+  const toPilot = flow?.r === "pilot";
   const fail = (fault: SigninFault) => {
     log({ level: "warn", event: "pilot_signin", provider, ok: false, fault });
-    return redirect(fault === "denied" ? SIGNIN_DONE : SIGNIN_FAILED, [["set-cookie", clearCookie(FLOW_COOKIE)]]);
+    return redirect(fault === "denied" ? (toPilot ? "/pilot" : SIGNIN_DONE) : toPilot ? PILOT_FIVE_FAILED : SIGNIN_FAILED, [["set-cookie", clearCookie(FLOW_COOKIE)]]);
   };
-  const flow = await unseal(key, Flow, cookies(req)[FLOW_COOKIE], now);
   const state = url.searchParams.get("state") ?? "";
   if (!flow || flow.p !== provider || !(await sameSecret(state, flow.s))) return fail("state");
   if (url.searchParams.get("error")) return fail("denied");
@@ -308,7 +323,7 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   if (!who.ok) return fail(who.fault);
   const id = await seal(key, { k: "id", p: provider, name: who.name, email: who.email, exp: now + IDENTITY_TTL_MS });
   log({ level: "info", event: "pilot_signin", provider, ok: true });
-  const out = redirect(SIGNIN_DONE, [["set-cookie", clearCookie(FLOW_COOKIE)], ["set-cookie", setCookie(IDENTITY_COOKIE, id, Math.floor(IDENTITY_TTL_MS / 1000))]]);
+  const out = redirect(toPilot ? PILOT_FIVE_DONE : SIGNIN_DONE, [["set-cookie", clearCookie(FLOW_COOKIE)], ["set-cookie", setCookie(IDENTITY_COOKIE, id, Math.floor(IDENTITY_TTL_MS / 1000))]]);
   return out;
 }
 

@@ -36,6 +36,13 @@ export interface TryConfig {
    */
   turnstileSecret?: string;
   siteverify?: (url: string, init: RequestInit) => Promise<Response>;
+  /**
+   * The pilot in 5 minutes (./pilotFive.ts): the secret shared with the site's Worker that signs a signed-in visitor's
+   * ticket (PILOT_TICKET_KEY, src/business/pilotTicket.ts), and the one that signs a report's share link
+   * (PILOT_SHARE_KEY). Both Worker secrets; without them the pilot's start or its sharing is refused (503).
+   */
+  pilotTicketKey?: string;
+  pilotShareKey?: string;
 }
 
 export const TRY_PREFIX = "t_try_";

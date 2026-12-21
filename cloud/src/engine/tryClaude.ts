@@ -7,7 +7,8 @@ import { readSwitches } from "../try/switches.js";
 import { tryScopes } from "../try/start.js";
 import type { Sql } from "../store.js";
 import { claudeAccess, readerModels } from "./claudeAccess.js";
-import { isPilot, pilotSwitches, withPilotAllowance } from "../pilotReads.js";
+import { isPilot, PILOT_ALLOWANCE, pilotSwitches, withPilotAllowance, type ReadAllowance } from "../pilotReads.js";
+import { isPilotFive, PILOT_FIVE_READS, PILOT_FIVE_READS_USED } from "../try/pilotFiveCompany.js";
 import { anthropicBaseUrl } from "../../../src/lib/anthropicBase.js";
 import type { AiChainEnv } from "../../../src/lib/aiChain.js";
 
@@ -22,8 +23,13 @@ export interface TryClaudeEnv extends AiChainEnv { ENGINE_CLAUDE?: string; KIT11
 export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): ReturnType<typeof claudeAccess> {
   // Whether the company is a pilot, as last read: every reservation reads it (below) before a reader is made, so the
   // reader's models follow it. Not read yet, or not readable: the demo's fast pair.
+  // 21 Dec 2026: the pilot in 5 minutes (../try/pilotFiveCompany.ts) reads as a pilot does, in the pilot's pool and
+  // caps, held to its own allowance of PILOT_FIVE_READS.
   let known = false;
-  const pilot = async () => (known = await isPilot(sql, tenantId).catch(() => false));
+  const five = async () => isPilotFive(sql, tenantId).catch(() => false);
+  const pilot = async () => (known = (await isPilot(sql, tenantId).catch(() => false)) || (await five()));
+  // A row that cannot be read throws here, and the reservation is refused (fail closed): the parser reads.
+  const allowance = async (): Promise<ReadAllowance | null> => (await isPilotFive(sql, tenantId)) ? { limit: PILOT_FIVE_READS, usedWords: PILOT_FIVE_READS_USED } : (await isPilot(sql, tenantId)) ? PILOT_ALLOWANCE : null;
   const access = claudeAccess({
     engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, baseUrl: anthropicBaseUrl(env), chain: env, sql, tenantId,
     models: () => readerModels(known),
@@ -37,5 +43,5 @@ export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): 
       const x = await tryScopes(s, id).catch(() => null); return { pool: x?.pool ?? "smoke", address: x?.addr ?? null };
     },
   });
-  return access ? withPilotAllowance(access, sql, tenantId) : access;
+  return access ? withPilotAllowance(access, sql, tenantId, undefined, allowance) : access;
 }
