@@ -104,6 +104,9 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date)
  */
 export async function runPilotEnds(env: PilotEndEnv, now: Date): Promise<{ told: number; closed: number; confirmed: number }> {
   const { sql } = env, iso = now.toISOString(), out = { told: 0, closed: 0, confirmed: 0 };
+  // A window that moved since (an extension) starts its notices again, also when its new end is far off: what the owners
+  // were told about another end never counts towards a close.
+  await sql.run("UPDATE pilot_end SET ends_at = (SELECT w.ends_at FROM pilot_window w WHERE w.tenant_id = pilot_end.tenant_id), told_ending_at = NULL, told_ended_at = NULL WHERE closed_at IS NULL AND EXISTS (SELECT 1 FROM pilot_window w WHERE w.tenant_id = pilot_end.tenant_id AND w.ends_at <> pilot_end.ends_at)", []);
   const near = await sql.all<{ tenant_id: string }>(`SELECT w.tenant_id FROM pilot_window w JOIN company_modes m ON m.tenant_id = w.tenant_id AND m.id = 'main' AND m.pilot = 1
     JOIN tenants t ON t.id = w.tenant_id AND t.closed_at IS NULL WHERE w.ends_at <= ? ORDER BY w.ends_at LIMIT 500`, [new Date(now.getTime() + WARN_DAYS * DAY_MS).toISOString()]);
   for (const { tenant_id: id } of near) {

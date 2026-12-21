@@ -38,6 +38,8 @@ const ADMIN = "console-check-admin-token-not-a-secret";
 let failed = 0;
 /** An amount as the page writes it in English: "€1,309.00". */
 const enMoney = (currency: string, amount: string) => new Intl.NumberFormat("en-IE", { style: "currency", currency }).format(Number(amount));
+/** The menu of a company outside a pilot (cloud/src/consolePages.ts NAV_GROUPS), in its order. */
+const MENU = ["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "connections", "settings"];
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 
 // The runner's test world: one invoice paid, one waiting for the CFO, two waiting for a new supplier.
@@ -521,7 +523,7 @@ async function engineGuestArchive(origin: string) {
   p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   p.on("request", (r) => { if (r.url().includes("/v1/engine/vault")) vault.push(r.url()); });
   await p.goto(`${origin}/#/sign-in`);
-  await p.waitForSelector("#guest");
+  await p.click("details.lost summary");
   await p.click("#guest");
   // 21 Nov (Max): a guest lands on the Overview (was: Invoices, Waits for Face ID, 15 Nov).
   await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
@@ -932,7 +934,7 @@ async function engineWhy(E: EnginePass) {
   await p.goto(`${E.origin}/#/invoices/${E.invoiceId}`);
   await p.waitForSelector(".card.why", { timeout: 20_000 });
   const why = (await p.textContent(".card.why")) ?? "";
-  ok(/^Why it was paid this way/.test(why) && /Paid from/.test(why) && /by passkey \(Face ID\)/.test(why), `why it was paid: the paid invoice's page shows the payment's rationale record in the runner's words (${why.slice(0, 160)})`);
+  ok(/^Why it was paid this way/.test(why) && /The EUR balance/.test(why) && /approved the exact terms with a passkey \(Face ID\)/.test(why) && !/[0-9a-f]{16}/.test(why), `why it was paid: the paid invoice's page shows the payment's rationale record in sentences, with no hash in them (${why.slice(0, 160)})`);
 }
 
 async function engineProof(E: EnginePass) {
@@ -951,8 +953,8 @@ async function engineProof(E: EnginePass) {
 
   // Paid.
   const paidLine = (await p.textContent("#proof .pb.paid p.pr")) ?? "";
-  ok(paidLine.includes(pm.status) && paidLine.includes(enMoney(pm.currency, pm.amount)), `proof: the paid line shows the payment's status and amount as the API gives them (${paidLine})`);
-  ok(await p.isVisible("#proof .pb.paid .pill.warn") && (await p.textContent("#proof .pb.paid .pill.warn"))?.trim() === tr("en", "cs.eng.test_bank"), "proof: the paid block itself says \"Stand-in bank, test money\"");
+  ok(/^Paid/.test(paidLine) && !/The bank says/.test(paidLine) && paidLine.includes(enMoney(pm.currency, pm.amount)), `proof: the paid line shows the payment's status and amount as the API gives them (${paidLine})`);
+  ok(paidLine.includes(PAYMENT_WORDS.en.pf_bank), "proof: the paid block itself says \"Stand-in bank, test money\"");
   ok(!(await p.isVisible("#proof .pb.paid details dl")), "proof: the transfer's details are folded at first");
   await p.click("#proof .pb.paid summary");
   const paidDl = Object.fromEntries(await p.$$eval("#proof .pb.paid dl dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""])));
@@ -1028,7 +1030,8 @@ async function engineArchive(E: EnginePass) {
 // v1.5.1: Receivables and Cash & FX joined Money: eleven.
 // 12 Dec 2026 (fewer groups): Passports & asks and the Security centre joined the menu: seventeen (Claude not connected).
 // 13 Dec 2026 (Max: "Shadow mode nobody will use"): Shadow mode left the menu (one way in from Settings): sixteen.
-ok(await p.locator("#tabs a:not([hidden])").count() === 16 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its sixteen items (the approvals register, the suppliers, Passports & asks, the Security centre and Post-quantum; Shadow mode from Settings)");
+const menu = await p.locator("#tabs a:not([hidden])").evaluateAll((as) => as.map((a) => (a as HTMLElement).dataset.tab ?? ""));
+  ok(JSON.stringify(menu) === JSON.stringify(MENU) && await p.locator("#tabs a[aria-current]").count() === 0, `archive: a page behind a menu item adds none and marks none (${menu.join(", ")})`);
   const files = (await apiAs(E, "/v1/engine/vault")).files as VaultFile[];
   ok(files.length >= 2 && await p.locator(".archive ul.files li").count() === files.length, `archive: every file of GET /v1/engine/vault is in the tree (${files.length})`);
   const tree = await p.$$eval(".archive details", (ds) => ds.map((d) => { let depth = 0; for (let x = d.parentElement; x; x = x.parentElement) if (x.tagName === "DETAILS") depth++; return { name: d.querySelector("summary")?.textContent ?? "", depth, open: (d as HTMLDetailsElement).open }; }));
@@ -1071,7 +1074,7 @@ async function guestPass() {
     p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
     p.on("pageerror", (e) => errors.push(String(e)));
     await p.goto(`${ORIGIN}/#/sign-in`);
-    await p.waitForSelector("#guest");
+    await p.click("details.lost summary");
     await p.click("#guest");
     // 21 Nov (Max): opening Purser Cloud lands on the Overview, a guest's too (was: the invoices that wait for Face ID).
     await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
@@ -1219,7 +1222,7 @@ async function moneyLoopPass() {
       p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
       p.on("pageerror", (e) => errors.push(String(e)));
       await p.goto(`${ORIGIN}/#/sign-in`);
-      await p.waitForSelector("#guest");
+      await p.click("details.lost summary");
       await p.click("#guest");
       await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
       await p.waitForSelector(".td-h", { timeout: 20_000 });
@@ -1272,7 +1275,7 @@ async function dutchPass() {
   const errors: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${ORIGIN}/#/sign-in`);
-  await p.waitForSelector("#guest");
+  await p.click("details.lost summary");
   await p.click("#guest");
   await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
   await p.waitForSelector(".td-h", { timeout: 20_000 });

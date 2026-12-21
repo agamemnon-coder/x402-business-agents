@@ -2,7 +2,7 @@
 // and Claude's reads kept for its own invoices (cloud/src/pilotReads.ts): told on day 25 and day 30, once each and again
 // after an extension; closed two weeks after it was told, unless extended, under a legal hold or not told; deleted after
 // the grace period, with a receipt that names nobody; another company untouched.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sqliteSql } from "../cloud/src/node.js";
 import { INTAKE_CHANNELS, PRACTICE_QUOTA, reserveIntake, setCompanyMode } from "../cloud/src/pilot.js";
@@ -100,7 +100,8 @@ describe("the close", () => {
     await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(t0 + 99 * DAY).toISOString(), p.id]);
     expect(await run(30 + CLOSE_DAYS)).toMatchObject({ closed: 0 });
     await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(t0 + 30 * DAY).toISOString(), p.id]);
-    await run(60);
+    // Told again about this end: what was said before the extension closes nothing.
+    expect(await run(60)).toMatchObject({ told: 1, closed: 0 });
     await c.env.sql.run("INSERT INTO legal_holds (tenant_id, set_at, set_by, reason) VALUES (?, 'x', 'x', 'x')", [p.id]);
     expect(await run(100)).toMatchObject({ closed: 0 });
     await c.env.sql.run("DELETE FROM legal_holds", []);
@@ -180,4 +181,13 @@ it("a database made before it takes the migration, and marks the reads that were
   expect(await sql.all("SELECT doc, practice FROM claude_reads ORDER BY doc")).toEqual([{ doc: "d1", practice: 1 }, { doc: "d2", practice: 0 }]);
   await sql.run("INSERT INTO pilot_end (tenant_id, ends_at, receipt) VALUES ('t_aaaaaaaa', 'x', 'r1')");
   expect(WARN_DAYS).toBe(5);
+});
+
+it("a new database takes every migration in order, as wrangler applies them, and keeps the reads it has", async () => {
+  const sql = sqliteSql(":memory:");
+  const files = readdirSync("cloud/migrations").filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files) await sql.exec(readFileSync(`cloud/migrations/${f}`, "utf8"));
+  await sql.run("INSERT INTO claude_reads (tenant_id, doc, reader, started_at) VALUES ('t_aaaaaaaa', 'd1', 'claude', 'x')");
+  expect(await sql.first("SELECT doc, practice FROM claude_reads")).toEqual({ doc: "d1", practice: 0 });
+  expect(await sql.first("SELECT name FROM sqlite_master WHERE name = 'claude_reads_by_reader'")).toEqual({ name: "claude_reads_by_reader" });
 });
