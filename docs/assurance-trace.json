@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
@@ -270,7 +270,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
@@ -320,7 +320,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
@@ -474,12 +474,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "f33092d88f7d2fd34c895393e0fe30a01d587e00",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
           "file": "src/ap/vendors.ts",
-          "last_commit": "0e6e071c5db17de555c2a6a17ef96cad1fe0431a",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
           "release": null
         },
         {
@@ -494,7 +494,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
@@ -514,7 +514,7 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
           "release": null
         }
       ],
@@ -546,7 +546,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
@@ -626,8 +626,20 @@
           "file": "src/policy/vop.ts"
         },
         {
+          "fn": "askPayeeBankAgain",
+          "file": "src/policy/vop.ts"
+        },
+        {
           "fn": "codeFindings",
           "file": "src/ap/checkerCore.ts"
+        },
+        {
+          "fn": "cloneHoldRefusal",
+          "file": "src/policy/cloneHold.ts"
+        },
+        {
+          "fn": "releaseCloneMatch",
+          "file": "src/ap/inbox.ts"
         }
       ],
       "tests": [
@@ -662,7 +674,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "f33092d88f7d2fd34c895393e0fe30a01d587e00",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "release": null
+        },
+        {
+          "file": "src/ap/inbox.ts",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
@@ -672,7 +689,12 @@
         },
         {
           "file": "src/policy/changeVerification.ts",
-          "last_commit": "669e339686c465897beb59cf3023680414bf29e9",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
+          "release": null
+        },
+        {
+          "file": "src/policy/cloneHold.ts",
+          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
           "release": null
         },
         {
@@ -687,7 +709,7 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
           "release": null
         },
         {
@@ -697,7 +719,7 @@
         },
         {
           "file": "src/policy/vop.ts",
-          "last_commit": "78a27114bb5b7c95bfa985ff25d275183d62c73d",
+          "last_commit": "291a1883698fa14d6dc678469a9304539e12f783",
           "release": null
         }
       ],
