@@ -138,14 +138,14 @@ export const DEMO_CSS = `
 .pay .d { font-size: 15px; line-height: 1.5; color: var(--muted); margin-bottom: 14px; } .pay .d span { display: block; white-space: nowrap; }
 .pay .btn[aria-disabled="true"] { opacity: .6; cursor: default; }
 .demo[data-state="refused"] .pay :is(.am, .who) { color: var(--bad); }
-.sides { position: absolute; z-index: 2; left: 50%; bottom: -8px; transform: translateX(-50%); margin: 0; display: grid; grid-template-columns: 150px 150px; gap: 16px; font-size: 15px; font-weight: 600; text-align: center; white-space: nowrap; }
+.sides { position: absolute; z-index: 2; left: 50%; bottom: -14px; transform: translateX(-50%); margin: 0; display: grid; grid-template-columns: 150px 150px; gap: 16px; font-size: 15px; font-weight: 600; text-align: center; white-space: nowrap; }
 .sides[hidden] { display: none; } .sides span + span { color: var(--bad); }
-.d-note { min-height: 72px; margin: 14px auto 0; max-width: 460px; text-align: center; font-size: 15px; color: var(--muted); }
+.d-note { min-height: 72px; margin: 38px auto 0; max-width: 460px; text-align: center; font-size: 15px; color: var(--muted); }
 .d-note p { margin: 0; text-wrap: balance; }
 .d-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; }
 .d-links :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: 560 15px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .d-no { margin: 0; text-align: center; font-size: 15px; }
-@media (max-width: 1080px) { .pay .am { font-size: 7.2cqw; } .pay .who { font-size: 15px; } .pay .d { font-size: 14px; line-height: 1.4; margin-bottom: 10px; } .pay .btn { height: 46px; padding: 0 16px; font-size: 15px; } .sides { grid-template-columns: 126px 126px; gap: 10px; font-size: 14px; bottom: -14px; } .d-note { padding: 0 20px; min-height: 66px; margin-top: 10px; } }
+@media (max-width: 1080px) { .pay .am { font-size: 7.2cqw; } .pay .who { font-size: 15px; } .pay .d { font-size: 14px; line-height: 1.4; margin-bottom: 10px; } .pay .btn { height: 46px; padding: 0 16px; font-size: 15px; } .sides { grid-template-columns: 126px 126px; gap: 10px; font-size: 14px; bottom: -26px; } .d-note { padding: 0 20px; min-height: 66px; margin-top: 44px; } }
 
 /* The product window, on the night band. */
 .win { background: #fff; --text: #0b1c2c; --muted: #46596a; --line: #e2e9ec; color: var(--text); border-radius: 20px; overflow: hidden; display: grid; grid-template-columns: 330px minmax(0, 1fr); font-size: 17px; }

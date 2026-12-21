@@ -347,7 +347,8 @@ export const motionTag = (): string => `<script src="/assets/${versioned(MOTION_
 export const MOVING_CSS = `
 .p-motion { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 .purser-note.p-live { overflow: visible; background: none !important; box-shadow: none !important; }
-.p-shade { position: absolute; inset: 14% 3% -7%; border-radius: 30px; background: rgba(11, 28, 44, .30); filter: blur(28px); transform-origin: 100% 50%; opacity: 0; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .p-shade { background: rgba(0, 0, 0, .7); } } :root[data-theme="dark"] .p-shade { background: rgba(0, 0, 0, .7); }
+/* One shadow, the paper's own: a box shadow is one smooth fall-off, where a blurred box showed its steps on a phone. */
+.p-shade { position: absolute; inset: 9% 5%; border-radius: 8px; box-shadow: 0 26px 52px 2px rgba(11, 28, 44, .24); transform-origin: 100% 50%; opacity: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .p-shade { box-shadow: 0 26px 52px 2px rgba(0, 0, 0, .6); } } :root[data-theme="dark"] .p-shade { box-shadow: 0 26px 52px 2px rgba(0, 0, 0, .6); }
 .g-pic > :is(#g-gl, #g-ov, img) { transition: opacity .7s; } .g-pic.g-wait > :is(#g-gl, #g-ov, img) { opacity: 0 !important; }
 `;
