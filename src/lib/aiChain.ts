@@ -67,7 +67,7 @@ export interface AiChainEnv {
   ANTHROPIC_GATEWAY_URL?: string | undefined;
   /** Plain var: the AWS region of the owner's Bedrock, e.g. eu-central-1. */
   AI_BEDROCK_REGION?: string | undefined;
-  /** Plain var: JSON, Purser's Claude model id to the Bedrock model or inference profile id, e.g. {"claude-haiku-5-5":"eu.anthropic.claude-haiku-5-5-v1:0"}. */
+  /** Plain var: JSON, Purser's Claude model id to the Bedrock model or inference profile id, e.g. {"claude-haiku-5-5":"<its Bedrock inference profile id>"}, the id as the AWS console lists it. */
   AI_BEDROCK_MODELS?: string | undefined;
   /** Secret (wrangler secret put / the runner's environment): a Bedrock API key, sent as a bearer token to Bedrock only. */
   AWS_BEARER_TOKEN_BEDROCK?: string | undefined;
