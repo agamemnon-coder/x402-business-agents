@@ -17,7 +17,7 @@ export const CANARY_GRACE_MS = 26 * 3_600_000;
 /** The synthetic attack: a signature burst on one credential, and a canary account tripped by an injected document. */
 export function canaryEvents(now: Date): GuardEvent[] {
   const at = (s: number) => new Date(now.getTime() - s * 1000).toISOString();
-  const base = { tenant: CANARY_TENANT, source: "canary" as const, proposal: null, agent: null, payee: null, reason: null, score: null, severity: null, synthetic: true };
+  const base = { tenant: CANARY_TENANT, source: "canary" as const, proposal: null, agent: null, payee: null, reason: null, score: null, severity: null, geo: null, synthetic: true };
   const burst = Array.from({ length: 6 }, (_, i): GuardEvent => ({ ...base, id: `canary:sig:${now.getTime()}:${i}`, at: at(60 + i * 10), kind: "passkey.failure", credential: "canary-credential" }));
   const trip: GuardEvent = { ...base, id: `canary:trip:${now.getTime()}`, at: at(30), kind: "canary.tripped", credential: null, agent: "checker" };
   return [...burst, trip];

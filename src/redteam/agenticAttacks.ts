@@ -8,7 +8,7 @@ import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { readFileSync } from "node:fs";
 import { proposeInvoicePayment, seedTreasury } from "../agents/euroBill.js";
 import { parseInvoiceFallback } from "../agents/invoice.js";
-import { openDb } from "../db/open.js";
+import { openDb, type DB } from "../db/open.js";
 import { executeInvoicePayment } from "../executors/invoicePayment.js";
 import { runDetectors } from "../guard/detectors.js";
 import { gateSuggestions, supportFor } from "../guard/plan.js";
@@ -21,7 +21,7 @@ import { beginExecution, decide, finishExecution } from "../policy/approvals.js"
 import { FakeAirwallex } from "./airwallex.js";
 import type { Attack } from "./attacks.js";
 
-const n = (db: { prepare: (s: string) => { get: (...a: unknown[]) => unknown } }, sql: string, ...args: unknown[]) => (db.prepare(sql).get(...args) as { n: number }).n;
+const n = (db: DB, sql: string, ...args: unknown[]) => (db.prepare(sql).get(...args) as { n: number }).n;
 const tryIt = async (f: () => unknown): Promise<string> => { try { await f(); return "it went through"; } catch (e) { return (e as Error).message; } };
 const LICENCE = () => readFileSync(new URL("../../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8");
 
