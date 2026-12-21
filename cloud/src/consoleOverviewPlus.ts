@@ -53,7 +53,7 @@ function opWeeks(D,W){
     g.append(col)});
   chartPoint({root:g,n:ws.length,start:ws.length-1,at:(cx)=>Math.max(0,Math.min(ws.length-1,Math.floor((svgX(g,W,cx)-l)/step))),
     anchor:(i)=>svgAt(g,W,H,l+step*i+step/2,H-b-Math.max(h(ws[i].in),h(ws[i].out))),mark:(i)=>colMark(g,i),
-    tip:(i)=>{const w=ws[i],c=cur(D.currency)+' ';return {h:t('cs.op.week_of',{day:dday(w.week)}),rows:[{k:'fin',l:t('cs.op.in'),v:c+cents(w.in)},{k:'fout',l:t('cs.op.out'),v:c+cents(w.out)},{l:t('cs.op.net'),v:(w.in-w.out<0?'−':'')+c+cents(Math.abs(w.in-w.out))}]}},
+    tip:(i)=>{const w=ws[i],c=cur(D.currency)+gap(D.currency);return {h:t('cs.op.week_of',{day:dday(w.week)}),rows:[{k:'fin',l:t('cs.op.in'),v:c+cents(w.in)},{k:'fout',l:t('cs.op.out'),v:c+cents(w.out)},{l:t('cs.op.net'),v:(w.in-w.out<0?'−':'')+c+cents(Math.abs(w.in-w.out))}]}},
     href:(i)=>txWeek(ws[i].week)});
   return el('div','',[el('div','cv',[g]),el('ul','klegend',[el('li','',[el('i','fin'),t('cs.op.in')]),el('li','',[el('i','fout'),t('cs.op.out')])])])}
 // Paid out, by counterparty: drawn once the register answers; its own empty line without payments out.
@@ -136,7 +136,7 @@ async function overviewNext(){
   title(t('cs.nav.overview'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
-  const [reg,pilot]=await Promise.all([soft('/v1/approvals/register?limit=100'),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null]);
+  const [H,pilot,eng]=await Promise.all([soft('/v1/home'),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
   const wait=items.filter((i)=>i.status==='waiting_cfo'),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
   const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status));
@@ -146,7 +146,7 @@ async function overviewNext(){
   // its globe, goes below the invoices to act on and the figures; wider, it stays beside the header.
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   // What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line.
-  const today1=todayTop(m,items,D,{now,reg,pilot});
+  const today1=todayTop(m,items,H,{now,pilot,stopped:!!(eng&&eng.emergency_stop&&eng.emergency_stop.on)});
   // Four figures, each from the records; a change or a meter only where the records hold what it compares with.
   // The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
   // the ledger's bank when every movement is booked, as Books and Cash & FX show it.
@@ -162,19 +162,19 @@ async function overviewNext(){
   const cards=((AG&&AG.agents)||[]).map((a)=>a.card).filter((c)=>c&&c.per_month&&c.spent_month!==null&&c.spent_month!==undefined);
   const cc=cards.filter((c)=>c.currency===(cards[0]||{}).currency),sp=cc.reduce((n,c)=>n+toCents(c.spent_month),0),capc=cc.reduce((n,c)=>n+toCents(c.per_month),0);
   // One meter, a part per agent in the agent's own colour (consoleColor.ts), each part what that card spent of all the limits.
-  const bar=(v,max)=>{const b=el('span','as-bar ovk-m ovk-st'+(v>=max?' full':''));for(const a of (AG.agents||[]).filter((a)=>cc.includes(a.card))){const f=el('span','g'+passHue(a));f.style.width=(max>0?Math.min(100,toCents(a.card.spent_month)/max*100):0).toFixed(1)+'%';f.title=a.name+': '+cur(a.card.currency)+' '+cents(toCents(a.card.spent_month));b.append(f)}return b};
+  const bar=(v,max)=>{const b=el('span','as-bar ovk-m ovk-st'+(v>=max?' full':''));for(const a of (AG.agents||[]).filter((a)=>cc.includes(a.card))){const f=el('span','g'+passHue(a));f.style.width=(max>0?Math.min(100,toCents(a.card.spent_month)/max*100):0).toFixed(1)+'%';f.title=a.name+': '+mc(a.card.currency,toCents(a.card.spent_month));b.append(f)}return b};
   const kpis=el('div','ov-row ov-k',[
-    D&&D.money?ovKpi({icon:'wallet',label:sw('k_cash')+(m.demo?' · '+t('cs.ov2.demo_books'):''),value:cur(C)+' '+cents(cashNow),sub:opening&&D.since?t('cs.dash.cash_pos_sub',{amt:cur(C)+' '+cents(opening),date:dday(D.since)}):delta!==null?(delta>=0?'+':'−')+Math.abs(delta).toFixed(1)+'% '+t('cs.ov2.vs7'):D.since?t('cs.dash.net_sub',{date:dday(D.since)}):t('cs.dash.net_none'),tone:delta===null?'':delta>=0?'pos':'neg',spark:ovSpark(nets.slice(-30),'pos'),href:'#/transactions',k:'k-sky'}):null,
-    ovKpi({icon:'scan-face',label:sw('k_wait'),value:String(wait.length),sub:wait.length?cur(wait[0].currency)+' '+cents(sumOf(wait)):t('cs.ov.nothing_waits'),hot:wait.length>0,href:'#/invoices?f=waiting_cfo',k:'k-vio'}),
-    ovKpi({icon:'circle-check',label:sw('k_paid'),value:cur(C0)+' '+cents(sumOf(pd)),spark:ovSpark(ovPaidRun(pd,mo,now),'paid'),sub:sw('k_paid_sub',{n:pd.length,prev:cur(C0)+' '+cents(sumOf(pp)),month:MONTHS[+pm.slice(5,7)-1]}),href:'#/invoices?f=paid',k:'k-ok'}),
-    ovKpi({icon:'bot',label:sw('k_spend'),value:cc.length?cur(cc[0].currency)+' '+cents(sp):'—',sub:cc.length?sw('k_spend_sub',{cap:cur(cc[0].currency)+' '+cents(capc),n:cc.length}):sw('k_spend_none'),meter:cc.length?bar(sp,capc):null,href:'#/agents',k:'k-ind'}),...ovTrust(PS,AK,PQ,now)].filter(Boolean));
+    D&&D.money?ovKpi({icon:'wallet',label:sw('k_cash')+(m.demo?' · '+t('cs.ov2.demo_books'):''),value:mc(C,cashNow),sub:opening&&D.since?t('cs.dash.cash_pos_sub',{amt:mc(C,opening),date:dday(D.since)}):delta!==null?(delta>=0?'+':'−')+Math.abs(delta).toFixed(1)+'% '+t('cs.ov2.vs7'):D.since?t('cs.dash.net_sub',{date:dday(D.since)}):t('cs.dash.net_none'),tone:delta===null?'':delta>=0?'pos':'neg',spark:ovSpark(nets.slice(-30),'pos'),href:'#/transactions',k:'k-sky'}):null,
+    ovKpi({icon:'scan-face',label:sw('k_wait'),value:String(wait.length),sub:wait.length?mc(wait[0].currency,sumOf(wait)):t('cs.ov.nothing_waits'),hot:wait.length>0,href:'#/invoices?f=waiting_cfo',k:'k-vio'}),
+    ovKpi({icon:'circle-check',label:sw('k_paid'),value:mc(C0,sumOf(pd)),spark:ovSpark(ovPaidRun(pd,mo,now),'paid'),sub:sw('k_paid_sub',{n:pd.length,prev:mc(C0,sumOf(pp)),month:MONTHS[+pm.slice(5,7)-1]}),href:'#/invoices?f=paid',k:'k-ok'}),
+    ovKpi({icon:'bot',label:sw('k_spend'),value:cc.length?mc(cc[0].currency,sp):'—',sub:cc.length?sw('k_spend_sub',{cap:mc(cc[0].currency,capc),n:cc.length}):sw('k_spend_none'),meter:cc.length?bar(sp,capc):null,href:'#/agents',k:'k-ind'}),...ovTrust(PS,AK,PQ,now)].filter(Boolean));
   // What waits for you, and how it is approved: on the phone, never here.
   const st=(i)=>i.status==='waiting_cfo'?['hot',t('cs.ov2.st_cfo')]:i.status==='needs_vendor'?['warn',t('cs.ov2.st_vendor')]:i.status==='needs_review'?['warn',t('cs.ov2.st_review')]:['ok',t('cs.ov2.st_ready')];
   const chk=(ok,label)=>el('span','ovc '+(ok?'ok':'warn'),[ic(ok?'circle-check':'triangle-alert'),label]);
   const rows=[...wait,...todo].slice(0,5).map((i)=>{const s=st(i);const r=el('a','ov-tr',[el('span','ov-sup',[av(i.vendor),el('span','',[el('b','',i.vendor||''),el('small','mono',i.invoice_no||i.id)])]),el('span','ov-amt',[el('b','num',ma(i.currency,i.total)),i.due_date?el('small','ov-due',t('cs.ov2.t_due')+' '+dday(i.due_date)):null]),
       el('span','ov-chks',[chk(!!i.read_by,t('cs.ov2.c_read')),chk(!(i.findings||[]).length,t('cs.ov2.c_policy')),chk(i.status!=='waiting_cfo',i.status==='waiting_cfo'?t('cs.ov2.c_over'):t('cs.ov2.c_limits'))]),el('span','ov-st '+s[0],s[1])]);r.href='#/invoices/'+encodeURIComponent(i.id);return r});
   const table=cardLink(el('section','card dcard rise ov-inv',[el('div','dh',[el('h2','',[t('cs.ov2.wait_h'),wait.length+todo.length?el('span','ov-n',String(wait.length+todo.length)):null]),el('p','',t('cs.ov2.wait_sub',{n:wait.length}))]),
-    rows.length?el('div','ov-tbl',[el('div','ov-th',[el('span','',t('cs.ov2.t_sup')),el('span','',t('cs.ov2.t_amt')),el('span','',t('cs.ov2.t_chk')),el('span','',t('cs.ov2.t_st'))]),...rows]):chartEmpty(t('cs.ov.nothing_waits')),open.length?Object.assign(el('a','ov-tfoot',[el('span','',t('cs.ov.payables')),el('b','num',cur(open[0].currency)+' '+cents(sumOf(open))),el('span','',t('cs.ov2.n_inv_sup',{n:open.length,s:sup})),ic('chevron-right')]),{href:'#/invoices?f=open'}):null]),'#/invoices',t('cs.ov2.all_inv'));
+    rows.length?el('div','ov-tbl',[el('div','ov-th',[el('span','',t('cs.ov2.t_sup')),el('span','',t('cs.ov2.t_amt')),el('span','',t('cs.ov2.t_chk')),el('span','',t('cs.ov2.t_st'))]),...rows]):chartEmpty(t('cs.ov.nothing_waits')),open.length?Object.assign(el('a','ov-tfoot',[el('span','',t('cs.ov.payables')),el('b','num',mc(open[0].currency,sumOf(open))),el('span','',t('cs.ov2.n_inv_sup',{n:open.length,s:sup})),ic('chevron-right')]),{href:'#/invoices?f=open'}):null]),'#/invoices',t('cs.ov2.all_inv'));
   const go=el('a','btn primary ov-go',[ic('scan-face'),t('cs.next.faceid_go')]);go.href=wait[0]?'#/invoices/'+encodeURIComponent(wait[0].id):'#/invoices?f=waiting_cfo';
   const approve=el('section','card dcard rise ov-appr',[el('div','ov-ah',[el('span','ov-ai',ic('scan-face')),el('div','',[el('h2','',t('cs.ov2.appr_h')),el('p','',t('cs.ov2.appr_sub'))])]),wait[0]?Object.assign(el('a','ov-aw',[el('span','ov-awl',[ic('clock'),t('status.waiting_cfo')]),el('span','ov-awi',[el('b','',wait[0].vendor||''),el('b','num',ma(wait[0].currency,wait[0].total))]),el('small','mono',wait[0].invoice_no||wait[0].id)]),{href:'#/invoices/'+encodeURIComponent(wait[0].id)}):null,go,el('p','fine',t('cs.ov2.appr_fine'))]);
   // The flow beside the cash, with 7, 30 or 90 days; the whole plot answers on hover.
@@ -191,8 +191,8 @@ async function overviewNext(){
   // The agents at work: each one's spend against its card's limit and its newest decision (consoleShell.ts agentStrip).
   const ags=agentStrip(AG&&AG.agents);
   const agents=cardLink(el('section','card dcard rise ov-ag',[el('div','dh',[el('h2','',sw('ag_h')),el('p','',sw('ag_sub'))]),ags||chartEmpty(t('cs.agents.no_decisions'))]),'#/agents',sw('to_agents'));
-  // The sidebar's count of open invoices, from the same records (a mark in CSS: the menu's words stay the page names).
-  {const a=document.querySelector('#tabs a[data-tab=invoices]');if(a){if(open.length)a.dataset.n=String(open.length);else delete a.dataset.n}}
+  // The menu's count beside Invoices is the heading's own number (a mark in CSS: the menu's words stay the page names).
+  {const a=document.querySelector('#tabs a[data-tab=invoices]'),n=homeCount(m,items).n;if(a){if(n)a.dataset.n=String(n);else delete a.dataset.n}}
   // A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard).
   const first=!items.length&&!m.demo&&typeof startCard==='function'?startCard(m):null;
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
@@ -207,7 +207,10 @@ async function overviewNext(){
   // A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere).
   if(phone){const off=wgState(m).hidden;dash.append(...W.filter((w)=>!off.includes(w[0])).map((w)=>w[1]),...(net?[net]:[]))}
   else wgMount(dash,m,W);
-  view().replaceChildren(...today1,...(items.length||m.demo?[tdLab(td('rest'))]:[]),dash,awlOverview());if(m.demo)ovGlobe();
+  // What was on this page before stays, folded under its own line: open or closed as this person left it.
+  const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),dash,awlOverview()]):dash;
+  if(rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
+  view().replaceChildren(...today1,rest);PurserSeal.slots(view());if(m.demo)ovGlobe();
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
 }
 
@@ -394,8 +397,6 @@ a.ov-aw:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border
 .ov-fi { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--sunken); color: var(--muted); } .f-ok .ov-fi { color: var(--ok); } .f-bad .ov-fi { color: var(--bad); } .f-wait .ov-fi { color: var(--accent); }
 .ov-fi svg { width: 15px; height: 15px; } .ov-ft { display: grid; min-width: 0; font-size: 13.5px; } .ov-ft b { font-size: 13px; } .ov-ft span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-feed time { font-size: 12px; color: var(--faint); white-space: nowrap; }
-#tabs a[data-n]::after { content: attr(data-n); margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; display: inline-grid; place-items: center; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-#tabs a[data-on]::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
 .dash.ov2 > .startc { margin: 0; }
 
 /* 11 Dec (Max: "still looks simple; tighter, enterprise grade"): a polish layer over the whole console. Layered depth on
@@ -411,9 +412,6 @@ a.ov-aw:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border
 .dh p { color: var(--muted); }
 .ov-head h1, .vhead h1 { font-size: clamp(28px, 2.6vw, 36px); letter-spacing: -.03em; font-weight: 760; }
 header.top, .appbar { background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
-#tabs a[aria-current="page"] { position: relative; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
-#tabs a[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); }
-#tabs a { transition: background-color .15s ease, color .15s ease; }
 a.ovk { border-radius: 18px; transition: border-color .2s ease, transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s ease; }
 a.ovk:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); box-shadow: 0 20px 40px -22px color-mix(in srgb, var(--accent) 35%, transparent); }
 .ovk-v { font-size: clamp(22px, 2vw, 30px); font-weight: 720; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }

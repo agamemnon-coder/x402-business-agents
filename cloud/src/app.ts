@@ -108,6 +108,7 @@ import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, ref
 import { sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { pilotEndRoutes } from "./pilotEnd.js";
+import { portalHomeRoutes } from "./portalHome.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
 import { AGENT_PASS_BODIES, agentPassRoutes, isCompanyDidPath } from "./agentPassRoutes.js";
 import { TRY_AGENT_BODIES, tryAgentRoutes } from "./try/agentsDemo.js";
@@ -2063,6 +2064,8 @@ export const ROUTES: Route[] = [
 
   // Where a pilot stands, and the receipt of its deletion (cloud/src/pilotEnd.ts).
   ...pilotEndRoutes<Ctx>({ json }),
+  // The console's first screen and its search (cloud/src/portalHome.ts): reads of the company's own rows.
+  ...portalHomeRoutes<Ctx>({ json, asOf: (c) => (isDemoTenant(c.caller!.tenantId) ? new Date(demoEnd(wallClock(c))) : c.now) }),
 
   // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records,
   // and what it brings to them (what it did in its own process, its payments file, its supplier list).

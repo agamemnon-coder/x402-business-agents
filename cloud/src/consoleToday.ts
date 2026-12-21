@@ -1,20 +1,31 @@
-// The first screen after logging in (21 Dec 2026, owner-directed): what needs me now, then the rest. Three short lists of
-// the company's own invoices, each a row (who, why, how much, what to do), and the lines that are about this person:
-//   To sign         an invoice's payment waiting for a signature: "Sign" opens its page, where the exact terms are signed
-//                   with the passkey. Nothing is signed from this list.
-//   Held            stopped by a check, with the reason in one plain line
-//   Ready           passed every check; whoever manages the company sends it for signing
-//   Paid            the newest: on its own within the limit, or signed (the audit log says which: GET /v1/approvals/register)
+// The first screen after logging in (21 Dec 2026, owner-directed): what is true now, then what needs this person, then the
+// figures, then what was just paid. In that order:
+//   the heading     one sentence: how many payments wait for this person's signature (the menu's count is the same
+//                   number, homeCount), else what is held, else that nothing waits; "Payments are stopped." goes before all
+//   the ask field   a question for Ask Purser; where that is off, the same field searches this company
+//   Needs you       at most five: payments to sign ("Sign" opens the page with the exact terms; nothing is signed from this
+//                   list) and invoices a check held, each with the reason in one plain line
+//   two figures     paid per week for eight weeks, by Purser alone and signed; and held by the checks, by reason
+//                   (GET /v1/home, cloud/src/portalHome.ts), each with its numbers in words or a table too
+//   Just paid       at most five; "Paid" only when the bank says so, else "Sent, waiting for the bank"
 //   the pilot       days left, own invoices used, the most one payment may be, the report (GET /v1/pilot/summary)
 //   what is off     for an owner: a way of telling people this cloud has not set up, said here instead of nothing
-// Every figure is the API's answer. The figures and charts there were before follow below, as each person arranged them.
+// Every figure is the API's answer over the company's own rows. A company with none sees its first step, never a zero in a
+// chart. The figures and charts there were before follow, folded, as each person arranged them.
+//
+// The seal beside a payment (src/ui/seal.ts) is drawn from the hash of its terms, so a row without one (a held invoice, a
+// payment by a card) has an icon instead. Words always say the state too.
 
 export const TODAY_WORDS = {
   en: {
-    n0: "Nothing needs you right now", n1: "One invoice needs you", n: "{n} invoices need you", sub: "{company}, {day}", test: "{company}, {day}. Test money only.",
-    sign_h: "To sign", held_h: "Held", ready_h: "Ready to send for signing", paid_h: "Paid", more: "{n} more", all: "All invoices",
-    sign: "Sign", waits: "Waits for {who}", cfo: "the CFO", due: "due {day}", held: "Held", ready: "Checks passed", open: "Open", alone: "Paid by itself", signed: "Signed and paid", paid_on: "{day}",
-    empty_h: "No invoices yet", empty_p: "Upload one, or mail it in. Purser reads it, checks it and shows here what it would do.", empty_b: "Add an invoice", rest: "Figures and charts",
+    n0: "Nothing waits for you.", stopped: "Payments are stopped.", sign1: "One payment waits for you.", signn: "{n} payments wait for you.", heldh1: "One invoice is held.", heldhn: "{n} invoices are held.", ready1: "One invoice is ready to sign off.", readyn: "{n} invoices are ready to sign off.",
+    words: ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"], s_alone1: "Purser paid one invoice by itself this week.", s_alone: "Purser paid {n} invoices by itself this week.", s_held1: "One is held.", s_held: "{n} are held.", s_ready1: "One is ready to send for signing.", s_ready: "{n} are ready to send for signing.", s_stop: "Nothing leaves until an owner starts it again.", sub: "{company}, {day}.",
+    ask_ph: "Ask, or find an invoice", find_ph: "Find an invoice, a supplier or a page", ask_b: "Ask", find_b: "Find",
+    need_h: "Needs you", open_h: "Waiting for someone", paid_h: "Just paid", more: "All {n}", all_inv: "All invoices", all_pay: "All payments", sign: "Sign", why: "See why", send: "Open", waits: "Waits for {who}", cfo: "the CFO", due: "due {day}", passed: "Every check passed",
+    by_purser: "{day}, by Purser", by_signed: "{day}, signed with a passkey", by_signed_pq: "{day}, signed with a passkey and a post-quantum key", paid: "Paid", sent: "Sent, waiting for the bank",
+    c_paid: "Paid in eight weeks", c_none: "Nothing was paid in the last eight weeks.", c_alone: "Purser alone", c_signed: "Signed by a person", c_other: "Payments in {cur} are not in this figure.", c_week: "Week", c_desc: "Paid each week, by Purser alone and signed by a person: {list}.", c_total: "Together",
+    c_held: "Held before anything moved", c_held1: "1 invoice", c_heldn: "{n} invoices", c_held0: "No invoice was held in the last eight weeks.", c_wait: "{n} still wait for a person.", c_wait1: "One still waits for a person.", c_wait0: "Every one was looked at by a person.",
+    empty_h: "Send your first invoice", empty_p: "Upload one, or mail it in. Purser reads it, checks it and shows here what it would do.", empty_b: "Add an invoice", rest: "More figures and charts",
     p_h: "Your pilot", p_left: "{n} days left", p_left1: "Last day", p_sub: "Ends {day}. {used} of {limit} invoices used.", p_max: "At most {amt} of test money in one payment, and only with your signature.", p_report: "See the report",
     p_warn: "Your pilot ends on {day}. To go on, ask for more time in the Pilot desk.", p_over: "Your pilot ended on {day}. Everything stays readable. Ask for more time before {close}, or Purser closes this company then and deletes its data 30 days later.",
     p_over_b: "Take your export", p_receipt: "Deletion receipt", p_used: "Your {limit} invoices are used. Ask for more in the Pilot desk.",
@@ -24,10 +35,14 @@ export const TODAY_WORDS = {
     w_sender: "The sender's e-mail could not be verified", w_country: "Purser can't pay this country yet", w_currency: "Purser can't pay this currency yet", w_missing: "Something is missing on the invoice", w_iban: "The bank account number is not valid", w_text: "Holds text meant to steer an AI", w_scan: "Read from a picture: check the amount", w_not: "This isn't an invoice to pay", w_amount: "Much higher than this supplier's usual", w_person: "A person needs to look at it",
   },
   nl: {
-    n0: "Er is nu niets voor jou", n1: "Eén factuur heeft jou nodig", n: "{n} facturen hebben jou nodig", sub: "{company}, {day}", test: "{company}, {day}. Alleen testgeld.",
-    sign_h: "Te tekenen", held_h: "Vastgehouden", ready_h: "Klaar om te laten tekenen", paid_h: "Betaald", more: "Nog {n}", all: "Alle facturen",
-    sign: "Teken", waits: "Wacht op {who}", cfo: "de CFO", due: "vervalt {day}", held: "Vastgehouden", ready: "Controles in orde", open: "Open", alone: "Vanzelf betaald", signed: "Getekend en betaald", paid_on: "{day}",
-    empty_h: "Nog geen facturen", empty_p: "Upload er een of mail hem in. Purser leest en controleert hem, en laat hier zien wat het zou doen.", empty_b: "Factuur toevoegen", rest: "Cijfers en grafieken",
+    n0: "Er wacht niets op jou.", stopped: "Betalingen staan stil.", sign1: "Eén betaling wacht op jou.", signn: "{n} betalingen wachten op jou.", heldh1: "Eén factuur wordt vastgehouden.", heldhn: "{n} facturen worden vastgehouden.", ready1: "Eén factuur is klaar om te laten tekenen.", readyn: "{n} facturen zijn klaar om te laten tekenen.",
+    words: ["", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen"], s_alone1: "Purser betaalde deze week één factuur vanzelf.", s_alone: "Purser betaalde deze week {n} facturen vanzelf.", s_held1: "Eén wordt vastgehouden.", s_held: "{n} worden vastgehouden.", s_ready1: "Eén is klaar om te laten tekenen.", s_ready: "{n} zijn klaar om te laten tekenen.", s_stop: "Er gaat niets weg tot een eigenaar het weer aanzet.", sub: "{company}, {day}.",
+    ask_ph: "Stel een vraag of zoek een factuur", find_ph: "Zoek een factuur, leverancier of pagina", ask_b: "Vraag", find_b: "Zoek",
+    need_h: "Voor jou", open_h: "Wacht op iemand", paid_h: "Net betaald", more: "Alle {n}", all_inv: "Alle facturen", all_pay: "Alle betalingen", sign: "Teken", why: "Bekijk waarom", send: "Open", waits: "Wacht op {who}", cfo: "de CFO", due: "vervalt {day}", passed: "Alle controles in orde",
+    by_purser: "{day}, door Purser", by_signed: "{day}, getekend met een passkey", by_signed_pq: "{day}, getekend met een passkey en een post-quantumsleutel", paid: "Betaald", sent: "Verstuurd, wacht op de bank",
+    c_paid: "Betaald in acht weken", c_none: "Er is de laatste acht weken niets betaald.", c_alone: "Purser alleen", c_signed: "Door iemand getekend", c_other: "Betalingen in {cur} zitten niet in dit bedrag.", c_week: "Week", c_desc: "Per week betaald, door Purser alleen en door iemand getekend: {list}.", c_total: "Samen",
+    c_held: "Vastgehouden voordat er iets bewoog", c_held1: "1 factuur", c_heldn: "{n} facturen", c_held0: "Er is de laatste acht weken geen factuur vastgehouden.", c_wait: "{n} wachten nog op iemand.", c_wait1: "Eén wacht nog op iemand.", c_wait0: "Iemand heeft ze allemaal bekeken.",
+    empty_h: "Stuur je eerste factuur", empty_p: "Upload er een of mail hem in. Purser leest en controleert hem, en laat hier zien wat het zou doen.", empty_b: "Factuur toevoegen", rest: "Meer cijfers en grafieken",
     p_h: "Je pilot", p_left: "Nog {n} dagen", p_left1: "Laatste dag", p_sub: "Eindigt {day}. {used} van {limit} facturen gebruikt.", p_max: "Hoogstens {amt} testgeld per betaling, en alleen met jouw handtekening.", p_report: "Bekijk het rapport",
     p_warn: "Je pilot eindigt op {day}. Wil je verder, vraag dan om meer tijd in de Pilotdesk.", p_over: "Je pilot is geëindigd op {day}. Alles blijft leesbaar. Vraag voor {close} om meer tijd, anders sluit Purser dit bedrijf dan en verwijdert de gegevens 30 dagen later.",
     p_over_b: "Maak je export", p_receipt: "Verwijderbewijs", p_used: "Je {limit} facturen zijn gebruikt. Vraag om meer in de Pilotdesk.",
@@ -57,35 +72,78 @@ const TD_WHY=` + json(WHY) + String.raw`;
 function heldWhy(i){const fs=(i.findings||[]).filter((f)=>f&&f.level!=='warn'&&f.level!=='info');const all=fs.length?fs:(i.findings||[]);
   const sig=all.flatMap((f)=>f.signals||[]).map((s)=>s.code);const code=sig.includes('bank_details_changed')?'bank_details_changed':(all[0]||{}).code;
   if(!code&&i.status==='needs_vendor')return td('w_new');return td(TD_WHY[code]||'w_person')}
-const tdRow=(i,sub,right,amt)=>{const main=el('a','td-m',[el('b','',String(i.vendor||i.id)),el('span','m',sub)]);main.href='#/invoices/'+encodeURIComponent(i.id);
-  return el('div','row-s td-r',[el('div','',[main]),el('span','amt num',amt||ma(i.currency,i.total)),right])};
 const tdLab=(h,n,href)=>el('div','lab',[el('h2','',h),n?(()=>{const a=el('a','',n);a.href=href;return a})():null]);
-/** The lists, and how many of them are this person's to act on. */
-function todayTop(m,items,D,o){
-  const now=o.now,may=!!m.approves||(m.scopes||[]).includes('approve'),owner=(m.scopes||[]).includes('admin');
+const tdN=(n)=>td('words')[n]||String(n);
+// What stands in front of a row: the payment's seal, drawn from the hash of its terms, or an icon where there are none.
+const tdSeal=(sha,state,sigs)=>{const s=el('span','td-seal');s.setAttribute('aria-hidden','true');s.dataset.purserSeal='';s.dataset.termsSha256=sha;s.dataset.state=state;s.dataset.signatures=sigs||'passkey';return s};
+const tdMark=(icon,cls)=>el('span','td-mark'+(cls?' '+cls:''),ic(icon));
+const tdRow=(o)=>{const main=el(o.href?'a':'div','td-m',[el('b','',o.name),el('span','m',o.sub)]);if(o.href)main.href=o.href;
+  return el('div','row-s td-r',[o.mark,main,el('span','amt num',o.amt),el('div','td-do',o.right)])};
+/** How many of the invoices are this person's to act on, and which: to sign first, else held, else ready. One number for the heading and the menu. */
+function homeCount(m,items){const sc=m.scopes||[],may=!!m.approves||sc.includes('approve');
   const sign=items.filter((i)=>i.status==='waiting_cfo'),held=items.filter((i)=>['needs_review','needs_vendor','blocked'].includes(i.status)),ready=items.filter((i)=>i.status==='ready');
-  const paid=items.filter((i)=>i.status==='paid').sort((a,b)=>String(b.paid_at||'').localeCompare(String(a.paid_at||'')));
-  const alone=new Set(((o.reg&&o.reg.items)||[]).filter((x)=>x.outcome==='within_limit').map((x)=>x.invoice_id));
-  const due=(i)=>[i.invoice_no,i.due_date?td('due',{day:dday(i.due_date)}):null].filter(Boolean).join(', ');
-  const status=(icon,words,cls)=>el('span','st'+(cls?' '+cls:''),[ic(icon),words]);
-  const signBtn=(i)=>{if(!may)return status('clock',td('waits',{who:td('cfo')}));const a=el('a','btn sign',[ic('scan-face'),td('sign')]);a.href='#/invoices/'+encodeURIComponent(i.id);a.setAttribute('aria-label',td('sign')+': '+(i.vendor||i.id));return a};
-  const mine=(may?sign.length:0)+(owner||(m.scopes||[]).includes('ap')?held.length+ready.length:0);
-  const day=stampDay(now);const out=[el('div','head',[el('div','',[el('h1','',mine===0?td('n0'):mine===1?td('n1'):td('n',{n:mine})),el('p','lede'+(m.demo||m.sandbox?' td-lede':''),td(m.demo||m.sandbox?'test':'sub',{company:m.tenant.name||'',day}))])])];
+  const work=sc.includes('admin')||sc.includes('ap');const k=may&&sign.length?'sign':work&&held.length?'held':work&&ready.length?'ready':null;
+  return {may,sign,held,ready,k,n:k?({sign,held,ready})[k].length:0}}
+/** The heading and its line, what needs this person, the figures and what was just paid. */
+function todayTop(m,items,H,o){
+  const now=o.now,owner=(m.scopes||[]).includes('admin'),Q=homeCount(m,items),off=!!o.stopped;
+  const at=(i)=>'#/invoices/'+encodeURIComponent(i.id);
+  const h=off?td('stopped'):!Q.k?td('n0'):td({sign:'sign',held:'heldh',ready:'ready'}[Q.k]+(Q.n===1?'1':'n'),{n:tdN(Q.n)});
+  const wk=H&&H.weeks.length?H.weeks[H.weeks.length-1].alone:0;
+  const say=(k,n)=>n?td(k+(n===1?'1':''),{n:tdN(n)}):null;
+  const line=off?td('s_stop'):[say('s_alone',wk),Q.k==='sign'?say('s_held',Q.held.length):null,Q.k==='sign'||Q.k==='held'?say('s_ready',Q.ready.length):null].filter(Boolean).join(' ')||td('sub',{company:m.tenant.name||'',day:stampDay(now)});
+  const out=[el('div','head td-h',[el('div','',[el('h1','',h),el('p','lede',line)])])];
   const ro=readOnlyLine();if(ro)out.push(ro);
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
-  const list=(id,h,xs,row,max,href)=>{if(!xs.length)return;const c=el('div','card rows',xs.slice(0,max).map(row));c.id='td-'+id;out.push(tdLab(h,xs.length>max?td('more',{n:xs.length-max}):null,href),c)};
-  list('sign',td('sign_h'),sign,(i)=>tdRow(i,due(i),signBtn(i)),6,'#/invoices?f=waiting_cfo');
-  list('held',td('held_h'),held,(i)=>tdRow(i,heldWhy(i),status('triangle-alert',td('held'),'held')),5,'#/invoices?f=act');
-  list('ready',td('ready_h'),ready,(i)=>tdRow(i,due(i),status('circle-check',td('ready'))),4,'#/invoices?f=act');
-  if(!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows',[el('div','row-s',[el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
+  // The field: a question for Ask Purser, or, where it is off, a search of this company.
+  const asks=!!$('#pask-fab');const inp=el('input','');inp.type='text';inp.placeholder=td(asks?'ask_ph':'find_ph');inp.setAttribute('aria-label',inp.placeholder);inp.maxLength=300;inp.autocomplete='off';inp.enterKeyHint=asks?'send':'search';
+  const f=el('form','td-ask',[ic(asks?'sparkles':'search'),inp,(()=>{const b=btn(td(asks?'ask_b':'find_b'),'primary');b.type='submit';return b})()]);
+  f.onsubmit=(e)=>{e.preventDefault();const q=inp.value.trim();if(asks&&q.length>2){askPurser(q);inp.value=''}else palette(q)};out.push(f);
+  if(!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
+  // Needs you: at most five, and never only payments to sign while something is held.
+  const T=(H&&H.terms)||{},due=(i)=>[i.invoice_no,i.due_date?td('due',{day:dday(i.due_date)}):null].filter(Boolean).join(', ');
+  const link=(k,cls,i)=>{const a=el('a','btn'+(cls?' '+cls:''),td(k));a.href=at(i);a.setAttribute('aria-label',td(k)+': '+(i.vendor||i.id));return a};
+  const nSign=Math.min(Q.sign.length,Q.held.length?Math.max(3,5-Q.held.length):5);
+  const rows=[...Q.sign.slice(0,nSign).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:due(i),amt:ma(i.currency,i.total),mark:T[i.id]?tdSeal(T[i.id],'waiting'):tdMark('clock'),right:Q.may?link('sign','sign',i):el('span','st',td('waits',{who:td('cfo')}))})),
+    ...Q.held.map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:ma(i.currency,i.total),mark:tdMark('triangle-alert','bad'),right:link('why','',i)})),
+    ...Q.ready.map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+td('due',{day:dday(i.due_date)}):''),amt:ma(i.currency,i.total),mark:tdMark('circle-check'),right:link('send','',i)}))].slice(0,5);
+  if(rows.length){const all=Q.sign.length+Q.held.length+Q.ready.length;const c=el('div','card rows',rows);c.id='td-need';out.push(tdLab(td(Q.k?'need_h':'open_h'),all>rows.length?td('more',{n:all}):td('all_inv'),all>rows.length?'#/invoices?f=act':'#/invoices'),c)}
   if(o.pilot&&o.pilot.pilot)out.push(...pilotLines(o.pilot));
-  list('paid',td('paid_h'),paid,(i)=>tdRow(i,[i.invoice_no,i.paid_at?dday(i.paid_at):null].filter(Boolean).join(', '),status('circle-check',td(alone.has(i.id)?'alone':'signed'))),4,'#/invoices?f=paid');
+  if(H&&(H.totals.alone+H.totals.signed||H.held.total))out.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
+  if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,
+      sub:td(p.by==='alone'?'by_purser':p.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(p.at)}),amt:ma(p.currency,p.amount),mark:p.terms_sha256?tdSeal(p.terms_sha256,'signed',p.signatures):tdMark('circle-check'),right:el('span','st'+(p.settled?' ok':''),td(p.settled?'paid':'sent'))})));
+    c.id='td-paid';out.push(tdLab(td('paid_h'),td('all_pay'),'#/transactions'),c)}
   if(owner&&!m.demo&&CFG.tells&&!CFG.tells.email){const a=el('a','btn',td('off_mail_b'));a.href='#/connections?at=alerts';const c=el('div','card rows',[el('div','row-s',[el('div','',[el('b','',td('off_mail_h')),el('span','m',td('off_mail_p'))]),a])]);c.id='td-off';out.push(el('div','lab',''),c)}
   return out}
+// Paid per week: Purser alone below, signed by a person on top, on one scale with its amounts at the right.
+function paidCard(H){const T=H.totals,sum=T.alone_cents+T.signed_cents,sec=el('section','card td-c',[el('h2','k',td('c_paid'))]);
+  if(!sum){sec.classList.add('td-none');sec.append(el('p','td-big','–'),el('p','m',td('c_none')));return sec}
+  const C=H.currency,ws=H.weeks.map((w)=>({...w,s:w.alone_cents+w.signed_cents})),top=Math.max(...ws.map((w)=>w.s));
+  // The scale's step: 1, 2 or 5 times a power of ten, so that two to four lines stand under the highest week.
+  let step=Math.pow(10,Math.floor(Math.log10(top)));step=[step/5,step/2,step,step*2,step*5].find((x)=>top/x<=4)||step*5;const max=Math.max(top,step);
+  const W=560,HH=212,L0=0,R=506,B=182,Y=(v)=>B-v/max*(B-14),bw=Math.min(40,(R-L0)/ws.length-16),X=(i)=>L0+(R-L0)/ws.length*(i+.5);
+  const g=sv('svg',{viewBox:'0 0 '+W+' '+HH,class:'td-svg'}),no=(w)=>{const d=new Date(w+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+3);const y=new Date(Date.UTC(d.getUTCFullYear(),0,4));return 1+Math.round((d-y)/864e5/7-((3-(y.getUTCDay()+6)%7)/7))};
+  for(let v=0;v<=max;v+=step)g.append(sv('line',{x1:L0,x2:R,y1:Y(v),y2:Y(v),class:'gl'}),sv('text',{x:W,y:Y(v)+4,'text-anchor':'end',class:'ax'},[document.createTextNode(cur(C)+gap(C)+kfmt(v).replace(/[.,]0(?=k)/,''))]));
+  const box=(x,y,w,h,r,cls)=>sv('path',{d:'M'+x+' '+(y+h)+'V'+(y+r)+'Q'+x+' '+y+' '+(x+r)+' '+y+'H'+(x+w-r)+'Q'+(x+w)+' '+y+' '+(x+w)+' '+(y+r)+'V'+(y+h)+'Z',class:cls});
+  ws.forEach((w,i)=>{const x=X(i)-bw/2,a=w.alone_cents/max*(B-14),s=w.signed_cents/max*(B-14),cut=a&&s?2:0,r=(h)=>Math.min(4,h);
+    g.append(sv('g',{class:'col'},[a?box(x,B-a,bw,a,s?0:r(a),'s1'):null,s?box(x,B-a-s,bw,Math.max(s-cut,1),r(Math.max(s-cut,1)),'s2'):null]),sv('text',{x:X(i),y:HH-6,'text-anchor':'middle',class:'ax'},[document.createTextNode(String(no(w.week)))]))});
+  chartA11y(g,td('c_paid')+': '+mc(C,sum),td('c_desc',{list:ws.map((w)=>dday(w.week)+' '+mc(C,w.alone_cents)+' + '+mc(C,w.signed_cents)).join('; ')}));
+  chartPoint({root:g,n:ws.length,start:ws.length-1,at:(x)=>Math.max(0,Math.min(ws.length-1,Math.floor((svgX(g,W,x)-L0)/((R-L0)/ws.length)))),anchor:(i)=>svgAt(g,W,HH,X(i),Y(ws[i].s)),mark:(i)=>colMark(g,i),href:(i)=>txWeek(ws[i].week),
+    tip:(i)=>({h:td('c_week')+' '+no(ws[i].week)+', '+dday(ws[i].week),rows:[{k:'k1',l:td('c_alone')+' ('+ws[i].alone+')',v:mc(C,ws[i].alone_cents)},{k:'k2',l:td('c_signed')+' ('+ws[i].signed+')',v:mc(C,ws[i].signed_cents)}]})});
+  sec.append(el('p','td-big num',mc(C,sum)),g,el('p','td-lg',[el('span','k1',td('c_alone')),el('span','k2',td('c_signed'))]),
+    chartTable([td('c_week'),td('c_alone'),td('c_signed'),td('c_total')],ws.map((w)=>[no(w.week)+', '+dday(w.week),mc(C,w.alone_cents)+' ('+w.alone+')',mc(C,w.signed_cents)+' ('+w.signed+')',mc(C,w.s)])));
+  if(H.other_currencies.length)sec.append(el('p','m',td('c_other',{cur:H.other_currencies.join(', ')})));return sec}
+// What the checks held, by reason: a row each with its count, so the bars need no table of their own.
+function heldCard(H){const h=H.held,sec=el('section','card td-c',[el('h2','k',td('c_held'))]);
+  sec.append(el('p','td-big num',h.total===1?td('c_held1'):td('c_heldn',{n:h.total})));if(!h.total){sec.append(el('p','m',td('c_held0')));return sec}
+  const by=new Map();for(const r of h.reasons){const k=TD_WHY[r.code]||'w_person';by.set(k,(by.get(k)||0)+r.count)}
+  const rs=[...by].sort((a,b)=>b[1]-a[1]),shown=rs.slice(0,5);
+  sec.append(el('ul','td-why',shown.map(([k,n])=>{const bar=el('i','');bar.style.width=(n/h.total*100).toFixed(1)+'%';return el('li','',[el('span','',td(k)),el('b','num',String(n)),el('span','td-bar',bar)])})),
+    el('p','m',h.waiting?h.waiting===1?td('c_wait1'):td('c_wait',{n:h.waiting}):td('c_wait0')));return sec}
 const stampDay=(ms)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(ms));
 // A pilot company's own line: where it stands, what ends when, the report; near and past the end, what happens next.
 function pilotLines(p){const day=(d)=>stampDay(Date.parse(d+'T12:00:00Z'));const link=(k,href)=>{const a=el('a','btn',td(k));a.href=href;return a};
-  const rows=[el('div','row-s',[el('div','',[el('b','',p.ended==='days'?td('p_h'):p.days_left<=1?td('p_left1'):td('p_left',{n:p.days_left})),el('span','m',td('p_sub',{day:day(p.ends_on),used:p.invoices.used,limit:p.invoices.limit})+(p.payment_max_cents?' '+td('p_max',{amt:cur('EUR')+' '+cents(p.payment_max_cents)}):''))]),link('p_report',p.report)])];
+  const rows=[el('div','row-s',[el('div','',[el('b','',p.ended==='days'?td('p_h'):p.days_left<=1?td('p_left1'):td('p_left',{n:p.days_left})),el('span','m',td('p_sub',{day:day(p.ends_on),used:p.invoices.used,limit:p.invoices.limit})+(p.payment_max_cents?' '+td('p_max',{amt:mc('EUR',p.payment_max_cents)}):''))]),link('p_report',p.report)])];
   if(p.ended==='days')rows.push(el('div','row-s',[el('div','',[el('b','w1',[ic('triangle-alert'),' ',td('p_over',{day:day(p.ends_on),close:p.closes_on?day(p.closes_on):''})]),p.receipt?el('span','m',(()=>{const a=el('a','',td('p_receipt'));a.href=new URL(p.receipt).hash;return a})()):null]),link('p_over_b','#/settings?at=set-data')]));
   else if(p.ended==='invoices')rows.push(el('div','row-s',el('div','',el('b','w1',[ic('triangle-alert'),' ',td('p_used',{limit:p.invoices.limit})]))));
   else if(p.warned)rows.push(el('div','row-s',el('div','',el('b','',td('p_warn',{day:day(p.ends_on)})))));

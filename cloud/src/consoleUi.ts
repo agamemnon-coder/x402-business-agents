@@ -46,7 +46,7 @@ function limitRow(icon,label,value,extra){return el('div','lim',[el('span','limi
 // The agent's record, as blocks for its drawer on the Agents page (cloud/src/agentWallet.ts openDrawer).
 function agentRecord(a,demo,live,CV){
   let settings;
-  if(a.card){const c=a.card;const C=cur(c.currency)+' ';
+  if(a.card){const c=a.card;const C=cur(c.currency)+gap(c.currency);
     const spent=c.spent_month!==null&&c.spent_month!==undefined&&c.per_month?toCents(c.spent_month):null,cap=c.per_month?toCents(c.per_month):0;
     const mon=c.month?MONTHS[Number(c.month.slice(5,7))-1]+' '+c.month.slice(0,4):'';
     const bar=spent===null?null:(()=>{const m=el('span','lbar'+(spent>=cap?' full':''));const f=el('span','');f.style.width=(cap>0?Math.min(100,spent/cap*100):0).toFixed(1)+'%';m.append(f);m.setAttribute('role','img');m.setAttribute('aria-label',t('cs.agents.spent_of',{spent:C+cents(spent),cap:C+cents(cap),month:mon}));return m})();
@@ -70,7 +70,7 @@ function agentRecord(a,demo,live,CV){
 // --- The agent's live sandbox card (14 Nov): last four only, live status and limits, newest authorizations with their ids;
 // freeze, unfreeze, limits and a test purchase, each signed with the owner's own passkey over the exact action's hash.
 let cardMsg=null;
-const eurc=(c)=>c===null||c===undefined?'—':cur('EUR')+' '+(c/100).toFixed(2);
+const eurc=(c)=>c===null||c===undefined?'—':cur('EUR')+gap('EUR')+(c/100).toFixed(2);
 async function cardAct(kind,agent,out){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
   const r=await api('/v1/cards/actions',{method:'POST',body:{kind,agent}});const a=r.action;
@@ -195,20 +195,20 @@ async function booksView(){
   // The balance sheet from the ledger (GET /v1/reports/balance), one block per currency: what the company owns, owes
   // and is worth, and whether it balances. A block, not a table row, so nothing wraps on a phone (14 Nov).
   api('/v1/reports/balance').then((b)=>{const blocks=[];for(const [c,v] of Object.entries(b.by_currency||{})){
-      const row=(k,val,x)=>el('div','bsr '+x,[el('span','',t(k)),el('b','num',cur(c)+' '+cents(val||0))]);
+      const row=(k,val,x)=>el('div','bsr '+x,[el('span','',t(k)),el('b','num',mc(c,val||0))]);
       // Equity holds this year's result too (judge scan, 14 Nov: the result was missing, so the block did not add up).
       // "Balanced" is said only when the figures shown add up here as well as in the ledger's own check.
       const sides=sheetSides(v);
       blocks.push(el('div','bsc',[el('div','bsh',[el('b','',c),sides.balanced&&v.balanced?el('span','ast active',[ic('circle-check'),t('cs.books.balanced')]):el('span','ast revoked',t('cs.books.not_balanced'))]),
         row('cs.books.assets',v.assets_cents,'k1'),row('cs.books.liabilities',v.liabilities_cents,'k2'),row('cs.books.capital',v.equity_cents,'k3'),row('cs.books.result',v.result_cents,'k4'),
-        el('div','bsr tot',[el('span','',t('cs.books.le_total')),el('b','num',cur(c)+' '+cents(sides.right))]),bsBars(v,sides)]))}
+        el('div','bsr tot',[el('span','',t('cs.books.le_total')),el('b','num',mc(c,sides.right))]),bsBars(v,sides)]))}
     bal.replaceChildren(el('h2','',t('cs.books.balance')),el('p','sub',t('cs.books.balance_at',{day:day(b.to)})),blocks.length?el('div','bsheet',blocks):el('p','sub',t('cs.no_entries')))},
     (e)=>{if(!(e instanceof Expired))bal.replaceChildren(el('h2','',t('cs.books.balance')),note(e.message,'bad'))});
   async function drawVat(){
     const v=await api('/v1/reports/vat?quarter='+encodeURIComponent(pick.value));
     const tbl=el('table','table vat',[el('thead','',[el('tr','',[el('th','',t('cs.rubric')),el('th','sh',t('cs.vat.share')),el('th','r',t('cs.base')),el('th','r',t('dt.vat'))])])]);const tb=el('tbody','');
     const maxBase=Math.max(0,...Object.values(v.rubrics||{}).map(r=>Math.abs(r.base_cents||0)));
-    const eur=(c)=>cur('EUR')+' '+cents(c);
+    const eur=(c)=>mc('EUR',c);
     // CFO review, 14 Nov: with lines still without a VAT code (sales among them), a nil 5a or 5c is not known to be nil.
     const owedOr=(c)=>v.uncoded_lines&&!c?t('cs.vat.incomplete',{n:v.uncoded_lines}):eur(c);
     const lr=(v0,l)=>{const d=el('td','r',v0);d.dataset.l=l;return d};
@@ -264,7 +264,7 @@ function invoiceDoc(i,entries){
   // The cost lines (accounts 4 to 9) on either side: a credit note books them as credits, shown as a minus.
   const lines=accrual?accrual.lines.filter((l)=>/^[4-9]/.test(l.account)):[];
   const tb=el('tbody','');const lab=(td,l)=>{td.dataset.l=l;return td};
-  if(lines.length)for(const l of lines){const sg=l.debit_cents?1:-1;tb.append(el('tr','',[el('td','',[el('span','',l.memo?data('memo',l.memo):l.account),el('span','sub',t('cs.inv.account',{a:l.account})+(l.vat_code?' · '+vatWord(l.vat_code):''))]),lab(el('td','r num',cur(l.currency)+' '+cents(sg*(l.debit_cents||l.credit_cents))),t('cs.inv.net')),lab(el('td','r num',l.vat_cents?cur(l.currency)+' '+cents(sg*l.vat_cents):'–'),t('cs.inv.vat_amt'))]))}
+  if(lines.length)for(const l of lines){const sg=l.debit_cents?1:-1;tb.append(el('tr','',[el('td','',[el('span','',l.memo?data('memo',l.memo):l.account),el('span','sub',t('cs.inv.account',{a:l.account})+(l.vat_code?' · '+vatWord(l.vat_code):''))]),lab(el('td','r num',mc(l.currency,sg*(l.debit_cents||l.credit_cents))),t('cs.inv.net')),lab(el('td','r num',l.vat_cents?mc(l.currency,sg*l.vat_cents):'–'),t('cs.inv.vat_amt'))]))}
   else tb.append(el('tr','',[el('td','',[el('span','',t('cs.inv.whole')),el('span','sub',entries===null?t('loading'):entries.length?t('cs.inv.as_read'):t('cs.inv.not_booked'))]),lab(el('td','r num',r.subtotal?ma(c,r.subtotal):'–'),t('cs.inv.net')),lab(el('td','r num',r.tax?ma(c,r.tax):'–'),t('cs.inv.vat_amt'))]));
   const tot=el('dl','totals',[el('dt','',t('dt.subtotal')),el('dd','num',r.subtotal?ma(c,r.subtotal):'–'),el('dt','',t('dt.vat')),el('dd','num',r.tax?ma(c,r.tax):'–'),el('dt','grand',t('dt.total')),el('dd','grand num',ma(c,r.total||i.total))]);
   const meta=(k,v)=>v?el('div','',[el('span','',k),el('b','',v)]):null;
@@ -356,7 +356,7 @@ function tokFlow(tok){
     el('div','tfr burn',[party('sparkles',t('cs.tok.p.token')),arrow(t('cs.tok.f.burn')),el('span','tparty gone',[ic('zap'),t('cs.tok.p.burned')])])])}
 // A sandbox card from the card record, as a card tile: brand, last four, holder, status; its limits and its category.
 function sandboxCard(x){
-  const lv=x.limit_values||{},C=lv.currency?cur(lv.currency)+' ':'';
+  const lv=x.limit_values||{},C=lv.currency?cur(lv.currency)+gap(lv.currency):'';
   const share=lv.per_purchase&&lv.monthly?Math.round(toCents(lv.per_purchase)/toCents(lv.monthly)*100):null;
   const bar=share===null?null:(()=>{const m=el('span','lbar');const f=el('span','');f.style.width=Math.min(100,share)+'%';m.append(f);m.setAttribute('role','img');m.setAttribute('aria-label',t('cs.tok.share',{n:share}));return m})();
   const active=x.status==='ACTIVE';
@@ -378,13 +378,13 @@ async function tokensView(){
   const lbl=(s)=>el('span','rlabel',s);
   const tok=r.invoice_token;const it=tok.invoice;const F=tok.facts;
   const fact=(label,value,sub,tone)=>el('div','tfact'+(tone?' '+tone:''),[el('span','tfl',label),el('b','num',value),sub?el('span','sub',sub):null]);
-  const facts=el('div','tfacts',[fact(t('cs.tok.k.invoice'),it.invoice_no,cur(it.currency)+' '+amount(it.amount)),
+  const facts=el('div','tfacts',[fact(t('cs.tok.k.invoice'),it.invoice_no,ma(it.currency,it.amount)),
     fact(t('cs.tok.face_value'),F.face_value.amount+' '+F.face_value.unit,F.face_value.scaled_by?t('cs.tok.scaled',{n:F.face_value.scaled_by}):null),
     fact(t('cs.tok.discount'),F.discount.percent+'%',t('cs.tok.price',{price:F.discount.price+' '+F.face_value.unit})),
     fact(t('cs.tok.k.status'),tok.verified?t('cs.tok.settled'):t('cs.tok.not_settled'),tok.verified?t('cs.tok.read_back'):null,tok.verified?'ok':'')]);
   const hashes=el('details','tokdet',[el('summary','',t('cs.tok.ids')),dl([[t('cs.tok.contract'),el('code','',tok.contract),'mono'],[t('cs.tok.token_id'),el('code','',shortHash(tok.token_id)),'mono']])]);
   const invoice=el('section','card panel tok tokhero',[el('div','th',[el('h2','',[ic('receipt'),' '+t('cs.tok.invoice')]),lbl(tok.label)]),
-    el('p','sub',t('cs.tok.invoice_sub',{no:it.invoice_no,amount:cur(it.currency)+' '+it.amount,pid:it.proposal_id})),facts,
+    el('p','sub',t('cs.tok.invoice_sub',{no:it.invoice_no,amount:cur(it.currency)+gap(it.currency)+it.amount,pid:it.proposal_id})),facts,
     el('h3','tsec',t('cs.tok.life')),tokLife(tok),el('h3','tsec',t('cs.tok.flow')),tokFlow(tok),hashes,el('p','links',[ext(tok.record,t('cs.tok.record')),' ',ext(tok.story,t('cs.tok.story'))])]);
   // 23 Nov: one purchase, one token first (cloud/src/tokenLife.ts); the invoice token after it.
   view().replaceChildren(head(t('cs.nav.tokens'),tw('lede')),...tokenLifeSections(r.token_life),invoice);

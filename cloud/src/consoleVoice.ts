@@ -45,9 +45,6 @@ export const VOICE_CSS = `
 #pvoice .pv-cap:empty{visibility:hidden}
 #pvoice .pv-heard{color:#8d97ab;font-style:italic}
 #pvoice form{display:flex;width:100%}
-/* A phone (the console's app bar, cloud/src/consoleShell.ts placeAsk): the mic sits in the top bar beside Ask Purser,
-   over nothing; the orb opens under the bar. */
-.appbar #pvoice-fab{position:static;width:36px;height:36px;border:0;border-radius:10px;box-shadow:none;background:transparent;color:var(--accent,#89b5fc)}
 @media (max-width:1023px){#pvoice{top:calc(62px + env(safe-area-inset-top));bottom:auto}body>#pvoice-fab{bottom:calc(var(--tabbar,64px) + env(safe-area-inset-bottom) + 12px)}}
 #pvoice input{flex:1;min-width:0;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(137,181,252,.3);background:#06101f;color:inherit;font:inherit}
 `;
@@ -122,11 +119,10 @@ if (!document.getElementById('pvoice-fab')) {
   const open = (on) => { panel.hidden = !on; fab.setAttribute('aria-expanded', String(on)); if (on) { set('idle'); if (!STILL) raf = requestAnimationFrame(draw); (SR ? orb : input).focus({ focusVisible: false }); } else { stop(); set('idle'); cancelAnimationFrame(raf); } };
   fab.addEventListener('click', () => open(panel.hidden));
   // Only for a signed-in person: the sign-in screen stays as it is (the owner, 13 Dec: "only Purser Cloud and sign in").
-  const PHONE = matchMedia('(max-width: 1023px)');
-  // In the page's top line beside Ask Purser (#top-slot), or a phone's top bar (#ask-slot): it covers nothing.
-  const place = () => { const to = document.body.classList.contains('signed-in') ? document.getElementById(PHONE.matches ? 'ask-slot' : 'top-slot') : null; if (to ? fab.parentElement !== to : fab.parentElement !== document.body) (to || document.body).prepend(fab); };
+  // In the page's top line beside Ask Purser (#top-slot), on a laptop and a phone alike: it covers nothing.
+  const place = () => { const to = document.body.classList.contains('signed-in') ? document.getElementById('top-slot') : null; if (to ? fab.parentElement !== to : fab.parentElement !== document.body) (to || document.body).prepend(fab); };
   const sync = () => { const on = !!(S && S.token); fab.hidden = !on; if (!on && !panel.hidden) open(false); place(); };
-  sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); PHONE.addEventListener('change', place); setTimeout(sync, 0);
+  sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); setTimeout(sync, 0);
   // Signing in sets body.signed-in after the hash moves: follow the class itself.
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { open(false); fab.focus(); } });

@@ -10,6 +10,7 @@ import { CONSOLE_LOOK, flatten } from "./consoleLook.js";
 import { ASK_BUTTON_JS } from "./ask/page.js";
 import { SIGNIN_JS } from "./consoleSignIn.js";
 import { TODAY_JS } from "./consoleToday.js";
+import { SEAL_CSS, SEAL_JS } from "../../src/ui/seal.js";
 import { NOTE_JS } from "./consoleNote.js";
 import { PREVIEW_TAGS } from "./brand.js";
 import { EVENT_LINE_JS } from "../../src/ui/engineEvents.js";
@@ -81,7 +82,8 @@ import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
 const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
   "download", "mail", "scan-face", "users", "key-round", "log-out", "arrow-left", "flask", "x", "arrow-down-left", "arrow-up-right", "shield-check", "copy",
-  "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins"];
+  "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins",
+  "house", "plug", "flag", "menu", "book-open", "circle-user", "chevrons-up-down", "sliders-horizontal"];
 
 const EXTRA_CSS = `
 /* Search, sort and filters on Invoices (12 Dec 2026): the same calm. */
@@ -112,13 +114,7 @@ ul.plain li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .appbar { border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: color-mix(in srgb, var(--bg) 84%, transparent); }
 @media (min-width: 901px) { .appbar { position: sticky; top: 64px; z-index: 30; backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); } }
 .appbar .wrap { display: flex; align-items: center; gap: 12px; }
-.apptabs { display: flex; gap: 4px; margin-left: -12px; overflow-x: auto; scrollbar-width: none; }
-.apptabs::-webkit-scrollbar { display: none; }
-.apptabs a { padding: 7px 12px; border-radius: 999px; text-decoration: none; color: var(--muted); font-weight: 650; font-size: 14px; white-space: nowrap; }
-.apptabs a:hover { color: var(--text); }
-.apptabs a[aria-current="page"] { color: var(--text); background: var(--sunken); }
 .who-am-i { display: none; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.appbar nav.apptabs { flex: none; }
 .who-am-i { min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
 .who-am-i #who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .who-am-i #who .wn { color: var(--text); font-weight: 600; }
@@ -127,7 +123,7 @@ ul.plain li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .signed-in .who-am-i { display: inline-flex; }
 .who-am-i button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 6px; border-radius: 8px; display: inline-flex; }
 .who-am-i button:hover { color: var(--text); background: var(--sunken); }
-.signed-out .appbar .apptabs, .signed-out .who-am-i { display: none; }
+.signed-out .who-am-i { display: none; }
 .signed-out .appbar .wrap { height: 44px; padding-top: 0; align-content: center; }
 .appbar .test { margin-left: 12px; padding: 5px 9px; font-size: 12px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--surface)); }
 @media (max-width: 640px) { .appbar .test .tl { display: none; } }
@@ -300,7 +296,6 @@ button.linkish { border: 0; background: none; padding: 0; font: inherit; color: 
 }
 @media (max-width: 900px) {
   .appbar .wrap { height: auto; flex-wrap: wrap; row-gap: 0; padding-top: 8px; }
-  .appbar nav.apptabs { order: 9; flex: 1 0 100%; margin: 4px 0 0 -9px; padding-bottom: 6px; }
   .who-am-i #who { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 640px) {
@@ -481,27 +476,33 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
   ul.cx-grid > li.cx-card { padding: 13px; }
 }`;
 
-// The sidebar's pages in their groups (consoleShell.ts NAV_GROUPS and TAB_KEYS, 12 Dec 2026: fewer, clearer groups): each
-// group's name over its pages (none over the Overview alone), each page's name from the catalogue (data-t, so Dutch
-// re-words it). Hidden until the company has them: Claude (once connected), a pilot company's own pages.
+// The menu's pages in their groups (consoleShell.ts NAV_GROUPS and TAB_KEYS): each group's name over its pages (none over
+// Home), each page's name from the catalogue (data-t, so Dutch re-words it). Hidden until the company has them: Claude
+// (once connected), a pilot company's own pages.
 const HIDDEN_TABS = new Set(["claude", "pilot", "sandbox", "onboarding", "exit"]);
-const MENU_HTML = NAV_GROUPS.map(([g, pages]) => (g === "overview" ? "" : `<span class="ng" data-sg="${g}"${g === "pilot" ? " hidden" : ""}>${escAttr((SHELL_WORDS.en as Record<string, string>)[`g_${g}`] ?? g)}</span>`)
+const MENU_HTML = NAV_GROUPS.map(([g, pages]) => (g === "overview" ? "" : `<span class="ng" data-sg="${g}">${escAttr((SHELL_WORDS.en as Record<string, string>)[`g_${g}`] ?? g)}</span>`)
   + pages.map((k) => { const key = TAB_KEYS[k]; return `<a href="#/${k}" data-tab="${k}"${key ? ` data-t="${key}"` : ""}${HIDDEN_TABS.has(k) ? " hidden" : ""}>${key ? tr("en", key as Parameters<typeof tr>[1]) : "Claude"}</a>`; }).join("")).join("");
 
-// The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch.
+// The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch: the menu, the
+// line on top (where you are, Ask Purser, Help, Stop all payments, your account), what every page must say, the page.
 const BODY = `
-<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}">${MENU_HTML}</nav>
-<span class="spacer"></span>
-<span class="who-am-i"><span class="cosw" id="cosw"><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevron-down", 16)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></span><span id="who"></span><span id="ask-slot"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}</button></span>
-<button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
-<span class="test" id="testchip" title="${escAttr(tr("en", "test.title"))}">${svg("flask", 14)}<span class="tl" data-t="test.label"> ${tr("en", "test.label")}</span></span></div></div>
-<div class="sandboxbar" id="sandboxbar" role="note" hidden><div class="wrap"><p>${svg("triangle-alert", 16)}<span data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</span><b id="sandboxbar-pilot" data-t="cs.sandbox.pilot" hidden>${tr("en", "cs.sandbox.pilot")}</b><a href="#/sandbox" data-t="cs.sandbox.tools">${tr("en", "cs.sandbox.tools")}</a><a href="#/pilot" id="sandboxbar-program" data-t="cs.pp.h" hidden>${tr("en", "cs.pp.h")}</a></p></div></div>
-<div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
-<main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button><span id="top-slot"></span></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
+<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap">
+<div class="cosw" id="cosw"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span></a><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevrons-up-down", 17)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></div>
+<button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 17)}<span class="kt">Search</span><kbd>⌘K</kbd></button>
+<nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}">${MENU_HTML}</nav>
+<a class="rqp" id="rqp" href="${SITE_ORIGIN}/pilot" hidden></a></div></div>
+<main id="main"><div class="ctop"><button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 17)}</button><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><span id="top-slot"></span>
+<span class="tm-w"><button type="button" class="tb" id="helpbtn" aria-haspopup="true" aria-controls="helpmenu">Help</button><span class="tmenu" id="helpmenu" hidden></span></span>
+<button type="button" class="tb stop-all" id="stopbtn" aria-haspopup="dialog" hidden>Stop all payments</button>
+<span class="tm-w"><button type="button" class="tb tb-i" id="acctbtn" aria-haspopup="true" aria-controls="acct">${svg("circle-user", 20)}</button><span class="tmenu" id="acct" hidden><span id="who"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}<span class="ol">Sign out</span></button></span></span></div>
+<div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div>
+<div class="sandboxbar" id="sandboxbar" role="note" hidden><p data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</p></div>
+<div class="stopbar" id="stopbar" role="status" hidden><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div>
+<div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
 <footer class="cfoot">
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
 </footer>
-<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => `<a href="#/${pages[0]}" data-group="${g}"${g === "pilot" ? " hidden" : ""}>${svg(icon, 22)}<span class="bl">${(SHELL_WORDS.en as Record<string, string>)[`b_${g}`]}</span></a>`).join("")}</nav>`;
+<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => { const more = g === "connect"; return `<a href="#/${more ? "more" : pages[0]}" data-group="${more ? "more" : g}">${svg(icon, 22)}<span class="bl">${more ? SHELL_WORDS.en.b_more : (SHELL_WORDS.en as Record<string, string>)[`g_${g}`]}</span></a>`; }).join("")}</nav>`;
 
 // The client: plain JS (no template literals in it, so it can sit in this file as a raw string).
 const SCRIPT = String.raw`
@@ -524,7 +525,6 @@ for(const a of document.querySelectorAll('[data-t]'))a.textContent=(a.classList.
 // The footer is written by footLine once the shell knows the session (jury round 2: a guest saw the sandbox line for
 // ~1.5 s before the demo line); nothing until then.
 document.querySelector('#foot').textContent='';
-document.querySelector('#testchip').title=t('test.title');
 document.querySelector('.appbar').setAttribute('aria-label',t('cs.appbar_label'));
 for(const b of [document.querySelector('#out')]){b.title=t('cs.sign_out');b.setAttribute('aria-label',t('cs.sign_out'))}
 const IC=__ICONS__;
@@ -638,26 +638,19 @@ function shell(){
   // The demo company (Try as guest): one ribbon on every page says what it is, and offers the way out.
   // Demo from the first paint: a guest session says so when it is stored (S.guest), before /v1/me answers.
   const dm=$('#demo');if(dm){const on=!!(S&&(ME?ME.demo:S.guest));dm.hidden=!on;document.body.classList.toggle('demo',on);footLine()}
-  // A pilot company's menu (pilotNav): set again on every paint, since the body's class was just set anew.
-  pilotNav(!!(S&&ME&&ME.sandbox&&ME.sandbox.on&&ME.sandbox.pilot));
   // The tester portal (cloud/src/consoleCompany.ts feedbackFab): a pilot company's Feedback button on every page.
   feedbackFab();
-  // An invoice's page lights the Invoices tab (14 Nov: Invoices and Books are two tabs again).
-  const tab=(location.hash.split('/')[1]||'').split('?')[0];
-  for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.tab===tab){a.setAttribute('aria-current','page');if(a.parentElement.scrollWidth>a.parentElement.clientWidth)a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current');
   navSync();
 }
-// The menu for this company (12 Dec 2026; cloud/src/consolePages.ts): a pilot company's own pages (Pilot programme and
-// Onboarding progress; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Agents,
-// Tokenisation) only while the company shows them (GET /v1/me pages.non_ap: hidden by default for a pilot company).
-// Only the menu: a hidden page's route stays, and a link to it still opens it.
+// The menu for this company (12 Dec 2026; cloud/src/consolePages.ts): a pilot company's own pages (Your pilot and its
+// tabs; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Agents, Tokenisation) only
+// while the company shows them (GET /v1/me pages.non_ap: hidden by default for a pilot company). Only the menu: a hidden
+// page's route stays, the search finds it, and a link to it still opens it.
 const NON_AP_TABS=['receivables','agents','tokenisation'];
 function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilot),nonAp=!(ME.pages&&ME.pages.non_ap===false);
   const show=(k,on)=>{const a=document.querySelector('#tabs a[data-tab='+k+']');if(a)a.hidden=!on};
-  show('pilot',pilot&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('onboarding',pilot);
-  for(const k of NON_AP_TABS)show(k,nonAp);
-  const grp=(g,on)=>{const h=document.querySelector('#tabs [data-sg='+g+']');if(h)h.hidden=!on;const b=document.querySelector('#btabs a[data-group='+g+']');if(b)b.hidden=!on};
-  grp('pilot',pilot||(!!sb&&!!CFG.engine));grp('agents',nonAp||!!document.querySelector('#tabs a[data-tab=passports]:not([hidden])'))}
+  show('pilot',pilot&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('onboarding',pilot);show('exit',pilot);
+  for(const k of NON_AP_TABS)show(k,nonAp)}
 // A language chosen in the page (the person's own, or the company's for an owner who follows it): remember it in this
 // browser and load the page again when it is not the page's. Signed in, the person's own language decides (langOf).
 function useLanguage(lang){if(lang!=='nl'&&lang!=='en')return;try{localStorage.setItem('purser.cloud.language',lang)}catch(e){}if(lang!==L.lang)location.reload()}
@@ -810,8 +803,8 @@ function startView(q){
 
 // --- Overview ------------------------------------------------------------------------------------------------------
 const byCur=(m)=>Object.entries(m||{}).filter(([,v])=>v!==0).sort(([a],[b])=>a.localeCompare(b));
-function money(m,emptyWord){const e=byCur(m);if(!e.length)return emptyWord||t('none');const s=el('span','');s.append(el('small','',cur(e[0][0])),'\u00a0'+cents(e[0][1]));return s}
-function others(m){const e=byCur(m).slice(1);return e.length?e.map(([c,v])=>cur(c)+' '+cents(v)).join(' · '):''}
+function money(m,emptyWord){const e=byCur(m);if(!e.length)return emptyWord||t('none');const s=el('span','');s.append(el('small','',cur(e[0][0])),gap(e[0][0])+cents(e[0][1]));return s}
+function others(m){const e=byCur(m).slice(1);return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):''}
 function tile(label,icon,value,extra,tone){const t=el('div','card tile'+(tone?' '+tone:''));const v=el('div','v num');if(value instanceof Node)v.append(value);else v.textContent=value;t.append(el('div','l',[ic(icon),label]),v);if(extra)t.append(el('div','x',extra));return t}
 const initials=(n)=>{const w=String(n||'?').replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\p{N} ]/gu,' ').trim().split(/\s+/).filter(Boolean);return (((w[0]||'?')[0]||'?')+((w[1]||'')[0]||'')).toUpperCase()};
 // A name's own hue, one of eight (cloud/src/consoleColor.ts), the same name always the same colour.
@@ -845,7 +838,7 @@ const RM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function countUp(node,target,fmt){node.textContent=fmt(target)}
 const dday=(iso)=>new Date(String(iso).slice(0,10)+'T12:00:00Z').toLocaleDateString(L.lang==='nl'?'nl-NL':'en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
 const kfmt=(c)=>{const a=Math.abs(c)/100;return (c<0?'-':'')+(a>=1000?(a/1000).toFixed(a>=10000?0:1).replace('.',L.lang==='nl'?',':'.')+'k':String(Math.round(a)))};
-const amt=(D,c)=>cur(D.currency)+' '+cents(Math.round(c));
+const amt=(D,c)=>mc(D.currency,Math.round(c));
 function dcard(cls,title,sub,body){return el('section','card dcard rise '+cls,[el('div','dh',[el('h2','',title),sub?el('p','',sub):null]),body])}
 function kpi(D,label,icon,c,sub,tone,plain){const v=el('b','num');countUp(v,c,plain?(x)=>String(Math.round(x)):(x)=>amt(D,x));return el('div','card kpi rise'+(tone?' '+tone:''),[el('span','kl',[ic(icon),label]),v,sub?el('span','ks',sub):null])}
 // Net cash, day by day: one line, its area to zero, three gridlines, the first, middle and last day, the end value.
@@ -1046,7 +1039,7 @@ function invoiceRow(i){
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
   const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status);
   const w=why(i);const wy=el('span','why',[ic(w[0]),el('span','',w[1])]);wy.title=w[2]||w[1];
-  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[el('span','c',cur(i.currency)),'\u00a0'+(amount(i.total)||'–')]),el('span','stc',[chip(i.status,i.status_words)]),wy);
+  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[chip(i.status,i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 // Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list.
 let BOOKED={};
@@ -1080,11 +1073,11 @@ async function invoicesView(q,embed){
   function drawSuppliers(){const want=qSup.value;const names=invoiceSuppliers(all);qSup.replaceChildren(el('option','',t('cs.il.supplier_all')),...names.map((n)=>{const o=el('option','',n);o.value=n;return o}));qSup.firstChild.value='';qSup.value=names.includes(want)?want:'';Q.supplier=qSup.value}
   async function rates(){if(FXR)return FXR;try{const tr=await api('/v1/treasury');FXR=(tr&&tr.treasury&&tr.treasury.fx&&tr.treasury.fx.proposals)||[]}catch(e){if(e instanceof Expired)throw e;FXR=[]}return FXR}
   function drawTotals(shown){const ct=currencyTotals(shown);if(!ct.rows.length){totals.replaceChildren();return}
-    const line=el('p','',[el('span','sub',t('cs.il.totals',{n:shown.length})),...ct.rows.map((r)=>el('b','num',cur(r[0])+'\u00a0'+cents(r[1])))]);
+    const line=el('p','',[el('span','sub',t('cs.il.totals',{n:shown.length})),...ct.rows.map((r)=>el('b','num',mc(r[0],r[1])))]);
     totals.replaceChildren(line,...(ct.skipped?[el('p','sub',t('cs.il.skipped',{n:ct.skipped}))]:[]));
     if(ct.rows.length<2)return;
     rates().then((fx)=>{if(!totals.isConnected||totals.firstChild!==line)return;const cv=convertedTotal(ct.rows,fx);if(!cv)return;
-      totals.append(cv.ok?el('p','ilist-cv',[el('b','num',cur(cv.target)+'\u00a0'+cents(cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
+      totals.append(cv.ok?el('p','ilist-cv',[el('b','num',mc(cv.target,cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
         :el('p','sub',t('cs.il.no_rate',{missing:cv.missing.join(', '),target:cv.target})))},()=>undefined)}
   const list=el('div','card list');const bar=el('div','bar'+(embed?'':' chipsbar'),embed?[el('h2','',t('nav.invoices'))]:[]);const more=btn(t('cs.load_more'));more.hidden=true;
   // Where the money stands (26 Nov, Max: "more colours ... more details"): waiting for Face ID (violet), to act on
@@ -1095,7 +1088,7 @@ async function invoicesView(q,embed){
     const g=[['waiting_cfo','v'],['act','a'],['paid','p'],['blocked','r']].map(([k,c])=>{const xs=all.filter(k==='blocked'?(i)=>['blocked','rejected'].includes(i.status):FILTERS.find((f)=>f[0]===k)[2]);return {k,c,n:xs.length,v:xs.reduce((n,i)=>n+toCents(i.total),0)}}).filter((x)=>x.c!=='r'||x.n);
     const tot=same?g.reduce((n,x)=>n+x.v,0):0,sb=el('div','isb');sb.setAttribute('aria-hidden','true');
     for(const x of g)if(x.v>0&&tot){const s=el('span',x.c);s.style.width=(x.v/tot*100).toFixed(2)+'%';sb.append(s)}
-    sum.replaceChildren(...g.map((x)=>{const b=el('button','isc '+x.c,[el('span','isl',[el('i',''),x.c==='r'?t('cs.dash.inv_stopped'):FILTERS.find((f)=>f[0]===x.k)[1],el('span','isn',String(x.n))]),el('b','num',same?cur(C)+' '+cents(x.v):String(x.n))]);b.type='button';
+    sum.replaceChildren(...g.map((x)=>{const b=el('button','isc '+x.c,[el('span','isl',[el('i',''),x.c==='r'?t('cs.dash.inv_stopped'):FILTERS.find((f)=>f[0]===x.k)[1],el('span','isn',String(x.n))]),el('b','num',same?mc(C,x.v):String(x.n))]);b.type='button';
       b.setAttribute('aria-pressed',String(filter===x.k));b.onclick=()=>{filter=x.c==='r'&&!all.some((i)=>i.status==='blocked')?'rejected':x.k;draw()};return b}),sb)}
   function draw(){
     bar.querySelectorAll('.chip').forEach(c=>c.remove());
@@ -1130,7 +1123,7 @@ async function invoicesView(q,embed){
   function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
     const tb=el('tbody','');
     for(const id of ids){const i=by.get(id)||{},x=plan.get(id);
-      tb.append(el('tr','',[el('td','',[el('b','',i.vendor||id),el('span','sub',' '+(i.invoice_no||id))]),el('td','num',i.total?cur(i.currency)+'\u00a0'+amount(i.total):'–'),
+      tb.append(el('tr','',[el('td','',[el('b','',i.vendor||id),el('span','sub',' '+(i.invoice_no||id))]),el('td','num',i.total?ma(i.currency,i.total):'–'),
         el('td','',x?[el('span','pill',t('cs.sel.in_batch')),' ',el('code','idc',x.proposal_id)]:[el('span','pill warn',t('cs.sel.not_in'))]),
         el('td','',x?(st&&st[id]?tk('cs.sel.st.'+st[id],st[id]):t('cs.sel.waits_short')):(why.get(id)||''))]))}
     return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
@@ -1172,7 +1165,7 @@ const RES={block:['octagon-x',t('res.block')],review:['triangle-alert',t('res.re
 function detailTop(i){
   const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status);
   return el('div','dhead',[el('div','who',[el('h1','',i.vendor||t('unknown_supplier')),el('div','meta',[chip(i.status,i.status_words),el('span','',t('dt.invoice',{no:i.invoice_no||t('no_number')})),el('span','','·'),el('span','',i.id),el('span','','·'),el('span','',t('cs.received_on',{date:day(i.received_at)}))])]),
-    el('div','money',[el('div','big',[el('small','',cur(i.currency)),'\u00a0'+(amount(i.total)||'–')]),el('div','when',i.status==='paid'&&i.paid_at?t('paid_on',{date:day(i.paid_at)}):i.due_date?t(late?'dt.was_due':'dt.due',{date:day(i.due_date)}):t('dt.no_due'))])])}
+    el('div','money',[el('div','big',[el('small','',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('div','when',i.status==='paid'&&i.paid_at?t('paid_on',{date:day(i.paid_at)}):i.due_date?t(late?'dt.was_due':'dt.due',{date:day(i.due_date)}):t('dt.no_due'))])])}
 
 // --- The proof on a paid invoice (engine only): paid, booked, archived, each from what the read model and the archive say --
 // Every page of a list route (limit 200, its cursor), so nothing is missed on a busy company.
@@ -1244,7 +1237,7 @@ function proofCard(i0){
     const even=Object.keys({...dr,...cr}).every((c)=>(dr[c]||0)===(cr[c]||0));
     const tb=el('tbody','');
     for(const e of mine){const h=el('td','','#'+e.entry_id+' · '+day(e.posting_date)+' · '+data('journal',e.description||''));h.colSpan=3;tb.append(el('tr','en',[h]));
-      for(const l of e.lines||[])tb.append(el('tr','ln',[el('td','',l.account+(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')),el('td','r',l.debit_cents?cur(l.currency)+' '+cents(l.debit_cents):''),el('td','r',l.credit_cents?cur(l.currency)+' '+cents(l.credit_cents):'')]))}
+      for(const l of e.lines||[])tb.append(el('tr','ln',[el('td','',l.account+(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')),el('td','r',l.debit_cents?mc(l.currency,l.debit_cents):''),el('td','r',l.credit_cents?mc(l.currency,l.credit_cents):'')]))}
     const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.eng.account')),el('th','r',t('cs.debit')),el('th','r',t('cs.credit'))])]),tb]);
     // The head of the ledger chain: the newest entry's own hash, as the read model holds it (a session may not ask /v1/sync/state).
     const head=es.v[es.v.length-1];
@@ -1455,7 +1448,7 @@ async function transactionsView(q0){
     list.replaceChildren(el('div','trow th',[el('span','',t('date')),el('span','',t('what')),el('span','',t('rail')),el('span','amt',t('amount')),el('span','',t('status')),el('span','',t('books')),el('span','')]));
     if(!p.items.length)list.append(stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches')));
     for(const r of p.items){const b=el('div','trow '+(r.flow==='in'?'f-in':'f-out')+(r.moved?'':' f-not'));
-      const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),'\u00a0'+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
+      const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),gap(r.currency)+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
       b.append(el('span','when',day(r.at)),el('span','what',[av(r.counterparty||''),el('span','wt',[el('b','',r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown')),el('span','sub',data('description',r.description||''))])]),el('span','rail '+(/^airwallex/.test(r.rail)?'r-awx':/^metal/.test(r.rail)?'r-metal':''),[el('span','rc',tk('rail.'+r.rail,r.rail_label||r.rail)),el('span','sub',r.proof?el('code','idc',String(r.proof).slice(0,18)):t('tx.no_proof_short'))]),amt,
         el('span','stx',[el('span','pill '+(r.moved?'ok':'bad'),data('status',r.status_words||r.status))]),el('span','',[el('span','pill '+(r.reconciliation==='matched'?'ok':r.reconciliation==='not_applicable'?'':'warn'),tk('rec.'+r.reconciliation,r.reconciliation_words||r.reconciliation))]),el('span',''));
       list.append(b)}
@@ -1565,7 +1558,7 @@ function journalTable(items,empty,newest){
   const es=items.slice().sort((a,b)=>String(a.posting_date).localeCompare(String(b.posting_date))||a.entry_id-b.entry_id);if(newest)es.reverse();
   for(const e of es){tb.append(el('tr','en',[el('td','',day(e.posting_date)),el('td','',[el('b','','#'+e.entry_id+' '),data('journal',e.description||'')]),el('td',''),el('td','')]));
     // The account's number in its kind's colour (1 assets, 2 liabilities, 3 equity, 4 revenue, 5 to 9 costs).
-    for(const l of e.lines||[])tb.append(el('tr','ln',[el('td',''),el('td','',[el('span','acn k'+String(l.account).charAt(0),String(l.account)),(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')]),jl(el('td','r',l.debit_cents?cur(l.currency)+' '+cents(l.debit_cents):''),t('cs.debit')),jl(el('td','r',l.credit_cents?cur(l.currency)+' '+cents(l.credit_cents):''),t('cs.credit'))]))}
+    for(const l of e.lines||[])tb.append(el('tr','ln',[el('td',''),el('td','',[el('span','acn k'+String(l.account).charAt(0),String(l.account)),(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')]),jl(el('td','r',l.debit_cents?mc(l.currency,l.debit_cents):''),t('cs.debit')),jl(el('td','r',l.credit_cents?mc(l.currency,l.credit_cents):''),t('cs.credit'))]))}
   if(!es.length)tb.append(el('tr','',[el('td','',empty),el('td',''),el('td',''),el('td','')]));
   tbl.append(tb);return el('div','scroll',tbl)}
 // The accounting exports (GET /v1/export/csv/{format}/{kind}): files, labelled format exports.
@@ -1704,7 +1697,7 @@ async function stopCard(){
   card.replaceChildren(settingsRow(t('cs.stop.h'),desc,[state,ask]),confirmBox,msg);
   return card}
 // The banner on every page while the stop is on (GET /v1/engine's emergency_stop), with the way to the card.
-function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on)}
+function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on);stopSync(S?st:null)}
 // The pilot sandbox's page (./sandboxRoutes.ts): scenario packs, an invoice typed in (test IBANs only) or one's own PDF,
 // all into the same inbox, the month's count, and the reset (an owner, with the passkey). A sandbox company only.
 async function sandboxView(){
@@ -1766,14 +1759,9 @@ async function sandboxView(){
     el('section','section',[el('h2','sub-h',t('cs.sbx.upload_h')),uploadRow({filed:async()=>{}})]),
     ME&&ME.role==='owner'?el('section','section',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
 }
-// The pilot sandbox (./pilot.ts): a SANDBOX banner on every page of a sandbox company (GET /v1/me's sandbox), never hidden by it.
-function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot);const pp=$('#sandboxbar-program');if(pp)pp.hidden=!(sb&&ME.sandbox.pilot);const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot);pilotNav(sb&&ME.sandbox.pilot)}
-// A pilot company's menu (12 Dec): only the pages a pilot needs, in the pilot's order (the stylesheet's .pilot-nav); every
-// other page stays one search away (the menu's search lists every page not hidden) and its deep links still work.
-const PILOT_TABS=['overview','pilot','invoices','suppliers','register','exit','settings'];
-// Whether the Pilot programme tab shows is menuTabs's (a pilot company with an engine); this only tucks the rest away.
-function pilotNav(on){document.body.classList.toggle('pilot-nav',!!on);
-  for(const a of document.querySelectorAll('#tabs a[data-tab]')){if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')}}
+// The pilot sandbox (./pilot.ts): "Test money only" on every page of a sandbox company (GET /v1/me's sandbox), never hidden
+// by it: under the company's name in the menu on a laptop, a line under the page's name on a phone or a closed menu.
+function sandboxBar(){const b=$('#sandboxbar');if(b)b.hidden=!(S&&ME&&ME.sandbox&&ME.sandbox.on)}
 // "Your own key" (4 Dec, ./tenantKeys.ts, docs/security/byok.md): a key in the company's own AWS KMS or Cloud KMS seals
 // every secret Purser keeps for it. Owners only; setting it asks for the passkey; there is no way back to Purser's key
 // (revoking the key in the KMS is how it ends, and then those secrets are unreadable).
@@ -2270,7 +2258,7 @@ function platformView(){
   title(t('cs.pf.title'));
   const tok=el('input','field');tok.type='password';tok.autocomplete='off';tok.id='pf-token';tok.placeholder=t('cs.pf.token');tok.setAttribute('aria-label',t('cs.pf.token'));
   const b=btn(t('cs.pf.show'),'primary','users');const out=el('div','');const status=el('div','');status.setAttribute('role','status');
-  const sum=(m)=>{const e=Object.entries(m||{});return e.length?e.map(([c,v])=>cur(c)+' '+amount(v)).join(' · '):''};
+  const sum=(m)=>{const e=Object.entries(m||{});return e.length?e.map(([c,v])=>ma(c,v)).join(' · '):''};
   const lab=(td,l)=>{td.dataset.l=l;return td};
   // The token lives in this closure only: never in storage, gone when the page is left or the person signs out here.
   let token='';
@@ -2433,7 +2421,7 @@ async function route(){
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,'/more':moreView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();
@@ -2507,8 +2495,6 @@ const CLOUD_CSS = `
 body { background: var(--bg); font-size: 15px; letter-spacing: -.005em; }
 header.top, .appbar { background: var(--surface); border-bottom: 1px solid var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .appbar .wrap { min-height: 52px; }
-.apptabs a { border-radius: 8px; font-weight: 600; color: var(--muted); }
-.apptabs a[aria-current="page"] { background: var(--sunken); color: var(--text); box-shadow: inset 0 -2px 0 var(--text); border-radius: 8px 8px 0 0; }
 main { padding: 32px 0 72px; }
 #view h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 4px; }
 #view h2 { font-weight: 650; letter-spacing: -.01em; }
@@ -2722,7 +2708,7 @@ const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + NOTE_JS + SHELL_JS + UI_
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2738,7 +2724,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SIGNIN_JS + TODAY_JS + NOTE_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NOTE_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

@@ -769,6 +769,8 @@ function drawCtx() {
 }
 drawCtx();
 addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:context') return; CTX = parseCtx(e.data.ctx); drawCtx(); });
+// A question typed in the console's own field (its home page, its search): asked here as if it were typed here.
+addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data || e.data.type !== 'purser-ask:question') return; const x = e.data.q; if (typeof x === 'string' && x.trim() && x.length <= CFG.max && !busy) ask(x); });
 const tterm = $('tterm'), termBox = $('term');
 function termOn(on) { document.body.classList.toggle('term-on', on); if (termBox) termBox.hidden = !on; if (tterm) tterm.setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) { termDraw(); scroll(); } }
 if (tterm) tterm.addEventListener('click', () => { const on = !document.body.classList.contains('term-on'); termOn(on); try { sessionStorage.setItem('purser.ask.termon', on ? '1' : '0'); } catch (e) {} });
@@ -959,8 +961,11 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
     if (!panel || panel.hidden) return;
     panel.hidden = true; fab.setAttribute('aria-expanded', 'false'); fab.hidden = false; fab.focus();
   };
-  const open = () => {
+  let first = '';
+  const send = (f, x) => { try { f.contentWindow.postMessage({ type: 'purser-ask:question', q: x }, ORIGIN); } catch (e) {} };
+  const open = (x) => {
     if (!panel) {
+      first = x || '';
       panel = document.createElement('div');
       panel.id = 'pask-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', C.title);
       const f = document.createElement('iframe');
@@ -968,15 +973,18 @@ body>#pask-fab[aria-expanded="true"]::after{opacity:0}
       f.src = ORIGIN + '/ask?embed=1' + qs + (ASK_NL ? '&lang=nl' : ''); f.title = C.title; f.setAttribute('allow', 'clipboard-write; microphone');
       panel.append(f);
       document.body.append(panel);
-      f.addEventListener('load', () => { try { f.contentWindow.focus(); } catch (e) {} });
+      f.addEventListener('load', () => { try { f.contentWindow.focus(); } catch (e) {} if (first) { send(f, first); first = ''; } });
     } else {
       panel.hidden = false;
       const f = panel.querySelector('iframe'); try { f.contentWindow.postMessage({ type: 'purser-ask:context', ctx: ctxNow() }, ORIGIN); f.contentWindow.focus(); } catch (e) {}
+      if (x) send(f, x);
     }
     fab.setAttribute('aria-expanded', 'true');
     if (matchMedia('(max-width: 560px)').matches) fab.hidden = true;
   };
   fab.addEventListener('click', () => (panel && !panel.hidden ? close() : open()));
+  // The console's own fields open the panel with a question already asked.
+  document.addEventListener('purser-ask:open', (e) => { const x = e.detail && e.detail.q; open(typeof x === 'string' ? x.slice(0, 2000) : ''); });
   addEventListener('message', (e) => {
     if (e.origin !== ORIGIN || !e.data) return;
     if (e.data.type === 'purser-ask:close') close();

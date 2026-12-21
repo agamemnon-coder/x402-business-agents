@@ -96,7 +96,7 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired; nothing else). */
 const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces"]);
 
-export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] };
+export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;
 export interface Stmt { sql: string; params: SqlValue[] }
 
@@ -114,6 +114,10 @@ function whereSql(table: Table, tenantId: string, where: Where): Stmt {
       if (v.in.length === 0) { parts.push("0"); continue; }
       parts.push(`${c} IN (${v.in.map(() => "?").join(", ")})`);
       params.push(...v.in);
+    } else if (v !== null && typeof v === "object" && "has" in v) {
+      // The words a person typed in the search, anywhere in the column: its % and _ are letters, not wildcards.
+      parts.push(`${c} LIKE ? ESCAPE '\\'`);
+      params.push(`%${v.has.replace(/[\\%_]/g, "\\$&")}%`);
     } else if (v !== null && typeof v === "object" && "op" in v) {
       parts.push(`${c} ${v.op} ?`);
       params.push(v.v);

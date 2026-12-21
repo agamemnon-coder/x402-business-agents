@@ -152,7 +152,7 @@ function dueChart(items){
   const days=(d)=>Math.round((Date.parse(d)-Date.parse(today))/86400000);
   const b=[0,0,0,0];for(const i of opn){if(i.currency!==main[0])continue;const n=i.due_date?days(i.due_date):99999;b[n<=0?0:n<=7?1:n<=30?2:3]+=toCents(i.total)}
   const lab=['cs.due.late','cs.due.d7','cs.due.d30','cs.due.later'];
-  return el('div','',[segbar(b.map((v,k)=>({l:t(lab[k]),v,t:cur(main[0])+' '+cents(v)})),t('cs.due.title'),()=>'#/invoices?f=open'),Object.keys(per).length>1?el('p','fine',t('cs.due.other_cur')):null])}
+  return el('div','',[segbar(b.map((v,k)=>({l:t(lab[k]),v,t:mc(main[0],v)})),t('cs.due.title'),()=>'#/invoices?f=open'),Object.keys(per).length>1?el('p','fine',t('cs.due.other_cur')):null])}
 // Books (21 Nov): the money at a glance above the balance sheet. One empty card when nothing has moved yet.
 function booksCharts(D,items){
   const full=view().clientWidth||960,wide=innerWidth>=980;

@@ -1,0 +1,98 @@
+// The console's first screen and its search (cloud/src/portalHome.ts): every figure from the company's own rows, a
+// company without payments has none, one company never finds another's rows, and a passkey alone never says post-quantum.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { heldCode } from "../cloud/src/portalHome.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+interface Home { currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
+interface Inv { id: string; vendor: string; invoice_no: string; total: string; status: string }
+let c: TestCloud, A: TestTenant, B: TestTenant, all: Inv[], paid: Inv, terms: string;
+const phone = new FakeAuthenticator("platform");
+const get = async (path: string, key = A.session) => c.req("GET", path, { key });
+const home = async (key = A.session) => (await get("/v1/home", key)).json as unknown as Home;
+
+beforeAll(async () => {
+  c = testCloud({ engine: true });
+  c.clock.now = new Date(); // the engine stamps a payment with the real time
+  A = await c.tenant("northwind", { pilot: true }); B = await c.tenant("other-co", { pilot: true });
+  expect((await c.req("POST", "/v1/sandbox/generate", { key: A.session, body: { pack: "mixed", n: 8, seed: "y" } })).status).toBeLessThan(300);
+  const start = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
+  await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
+  all = (await get("/v1/invoices?limit=50")).json.items as Inv[];
+  const ready = all.filter((i) => i.status === "ready"); paid = ready[0]!;
+  const p = (await c.req("POST", `/v1/engine/invoices/${paid.id}/pay`, { key: A.session })).json.proposal as { id: string; terms_sha256: string; challenge: string };
+  terms = p.terms_sha256;
+  expect((await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: terms, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: 1 }) } })).json.status).toBe("approved");
+  await c.req("POST", `/v1/engine/invoices/${ready[1]!.id}/pay`, { key: A.session });
+  await c.env.engine!(A.id).sync();
+}, 60_000);
+afterAll(() => c.close());
+
+describe("GET /v1/home", () => {
+  it("counts the signed payment in its week, in cents, and nothing Purser did not pay by itself", async () => {
+    const h = await home();
+    expect(h.weeks).toHaveLength(8);
+    expect(h.totals).toEqual({ alone: 0, alone_cents: 0, signed: 1, signed_cents: Math.round(Number(paid.total) * 100) });
+    expect(h.weeks[7]).toMatchObject({ signed: 1, alone: 0 });
+  });
+
+  it("shows the last payment with its terms' hash and only the signature it carries", async () => {
+    expect((await home()).paid).toEqual([expect.objectContaining({ payee: paid.vendor, amount: paid.total, by: "signed", settled: true, invoice_id: paid.id, terms_sha256: terms, signatures: "passkey" })]);
+  });
+
+  it("gives the hash of the exact terms a waiting payment asks to sign", async () => {
+    const h = await home(), w = ((await get("/v1/invoices?status=waiting_cfo")).json.items as { id: string; proposal_id: string }[])[0]!;
+    const p = (await get(`/v1/engine/proposals/${w.proposal_id}`)).json.proposal as { terms_sha256: string };
+    expect(h.terms).toEqual({ [w.id]: p.terms_sha256 });
+  });
+
+  it("counts what the checks held, by reason, as the list shows it", async () => {
+    const h = await home(), held = all.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status));
+    expect(held.length).toBeGreaterThan(0);
+    expect(h.held).toMatchObject({ total: held.length, waiting: held.length, paid: 0 });
+    expect(h.held.reasons.reduce((n, r) => n + r.count, 0)).toBe(held.length);
+  });
+
+  it("a company with nothing yet has no payment and no held invoice, whatever another company did", async () => {
+    const h = await home(B.session);
+    expect(h).toMatchObject({ totals: { alone: 0, alone_cents: 0, signed: 0, signed_cents: 0 }, held: { total: 0, waiting: 0, paid: 0, reasons: [] }, terms: {}, paid: [] });
+  });
+
+  it("needs a session", async () => { expect((await c.req("GET", "/v1/home")).status).toBe(401); });
+});
+
+describe("GET /v1/search", () => {
+  type Hit = { kind: string; id: string; title: string; href: string };
+  const find = async (q: string, key = A.session) => (await get(`/v1/search?q=${encodeURIComponent(q)}`, key)).json.items as Hit[];
+  it("finds an invoice by its supplier, its number and its exact amount, the supplier and the payment", async () => {
+    const hits = await find(paid.vendor.slice(0, 7).toLowerCase());
+    expect(new Set(hits.map((h) => h.kind))).toEqual(new Set(["invoice", "supplier", "payment"]));
+    expect((await find(paid.invoice_no))[0]).toMatchObject({ kind: "invoice", id: paid.id, href: `#/invoices/${paid.id}` });
+    expect((await find(paid.total)).some((h) => h.id === paid.id)).toBe(true);
+  });
+
+  it("another company finds none of them", async () => {
+    for (const q of [paid.vendor, paid.invoice_no, paid.id, paid.total]) expect(await find(q, B.session), q).toEqual([]);
+  });
+
+  it("takes % and _ as letters, not as any text", async () => {
+    expect(await find("%%")).toEqual([]);
+    expect(await find("__")).toEqual([]);
+    expect(await find("' OR 1=1 --")).toEqual([]);
+  });
+
+  it("refuses too few or too many characters, and a caller who is not signed in", async () => {
+    expect((await get("/v1/search?q=a")).status).toBe(400);
+    expect((await get(`/v1/search?q=${"a".repeat(81)}`)).status).toBe(400);
+    expect((await c.req("GET", "/v1/search?q=bergtex")).status).toBe(401);
+  });
+});
+
+describe("why an invoice was held", () => {
+  it("names a changed bank account before the finding that carries it, and a new supplier when nothing else says so", () => {
+    expect(heldCode([{ code: "possible_fraud", level: "block", signals: [{ code: "bank_details_changed" }] }], "blocked")).toBe("bank_details_changed");
+    expect(heldCode([{ code: "unusual_amount", level: "warn" }, { code: "sum_mismatch", level: "block" }], "blocked")).toBe("sum_mismatch");
+    expect(heldCode([], "needs_vendor")).toBe("new_supplier");
+  });
+});

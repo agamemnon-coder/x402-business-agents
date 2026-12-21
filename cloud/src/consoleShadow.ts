@@ -84,8 +84,8 @@ export const FIGURE_WORDS = {
 
 /** The value pages' names in the menu (cloud/src/console.ts paints them in English; a Dutch page renames them here). */
 export const VALUE_TABS = {
-  en: { shadow: "Shadow mode", register: "Approvals register", suppliers: "Suppliers", exit: "Pilot report" },
-  nl: { shadow: "Schaduwmodus", register: "Register goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
+  en: { shadow: "Shadow mode", register: "Approvals", suppliers: "Suppliers", exit: "Pilot report" },
+  nl: { shadow: "Schaduwmodus", register: "Goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
 } as const;
 
 export const SHADOW_JS = String.raw`
@@ -104,7 +104,7 @@ function vxBar(parts,label){const NS='http://www.w3.org/2000/svg',tot=parts.redu
   let x=0;for(const [n,tone] of parts){if(!n||!tot)continue;const r=document.createElementNS(NS,'rect'),w=n/tot*1000;r.setAttribute('x',x.toFixed(2));r.setAttribute('y','0');r.setAttribute('width',w.toFixed(2));r.setAttribute('height','6');r.setAttribute('class',tone);s.append(r);x+=w}
   if(!tot){const r=document.createElementNS(NS,'rect');r.setAttribute('width','1000');r.setAttribute('height','6');r.setAttribute('class','none');s.append(r)}
   return s}
-const vxMoney=(c,n)=>n==null?'–':cur(c)+' '+cents(n);
+const vxMoney=(c,n)=>n==null?'–':mc(c,n);
 const vxLink=(id,text)=>{const a=el('a','',text||id);a.href='#/invoices/'+encodeURIComponent(id);return a};
 const vxSeg=(label,opts,on,pick)=>{const g=el('div','vx-seg');g.setAttribute('role','group');g.setAttribute('aria-label',label);
   for(const [v,words] of opts){const b=el('button','',words);b.type='button';b.setAttribute('aria-pressed',String(v===on));b.onclick=()=>{for(const x of g.children)x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');pick(v)};g.append(b)}return g};

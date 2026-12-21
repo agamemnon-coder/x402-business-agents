@@ -387,16 +387,17 @@ const EN = {
 
   // --- Purser Cloud's console -----------------------------------------------------------------------------------------
   "cs.title": "Purser Cloud",
-  "cs.nav.overview": "Overview",
+  "cs.nav.overview": "Home",
   "cs.nav.books": "Invoices & books",
   "cs.nav.settings": "Settings",
+  "cs.nav.payments": "Payments",
   // 12 Dec 2026, the menu in fewer groups (cloud/src/consoleShell.ts TAB_KEYS): every page's name in both languages.
   "cs.nav.suppliers": "Suppliers",
-  "cs.nav.passports": "Passports & asks",
+  "cs.nav.passports": "Passports and requests",
   "cs.nav.exit": "Pilot report",
   "cs.nav.security": "Security centre",
-  "cs.nav.register": "Approvals register",
-  "cs.nav.pq": "Post-quantum",
+  "cs.nav.register": "Approvals",
+  "cs.nav.pq": "Face ID and keys",
   "cs.sign_out": "Sign out",
   "cs.foot": "Purser Cloud · test money only: payments go through the Airwallex sandbox, approved on the CFO's phone with Face ID. The console never pays.",
   "cs.side.title": "Purser Cloud",
@@ -729,7 +730,7 @@ const EN = {
   "cs.il.converted": "converted, indicative, at the rate Purser recorded: {rates}",
   "cs.il.rate": "1 {from} = {per} {to} on {at} ({proposal})",
   "cs.il.no_rate": "No converted total: Purser has no recorded rate from {missing} to {target}.",
-  "cs.nav.pilot": "Pilot programme",
+  "cs.nav.pilot": "Your pilot",
   "cs.nav.sandbox": "Sandbox",
   "cs.nav.onboarding": "Onboarding progress",
   "cs.ob.h": "Onboarding progress",
@@ -1033,7 +1034,7 @@ const EN = {
   "cs.cx.kind.format_export": "format export",
   "cs.cx.kind.built_not_tested_live": "built, not tested live",
   "cs.cx.kind.built_run_once_in_a_sandbox": "built, run once in a sandbox",
-  "cs.nav.connections": "Connections",
+  "cs.nav.connections": "Bank, books and Claude",
   "cs.cxp.lede": "Every system Purser connects to: what each does, its honest label, what it needs, and where it stands for your company. A button appears only where Purser Cloud really connects it.",
   "cs.cxp.setup": "Set up",
   "cs.cxp.setup_sub": "The connections this company switches on itself. Nothing here can approve a payment.",
@@ -2013,7 +2014,7 @@ const EN = {
   "ph.where_rejected": "Where it stands: rejected. Nothing will be paid.",
   "ph.where_expired": "Where it stands: expired. Nothing more can be approved; a signature that reaches the runner too late approves nothing.",
   "ph.where_closed": "Where it stands: {status}. It no longer waits for approval.",
-  "cs.nav.agents": "Agents",
+  "cs.nav.agents": "Your agents",
   "cs.nav.tokens": "Tokenisation",
   "cs.nav.awx": "Airwallex",
   "cs.awl.lede": "Read live from the Airwallex sandbox: test money, read only. This is the sandbox account behind Purser's recorded runs, not the demo company's simulated month. Every id is in full: copy it and check it.",
@@ -2364,7 +2365,7 @@ const EN = {
   "cs.inv.accrued": "Payable booked on receipt",
   "cs.inv.as_read": "As read; no cost line booked",
   // Purser Cloud v1.5.1: Cash & FX and Receivables (cloud/src/consoleMoney.ts).
-  "cs.nav.cash": "Cash & FX",
+  "cs.nav.cash": "Cash and currency",
   "cs.nav.ar": "Receivables",
   "cs.ml.demo": "Demo company · test money",
   "cs.ml.test": "Test money · Airwallex sandbox",
@@ -2888,15 +2889,16 @@ const NL: { readonly [K in Key]: string } = {
   "decision.rejected": "afgewezen",
 
   "cs.title": "Purser Cloud",
-  "cs.nav.overview": "Overzicht",
+  "cs.nav.overview": "Start",
   "cs.nav.books": "Facturen & boeken",
   "cs.nav.settings": "Instellingen",
+  "cs.nav.payments": "Betalingen",
   "cs.nav.suppliers": "Leveranciers",
-  "cs.nav.passports": "Paspoorten & verzoeken",
+  "cs.nav.passports": "Paspoorten en verzoeken",
   "cs.nav.exit": "Pilotrapport",
   "cs.nav.security": "Beveiligingscentrum",
-  "cs.nav.register": "Register van goedkeuringen",
-  "cs.nav.pq": "Post-quantum",
+  "cs.nav.register": "Goedkeuringen",
+  "cs.nav.pq": "Face ID en sleutels",
   "cs.sign_out": "Afmelden",
   "cs.foot": "Purser Cloud · alleen testgeld: betalingen gaan via de sandbox van Airwallex, goedgekeurd op de telefoon van de CFO met Face ID. De console betaalt nooit.",
   "cs.side.title": "Purser Cloud",
@@ -3222,7 +3224,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.il.converted": "omgerekend, indicatief, tegen de koers die Purser vastlegde: {rates}",
   "cs.il.rate": "1 {from} = {per} {to} op {at} ({proposal})",
   "cs.il.no_rate": "Geen omgerekend totaal: Purser heeft geen vastgelegde koers van {missing} naar {target}.",
-  "cs.nav.pilot": "Pilotprogramma",
+  "cs.nav.pilot": "Jouw pilot",
   "cs.nav.sandbox": "Sandbox",
   "cs.nav.onboarding": "Voortgang onboarding",
   "cs.ob.h": "Voortgang onboarding",
@@ -3524,7 +3526,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.cx.kind.format_export": "bestandsexport",
   "cs.cx.kind.built_not_tested_live": "gebouwd, nog niet live getest",
   "cs.cx.kind.built_run_once_in_a_sandbox": "gebouwd, één keer in een sandbox gedraaid",
-  "cs.nav.connections": "Koppelingen",
+  "cs.nav.connections": "Bank, boeken en Claude",
   "cs.cxp.lede": "Elk systeem waarmee Purser verbindt: wat het doet, zijn eerlijke label, wat het nodig heeft en hoe het er voor jouw bedrijf voor staat. Een knop staat er alleen waar Purser Cloud het echt koppelt.",
   "cs.cxp.setup": "Instellen",
   "cs.cxp.setup_sub": "De koppelingen die dit bedrijf zelf aanzet. Niets hier kan een betaling goedkeuren.",
@@ -4500,7 +4502,7 @@ const NL: { readonly [K in Key]: string } = {
   "ph.where_rejected": "Stand van zaken: afgewezen. Er wordt niets betaald.",
   "ph.where_expired": "Stand van zaken: verlopen. Er kan niets meer worden goedgekeurd; een handtekening die de runner te laat bereikt, keurt niets goed.",
   "ph.where_closed": "Stand van zaken: {status}. Het wacht niet meer op goedkeuring.",
-  "cs.nav.agents": "Agents",
+  "cs.nav.agents": "Jouw agents",
   "cs.nav.tokens": "Tokenisatie",
   "cs.nav.awx": "Airwallex",
   "cs.awl.lede": "Live gelezen uit de Airwallex-sandbox: testgeld, alleen lezen. Dit is de sandbox-rekening achter Pursers vastgelegde runs, niet de gesimuleerde maand van het demobedrijf. Elk id staat er volledig: kopieer het en controleer het.",
@@ -4851,7 +4853,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.inv.accrued": "Schuld geboekt bij ontvangst",
   "cs.inv.as_read": "Zoals gelezen; geen kostenregel geboekt",
   // Purser Cloud v1.5.1: Kas & valuta en Debiteuren (cloud/src/consoleMoney.ts).
-  "cs.nav.cash": "Kas & valuta",
+  "cs.nav.cash": "Kas en valuta",
   "cs.nav.ar": "Debiteuren",
   "cs.ml.demo": "Demobedrijf · testgeld",
   "cs.ml.test": "Testgeld · Airwallex-sandbox",
@@ -5191,7 +5193,8 @@ export function dataText(lang: Lang, field: keyof typeof DATA_NL, text: string):
 
 /**
  * The client half: put after `const L=...` (the page's language and its catalogue, as JSON) in a page's module script.
- * t(key, vars), amounts ("1.850,00" in Dutch, "1,850.00" in English), a currency's label ("€" for EUR in Dutch), dates
+ * t(key, vars), amounts ("1.850,00" in Dutch, "1,850.00" in English), a currency's sign with its amount
+ * ("€1,850.00", in Dutch "€ 1.850,00"; a currency without one of its own keeps its code: "CHF 1,850.00"), dates
  * ("16 nov 2026" / "16 Nov 2026") and the register's data, all as plain strings for textContent.
  */
 export const I18N_JS = `
@@ -5202,8 +5205,10 @@ const NL=L.lang==='nl';
 const group=(int)=>int.replace(/\\B(?=(\\d{3})+(?!\\d))/g,NL?'.':',');
 const amount=(v)=>{const m=/^(-?)(\\d+)\\.(\\d{2})$/.exec(String(v||''));return m?m[1]+group(m[2])+(NL?',':'.')+m[3]:String(v||'')};
 const cents=(c)=>{const n=Math.round(Number(c)||0);const neg=n<0;const a=Math.abs(n);return (neg?'-':'')+group(String(Math.floor(a/100)))+(NL?',':'.')+String(a%100).padStart(2,'0')};
-const cur=(c)=>NL&&c==='EUR'?'€':(c||'');
-const ma=(c,v)=>cur(c)+' '+amount(v);
+const cur=(c)=>({EUR:'€',GBP:'£',USD:'$'})[c]||c||'';
+const gap=(c)=>NL||!({EUR:1,GBP:1,USD:1})[c]?'\\u00a0':'';
+const ma=(c,v)=>cur(c)+gap(c)+amount(v);
+const mc=(c,v)=>cur(c)+gap(c)+cents(v);
 const MONTHS=NL?['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec']:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const day=(iso)=>{const m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(iso||'');return m?(+m[3])+' '+MONTHS[+m[2]-1]+' '+m[1]:''};
 const stamp=(iso)=>{const d=new Date(iso);if(isNaN(d))return '';return day(iso)+', '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+' UTC'};
