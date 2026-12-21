@@ -81,6 +81,8 @@ await page.goto(`${ORIGIN}/#/settings`);
 await page.waitForSelector("#sc-open", { timeout: 20_000 });
 ok(true, "an owner's Settings shows the command centre's card");
 await page.click("#sc-open");
+// What needs the person comes first; every layer, finding and signal is folded under its own line (21 Dec 2026).
+await page.click("details.st-rest > summary", { timeout: 20_000 });
 await page.waitForSelector("#sc-signals", { timeout: 20_000 });
 ok(new URL(page.url()).hash === "#/security", "the card opens #/security");
 const body = (await page.textContent("body")) ?? "";
@@ -110,6 +112,7 @@ await page.route("**/v1/security/posture", async (route) => {
 });
 await page.goto(`${ORIGIN}/#/overview`);
 await page.goto(`${ORIGIN}/#/security`);
+await page.click("details.st-rest > summary", { timeout: 20_000 });
 await page.waitForSelector("#sc-runs li", { timeout: 20_000 });
 ok(((await page.textContent("#sc-runs")) ?? "").includes("Terminate"), "the research runs panel shows a terminate verdict for the credential read");
 for (const [width, scheme] of [[1440, "light"], [390, "dark"]] as const) {
