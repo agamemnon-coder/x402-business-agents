@@ -18,6 +18,7 @@ import { AwxPayoutDesk, SandboxPayouts, type PayoutAnswer, type PayoutAsk, type 
 import { invoiceReaderSource, treasuryAdvisorSource } from "./agentLine.js";
 import { talkSource } from "./talkRound.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
+import { aiFetch } from "../../src/lib/aiChain.js";
 import { PAGES } from "./pages.gen.js";
 import { parseLegalEntity } from "../../src/lib/legalEntity.js";
 import { X402Desk, isX402Path } from "./x402.js";
@@ -66,6 +67,10 @@ export interface Env extends GatewayEnv {
   ANTHROPIC_API_KEY?: string;
   /** Optional, not a secret: the owner's Cloudflare AI Gateway for Claude (../../src/lib/anthropicBase.ts); unset: api.anthropic.com. */
   ANTHROPIC_GATEWAY_URL?: string;
+  /** Optional, off unless all three are set (../../src/lib/aiChain.ts): Claude through Amazon Bedrock when Anthropic's API is down. Plain vars, and one secret. */
+  AI_BEDROCK_REGION?: string;
+  AI_BEDROCK_MODELS?: string;
+  AWS_BEARER_TOKEN_BEDROCK?: string;
   /** /try/sign's emergency switch for every live agent call (Sonnet and Opus): "off" (any case, trimmed) stops them;
    *  any other value, or none, leaves them on. Max sets it himself when needed (dashboard or wrangler); no script or
    *  config here does. */
@@ -324,10 +329,10 @@ export class RelayObject extends DurableObject<Env> {
       fx: id && key ? new SandboxQuotes({ clientId: id, apiKey: key }) : null,
       // Section 6: the runner's invoice reader (Sonnet), live; spec 6b: the Treasury agent's advice (Opus). Only
       // functions that make those calls: the desk never holds the key itself. Both under the switch and the budget.
-      reader: invoiceReaderSource(this.env, fetch),
-      advisor: treasuryAdvisorSource(this.env, fetch),
+      reader: invoiceReaderSource(this.env, aiFetch(this.env)),
+      advisor: treasuryAdvisorSource(this.env, aiFetch(this.env)),
       // "Talk the agent round" (worker/src/talkRound.ts): only with TRY_TALK=on; under the same switch and budget.
-      ...(this.env.TRY_TALK === "on" ? { talk: talkSource(this.env, fetch) } : {}),
+      ...(this.env.TRY_TALK === "on" ? { talk: talkSource(this.env, aiFetch(this.env)) } : {}),
       // The recorded real outputs, built into the bundle, for when a live agent is unavailable.
       recorded: PAGES.tryAgentsRecorded ?? null,
       // 1.1: the main run's recorded rate, built in with the pages, for step 0's worst case.
@@ -353,7 +358,7 @@ export class RelayObject extends DurableObject<Env> {
     // The reconciliation badge on /proof and Home (./awxBooks.ts): the same instance's reads, kept 5 minutes.
     // Its own instance ("awx-books"): it can only ask the gateway's instance for the financial view, and answers counts.
     if (isAwxBooksPath(path)) return awxBooksResponse(req, (this.awxBooks ??= booksCache(async () => (await this.env.RELAY.get(this.env.RELAY.idFromName("awx-read")).fetch(`https://relay.internal${AWX_READ_PATH}?view=financial`)).json())));
-    if (path === "/api/try") return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY, anthropicBase: anthropicBaseUrl(this.env) })).fetch(req);
+    if (path === "/api/try") return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY, anthropicBase: anthropicBaseUrl(this.env), fetcher: aiFetch(this.env) })).fetch(req);
     const vapid = vapidFromEnv(this.env);
     return (this.relay ??= new Relay(this.ctx.storage.sql, {
       // The private key goes into the sender only; the relay holds the public key.

@@ -86,6 +86,10 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
   KIT11_ANTHROPIC_API_KEY?: string;
   /** Optional, not a secret: the owner's AI Gateway for Claude (src/lib/anthropicBase.ts); unset: api.anthropic.com. */
   ANTHROPIC_GATEWAY_URL?: string;
+  /** Optional, off unless all three are set (src/lib/aiChain.ts): Claude through Amazon Bedrock when Anthropic's API is down. Plain vars, and one secret. */
+  AI_BEDROCK_REGION?: string;
+  AI_BEDROCK_MODELS?: string;
+  AWS_BEARER_TOKEN_BEDROCK?: string;
   /**
    * /try's live FX quote (./liveFx.ts): a service binding to the kit11 Worker's AwxFx entrypoint, which holds the
    * Airwallex sandbox key (cloud/wrangler.try.jsonc). purser-try only; never the product's deployment.
@@ -371,6 +375,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
 function withClaude(env: HostEnv, sql: ReturnType<typeof d1Sql>, tenantId: string) {
   // The demo's own switches and the company's pool (./tryClaude.ts), the ones the start answer's mode is read from.
-  const claude = tryClaudeAccess({ ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY, ANTHROPIC_GATEWAY_URL: env.ANTHROPIC_GATEWAY_URL ?? process.env.ANTHROPIC_GATEWAY_URL }, sql, tenantId);
+  const claude = tryClaudeAccess({
+    ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY, ANTHROPIC_GATEWAY_URL: env.ANTHROPIC_GATEWAY_URL ?? process.env.ANTHROPIC_GATEWAY_URL,
+    AI_BEDROCK_REGION: env.AI_BEDROCK_REGION ?? process.env.AI_BEDROCK_REGION, AI_BEDROCK_MODELS: env.AI_BEDROCK_MODELS ?? process.env.AI_BEDROCK_MODELS, AWS_BEARER_TOKEN_BEDROCK: env.AWS_BEARER_TOKEN_BEDROCK ?? process.env.AWS_BEARER_TOKEN_BEDROCK,
+  }, sql, tenantId);
   return claude ? { claude } : {};
 }

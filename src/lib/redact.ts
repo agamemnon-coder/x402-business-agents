@@ -9,6 +9,8 @@ import { SECRET_FORMS } from "./secretForms.js";
 const SECRET_ENV = [
   "METAL_RPC_URL", "METAL_ENDPOINT_SECRET", "AIRWALLEX_CLIENT_ID", "AIRWALLEX_API_KEY", "KIT11_ANTHROPIC_API_KEY",
   "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "KIT11_RELAY_TOKEN",
+  // 21 Dec 2026: the Bedrock API key of the optional fallback hop (src/lib/aiChain.ts).
+  "AWS_BEARER_TOKEN_BEDROCK",
 ];
 
 export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {

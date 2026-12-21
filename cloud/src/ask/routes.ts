@@ -119,7 +119,7 @@ interface LiveOpts {
    * throw fails it closed (the words shown are taken back and it ends as failed); for a refusal or a failure, whose words
    * hold nothing the tools read, it is counted as stopped.
    */
-  onDone?: (mode: Mode | "failed", steps: number, answerSha256?: string) => Promise<string | void>;
+  onDone?: (mode: Mode | "failed", steps: number, answerSha256?: string, fallbackModel?: string) => Promise<string | void>;
 }
 
 /** A live answer: Claude reads with its tools, round by round, and every sentence is checked before it is shown. */
@@ -129,8 +129,8 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
   const fixedTokens = tokensOf(o.system + JSON.stringify(o.tools));
   // X-PLAN-064: the record's id, when it holds the answer's SHA-256 (a live answer of a signed-in company).
   let record: string | null = null;
-  const recorded = async (mode: Mode | "failed", steps: number, answerSha256?: string): Promise<boolean> => {
-    try { const id = await o.onDone?.(mode, steps, answerSha256); record = typeof id === "string" ? id : null; return true; } catch { return false; }
+  const recorded = async (mode: Mode | "failed", steps: number, answerSha256?: string, fallbackModel?: string): Promise<boolean> => {
+    try { const id = await o.onDone?.(mode, steps, answerSha256, fallbackModel); record = typeof id === "string" ? id : null; return true; } catch { return false; }
   };
   return async (line) => {
     const sources: Src[] = pub(chunks);
@@ -141,6 +141,8 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     const messages: ApiMessage[] = promptMessages(history, o.question, chunks, fileOk?.block ?? null, ctxLine) as ApiMessage[];
     const rounds = fileOk ? ASK_MAX_ROUNDS_FILE : ASK_MAX_ROUNDS;
     let said = "", spent = 0, calls = 0, steps = 0, outOfBudget = false, sessionEnded = false;
+    // 21 Dec 2026 (./fallback.ts): the fallback model that wrote a round when Claude could not be reached, named in the done line.
+    let fallbackModel: string | null = null;
     // The prompt's size without the file's bytes (counted apart, in fileTokens).
     const promptTokens = () => fixedTokens + fileTokens + tokensOf(JSON.stringify(messages, (k, v: unknown) => (k === "data" && typeof v === "string" && v.length > 2_000 ? "" : v)));
     try {
@@ -160,6 +162,7 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
         } catch (e) { err = e; }
         const end = await stream.done().catch((e: unknown) => { err ??= e; return { micros: (e as { micros?: number }).micros ?? roundWorstMicros(promptTokens()), stop: null, content: undefined }; });
         spent += end.micros;
+        if ("fallback" in end && typeof end.fallback === "string") fallbackModel = end.fallback;
         if (err) throw Object.assign(err instanceof Error ? err : new Error(String(err)), { micros: 0 });
         if (gate.stopped) break;
         const uses = (end.content ?? []).filter((x): x is Block & { id: string; name: string; input: unknown } => x.type === "tool_use" && typeof x.id === "string" && typeof x.name === "string");
@@ -233,12 +236,12 @@ function liveAnswer(o: LiveOpts): (line: (o: unknown) => void) => Promise<void> 
     // The answer's audit row first (a signed-in company's): not written, the answer is taken back and ends as failed.
     // X-PLAN-064: the row holds the SHA-256 of exactly the words shown, so an answer quoted later can be checked against it.
     const answerSha256 = await sha256Hex(said);
-    if (!(await recorded("live", steps, answerSha256))) {
+    if (!(await recorded("live", steps, answerSha256, fallbackModel ?? undefined))) {
       line({ type: "reset", text: `${OFF_WORDS.failed} ${ASK_COPY.unknown}` });
       line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps });
       return;
     }
-    line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps, provenance: { ...o.provenance, answer_sha256: answerSha256, ...(record ? { record } : {}) } });
+    line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps, ...(fallbackModel ? { fallback_model: fallbackModel } : {}), provenance: { ...o.provenance, ...(fallbackModel ? { model: fallbackModel } : {}), answer_sha256: answerSha256, ...(record ? { record } : {}) } });
   };
 }
 
@@ -386,7 +389,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
         system: COMPANY_SYSTEM, tools: COMPANY_TOOLS, provenance,
         stillSignedIn: async () => { await callerOf(sql, c.env.sessionSecret ?? "", c.req.headers.get("authorization"), c.now); return true; },
         onTool: (name, ok) => auditAskTool(who, name, ok),
-        onDone: (mode, steps, answerSha256) => auditAskAnswer(who, { mode, tools: steps, provenance, ...(answerSha256 ? { answerSha256 } : {}) }) }), true);
+        onDone: (mode, steps, answerSha256, fallbackModel) => auditAskAnswer(who, { mode, tools: steps, provenance: fallbackModel ? { ...provenance, model: fallbackModel } : provenance, ...(answerSha256 ? { answerSha256 } : {}) }) }), true);
     },
   }, {
     method: "GET" as const, path: "/v1/ask/settings", need: "read" as const,

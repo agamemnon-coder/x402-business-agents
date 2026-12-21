@@ -14,6 +14,7 @@ import { TRICKS } from "./trick.js";
 import { minimiseModelBody } from "../../src/lib/modelMinimise.js";
 import { ANTHROPIC_DIRECT, anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { AI_GENERATED_ATTR } from "../../src/lib/aiMark.js";
+import { aiFetch, type AiChainEnv } from "../../src/lib/aiChain.js";
 
 export const TALK_MAX = 280;
 /** The most one call may cost, in USD: Haiku 5.5's prices on the most this call can use (input capped by TALK_MAX). */
@@ -91,7 +92,7 @@ export function claudeTalk(modelKey: string, fetcher: typeof fetch = fetch, time
 }
 
 /** The live source from the Worker's env, like the reader's (worker/src/agentLine.ts): "off" under the agents' switch, none without a key. */
-export function talkSource(env: { ANTHROPIC_API_KEY?: string; ANTHROPIC_GATEWAY_URL?: string; TRY_SIGN_AGENTS?: string }, fetcher: typeof fetch = fetch): TalkSource | "off" | null {
+export function talkSource(env: { ANTHROPIC_API_KEY?: string; ANTHROPIC_GATEWAY_URL?: string; TRY_SIGN_AGENTS?: string } & AiChainEnv, fetcher: typeof fetch = aiFetch(env)): TalkSource | "off" | null {
   if (env.TRY_SIGN_AGENTS === "off") return "off";
   return env.ANTHROPIC_API_KEY ? claudeTalk(env.ANTHROPIC_API_KEY, fetcher, undefined, anthropicBaseUrl(env)) : null;
 }

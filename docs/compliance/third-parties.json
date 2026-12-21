@@ -82,6 +82,41 @@
       "code": ["src/claude/", "cloud/src/ask/model.ts", "src/lib/anthropicBase.ts"]
     },
     {
+      "id": "aws-bedrock",
+      "name": "Amazon Web Services (Bedrock, Claude fallback)",
+      "service": "Optional, off unless configured: the same Claude models through Amazon Bedrock, used only when Anthropic's API is down, slow or rate-limited (src/lib/aiChain.ts, docs/security/ai-availability.md)",
+      "functions": ["Answers a Claude call Anthropic's API could not, for the models the owner mapped (AI_BEDROCK_MODELS); every answer is checked by code as Claude's is", "Never approves, pays or holds a payment key"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "bedrock-runtime.<AI_BEDROCK_REGION>.amazonaws.com, only when AI_BEDROCK_REGION, AI_BEDROCK_MODELS and the secret AWS_BEARER_TOKEN_BEDROCK are all set",
+      "data_shared": [
+        { "level": "Restricted", "what": "Only when configured and Anthropic's API failed: what that Claude call carries (invoice text to read, an agent's prompt, a person's question to Ask Purser)" }
+      ],
+      "location": "The AWS region the owner sets (AI_BEDROCK_REGION); configured on no deployment as of 21 Dec 2026",
+      "contract": "none: off unless the owner configures it, on AWS's standard terms",
+      "substitutes": "Leave it off: Anthropic's API alone, then Purser's parser with the invoice held for a person",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/lib/aiChain.ts"]
+    },
+    {
+      "id": "cloudflare-workers-ai",
+      "name": "Cloudflare Workers AI (Ask Purser's fallback model)",
+      "service": "Optional, off unless configured: a Workers AI model answers Ask Purser's chat, labelled \"Fallback model\", when Claude cannot be reached (cloud/src/ask/fallback.ts); never an invoice, a triage or a payment",
+      "functions": ["Ask Purser's fallback answer, read-only, through the same sentence checks as Claude's"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "the Worker's Workers AI binding (AI) with AI_FALLBACK_WORKERS_AI_MODEL set; no outside host",
+      "reached_through": "cloudflare",
+      "data_shared": [
+        { "level": "Restricted", "what": "Only when configured and Claude could not be reached: a person's question to Ask Purser, the docs passages and the read-only tool answers of that question" }
+      ],
+      "location": "Cloudflare's network (docs/privacy/data-inventory.md); configured on no deployment as of 21 Dec 2026",
+      "contract": "none: off unless the owner configures it, on Cloudflare's standard terms",
+      "substitutes": "Leave it off: Ask Purser then answers from the docs alone, labelled, when Claude cannot be reached",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/src/ask/fallback.ts"]
+    },
+    {
       "id": "cloudflare",
       "name": "Cloudflare",
       "service": "Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud",

@@ -71,6 +71,7 @@ import { askRoutes } from "./ask/routes.js";
 import { askLive } from "./ask/limits.js";
 import { demoWaiting } from "./ask/tools.js";
 import { ASK_BUTTON_PATH, ASK_PATH, askButtonResponse, askPageResponse } from "./ask/page.js";
+import type { AiStatus } from "../../src/lib/aiChain.js";
 import type { AskModel } from "./ask/model.js";
 import { tryError, tryRoutes } from "./try/routes.js";
 import { DEAD_SESSIONS_PER_MINUTE, isTryTenant, noteTryFail, TryRefused, type TryConfig } from "./try/start.js";
@@ -240,6 +241,12 @@ export interface CloudEnv {
    */
   askModel?: AskModel;
   askSecrets?: readonly string[];
+  /**
+   * 21 Dec 2026 (src/lib/aiChain.ts): which AI hop answers now, per task, for GET /v1/health: anthropic (direct or through
+   * the gateway), bedrock, workers_ai (Ask Purser only, labelled) or parser (Purser's code; an invoice is held for a
+   * person). Never a key, a region or a model id. Absent (tests, local runs): not known.
+   */
+  ai?: () => AiStatus;
   /**
    * Sentinel Guard (./guard.ts): the model the owner set for its triage (GUARD_MODEL; the pinned default otherwise) and
    * whether the triage may run (a key and GUARD_TRIAGE not "off"). The guard itself runs from the cron either way.
@@ -760,7 +767,9 @@ export const ROUTES: Route[] = [
     // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
     // Posture review (4 Dec): whether every integrity key is set where the engine runs, as one boolean (null: not known
     // here); which one is unset only in GET /v1/status, for the company's owners.
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null } });
+    // 21 Dec 2026: which AI hop answers now (src/lib/aiChain.ts aiStatus): names and states only, never a value. A hop
+    // that is down does not make the health 503: Purser keeps working on the next hop, or on its parser with a hold.
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.() ?? null });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {

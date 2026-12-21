@@ -91,7 +91,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 
 | Endpoint | Needs | What it does |
 |---|---|---|
-| `GET /v1/health` | anyone | For an uptime monitor: `{ ok, version, d1, r2, mail_queued }`; 503 when the database or the document store does not answer. No company's data. |
+| `GET /v1/health` | anyone | For an uptime monitor: `{ ok, version, d1, r2, mail_queued }`; 503 when the database or the document store does not answer. No company's data. Also `ai` (21 Dec 2026): which AI hop answers now, `{ invoice_reading, ask, hops: [{ hop, configured, state }], scope }` (anthropic, bedrock, workers_ai, parser; never a key, region or model id); a hop being down never makes it 503 ([AI availability](security/ai-availability.md)). |
 | `GET /v1/status` | admin | The company's status for its owners: last runner push, mail queue (queued, refused, done), today's mail quota use, the runner's alert codes, the webhook's delivery state. |
 | `POST /v1/health/report` | sync | The runner reports its health: alert codes and severities only (any words are dropped). Alerts raised or cleared since the last report are sent to the webhook. |
 | `GET /v1/integrations` | admin | Where the accounting link (Moneybird) stands: not_connected, connected or attention; last sync, sent, failed, waiting for a person, the newest failure. From the runner's ERP sync results in the audit log; never a token (docs/moneybird.md). |
@@ -733,6 +733,13 @@ From the repository root, after `npm ci` and `npm ci --prefix worker`, with wran
    Worker (purser-cloud, purser-try, kit11), its Claude calls go there and Cloudflare relays them to Anthropic, the same
    request and key; unset or malformed, they go to `api.anthropic.com` (`src/lib/anthropicBase.ts`; what it changes for
    the post-quantum TLS rows: [post-quantum.md](security/post-quantum.md#the-claude-calls-through-cloudflare-ai-gateway-21-december-2026)).
+   Optional, off unless configured (21 Dec 2026, [AI availability and fallback](security/ai-availability.md)): when
+   Claude at Anthropic is down, slow or rate-limited, the same Claude models through Amazon Bedrock, with the plain vars
+   `AI_BEDROCK_REGION` and `AI_BEDROCK_MODELS` (JSON: Purser's model id to the Bedrock id) and the secret
+   `AWS_BEARER_TOKEN_BEDROCK` (all three, or the hop stays off); and for Ask Purser's chat only, a Workers AI model,
+   labelled "Fallback model", with the binding `"ai": { "binding": "AI" }` and the plain var
+   `AI_FALLBACK_WORKERS_AI_MODEL`. With every hop down, an invoice is read by the parser and held for a person ("AI
+   unavailable, held for review"); `GET /v1/health` says which hop answers (`ai`).
 3. **Deploy:** `npm run cloud:pdfjs`, a dry run, then the deploy:
    ```bash
    worker/node_modules/.bin/wrangler deploy --dry-run --outdir /tmp/purser-try -c cloud/wrangler.try.jsonc

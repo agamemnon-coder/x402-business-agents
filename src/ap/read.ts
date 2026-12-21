@@ -11,6 +11,7 @@ import { apInstruction, ApReadingSchema, cleanText, parseApFallback, readingChec
 import { createHash } from "node:crypto";
 import { READER_SYSTEM } from "../claude/invoiceReading.js";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
+import type { Finding } from "./checkerCore.js";
 
 /** What the inbox needs of a reader: ClaudeReader, or a stand-in in tests. */
 export interface Asker {
@@ -45,7 +46,23 @@ const unsigned = (r: ApReading, text: string): ApReading => {
   return { ...r, total: abs(r.total), subtotal: abs(r.subtotal), tax: abs(r.tax) };
 };
 
-export async function readDocument(db: DB, reader: Asker, text: string, docSha: string): Promise<{ reading: ApReading; readBy: string }> {
+/**
+ * 21 Dec 2026 (AI availability, src/lib/aiChain.ts): why an invoice the parser read in place of Claude is held for a
+ * person. With a key, Claude was asked and gave no usable reading: it could not be reached on any configured route
+ * (unavailable), declined the document (refused), or answered with no reading, the wrong shape or another model than
+ * the one asked (malformed). The parser's reading is weaker than the one asked for, so it is filed for a person: nothing
+ * is proposed or paid on it until someone has looked (a "review" finding: src/ap/checkerCore.ts statusOf). Without a key,
+ * with the company's Claude switched off, or over a budget or cap, the parser reads and code's checks decide, as before.
+ */
+export type AiHold = "unavailable" | "refused" | "malformed";
+export const AI_HOLD_CODE = { unavailable: "ai_unavailable", refused: "ai_reading_refused", malformed: "ai_reading_refused" } as const;
+export function aiHoldFinding(why: AiHold): Finding {
+  return why === "unavailable"
+    ? { code: AI_HOLD_CODE.unavailable, level: "review", detail: "AI unavailable, held for review: Claude could not be reached on any configured route (down, slow or rate-limited); Purser's parser read the invoice, and a person checks it before anything is proposed or paid" }
+    : { code: AI_HOLD_CODE[why], level: "review", detail: `AI reading not used, held for review: the model ${why === "refused" ? "declined to read this document" : "gave no reading that fits, or another model answered"}; Purser's parser read the invoice, and a person checks it before anything is proposed or paid` };
+}
+
+export async function readDocument(db: DB, reader: Asker, text: string, docSha: string): Promise<{ reading: ApReading; readBy: string; aiHold?: AiHold }> {
   const own = parseApFallback(text);
   if (!text.trim()) return { reading: own, readBy: "parser" };
   const instruction = apInstruction(EXPENSE_ACCOUNTS), document = text.slice(0, MODEL_TEXT_LIMIT);
@@ -53,7 +70,10 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
     { task: `ap.read:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ApReadingSchema, instruction, document },
     () => own,
   );
-  if (read.source !== "claude") return { reading: own, readBy: "parser" };
+  if (read.source !== "claude") {
+    if (read.held) audit(db, "treasury", "ap.ai_hold", docSha, { reason: read.held, step: "read" });
+    return { reading: own, readBy: "parser", ...(read.held ? { aiHold: read.held } : {}) };
+  }
   const value = unsigned(tidy(read.value as ApReading), text);
   const why = readingCheck(value, text);
   const used = (v: ApReading, model: string | null | undefined) => {
@@ -76,7 +96,10 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
   );
   if (again.source !== "claude") {
     audit(db, "treasury", "ap.reading_not_used", docSha, { reason: why, model: read.model });
-    return { reading: own, readBy: "parser" };
+    // The step up was asked and gave nothing usable (down, declined, the wrong shape): the parser stands in for a
+    // stronger reading than its own, so the invoice is held, as when the first reading gave nothing (AiHold above).
+    if (again.held) audit(db, "treasury", "ap.ai_hold", docSha, { reason: again.held, step: "reread" });
+    return { reading: own, readBy: "parser", ...(again.held ? { aiHold: again.held } : {}) };
   }
   const second = unsigned(tidy(again.value as ApReading), text);
   const whyAgain = readingCheck(second, text);

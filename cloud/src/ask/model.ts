@@ -52,6 +52,8 @@ export interface AskTurnEnd {
   stop: string | null;
   /** What Claude wrote this round, block by block, to send back unchanged in the next (thinking included). */
   content?: Block[];
+  /** 21 Dec 2026 (./fallback.ts): set when a fallback model (not Claude) wrote this round: its name, shown with the answer. */
+  fallback?: string;
 }
 /** What the model said, in pieces as they come, then its cost and its blocks; a model that fails throws (with what it may have cost). */
 export interface AskStream { text: AsyncIterable<string>; done(): Promise<AskTurnEnd> }
@@ -93,7 +95,8 @@ export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init)
       const timer = setTimeout(() => ctl.abort(), ASK_TIMEOUT_MS);
       try {
         const res = await fetcher(`${base}/v1/messages`, { method: "POST", signal: ctl.signal, headers: { ...HEADERS(apiKey), accept: "text/event-stream" }, body: JSON.stringify(askBody(req, true)) });
-        if (!res.ok || !res.body) throw new Error(`the model answered HTTP ${res.status}`);
+        // The status rides on the error (never the body's words), so a fallback can tell "not now" from a refusal.
+        if (!res.ok || !res.body) throw Object.assign(new Error(`the model answered HTTP ${res.status}`), { status: res.status, unavailable: res.headers.get("x-purser-ai") === "unavailable" });
         const rd = res.body.getReader();
         const dec = new TextDecoder();
         let buf = "";
@@ -134,7 +137,7 @@ export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init)
               }
             } else if (ev.type === "message_delta") {
               usage.output = ev.usage?.output_tokens ?? usage.output; stop = ev.delta?.stop_reason ?? null;
-            } else if (ev.type === "error") throw new Error(`the model stopped: ${ev.error?.type ?? "error"}`);
+            } else if (ev.type === "error") throw Object.assign(new Error(`the model stopped: ${ev.error?.type ?? "error"}`), ev.error?.type === "overloaded_error" ? { status: 529 } : {});
           }
         }
         if (stop === "refusal") throw new Error("the model declined");
