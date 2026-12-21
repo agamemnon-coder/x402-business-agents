@@ -62,7 +62,7 @@ export const COPY = {
   parserNote: "Read by Purser's parser: the checks ran as always. What the parser can't read, Purser holds for a person.",
   next: "Next: sign one",
   signHead: "Sign one with Face ID",
-  signLine: "A real bank account is never paid in the sandbox. So Purser makes a test copy: the same amount, currency, due date and reference, to a test supplier with a test account.",
+  signLine: "A real bank account is never paid in the sandbox. So Purser makes a test copy: the same amount, currency and due date, your invoice's number marked T-, to a test supplier with a test account.",
   pick: "Make a test copy",
   heldNoCopy: "Held invoices aren't signed: a person looks at them first.",
   noneAbove: "Everything you dropped is under your limit, so Purser would pay it alone. Drop one above your limit to sign it.",

@@ -356,11 +356,15 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
 
 const addDays = (now: Date, d: number) => new Date(Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`) + d * DAY_MS).toISOString().slice(0, 10);
 
-/** The reference the test copy carries: the invoice's own number where the compose path takes it, else one of its own. */
+/**
+ * The reference the test copy carries: the invoice's own number marked as the copy's ("T-" before it), where the compose
+ * path takes it, else one of its own. Never the number bare: the same number and total from another supplier is what a
+ * copied invoice looks like, and the checks rightly hold it as a possible duplicate.
+ */
 function referenceOf(no: string, id: string): string[] {
   const clean = no.replace(/[^A-Za-z0-9/-]/g, "-").replace(/-+/g, "-").replace(/^[-/]+/, "").slice(0, 28);
   const own = `TEST-${id.replace(/[^A-Za-z0-9]/g, "").slice(-6) || "1"}1`;
-  return [...(clean && /^.+\d/.test(clean) && !/^n(?:o|r)/i.test(clean) ? [clean, `T-${clean}`.slice(0, 32)] : []), own];
+  return [...(clean && /^.+\d/.test(clean) ? [`T-${clean}`.slice(0, 32)] : []), own];
 }
 
 export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string, originalId: string, now: Date): Promise<{ standin: InvoiceView; original_id: string; due_date_moved: boolean; again: boolean }> {
@@ -387,7 +391,7 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
   let out: Awaited<ReturnType<EngineApi["compose"]>> | null = null;
   for (const ref of referenceOf(inv.invoice_no, inv.id)) {
     out = await engine.compose({ supplier_key: sup.key, invoice_no: ref, amount: inv.total, issue_date: today, due_date: due, iban: sup.iban, currency: inv.currency,
-      note: "Test copy: the terms of an invoice you uploaded, for a supplier on file with a test IBAN" });
+      note: "Test copy of an invoice you uploaded, made by Purser for the sandbox" });
     if (!("refused" in out) || out.refused.field !== "invoice_no") break;
   }
   if (!out || "refused" in out) throw new TryRefused(409, "standin_refused", out && "refused" in out ? out.refused.message : "The test copy couldn't be filed.");

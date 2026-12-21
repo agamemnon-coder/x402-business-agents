@@ -300,11 +300,11 @@ describe("sign one with a passkey that has no PRF: Face ID alone, labelled; the 
     original = ((await upload(A.session, invoiceText({ no: "FR-2026-15", iban: NOT_TEST, total: "2904.00" }))).json.invoice as { id: string }).id;
   });
 
-  it("files a test copy: the same amount, currency and reference, a supplier on file with a test IBAN, and counts no own invoice", async () => {
+  it("files a test copy: the same amount and currency, its number marked T- (never the bare number: that is a duplicate), a supplier on file with a test IBAN, and counts no own invoice", async () => {
     const r = await c.req("POST", "/v1/pilot/standin", { key: A.session, body: { invoice_id: original } });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const s = r.json.standin as { id: string; total: string; currency: string; invoice_no: string; vendor: string; status: string };
-    expect(s).toMatchObject({ total: "2904.00", currency: "EUR", invoice_no: "FR-2026-15", vendor: "Bergtex Textil GmbH", status: "ready" });
+    expect(s).toMatchObject({ total: "2904.00", currency: "EUR", invoice_no: "T-FR-2026-15", vendor: "Bergtex Textil GmbH", status: "ready" });
     // Asked again: the same copy.
     expect((await c.req("POST", "/v1/pilot/standin", { key: A.session, body: { invoice_id: original } })).json).toMatchObject({ again: true, standin: { id: s.id } });
     // A copy of a copy is refused.
