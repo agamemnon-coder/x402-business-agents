@@ -89,7 +89,7 @@ function invoicesOf(db: DB, proposalId: string): string[] {
   const of = (pid: string): string[] => {
     try { return (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").all(pid) as { id: string }[]).map((r) => r.id); } catch { return []; }
   };
-  let lines: string[] = [];
+  let lines: string[];
   try { lines = batchLinesOf(db, proposalId).map((l) => l.proposal_id); } catch { lines = []; }
   return [...of(proposalId), ...lines.flatMap(of)];
 }
