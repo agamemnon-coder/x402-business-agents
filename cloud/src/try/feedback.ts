@@ -4,6 +4,7 @@
 // /64, ./start.ts) to 3 an hour and 300 a day for everyone together; never shown back publicly; read only on the
 // owner's admin page (./adminPage.ts), escaped. Behind the switch `feedback` (off when missing). Kept 180 days by the
 // hour it came in (30 Nov; docs/privacy/retention.md): the hourly sweep (./sweep.ts) deletes anything older.
+import { oncePerDb } from "../oncePerDb.js";
 import { bump } from "../auth.js";
 import type { Sql } from "../store.js";
 import { addressKey, TryRefused } from "./start.js";
@@ -18,15 +19,7 @@ export const FEEDBACK_KEEP_DAYS = 180;
 
 export const FEEDBACK_SCHEMA = "CREATE TABLE IF NOT EXISTS try_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, hour TEXT NOT NULL, choice TEXT NOT NULL CHECK (choice IN ('useful', 'unclear', 'broken')), note TEXT)";
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function table(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = sql.run(FEEDBACK_SCHEMA).then(() => undefined).catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+const table = oncePerDb([FEEDBACK_SCHEMA]);
 
 /** A note as stored: control characters out, spaces folded, at most 200 characters; empty is none. */
 export function cleanNote(note: string | undefined): string | null {

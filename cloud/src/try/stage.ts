@@ -15,6 +15,7 @@
 //
 // About 2 seconds of cache per isolate, keyed by the minute `since` falls in; at most 120 requests a minute per address
 // per isolate, counted in memory under a hash that changes every minute (no address is stored anywhere).
+import { oncePerDb } from "../oncePerDb.js";
 import { sha256Hex } from "../crypto.js";
 import type { Sql } from "../store.js";
 import { on, readSwitches, tokensOf, type Switches } from "./switches.js";
@@ -30,15 +31,7 @@ export type StageKind = (typeof STAGE_KINDS)[number];
 /** The fields a visitor may change on the pay screen (src/engine/host.ts CHANGEABLE_TERMS), in the ticker's words. */
 const CHANGED_WORDS: Record<string, string> = { amount: "the amount", currency: "the currency", beneficiary_name: "the payee", iban_last4: "the account", bic: "the BIC", invoice_no: "the invoice number" };
 
-const ready = new WeakMap<Sql, Promise<void>>();
-export function stageTable(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = (async () => { for (const s of STAGE_SCHEMA) await sql.run(s); })().catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+export const stageTable = oncePerDb(STAGE_SCHEMA);
 
 /** The company's start, when it is in the event pool; null for any other pool or a company that is not a try company. */
 async function eventCompany(sql: Sql, tenantId: string): Promise<{ created_at: string } | null> {

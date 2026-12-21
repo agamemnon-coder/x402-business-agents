@@ -9,6 +9,7 @@
 //     cap_all_micros (the demo key's all time, shared with /try), with the actions in flight counted against
 //     max_inflight. A missing cap is 0: nothing is spent until the owner sets it. Settled at its real cost.
 // What is kept: hourly counts by kind (ask_tally), nothing else. No question, answer or address is stored or logged.
+import { oncePerDb } from "../oncePerDb.js";
 import { bump, withinRate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import { TenantDb } from "../tenant.js";
@@ -171,15 +172,13 @@ export const ASK_TALLY_SCHEMA = "CREATE TABLE IF NOT EXISTS ask_tally (hour TEXT
 export const ASK_KINDS = ["asked", "live", "docs", "refused_money", "refused_data", "refused_injection", "limited", "trimmed", "stopped", "records", "tool_calls", "files"] as const;
 export type AskKind = (typeof ASK_KINDS)[number];
 
-const ready = new WeakMap<Sql, Promise<void>>();
+const table = oncePerDb([ASK_TALLY_SCHEMA]);
 /** Adds to a kind for the hour (UTC). Never throws: a count must not fail a visitor's question. */
 export async function askTally(sql: Sql, kind: AskKind, now: Date, n = 1): Promise<void> {
   try {
-    let p = ready.get(sql);
-    if (!p) { p = sql.run(ASK_TALLY_SCHEMA).then(() => undefined); ready.set(sql, p); }
-    await p;
+    await table(sql);
     await sql.run("INSERT INTO ask_tally (hour, kind, n) VALUES (?, ?, ?) ON CONFLICT(hour, kind) DO UPDATE SET n = n + excluded.n", [now.toISOString().slice(0, 13), kind, n]);
-  } catch { ready.delete(sql); }
+  } catch { /* not counted */ }
 }
 
 /** The counts since an hour (YYYY-MM-DDTHH), by kind. */
