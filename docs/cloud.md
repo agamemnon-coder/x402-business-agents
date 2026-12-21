@@ -186,8 +186,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `DELETE /v1/sessions/{id}` | read | End one of the signed-in person's sessions: its token stops at once, the others keep working. A security event (access.change). |
 | `GET /v1/me` | read | Who is calling: the company, and the key's scopes or the person's role; `approves` (`cfo`, `owner_without_cfo` or null: why this person may approve); the person behind the call, whether an owner has a passkey yet, and the company's inbox address once mail is routed (the console's first run uses these). |
 | `POST /v1/company` | admin | Change the company's display name (its address, the slug, stays) or the pages' language for everyone: `{ "name"?, "language"?: "nl" \| "en" }`. |
-| `GET /v1/auth/oidc` | anyone | Which sign-in providers this cloud offers besides the passkey (`google`, `microsoft`, `apple`); a sign-in with one reads only. |
-| `POST /v1/auth/oidc/{provider}/start` | anyone | Start signing in to a company `{ tenant }` with a linked Google, Microsoft or Apple account: the provider's URL (state, nonce, PKCE where documented) and a browser secret. |
+| `GET /v1/auth/oidc` | anyone | Which sign-in providers this cloud offers besides the passkey (`google`, `microsoft`, `github`, `apple`); a sign-in with one reads only. |
+| `POST /v1/auth/oidc/{provider}/start` | anyone | Start signing in with a linked Google, Microsoft, GitHub or Apple account, to a company `{ tenant }` or to the one it is linked in `{}`, or accept an invite with it `{ invite, privacy_notice }`: the provider's URL (state, nonce, PKCE where documented) and a browser secret. |
 | `GET /v1/auth/oidc/{provider}/callback` | anyone | The provider's redirect: forwards the code and state to the console's fragment. Stores nothing. |
 | `POST /v1/auth/oidc/apple/callback` | anyone | Apple's `form_post` redirect: forwards the code and state to the console's fragment. Stores nothing. |
 | `POST /v1/auth/oidc/{provider}/finish` | anyone | Finish the sign-in `{ code, state, browser_secret }`: a read-only session for the person the account is linked to, idle and absolute ends as a passkey session's (`expires_in`, `absolute_expires_in`). |
@@ -819,7 +819,8 @@ sign another person out by failing. `cloud/src/securityAudit.ts` `autoRevoke`; `
   document's SHA-256) and `GET /v1/export` (everything; a large company uses the staged export).
   `test/cloud-list-caps.test.ts` fills every table past the cap and asks every GET route.
 - **A pilot's invoices:** a sandbox or pilot company takes in at most its monthly quota (100 by default) through every
-  way in together (mail, upload, generated, manual form, its own AI); see below.
+  way in of its own together (mail, upload, manual form, its own AI); the practice invoices Purser generates have a
+  quota of their own (200 a month). See below.
 
 ## Sandbox mode: the pilot sandbox
 
@@ -863,8 +864,9 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   sets `awx_act` and the caps in the database's `try_switches` (`wrangler d1 execute`; there is no /try admin route on
   production) and kit11 has `AWX_GATEWAY_WRITE=on`. The engine also needs the secret `PURSER_CLOUD_CHECKPOINT_KEY`, or it
   refuses payments (fail closed). `GET /v1/sandbox` shows the caps, what moved and the balance left.
-- **Fair use.** Every invoice taken in counts against the company's monthly quota (default 100 for a pilot), whatever
-  way it came: mail, upload, generated, the manual form or the company's own AI. It is counted before the document is
+- **Fair use.** Every invoice of its own that a company takes in counts against its monthly quota (default 100 for a
+  pilot), whatever way it came: mail, upload, the manual form or the company's own AI. Since 21 December 2026 the
+  practice invoices Purser generates count apart (`practice` in `GET /v1/usage`, 200 a month) and never use it up. It is counted before the document is
   filed and given back when the inbox refuses it or it is the same file again; the 101st is refused with 429
   `invoice_quota`, and nothing is filed (an e-mail past the quota is marked refused with the reason).
   `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,

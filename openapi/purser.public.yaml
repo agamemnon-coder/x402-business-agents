@@ -1410,7 +1410,7 @@ paths:
       operationId: listMyConnections
       tags:
         - Company
-      summary: "Your connections: every way this company is connected (API keys, MCP, the signed webhook, Slack, Teams, approval alerts, the e-mail inbox, Airwallex, Moneybird, Xero, QuickBooks Online, Exact Online, and the signed-in person's Google, Microsoft and Apple sign-in), each connected, not_connected (the company switches it on itself in Settings) or not_available (the platform has not configured it). Never a secret."
+      summary: "Your connections: every way this company is connected (API keys, MCP, the signed webhook, Slack, Teams, approval alerts, the e-mail inbox, Airwallex, Moneybird, Xero, QuickBooks Online, Exact Online, and the signed-in person's Google, Microsoft, GitHub and Apple sign-in), each connected, not_connected (the company switches it on itself in Settings) or not_available (the platform has not configured it). Never a secret."
       security:
         - bearer:
             - admin
@@ -1506,7 +1506,7 @@ paths:
       operationId: startSignIn
       tags:
         - Access
-      summary: "Start a passkey sign-in: a one-time challenge for the company."
+      summary: "Start a passkey sign-in: a one-time challenge for the company { tenant }, or {} to let the passkey itself say which company it is for."
       security: []
       x-purser-needs: public
       responses:
@@ -1611,7 +1611,7 @@ paths:
       operationId: listSignInProviders
       tags:
         - Access
-      summary: "Which sign-in providers this cloud offers besides the passkey (google, microsoft, apple), for the sign-in page. A person links one to their own membership first (Settings, while signed in with the passkey); a sign-in with it reads only."
+      summary: "Which sign-in providers this cloud offers besides the passkey (google, microsoft, github, apple), for the sign-in page. A person links one to their own membership first, with an owner's invite or in Settings while signed in with the passkey; a sign-in with it reads only, and their passkey raises it (POST /v1/auth/step-up)."
       security: []
       x-purser-needs: public
       responses:
@@ -1632,7 +1632,7 @@ paths:
       operationId: startOidcSignIn
       tags:
         - Access
-      summary: "Start signing in to a company with a linked Google, Microsoft or Apple account: { tenant }. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes."
+      summary: "Start signing in with a linked account: { tenant }, or {} to let the account say which company. Or accept an invite with an account: { invite: { enrolment_id, token }, privacy_notice }, which links it to the person the invite is for. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes."
       parameters:
         - name: provider
           in: path
@@ -1659,7 +1659,7 @@ paths:
       operationId: oidcCallback
       tags:
         - Access
-      summary: "Where Google or Microsoft sends the browser back: forwards the code and state to the console (in the address's fragment, which no server sees), where the page that started it finishes. Stores nothing."
+      summary: "Where Google, Microsoft or GitHub sends the browser back: forwards the code and state to the console (in the address's fragment, which no server sees), where the page that started it finishes. Stores nothing."
       parameters:
         - name: provider
           in: path
@@ -1707,7 +1707,7 @@ paths:
       operationId: finishOidcSignIn
       tags:
         - Access
-      summary: "Finish signing in with a linked account: { code, state, browser_secret }. Answers a 15-minute read-only session (read_only: true) for the person the account is linked to; 401 when it is linked to no one in that company."
+      summary: "Finish signing in with a linked account, or accepting an invite with one: { code, state, browser_secret }. Answers a read-only session (read_only: true) for the person the account is linked to; after an invite also passkey: a one-time enrolment for the person's own passkey (POST /v1/auth/enrol). 401 not_linked when it is linked to no one; 409 choose_company, with the person's own companies, when it is linked in several and the start named none. Each refusal carries a code."
       parameters:
         - name: provider
           in: path
@@ -1734,7 +1734,7 @@ paths:
       operationId: listMyIdentities
       tags:
         - Access
-      summary: "The signed-in person's own linked sign-in accounts (Google, Microsoft, Apple: provider, verified e-mail if the provider gave one, when linked) and which providers this cloud offers."
+      summary: "The signed-in person's own linked sign-in accounts (Google, Microsoft, GitHub, Apple: provider, the verified e-mail or the account's name if the provider gave one, when linked) and which providers this cloud offers."
       security:
         - bearer:
             - read
@@ -1757,7 +1757,7 @@ paths:
       operationId: startIdentityLink
       tags:
         - Access
-      summary: "Link your own Google, Microsoft or Apple account to your membership: signed in with your passkey, checked again in the last five minutes (step-up). Answers the provider's URL and a browser secret. The link then signs you in to read only."
+      summary: "Link your own Google, Microsoft, GitHub or Apple account to your membership: signed in with your passkey, checked again in the last five minutes (step-up). Answers the provider's URL and a browser secret. The link then signs you in to read only."
       parameters:
         - name: provider
           in: path
@@ -1815,7 +1815,7 @@ paths:
       operationId: unlinkIdentity
       tags:
         - Access
-      summary: "Unlink your own Google, Microsoft or Apple account: it signs you in no more."
+      summary: "Unlink your own Google, Microsoft, GitHub or Apple account: it signs you in no more."
       parameters:
         - name: provider
           in: path
@@ -1867,7 +1867,7 @@ paths:
       operationId: finishStepUp
       tags:
         - Access
-      summary: "Finish the passkey check: { challenge_id, credential_id, assertion } signed with the signed-in person's own passkey. Answers a step-up token for five minutes, bound to this session; send it as x-purser-step-up on sensitive settings."
+      summary: "Finish the passkey check: { challenge_id, credential_id, assertion } signed with the signed-in person's own passkey. Answers a step-up token for five minutes, bound to this session; send it as x-purser-step-up on sensitive settings. Signed in with a linked Google, Microsoft, GitHub or Apple account, it also answers session: a passkey session in place of the read-only one, which ends; the step-up token is then bound to the new session."
       security:
         - bearer:
             - read
@@ -2056,7 +2056,7 @@ paths:
       operationId: getInvoiceUsage
       tags:
         - Company
-      summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent), resets_on (the first of the next month, when the count starts again), mail_refused_at_quota (e-mails the inbox refused this month at the quota; nothing of them was filed) }. Every way in counts; a refused or duplicate document is given back. Reads only."
+      summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent), resets_on (the first of the next month, when the count starts again), mail_refused_at_quota (e-mails the inbox refused this month at the quota; nothing of them was filed) }. used counts the company's own invoices; practice ({ used, quota }) the ones Purser generated, apart. A refused or duplicate document is given back. Reads only."
       security:
         - bearer:
             - read
@@ -7026,6 +7026,102 @@ paths:
       tags:
         - Company
       summary: "A pilot company only; a signed-in owner or CFO: { manual_minutes (1 to 240) }: the manual baseline the time saved is reckoned against, minutes a person takes per invoice by hand. An assumption, shown as one; 403 pilot_role for anyone but a signed-in owner or CFO."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/summary":
+    get:
+      operationId: getPilotSummary
+      tags:
+        - Company
+      summary: "Where a pilot company stands: { days, days_left, ends_on, ended (null, days or invoices), invoices: { used, limit, left } (its own), practice: { used, quota } (the generated ones, apart), claude: { used, allowance, practice: { used, at_most } }, payment_max_cents, report, warned (its end is five days away or past), closes_on and receipt (once ended: when Purser closes it unless extended, and the page that confirms the deletion) }. { pilot: false } for any other company. Reads only. Test money."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/pilot/deletion/{receipt}":
+    get:
+      operationId: getPilotDeletionReceipt
+      tags:
+        - Company
+      summary: "The deletion receipt of an ended pilot, by the address its owners were given: { state (open, closed or deleted), closed_on, deletes_after, deleted_on }. Days only: never whose. 404 for an unknown receipt."
+      parameters:
+        - name: receipt
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/home":
+    get:
+      operationId: getHome
+      tags:
+        - Company
+      summary: "The console's first screen, from the company's own rows: `weeks` (eight, each week's Monday: payments an agent made within its limits, `alone`, and those a person had to sign, `signed`, with integer cents) and `totals` in the currency most payments used (`other_currencies` names the rest); `held` (invoices of those weeks the checks held for a person: total, waiting now, paid later, and by reason: a finding's code); `terms` (the SHA-256 of the exact terms each waiting invoice's payment asks to sign); `paid` (the last five payments: settled says the bank confirmed it, signatures is passkey, or passkey,pq when a post-quantum signature over the same terms is in the audit log). Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/search":
+    get:
+      operationId: searchRecords
+      tags:
+        - Company
+      summary: "Finds the company's own invoices (supplier, number, id or exact total), suppliers on file and payments by `q` (2 to 80 characters; % and _ are letters): at most six of each, newest first, with the console page each opens. 400 bad_query otherwise. Reads only."
       security:
         - bearer:
             - read

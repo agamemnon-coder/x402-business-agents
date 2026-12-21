@@ -38,6 +38,7 @@ personal and financial information"). What is stored, where and on which legal b
 | Export links | A spent download link's nonce | 15 minutes | Swept by the daily job |
 | Sign-in challenges | Single-use passkey challenges | A day after expiry | Daily job |
 | Owner recovery requests | Two platform admins' recovery of an owner | Unapproved: a day after expiry. Approved: a year | Daily job (`pruneRecoveryRequests`) |
+| A pilot that ended and was not extended (since 21 December 2026) | Everything of the pilot company | Its owners are told five days before the end and at the end. 14 days after that (`CLOSE_DAYS`, [cloud/src/pilotEnd.ts](../../cloud/src/pilotEnd.ts)) Purser closes it as offboarding does: sign-ins, passkeys and keys at once | Books and documents after the 30 days' grace, by the daily job. Never under a legal hold. The owners' receipt then says when it was deleted; it holds nothing of the company |
 | The company's security events | Who changed what in its security settings | Until the purge | Purged with the company |
 | The platform's security log | Sign-in failures, refusals, admin actions (IP cut to its network) | A year; a database trigger refuses an earlier delete | Daily job (`pruneSecurityLog`) |
 | Rate counters | Requests per key, person or network | A day | Daily job |

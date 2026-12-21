@@ -447,6 +447,11 @@ are recorded with `alarm: "no: …"` and raise none (v1.7.0; they filled purser-
 new test company starting its checkpoints (`first_use`), and its confirmation reaching no alert target (a /try company
 has none).
 
+The platform's alarm rule is the same for every other company. What a **company's own** Security centre says is softer
+for what a new company always has (21 December 2026, `cloud/src/securitySignals.ts`): its first `first_use` and a
+confirmation with no channel set up yet are shown as things to set up, not as an alarm. A later `first_use`, a removed
+channel or a failed delivery is an alarm there too.
+
 - **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
   With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
   (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
