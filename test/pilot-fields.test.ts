@@ -108,6 +108,15 @@ describe("the pilot form's counter", () => {
     expect(pageViewJs("home")).toContain('credentials: "omit"');
   });
 
+  it("stops counting an address's views at the limit without an error, and leaves the form's own steps their count", async () => {
+    const d = mk(() => new Date("2026-12-21T09:00:00Z"));
+    const office = { "cf-connecting-ip": "198.51.100.78" };
+    for (let i = 0; i < FUNNEL_MAX + 5; i++) expect((await funnelPost(d, JSON.stringify({ event: "view", page: "home" }), office)).status).toBe(204);
+    expect((await funnelPost(d, JSON.stringify({ event: "open" }), office)).status).toBe(204);
+    const j = await (await owner(d)).json() as { funnel: { home: number; open: number }[] };
+    expect(j.funnel[0]).toMatchObject({ home: FUNNEL_MAX, open: 1 });
+  });
+
   it("refuses another site, another event, more fields, not JSON, and too many from one address", async () => {
     const d = mk(() => new Date("2026-12-15T09:00:00Z"));
     expect((await funnelPost(d, JSON.stringify({ event: "open" }), { origin: "https://evil.example" })).status).toBe(403);

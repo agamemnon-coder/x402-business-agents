@@ -53,9 +53,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     const errors: string[] = [];
     const api: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    // Not faults of the page: this local relay has no push key (404), and its view counter's limit per minute (429) is
-    // reached by this run's many visits from one address.
-    page.on("console", (m) => { if (m.type() === "error" && !/\/api\/(push\/key|pilot-funnel)$/.test(m.location().url)) errors.push(m.text()); });
+    // Not faults of the page: this local relay has no push key (404).
+    page.on("console", (m) => { if (m.type() === "error" && !/\/api\/push\/key$/.test(m.location().url)) errors.push(m.text()); });
     page.on("response", (r) => { const p = new URL(r.url()).pathname; if (p.startsWith("/api/")) api.push(`${p} ${r.status()}`); });
 
     // 1. A guest at "/": Home itself, no redirect, and no request to the CFO's API (a 401 would be a console error).

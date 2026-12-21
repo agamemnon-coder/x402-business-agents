@@ -350,8 +350,11 @@ export class PilotDesk {
     try { body = JSON.parse(raw); } catch { return json(400, { error: "the body is not JSON" }); }
     const parsed = PilotFunnelBody.safeParse(body);
     if (!parsed.success) return json(400, { error: "event: open or start, or view with the page: home or pilot" });
-    const ip = `funnel:${this.addr(req)}`;
-    if (this.count(ip) >= FUNNEL_MAX) return json(429, { error: "too many" });
+    // A page view has a count of its own: many reads from one office neither use up the form's own steps nor show as an
+    // error in the reader's browser; past the limit a view is simply not counted.
+    const view = parsed.data.event === "view";
+    const ip = `${view ? "view" : "funnel"}:${this.addr(req)}`;
+    if (this.count(ip) >= FUNNEL_MAX) return view ? new Response(null, { status: 204, headers: COMMON_HEADERS }) : json(429, { error: "too many" });
     const at = this.now().getTime();
     this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, at);
     this.sql.exec("INSERT INTO pilot_funnel (day, event, n) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET n = n + 1", new Date(at).toISOString().slice(0, 10), parsed.data.event === "view" ? `view:${parsed.data.page}` : parsed.data.event);
