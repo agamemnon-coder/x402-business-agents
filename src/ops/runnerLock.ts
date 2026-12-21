@@ -12,10 +12,11 @@
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { realpathSync, statSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { constants, hostname } from "node:os";
 import { basename } from "node:path";
 import Database from "better-sqlite3";
+import { fileId } from "../db/fileId.js";
 import type { DB } from "../db/open.js";
 import { ownPgid, procOf, type Proc, type ProcessTable } from "./processes.js";
 
@@ -61,10 +62,7 @@ export function rowOf(db: Database.Database, key: string): RunnerLock | null {
 }
 
 const live = (p: Proc) => !p.state.startsWith("Z");
-/** device:inode of a ledger file: a row copied into another file does not match, a second path to this one does. */
-// bigint: a Windows file id is 64 bits, and as a number two files made one after the other can round to the same id.
-export const fileId = (path: string) => { const st = statSync(path, { bigint: true }); return `${st.dev}:${st.ino}`; };
-/** Whether a lock row is about this ledger file. */
+/** Whether a lock row is about this ledger file: a row copied into another file is not, a second path to this one is. */
 export const sameLedger = (held: RunnerLock, real: string) => (held.file ? held.file === fileId(real) : held.db === real);
 const describe = (l: RunnerLock) => `pid ${l.pid} (process group ${l.pgid}, ${l.role}) on ${l.host}, since ${l.started_at}`;
 

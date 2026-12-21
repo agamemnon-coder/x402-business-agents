@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileId } from "./fileId.js";
 import { prepareDb } from "./migrate.js";
 import { handleOfFile } from "./sameLedger.js";
 import { DEFAULT_LEDGER_PATH } from "../ops/ledgerPath.js";
@@ -32,7 +33,7 @@ export const DEFAULT_LEDGER = DEFAULT_LEDGER_PATH;
 export function openDb(path = process.env.KIT11_DB ?? DEFAULT_LEDGER): DB {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
-  if (!db.memory) handleOfFile(db, realpathSync(path));
+  if (!db.memory) handleOfFile(db, fileId(path));
   // The runner, the agent API and the CLIs share one ledger: a writer waits for another instead of failing at once.
   // Set first, so that switching a new ledger to WAL, which needs a lock too, also waits for another opener.
   db.pragma("busy_timeout = 5000");
