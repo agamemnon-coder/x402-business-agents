@@ -1,7 +1,7 @@
 // Claude's pilot allowance (12 Dec 2026; docs/pilot/sandbox.md): a pilot company has Claude read 100 of its invoices.
 // Since 21 Dec 2026 at least OWN_RESERVED of them are kept for its own (upload, mail, typed in, AI submit): the practice
 // invoices Purser generates take at most the rest, then its parser reads them. Counted per document in D1 (claude_reads,
-// migrations 0028_pilot_program.sql and 0041_pilot_end.sql), every query with the company's id (invariant 4).
+// migrations 0028_pilot_program.sql and 0042_pilot_end.sql), every query with the company's id (invariant 4).
 //
 //   counted      an invoice read is the engine's upload action (src/engine/host.ts withClaude, task
 //                "engine.upload:<16 hex of the document>", or "engine.practice:<...>" for a generated one). Its row is claimed before Claude is asked, in one INSERT that

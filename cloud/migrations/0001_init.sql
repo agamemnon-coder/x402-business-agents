@@ -738,7 +738,7 @@ CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT N
 CREATE TABLE IF NOT EXISTS company_claude (tenant_id TEXT NOT NULL PRIMARY KEY, claude TEXT NOT NULL CHECK (claude IN ('on', 'off')), set_by TEXT NOT NULL, set_at TEXT NOT NULL);
 -- The pilot's window (18 Dec 2026, 0038_pilot_window.sql): 30 days and 100 own invoices, then read only until extended.
 CREATE TABLE IF NOT EXISTS pilot_window (tenant_id TEXT NOT NULL PRIMARY KEY, started_at TEXT NOT NULL, ends_at TEXT NOT NULL, invoice_limit INTEGER NOT NULL CHECK (invoice_limit >= 0), extended_at TEXT, extended_by TEXT);
--- The end of a pilot (21 Dec 2026, 0041_pilot_end.sql; cloud/src/pilotEnd.ts): its notices, its close, and the receipt
+-- The end of a pilot (21 Dec 2026, 0042_pilot_end.sql; cloud/src/pilotEnd.ts): its notices, its close, and the receipt
 -- its owners check the deletion with. Nothing of the company's: the row stays after the purge.
 CREATE TABLE IF NOT EXISTS pilot_end (tenant_id TEXT NOT NULL PRIMARY KEY, ends_at TEXT NOT NULL, told_ending_at TEXT, told_ended_at TEXT, receipt TEXT NOT NULL UNIQUE, closed_at TEXT, delete_after TEXT, deleted_at TEXT);
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));

@@ -407,7 +407,7 @@ describe("the database", () => {
     const add = (p: string) => sql.run(`INSERT INTO identity_links (tenant_id, provider, issuer, subject, user_id, email, linked_at) VALUES ('t_aaaaaaaaaaaa', ?, 'i', ?, 'u1', 'x@example.com', '2026-11-01')`, [p, `s-${p}`]);
     await add("google");
     await expect(add("github")).rejects.toThrow(/CHECK/);
-    await sql.exec(readFileSync("cloud/migrations/0040_oauth_portal.sql", "utf8"));
+    await sql.exec(readFileSync("cloud/migrations/0041_oauth_portal.sql", "utf8"));
     await add("github");
     expect(await sql.all("SELECT provider, subject, email, account FROM identity_links ORDER BY provider", [])).toEqual([{ provider: "github", subject: "s-github", email: "x@example.com", account: null }, { provider: "google", subject: "s-google", email: "x@example.com", account: null }]);
     await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, enrolment_id, provider, nonce, browser_sha256, expires_at) VALUES ('s', 'invite', 't', 'u', 'n1', 'github', 'n', 'b', 1)", []);

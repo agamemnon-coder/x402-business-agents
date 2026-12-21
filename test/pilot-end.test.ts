@@ -176,7 +176,7 @@ it("a database made before it takes the migration, and marks the reads that were
   await sql.exec(init);
   await sql.run("INSERT INTO claude_reads (tenant_id, doc, reader, started_at) VALUES ('t_aaaaaaaa', 'd1', 'claude', 'x'), ('t_aaaaaaaa', 'd2', 'claude', 'x')");
   await sql.run("INSERT INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES ('t_aaaaaaaa', 'AP-1', 'clean', 0, 'd1', 'x')");
-  await sql.exec(readFileSync("cloud/migrations/0041_pilot_end.sql", "utf8"));
+  await sql.exec(readFileSync("cloud/migrations/0042_pilot_end.sql", "utf8"));
   expect(await sql.all("SELECT doc, practice FROM claude_reads ORDER BY doc")).toEqual([{ doc: "d1", practice: 1 }, { doc: "d2", practice: 0 }]);
   await sql.run("INSERT INTO pilot_end (tenant_id, ends_at, receipt) VALUES ('t_aaaaaaaa', 'x', 'r1')");
   expect(WARN_DAYS).toBe(5);
