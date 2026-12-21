@@ -5,6 +5,7 @@
 //   <title>         the category first, the brand last (src/lib/seo.ts SEO_PAGES)
 //   canonical       <link rel="canonical"> and og:url, the page's one address (also sent as a Link header by the Worker)
 //   hreflang        Home and /nl name each other, and x-default
+//   Markdown        <link rel="alternate" type="text/markdown"> to the page's Markdown (src/lib/htmlMarkdown.ts)
 //   JSON-LD         one block: the Organization ("Purser", also "Purser AI" and "Purser Agent"), the WebSite, the
 //                   SoftwareApplication (FinanceApplication), the page itself and its BreadcrumbList, joined by @id;
 //                   the page's own nodes (an FAQ, /press's founder and awards, /for-agents' offer) kept and merged.
@@ -16,6 +17,7 @@
 import { canonicalUrl } from "../lib/siteIndex.js";
 import { BRAND, BRAND_ALIASES, BRAND_DISAMBIGUATION, HOME_PATH, HREFLANG_PATHS, hreflangLinks, seoPage } from "../lib/seo.js";
 import { SITE_URL } from "../ui/siteUrl.js";
+import { markdownPath } from "../lib/acceptMarkdown.js";
 import { contactPoints } from "./agentDiscovery.js";
 
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents";
@@ -92,6 +94,8 @@ export function withSeo(html: string, path: string, site = SITE_URL): string {
   else if (/<meta property="og:description" content="[^"]*">/.test(head)) head = head.replace(/(<meta property="og:description" content="[^"]*">)/, (d) => `${d}\n${ogUrl}`);
   // hreflang: Home and /nl name each other (and x-default, Home).
   if (HREFLANG_PATHS.has(path) && !/hreflang=/.test(head)) head = head.replace(canon, () => `${canon}\n${hreflangLinks(site)}`);
+  // The page's Markdown, for an agent (the Worker also answers the page's own address with it to Accept: text/markdown).
+  if (!/type="text\/markdown"/.test(head)) head = head.replace(canon, () => `${canon}\n<link rel="alternate" type="text/markdown" href="${esc(`${site}${markdownPath(path)}`)}" title="This page in Markdown">`);
   // JSON-LD: the page's own nodes into the one graph.
   const own: Node[] = [...head.matchAll(LD)].flatMap((x) => { const v = JSON.parse(x[1]!) as unknown; return (Array.isArray(v) ? v : [v]) as Node[]; });
   const lang = /<html lang="([^"]+)"/.exec(html)?.[1] ?? entry.lang ?? "en";

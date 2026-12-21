@@ -2424,6 +2424,7 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
 <link rel="canonical" href="${SITE_ORIGIN}/try">
+<link rel="alternate" type="text/markdown" href="${SITE_ORIGIN}/try.md" title="This page in Markdown">
 ${TRY_LD(n)}
 <title>${escAttr(TRY_TITLE)}</title>
 <style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}</style></head><body>

@@ -497,7 +497,9 @@ describe("/airwallex: payment acceptance, the SWIFT line, the docs and the folds
       // The page's ids are the same in both builds (only the menu's Try link differs).
       expect([...String(built.airwallex).matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])).toEqual([...ids]);
       // (Not inside a JSON-LD block: its "@id"s, such as …/airwallex#webpage, name nodes, not links; 21 Dec 2026.)
-      for (const [name, html] of strings(built, variant)) for (const m of html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "").matchAll(/["'(/]airwallex#([A-Za-z0-9_-]+)/g)) wanted.set(m[1]!, name);
+      // (Not each page's Markdown either: its links are the HTML's, made absolute, so /partners/airwallex#built reads as
+      // "…/airwallex#built" there; the HTML above holds every link.)
+      for (const [name, html] of strings(built, variant)) if (!name.startsWith(`${variant}.markdown.`)) for (const m of html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "").matchAll(/["'(/]airwallex#([A-Za-z0-9_-]+)/g)) wanted.set(m[1]!, name);
     }
     // awx-1 is linked from the README, llms.txt and the form (the old /judge linked it too, until 13 Nov); it stays a target here.
     expect(ids.has("awx-1")).toBe(true);

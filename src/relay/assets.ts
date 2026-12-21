@@ -32,6 +32,10 @@ import { ICON_VERSION } from "../ui/brand/mark.js";
 import type { AppFiles } from "../../worker/src/pwa.js";
 import { inlinePhonePage } from "../approve/integrity.js";
 import { readIndexNowKey } from "../lib/indexNow.js";
+import { htmlToMarkdown } from "../lib/htmlMarkdown.js";
+import { INDEXABLE_PATHS, canonicalUrl } from "../lib/siteIndex.js";
+import { SITE_URL } from "../ui/siteUrl.js";
+import { tryPage as cloudTryPage } from "../../cloud/src/tryPage.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 /** The Agent Skills discovery index and the SKILL.md files it names (src/redesign/agentSkills.ts), from the repository. */
@@ -149,7 +153,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
   const phone = phonePages(client, css);
   // The month-end pack (DOWNLOADS) rides with the images: served the same way, at /assets/<name>, under its own type.
   const images = { ...Object.fromEntries(Object.entries({ ...LOGOS, ...FILM_STILLS, ...DOWNLOADS }).map(([name, l]) => [name, { type: l.type, data: l.body.toString("base64") }])), ...APP_IMAGES };
-  return {
+  const pages: Pages = {
     // Every public page carries the same link-preview tags and favicon (jury QA, 6 Nov, Q5): the pages built in
     // src/servers/dashboard.ts carry them already (src/ui/meta.ts withMeta), the redesign's write their own.
     // The installed app's tags (src/pwa/manifest.ts) on the relay's dashboard only: the runner's local page has no manifest.
@@ -233,6 +237,36 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     app: appFiles(css, images),
     csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: home.csp, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
   };
+  // 21 Dec 2026 (Markdown for agents): each public page as Markdown, from the page the site serves (src/lib/htmlMarkdown.ts).
+  pages.markdown = publicMarkdown(pages);
+  return pages;
+}
+
+/** The Pages key of each public page that is one of the bundle's own strings (the rest: below). */
+const PUBLIC_KEYS: Readonly<Record<string, keyof Pages>> = {
+  "/home": "home", "/watch": "watch", "/proof": "proof", "/verify": "verify", "/runs": "runs", "/trace": "trace", "/security": "security", "/docs": "docs",
+  "/books": "books", "/status": "status", "/airwallex": "airwallex", "/airwallex/calls": "awxCalls", "/alta": "metal", "/visa": "visa", "/claude": "claude",
+  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope",
+  "/press": "press", "/trust": "trust", "/nl": "nl",
+};
+
+/**
+ * Each public page as Markdown, by canonical path (Markdown for agents; worker/src/core.ts markdownResponse): from the
+ * HTML the site serves for it. /try is Purser Cloud's page in production (the site passes it on), so its Markdown is
+ * read from that page (its no-script content: what the demo is and its sample invoice), not the site's old copy.
+ */
+export function publicMarkdown(p: Pages): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const path of new Set(INDEXABLE_PATHS.map((x) => new URL(canonicalUrl(x)).pathname))) {
+    const agent = /^\/agents\/([a-z]+)$/.exec(path)?.[1];
+    const html = path === "/try" ? cloudTryPage("markdown", { origin: SITE_URL, rpId: new URL(SITE_URL).hostname })
+      : path === "/for-agents" ? p.agentGuide?.page
+      : agent ? p.agents?.[agent]?.page
+      : (p[PUBLIC_KEYS[path]!] as string | undefined);
+    if (!html) throw new Error(`${path}: no page in the bundle for its Markdown`);
+    out[path] = htmlToMarkdown(html, { url: canonicalUrl(path) });
+  }
+  return out;
 }
 
 /**

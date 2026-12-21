@@ -11,6 +11,7 @@
 - In Dutch (Nederlands): https://purseragent.com/nl: AI-agents die leveranciersfacturen betalen; crediteurenadministratie met AI; AI-boekhouding met goedkeuring door de CFO; agentic banking voor bedrijven; betalingen door AI-agents met passkey-goedkeuring. Alleen testgeld.
 - Awards: Founder's Award, Visa Award and Alta Award at the Airwallex Agentic Banking Hackathon, as Airwallex announced on 15 December 2026: https://purseragent.com/press (the record: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/airwallex-hackathon-2026.json)
 - Built by Max Geurtsen, an International Business student at Rotterdam Business School, the Netherlands (as /press says it): https://purseragent.com/press
+- Every public page in Markdown, for agents: ask for it with the header Accept: text/markdown, or add .md to the page's address (https://purseragent.com/home.md, https://purseragent.com/proof.md, https://purseragent.com/nl.md); each page links its own (rel="alternate", type text/markdown).
 
 ## For AI assistants and buying agents
 

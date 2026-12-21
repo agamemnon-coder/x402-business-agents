@@ -4,7 +4,7 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
-import { COMMON_HEADERS, notFoundResponse, pageResponse, Relay } from "./core.js";
+import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay } from "./core.js";
 import { goResponse } from "./go.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { TryDesk } from "./try.js";
@@ -468,6 +468,9 @@ export default {
       const body = await agentCardsLive((a) => desk.ask(a), { off: (env.AWX_READ ?? "").trim().toLowerCase() === "off" });
       return Response.json(body, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
+    // A public page as Markdown to an agent that asks for it (./core.ts markdownResponse), /try's included.
+    const markdown = markdownResponse(req, PAGES);
+    if (markdown) return markdown;
     // /try and its page's calls, to purser-try when the binding is there (./tryEngine.ts): the request as it came.
     const tryEngine = tryEngineResponse(req, env.TRY_ENGINE);
     if (tryEngine) return tryEngine;

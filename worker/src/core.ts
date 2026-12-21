@@ -30,6 +30,7 @@ import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
+import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
 /** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
 export type SqlValue = string | number | null | ArrayBuffer;
@@ -107,6 +108,11 @@ export interface Pages {
   nl?: string;
   /** The IndexNow key (src/lib/indexNow.ts; public by design, not a secret), served at /<key>.txt; absent in older bundles. */
   indexNowKey?: string;
+  /**
+   * Each public page as Markdown, by its canonical path (/home, /proof, …; src/lib/htmlMarkdown.ts, built with the
+   * bundle): answered at <path>.md, and at the page's own address to an Accept header that prefers text/markdown.
+   */
+  markdown?: Record<string, string>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -286,14 +292,42 @@ const ROOT_ICONS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/i
  */
 export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; webAnalyticsToken?: string | null; legalEntity?: string | null; now?: Date | null } = {}): Response | null {
   const entity = parseLegalEntity(build.legalEntity);
+  const md = markdownResponse(req, pages);
+  if (md) return md;
   const res = routePage(req, pages, build.sha ?? null, webAnalyticsToken(build.webAnalyticsToken), entity, build.now ?? null);
   const url = new URL(req.url);
   const indexable = isIndexable(url.pathname, url.search) || (!!entity && LEGAL_GATED_PATHS.includes(url.pathname) && !url.search);
   if (!res || res.status !== 200 || !indexable || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
   res.headers.delete("x-robots-tag");
   // Its canonical address, then where an agent goes next (RFC 8288; src/lib/agentReadiness.ts AGENT_LINKS).
-  res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical", ${AGENT_LINKS}`);
+  // The same address answers Markdown to an agent that asks for it (markdownResponse): caches keep the two apart, and
+  // the Link header names the Markdown twin at <path>.md.
+  const mdKey = new URL(canonicalUrl(url.pathname)).pathname;
+  const hasMd = !!pages.markdown && Object.hasOwn(pages.markdown, mdKey);
+  const mdLink = hasMd ? `, <${mdKey === "/" ? "/index" : mdKey}.md>; rel="alternate"; type="text/markdown"` : "";
+  res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical"${mdLink}, ${AGENT_LINKS}`);
+  if (hasMd) res.headers.set("vary", "Accept");
   return res;
+}
+
+/** Markdown has no script, style or image: a policy that allows nothing. */
+const MARKDOWN_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/**
+ * Markdown for agents (21 Dec 2026; Cloudflare offers it on the Pro plan, the site is on Free): a public page's content
+ * as Markdown (Pages.markdown, built with the bundle), at <canonical path>.md, or at the page's own address when the
+ * Accept header prefers text/markdown to text/html (src/lib/acceptMarkdown.ts; a browser keeps the HTML). The page's
+ * security headers, Vary: Accept, and the HTML page as the canonical address; never indexed itself (the HTML is).
+ * Called first by pageResponse, and by the Worker's entry before /try goes to purser-try (worker/src/index.ts).
+ */
+export function markdownResponse(req: Request, pages: Pages): Response | null {
+  if ((req.method !== "GET" && req.method !== "HEAD") || !pages.markdown) return null;
+  const url = new URL(req.url), path = url.pathname;
+  let key: string | null = null;
+  if (path.endsWith(".md")) key = path.slice(0, -3);
+  else if (!url.search && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))) key = new URL(canonicalUrl(path)).pathname;
+  if (!key || !Object.hasOwn(pages.markdown, key)) return null;
+  return new Response(pages.markdown[key]!, { headers: { ...PAGE_HEADERS, "content-type": "text/markdown; charset=utf-8", "content-security-policy": MARKDOWN_CSP, vary: "Accept", link: `<${canonicalUrl(key)}>; rel="canonical"` } });
 }
 
 function routePage(req: Request, pages: Pages, sha: string | null, analyticsToken: string | null, entity: LegalEntity | null, now: Date | null): Response | null {
