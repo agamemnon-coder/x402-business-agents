@@ -2,6 +2,7 @@
 // so it holds no key and cannot approve or move money. "Review: approve or reject" hands over to the approval page.
 // The page uses relative URLs only, so the same file can later be served by another host unchanged.
 
+import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
@@ -118,6 +119,10 @@ export const DOWNLOADS: Record<string, { type: string; body: Buffer }> = (() => 
 export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   // The public pages' typeface (21 Dec 2026): Mona Sans, weight and width axes, latin (OFL, src/ui/mona-sans-LICENSE.txt).
   "mona-sans.woff2": { type: "font/woff2", body: readFileSync(new URL("../ui/mona-sans.woff2", import.meta.url)) },
+  // Home's globe (21 Dec 2026, src/ui/engravedGlobe.ts): the world's land (Natural Earth, public domain) as run lengths,
+  // and one still picture per theme for a browser that cannot draw it (npx tsx scripts/engraved-globe-still.ts).
+  [LAND_FILE]: { type: "text/plain; charset=utf-8", body: Buffer.from((JSON.parse(readFileSync(new URL("../../scripts/security-visuals/land-mask.json", import.meta.url), "utf8")) as { rle: string }).rle) },
+  ...Object.fromEntries(Object.values(GLOBE_STILLS).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // Site audit, 19 Nov: the official wordmark scaled to 306 x 42 (3x the badge), resized only; the original stays in src/ui/logos/.
   "logo-airwallex.png": { type: "image/png", body: readFileSync(new URL("../ui/logos/airwallex-306x42.png", import.meta.url)) },
   "logo-metal.svg": { type: "image/svg+xml", body: readFileSync(new URL("../ui/logos/metal.svg", import.meta.url)) },

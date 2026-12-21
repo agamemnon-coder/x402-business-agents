@@ -4,9 +4,10 @@
 //   3. Two signatures, one payment: what the seal is made of.
 //   4. The note every approval leaves; after the demo, the visitor's own.
 //   5. The night band again: every attack of the red team's newest run, by name (./redTeamRecord.ts).
-//   6. What it is built on: Airwallex, Alta, Visa and Claude, each with one line from its record (./builtOnRows.ts).
-//   7. Whose invoices they are, and who answers.
-//   8. The way on: the visitor's own invoices.
+//   6. The engraved globe: every country Purser has a payment rule for (../ui/engravedGlobe.ts, src/payouts/routes.ts).
+//   7. What it is built on: Airwallex, Alta, Visa and Claude, each with one line from its record (./builtOnRows.ts).
+//   8. Whose invoices they are, and who answers.
+//   9. The way on: the visitor's own invoices.
 // Each statement on the page is one the code or docs/privacy backs today (test/home-page.test.ts reads the sources).
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
@@ -25,6 +26,7 @@ import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./money
 import { TOUR_ID } from "./tour.js";
 import { DEMO_CSS, DEMO_JS, DEMO_SIGNED_EVENT, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
 import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
+import { GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.js";
 import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
 import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
 import { builtOnRows } from "./builtOnRows.js";
@@ -315,13 +317,14 @@ ${windowHtml()}
 ${twoHtml()}
 ${noteHtml()}
 ${attacksHtml()}
+${globeHtml()}
 ${builtHtml()}
 ${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`)}
 ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${DEMO_CSS}`, body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}`, body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,
