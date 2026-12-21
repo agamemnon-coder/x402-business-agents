@@ -189,7 +189,7 @@ describe("the console's value pages", () => {
       expect(html).toContain(`'${path}':${fn}`);
       expect(html).toContain(`async function ${fn}(`);
     }
-    expect(html).toContain("const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot);pilotNav(sb&&ME.sandbox.pilot)");
+    expect(html).toContain("show('exit',pilot);");
   });
 
   it("the exit report shows only the pilot's own figures, and labels the baseline an assumption", () => {

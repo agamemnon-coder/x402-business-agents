@@ -282,7 +282,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov)", () => {
   it("is its own tab, reads /v1/connections and the company's own rows, and Settings no longer repeats it", () => {
     const html = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "in.cloud.test" });
     expect(html).toContain(CONNECTIONS_VIEW_JS.trim());
-    expect(html).toContain('<a href="#/connections" data-tab="connections" data-t="cs.nav.connections">Connections</a>');
+    expect(html).toContain('<a href="#/connections" data-tab="connections" data-t="cs.nav.connections">Bank, books and Claude</a>');
     const page = html.slice(html.indexOf("async function connectionsView(q){"), html.indexOf("// --- The router"));
     expect(page).toContain("api('/v1/connections')");
     expect(page).toContain("api('/v1/connections/mine')");
@@ -294,7 +294,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov)", () => {
     expect(settings).not.toContain("connectionsViewOf");
     for (const card of ["youCard(m)", "policyCard()", "notifyCard(m)", "accessCard(m)", "dangerCard(m)"]) expect({ card, there: settings.includes(card) }).toEqual({ card, there: true });
     expect(view_free(CONNECTIONS_VIEW_JS)).toBe(true);
-    expect(MESSAGES.nl["cs.nav.connections" as keyof typeof MESSAGES.nl]).toBe("Koppelingen");
+    expect(MESSAGES.nl["cs.nav.connections" as keyof typeof MESSAGES.nl]).toBe("Bank, boeken en Claude");
   });
 });
 

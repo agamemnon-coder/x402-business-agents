@@ -87,8 +87,9 @@ npx wrangler secret put OIDC_GITHUB_CLIENT_ID -c cloud/wrangler.jsonc
 npx wrangler secret put OIDC_GITHUB_CLIENT_SECRET -c cloud/wrangler.jsonc
 ```
 
-Then ask whether it works: `npm run cloud:oauth-check`. For each provider, and for both places, it says **ready**, **off**
-or **wrong** with the reason and the redirect URI to register. It signs nobody in, needs no key and prints none. A wrong
+Then ask whether it works: `npm run cloud:oauth-check`. For each provider, and for both places, it says **ready**, **off**,
+**wrong** with the reason, or **no answer** when the portal or the site was too slow (that says nothing about the provider:
+run it again), and the redirect URI to register. It signs nobody in, needs no key and prints none. A wrong
 client secret shows only when a person finishes a sign-in, so sign in once per provider after it says ready.
 
 A provider whose two secrets are not both set is simply not shown on the sign-in page.

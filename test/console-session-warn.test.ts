@@ -92,13 +92,15 @@ describe("the console page carries them", () => {
     expect(html).not.toMatch(/\/v1\/auth\/(renew|refresh|extend)/);
     // The end keeps the page; the sign-in opens it.
     expect(html).toContain("function endSession(){keepPage();");
-    expect(html).toContain("go(takePage(s)||'#/overview')");
+    expect(html).toContain("go(takePage(slug)||'#/overview')");
   });
 
-  it("keeps no page past a sign-out on purpose, or a sign-in by Google and the like or as a guest", () => {
+  it("keeps no page past a sign-out on purpose, as a guest or by a new person; one by Google opens the page only for the same company", () => {
     expect(html).toContain("const dropPage=()=>{try{sessionStorage.removeItem(RETURN_KEY)}catch(e){}};");
     expect(html).toMatch(/\$\('#out'\)\.onclick=async\(\)=>\{[^\n]*forget\(\);dropPage\(\);/);
-    expect(html).toMatch(/via:'oidc'\};save\(S\);dropPage\(\);/);
+    // 21 Dec 2026: a session that ended comes back to its page however the person signs in again, if it is the same company
+    // (returnAfterSignIn); an invite just accepted starts at its passkey.
+    expect(html).toContain("if(S.pk){dropPage();return go('#/passkey')}go(takePage(S.slug)||'#/overview')");
     expect(html).toMatch(/slug:r\.tenant,guest:true\};save\(S\);dropPage\(\);ME=null;go\(GUEST_LANDING\)/);
   });
 

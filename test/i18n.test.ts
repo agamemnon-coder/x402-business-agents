@@ -64,7 +64,9 @@ describe("amounts and dates", () => {
       const out = ctx.out as Record<string, string>;
       expect(out.amount).toBe(fmtAmount(lang, "1850.00"));
       expect(out.cents).toBe(fmtAmount(lang, "1850.00"));
-      expect(out.money).toBe(fmtMoney(lang, "EUR", "1850.00"));
+      // 21 Dec 2026: on a page the euro is its sign, never broken from its amount; a text or a file keeps the code.
+      expect(out.money).toBe(lang === "nl" ? "€\u00a01.850,00" : "€1,850.00");
+      expect(fmtMoney(lang, "EUR", "1850.00")).toBe(lang === "nl" ? "€ 1.850,00" : "EUR 1,850.00");
       expect(out.day).toBe(fmtDay(lang, "2026-11-16"));
       expect(out.status).toBe(t(lang, "status.ready"));
       expect(out.desc).toBe(lang === "nl" ? "Factuur BTX-3" : "Invoice BTX-3");
@@ -228,8 +230,7 @@ describe("the console's language", () => {
   // (test/cloud-console.test.ts tests that rule); this test pinned the Dutch first paint and now pins the English one.
   it("serves the console with both catalogues, English first, and no Dutch words in its HTML", () => {
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" });
-    // 15 Nov (live measurement): the console follows a dark colour scheme, as /try does.
-    expect(html).toContain('<html lang="en" data-theme="dark">'); // dark always since 11 Dec 2026 (the owner)
+    expect(html).toContain('<html lang="en"><head>');
     const text = shownText(html).replace(/\b(Purser Cloud|Purser|Face ID|Airwallex)\b/g, " ");
     expect(/\b(Overzicht|Facturen|Boekhouding|Instellingen|Testgeld|alleen|betalingen)\b/.exec(text)?.[0] ?? null).toBeNull();
     expect(html).toContain('"nl":{');

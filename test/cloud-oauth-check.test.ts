@@ -74,9 +74,18 @@ describe("the check of the sign-in providers", () => {
     expect(providerFault("google", { status: 200, location: "", body: "Sign in" })).toBeNull();
   });
 
-  it("a cloud or a site that does not answer is wrong, not off", async () => {
-    const lines = await checkOauth({ fetch: async () => { throw new Error("connect ECONNREFUSED"); } });
-    expect(lines.map((l) => l.state)).toEqual(Array(6).fill("wrong"));
+  it("a slow portal did not answer in time: never off, never set up wrongly", async () => {
+    const slow = await checkOauth({ fetch: async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); } });
+    expect(slow.map((l) => l.state)).toEqual(Array(6).fill("no answer"));
+    expect(slow.map((l) => l.says)).toEqual([...Array(3).fill("the portal did not answer in time"), ...Array(3).fill("the website did not answer in time")]);
+    const gone = await checkOauth({ fetch: async () => { throw new Error("connect ECONNREFUSED"); } });
+    expect(of(gone, "portal", "google")).toMatchObject({ state: "no answer", says: "the portal did not answer (connect ECONNREFUSED)" });
+    // A portal that answers with an error is wrong, and says the number.
+    const broken = await checkOauth({ fetch: async () => new Response('{"error":"internal error"}', { status: 500 }) });
+    expect(of(broken, "portal", "google")).toMatchObject({ state: "wrong", says: expect.stringContaining("answered 500") });
+    // A start that hangs after the list answered.
+    const half = await checkOauth({ cloud: ORIGIN, site: SITE, fetch: async (url, init) => { if (init?.method === "POST") throw new DOMException("late", "TimeoutError"); return new URL(url).origin === ORIGIN ? new Response('{"providers":["google"]}') : site("/auth/pilot/google/start"); } });
+    expect(of(half, "portal", "google")).toMatchObject({ state: "no answer", says: "the portal did not answer in time" });
   });
 
   it("prints no state, client id or secret, and says what it cannot see", async () => {

@@ -18,9 +18,13 @@ const AUTHORIZE: Record<SigninProvider, RegExp> = {
   github: /^https:\/\/github\.com\/login\/oauth\/authorize$/,
 };
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
-export interface OauthLine { place: "portal" | "pilot form"; provider: SigninProvider; state: "ready" | "off" | "wrong"; redirect_uri: string; says: string }
+export interface OauthLine { place: "portal" | "pilot form"; provider: SigninProvider; state: "ready" | "off" | "wrong" | "no answer"; redirect_uri: string; says: string }
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
+/** How long an answer may take: a cold start of the portal took 17.5 s once (21 Dec 2026). */
+const WAIT_MS = 30_000;
+/** Why there was no answer. Slow is said as slow: it says nothing about whether a provider is set up. */
+const silent = (who: string, e: unknown): string => e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")
+  ? `${who} did not answer in time` : `${who} did not answer (${(e instanceof Error ? e.message : String(e)).slice(0, 160)})`;
 
 /** What is wrong with a provider's address, or null: whose page, whose redirect URI, and the state and PKCE it carries. */
 export function authorizeFault(p: SigninProvider, address: string, redirect: string): string | null {
@@ -49,22 +53,22 @@ export function providerFault(p: SigninProvider, r: { status: number; location: 
 
 export async function checkOauth(o: { cloud?: string; site?: string; fetch: Fetch }): Promise<OauthLine[]> {
   const cloud = new URL(o.cloud ?? CLOUD).origin, site = new URL(o.site ?? SITE).origin, out: OauthLine[] = [];
-  const ask = (url: string, init: RequestInit = {}) => o.fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000), ...init });
+  const ask = (url: string, init: RequestInit = {}) => o.fetch(url, { redirect: "manual", signal: AbortSignal.timeout(WAIT_MS), ...init });
   const atProvider = async (p: SigninProvider, address: string): Promise<string | null> => {
     try {
       const r = await ask(address, { headers: { "accept-language": "en" } });
       return providerFault(p, { status: r.status, location: r.headers.get("location") ?? "", body: await r.text() });
-    } catch (e) { return `${SIGNIN_LABEL[p]} did not answer (${text(e)})`; }
+    } catch (e) { return silent(SIGNIN_LABEL[p], e); }
   };
-  let offered: string[] | null = null, down = "";
+  let offered: string[] | null = null, down = "", slow = false;
   try {
     const r = await ask(`${cloud}/v1/auth/oidc`);
     const j = (await r.json()) as { providers?: unknown };
     if (r.ok && Array.isArray(j.providers)) offered = j.providers.map(String); else down = `${cloud}/v1/auth/oidc answered ${r.status}`;
-  } catch (e) { down = `${cloud} did not answer (${text(e)})`; }
+  } catch (e) { down = silent("the portal", e); slow = true; }
   for (const p of SIGNIN_PROVIDERS) {
     const redirect_uri = redirectUriOf(cloud, p), line = (state: OauthLine["state"], says: string) => out.push({ place: "portal", provider: p, state, redirect_uri, says });
-    if (!offered) { line("wrong", down); continue; }
+    if (!offered) { line(slow ? "no answer" : "wrong", down); continue; }
     const id = `OIDC_${p.toUpperCase()}_CLIENT_ID`;
     if (!offered.includes(p)) { line("off", `not set up: put ${id} and ${id.replace("_ID", "_SECRET")} on the Worker purser-cloud`); continue; }
     try {
@@ -73,7 +77,7 @@ export async function checkOauth(o: { cloud?: string; site?: string; fetch: Fetc
       if (r.status !== 200 || typeof j.url !== "string") { line("wrong", `the start answered ${r.status}${typeof j.error === "string" ? `: ${j.error.slice(0, 160)}` : ""}`); continue; }
       const fault = authorizeFault(p, j.url, redirect_uri) ?? (await atProvider(p, j.url));
       line(fault ? "wrong" : "ready", fault ?? `the start opens ${SIGNIN_LABEL[p]}'s sign-in page and ${SIGNIN_LABEL[p]} accepts the request`);
-    } catch (e) { line("wrong", `the start did not answer (${text(e)})`); }
+    } catch (e) { line("no answer", silent("the portal", e)); }
   }
   for (const p of SIGNIN_PROVIDERS) {
     const redirect_uri = site + signinCallbackPath(p), line = (state: OauthLine["state"], says: string) => out.push({ place: "pilot form", provider: p, state, redirect_uri, says });
@@ -84,7 +88,7 @@ export async function checkOauth(o: { cloud?: string; site?: string; fetch: Fetc
       if (!elsewhere) { line(r.status >= 500 ? "wrong" : "off", `the start answered ${r.status}, not a 302 to ${SIGNIN_LABEL[p]}`); continue; }
       const fault = authorizeFault(p, to, redirect_uri) ?? (await atProvider(p, to));
       line(fault ? "wrong" : "ready", fault ?? `the start answers 302 and ${SIGNIN_LABEL[p]} accepts the request`);
-    } catch (e) { line("wrong", `the start did not answer (${text(e)})`); }
+    } catch (e) { line("no answer", silent("the website", e)); }
   }
   return out;
 }
@@ -93,7 +97,7 @@ export function oauthReport(lines: readonly OauthLine[]): string {
   const out: string[] = [];
   for (const place of ["portal", "pilot form"] as const) {
     out.push(place === "portal" ? "Signing in to the portal" : "Filling in the pilot form");
-    for (const l of lines.filter((x) => x.place === place)) out.push(`  ${SIGNIN_LABEL[l.provider].padEnd(10)} ${l.state.padEnd(6)} ${l.says}`, `  ${"".padEnd(17)} redirect URI: ${l.redirect_uri}`);
+    for (const l of lines.filter((x) => x.place === place)) out.push(`  ${SIGNIN_LABEL[l.provider].padEnd(10)} ${l.state.padEnd(9)} ${l.says}`, `  ${"".padEnd(20)} redirect URI: ${l.redirect_uri}`);
     out.push("");
   }
   out.push("Not seen from here: a wrong client secret, and at GitHub a wrong redirect URI. Both show only when a person signs in: do that once per provider.");
@@ -104,5 +108,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { values } = parseArgs({ options: { cloud: { type: "string" }, site: { type: "string" } } });
   const lines = await checkOauth({ ...values, fetch: (u, i) => fetch(u, i) });
   console.log(oauthReport(lines));
-  process.exitCode = lines.some((l) => l.state === "wrong") ? 1 : 0;
+  process.exitCode = lines.some((l) => l.state === "wrong" || l.state === "no answer") ? 1 : 0;
 }

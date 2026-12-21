@@ -20,12 +20,19 @@ function line(start: string): string {
   return js.slice(a, js.indexOf("\n", a));
 }
 
+/** One top-level function of it, to the line before the next statement at the margin. */
+function fn(start: string): string {
+  const a = js.indexOf(start);
+  expect(a, start).toBeGreaterThanOrEqual(0);
+  return js.slice(a, a + js.slice(a).search(/\n(?! )/));
+}
+
 describe("the console's day", () => {
   it("is the demo's last day in the demo, and the real day again once the person leaves it", async () => {
     const real = new Date().toISOString().slice(0, 10);
     const answers = [{ demo: { as_of: "2026-10-31T23:59:59Z" }, user: null }, { demo: null, user: { language: null } }];
-    const ctx = createContext({ api: async () => answers.shift(), langOf: () => "en", PREF: null, L: { lang: "en" }, useLanguage: () => undefined, ME: null, NL: false, nx: (x: string) => x });
-    new Script(`${line("let today=")}\nvar ME=null;\n${line("async function me(){")}\nglobalThis.me=me;globalThis.day=()=>today;globalThis.leave=()=>{ME=null};`).runInContext(ctx);
+    const ctx = createContext({ api: async () => answers.shift(), langOf: () => "en", PREF: null, L: { lang: "en" }, useLanguage: () => undefined, ME: null, S: null, NL: false, nx: (x: string) => x });
+    new Script(`${line("let today=")}\nvar ME=null;\n${fn("async function me(){")}\nglobalThis.me=me;globalThis.day=()=>today;globalThis.leave=()=>{ME=null};`).runInContext(ctx);
     const c = ctx as unknown as { me: () => Promise<unknown>; day: () => string; leave: () => void };
     expect(c.day()).toBe(real);
     await c.me();
