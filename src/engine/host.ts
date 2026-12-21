@@ -89,6 +89,7 @@ import { beginExecution, cancelApproved, closeAsStale, onlyTightens } from "../p
 import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
 import type { PasskeyProof } from "../guard/undo.js";
+import { signedNote, type SignedNote } from "../policy/signedNote.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
@@ -252,6 +253,8 @@ export interface ProposalView {
   challenge: string;
   /** The details in these terms were read from the invoice by a model (src/lib/aiMark.ts readIsAi): the approval screens say so. */
   read_by_ai?: true;
+  /** Once a person signed it: what the payment's note shows (src/policy/signedNote.ts). Absent when code approved it, or nobody yet. */
+  signed_note?: SignedNote;
   /** What the phone's approval page shows of the terms, in the company's language. */
   facts: [string, string][];
   /** What the phone's approval page warns about (a payee that is not the supplier, an amount that is not on the invoice). */
@@ -892,10 +895,11 @@ export class EngineHost {
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
       second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed };
     }
+    const signed = signedNote(this.deps.db, id);
     const read = this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { read_by: string } | undefined;
     const shown = p.status === "PENDING_APPROVAL" ? spcTermsOf(p.kind, JSON.parse(p.terms_json) as unknown) : null;
     const spc = shown ? { ...spcRequestOf(shown, this.deps.rp.origin), ...(browserConfirmRequired(this.deps.db, p) ? { required: true as const } : {}) } : null;
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings, ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings, ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
   }
 

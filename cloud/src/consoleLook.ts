@@ -211,6 +211,11 @@ a.row-s { color: inherit; text-decoration: none; } a.row-s:hover { background: v
 .signed-in #view .updrop, .signed-in #view .drop { background: none; border: 1px dashed var(--track); border-radius: 18px; } .isum, .isbar { display: none !important; } .acn { background: var(--sunken) !important; color: var(--text) !important; } .signed-in #view table tr:nth-child(n) td { background: none; }
 .signed-in #view details > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 6px; } .signed-in #view .card.panel, .signed-in #view .dcard { padding: 20px 22px; } .signed-in #view .stack, .signed-in #view .docs { display: grid; gap: 16px; align-content: start; }
 
+/* The signed payment's note, plain until the site's drawing fills its slot; printed alone. */
+.snote { border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; } .snote p { margin: 0; overflow-wrap: anywhere; } .sn-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; } .sn-no { color: var(--warn); font-weight: 600; white-space: nowrap; }
+:root body #view .snote .sn-amt { font-family: var(--display); font-stretch: 112%; font-weight: 700; font-size: 28px; line-height: 1.2; letter-spacing: -.035em; margin: 16px 0 4px; } .snote .sn-to { font-weight: 600; } .snote .sn-by { font-weight: 600; margin-top: 16px; } .snote .sn-sb { margin-top: 16px; }
+.signed-note .acts { margin: 14px 0 0; } .sn-fp { overflow-wrap: anywhere; white-space: normal !important; font-size: 14px; }
+@media print { body.print-note * { visibility: hidden; } body.print-note [data-slot="signed-note"], body.print-note [data-slot="signed-note"] * { visibility: visible; } body.print-note [data-slot="signed-note"] { position: absolute; inset: 0 0 auto 0; } }
 .ai-line { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; font-size: 14px; color: var(--muted); } .ai-line .ic { flex: none; margin-top: 2px; } .ai-line svg { width: 17px; height: 17px; }
 
 /* --- What needs me now ----------------------------------------------------------------------------------------------- */

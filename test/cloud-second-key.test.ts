@@ -66,6 +66,7 @@ describe("a second key for high-risk payments, in Purser Cloud's engine", () => 
     const second = await approve(p, yubi);
     expect(second.json).toMatchObject({ status: "approved" });
     expect(["EXECUTED", "EXECUTING"]).toContain((await proposal(p.id)).status);
+    expect(((await proposal(p.id)) as unknown as { signed_note?: unknown }).signed_note).toMatchObject({ signatures: ["passkey", "security_key"] });
     expect(challengeFor(p.terms_sha256)).toBe(p.challenge);
   });
 });

@@ -15,6 +15,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { signedNote } from "../src/policy/signedNote.js";
 import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { openDb, type DB } from "../src/db/open.js";
@@ -196,6 +197,19 @@ describe("the worker leg on a ledger: bound with the leg model, both signatures 
       await expect(sign(right.buffer.slice(right.byteOffset, right.byteOffset + 32) as ArrayBuffer, { ...rec, ...moved })).rejects.toThrow(/AES-GCM refused/);
     }
     expect(c.db.prepare("SELECT COUNT(*) AS n FROM passkey_assertions").get()).toEqual({ n: 0 });
+  });
+
+  it("a payment's note names both keys, and there is none once its terms are not what they signed", async () => {
+    const c = await company();
+    await bindLeg(c);
+    const terms = { ...refundTerms("P-0001", "0.60"), kind: "supplier_payment", payee: "Bergtex Textil GmbH", amount: "0.60", currency: "EUR", invoice_no: "BTX-1" } as unknown as ReturnType<typeof refundTerms>;
+    createProposal(c.db, { terms, createdBy: "support" }, t0);
+    const hash = termsHash(terms);
+    expect(signedNote(c.db, "P-0001")).toBeNull();
+    expect(await approve(c, "P-0001", hash, await bothLegs(c, hash))).toMatchObject({ status: "approved" });
+    expect(signedNote(c.db, "P-0001")).toMatchObject({ payee: "Bergtex Textil GmbH", signatures: ["passkey", "post_quantum"], terms_sha256: hash });
+    c.db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = 'P-0001'").run(JSON.stringify({ ...terms, payee: "Someone else" }));
+    expect(signedNote(c.db, "P-0001")).toBeNull();
   });
 
   it("the guard refuses a transfer when the stored leg was tampered with or deleted", async () => {
