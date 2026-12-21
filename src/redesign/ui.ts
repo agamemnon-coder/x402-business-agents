@@ -516,6 +516,7 @@ export function page(o: { title: string; description: string; /** The page's one
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
   /** The way on as the band between the page and its footer (src/ui/siteFlow.ts): its link; Home's with the seal's detail in it. */ invite?: string; inviteSeal?: boolean;
   /** The exact same-origin paths the page's script may start as a worker (Trusted Types, src/ui/trustedTypes.ts). */ workers?: readonly string[];
+  /** Script files of this site's own, after the page's script; the page's policy must allow each by its hash (src/ui/sealMotion.ts). */ scripts?: string;
   /** The page's language (21 Dec 2026: /nl is Dutch); default English. */ lang?: "en" | "nl" }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
   // is a page of the site, inside the page's one <style> and one <script>, so the page's CSP hashes cover them. The bar
@@ -525,7 +526,7 @@ export function page(o: { title: string; description: string; /** The page's one
   const stage = o.js === undefined ? false : o.stage;
   const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs(o.workers ?? [])}${stage === false ? "" : STAGE_JS}
-${js}</script>`;
+${js}</script>${o.scripts ? `\n${o.scripts}` : ""}`;
   return formerlyMetal(`<!doctype html>
 <html lang="${o.lang ?? "en"}">
 <head>

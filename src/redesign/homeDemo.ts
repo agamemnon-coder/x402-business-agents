@@ -89,7 +89,7 @@ export const DEMO_COPY = {
   usedSay: ["This invoice is", "already paid."], used: "Purser pays an invoice once. Start again for a new test company.",
   goneSay: ["Your test company", "was deleted."], gone: "Test companies last 24 hours. Start again for a new one.",
   failedSay: ["That didn't", "go through."],
-  seal: { waiting: "The seal of this payment, faint: it is not signed yet.", signed: "The seal of this payment, printed: it is signed.", refused: "The seal in two halves that do not meet: what you signed on the left, what was asked on the right." },
+  seal: { waiting: "Empty rings: this payment is not signed yet.", signed: "The seal of this payment, printed: it is signed.", refused: "The seal in two halves that do not meet: what you signed on the left, what was asked on the right." },
   noscript: "The live demo needs JavaScript, and a person with a passkey: Face ID, a fingerprint or a security key.",
 } as const;
 
@@ -378,7 +378,8 @@ export const DEMO_JS = `(() => {
       const body = await approvalBody(c, { terms_sha256: S.proposal.terms_sha256, challenge: S.proposal.challenge }), cred = body.credential;
       const a = await api("POST", P(S.proposal.id) + "/approve", body);
       need(a, a.status === 200 && a.json.status === "approved");
-      S.cred = cred; S.pq = body.pq ?? null; S.leg = body.pq ? "bound" : leg === "native" || leg === "skipped" ? leg : "none"; S.passed = ["sign"]; S.signedAt = new Date().toISOString(); save();
+      // The engine verified the signature over the exact terms: only now is the seal engraved, while the payment is made.
+      S.cred = cred; S.pq = body.pq ?? null; S.leg = body.pq ? "bound" : leg === "native" || leg === "skipped" ? leg : "none"; S.passed = ["sign"]; S.signedAt = new Date().toISOString(); save(); if (me === run) draw("signed", true);
       if (a.json.held === true) {
         const y = await api("POST", P(S.proposal.id) + "/pay", withPq({ terms, credential: cred }));
         need(y, y.status === 200 && (y.json.outcome === "paid" || y.json.outcome === "paid_once"));

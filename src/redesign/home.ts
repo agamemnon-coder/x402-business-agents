@@ -26,7 +26,8 @@ import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./money
 import { TOUR_ID } from "./tour.js";
 import { DEMO_CSS, DEMO_JS, DEMO_SIGNED_EVENT, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
 import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
-import { GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.js";
+import { MOVING_CSS, motionTag } from "../ui/sealMotion.js";
+import { GLOBE_COPY, GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.js";
 import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
 import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
 import { builtOnRows } from "./builtOnRows.js";
@@ -116,7 +117,7 @@ const noteHtml = () => {
   const N = HOME_COPY.note;
   return `<section class="part" id="note" aria-labelledby="h-note"><div class="wrap"><div class="nt"><h2 id="h-note">${esc(N.head)}</h2><div><p class="lead">${esc(N.lead)}</p><a class="btn" href="/verify">${esc(N.check)}</a></div></div>
 <div class="purser-note" id="h-paper"></div>
-<div class="nt-foot"><p id="h-note-say" role="status">${esc(N.example)}</p><div class="nt-acts" id="h-note-acts" hidden><button type="button" id="h-note-png">${esc(N.save)}</button><button type="button" id="h-note-print">${esc(N.print)}</button><button type="button" id="h-note-proof" hidden>${esc(N.proof)}</button></div></div></div></section>`;
+<div class="nt-foot"><p id="h-note-say" role="status">${esc(N.example)}</p><button type="button" class="nt-stop" id="h-note-stop" data-pause="${esc(GLOBE_COPY.pause)}" data-play="${esc(GLOBE_COPY.play)}" hidden>${esc(GLOBE_COPY.pause)}</button><div class="nt-acts" id="h-note-acts" hidden><button type="button" id="h-note-png">${esc(N.save)}</button><button type="button" id="h-note-print">${esc(N.print)}</button><button type="button" id="h-note-proof" hidden>${esc(N.proof)}</button></div></div></div></section>`;
 };
 const linesHtml = (id: string, head: string, rows: readonly { title: string; html: string }[], after = "") => `<section class="lines wrap" id="${id}" aria-labelledby="h-${id}"><h2 id="h-${id}">${esc(head)}</h2><div><dl>${rows.map((x) => `<dt>${esc(x.title)}</dt><dd>${x.html}</dd>`).join("")}</dl>${after}</div></section>`;
 const mail = (to: string) => `<a href="mailto:${to}">${to}</a>`;
@@ -162,8 +163,8 @@ export const HOME_CSS = `
 .part .purser-note { box-shadow: 0 1px 0 var(--line), 0 34px 60px -34px rgba(11, 28, 44, .45); }
 .nt-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 40px; flex-wrap: wrap; margin-top: 34px; font-size: 16px; color: var(--muted); } .nt-foot p { margin: 0; }
 .nt-acts { display: flex; gap: 0 26px; flex-wrap: wrap; } .nt-acts[hidden] { display: none; }
-.nt-acts button { min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.nt-acts button[hidden] { display: none; }
+.nt-stop, .nt-acts button { min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; } .nt-stop { margin-left: auto; }
+.nt-stop[hidden], .nt-acts button[hidden] { display: none; }
 #note { padding-bottom: 136px; }
 .att { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
 .att p { color: var(--night-soft); font-size: 20px; line-height: 1.45; margin: 24px 0 0; max-width: 24em; } .att .att-by { font-size: 17px; }
@@ -324,7 +325,7 @@ ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}`, body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}`, scripts: motionTag(), body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

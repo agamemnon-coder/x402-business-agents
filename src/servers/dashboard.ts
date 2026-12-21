@@ -3,6 +3,7 @@
 // The page uses relative URLs only, so the same file can later be served by another host unchanged.
 
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
+import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
@@ -123,6 +124,8 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   // and one still picture per theme for a browser that cannot draw it (npx tsx scripts/engraved-globe-still.ts).
   [LAND_FILE]: { type: "text/plain; charset=utf-8", body: Buffer.from((JSON.parse(readFileSync(new URL("../../scripts/security-visuals/land-mask.json", import.meta.url), "utf8")) as { rle: string }).rle) },
   ...Object.fromEntries(Object.values(GLOBE_STILLS).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
+  // Home's motion (21 Dec 2026, src/ui/sealMotion.ts): the page loads it by its hash.
+  [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
   // Site audit, 19 Nov: the official wordmark scaled to 306 x 42 (3x the badge), resized only; the original stays in src/ui/logos/.
   "logo-airwallex.png": { type: "image/png", body: readFileSync(new URL("../ui/logos/airwallex-306x42.png", import.meta.url)) },
   "logo-metal.svg": { type: "image/svg+xml", body: readFileSync(new URL("../ui/logos/metal.svg", import.meta.url)) },
@@ -442,7 +445,8 @@ export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 // 21 Dec 2026: the live demo is on Home (src/redesign/homeDemo.ts), so Home may call this site (connect-src 'self'),
 // and nothing else; no request leaves the page before the visitor presses Sign.
 // worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
-const homeCsp = (html: string) => { const csp = cspFor(html); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
+// Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
+const homeCsp = (html: string) => { const csp = cspFor(html).replace(/script-src [^;]+/, (s) => `${s} '${MOTION_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();

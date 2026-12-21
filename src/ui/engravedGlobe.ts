@@ -79,7 +79,7 @@ const B = "`";
 /** What the script draws with: names, places and rules, by index; no country is named in the script itself. */
 const DATA = () => { const p = globePlaces(); return { P: p.map((x) => [x.name, x.lon, x.lat, x.how]), T: GLOBE_TOUR.map((c) => { const i = p.findIndex((x) => x.code === c); if (i < 1) throw new Error(`globe: ${c} is not on it`); return i; }), land: `/assets/${versioned(LAND_FILE)}`, still: { light: `/assets/${versioned(GLOBE_STILLS.light)}`, dark: `/assets/${versioned(GLOBE_STILLS.dark)}` }, pause: GLOBE_COPY.pause, play: GLOBE_COPY.play }; };
 
-export const globeJs = (): string => String.raw`(() => {
+export const globeJs = (): string => String.raw`const PurserGlobe = (() => {
 const D = ${JSON.stringify(DATA())};
 const draw=(cv,over,P,TOUR,LAND_RLE)=>{
  const gl=cv.getContext('webgl2',{antialias:true,premultipliedAlpha:true,failIfMajorPerformanceCaveat:false});if(!gl)return null;
@@ -159,11 +159,11 @@ const draw=(cv,over,P,TOUR,LAND_RLE)=>{
  }
  return frame};
 const by = (id) => document.getElementById(id), pic = by("g-pic"), cv = by("g-gl"), over = by("g-ov"), now = by("g-now"), stop = by("g-stop");
-if (!pic || typeof IntersectionObserver !== "function") return;
+if (!pic || typeof IntersectionObserver !== "function") return null;
 const small = matchMedia("(max-width: 900px)"), night = matchMedia("(prefers-color-scheme: dark)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : night.matches; };
 const saver = !!(navigator.connection && navigator.connection.saveData);
-let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, id = 0, t = 0, last = 0, shown = -1, slow = 0, img = null;
+let land = null, frame = null, asking = false, seen = false, paused = false, dead = false, weak = false, held = false, resting = false, id = 0, t = 0, last = 0, shown = -1, slow = 0, img = null;
 let ratio = Math.min(small.matches ? 2 : 3, devicePixelRatio || 1);
 const place = () => (small.matches ? { cx: .5, cy: .5, r: .46 } : { cx: .69, cy: .5, r: .45 });
 const quiet = () => calm.matches || saver || weak;
@@ -171,7 +171,7 @@ const quiet = () => calm.matches || saver || weak;
 const picture = () => { if (!img) { img = document.createElement("img"); img.alt = ""; img.width = 1600; img.height = 1000; pic.append(img); } img.src = D.still[dark() ? "dark" : "light"]; cv.hidden = true; over.style.opacity = "0"; stop.hidden = true; now.hidden = true; };
 const paint = (still) => { const i = frame(t, { ...place(), dark: dark(), still, dpr: ratio }); if (i > 0 && i !== shown) { shown = i; now.firstChild.textContent = D.P[i][0]; now.lastChild.textContent = D.P[i][3]; } };
 const step = (at) => {
-  id = 0; if (!frame || paused || !seen || document.hidden) return;
+  id = 0; if (!frame || paused || held || !seen || document.hidden) return;
   const ms = last ? at - last : 16; last = at; t += Math.min(ms, 250) / 1000; paint(false);
   // Frames that keep taking over 20 ms: fewer pixels, not a slower page.
   // Still far too slow at the fewest (no graphics card at all): one still frame, as for less motion.
@@ -184,12 +184,15 @@ const begin = async () => {
   try { if (!land) { const r = await fetch(D.land); if (!r.ok) throw Error("land " + r.status); land = await r.text(); } frame = draw(cv, over, D.P, D.T, land); } catch (e) { frame = null; }
   asking = false; if (frame) go(); else { dead = true; picture(); }
 };
-cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); frame = null; cancelAnimationFrame(id); id = 0; picture(); });
-cv.addEventListener("webglcontextrestored", () => { if (img) { img.remove(); img = null; } cv.hidden = false; over.style.opacity = ""; dead = false; begin(); });
+cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); frame = null; cancelAnimationFrame(id); id = 0; if (!resting) picture(); });
+cv.addEventListener("webglcontextrestored", () => { if (img) { img.remove(); img = null; } cv.hidden = false; over.style.opacity = ""; dead = resting = false; begin(); });
 new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) begin(); }, { rootMargin: "500px" }).observe(pic);
 new IntersectionObserver((l) => { seen = l[l.length - 1].isIntersecting; if (seen) go(); }).observe(pic);
 document.addEventListener("visibilitychange", go); calm.addEventListener("change", go);
 const again = () => { if (img) picture(); else if (frame && !id) paint(quiet()); };
 night.addEventListener("change", again); addEventListener("resize", again); new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 stop.addEventListener("click", () => { paused = !paused; stop.textContent = paused ? D.play : D.pause; if (!paused) go(); });
+/** For src/ui/sealMotion.ts: hold it while the seal unwinds into it, and give its memory back while others need it more. */
+let ext = null;
+return { place, failed: () => dead || quiet(), hold: (on) => { held = on; if (!on) go(); }, rest: () => { const g = frame && cv.getContext("webgl2"); ext = g && g.getExtension("WEBGL_lose_context"); if (ext) { resting = true; ext.loseContext(); } }, wake: () => { if (ext) ext.restoreContext(); ext = null; } };
 })();`;

@@ -20,9 +20,15 @@
  *                                     data-signatures="passkey[,pq]" data-asked-sha256>
  *   PurserSeal.noteSvg(fields)        the note as an SVG text (vector: 1200 by 530 units)
  *   PurserSeal.rings / radius / micro the pure drawing, for tests and other renderers
+ *   PurserSeal.at(el)                 the seal or the note that stands in el; its live(fn) hands the drawing to fn (a
+ *                                     moving one, src/ui/sealMotion.ts) and live(null) takes it back
+ *   PurserSeal.kit                    the drawing's own parts, so that a moving drawing has no copy of them
  *   signatures: "passkey", "passkey,pq", or "pq-passkey" (one signature, by a passkey that is itself post-quantum)
  *
  * It follows the page: light, or dark by the system setting or data-theme. What is shared or printed is on white paper.
+ *
+ * A payment nobody signed has no pattern yet: the waiting state is plain rings, one for every four lines of the seal that
+ * would come. An engraved seal always means a signature that was verified.
  *
  * What moves, and what it costs: every line is stroked once, into a few stacked canvases. The colour-shifting ink is two
  * printings of the same lines whose opacity trades places, and the two families drift a few pixels apart: opacity and
@@ -54,9 +60,9 @@ export const SEAL_MAX_PX = 1700;
 export const SEAL_JS = String.raw`
 const PurserSeal = (() => {
   const TAU = Math.PI * 2, MAX = ${SEAL_MAX_PX}, STEPS = 720, FONT = '"Mona Sans", Inter, system-ui, sans-serif';
-  const LIGHT = { a: ["#1f3fd6", "#7429cf", "#cc1f73"], b: ["#007f78", "#0e8fb3", "#1f3fd6"], badA: ["#d1320a", "#e8590c", "#b0184a"], badB: ["#e8590c", "#d1320a", "#f08c00"], ink: "#0b1c2c", bad: "#d1320a", soft: "#46596a", serial: "#c42f08", paper: "251,253,252", weave: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], quill: ["#1f3fd6", "#0b1c2c", "#7429cf"], faint: .42 };
+  const LIGHT = { a: ["#1f3fd6", "#7429cf", "#cc1f73"], b: ["#007f78", "#0e8fb3", "#1f3fd6"], badA: ["#d1320a", "#e8590c", "#b0184a"], badB: ["#e8590c", "#d1320a", "#f08c00"], ink: "#0b1c2c", bad: "#d1320a", soft: "#46596a", serial: "#c42f08", paper: "251,253,252", weave: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], quill: ["#1f3fd6", "#0b1c2c", "#7429cf"], faint: .42, blank: "#7b909d", blankA: .5 };
   // In the dark the inks glow, and so does the note, like a banknote under ultraviolet light.
-  const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", serial: "#ff7a52", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34 };
+  const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", serial: "#ff7a52", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34, blank: "#6d879c", blankA: .55 };
   const NIGHT = ["#ffffff", "#9fd8ff", "#c9b6ff"];
   const SIGNED = ${JSON.stringify(NOTE_SIGNED)}, SANDBOX = ${JSON.stringify(NOTE_SANDBOX)}, CHECK = ${JSON.stringify(NOTE_CHECK)};
 
@@ -179,17 +185,22 @@ const PurserSeal = (() => {
 
   // ---- Canvas ----
 
+  /** What stands in an element: its seal or its note. */
+  const mounted = new WeakMap();
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const inks = () => { const t = document.documentElement.dataset.theme; return (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) ? DARK : LIGHT; };
   const scale = (w, h) => Math.min(2, devicePixelRatio || 1, MAX / Math.max(w, h));
   const sheet = (w, h, d, cv) => { const c = cv || document.createElement("canvas"); c.width = Math.round(w * d); c.height = Math.round(h * d); const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return [c, g]; };
   /** The rings' lines in black, around (x, y): the mask the ink is laid over. */
-  const strokeRings = (g, list, x, y, R, width) => {
+  const strokeRings = (g, list, x, y, R, width, colour = "#000") => {
     // A small seal carries fewer of the same lines, or they would run together into a blot.
-    g.save(); g.translate(x, y); g.lineWidth = width; g.strokeStyle = "#000"; const steps = R < 130 ? 360 : STEPS, every = R < 60 ? 5 : R < 130 ? 2 : 1;
+    g.save(); g.translate(x, y); g.lineWidth = width; g.strokeStyle = colour; const steps = R < 130 ? 360 : STEPS, every = R < 60 ? 5 : R < 130 ? 2 : 1;
     for (const r of list) for (let i = 0; i < r.lines; i += every) { g.beginPath(); for (let k = 0; k <= steps; k++) { const t = k / steps * TAU, z = R * radius(r, i, t); if (k) g.lineTo(z * Math.cos(t), z * Math.sin(t)); else g.moveTo(z * Math.cos(t), z * Math.sin(t)); } g.stroke(); }
     g.restore();
   };
+  /** The empty rings of a payment nobody signed: evenly spaced, one for every four lines, the same whatever the hash. */
+  const BLANK = [.43, .985];
+  const strokeBlanks = (g, lines, x, y, R, I) => { const n = lines / 4; g.save(); g.lineWidth = .9; g.strokeStyle = I.blank; g.globalAlpha = I.blankA; for (let k = 0; k < n; k++) { g.beginPath(); g.arc(x, y, R * (BLANK[0] + (BLANK[1] - BLANK[0]) * k / (n - 1)), 0, TAU); g.stroke(); } g.restore(); };
   /** Ink over whatever is drawn: a turn of colours around (x, y), from angle ph. */
   const lay = (g, cols, x, y, w, h, ph) => {
     let s = cols[0];
@@ -233,13 +244,13 @@ const PurserSeal = (() => {
   /** One payment's seal in el, a square box with a position of its own; what already stands in el stays above it. */
   const seal = (el, first) => {
     const base = layer(el), fam = { b: [layer(el, true), layer(el, true)], a: [layer(el, true), layer(el, true)] }, all = [base, ...fam.b, ...fam.a]; el.prepend(...all);
-    let o = {}, stopRun = null;
+    let o = {}, stopRun = null, living = null;
     // A few pixels on a large seal, less on a small one, and none on a refused one: its halves belong on their own side.
     const shift = (s, x, y) => { const far = o.state === "refused" ? 0 : Math.min(5, el.clientWidth / 90); for (const [k, dir] of [["a", 1], ["b", -1]]) { fam[k].forEach((c) => { c.style.transform = "translate(" + (x * far * dir).toFixed(1) + "px," + (y * far * dir).toFixed(1) + "px)"; }); fam[k][1].style.opacity = s.toFixed(2); } };
     fam.a[1].style.opacity = fam.b[1].style.opacity = "0";
     /** Draws the state as it stands; print: the ink arrives. */
     const draw = (print) => {
-      if (stopRun) stopRun(); stopRun = null;
+      if (stopRun) stopRun(); stopRun = null; if (living) { living(o, false); return; }
       const w = el.clientWidth, h = el.clientHeight, sha = bytes(o.sha), no = o.state === "refused" ? bytes(o.asked) : null; if (!w || !h || !sha) return;
       const d = scale(w, h), cx = w / 2, cy = h / 2, R = Math.min(w, h) * .436, I = inks(), which = families(o.signatures === "pq-passkey" ? "passkey" : o.signatures), big = R > 130, width = big ? .8 : .7, rest = o.state === "waiting";
       const [, g] = sheet(w, h, d, base);
@@ -252,10 +263,10 @@ const PurserSeal = (() => {
         const [c2, q2] = sheet(w, h, d); strokeRings(q2, mine(no), cx, cy, R, width); lay(q2, I[k === "a" ? "badA" : "badB"], cx, cy, w, h, ph);
         const [c3, q3] = sheet(w, h, d); half(q3, false, () => q3.drawImage(c, 0, 0, w, h)); half(q3, true, () => q3.drawImage(c2, 0, 0, w, h)); return c3;
       };
-      const kinds = ["b", "a"].filter((k) => which.includes(k)), sheets = {}; for (const k of kinds) sheets[k] = printing(k, .4);
+      const kinds = ["b", "a"].filter((k) => which.includes(k)), sheets = {}; if (!rest) for (const k of kinds) sheets[k] = printing(k, .4);
       const paperwork = (faint) => {
-        g.clearRect(0, 0, w, h); if (faint) { g.globalAlpha = I === DARK ? .4 : .26; for (const k of kinds) g.drawImage(sheets[k], 0, 0, w, h); g.globalAlpha = 1; }
-        if (big && o.text) { g.globalAlpha = faint && rest ? .5 : .8; const px = R > 300 ? 8.5 : 7.5; if (no) { half(g, false, () => strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink)); half(g, true, () => strokeMicro(g, o.askedText || o.text, cx, cy, R * 1.04, px, I.bad)); } else strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink); g.globalAlpha = 1; }
+        g.clearRect(0, 0, w, h); if (rest) { strokeBlanks(g, rings(sha, which).reduce((n, r) => n + r.lines, 0), cx, cy, R, I); return; } if (faint) { g.globalAlpha = I === DARK ? .4 : .26; for (const k of kinds) g.drawImage(sheets[k], 0, 0, w, h); g.globalAlpha = 1; }
+        if (big && o.text) { g.globalAlpha = .8; const px = R > 300 ? 8.5 : 7.5; if (no) { half(g, false, () => strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink)); half(g, true, () => strokeMicro(g, o.askedText || o.text, cx, cy, R * 1.04, px, I.bad)); } else strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink); g.globalAlpha = 1; }
         if (no) { g.strokeStyle = I.ink; g.lineWidth = 1.5; for (const y of [-1, 1]) { g.beginPath(); g.moveTo(cx, cy + y * R * .42); g.lineTo(cx, cy + y * R * (y < 0 ? 1.02 : 1.1)); g.stroke(); } }
       };
       const put = (c, from, clip) => { const q = c.getContext("2d"); q.save(); q.setTransform(d, 0, 0, d, 0, 0); if (clip) { q.beginPath(); clip(q); q.clip(); } else q.clearRect(0, 0, w, h); q.globalAlpha = .92; q.drawImage(from, 0, 0, w, h); q.restore(); };
@@ -271,11 +282,15 @@ const PurserSeal = (() => {
       };
       id = requestAnimationFrame(step); stopRun = () => cancelAnimationFrame(id);
     };
-    const set = (next, print) => { o = { ...o, ...next }; draw(print); };
+    const set = (next, print) => { const was = JSON.stringify(o); o = { ...o, ...next }; if (print && was === JSON.stringify(o)) return; if (living) living(o, !!print); else draw(print); };
     const unlight = light(el, shift), unwatch = watch(el, () => draw()); set(first || {});
-    return { set, print: (next) => set(next || {}, true), stop: () => { if (stopRun) stopRun(); unlight(); unwatch(); all.forEach((c) => c.remove()); } };
+    /** Another drawing in this one's place: told every state, now and from now on; null: this one again. */
+    const live = (fn) => { living = fn; if (stopRun) stopRun(); stopRun = null; for (const c of all) c.style.display = fn ? "none" : ""; if (fn) fn(o, false); else draw(); };
+    const api = { set, live, print: (next) => set(next || {}, true), stop: () => { if (stopRun) stopRun(); unlight(); unwatch(); mounted.delete(el); all.forEach((c) => c.remove()); } };
+    mounted.set(el, api); return api;
   };
 
+  const writeWords = (g, f, I) => { g.textBaseline = "alphabetic"; for (const t of words(f)) { g.font = t.w + " " + t.s + "px " + FONT; g.fillStyle = I[t.c]; g.textAlign = t.end ? "right" : "left"; if ("letterSpacing" in g) g.letterSpacing = (t.sp || 0) + "px"; g.fillText(t.t, t.x, t.y); } };
   /** The whole note on one canvas of w by h; ph turns its inks. White paper unless the page asks for its dark inks: a picture that leaves the page and a print always are. */
   const paintNote = (g, f, w, h, d, ph, I = LIGHT) => {
     const PAPER = I.paper, b = bytes(f.sha), k = w / NW; if (!b) return;
@@ -287,26 +302,41 @@ const PurserSeal = (() => {
     g.beginPath(); g.arc(NX, NY, NR * 1.105, 0, TAU); g.fillStyle = "rgba(" + PAPER + ",.96)"; g.fill(); g.restore();
     const list = rings(b, noteFamilies(f)); for (const n of ["b", "a"]) { const mine = list.filter((r) => r.ink === n); if (mine.length) put(part((q) => strokeRings(q, mine, NX, NY, NR, Math.max(.75, .6 / k)), turn(I[n])), .94); }
     put(part((q) => { q.translate(NX, NY); q.fillStyle = "#000"; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); } q.translate(-NX, -NY); }, turn(I.quill)), 1);
-    g.save(); g.scale(k, k); strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink); g.textBaseline = "alphabetic";
-    for (const t of words(f)) { g.font = t.w + " " + t.s + "px " + FONT; g.fillStyle = I[t.c]; g.textAlign = t.end ? "right" : "left"; if ("letterSpacing" in g) g.letterSpacing = (t.sp || 0) + "px"; g.fillText(t.t, t.x, t.y); }
-    g.restore();
+    g.save(); g.scale(k, k); strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink);
+    writeWords(g, f, I); g.restore();
+  };
+  /**
+   * The note's plates, for a drawing that inks and lights it itself: one sheet with the lines (red: the waves, and the
+   * quill inside the seal; green: the passkey's family; blue: the post-quantum key's) and one with the words.
+   */
+  const plates = (f, k, I) => {
+    const b = bytes(f.sha), [lines, q] = sheet(NW, NH, k), [text, g] = sheet(NW, NH, k); if (!b) return null;
+    q.fillStyle = "#000"; q.fillRect(0, 0, NW, NH); q.globalCompositeOperation = "lighter";
+    q.save(); q.beginPath(); q.rect(0, 0, NW, NH); q.arc(NX, NY, NR * 1.08, 0, TAU, true); q.clip(); q.strokeStyle = "#f00"; q.lineWidth = .8;
+    for (const l of weave(b)) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.stroke(); } q.restore();
+    const list = rings(b, noteFamilies(f)); for (const [n, c] of [["a", "#0f0"], ["b", "#00f"]]) strokeRings(q, list.filter((r) => r.ink === n), NX, NY, NR, Math.max(.62, .6 / k), c);
+    q.save(); q.translate(NX, NY); q.fillStyle = "#f00"; for (const s of engraving()) { q.beginPath(); s.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); q.fill(); } q.restore();
+    strokeMicro(g, micro(f), NX, NY, NR * 1.05, 8.2, I.ink); writeWords(g, f, I); return { lines, text };
   };
   const fontsReady = () => (document.fonts && document.fonts.load ? Promise.all(["640 20px", "760 112px"].map((s) => document.fonts.load(s + " " + FONT))).catch(() => {}) : Promise.resolve());
   /** The note in el: two printings on top of each other, whose opacity trades places as the light moves; the paper tilts a little. */
   const note = (el, first) => {
-    let f = first; const sheets = [layer(el), layer(el, true)]; sheets[1].style.opacity = "0"; el.setAttribute("role", "img");
+    let f = first, living = null; const sheets = [layer(el), layer(el, true)]; sheets[1].style.opacity = "0"; el.setAttribute("role", "img");
     if (!still()) el.style.transition = EASE;
-    const draw = () => { const w = el.clientWidth, h = w * NH / NW; if (!w || !f) return; const d = scale(w, h); el.setAttribute("aria-label", noteLabel(f)); sheets.forEach((c, i) => { const [, g] = sheet(w, h, d, c); paintNote(g, f, w, h, d, .9 + i * 1.7, inks()); }); };
-    const unlight = light(el, (s, x, y) => { sheets[1].style.opacity = s.toFixed(2); el.style.transform = "perspective(1600px) rotateX(" + (-y * 3).toFixed(2) + "deg) rotateY(" + (x * 4).toFixed(2) + "deg)"; });
+    const draw = () => { const w = el.clientWidth, h = w * NH / NW; if (!w || !f) return; const d = scale(w, h); el.setAttribute("aria-label", noteLabel(f)); if (living) { living(f); return; } sheets.forEach((c, i) => { const [, g] = sheet(w, h, d, c); paintNote(g, f, w, h, d, .9 + i * 1.7, inks()); }); };
+    const unlight = light(el, (s, x, y) => { if (living) return; sheets[1].style.opacity = s.toFixed(2); el.style.transform = "perspective(1600px) rotateX(" + (-y * 3).toFixed(2) + "deg) rotateY(" + (x * 4).toFixed(2) + "deg)"; });
     const unwatch = watch(el, draw); draw();
-    return {
+    const api = {
       set: (next) => { f = { ...f, ...next }; draw(); },
+      /** Another drawing in this one's place (told the fields, now and at each change); null: this one again. What is saved and printed stays this one's. */
+      live: (fn) => { living = fn; el.style.transform = ""; for (const c of sheets) c.style.display = fn ? "none" : ""; draw(); },
       /** A picture of it, 180 mm wide at 300 dots an inch and a little more. */
       png: async () => { await fontsReady(); const [c, g] = sheet(NW, NH, 2); paintNote(g, f, NW, NH, 2, .9); return new Promise((done) => c.toBlob(done, "image/png")); },
       /** The browser's own print window, with the note alone on the page, as vectors. */
       print: () => { const t = noteTree(f); if (!t) return; const box = document.createElement("div"); box.className = "purser-print"; box.append(treeEl(t)); document.body.append(box); document.body.classList.add("purser-printing"); const end = () => { box.remove(); document.body.classList.remove("purser-printing"); }; addEventListener("afterprint", end, { once: true }); print(); },
-      stop: () => { unlight(); unwatch(); sheets.forEach((c) => c.remove()); },
+      stop: () => { unlight(); unwatch(); mounted.delete(el); sheets.forEach((c) => c.remove()); },
     };
+    mounted.set(el, api); return api;
   };
 
   /** A large detail of a payment's seal in one night ink, still. */
@@ -338,15 +368,15 @@ const PurserSeal = (() => {
     };
   };
 
-  const mounted = new WeakMap();
   /** Fills or refills every slot under root. The words beside a slot say what it shows. */
   const slots = (root = document) => {
     for (const el of root.querySelectorAll("[data-purser-seal]")) {
       const s = el.dataset, o = { sha: s.termsSha256, signatures: s.signatures || "passkey", state: s.state || "signed", asked: s.askedSha256, text: s.text };
-      const at = mounted.get(el); if (at) at.set(o); else mounted.set(el, seal(el, o));
+      const at = mounted.get(el); if (at) at.set(o); else seal(el, o);
     }
   };
-  return { bytes, families, rings, radius, micro, noteSvg, seal, note, detail, broken, slots };
+  const kit = { blank: BLANK, box: [NW, NH, NX, NY, NR], inks: () => { const I = inks(); return { ...I, dark: I === DARK }; }, sheet, strokeMicro, plates, fontsReady, noteFamilies, still };
+  return { bytes, families, rings, radius, micro, noteSvg, seal, note, detail, broken, slots, kit, at: (el) => mounted.get(el) || null };
 })();
 `;
 
