@@ -243,7 +243,7 @@ export const GROWTH_JS = `
     if (s.week) { s.week.drafts.forEach(function (d) { week.append(gwPost(d)); }); if (s.week.note) { var n = el("div", "gw-part"); n.append(el("p", "gw-sub", s.week.note)); week.append(n); } }
     else { var m = el("div", "gw-next"); m.append(el("span", "gw-sub", "One LinkedIn post, one article outline and one answer page idea, from committed records only."), gwB("Make them", function () { gwDo({ action: "week" }); })); week.append(m); }
     $("gw-blocked").textContent = s.blocked + " on the list, kept as sealed codes instead of names.";
-    $("gw-unread").textContent = s.unreadable ? s.unreadable + (s.unreadable === 1 ? " company was" : " companies were") + " stored under another key and cannot be shown. They are deleted on their own day." : "";
+    $("gw-unread").textContent = s.seal_key_missing ? "Set PILOT_SEAL_KEY first. Leads are stored only sealed." : s.unreadable ? s.unreadable + (s.unreadable === 1 ? " company was" : " companies were") + " stored under another key and cannot be shown. They are deleted on their own day." : "";
     var ag = $("gw-agents"); ag.textContent = "";
     ag.append(gwRow(s.agents.on ? "Claude reads and drafts" : "Claude is not used", s.agents.why || "The first message's opening, the fit questions and the week's theme.", s.agents.on ? "On" : "Off"),
       gwRow("Spent today", "Stops at $" + s.agents.budget_usd.toFixed(2) + " a day.", "$" + s.agents.spent_usd.toFixed(2)), gwRow("Every message is from", s.sender.name + ", KvK " + s.sender.kvk));

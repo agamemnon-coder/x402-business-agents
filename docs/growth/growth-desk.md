@@ -8,7 +8,7 @@
 
 [![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#what-it-never-does)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-0ea5e9?style=flat-square&labelColor=1f2937)](#what-it-never-does)&nbsp;[![Agents: off until switched on](https://img.shields.io/badge/agents-off_until_switched_on-6b7280?style=flat-square&labelColor=1f2937)](#switching-the-agents-on)
 
-[15 minutes](#15-minutes-a-day) · [The agents](#what-each-agent-does) · [The profile](#the-ideal-customer-profile) · [Never](#what-it-never-does) · [The data](#where-the-data-lives) · [Switching on](#switching-the-agents-on) · [Tests](#tests)
+[15 minutes](#15-minutes-a-day) · [The agents](#what-each-agent-does) · [The profile](#the-ideal-customer-profile) · [Never](#what-it-never-does) · [The data](#where-the-data-lives) · [The seal key](#before-you-start-the-seal-key) · [Switching on](#switching-the-agents-on) · [Tests](#tests)
 
 </div>
 
@@ -79,8 +79,8 @@ fit* or *No fit*.
 
 Only behind `/inbox`, in the pilot inbox's own store ([`worker/src/growthDesk.ts`](../../worker/src/growthDesk.ts)). Never
 in this repository, never in a log line. Everything about a company or a person is sealed there (AES-256-GCM, a key per
-row, under `PILOT_SEAL_KEY`, or the relay token while that is not set). A company you never wrote to is deleted after 90 days, one you wrote to 12 months
-after the last message. *Erase* and *They said stop* delete everything about them at once. After a stop, a sealed hash of the
+row, under `PILOT_SEAL_KEY` and nothing else): without that key the desk stores no company, contact, draft or message, and
+says so. A company you never wrote to is deleted after 90 days, one you wrote to 12 months after the last message. *Erase* and *They said stop* delete everything about them at once. After a stop, a sealed hash of the
 address and of the company's domain stays, with the day, so that Purser remembers not to write. The full list is in
 [data-inventory.md](../privacy/data-inventory.md#the-growth-desk-the-sites-worker).
 
@@ -89,6 +89,17 @@ numbers and account numbers taken out) and the company's name. Never what people
 
 **Pilots started and finished** are counted from what you tap in a conversation. The companies' pilot periods themselves
 are in Purser Cloud, which this desk cannot read.
+
+## Before you start: the seal key
+
+`PILOT_SEAL_KEY` must be set first, at least 32 characters. In a terminal in `worker/`: `openssl rand -base64 32` makes one,
+`npx wrangler secret put PILOT_SEAL_KEY` stores it. Until then the page shows "Set PILOT_SEAL_KEY first. Leads are stored
+only sealed." and no page is read.
+
+To change it later, set the old value as `PILOT_SEAL_KEY_PREVIOUS` and the new one as `PILOT_SEAL_KEY`. The hourly job seals
+everything again, ten rows of each table a run. Delete the old one only when `sealing.under_previous_key` in
+`GET /api/pilot-requests` counts 0 everywhere ([key-management.md](../security/key-management.md)). Deleted earlier, the
+do-not-contact list cannot be read, and the desk then writes to nobody until the old key is set back.
 
 ## Switching the agents on
 
@@ -100,8 +111,6 @@ The desk works without them: you answer the questions, and code writes the messa
 
 They stop at USD 0.50 a day (`GROWTH_DAILY_USD`); the desk then says so and code takes over. `off` switches them off.
 `/inbox` itself needs `PILOT_INBOX_KEY`, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`; `PILOT_OWNER_EMAILS` names who may open it.
-Change `PILOT_SEAL_KEY`, or the relay token while it seals, only with the desk empty: what the old one sealed does not open
-any more, and the do-not-contact list then refuses every message.
 
 ## Tests
 

@@ -276,9 +276,10 @@ export class PilotDesk {
    * sample invoices and SEAL_BATCH optional-field rows still stored unsealed or under PILOT_SEAL_KEY_PREVIOUS, in place.
    * Each value is opened (an unsealed file checked against its SHA-256), sealed, opened again and compared before the
    * stored value is replaced, and only while it is still the one read. A row that fails is left as it was and logged by
-   * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all.
+   * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all. The
+   * Growth desk's rows go along (./growthDesk.ts resealPending), counted as `growth`.
    */
-  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; failed: number }> {
+  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; failed: number; growth?: number }> {
     const done = { files: 0, fields: 0, failed: 0 };
     if (!this.sealer.on) return done;
     const { previous } = await this.sealer.ids();
@@ -314,6 +315,10 @@ export class PilotDesk {
         } catch (e) { fail(r.ref, c, e); }
       }
     }
+    if (this.growth) {
+      const g = await this.growth.resealPending(limit);
+      return { ...done, failed: done.failed + g.failed, growth: g.rows };
+    }
     return done;
   }
 
@@ -322,7 +327,7 @@ export class PilotDesk {
    * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
    * previous key. Counts only, never a value.
    */
-  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number } | null }> {
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number; growth?: number } | null }> {
     const { previous } = await this.sealer.ids();
     const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
     const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
@@ -331,6 +336,7 @@ export class PilotDesk {
     const underPrevious = previous ? {
       files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 8)) = ?", sealedFileHead(previous)),
       fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)),
+      ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}),
     } : null;
     return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
   }

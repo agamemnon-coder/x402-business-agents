@@ -160,7 +160,7 @@ export class PilotSealer {
     if (!isSealedText(stored)) return stored;
     let body: Uint8Array;
     try { body = fromB64url(stored.slice(stored.indexOf(":", SEALED_TEXT_PREFIX.length) + 1)); } catch { throw new SealRefused(`the sealed ${p.table}.${p.column} of ${p.ref} is malformed`); }
-    return new TextDecoder("utf-8", { fatal: true }).decode(await this.openBytes(body, p));
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(await this.openBytes(body, p));
   }
 }
 

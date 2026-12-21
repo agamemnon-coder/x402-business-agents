@@ -110,6 +110,7 @@ describe("/inbox", () => {
 
   it("has the Growth tab: buttons to copy and to say it was sent, never one that sends, and Copy only on a draft the Worker calls ready", () => {
     expect(INBOX_PAGE).toContain('"/api/growth"');
+    expect(GROWTH_JS).toContain('s.seal_key_missing ? "Set PILOT_SEAL_KEY first. Leads are stored only sealed."');
     expect(INBOX_PAGE).toContain("I sent this");
     expect(INBOX_PAGE).toMatch(/copy = d\.ready \? gwB\("Copy"/);
     const buttons = [...INBOX_PAGE.matchAll(/gwB\("([^"]+)"/g)].map((m) => m[1]!);

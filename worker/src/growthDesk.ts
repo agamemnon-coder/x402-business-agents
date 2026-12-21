@@ -21,8 +21,10 @@
 // Sealed at rest (./pilotSeal.ts, as the pilot requests' files and optional fields): everything of a company or a person
 // is in one column, `sealed`, AES-256-GCM under a key of its own row. In the clear stay only what the clock and the counts
 // need: a random id, where the conversation stands and dates. The do-not-contact hashes are sealed too, so a copy of the
-// store cannot even be tested against a guess. A row that no longer opens (the secret was changed) is never shown or
-// written to; when one of the do-not-contact list does not open, nothing may be written to anyone.
+// store cannot even be tested against a guess. A row that no longer opens (its key is gone) is never shown or written to;
+// when one of the do-not-contact list does not open, nothing may be written to anyone. Without a usable PILOT_SEAL_KEY
+// nothing of a company or a person is stored at all, and no page is read. While that key is rotated the hourly sweep
+// seals the four tables again (resealPending), and countUnderPrevious says when the old one can go.
 //
 // Claude: off unless GROWTH_AGENTS is "on" and the Worker has its key; GROWTH_DAILY_USD a UTC day, kept aside before each
 // call, one page at a time. Without it every step still works: the owner answers the profile's questions and code writes.
@@ -43,7 +45,7 @@ import { parseLegalEntity } from "../../src/lib/legalEntity.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, type AiChainEnv } from "../../src/lib/aiChain.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
-import { SealRefused, type PilotSealer, type SealPlace } from "./pilotSeal.js";
+import { SEALED_TEXT_PREFIX, SealRefused, textKeyId, type PilotSealer, type SealPlace } from "./pilotSeal.js";
 
 /** The most the desk's agents may spend in a UTC day, in US dollars, and what one call keeps aside before it is made. */
 export const GROWTH_DAILY_USD = 0.5;
@@ -80,6 +82,17 @@ interface Lead extends LeadWords { id: string; state: LeadState; created_at: num
 interface LeadRow { id: string; sealed: string; state: string; created_at: number; last_at: number; started_at: number | null; finished_at: number | null }
 interface Draft { kind: DraftKind; rev: number; subject: string; text: string; made_by: DraftView["made_by"]; note: string | null }
 interface Sent { kind: DraftKind; at: number; channel: Contact["channel"]; contact: string; subject: string; text: string }
+
+/** The sealed tables, and the row id each value is bound to (./pilotSeal.ts), as SQL. */
+const SEALED = [
+  { table: "growth_leads", ref: "id" },
+  { table: "growth_drafts", ref: "lead_id || '/' || rev" },
+  { table: "growth_sent", ref: "lead_id || '/' || kind" },
+  { table: "growth_blocked", ref: "id" },
+] as const satisfies readonly { table: SealPlace["table"]; ref: string }[];
+const NO_KEY = "Set PILOT_SEAL_KEY first. Leads are stored only sealed.";
+/** What still works without that key: it stores nothing of a company or a person. */
+const WITHOUT_KEY: ReadonlySet<GrowthAction["action"]> = new Set(["erase", "week", "posted"]);
 
 const GONE = "that company is not on the desk any more";
 
@@ -132,8 +145,9 @@ export class GrowthDesk {
   // ── Sealed rows ──
 
   private async seal(v: unknown, table: SealPlace["table"], ref: string): Promise<string> { return (await this.o.sealer.sealText(JSON.stringify(v), { table, column: "sealed", ref }))!; }
-  /** A sealed row's words; null when it does not open or was moved: then the row is as good as not there. */
+  /** A sealed row's words; null when it does not open, was moved or was never sealed: then the row is as good as not there. */
   private async open<T>(stored: string, table: SealPlace["table"], ref: string): Promise<T | null> {
+    if (textKeyId(stored) === null) return null;
     try { return JSON.parse((await this.o.sealer.openText(stored, { table, column: "sealed", ref }))!) as T; } catch (e) {
       if (e instanceof SealRefused || e instanceof SyntaxError) return null;
       throw e;
@@ -164,6 +178,36 @@ export class GrowthDesk {
     if (now.sealed !== l.stored) throw new Refused(409, "This company changed meanwhile: look again.");
   }
 
+  /**
+   * For the pilot desk's hourly sweep (./pilotDesk.ts sealPending) while PILOT_SEAL_KEY is rotated: seals up to `limit`
+   * rows of each table again, from the previous key to the one in force. Each is opened, sealed, opened again and compared
+   * before it is replaced, and only while it is still the row that was read. One that fails stays as it was, stays counted
+   * and is logged by its table only. Nothing is touched while the desk is on a company: that work would then be refused.
+   */
+  async resealPending(limit: number): Promise<{ rows: number; failed: number }> {
+    const done = { rows: 0, failed: 0 }, { previous } = await this.o.sealer.ids();
+    if (!this.o.sealer.on || !previous || this.busy) return done;
+    for (const { table, ref } of SEALED) {
+      for (const r of this.rows<{ ref: string; sealed: string }>(`SELECT ${ref} AS ref, sealed FROM ${table} WHERE sealed LIKE ? ORDER BY random() LIMIT ?`, `${SEALED_TEXT_PREFIX}${previous}:%`, limit)) {
+        const place: SealPlace = { table, column: "sealed", ref: r.ref };
+        try {
+          const words = await this.o.sealer.openText(r.sealed, place), sealed = await this.o.sealer.sealText(words, place);
+          if (words === null || sealed === null || (await this.o.sealer.openText(sealed, place)) !== words) throw new SealRefused("the row did not open to the same words");
+          this.sql.exec(`UPDATE ${table} SET sealed = ? WHERE sealed = ?`, sealed, r.sealed);
+          done.rows++;
+        } catch (e) {
+          done.failed++;
+          this.o.log({ level: "warn", event: "growth_seal_sweep_failed", table, error: e instanceof SealRefused ? "SealRefused" : "Error" });
+        }
+      }
+    }
+    return done;
+  }
+  /** How many rows only the previous key opens (./pilotDesk.ts sealStatus): above 0, that key must stay. */
+  countUnderPrevious(previous: string): number {
+    return SEALED.reduce((n, { table }) => n + this.rows<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE sealed LIKE ?`, `${SEALED_TEXT_PREFIX}${previous}:%`)[0]!.n, 0);
+  }
+
   /** Deletes what is past its time, and anything left of a lead that is gone. */
   prune(): void {
     const t = this.o.now().getTime();
@@ -189,6 +233,8 @@ export class GrowthDesk {
     const a = GrowthAction.safeParse(body);
     if (!a.success) return json(400, { error: "something is missing or too long: check the fields" });
     try {
+      // Before anything is read, asked or written.
+      if (!this.o.sealer.on && !WITHOUT_KEY.has(a.data.action)) throw new Refused(409, NO_KEY, { code: "seal_key_missing" });
       const said = await this.act(a.data);
       this.o.log({ level: "info", event: "growth_desk", action: a.data.action, ok: true });
       return json(200, { ...said, state: await this.state() });
@@ -211,7 +257,7 @@ export class GrowthDesk {
       case "replied": return this.replied(a.id, a.answer ?? "");
       case "state": return this.setState(a.id, a.state);
       case "stop": await this.block(await this.keysOf(await this.lead(a.id)), "stop"); return { stopped: true, say: "Erased. Purser will not write to them again." };
-      case "erase": await this.lead(a.id); this.eraseLead(a.id); return { say: "Erased." };
+      case "erase": if (!this.rows("SELECT id FROM growth_leads WHERE id = ?", a.id).length) throw new Refused(404, GONE); this.eraseLead(a.id); return { say: "Erased." };
       case "block": { const keys = this.typedKeys(a.contact); const n = await this.block(keys, "owner"); return { say: n ? "On the do-not-contact list; what the desk held about them is erased." : "On the do-not-contact list." }; }
       case "is_blocked": return (await this.blocked(this.typedKeys(a.contact))) ? { blocked: true, say: "On the do-not-contact list: do not write." } : { blocked: false, say: "Not on the list." };
       case "week": return this.alone(() => this.makeWeek());
@@ -418,7 +464,7 @@ export class GrowthDesk {
     const w = r && await this.open<Omit<Draft, "kind" | "rev">>(r.sealed, "growth_drafts", `${l.id}/${r.rev}`);
     if (!r || !w) return null;
     const base = { kind: r.kind, rev: r.rev, made_by: w.made_by, note: w.note };
-    const no = await this.closed(l, r.kind);
+    const no: Refusal[] = this.o.sealer.on ? await this.closed(l, r.kind) : [{ rule: "Seal", why: NO_KEY }];
     if (no.length) return { ...base, subject: "", text: "", refusals: no, ready: false };
     const refusals = textRefusals(w.subject, w.text, { kind: r.kind, lang: l.lang, contact: l.contact!, sender: this.o.sender, known: `${knownWords(l.facts)}\n${l.company}` });
     return { ...base, subject: w.subject, text: w.text, refusals, ready: refusals.length === 0 };
@@ -521,7 +567,7 @@ export class GrowthDesk {
       agents: { on: why === null, why, spent_usd: Math.round(this.spentToday() * 1e4) / 1e4, budget_usd: GROWTH_DAILY_USD },
       sender: this.o.sender, about: PROFILE.criteria,
       brief: mondayBrief({ monday: mondayOf(this.t()), leads, week, requests: this.o.requests(), pilots: { started: count("started_at"), finished: count("finished_at") } }),
-      leads, unreadable: held.unreadable, week, blocked: this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM growth_blocked")[0]!.n,
+      seal_key_missing: !this.o.sealer.on, leads, unreadable: held.unreadable, week, blocked: this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM growth_blocked")[0]!.n,
     };
   }
 
