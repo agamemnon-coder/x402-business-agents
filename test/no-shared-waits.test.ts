@@ -13,7 +13,7 @@ const soon = <T>(p: Promise<T>) => Promise.race([p, new Promise<"stuck">((r) => 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); resetAgentCardsCache(); usePdfReader(null); setPurserOsCheck(null); });
 
 /** The next call of one of WebCrypto's methods is never answered: its request ended. */
-const cryptoHangsOnce = (m: "digest" | "importKey") => vi.spyOn(crypto.subtle, m as never).mockImplementationOnce((() => never()) as never);
+const cryptoHangsOnce = (m: "digest" | "importKey") => vi.spyOn(crypto.subtle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>, m).mockImplementationOnce(() => never());
 
 describe("the agents' live cards (worker/src/agentCardsLive.ts)", () => {
   const list = { ok: true as const, op: "list" as const, cards: [], cut: false };

@@ -105,7 +105,7 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "src/metal/recordRefusal.ts creating": NODE,
   "src/notary/client.ts made": "one ledger's own transport (useNotaryTransport): in Purser Cloud one company's, inside its own Durable Object",
   "src/ops/streamSecrets.ts done": NODE,
-  "src/policy/payoutLock.ts queues": "per company (its ledger): test/payout-request-id.test.ts",
+  "src/policy/payoutLock.ts queues": "per company (its ledger): test/mutation-kills-floor.test.ts",
   "src/proof/mpcTls.ts loaded": NODE,
   "src/proof/starkNode.ts loaded": NODE,
   "src/verified/guardCore.ts loaded": NODE,
