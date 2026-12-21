@@ -65,8 +65,12 @@ describe("selecting the signer by configuration", () => {
     expect(String(both)).toMatch(/choose one anchor signer/);
   });
 
-  it("the committed manifest parses, and pins no key yet: a configured key version it does not list is refused", async () => {
-    expect(parseKmsPins(COMMITTED).keys).toEqual([]);
+  it("the committed manifest parses and pins only the owner's Cloud KMS key; a configured key version it does not list is refused", async () => {
+    // Pinned 21 Dec 2026 by the owner (docs/security/runbooks/google-kms-signer.md, step 6): the SHA-256 of the key's
+    // NIST_PQC public key (1,952 bytes) as gcloud fetched it.
+    expect(parseKmsPins(COMMITTED).keys.map((k) => [k.provider, k.purpose, k.algorithm, k.key_version.split("/").slice(0, 2).join("/"), k.public_key_sha256])).toEqual([
+      ["gcp-kms", "checkpoint-anchor", "PQ_SIGN_ML_DSA_65_EXTERNAL_MU", "projects/purser-signing-14524", "d590f9b1de80836c1da55f1fb7f4cde9e62f4b60ad051a4c474f8a78fcdc74c0"],
+    ]);
     const w = world();
     const r = await anchorSignerFrom(w.env, { fetch: w.sa.fetch });
     expect(r).toBeInstanceOf(SignerError);

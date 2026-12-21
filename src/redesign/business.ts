@@ -152,6 +152,8 @@ export const PILOT_SENDING = "Sending…";
 export const PILOT_MISSING = "Please fill in the fields marked in red.";
 export const PILOT_FAILED = "Not sent. Please try again, or use the contact on the privacy page (the link below).";
 export const PILOT_SIGNIN_FAILED = "Sign-in did not finish. Please fill in the form.";
+/** Said under the sign-in buttons (21 Dec 2026, the owner): a sign-in is the request, so the person knows before clicking. */
+export const PILOT_SIGNIN_NOTE = "Signing in sends your request: your name and e-mail only.";
 /**
  * The page's one script (the globe after it): on submit (after the browser's own validation) it posts the two fields,
  * the honeypot and the form's own key to PILOT_REQUEST_PATH, same origin, and shows the Worker's answer ("Received", the reference)
@@ -220,10 +222,14 @@ export const PILOT_JS = `(function () {
         if (e && !e.value) e.value = me.email;
         if (t) t.value = me.ticket;
         var who = document.getElementById("pilot-who"), wt = document.getElementById("pilot-who-t");
-        if (wt) wt.textContent = "Filled in from " + LABELS[me.provider];
+        if (wt) wt.textContent = "Signed in with " + LABELS[me.provider];
         if (who) who.hidden = false;
         any = false; tell("start"); solve();
         if (pop && pop.showPopover && !pop.matches(":popover-open")) { try { pop.showPopover(); } catch (x) {} }
+        // A sign-in is the request (21 Dec 2026, the owner; the note under the buttons says so): sent at once when the
+        // fields pass the browser's own checks, through the same submit (bot check, one key, one request); otherwise the
+        // person finishes the form as before.
+        if (form.checkValidity && form.requestSubmit && form.checkValidity()) { try { form.requestSubmit(); } catch (x) {} }
       }
       sso.hidden = !any;
     }).catch(function () {});
@@ -427,7 +433,10 @@ button.bzx:hover { color: var(--text); background: color-mix(in srgb, var(--text
 .pr-sso svg { position: absolute; left: 16px; width: 20px; height: 20px; flex: none; }
 p.pr-or { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
 p.pr-or::before, p.pr-or::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--text) 12%, transparent); }
-p.pr-who { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); }
+p.pr-sso-note { margin: 2px 0 0; font-size: 13px; line-height: 1.4; text-align: center; color: var(--faint); }
+/* Signed in (21 Dec 2026, the owner): a crisp check, no tinted box. */
+p.pr-who { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font-size: 14px; font-weight: 550; color: var(--text); }
+p.pr-who svg { flex: none; width: 20px; height: 20px; padding: 3px; border-radius: 50%; color: #04210f; background: #34d399; stroke-width: 3; box-shadow: 0 0 0 4px rgba(52, 211, 153, .14); }
 .pr-form > form.bzf-g { margin-top: 12px; gap: 10px; }
 .pr-form .bzf-g label { gap: 5px; }
 .bzf-g label > span { font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -633,7 +642,7 @@ ${railsRowHtml()}
 <div class="bzr" id="pilot" popover>
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
-<div class="pr-sso" id="pilot-sso" hidden>${SIGNIN_PROVIDERS.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-or">${esc("or")}</p></div>
+<div class="pr-sso" id="pilot-sso" hidden>${SIGNIN_PROVIDERS.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-sso-note">${esc(PILOT_SIGNIN_NOTE)}</p><p class="pr-or">${esc("or")}</p></div>
 <p class="pr-who" id="pilot-who" role="status" hidden>${icon("check", 16)}<span id="pilot-who-t"></span></p>
 <form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post" aria-labelledby="bzf-h" novalidate>
 ${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}

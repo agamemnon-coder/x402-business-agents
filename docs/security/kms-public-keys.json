@@ -1,5 +1,14 @@
 {
   "v": "purser.kms-public-keys/v1",
-  "about": "The public keys of Purser's signing keys in an external KMS, pinned by their SHA-256 (src/crypto/signer/kmsSigner.ts). A KMS key version is used only when it is listed here, and refused when the public key the KMS publishes no longer matches. Added by the owner with npm run kms:pin (docs/security/runbooks/google-kms-signer.md), then committed. Empty: no KMS key is pinned yet, so Purser Cloud signs with its local checkpoint key.",
-  "keys": []
+  "about": "The public keys of Purser's signing keys in an external KMS, pinned by their SHA-256 (src/crypto/signer/kmsSigner.ts). A KMS key version is used only when it is listed here, and refused when the public key the KMS publishes no longer matches. Added by the owner with npm run kms:pin (docs/security/runbooks/google-kms-signer.md), then committed. Pinned: the owner's Cloud KMS ML-DSA-65 key for the checkpoint anchors (21 Dec 2026); Purser Cloud uses it only once PURSER_GCP_KMS_ML_DSA_KEY and PURSER_GCP_KMS_CREDENTIALS are both set, and signs with its local checkpoint key until then.",
+  "keys": [
+    {
+      "provider": "gcp-kms",
+      "purpose": "checkpoint-anchor",
+      "key_version": "projects/purser-signing-14524/locations/europe-west4/keyRings/purser-signing/cryptoKeys/checkpoint-anchor-ml-dsa-65/cryptoKeyVersions/1",
+      "algorithm": "PQ_SIGN_ML_DSA_65_EXTERNAL_MU",
+      "public_key_sha256": "d590f9b1de80836c1da55f1fb7f4cde9e62f4b60ad051a4c474f8a78fcdc74c0",
+      "pinned_at": "2026-12-21"
+    }
+  ]
 }
