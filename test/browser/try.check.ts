@@ -349,51 +349,29 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try/full?v=1"
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   await page.waitForTimeout(900);
   const box = (sel: string) => page.locator(sel).first().boundingBox();
-  const [h1, card, main] = [await box("main > h1"), await box(".start .dm-cfo"), await box("#main .btn.primary")];
-  // 13 Dec 2026, later (the owner: "enterprise grade"): no pill over the headline.
-  ok(!!h1 && !!card && !!main && await page.locator(".start .eyebrow").count() === 0, `${tag}: the headline, the CFO's card and its button are shown, no pill`);
-  // 13 Dec 2026 (the owner: "combine it just to the original"): one demo, the CFO's; agent to agent is its last step.
-  ok(await page.locator('.start [role="group"] > .dm').count() === 1 && JSON.stringify(await page.locator(".start .dm h2.dm-t").allTextContents()) === JSON.stringify([CHOOSE.cfo.title]) && await page.locator(".start .dm-agents, .start .pick-or").count() === 0, `${tag}: one card, the CFO signs`);
-  const ctext = (await page.textContent(".start .dm-cfo"))!;
-  ok(ctext.includes("Bergtex Textil GmbH") && ctext.includes("EUR 1,850.00") && ctext.includes("BTX-2026-21"), `${tag}: the CFO's card shows the engine's sample invoice`);
-  ok(JSON.stringify(await page.locator(".start .dm-cfo .pst .sw").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
-  // 2 Dec (site audit): the card's steps are the run's four stages, one set of names on every screen (cloud/src/tryCopy.ts).
-  ok(ctext.includes("Above EUR 500.00: to you") && !/Within limits/.test(ctext) && ctext.includes("Change one cent"), `${tag}: the CFO's preview says EUR 1,850.00 is above the limit, and the one-cent test is in the card`);
-  ok(!/Claude \(live\)/.test(ctext), `${tag}: no "Claude (live)" before a run has shown it`);
-  const keys = await page.locator(".start ul.keys a").evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, a.textContent ?? ""]));
-  ok(keys.length === 3 && keys.every(([h]) => /\/(proof|airwallex)(#|$)/.test(h!)), `${tag}: three key numbers, each a link to its proof (${JSON.stringify(keys)})`);
-  ok((await page.locator(".start .fine, .start .partners, .start .pp, .start .proofband").count()) === 0, `${tag}: no sandbox line under the card, no partners' cards or proof band on the start`);
-  if (width >= 2560) ok((card?.width ?? 0) >= 680, `${tag}: the card is no narrow column at ${width} px (${card?.width} px)`);
-  if (h1 && card && main) ok(main.y + main.height <= height && card.x > 0, `${tag}: the CFO's Start in view without scrolling`);
+  // 21 Dec 2026 (the owner's second design): Home has the short demo; this page is every step of it. Two rows, the invoice
+  // first with the one main button, agent to agent under it (cloud/src/try/entry.ts, CHOOSE).
+  const [h1, card, main] = [await box("main > h1"), await box(".start .card.rows"), await box("#main .btn.primary")];
+  ok(!!h1 && !!card && !!main && await page.locator("#main .btn.primary").count() === 1, `${tag}: the heading, the two rows and one main button`);
+  ok(JSON.stringify(await page.locator(".start .row .t b").allTextContents()) === JSON.stringify([CHOOSE.cfo.title, CHOOSE.agents.title]), `${tag}: an invoice, then agent to agent`);
+  const stext = (await page.textContent("#main"))!;
+  ok(stext.includes(START.text) && /Test money only/.test(stext), `${tag}: the line under the heading says test money`);
+  ok(!/Claude \(live\)/.test(stext), `${tag}: no "Claude (live)" before a run has shown it`);
+  if (main) ok(main.y + main.height <= height, `${tag}: the main button in view without scrolling`);
   ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width, `${tag}: nothing wider than ${width} px`);
   ok(await page.locator(".brand .mk svg").count() === 1 && (await page.textContent(".brand"))!.trim() === "Purser", `${tag}: the brand is the feather mark and the name`);
-  ok(await page.locator("canvas.silk").count() === 1 && await page.locator("canvas.pw-wave, canvas.rb").count() === 0, `${tag}: the silk light behind the page (no globe, no ribbons)`);
   if (shots) { await page.waitForTimeout(1600); await page.screenshot({ path: join(shots, `try-start-${width}-${scheme}.png`) }); }
-  // The previews play: a frame later each stage shows another of its four.
-  if (width === 1440) {
-    const ph = () => page.locator(".start .pv").evaluateAll((vs) => vs.map((v) => (v as HTMLElement).dataset.ph));
-    const before = await ph();
-    await page.hover(".start .dm-cfo .pv");
-    await page.waitForTimeout(1800);
-    const after = await ph();
-    ok(before.length === 1 && after[0] !== before[0], `${tag}: a hovered card's preview plays forward (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
-  }
   ok(errors.length === 0, `${tag}: no console or CSP errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await ctx.close();
 }
 {
-  // With reduced motion the start stands still, each preview on its last frame: the refusal and the ask in sight.
+  // With reduced motion the start stands still.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const page = await ctx.newPage();
   await page.goto(`${ORIGIN}/try/full`);
-  await page.waitForSelector(".start .dm-cfo");
+  await page.waitForSelector(".start .card.rows");
   await page.waitForTimeout(700);
-  const ph0 = await page.locator(".start .pv").evaluateAll((vs) => vs.map((v) => (v as HTMLElement).dataset.ph));
-  await page.waitForTimeout(3600);
-  const still = await page.evaluate(() => [...document.querySelectorAll(".start *")].every((e) => getComputedStyle(e).animationName === "none")
-    && getComputedStyle(document.querySelector(".start .pc-no")!).opacity === "1")
-    && JSON.stringify(ph0) === JSON.stringify(["3"]) && JSON.stringify(await page.locator(".start .pv").evaluateAll((vs) => vs.map((v) => (v as HTMLElement).dataset.ph))) === JSON.stringify(["3"]);
-  ok(still, "reduced motion: the start does not move, and shows the refusal");
+  ok(await page.evaluate(() => [...document.querySelectorAll(".start, .start *")].every((e) => getComputedStyle(e).animationName === "none")), "reduced motion: the start does not move");
   await ctx.close();
 }
 
@@ -414,7 +392,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try/full?v=1"
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   stand.samplesDelay = 800;
   const t0 = Date.now();
-  await page.click(`text=${START.button}`);
+  await page.click(".screen.start .btn.primary");
   await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
   const send = page.locator(`.btn.primary:has-text("${INVOICE.send}")`);
   const off = await send.getAttribute("aria-disabled") === "true" && await page.locator(".samples .btn.skel").count() === 5 && await page.locator(".samples .btn:not(.skel)").count() === 0;
@@ -435,7 +413,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try/full?v=1"
   await page.evaluate(() => sessionStorage.clear());
   await page.goto(`${ORIGIN}/try/full?v=1`);
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
-  await page.click(`text=${START.button}`);
+  await page.click(".screen.start .btn.primary");
   await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
   await page.waitForSelector(`.hint.calm:has-text("${INVOICE.failed}")`);
   ok(await send.getAttribute("aria-disabled") === "true" && await page.locator(".note").count() === 0, "H3: a failed read says so calmly (no red box), the button stays off");
@@ -486,14 +464,14 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   // Nothing starts a company before the click (not the load, not a hover); right after the start: the engine warmed.
   const asked: string[] = [];
   page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/v1/")) asked.push(`${r.method()} ${u.pathname}`); });
-  await page.hover(`text=${START.button}`);
+  await page.hover(".screen.start .btn.primary");
   await page.waitForTimeout(300);
   ok(asked.length === 0, `${tag}: no request on load or hover (${asked.join(", ") || "none"})`);
   // At 1440 the suppliers' answer is held 1600 ms: write your own's button stays off until it is in.
   // 11 Dec: 1600 ms (was 800): the screens now arrive in layers, and the click waits for them to settle first.
   stand.suppliersDelay = width === 1440 ? 1600 : 0;
   const startReq = page.waitForRequest((r) => r.url().endsWith("/v1/try/start"));
-  await page.click(`text=${START.button}`);
+  await page.click(".screen.start .btn.primary");
   ok(JSON.parse((await startReq).postData() ?? "{}").token === "jury-token-123", `${tag}: the token goes in the start request's body`);
   await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
   if (width === 1440) {
@@ -1033,7 +1011,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   const I = NEG_COPY.inline;
   const toReady = async (page: Page, tag: string) => {
     await page.goto(`${ORIGIN}/try/full?v=1`);
-    await page.click(`text=${START.button}`);
+    await page.click(".screen.start .btn.primary");
     await page.waitForSelector(".samples .btn", { timeout: 20_000 });
     await page.click(`text=${INVOICE.send}`);
     await page.getByRole("heading", { level: 1, name: WORK.heading, exact: true }).waitFor();
@@ -1229,7 +1207,7 @@ Object.defineProperty(Document.prototype,'visibilityState',{configurable:true,ge
   await page.goto(`${ORIGIN}/try/full?v=1`);
   // The clock stands still from here: only run() moves it.
   await page.clock.pauseAt(T0 + 1000);
-  await page.click(`text=${START.button}`);
+  await page.click(".screen.start .btn.primary");
   await page.waitForSelector(".samples .btn");
   await settle(page);
   log.length = 0;

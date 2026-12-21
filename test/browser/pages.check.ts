@@ -8,13 +8,13 @@
 //   npx tsx test/browser/pages.check.ts [screenshot dir] --live <url>   against a hosted relay (no key)
 import { statusPage } from "../../src/redesign/status.js";
 import { FILM_LINK } from "../../src/config/brand.js";
-import { TRY_URL, pageTitle } from "../../src/redesign/ui.js";
+import { pageTitle } from "../../src/redesign/ui.js";
 import { WATCH_IN_MENU } from "../../src/config/film.js";
 import { VISA_ICC_LINE } from "../../src/config/brand.js";
 import { VISA_ENTRY_LINE, VISA_H1, VISA_TAP_HEADING, VISA_TITLE } from "../../src/redesign/partners.js";
 import { SEO_PAGES } from "../../src/lib/seo.js";
 import { AWX_PAGE_LABEL } from "../../src/redesign/airwallexProducts.js";
-import { MORE_LABEL, moreLinks, tabLabel, tabLinks } from "../../src/ui/more.js";
+import { LOGIN_LABEL, MENU_LABEL, moreLinks, PILOT_LABEL, tabLinks } from "../../src/ui/more.js";
 import { agentTools } from "../../src/redesign/docs.js";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -22,8 +22,8 @@ import type { Page } from "playwright";
 import { browserName, gotoLoaded, launchBrowser } from "./support/browser.js";
 import { proofRuns, TAP_LINK } from "../../src/redesign/proofRuns.js";
 import { startJudge } from "../../src/cli/judge.js";
-import { checkHome } from "./homeStory.js";
-import { TOUR_START_HREF } from "../../src/redesign/tour.js";
+import { homeHeadingHtml } from "../../src/redesign/home.js";
+import { checkHome } from "./homePage.js";
 import { CHROME, checkTaps } from "./tapTargets.js";
 import { ICC_RUN_EXTRA_WORDS, iccRecordIn } from "../../src/redesign/iccBlock.js";
 import { METAL_CSP } from "../../src/servers/dashboard.js";
@@ -73,12 +73,10 @@ const failures: string[] = [];
 /** The pilot request is sent once, on the local relay (30 Nov). */
 let pilotArrived = false;
 const fail = (what: string) => { failures.push(what); console.log(`FAIL  ${what}`); };
-/** The menu on every page: the four tabs, then "More" with the pages under it, in this order (src/ui/more.ts). */
-// Watch is a tab only once the film is set (src/config/film.ts WATCH_IN_MENU).
-// 13 Nov (owner): "Judge" is out of the menu again; the product tour and Pricing went the same evening.
-// 21 Nov (Max: "simple and tight"): Home, Try, Proof, Cloud (Purser Cloud, src/ui/more.ts tabLinks), then More.
-// 2 Dec (site audit): Try is a button of its own after the menu (a.hdr-try, a.pnav-try), not a tab; Security is a tab.
-const MENU = JSON.stringify({ items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Proof"] : ["Home", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL], more: moreLinks().map((l) => l.label) });
+/** The menu on every page, in its order (src/ui/more.ts). */
+// 21 Dec 2026 (the owner's new design): the row is For companies, Security, Docs and Log in, then the one button; the menu
+// beside it is drawn on phones and narrow tablets only and holds every page (src/ui/more.ts menuHtml).
+const MENU = JSON.stringify({ items: [...tabLinks().map((l) => l.label), LOGIN_LABEL], more: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL], pilot: PILOT_LABEL });
 // 1.1: the worst case as the README and step 0 say it, read from the policy code (src/policy/exposureSources.ts).
 const { worstCaseWords } = await import("../../src/policy/exposureSources.js");
 const WORST = worstCaseWords();
@@ -136,42 +134,42 @@ async function look(page: Page, name: string, width: number): Promise<void> {
   const awx = await page.evaluate(`[...document.querySelectorAll("a.awx-badge img")].filter((i) => i.getClientRects().length).map((i) => ({ ok: i.complete && i.naturalWidth > 0, alt: i.getAttribute("alt") }))`) as { ok: boolean; alt: string | null }[];
   for (const b of awx) if (!b.ok || b.alt !== "Airwallex") fail(`${name}: the "Built on Airwallex" logo did not load (alt "${b.alt}")`);
   // The menu, on every page that carries it (both navigations: the redesign's header and the older pages'): exactly the
-  // four tabs and "More"; "More" closed until it is opened, and under it exactly the pages the site serves, in order.
+  // row's four, the one button, and on a phone the menu, closed until it is opened, with every page in order.
   const nav = await page.evaluate(`(() => {
     const n = document.querySelector('nav[aria-label="Main"]');
-    if (!n || !n.offsetParent) return null;
-    const d = n.querySelector(":scope > details.pmore");
-    const items = [...n.querySelectorAll(":scope > a, :scope > details > summary")];
-    // A phone shows the brand, Try and the menu (the sheet repeats the tabs, .pm-m); the row is measured on what is drawn.
-    const tops = items.filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().top);
-    const out = { items: items.map((e) => e.textContent.trim()), more: d ? [...d.querySelectorAll(".pmenu a:not(.pm-t)")].map((a) => a.textContent.trim()) : null,
-      rows: Math.round(Math.max(...tops) - Math.min(...tops)), right: Math.round(n.getBoundingClientRect().right), left: Math.round(n.getBoundingClientRect().left),
-      open: d ? d.open : null, menu: null, shown: null };
-    if (d) {
-      // Opened as a reader opens it; the dropdown hangs under the menu, on the screen, wherever the menu sits.
+    if (!n) return null;
+    const head = n.closest("header"), d = head.querySelector("details.pmore"), drawn = (e) => e.getClientRects().length > 0;
+    const row = [...n.querySelectorAll(":scope > a"), head.querySelector("a.hdr-pilot, a.pnav-pilot"), d.querySelector("summary")].filter((e) => e && drawn(e)), at = row.map((e) => e.getBoundingClientRect());
+    const out = { items: [...n.querySelectorAll(":scope > a")].map((e) => e.textContent.trim()), more: [...d.querySelectorAll(".pmenu a")].map((a) => a.textContent.trim()), pilot: head.querySelector("a.hdr-pilot, a.pnav-pilot").textContent.trim(),
+      drawn: row.map((e) => e.textContent.trim()), rows: Math.round(Math.max(...at.map((r) => r.top + r.height / 2)) - Math.min(...at.map((r) => r.top + r.height / 2))), left: Math.round(Math.min(...at.map((r) => r.left))), right: Math.round(Math.max(...at.map((r) => r.right))),
+      open: d.open, menu: null, shown: null };
+    if (drawn(d)) {
+      // Opened as a reader opens it; the sheet hangs under the menu, on the screen.
       const was = d.open; d.open = true;
       const r = d.querySelector(".pmenu").getBoundingClientRect();
-      out.menu = { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
-      out.shown = [...d.querySelectorAll(".pmenu a")].filter((a) => !a.classList.contains("pm-t") || a.getClientRects().length).every((a) => { const b = a.getBoundingClientRect(); return b.width > 0 && b.height >= 24 && b.left >= 0; });
+      out.menu = { left: Math.round(r.left), right: Math.round(r.right) };
+      out.shown = [...d.querySelectorAll(".pmenu a")].every((a) => { const b = a.getBoundingClientRect(); return b.width > 0 && b.height >= 44 && b.left >= 0; });
       d.open = was;
     }
     return out;
-  })()`) as { items: string[]; more: string[] | null; rows: number; left: number; right: number; open: boolean | null; menu: { left: number; right: number; top: number; bottom: number } | null; shown: boolean | null } | null;
+  })()`) as { items: string[]; more: string[]; pilot: string; drawn: string[]; rows: number; left: number; right: number; open: boolean; menu: { left: number; right: number } | null; shown: boolean | null } | null;
   if (nav) {
-    if (JSON.stringify({ items: nav.items, more: nav.more }) !== MENU) fail(`${name}: the menu is not the four tabs and More with its pages (${JSON.stringify({ items: nav.items, more: nav.more })})`);
-    // The menu is one line at every width: "More" never wraps onto a line of its own (Max, 1 Nov: it did at 390 px).
-    if (nav.rows > 12) fail(`${name}: the menu wraps onto a second line (${nav.rows}px between its items)`);
-    if (nav.left < 0 || nav.right > width) fail(`${name}: the menu runs off the screen (${nav.left} to ${nav.right} of ${width})`);
-    if (nav.open) fail(`${name}: "More" is open before the reader opens it`);
-    // The "More" menu opens on the screen, wherever "More" wraps to (the site check found it off the left edge).
-    if (!nav.menu || nav.menu.left < 0 || nav.menu.right > width || !nav.shown) fail(`${name}: the More menu opens off the screen, or its links are not all in sight (${JSON.stringify(nav.menu)} of ${width})`);
+    if (JSON.stringify({ items: nav.items, more: nav.more, pilot: nav.pilot }) !== MENU) fail(`${name}: the menu is not the row, the button and the pages (${JSON.stringify({ items: nav.items, more: nav.more, pilot: nav.pilot })})`);
+    if (nav.rows > 12) fail(`${name}: the header wraps onto a second line (${nav.rows}px between its items)`);
+    if (nav.left < 0 || nav.right > width) fail(`${name}: the header runs off the screen (${nav.left} to ${nav.right} of ${width})`);
+    if (nav.open) fail(`${name}: the menu is open before the reader opens it`);
+    // Every page is reachable at every width: the row where it fits, the menu where it does not, never neither.
+    if (width <= PHONE_MENU ? !nav.menu : !nav.drawn.includes(LOGIN_LABEL) || !!nav.menu) fail(`${name}: at ${width} px the header draws ${JSON.stringify(nav.drawn)}`);
+    if (nav.menu && (nav.menu.left < 0 || nav.menu.right > width || !nav.shown)) fail(`${name}: the menu opens off the screen, or its links are not all in sight (${JSON.stringify(nav.menu)} of ${width})`);
   }
 }
+/** The page the header marks as where the reader is: the row's link and the menu's, or null (a page outside the menu marks none). */
+const marked = (page: Page) => page.evaluate(`(() => { const row = document.querySelector('nav[aria-label="Main"] > a[aria-current="page"]'), m = document.querySelector('header .pmenu a[aria-current="page"]'); return { row: row ? row.textContent.trim() : null, menu: m ? m.textContent.trim() : null }; })()`) as Promise<{ row: string | null; menu: string | null }>;
+/** The site's own typeface, loaded from this address (21 Dec 2026: Mona Sans; Inter before). */
+const siteFont = (page: Page) => page.evaluate(() => document.fonts.ready.then((set) => [...set].some((f) => /Mona Sans/.test(f.family) && f.status === "loaded")));
+/** Up to this width the header draws the menu in place of the row (src/ui/more.ts MENU_CSS). */
+const PHONE_MENU = 860;
 
-/**
- * "More" from the keyboard, with no script on the page's side: Tab reaches it after the four tabs, Enter opens it, the
- * next Tab lands on its first link, and Enter on "More" again closes it.
- */
 /**
  * Judges, 13 Nov (#12): at phone width nothing in the hero and the cards overlaps or is cut off. In each group (a
  * container), no two visible children (in the flow, not absolute) overlap; none reaches past the screen's edges; and no
@@ -205,29 +203,29 @@ const OVERLAP_SCRIPT = `function (groups) {
   return out;
 }`;
 
+/**
+ * The phone's menu from the keyboard, with no script on the page's side: Tab reaches it after what stands before it in the
+ * header, Enter opens it, the next Tab lands on its first link, and Enter on it again closes it.
+ */
 async function moreByKeyboard(page: Page, name: string): Promise<void> {
-  const summary = page.locator('nav[aria-label="Main"] > details.pmore > summary');
-  const state = async () => (await page.evaluate(`(() => { const d = document.querySelector('nav[aria-label="Main"] > details.pmore'); const a = document.activeElement; return { open: d.open, focus: a ? (a.textContent || "").trim() : "", inMenu: !!(a && a.closest(".pmenu")) }; })()`)) as { open: boolean; focus: string; inMenu: boolean };
-  // From the item before it, one Tab reaches "More": the last tab drawn, or on a phone (no tab drawn in the row, they are
-  // in the sheet) the brand.
-  const tabs = page.locator('nav[aria-label="Main"] > a:visible');
-  if (await tabs.count()) await tabs.last().focus(); else await page.locator("header a.brand").first().focus();
+  const summary = page.locator("header details.pmore > summary");
+  if (!(await summary.isVisible())) return;
+  const state = async () => (await page.evaluate(`(() => { const d = document.querySelector("header details.pmore"), a = document.activeElement; return { open: d.open, focus: a ? (a.textContent || "").trim() : "", inMenu: !!(a && a.closest(".pmenu")) }; })()`)) as { open: boolean; focus: string; inMenu: boolean };
+  const before = page.locator("header a:visible");
+  await before.last().focus();
   await page.keyboard.press("Tab");
   const reached = await state();
-  if (reached.focus !== MORE_LABEL || reached.open) fail(`${name}: Tab after the four tabs does not reach "More" (focus on "${reached.focus}")`);
+  if (reached.focus !== MENU_LABEL || reached.open) fail(`${name}: Tab in the header does not reach the menu (focus on "${reached.focus}")`);
   const ring = await summary.evaluate((e) => { const s = getComputedStyle(e); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2; });
-  if (!ring) fail(`${name}: "More" shows no focus ring from the keyboard`);
+  if (!ring) fail(`${name}: the menu shows no focus ring from the keyboard`);
   await page.keyboard.press("Enter");
-  const opened = await state();
-  if (!opened.open) fail(`${name}: Enter on "More" does not open it`);
+  if (!(await state()).open) fail(`${name}: Enter on the menu does not open it`);
   await page.keyboard.press("Tab");
   const first = await state();
-  // A phone's sheet opens with the tabs (Product: Home first); elsewhere the dropdown opens with More's first page.
-  const firstLink = await page.evaluate(`[...document.querySelectorAll('nav[aria-label="Main"] .pmenu a')].find((a) => a.getClientRects().length)?.textContent.trim() ?? ""`) as string;
-  if (!first.inMenu || first.focus !== firstLink || ![moreLinks()[0]!.label, "Home"].includes(firstLink)) fail(`${name}: Tab from the open "More" does not land on its first link (focus on "${first.focus}")`);
+  if (!first.inMenu || first.focus !== "Home") fail(`${name}: Tab from the open menu does not land on its first link (focus on "${first.focus}")`);
   await summary.focus();
   await page.keyboard.press("Enter");
-  if ((await state()).open) fail(`${name}: Enter on the open "More" does not close it`);
+  if ((await state()).open) fail(`${name}: Enter on the open menu does not close it`);
 }
 
 /** The words on the first screen, before any scroll: every text whose element is drawn inside the viewport. */
@@ -314,21 +312,19 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // A guest who opens "/" gets Home itself, with no redirect, so a reader without script sees Home too (the four tabs
     // are checked in test/browser/redesign.check.ts; the CFO's link on "/" in test/browser/root.check.ts).
     const raw = await (await fetch(`${base}/`)).text();
-    if (!raw.includes('<h1 class="h-hero">') || raw.includes('id="recorded-data"')) fail(`/ ${tag}: the HTML served at / is not Home`);
+    if (!raw.includes(homeHeadingHtml()) || raw.includes('id="recorded-data"')) fail(`/ ${tag}: the HTML served at / is not Home`);
     await page.goto(`${base}/`, { waitUntil: "load" });
     await page.waitForTimeout(1500);
-    if (new URL(page.url()).pathname !== "/" || !(await page.isVisible("h1.h-hero"))) fail(`/ ${tag}: a guest does not get Home at / (${page.url()})`);
+    if (new URL(page.url()).pathname !== "/" || !(await page.isVisible("main.home h1"))) fail(`/ ${tag}: a guest does not get Home at / (${page.url()})`);
     await look(page, `/ (Home) ${tag}`, w);
-    // Home as one story (home-story, 12 Nov; enterprise pass and jury pass): two buttons, the product card with its
-    // record's values, the stat row from the records, no request, the sizes, the screens (test/browser/homeStory.ts).
-    // The CFO's view is linked from Proof's head (checked below), not from Home.
-    await checkHome(page, { url: `${base}/`, name: `/ (Home) ${tag}`, width: w, height: h, touch: w < 500, tryHref: "/try", fail, shot: async (n) => { await page.locator("main .e-hero").screenshot({ path: join(shots, `home-${n}-${tag}.png`) }); } });
+    // Home (test/browser/homePage.ts): the headline beside the demo, the sections in their order, nothing asked before the
+    // visitor presses, the sizes, the judge tour. The CFO's view is linked from Proof's head (checked below), not from Home.
+    await checkHome(page, { url: `${base}/`, name: `/ (Home) ${tag}`, width: w, height: h, touch: w < 500, fail, shot: async (n) => { await page.locator("main .hero").screenshot({ path: join(shots, `home-${n}-${tag}.png`) }); } });
     await page.goto(`${base}/home`, { waitUntil: "load" });
     await page.screenshot({ path: join(shots, `home-${tag}.png`), fullPage: true });
     // At phone width: nothing in the hero or its card overlaps or is cut off (judges #12).
     if (w <= 430) {
-      // 11 Dec 2026: the hero's words, buttons, figures and post-quantum line, nothing overlapping.
-      await noOverlap(page, `/ (Home) ${tag}`, ["main .e-hero .copy", "main .e-hero .ctas", "main .e-hero ul.hstats", "main .e-hero p.pqline"]);
+      await noOverlap(page, `/ (Home) ${tag}`, ["main .hero-t", "main .acts", "main .pay"]);
     }
 
     // Tap targets on a phone (jury review, 12 Nov: menu links 37 px): every link, button and fold header of the shared
@@ -345,13 +341,15 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       }
     }
     await page.screenshot({ path: join(shots, `home-${tag}.png`), fullPage: true });
-    // "More" from the keyboard, in the redesign's header (the older pages' navigation is checked on /month below), and
-    // open, as a reader sees it over the page.
+    // The phone's menu from the keyboard, in the redesign's header (the older pages' navigation is checked on /month
+    // below), and open, as a reader sees it over the page.
     await moreByKeyboard(page, `/ (Home) ${tag}`);
-    await page.locator('nav[aria-label="Main"] > details.pmore > summary').click();
-    if (!(await page.locator('nav[aria-label="Main"] .pmenu').isVisible())) fail(`/ (Home) ${tag}: a click on "More" does not open it`);
-    await page.screenshot({ path: join(shots, `home-more-${tag}.png`) });
-    await page.locator('nav[aria-label="Main"] > details.pmore > summary').click();
+    if (w <= PHONE_MENU) {
+      await page.locator("header details.pmore > summary").click();
+      if (!(await page.locator("header .pmenu").isVisible())) fail(`/ (Home) ${tag}: a click on the menu does not open it`);
+      await page.screenshot({ path: join(shots, `home-more-${tag}.png`) });
+      await page.locator("header details.pmore > summary").click();
+    }
 
     // Every button works without a key: "CFO sign-in" explains how the CFO gets in, and the way back to the recording.
     await page.goto(`${base}/?signin`, { waitUntil: "load" });
@@ -673,8 +671,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         await page.goto(`${base}/runs`, { waitUntil: "load" });
       }
       if (path !== "/runs" && !/What Claude decided · \d+/.test(t)) fail(`${path} ${tag}: no decisions section`);
-      const font = await page.evaluate(() => document.fonts.check("16px Inter"));
-      if (!font) fail(`${path} ${tag}: Inter did not load`);
+      const font = await siteFont(page);
+      if (!font) fail(`${path} ${tag}: Mona Sans did not load`);
       await page.screenshot({ path: join(shots, `${path.slice(1).replace(/\//g, "-")}-${tag}.png`) });
     }
 
@@ -686,9 +684,11 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       // "More" from the keyboard in the older pages' navigation (src/ui/nav.ts), and open over the page.
       if (!q) {
         await moreByKeyboard(page, `/month ${tag}`);
-        await page.locator('nav[aria-label="Main"] > details.pmore > summary').click();
-        await page.screenshot({ path: join(shots, `month-more-${tag}.png`) });
-        await page.locator('nav[aria-label="Main"] > details.pmore > summary').click();
+        if (w <= PHONE_MENU) {
+          await page.locator("header details.pmore > summary").click();
+          await page.screenshot({ path: join(shots, `month-more-${tag}.png`) });
+          await page.locator("header details.pmore > summary").click();
+        }
       }
     }
 
@@ -967,21 +967,18 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       // The budgets of test/site-v4.test.ts, counted here as the browser shows the page's body (folds closed).
       const budget = 1910; // /security 1910 since 11 Dec 2026, later (the owner: the 15 Sentinel layers on the site); 1800 since 11 Dec 2026 (Max: "show the new things on the website": the six cards of what is new); 1650 since 4 Dec 2026, later (owner, Max: "Purser Security its own place on the site": the trust globe, the seven layers' heading and line, the six cards' captions and the PDF link, about 50 words; test/site-v4.test.ts has had it since, this check had not). 1600 since 4 Dec 2026 (owner: the Purser logo turns into a shield): the hero's four layers, four layers of defence, what is still classical, how to report (as test/site-v4.test.ts). 1200 since 21 Nov, latest (Max: "security page is still not upgraded"): the hero with four figures, the trust boundaries with each control a chip, six categories with their figures as tiles, the limits last (1,167 as built in test/site-v4.test.ts). /security 1345 since 21 Nov, last (Max: no bare "N of M"): the mutation run's "50 of 51" says why its one survivor is left (1341 as built). 1330 since 21 Nov, later (review: "What is not finished", five lines in sight, the judges' questions folded; 1325 as built). 1300 since 21 Nov (Max: "We still have a lot of old things on the new page"): the layers diagram, its charts and the eleven cards out, the zero-trust and hostile-model items in "What we did" (1236 as built); 1640 since 19 Nov (the owner: enterprise grade): the architecture with its controls and "What we did, with evidence" (test/site-v4.test.ts); 705 since 15 Nov (Max: "add the CI"): +115 for "Checked on every change", one line per CI job (111 words), 694 as built; 590 since 14 Nov: +5 for "Alta (formerly Metal)" at the first mention (587 as built); 585 since the merge of the final jury (13 Nov): main's 555 plus 30: the line under the heading names the three attack tests; 555 since 13 Nov evening: the optional second key's card (Max: MFA as an option); 530 since 13 Nov (the owner): the layers diagram and two charts, every figure a word; 265 since 12 Nov: nine controls (the owner), then the eval and zero-trust links; 280, jury check 12 Nov: two links (test/site-v4.test.ts)
       if (words > budget) fail(`${path} ${tag}: ${words} words in sight in the page's body, budget ${budget}`);
-      const here = await page.evaluate(`(() => { const d = document.querySelector('nav[aria-label="Main"] > details.pmore'); const a = d && d.querySelector('.pmenu a[aria-current="page"]'); return { more: !!(d && d.querySelector(":scope > summary.on")), link: a ? a.getAttribute("href") : null, tabs: document.querySelectorAll('nav[aria-label="Main"] > a.on').length }; })()`) as { more: boolean; link: string | null; tabs: number };
-      // 2 Dec (site audit): Security is a tab of its own: its tab is marked, "More" is not.
-      const tabHere = await page.evaluate(`(document.querySelector('nav[aria-label="Main"] > a[aria-current="page"]') || {}).textContent || ""`) as string;
-      // (The phone's sheet repeats the tabs, so its Security link is marked too; More's own links and its summary are not.)
-      if (here.more || tabHere.trim() !== "Security") fail(`${path} ${tag}: the Security tab is not marked as where the reader is, or "More" is (${JSON.stringify({ ...here, tab: tabHere })})`);
+      const here = await marked(page);
+      if (here.row !== "Security" || here.menu !== "Security") fail(`${path} ${tag}: Security is not marked as where the reader is (${JSON.stringify(here)})`);
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead, main .notyet")].filter((e) => (e.offsetParent || getComputedStyle(e).position === "fixed") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
-      if (!(await page.evaluate(() => document.fonts.check("16px Inter")))) fail(`${path} ${tag}: Inter did not load`);
+      if (!(await siteFont(page))) fail(`${path} ${tag}: Mona Sans did not load`);
       {
         // 21 Nov, latest (Max: "security page is still not upgraded"): the hero's four figures, the architecture, the six
         // categories ("If the approver is unavailable" folded in the first, #unavailable; the CI checks folded under
         // testing) and the limits; nothing open; every figure tile a link to its record.
         if ((await page.locator("main ul.sxstats > li").count()) !== 4 || (await page.locator("#arch").count()) !== 1 || (await page.locator("main section.sc").count()) !== 6 || (await page.locator("#c-approval details#unavailable").count()) !== 1 || (await page.locator("#s-notyet").count()) !== 1 || (await page.locator("main details[open]").count())) fail(`/security ${tag}: not the hero's figures, the architecture, the six categories and the limits, folded`);
         if (await page.locator("main ul.sc-ts > li:not(:has(> a.sc-t[href][data-rec]))").count()) fail(`/security ${tag}: a figure tile that does not link to its record`);
-        if (!/attacks on the payment path stopped/.test(body) || !/No SOC 2 report, no ISO 27001 audit and no third-party penetration test yet/.test(body) || !/Checked on every change/.test(body)) fail(`/security ${tag}: the lead's attack figures, the "Not yet" line or the CI checks are missing`);
+        if (!/All stopped\./.test(body) || !/No SOC 2 report, no ISO 27001 audit and no third-party penetration test yet/.test(body) || !/Checked on every change/.test(body)) fail(`/security ${tag}: the lead's attack figures, the "Not yet" line or the CI checks are missing`);
         if (/#layers|zheat/.test(await page.content()) || /Red team: \d+ attacks/.test(body)) fail(`/security ${tag}: an old block is back (the layers diagram, its charts or the October red-team rounds)`);
       }
       await page.screenshot({ path: join(shots, `${path.slice(1)}-${tag}.png`), fullPage: true });
@@ -1005,7 +1002,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       const words = (await page.locator("main").innerText()).split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
       if (words > budget) fail(`${path} ${tag}: ${words} words in sight in the page's body, budget ${budget}`);
       // 21 Nov (the owner's concept): "Business" is a tab of its own; /business and its one-pager mark it.
-      const tab = await page.evaluate(`(document.querySelector('nav[aria-label="Main"] > a[aria-current="page"]') || {}).textContent || ""`) as string;
+      const tab = (await marked(page)).row ?? "";
       if (tab.trim() !== "For companies") fail(`${path} ${tag}: the "For companies" tab is not marked as where the reader is ("${tab}")`); // 2 Dec: one name per page
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead")].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
@@ -1102,13 +1099,13 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       // The budgets of test/site-v4.test.ts, counted here as the browser shows the page's body (folds closed).
       const budget = path === "/docs" ? 520 /* +270, 13 Dec 2026 (the owner: "upgrade the docs"): the hero, the architecture drawn, the quick start and the seven building blocks (511 as built; test/site-v4.test.ts) */ /* +60, 21 Nov (Max: "logos of the companies you can integrate with, as a moving band, on the homepage (and on /docs)"; the owner: "briefly on /docs"): the band, its line and one line on Airwallex in ChatGPT, as test/saas-status-docs.test.ts */ /* 190:  +5, jury scan 14 Nov: the demo token labelled "Public, read-only demo token (demo company only)"; 14 Nov (Max: less text on /docs): 185, as test/saas-status-docs.test.ts; before: 210 since the review of 12 Nov; +35, 13 Nov: the "Connect your AI" card; +35, jury 13 Nov: Purser Cloud as a guest in it (test/saas-status-docs.test.ts) */ : 90;
       if (words > budget) fail(`${path} ${tag}: ${words} words in sight in the page's body, budget ${budget}`);
-      const here = await page.evaluate(`(() => { const d = document.querySelector('nav[aria-label="Main"] > details.pmore'); const a = d && d.querySelector('.pmenu a[aria-current="page"]'); return { more: !!(d && d.querySelector(":scope > summary.on")), link: a ? a.getAttribute("href") : null, tabs: document.querySelectorAll('nav[aria-label="Main"] > a.on').length }; })()`) as { more: boolean; link: string | null; tabs: number };
-      // /status left "More" on 12 Nov (src/ui/more.ts): a page not in the menu marks nothing there.
-      const listed = moreLinks().some((l) => l.href === path.slice(1));
-      if (listed ? !here.more || here.link !== path.slice(1) || here.tabs : here.more || here.link !== null || here.tabs) fail(`${path} ${tag}: the menu does not mark where the reader is (${JSON.stringify(here)}${listed ? "" : "; this page is not under More"})`);
+      const here = await marked(page);
+      // /status is not in the menu (src/ui/more.ts): it marks nothing there; /docs is in the row.
+      const want = tabLinks().find((l) => l.href === path.slice(1))?.label ?? null;
+      if (here.row !== want || here.menu !== want) fail(`${path} ${tag}: the header does not mark where the reader is (${JSON.stringify(here)}, not ${want ?? "nothing"})`);
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead")].filter((e) => (e.offsetParent || getComputedStyle(e).position === "fixed") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
-      if (!(await page.evaluate(() => document.fonts.check("16px Inter")))) fail(`${path} ${tag}: Inter did not load`);
+      if (!(await siteFont(page))) fail(`${path} ${tag}: Mona Sans did not load`);
       const cards = await page.locator("main article.pc.card").count();
       if (path === "/docs") {
         // Five cards since 13 Nov: "Connect your AI" (#connect-ai), with Purser Cloud as a guest (jury, 13 Nov), its steps folded.
@@ -1491,17 +1488,12 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if ((await page.locator("main a.btn").count()) !== (WATCH_IN_MENU ? 4 : 3)) fail(`404 ${tag}: not the menu's tabs`);
     }
 
-    // Home as the bundle with /try/sign builds it: its first button is the hands-on demo (TRY_URL, since #188 every Try
-    // button), its line Home's own; and the addresses that went on 13 Nov, evening (/tour, /pricing; /judge before
+    // Home as the bundle with /try/sign builds it: the same page; and the addresses that went on 13 Nov, evening (/tour, /pricing; /judge before
     // them) land on Home, so an old link still opens the site.
     if (judgeBase) {
       await page.goto(`${judgeBase}/`, { waitUntil: "load" });
-      // 21 Nov: the hero's primary button starts the judge tour; its second opens the hands-on demo.
-      if ((await page.locator("main a[data-tour-start]").getAttribute("href")) !== TOUR_START_HREF) fail(`/ (Home, with /try/sign) ${tag}: the judge tour's button does not start the judge tour`);
-      if ((await page.locator("main .e-hero a.btn.start").getAttribute("href")) !== TRY_URL) fail(`/ (Home, with /try/sign) ${tag}: the Try button does not lead to the hands-on demo`);
       if (await page.locator('a[href="tour"], a[href="pricing"], a[href*="judge"]').count()) fail(`/ (Home, with /try/sign) ${tag}: a link to /tour, /pricing or /judge is back`);
-      if (await page.locator("main p.reassure").count()) fail(`/ (Home, with /try/sign) ${tag}: the line under the buttons is back (Max, 21 Nov: the Workflow card says sandbox)`);
-      await checkHome(page, { url: `${judgeBase}/`, name: `/ (Home, with /try/sign) ${tag}`, width: w, height: h, touch: w < 500, tryHref: TRY_URL, fail, quick: true });
+      await checkHome(page, { url: `${judgeBase}/`, name: `/ (Home, with /try/sign) ${tag}`, width: w, height: h, touch: w < 500, fail, quick: true });
       await page.goto(`${judgeBase}/home`, { waitUntil: "load" });
       await look(page, `/ (Home, with /try/sign) ${tag}`, w);
       if (w <= 430) await checkTaps(page, { name: `/ (Home, with /try/sign) ${tag}, header and footer`, scopes: CHROME, fail });

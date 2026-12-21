@@ -186,7 +186,7 @@ async function walk(width: number, live: boolean): Promise<void> {
   await gotoLoaded(page, `${ORIGIN}/try/full`);
   await page.waitForTimeout(600);
   await shot("0-start");
-  await click(/Start the live demo|Launch the live transfer demo/);
+  await click(/Start: Pay an invoice/);
   await page.locator(".samples button[aria-pressed]").first().waitFor({ timeout: 30_000 });
   await page.waitForTimeout(800);
   {

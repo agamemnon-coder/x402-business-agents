@@ -163,7 +163,7 @@ async function strip(browser: import("playwright").Browser, guest: (p: import("p
   const judge = await startJudge(0);
   const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "dark", locale: "en-GB" });
   const t = await wide.newPage();
-  await t.goto(`${judge.url}/try`, { waitUntil: "networkidle" });
+  await t.goto(`${judge.url}/home`, { waitUntil: "networkidle" });
   await save(t, STRIP[0].file, 1280);
   judge.server.close();
   const { origin, server } = await startCloud();

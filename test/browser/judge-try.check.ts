@@ -57,7 +57,7 @@ try {
     ok(await page.locator(".judge-offline").count() === 0, "no offline banner at the top of the page");
     ok(await page.locator(".screen.start .fine", { hasText: OFFLINE_TRY_NOTE }).isVisible(), "the start's fine line says code reads, the simulated bank pays");
   }
-  await click(/Start the live demo|Launch the live transfer demo/);
+  await click(/Start: Pay an invoice/);
   // 21 Nov 2026 (owner): a new visitor starts on Bergtex Textil GmbH, BTX-2026-21, EUR 1,850.00, picked; the EUR 120.00
   // invoice the agent pays alone is right under it as its own example.
   {
@@ -188,7 +188,7 @@ try {
     p2.on("request", (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && (live ? u.hostname !== home : u.hostname !== "localhost" && u.hostname !== "127.0.0.1")) outside.push(r.url()); });
     const press = async (name: string | RegExp) => { const b = p2.getByRole("button", { name }).first(); await b.waitFor({ timeout: 60_000 }); await b.click(); };
     await gotoLoaded(p2, `${base}/try/full`);
-    await press(/Start the live demo|Launch the live transfer demo/);
+    await press(/Start: Pay an invoice/);
     await press(/Inside the limit — but cash says wait/);
     ok(/480\.00/.test(await p2.locator(".samples button[aria-pressed=true]").first().innerText()), "cash sample: the EUR 480.00 invoice is picked");
     await press(/Give it to the AI agent/);

@@ -212,6 +212,7 @@ a.verdict:hover { text-decoration: underline; }
 .tile .go { margin-top: auto; padding-top: 10px; font-size: 16px; font-weight: 600; color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
 /* Record and source links (a.pf on every page, the footer's .flink elsewhere): at least 24 px tall to tap (review, 13 Nov). */
 a.pf, a.flink { display: inline-flex; align-items: center; min-height: 24px; vertical-align: middle; }
+@media (max-width: 860px) { footer a.flink { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }`;
 
 /**

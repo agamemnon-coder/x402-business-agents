@@ -254,8 +254,8 @@ async function drawSecond(box){
 `;
 
 export const AGENTS_CSS = `
-/* The look (12 Dec 2026; docs/design/site-motion-direction.md): thin type, one italic accent word, glass, Purser's own blues. */
-:root #main h1 { font-weight: 400 !important; letter-spacing: -.035em; }
+/* The look: the site's own heading weight (src/ui/siteLook.ts), since 21 Dec 2026; thin type before. */
+
 #main h1 em, .inv-line em, .kya-h em, .agc-t em { font-weight: 400; color: var(--muted); padding-right: .04em; }
 #main .lede { font-weight: 400; }
 

@@ -61,7 +61,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     await page.goto(`${base}/`, { waitUntil: "load" });
     await page.waitForTimeout(800);
     check(new URL(page.url()).pathname === "/" && !new URL(page.url()).search, `${tag} guest: stays on / (${page.url().slice(base.length)})`);
-    check(await page.isVisible("h1.h-hero") && (await page.locator("h1.h-hero").innerText()).replace(/\s+/g, " ").trim() === HERO, `${tag} guest: Home's heading "${HERO}"`);
+    check(await page.isVisible("main.home h1") && (await page.locator("main.home h1").innerText()).replace(/\s+/g, " ").trim() === HERO, `${tag} guest: Home's heading "${HERO}"`);
     check(api.length === 0, `${tag} guest: no request to the CFO's API${api.length ? ` (${api.join(", ")})` : ""}`);
     await page.screenshot({ path: join(shots, `guest-root-${tag}.png`) });
 
@@ -104,7 +104,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     check((await page.locator("#dtabs a", { hasText: "Dashboard" }).getAttribute("href")) === "?dashboard", `${tag} CFO device: the Dashboard tab points at ?dashboard`);
     await page.goto(`${base}/home`, { waitUntil: "load" });
     await page.waitForTimeout(800);
-    check(/\/home$/.test(page.url()) && await page.isVisible("h1.h-hero"), `${tag} CFO device: /home stays Home`);
+    check(/\/home$/.test(page.url()) && await page.isVisible("main.home h1"), `${tag} CFO device: /home stays Home`);
 
     check(errors.length === 0, `${tag}: no console or page errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
     await context.close();
