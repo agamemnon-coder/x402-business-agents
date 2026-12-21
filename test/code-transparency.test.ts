@@ -111,6 +111,14 @@ describe("the manifest", () => {
     expect(canonicalJson(manifestOf())).toBe(canonicalJson(m));
   });
 
+  it("lists a file only the Worker reads by its hash, without a route; the same name elsewhere keeps its route", () => {
+    const dir = bundle(join(tmp, "worker-only"));
+    for (const p of ["assets/sanctions-list.json", "sanctions-list.json"]) writeFileSync(join(dir, "purser-try/assets", p), "{}");
+    const files = bundleFiles(dir, "purser-try");
+    expect(files.find((f) => f.path === "assets/assets/sanctions-list.json")).toEqual({ path: "assets/assets/sanctions-list.json", route: null, sha384: sha384("{}"), size: 2 });
+    expect(files.find((f) => f.path === "assets/sanctions-list.json")?.route).toBe("/sanctions-list.json");
+  });
+
   it("is signed as canonical JSON (keys sorted), which refuses a float", () => {
     expect(canonicalJson({ b: 1, a: [true, null, "x"] })).toBe('{"a":[true,null,"x"],"b":1}');
     expect(() => canonicalJson({ a: 1.5 })).toThrow(/safe integers/);
