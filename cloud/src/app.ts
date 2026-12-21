@@ -3,7 +3,7 @@
 // TenantDb; a route never names a tenant itself.
 
 import { edgeKey } from "./netKey.js";
-import { freezeState, FROZEN_CODE, FROZEN_WORDS, passesFreeze, setFreeze } from "./platformFreeze.js";
+import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
@@ -136,7 +136,7 @@ export interface CloudEnv {
   edgeLimit?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** HMAC key for session tokens (a Worker secret). */
   sessionSecret: string;
-  /** The session secret before a rotation (SESSION_SECRET_PREVIOUS): sessions it signed still verify until they end. */
+  /** The session secret before a planned rotation (SESSION_SECRET_PREVIOUS): sessions it signed still verify until they end. Never after a leak (it keeps the leaked secret valid). */
   sessionSecretPrevious?: string;
   /**
    * The legacy platform admin token's SHA-256 (hex; the Worker secret ADMIN_TOKEN_SHA256): every scope, logged as
@@ -1560,6 +1560,7 @@ export const ROUTES: Route[] = [
     const b = await body(c, z.object({ kind: z.enum(CARD_ACTION_KINDS as [string, ...string[]]), agent: z.string().min(1).max(40) }).strict(), 2_000);
     const stopped = await stopRefusesCard(c, b.kind);
     if (stopped) return err(409, stopped);
+    if (!cardActionThroughFreeze(b.kind)) { const fz = await freezeState(c.env.sql); if (fz.on) return json(503, frozenAnswer(fz)); }
     try { return json(201, await startCardAction({ sql: c.env.sql, caller: c.caller!, ...(c.env.awxCards ? { gateway: c.env.awxCards } : {}), kind: b.kind as never, agent: b.agent, now: c.now })); }
     catch (e) { if (e instanceof CardRefused) return err(e.status, e.message); throw e; }
   } },
@@ -1571,6 +1572,7 @@ export const ROUTES: Route[] = [
     const kind = (await c.env.sql.first<{ kind: string }>("SELECT kind FROM card_actions WHERE tenant_id = ? AND id = ?", [c.caller!.tenantId, c.params[0]!]))?.kind;
     const stopped = await stopRefusesCard(c, kind);
     if (stopped) return err(409, stopped);
+    if (!cardActionThroughFreeze(kind)) { const fz = await freezeState(c.env.sql); if (fz.on) return json(503, frozenAnswer(fz)); }
     try { return json(200, await signCardAction({ sql: c.env.sql, caller: c.caller!, ...(c.env.awxCards ? { gateway: c.env.awxCards } : {}), id: c.params[0]!, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now })); }
     catch (e) { if (e instanceof CardRefused) return err(e.status, e.message); throw e; }
   } },
@@ -2014,7 +2016,13 @@ export const ROUTES: Route[] = [
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
   ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, confirmed: confirmApproval,
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
-    guard: (c, route, proposal) => guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) }) }),
+    guard: async (c, route, proposal) => {
+      // The platform freeze (./platformFreeze.ts): an approval passes only of a policy change that only tightens.
+      const fz = await freezeState(c.env.sql);
+      if (fz.on && !(route === "approve" && proposal?.kind === "policy_change" && proposal.loosens === false)) return { status: 503, ...frozenAnswer(fz) };
+      return guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) });
+    },
+    frozen: async (c) => (await freezeState(c.env.sql)).on }),
   ...edgeRoutes<Ctx>({ json, err }),
 
   // The hands-on demo's engine routes (cloud/src/try/engineRoutes.ts): one block, the caller's own company only.
@@ -2222,7 +2230,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (env.noSamples && SAMPLE_ROUTES.has(`${hit.r.method} ${hit.r.path}`)) return err(404, "no such route");
     const ctx: Ctx = { env, req, url, now, params: hit.p!, caller: null, db: null, audit };
     // The platform freeze (./platformFreeze.ts): while it stands, nothing but a read, the sign-in and the admin's own routes.
-    if (!passesFreeze(req.method, hit.r.path) && (await freezeState(env.sql)).on) return json(503, { error: FROZEN_WORDS, code: FROZEN_CODE });
+    if (!passesFreeze(req.method, hit.r.path)) { const fz = await freezeState(env.sql); if (fz.on) return json(503, frozenAnswer(fz)); }
     audit.platform = hit.r.need === "platform";
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
     // The caller's address: Cloudflare's edge sets cf-connecting-ip and overwrites any value a client sends; behind any

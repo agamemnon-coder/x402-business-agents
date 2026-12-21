@@ -11,6 +11,8 @@ import { engineStubs, type EngineNamespace } from "../cloud/src/engine/client.js
 import { docChunks } from "../cloud/src/engine/docChunks.js";
 import type { EngineAnswer } from "../cloud/src/engine/object.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
+import { d1Sql } from "../cloud/src/store.js";
 
 // The Workers runtime's base class: it keeps what it is constructed with.
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
@@ -66,6 +68,9 @@ function d1(db: Database.Database) {
   const stmt = (sql: string, params: unknown[] = []) => ({
     bind: (...v: unknown[]) => stmt(sql, v),
     run: async () => ({ meta: { changes: db.prepare(sql).run(...params).changes } }),
+    // Reads, for the platform freeze the alarm asks (cloud/src/platformFreeze.ts).
+    first: async () => (db.prepare(sql).get(...params) as unknown) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...params) as unknown[] }),
   });
   return { prepare: (sql: string) => stmt(sql) };
 }
@@ -191,6 +196,34 @@ describe("a company's engine object", () => {
     expect(db.prepare("SELECT key FROM do_state WHERE key = 'window:P-0004'").all()).toEqual([{ key: "window:P-0004" }]);
     await o.alarm();
     expect(host.retried).toEqual(["P-0002", "P-0004"]);
+  });
+});
+
+describe("the platform freeze at the object's alarm (review 1.1)", () => {
+  it("while the freeze stands, or cannot be read, the alarm retries nothing due and keeps its windows; lifted, it pays what is due", async () => {
+    const { storage: s, db } = storage();
+    const alarms: number[] = [];
+    Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); } });
+    const cloud = new Database(":memory:");
+    const DB = d1(cloud);
+    const o = await object(s, { DB }) as TestObject & { alarm(): Promise<void> };
+    const past = new Date(Date.now() - 1_000).toISOString();
+    host.windows = { "P-0002": past };
+    host.retried = [];
+    expect((await o.call(A, "approve", [{ proposal_id: "P-0002" }])).ok).toBe(true);
+    await setFreeze(d1Sql(DB as never), { on: true, by: "test", reason: "drill", now: new Date() });
+    await o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(db.prepare("SELECT key FROM do_state WHERE key LIKE 'window:%'").all()).toEqual([{ key: "window:P-0002" }]);
+    expect(alarms.at(-1)! - Date.now()).toBeGreaterThan(4 * 60_000); // asked again in five minutes
+    // A freeze table that cannot be read: the same.
+    cloud.exec("ALTER TABLE platform_freeze RENAME TO platform_freeze_gone");
+    await o.alarm();
+    expect(host.retried).toEqual([]);
+    cloud.exec("ALTER TABLE platform_freeze_gone RENAME TO platform_freeze");
+    await setFreeze(d1Sql(DB as never), { on: false, by: "test", reason: "over", now: new Date() });
+    await o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
   });
 });
 

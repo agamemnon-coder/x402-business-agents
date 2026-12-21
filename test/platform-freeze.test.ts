@@ -1,16 +1,31 @@
 // The platform freeze (MEDIUM audit finding, 21 Dec 2026; cloud/src/platformFreeze.ts, src/lib/platformFreeze.ts,
 // scripts/freeze.ts): one switch that stops every write of Purser Cloud and every bank call of kit11's gateways. Set only
 // by a named admin with a fresh passkey step-up, in every deployment; it may only stop, never approve or pay.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { readFileSync } from "node:fs";
+import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
+import { parseInvoiceFallback } from "../src/agents/invoice.js";
+import { AirwallexAmbiguous } from "../src/airwallex/client.js";
+import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
+import { HeldBeforeCreate } from "../src/airwallex/routedRail.js";
+import { openDb } from "../src/db/open.js";
+import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { decide } from "../src/policy/approvals.js";
+import { FakeAirwallex } from "../src/redteam/airwallex.js";
+import { EN } from "./fakes/apInvoices.js";
+import { pdfOf } from "./fakes/pdf.js";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
 import { cloudGuard } from "../cloud/src/engine/awxGuard.js";
-import { freezeState, setFreeze } from "../cloud/src/platformFreeze.js";
-import { CARD_OPS_THROUGH_FREEZE, kitFrozen } from "../src/lib/platformFreeze.js";
+import { cardActionThroughFreeze, freezeState, passesFreeze, setFreeze } from "../cloud/src/platformFreeze.js";
+import { CARD_OPS_THROUGH_FREEZE, FROZEN_PREFIX, kitFrozen } from "../src/lib/platformFreeze.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { AwxGatewayDesk } from "../worker/src/awxGateway.js";
 import { freezePlan } from "../scripts/freeze.js";
-import { ADMIN_TOKEN, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ADMIN_TOKEN, ORIGIN, RP, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts: () => undefined }));
 
 type Pk = { pk: ReturnType<typeof softPasskey>; credential_id: string };
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
@@ -56,12 +71,34 @@ describe("while it stands", () => {
     expect(on.json).toMatchObject({ on: true, by: "ops-2026q4", reason: "incident drill" });
     const write = await c.req("POST", "/v1/keys", { key: A.session, body: { name: "during the freeze", scopes: ["read"] } });
     expect([write.status, write.json.code]).toEqual([503, "platform_frozen"]);
-    expect((await c.req("POST", "/v1/engine/emergency-stop", { key: A.session, body: { on: true } })).status).toBe(503);
+    // Widening access waits: an enrolment, and an admin write other than the freeze itself (a new company).
+    expect((await c.req("POST", "/v1/auth/enrol", { body: { tenant: "alpha" } })).status).toBe(503);
+    expect((await c.req("POST", "/v1/admin/tenants", { key: a.key, body: { slug: "during", name: "During", owner: { display_name: "O" } }, headers: { [ADMIN_STEP_UP_HEADER]: await a.up() } })).status).toBe(503);
+    // What only tightens passes the gate: a key revoked, a session ended (their own checks then answer).
+    expect((await c.req("DELETE", "/v1/keys/k_nonexistent", { key: A.session })).status).not.toBe(503);
     expect((await c.req("GET", "/v1/invoices", { key: A.session })).status).toBe(200);
     expect((await c.req("POST", "/v1/auth/challenge", { body: { tenant: "alpha" } })).status).toBe(200);
     expect((await c.req("GET", "/v1/admin/freeze", { key: a.key, headers: { [ADMIN_STEP_UP_HEADER]: await a.up() } })).json).toMatchObject({ on: true });
     expect((await freeze(a.key, false, await a.up())).json).toMatchObject({ on: false });
     expect((await c.req("POST", "/v1/keys", { key: A.session, body: { name: "after the freeze", scopes: ["read"] } })).status).toBe(201);
+  });
+
+  it("a freeze that cannot be read counts as standing: writes and the bank guard refuse, reads go on", async () => {
+    const real = c.env.sql.first.bind(c.env.sql);
+    c.env.sql.first = (async (q: string, p?: unknown[]) => { if (q.includes("FROM platform_freeze")) throw new Error("D1 down"); return real(q, p as never); }) as typeof c.env.sql.first;
+    const st = await freezeState(c.env.sql);
+    expect(st).toMatchObject({ on: true, unreadable: true });
+    const w = await c.req("POST", "/v1/keys", { key: A.session, body: { name: "x", scopes: ["read"] } });
+    expect([w.status, w.json.code]).toEqual([503, "platform_frozen"]);
+    expect((await c.req("GET", "/v1/invoices", { key: A.session })).status).toBe(200);
+    expect(await cloudGuard({ sql: c.env.sql, tenantId: A.id, gateway: true, cacheMs: 0 }).blocked()).toMatch(/^the platform is frozen by its operator/);
+    c.env.sql.first = real as typeof c.env.sql.first;
+  });
+
+  it("the passes are exact: reads, sign-in and sign-out, the admin's sign-in and the freeze, and only what tightens", () => {
+    for (const [m, p] of [["POST", "/v1/auth/enrol"], ["POST", "/v1/auth/invite"], ["POST", "/v1/admin/tenants"], ["POST", "/v1/admin/tenants/{id}/recovery/{request}/approve"], ["POST", "/v1/admin/passkey"], ["POST", "/v1/engine/proposals/{id}/release"], ["POST", "/v1/engine/invoices/{id}/pay"], ["POST", "/v1/keys"]] as const) expect(passesFreeze(m, p), `${m} ${p}`).toBe(false);
+    for (const [m, p] of [["GET", "/v1/invoices"], ["POST", "/v1/auth/login"], ["POST", "/v1/admin/freeze"], ["POST", "/v1/engine/emergency-stop"], ["POST", "/v1/engine/proposals/{id}/cancel"], ["POST", "/v1/engine/passkeys/{credential}/revoke"], ["POST", "/v1/recovery/{request}/cancel"], ["DELETE", "/v1/keys/{id}"], ["DELETE", "/v1/sessions/{id}"], ["POST", "/v1/security/devices/lost"]] as const) expect(passesFreeze(m, p), `${m} ${p}`).toBe(true);
+    expect([cardActionThroughFreeze("freeze"), cardActionThroughFreeze("unfreeze"), cardActionThroughFreeze("limits")]).toEqual([true, false, false]);
   });
 
   it("the cloud's side of the bank gateway sends nothing", async () => {
@@ -95,8 +132,88 @@ describe("scripts/freeze.ts", () => {
   it("is exactly on|off with a reason and the cloud's https origin; kit11's secret follows it", () => {
     expect(freezePlan(["on", "bank", "incident"], "https://cloud.example")).toMatchObject({ on: true, reason: "bank incident", cloud: { url: "https://cloud.example/v1/admin/freeze" }, kit11: { input: "on" } });
     expect(freezePlan(["off", "all clear"], "https://cloud.example").kit11.input).toBe("off");
+    // Half done, either order leaves the Cloud frozen: freezing sets the Cloud first; lifting lifts kit11 first.
+    expect([freezePlan(["on", "drill"], "https://cloud.example").steps, freezePlan(["off", "drill"], "https://cloud.example").steps]).toEqual([["cloud", "kit11"], ["kit11", "cloud"]]);
     expect(() => freezePlan(["approve", "x y z"], "https://cloud.example")).toThrow(/usage/);
     expect(() => freezePlan(["on"], "https://cloud.example")).toThrow(/reason/);
     expect(() => freezePlan(["on", "drill"], "http://cloud.example")).toThrow(/https origin/);
+  });
+});
+
+describe("with a company's engine: the CFO can still tighten while the freeze stands", () => {
+  let e: TestCloud, B: TestTenant, counter = 0;
+  const phone = new FakeAuthenticator("platform");
+  interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string }
+  const approve = (p: Proposal) => e.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: B.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+  const proposal = async (id: string) => (await e.req("GET", `/v1/engine/proposals/${id}`, { key: B.session })).json.proposal as Proposal;
+
+  beforeAll(async () => {
+    e = testCloud({ engine: true });
+    B = await e.tenant("northwind");
+    expect((await e.req("POST", "/v1/company", { key: B.session, body: { language: "en" } })).status).toBe(200);
+    const start = await e.req("POST", "/v1/engine/passkey/start", { key: B.session });
+    expect((await e.req("POST", "/v1/engine/passkey/finish", { key: B.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+  }, 120_000);
+  afterAll(() => e.close());
+
+  it("the stop is pulled and its approval passes; lifting it, a loosening and a payment's approval are refused", async () => {
+    // Before the freeze: a payment waiting for the CFO, and a policy change that loosens.
+    expect((await e.req("POST", "/v1/engine/documents", { key: B.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } })).status).toBe(200);
+    expect((await e.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: B.session })).status).toBe(200);
+    const payment = await proposal("P-0001");
+    const loosen = (await e.req("POST", "/v1/engine/policy/second-key", { key: B.session, body: { changes: [{ key: "approval.second_key_new_payee", to: "off" }] } })).json.proposal as Proposal | undefined;
+    await setFreeze(e.env.sql, { on: true, by: "test", reason: "drill", now: e.clock.now });
+    const pull = await e.req("POST", "/v1/engine/emergency-stop", { key: B.session, body: { on: true } });
+    expect(pull.status, JSON.stringify(pull.json)).toBe(200);
+    expect((await approve(pull.json.proposal as Proposal)).json).toMatchObject({ status: "approved" });
+    const lift = await e.req("POST", "/v1/engine/emergency-stop", { key: B.session, body: { on: false } });
+    expect([lift.status, lift.json.code]).toEqual([503, "platform_frozen"]);
+    const pay = await approve(payment);
+    expect([pay.status, pay.json.code]).toEqual([503, "platform_frozen"]);
+    if (loosen) expect((await approve(loosen)).status).toBe(503);
+    // The payment is still waiting, unapproved; a cancel passes the freeze gate (only its own checks answer it).
+    expect((await proposal("P-0001")).status).toBe("PENDING_APPROVAL");
+    expect((await e.req("POST", "/v1/engine/proposals/P-0001/cancel", { key: B.session, body: {} })).status).not.toBe(503);
+  }, 120_000);
+});
+
+describe("a payout the freeze stopped before the bank: the row's end state (review 1.5)", () => {
+  /** Airwallex behind a frozen rail: the next creates answer as RoutedRail does for a freeze (HeldBeforeCreate), after an optional lost answer. */
+  class FrozenRail extends FakeAirwallex {
+    plan: ("lost" | "frozen")[] = [];
+    override async createTransfer(t: NewTransfer): Promise<Transfer> {
+      const n = this.plan.shift();
+      if (n === "lost") throw new AirwallexAmbiguous("/transfers/create", new Error("socket hang up"));
+      if (n === "frozen") throw new HeldBeforeCreate(`${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`);
+      return super.createTransfer(t);
+    }
+  }
+  const doc = readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8");
+  async function approvedPayment() {
+    const awx = new FrozenRail();
+    const db = openDb(":memory:");
+    await seedTreasury(db, awx, awx);
+    const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(doc), doc);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    decide(db, { proposalId: out.proposal.proposal_id, decision: "APPROVED", typedPrefix: out.proposal.terms_sha256.slice(0, 8), approver: "max", method: "cli" });
+    const rid = (out.terms as unknown as { transfer_request_id: string }).transfer_request_id;
+    const row = () => db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(rid) as { status: string; transfer_id: string | null };
+    return { awx, db, id: out.proposal.proposal_id, row };
+  }
+  const FAST = { delaysMs: [], sleep: async () => {} };
+
+  it("a first send held by the freeze closes its row: nothing was sent, nothing stays under way", async () => {
+    const w = await approvedPayment();
+    w.awx.plan = ["frozen"];
+    await expect(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST)).rejects.toBeInstanceOf(HeldBeforeCreate);
+    expect(w.row()).toEqual({ status: "CANCELLED", transfer_id: null });
+    expect(w.awx.transfers).toEqual([]);
+  });
+
+  it("after a lost answer, a resend held by the freeze leaves the row SUBMITTING, to be looked up", async () => {
+    const w = await approvedPayment();
+    w.awx.plan = ["lost", "frozen"];
+    await expect(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST)).rejects.toBeInstanceOf(HeldBeforeCreate);
+    expect(w.row()).toEqual({ status: "SUBMITTING", transfer_id: null });
   });
 });

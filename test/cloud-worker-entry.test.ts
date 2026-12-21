@@ -153,6 +153,21 @@ describe("e-mail and the inbox queue", () => {
 });
 
 describe("the daily job", () => {
+  it("while the platform freeze stands only what reads or tightens runs: the purge and the export sweep wait (review 1.6)", async () => {
+    const b = bindings();
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    b.DB.db.prepare("INSERT INTO exports (tenant_id, id, status, created_at, expires_at, created_by, parts_json, bytes) VALUES ('t_acme01', 'x1', 'ready', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'u', '[]', 0)").run();
+    b.DB.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)");
+    b.DB.db.prepare("INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', '2026-12-21T10:00:00Z', 'ops', 'drill', '2026-12-21T10:00:00Z')").run();
+    await worker.scheduled({}, b);
+    expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "ready" });
+    b.DB.db.prepare("UPDATE platform_freeze SET on_since = NULL").run();
+    await worker.scheduled({}, b);
+    expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "expired" });
+  });
+
   it("purges, sweeps and writes the day's counters; a failing step is logged and the next still runs", async () => {
     const b = bindings();
     const errors: string[] = [];
