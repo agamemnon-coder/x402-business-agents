@@ -36,7 +36,7 @@ import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, t
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
-import { PilotSealer, SEALED_TEXT_PREFIX, SealRefused, type SealPlace } from "./pilotSeal.js";
+import { PilotSealer, SEALED_FILE_MAGIC, SEALED_TEXT_PREFIX, SealRefused, fileKeyId, textKeyId, type SealPlace } from "./pilotSeal.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
@@ -164,11 +164,16 @@ export interface PilotOptions {
   log?: (line: Record<string, unknown>) => void;
   /**
    * PILOT_SEAL_KEY (21 Dec 2026, ./pilotSeal.ts): the Worker secret the sample invoices and the optional fields are sealed
-   * under at rest (AES-256-GCM, a key per row by HKDF). Missing or shorter than SEAL_KEY_MIN: the relay token is used,
-   * under its own salt, so nothing is ever stored plain.
+   * under at rest when it is set (AES-256-GCM, a key per row by HKDF). Missing or shorter than SEAL_KEY_MIN: nothing is
+   * sealed or rewritten, and the owner's read of the desk says so (sealing, channel_problems).
    */
   sealKey?: string;
+  /** PILOT_SEAL_KEY_PREVIOUS: the key before a rotation; it opens what it sealed, and the hourly sweep re-seals that under PILOT_SEAL_KEY. */
+  sealKeyPrevious?: string;
 }
+
+/** Rows the hourly sweep (re)seals per table in one run: a few, so a run stays short whatever is pending. */
+export const SEAL_BATCH = 10;
 
 /** The optional fields sealed at rest (pilot_extra), each under its own key. */
 const EXTRA_COLUMNS = ["phone", "residence", "comments"] as const;
@@ -198,7 +203,7 @@ export class PilotDesk {
   constructor(private readonly sql: Sql, private readonly o: PilotOptions) {
     this.now = o.now ?? (() => new Date());
     this.reference = o.reference ?? (() => newReference());
-    this.sealer = new PilotSealer({ relay: o.adminToken, seal: o.sealKey });
+    this.sealer = new PilotSealer({ seal: o.sealKey, previous: o.sealKeyPrevious });
     // The table keeps its columns of 30 Nov, so a Durable Object that already holds it needs no migration: since 10 Dec a
     // request stores the empty string in company and message (nothing of the visitor), and older rows keep theirs until
     // their 12 months are up.
@@ -246,30 +251,67 @@ export class PilotDesk {
   }
 
   /**
-   * Seals what was stored plain before sealing (21 Dec 2026): each sample invoice still a plain PDF and each optional
-   * field still plain text, in place, bound to its row. Run on every request and by the hourly job; returns the counts.
+   * The hourly sweep (21 Dec 2026; review: never on a visitor's request): with PILOT_SEAL_KEY set, seals up to SEAL_BATCH
+   * sample invoices and SEAL_BATCH optional-field rows still stored unsealed or under PILOT_SEAL_KEY_PREVIOUS, in place.
+   * Each value is opened (an unsealed file checked against its SHA-256), sealed, opened again and compared before the
+   * stored value is replaced, and only while it is still the one read. A row that fails is left as it was and logged by
+   * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all.
    */
-  async sealPending(): Promise<{ files: number; fields: number }> {
-    let files = 0, fields = 0;
-    // A plain PDF starts "%PDF-" (hex 255044462D); a sealed one "PSL1".
-    const plain = this.sql.exec("SELECT ref, sha256, data FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'").toArray() as { ref: string; sha256: string; data: ArrayBuffer | Uint8Array }[];
-    for (const r of plain) {
-      const bytes = r.data instanceof Uint8Array ? new Uint8Array(r.data) : new Uint8Array(r.data);
-      const sealed = await this.sealer.sealFile(bytes, { table: "pilot_files", column: "data", ref: r.ref, sha256: r.sha256 });
-      this.sql.exec("UPDATE pilot_files SET data = ? WHERE ref = ? AND hex(substr(data, 1, 5)) = '255044462D'", sealed, r.ref);
-      files++;
+  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; failed: number }> {
+    const done = { files: 0, fields: 0, failed: 0 };
+    if (!this.sealer.on) return done;
+    const { previous } = await this.sealer.ids();
+    const fail = (ref: string, column: string, e: unknown) => { done.failed++; this.logLine({ level: "warn", event: "pilot_seal_sweep_failed", reference: ref, column, error: e instanceof SealRefused ? "SealRefused" : (e as Error)?.name ?? "Error" }); };
+    // An unsealed PDF starts "%PDF-" (hex 255044462D); one under the previous key starts "PSL2" and that key's id.
+    const prevFile = previous ? `${[...SEALED_FILE_MAGIC].map((x) => x.toString(16).padStart(2, "0")).join("")}${previous}`.toUpperCase() : "-";
+    const files = this.sql.exec("SELECT ref, sha256, data FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D' OR hex(substr(data, 1, 8)) = ? ORDER BY random() LIMIT ?", prevFile, limit).toArray() as { ref: string; sha256: string; data: ArrayBuffer | Uint8Array }[];
+    for (const r of files) {
+      const place = { table: "pilot_files", column: "data", ref: r.ref, sha256: r.sha256 } as const;
+      try {
+        const old = r.data instanceof Uint8Array ? new Uint8Array(r.data) : new Uint8Array(r.data);
+        const plain = await this.sealer.openFile(old, place);
+        const sealed = await this.sealer.sealFile(plain, place);
+        if (!sameBytes(await this.sealer.openFile(sealed, place), plain)) throw new SealRefused("the sealed file did not open to the same bytes");
+        this.sql.exec("UPDATE pilot_files SET data = ? WHERE ref = ? AND data = ?", sealed, r.ref, old.slice().buffer);
+        done.files++;
+      } catch (e) { fail(r.ref, "data", e); }
     }
-    const like = `${SEALED_TEXT_PREFIX}%`;
-    const rows = this.sql.exec("SELECT ref, phone, residence, comments FROM pilot_extra WHERE (phone IS NOT NULL AND phone NOT LIKE ?) OR (residence IS NOT NULL AND residence NOT LIKE ?) OR (comments IS NOT NULL AND comments NOT LIKE ?)", like, like, like).toArray() as ({ ref: string } & Record<(typeof EXTRA_COLUMNS)[number], string | null>)[];
+    const fresh = `${SEALED_TEXT_PREFIX}%`, prevText = previous ? `${SEALED_TEXT_PREFIX}${previous}:%` : "-";
+    const due = (c: string) => `(${c} IS NOT NULL AND (${c} NOT LIKE ? OR ${c} LIKE ?))`;
+    const rows = this.sql.exec(`SELECT ref, phone, residence, comments FROM pilot_extra WHERE ${EXTRA_COLUMNS.map(due).join(" OR ")} ORDER BY random() LIMIT ?`, ...EXTRA_COLUMNS.flatMap(() => [fresh, prevText]), limit).toArray() as ({ ref: string } & Record<(typeof EXTRA_COLUMNS)[number], string | null>)[];
     for (const r of rows) {
       for (const c of EXTRA_COLUMNS) {
         const v = r[c];
-        if (v === null || v.startsWith(SEALED_TEXT_PREFIX)) continue;
-        this.sql.exec(`UPDATE pilot_extra SET ${c} = ? WHERE ref = ? AND ${c} = ?`, await this.sealer.sealText(v, { table: "pilot_extra", column: c, ref: r.ref }), r.ref, v);
-        fields++;
+        if (v === null || (v.startsWith(SEALED_TEXT_PREFIX) && textKeyId(v) !== previous)) continue;
+        const place = { table: "pilot_extra", column: c, ref: r.ref } as const;
+        try {
+          const plain = await this.sealer.openText(v, place);
+          const sealed = await this.sealer.sealText(plain, place);
+          if (plain === null || sealed === null || (await this.sealer.openText(sealed, place)) !== plain) throw new SealRefused("the sealed field did not open to the same text");
+          this.sql.exec(`UPDATE pilot_extra SET ${c} = ? WHERE ref = ? AND ${c} = ?`, sealed, r.ref, v);
+          done.fields++;
+        } catch (e) { fail(r.ref, c, e); }
       }
     }
-    return { files, fields };
+    return done;
+  }
+
+  /**
+   * Whether what the desk stores is sealed, for the owner (GET /api/pilot-requests: `sealing`, and its problem among
+   * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
+   * previous key. Counts only, never a value.
+   */
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number } | null }> {
+    const { previous } = await this.sealer.ids();
+    const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
+    const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
+    const unsealed = { files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'"), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)) };
+    let underPrevious: { files: number; fields: number } | null = null;
+    if (previous) {
+      const rows = this.sql.exec("SELECT data FROM pilot_files WHERE hex(substr(data, 1, 4)) = '50534C32'").toArray() as { data: ArrayBuffer | Uint8Array }[];
+      underPrevious = { files: rows.filter((r) => fileKeyId(r.data instanceof Uint8Array ? r.data : new Uint8Array(r.data)) === previous).length, fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)) };
+    }
+    return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
   }
 
   /** One optional field as the owner reads it: opened, or UNREADABLE when its seal does not hold. */
@@ -286,7 +328,6 @@ export class PilotDesk {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     this.prune();
-    await this.sealPending();
     if (url.pathname === PILOT_REQUESTS_ADMIN_PATH) {
       if (req.method === "GET" || req.method === "HEAD") return this.list(req);
       return req.method === "POST" ? this.setStatus(req) : json(405, { error: "method not allowed: GET, POST" });
@@ -371,12 +412,7 @@ export class PilotDesk {
     let ref = this.reference();
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
     const fileSha = v.invoice ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", v.invoice.bytes))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
-    // Sealed before it is written (./pilotSeal.ts): without a key to seal under, the invoice and the optional fields are
-    // refused rather than stored plain.
-    try { await this.store(ref, v, at, fileSha); } catch (e) {
-      if (!(e instanceof SealRefused)) throw e;
-      return refuse(503, "the desk cannot store the sample invoice or the optional fields safely now; please send the request without them, or e-mail us");
-    }
+    await this.store(ref, v, at, fileSha);
     if (terms) this.sql.exec("INSERT OR REPLACE INTO pilot_terms (ref, version, sha256, at) VALUES (?, ?, ?, ?)", ref, terms.version, terms.sha256, at);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
@@ -440,11 +476,18 @@ export class PilotDesk {
     log({ level: d.ok ? "info" : "warn", event: "pilot_request_confirmed", reference: ref, sent: d.ok, ...(d.ok ? {} : { error: d.error }) });
   }
 
-  /** Stores a request: the sample invoice and the optional fields sealed first (./pilotSeal.ts), so none is written plain. */
+  /**
+   * Stores a request. With PILOT_SEAL_KEY set, the sample invoice and the optional fields are sealed before they are
+   * written (./pilotSeal.ts); without it they are stored as they came, as before sealing, a warning logged by the
+   * reference only, and the owner's read of the desk says so.
+   */
   private async store(ref: string, v: PilotRequest, at: number, fileSha = ""): Promise<void> {
-    const file = v.invoice ? await this.sealer.sealFile(v.invoice.bytes, { table: "pilot_files", column: "data", ref, sha256: fileSha }) : null;
+    const seal = this.sealer.on;
     const place = (column: string): SealPlace => ({ table: "pilot_extra", column, ref });
-    const extra = v.phone || v.residence || v.comments ? [await this.sealer.sealText(v.phone, place("phone")), await this.sealer.sealText(v.residence, place("residence")), await this.sealer.sealText(v.comments, place("comments"))] : null;
+    const text = (x: string | undefined, column: string) => (seal ? this.sealer.sealText(x, place(column)) : Promise.resolve(x ?? null));
+    const file = v.invoice ? (seal ? await this.sealer.sealFile(v.invoice.bytes, { table: "pilot_files", column: "data", ref, sha256: fileSha }) : v.invoice.bytes.slice().buffer) : null;
+    const extra = v.phone || v.residence || v.comments ? [await text(v.phone, "phone"), await text(v.residence, "residence"), await text(v.comments, "comments")] : null;
+    if (!seal && (file || extra)) this.logLine({ level: "warn", event: "pilot_stored_unsealed", reference: ref, why: "PILOT_SEAL_KEY" });
     this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
     if (v.invoice && file) this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, v.invoice.name, v.invoice.bytes.length, fileSha, file, at);
     if (v.signedInWith) this.sql.exec("INSERT OR REPLACE INTO pilot_signin (ref, provider) VALUES (?, ?)", ref, v.signedInWith);
@@ -503,7 +546,8 @@ export class PilotDesk {
       }));
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
     for (const r of requests) counts[r.status]++;
-    return json(200, { requests, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
+    const sealing = await this.sealStatus();
+    return json(200, { requests, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: [...(this.o.channels?.problems ?? []), ...(sealing.problem ? [sealing.problem] : [])], sealing });
   }
 
   /** A request's sample invoice for the owner: the PDF as a download, never shown inline, or a 404. */
@@ -617,3 +661,5 @@ export class PilotDesk {
     return json(200, { sent: sent.some((d) => d.ok), deliveries: sent.map((d) => ({ channel: d.channel, ok: d.ok, status: d.status, error: d.error })), channels: this.o.channels?.channels ?? [], channel_problems: this.o.channels?.problems ?? [] });
   }
 }
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
