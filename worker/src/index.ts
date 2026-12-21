@@ -37,6 +37,8 @@ import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
 import { pilotSigninResponse, signinTicketCheck } from "./pilotSignin.js";
+import { canonicalHostResponse } from "./canonicalHost.js";
+import { cfErrorResponse } from "./cfErrors.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
@@ -431,6 +433,13 @@ export default {
     // mta-sts.purseragent.com: the MTA-STS policy and nothing else (../../src/lib/mtaSts.ts).
     const mtaSts = mtaStsResponse(req);
     if (mtaSts) return mtaSts;
+    // Purser's pages for Cloudflare's own error screens, the templates the zone's Error Pages read (./cfErrors.ts).
+    const cfError = await cfErrorResponse(req);
+    if (cfError) return cfError;
+    // On the workers.dev address, where the zone's WAF, rate limit and Page Shield do not run: a public page answers 301
+    // to purseragent.com and the pilot form's steps 421; machine endpoints and the passkey pages stay (./canonicalHost.ts).
+    const offZone = canonicalHostResponse(req);
+    if (offZone) return offZone;
     // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
     const go = goResponse(req, env.TRY_GO_URL);
     if (go) return go;

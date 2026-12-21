@@ -15,7 +15,7 @@
 // Plain functions over an injected fetch and clock, no imports but the shared checks: the Worker bundles this file,
 // and test/uptime-monitor.test.ts runs it with fake clocks and answers.
 
-import { runChecks, percentile, STATUS_CLOUD, STATUS_SITE, type CheckRow, type CheckTarget, type FetchLike } from "./syntheticChecks.js";
+import { runChecks, percentile, STATUS_CLOUD, STATUS_PAGES, STATUS_SITE, type CheckRow, type CheckTarget, type FetchLike } from "./syntheticChecks.js";
 
 export type Host = "kit11" | "purser-try";
 export interface UptimeTarget extends CheckTarget {
@@ -34,8 +34,8 @@ export const API_P95_MS = 5_000;
 
 /** The addresses probed every five minutes: each host's front page, its security page, its health routes. */
 export const UPTIME_TARGETS: readonly UptimeTarget[] = [
-  { key: "kit11_home", host: "kit11", label: "kit11 /", method: "GET", url: `${STATUS_SITE}/`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
-  { key: "kit11_security", host: "kit11", label: "kit11 /security", method: "GET", url: `${STATUS_SITE}/security`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
+  { key: "kit11_home", host: "kit11", label: "kit11 /", method: "GET", url: `${STATUS_PAGES}/`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
+  { key: "kit11_security", host: "kit11", label: "kit11 /security", method: "GET", url: `${STATUS_PAGES}/security`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
   {
     key: "kit11_health", host: "kit11", label: "kit11 /health", method: "GET", url: `${STATUS_SITE}/health`, p95_ms: API_P95_MS,
     expect: "200 or 503 (the runner's alarm), /health's JSON: a status and a list of alerts",

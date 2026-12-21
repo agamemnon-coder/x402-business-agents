@@ -1,5 +1,6 @@
 # DAST, nightly (30 November): OWASP ZAP's baseline scan through its own GitHub Action (zaproxy/action-baseline,
-# pinned by commit), against our own two public test sites only: the relay Worker (kit11.max-31b.workers.dev) and the
+# pinned by commit), against our own two public test sites only: the relay Worker on its public address (purseragent.com;
+# its workers.dev address answers 301 for every public page since 21 Dec 2026, worker/src/canonicalHost.ts) and the
 # hosted /try (purser-try.max-31b.workers.dev). Read-only and unauthenticated: the baseline spiders for at most a
 # minute and ZAP's passive rules read the responses; it sends no attack payloads. Test money only; no partner system.
 #
@@ -33,7 +34,7 @@ jobs:
       matrix:
         include:
           - site: kit11
-            url: https://kit11.max-31b.workers.dev
+            url: https://purseragent.com
           - site: purser-try
             url: https://purser-try.max-31b.workers.dev
     steps:
@@ -99,5 +100,5 @@ jobs:
         run: |
           state=passing
           [ "$RESULT" = "success" ] || state=failing
-          printf 'The nightly ZAP baseline (dast-zap-nightly.yml) against kit11.max-31b.workers.dev and purser-try.max-31b.workers.dev: %s (its scan job: %s). The findings are in the run'"'"'s artifacts zap-nightly-kit11 and zap-nightly-purser-try; the accepted ones are listed in .zap/rules.tsv.\n' "$state" "$RESULT" > "$RUNNER_TEMP/dast.md"
+          printf 'The nightly ZAP baseline (dast-zap-nightly.yml) against purseragent.com (kit11) and purser-try.max-31b.workers.dev: %s (its scan job: %s). The findings are in the run'"'"'s artifacts zap-nightly-kit11 and zap-nightly-purser-try; the accepted ones are listed in .zap/rules.tsv.\n' "$state" "$RESULT" > "$RUNNER_TEMP/dast.md"
           npx tsx scripts/ops-alert.ts --label dast-nightly --what "Nightly DAST (ZAP baseline)" --state "$state" --body-file "$RUNNER_TEMP/dast.md"

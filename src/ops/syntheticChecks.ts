@@ -13,13 +13,21 @@
 // Everything here is plain functions over an injected fetch and clock, so test/status-checks.test.ts runs it with a
 // fake clock and fake answers.
 
+import { SITE_URL } from "../ui/siteUrl.js";
+
 /** HTML-escapes text (kept here so the Worker bundle pulls in nothing of the site's page code). */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The day the hourly checks were added. The "since start" window never reaches before it. */
 export const STATUS_SINCE = "2026-11-19";
 const SINCE_MS = Date.parse(`${STATUS_SINCE}T00:00:00.000Z`);
+/** The site Worker's own address, for its machine endpoints (/health, /v1/..., /status/uptime.json). */
 export const STATUS_SITE = "https://kit11.max-31b.workers.dev";
+/**
+ * The site's pages are read on its one public address: since 21 Dec 2026 a public page on the workers.dev address
+ * answers 301 to it (worker/src/canonicalHost.ts), and the checks follow no redirect.
+ */
+export const STATUS_PAGES = SITE_URL;
 /** Purser Cloud's test-money deployment, which serves the MCP server (src/ui/more.ts PURSER_CLOUD_MCP). */
 export const STATUS_CLOUD = "https://purser-try.max-31b.workers.dev";
 /** The demo company's public, read-only connector token (cloud/src/auth.ts DEMO_CONNECTOR_TOKEN; published on /docs). */
@@ -50,9 +58,9 @@ export const MCP_INITIALIZE = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "i
 
 /** The public addresses checked every hour, in the order /status lists them. */
 export const CHECK_TARGETS: readonly CheckTarget[] = [
-  { key: "home", label: "Home (/)", method: "GET", url: `${STATUS_SITE}/`, expect: "200, an HTML page", pass: isHtml },
-  { key: "proof", label: "/proof", method: "GET", url: `${STATUS_SITE}/proof`, expect: "200, an HTML page", pass: isHtml },
-  { key: "try", label: "/try", method: "GET", url: `${STATUS_SITE}/try`, expect: "200, an HTML page", pass: isHtml },
+  { key: "home", label: "Home (/)", method: "GET", url: `${STATUS_PAGES}/`, expect: "200, an HTML page", pass: isHtml },
+  { key: "proof", label: "/proof", method: "GET", url: `${STATUS_PAGES}/proof`, expect: "200, an HTML page", pass: isHtml },
+  { key: "try", label: "/try", method: "GET", url: `${STATUS_PAGES}/try`, expect: "200, an HTML page", pass: isHtml },
   {
     key: "health", label: "/health", method: "GET", url: `${STATUS_SITE}/health`, expect: "200 or 503 (an alarm), /health's JSON: a status and a list of alerts",
     // 503 is /health's own way of saying a live run has an alarm (worker/src/core.ts): the address answered as designed.

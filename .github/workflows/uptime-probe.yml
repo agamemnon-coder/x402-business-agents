@@ -2,6 +2,8 @@
 # Cloudflare, the uptime monitor's targets (src/ops/uptime.ts) and the kit11 Worker's own monitor (/status/uptime.json)
 # are asked once, a failed one again 30 s later (scripts/uptime-probe.ts). So an outage of Cloudflare as a whole, which
 # would also stop the Worker's five-minute cron, is still seen. Read-only GETs to our two public test sites; test money only.
+# The site's pages are probed on purseragent.com (on the workers.dev address they answer 301 since 21 Dec 2026,
+# worker/src/canonicalHost.ts); its health routes and monitor stay on kit11.max-31b.workers.dev.
 #
 # The state between runs is one open issue labelled uptime-down: opened on a new outage (the alert, also sent once to
 # the owner's channels), its body rewritten while it lasts (no notification), commented and closed on recovery (the
@@ -38,6 +40,7 @@ jobs:
             release-assets.githubusercontent.com:443
             nodejs.org:443
             registry.npmjs.org:443
+            purseragent.com:443
             kit11.max-31b.workers.dev:443
             purser-try.max-31b.workers.dev:443
             ntfy.sh:443

@@ -40,7 +40,9 @@ const { X402_PATH } = await import("../worker/src/x402.js");
 const { METAL_INSPECTOR_PATH } = await import("../worker/src/metalInspector.js");
 const { AWX_BOOKS_JSON_PATH, AWX_BOOKS_SVG_PATH } = await import("../worker/src/awxBooks.js");
 
-const BASE = "https://kit11.example.workers.dev";
+// The site's public host: on a workers.dev host the public pages and the pilot form's steps answer elsewhere
+// (worker/src/canonicalHost.ts, test/canonical-host.test.ts).
+const BASE = "https://purseragent.com";
 type Call = { instance: string; path: string; method?: string };
 
 /** The RELAY namespace: an instance per name; each records what reaches it and answers with its own name. */
@@ -120,7 +122,7 @@ describe("the Worker routes each outside path to its own instance", () => {
   it("sends plain http to https first, before any instance is reached (v1.7.0); never a local host", async () => {
     const ns = namespace();
     for (const [p, method, code] of [["/", "GET", 301], ["/api/approve", "POST", 308], ["/health", "HEAD", 301]] as const) {
-      const res = await worker.fetch(new Request(`http://kit11.example.workers.dev${p}?q=1`, { method, headers: { "x-forwarded-proto": "http" } }), env(ns));
+      const res = await worker.fetch(new Request(`http://purseragent.com${p}?q=1`, { method, headers: { "x-forwarded-proto": "http" } }), env(ns));
       expect({ p, status: res.status, location: res.headers.get("location") }).toEqual({ p, status: code, location: `${BASE}${p}?q=1` });
     }
     expect(ns.calls).toEqual([]);

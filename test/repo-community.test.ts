@@ -83,7 +83,7 @@ describe("the issue chooser", () => {
     expect(urls).toEqual([
       "https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new",
       "https://github.com/agamemnon-coder/x402-business-agents/discussions",
-      "https://kit11.max-31b.workers.dev/try",
+      "https://purseragent.com/try",
     ]);
     expect(config).toContain("SECURITY.md");
   });
@@ -91,7 +91,7 @@ describe("the issue chooser", () => {
 
 describe("the Sponsor button and generated files", () => {
   it("FUNDING.yml points to /business only", () => {
-    expect(read(".github/FUNDING.yml").split("\n").filter((l) => l && !l.startsWith("#"))).toEqual(['custom: ["https://kit11.max-31b.workers.dev/business"]']);
+    expect(read(".github/FUNDING.yml").split("\n").filter((l) => l && !l.startsWith("#"))).toEqual(['custom: ["https://purseragent.com/business"]']);
   });
 
   it("marks every generated module, and the other generated files, linguist-generated", () => {

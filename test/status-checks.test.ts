@@ -6,7 +6,7 @@ import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  CHECKS_END, CHECKS_START, CHECK_GROUPS, CHECK_TARGETS, groupState, MCP_INITIALIZE, STATUS_CLOUD, STATUS_SINCE, STATUS_SITE, checksHtml, percentile, runChecks, summarize, withChecks,
+  CHECKS_END, CHECKS_START, CHECK_GROUPS, CHECK_TARGETS, groupState, MCP_INITIALIZE, STATUS_CLOUD, STATUS_PAGES, STATUS_SINCE, STATUS_SITE, checksHtml, percentile, runChecks, summarize, withChecks,
   type CheckRow, type FetchLike,
 } from "../src/ops/syntheticChecks.js";
 import { statusPage } from "../src/redesign/status.js";
@@ -27,9 +27,9 @@ function fakeClock(iso: string) {
 interface Answer { status: number; type?: string; body: string; ms: number }
 const HTML: Answer = { status: 200, type: "text/html; charset=utf-8", body: "<!doctype html><html lang=\"en\"><body>ok</body></html>", ms: 100 };
 const GOOD: Record<string, Answer> = {
-  [`${STATUS_SITE}/`]: { ...HTML, ms: 120 },
-  [`${STATUS_SITE}/proof`]: { ...HTML, ms: 140 },
-  [`${STATUS_SITE}/try`]: { ...HTML, ms: 300 },
+  [`${STATUS_PAGES}/`]: { ...HTML, ms: 120 },
+  [`${STATUS_PAGES}/proof`]: { ...HTML, ms: 140 },
+  [`${STATUS_PAGES}/try`]: { ...HTML, ms: 300 },
   [`${STATUS_SITE}/health`]: { status: 200, type: "application/json", body: JSON.stringify({ status: "recorded_demo", runner: "off", alerts: [] }), ms: 90 },
   [`${STATUS_SITE}/v1/try/stage/stats`]: { status: 200, type: "application/json", body: JSON.stringify({ live: false, counts: { started: 0 } }), ms: 200 },
   [`${STATUS_CLOUD}/mcp`]: { status: 200, type: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: { serverInfo: { name: "purser" } } }), ms: 250 },
@@ -57,7 +57,7 @@ describe("a round of checks", () => {
     const { fetchFn, asked } = fakeFetch(clock);
     const rows = await runChecks(fetchFn, clock.now);
     expect(asked.map((a) => `${a.init.method} ${a.url}`)).toEqual([
-      `GET ${STATUS_SITE}/`, `GET ${STATUS_SITE}/proof`, `GET ${STATUS_SITE}/try`, `GET ${STATUS_SITE}/health`, `GET ${STATUS_SITE}/v1/try/stage/stats`, `POST ${STATUS_CLOUD}/mcp`,
+      `GET ${STATUS_PAGES}/`, `GET ${STATUS_PAGES}/proof`, `GET ${STATUS_PAGES}/try`, `GET ${STATUS_SITE}/health`, `GET ${STATUS_SITE}/v1/try/stage/stats`, `POST ${STATUS_CLOUD}/mcp`,
       `GET ${STATUS_CLOUD}/`, `GET ${STATUS_CLOUD}/v1/health`,
     ]);
     // MCP: initialize, with the demo company's public read-only token, nothing else.
@@ -79,8 +79,8 @@ describe("a round of checks", () => {
     const clock = fakeClock("2026-11-19T18:41:00.000Z");
     const { fetchFn } = fakeFetch(clock, {
       ...GOOD,
-      [`${STATUS_SITE}/`]: { status: 200, type: "application/json", body: "{}", ms: 50 },
-      [`${STATUS_SITE}/proof`]: { status: 500, type: "text/html", body: "<html>error</html>", ms: 50 },
+      [`${STATUS_PAGES}/`]: { status: 200, type: "application/json", body: "{}", ms: 50 },
+      [`${STATUS_PAGES}/proof`]: { status: 500, type: "text/html", body: "<html>error</html>", ms: 50 },
       [`${STATUS_SITE}/health`]: { status: 503, type: "application/json", body: JSON.stringify({ status: "alert", runner: "down", alerts: ["runner_down"] }), ms: 50 },
       [`${STATUS_SITE}/v1/try/stage/stats`]: { status: 200, type: "application/json", body: JSON.stringify({ live: true }), ms: 50 },
       [`${STATUS_CLOUD}/mcp`]: { status: 200, type: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32600 } }), ms: 50 },
@@ -94,7 +94,7 @@ describe("a round of checks", () => {
 
   it("a network error or no answer in time is a failed check with status 0, said in words", async () => {
     const clock = fakeClock("2026-11-19T19:41:00.000Z");
-    const { fetchFn } = fakeFetch(clock, { ...GOOD, [`${STATUS_SITE}/`]: "network", [`${STATUS_SITE}/try`]: "hang" });
+    const { fetchFn } = fakeFetch(clock, { ...GOOD, [`${STATUS_PAGES}/`]: "network", [`${STATUS_PAGES}/try`]: "hang" });
     const rows = await runChecks(fetchFn, clock.now, CHECK_TARGETS, 20);
     expect(rows.find((r) => r.target === "home")).toMatchObject({ status: 0, ok: false, error: "network error: fetch failed" });
     expect(rows.find((r) => r.target === "try")).toMatchObject({ status: 0, ok: false, error: "no answer within 0.02 s" });

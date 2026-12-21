@@ -15,7 +15,8 @@ const rows = lines.map((l) => l.split("\t"));
 const outOfScope = (rule: string) => rows.filter((r) => r[0] === rule && r[1] === "OUTOFSCOPE").map((r) => r[2]!);
 /** As ZAP's alert filter matches a URL regex: the whole URL. */
 const filtered = (rule: string, url: string) => outOfScope(rule).some((p) => new RegExp(`^(?:${p})$`).test(url));
-const KIT11 = "https://kit11.max-31b.workers.dev";
+// The kit11 Worker as the nightly scan reads it: on its public address (its workers.dev address answers 301 since 21 Dec 2026).
+const KIT11 = "https://purseragent.com";
 
 describe("the nightly ZAP rules file", () => {
   it("has a rule id, a level and a description or URL regex on every line, tab-separated", () => {

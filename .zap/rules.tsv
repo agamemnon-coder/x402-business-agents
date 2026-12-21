@@ -1,4 +1,5 @@
-# ZAP baseline rules for our own public test sites (kit11.max-31b.workers.dev, purser-try.max-31b.workers.dev), read by
+# ZAP baseline rules for our own public test sites (purseragent.com, the kit11 Worker's public address since 21 Dec 2026,
+# and purser-try.max-31b.workers.dev), read by
 # .github/workflows/dast-zap-nightly.yml (zaproxy/action-baseline, rules_file_name). Format: rule id, TAB, level, TAB,
 # (description) or, for OUTOFSCOPE, a URL regex that must match the WHOLE alert URL (ZAP 2.17's baseline runs through
 # the Automation Framework, which makes each OUTOFSCOPE line an alert filter matched against the full URL; a prefix
@@ -12,19 +13,19 @@
 90004	IGNORE	(Insufficient Site Isolation Against Spectre Vulnerability: COEP and CORP)
 # Low 10063: Permissions-Policy not set, on a script file only. Not applicable: the policy governs documents, and every
 # HTML page sends it.
-10063	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/assets/[^?#]*\.js$
+10063	OUTOFSCOPE	^https://purseragent\.com/assets/[^?#]*\.js$
 # Informational 10027: suspicious comments. Accepted: every match was read; explanatory comments, no secret.
 10027	IGNORE	(Information Disclosure - Suspicious Comments)
 # Informational 10031: user-controllable attribute on /lab?run=. False positive: the parameter is not reflected.
-10031	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/lab\?run=.*$
+10031	OUTOFSCOPE	^https://purseragent\.com/lab\?run=.*$
 # Informational 10031 (12 Dec 2026, issue #635): /pilot-scope?... False positive: the page is static (src/redesign/pilotScope.ts pilotScopePage()
 # takes no input); ZAP submits the form and finds its own fixed option values (airwallex-sandbox, supplier-invoices, no-wrong-payment)
 # in the page's checkboxes. A value of ZAP's own (ZAP, or a quote) is never in the response; the form is read in the browser only.
-10031	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/pilot-scope\?.*$
+10031	OUTOFSCOPE	^https://purseragent\.com/pilot-scope\?.*$
 # Medium (Low confidence) 10202: no anti-CSRF token in /business's pilot form. Not applicable (3 Dec): the form is
 # anonymous (no session, no cookie: nothing is done with a visitor's authority), and its endpoint refuses any POST,
 # JSON or plain form, whose Origin is not the site's own (worker/src/pilotDesk.ts; test/pilot-request.test.ts).
-10202	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/business(?:\?.*)?$
+10202	OUTOFSCOPE	^https://purseragent\.com/business(?:\?.*)?$
 # Informational 10049 and 10015: cache-control. By design: pages are no-store, static assets cacheable for a day.
 10049	IGNORE	(Storable and Cacheable Content)
 10015	IGNORE	(Re-examine Cache-control Directives)
@@ -41,4 +42,4 @@
 # Informational 10112 (13 Dec 2026, issue #655): "session token" in /agents/quickstart.json. False positive: the field
 # named token is the demo company's public read-only connector token, "purser-demo-read-only" (src/ui/more.ts
 # DEMO_CONNECTOR_TOKEN), published on purpose so an agent can read the demo books; it reads nothing else.
-10112	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/agents/quickstart\.json$
+10112	OUTOFSCOPE	^https://purseragent\.com/agents/quickstart\.json$
