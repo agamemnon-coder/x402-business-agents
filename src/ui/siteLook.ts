@@ -8,6 +8,7 @@
  *   shadow; no card but the product window on Home.
  * - The inks (teal, cobalt, violet, rose) are the seal's. In text they carry one meaning each: teal is paid by itself,
  *   cobalt is yours to decide, --bad is refused or held, always with the word.
+ *   --ok is teal for small words on the ground and on the raised grey, a shade darker in light (AA; teal itself is 4.0:1 there).
  * - Nothing under 14 px. No tabular figures: in Mona Sans they bring slashed zeros.
  * Light is the design; the dark theme is the night ground with paper text and brighter inks. The older rules' names
  * (surface, sunken, accent, a partner's colour) are kept as the same few colours.
@@ -17,7 +18,7 @@ import { versioned } from "./assetVersions.js";
 const DARK = String.raw`
   --bg:#07121d; --card:#0b1826; --raise:#132536; --line:#24394d; --text:#eef4f6; --muted:#a5b8c5;
   --surface:#0b1826; --sunken:#132536; --border:#24394d; --faint:#a5b8c5;
-  --teal:#3fd0bf; --cyan:#4cc4ee; --cobalt:#8ea2ff; --violet:#b184ff; --rose:#ff6fb0; --bad:#ff7a52; --bad-2:#ff9152; --bad-3:#ff5c86;
+  --teal:#3fd0bf; --ok:#3fd0bf; --cyan:#4cc4ee; --cobalt:#8ea2ff; --violet:#b184ff; --rose:#ff6fb0; --bad:#ff7a52; --bad-2:#ff9152; --bad-3:#ff5c86;
   --night:#0e1d2b; --end:#0e1d2b; --on-night:#eef4f6; --night-soft:#a5b8c5;
   --on-accent:#07121d; --on-bad:#07121d; --track:#2b4157;
   color-scheme:dark;`;
@@ -28,7 +29,7 @@ export const SITE_TOKENS = String.raw`:root {
   --teal:#007f78; --cyan:#0e8fb3; --cobalt:#1f3fd6; --violet:#7429cf; --rose:#cc1f73; --bad:#c42f08; --bad-2:#e8590c; --bad-3:#b0184a;
   --night:#0a1826; --end:#0b1c2c; --on-night:#ffffff; --night-soft:#a9bccb;
   --accent:var(--cobalt); --on-accent:#ffffff; --warn:var(--bad); --warn-line:var(--line); --track:#cbd6da; --on-bad:#ffffff;
-  --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:var(--teal); --ok-soft:var(--raise); --bad-soft:var(--raise);
+  --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:#00706a; --ok-soft:var(--raise); --bad-soft:var(--raise);
   --metal:var(--text); --metal-soft:var(--raise); --awx:var(--text); --awx-soft:var(--raise); --claude:var(--text); --claude-soft:var(--raise);
   --a-sourcing:var(--raise); --a-support:var(--raise); --a-treasury:var(--raise);
   --btn-bg:var(--text); --btn-ink:var(--bg); --btn-line:transparent; --shadow:none; --hi:none; --glow:transparent;

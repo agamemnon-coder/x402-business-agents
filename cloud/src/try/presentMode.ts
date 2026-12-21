@@ -313,21 +313,12 @@ const CSS = `
 :root { --present-cam: 340px; }
 body.present { font-size: 18px; }
 @media (min-width: 1200px) {
-  body.present main { zoom: 1.22; max-width: 600px; margin: 0 0 0 max(48px, calc(50vw - 820px)); }
+  body.present main { zoom: 1.1; max-width: 600px; margin: 0 0 0 max(48px, calc(50vw - 820px)); }
   body.present:has(.screen.start) main { zoom: 1.1; }
   body.present .trust { zoom: 1.2; }
   body.present #main h1 { letter-spacing: -.02em; }
-  /* Paid, booked, filed: two columns, so the step fits 1080p without a scroll. */
-  body.present:has(.screen.books) main { max-width: 1160px; }
-  body.present .screen.books { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
-  /* The stamp, then the slot of the Airwallex sandbox transfer (empty unless awx_payout made one), then paid, booked,
-     filed and the way on: placed by what they are, so the slot never moves the others (14 Nov). */
-  /* Each block placed by what it is (15 Nov: the visual strip, prepended, had moved every child one place on): the stamp
-     and the strip on top, the ledger's lines in the right column, the rest down the left. */
-  body.present .screen.books > * { grid-column: 1; }
-  body.present .screen.books > .paidstamp { grid-row: 1; }
-  body.present .screen.books > .vflow { grid-column: 2; grid-row: 1; align-self: center; margin: 0; }
-  body.present .screen.books > .slot:has(.booked) { grid-column: 2; grid-row: 2 / span 5; }
+  /* Paid, booked, filed (21 Dec 2026): one column, the ledger's lines a closed fold as on the page itself, so the step
+     fits 1080p; the presenter opens it to show them. */
   /* The transfer card, compact for 1080p: its heading, the transfer id and the status; the rest stays in normal mode. */
   body.present .slot.payout .awx { padding: 10px 14px; margin: 0; }
   body.present .slot.payout .awx dl > :nth-child(n+5), body.present .slot.payout .awx > p { display: none; }
@@ -602,10 +593,9 @@ body.pv-shell #main p.band { display: none !important; }
 .pv-cap .pv-hood, .pv-cap .pv-usechip { grid-column: 1 / -1; }
 .pv-cap .pv-hood b { font: 600 14px/1.3 var(--font); }
 .pv-hood { margin: 14px 0 0; border-radius: 12px; background: #0b0d14; border: 1px solid #ffffff1a; color: #e6e8f2; overflow: hidden; }
-.pv-hood-h { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #ffffff12; font: 600 14px/1.3 var(--font); }
+.pv-hood-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #ffffff12; font: 600 14px/1.3 var(--font); }
 .pv-hood-h b { color: var(--text); }
 .pv-hood-h span { color: #8b90a8; }
-.pv-hood-h::before { content: ""; flex: none; width: 34px; height: 8px; background: none; opacity: .9; }
 .pv-hood-h b, .pv-hood-t { white-space: nowrap; }
 /* 30 Nov (try-meter at 360 px): "Show the code" was squeezed to 1 px from its border; the button keeps its width, the
    title wraps instead on a narrow phone. */
@@ -834,7 +824,7 @@ section.an-next h2 { margin: 6px 0 2px; font-size: clamp(22px, 2.2vw, 30px); fon
 .fin-row.bad .fin-money { color: var(--bad); }
 .fin-row.bad.amt-changed .fin-money { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .fin-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-@media (max-width: 520px) { .fin-row { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; } .fin-ic { width: 32px; height: 32px; } .fin-amt { grid-column: 2; justify-items: start; text-align: left; } .fin-total { font-size: 24px; } }
+@media (max-width: 520px) { .fin-row { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; } .fin-ic { width: 32px; height: 32px; } .fin-amt { grid-column: 2; justify-items: start; text-align: left; } .fin-total { font-size: 22px; } .fin-total > .sep { display: none; } .fin-total > span:not(.sep) { display: block; } }
 .fin-cloud { position: relative; overflow: hidden; margin: 18px 0 16px; padding: 24px; border-radius: 20px; color: var(--text); background: var(--card); }
 .fc-eb { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 5px 11px; border-radius: 999px; background: #ffffff1f; color: var(--text); font: 600 14px/1.2 var(--font); }
 .fin-cloud h2 { margin: 0 0 6px; color: var(--text); font: 600 28px/1.15 var(--font); letter-spacing: -.02em; }
@@ -1243,7 +1233,7 @@ function v2(){
   {const cc=m.querySelector('.screen.work .why.cashctx');if(cc&&!cc.querySelector('.pv-tag'))cc.prepend(mk('span','pv-tag amber','Inside the agent\'s limit · held by Purser\'s code'))}
   const pr=m.querySelector('.screen.work .payrow');if(pr){const card=pr.closest('.card')||pr.parentElement;if(card&&!card.querySelector('.pv-tag'))card.prepend(cap.dataset.k==='workAlone'?mk('span','pv-tag ok','Inside the agent\'s limit · no signature needed'):mk('span','pv-tag amber','Above the agent\'s limit · CFO approval required'))}
   if(!m.querySelector('.card.refusal'))for(const b of m.querySelectorAll('.screen.pay button.btn'))if(b.textContent.trim()===PC.payButton&&!b.classList.contains('primary'))b.classList.add('primary','big');
-  if(!document.body.classList.contains('present')){const bk=m.querySelector('.screen.books .blk.booked');if(bk&&!bk.querySelector(':scope > details.v2fold')){const kids=[...bk.children].filter((c)=>!c.classList.contains('bh')&&!c.classList.contains('bal'));if(kids.length){const d=mk('details','v2fold',mk('summary','',PC.ledgerFold));d.append(...kids);bk.append(d)}}}
+  {const bk=m.querySelector('.screen.books .blk.booked');if(bk&&!bk.querySelector(':scope > details.v2fold')){const kids=[...bk.children].filter((c)=>!c.classList.contains('bh')&&!c.classList.contains('bal'));if(kids.length){const d=mk('details','v2fold',mk('summary','',PC.ledgerFold));d.append(...kids);bk.append(d)}}}
   if(document.body.classList.contains('pv-noneg'))for(const a of m.querySelectorAll('.screen.company a, .screen.company button, .screen.did a, .screen.did button'))if(/negotiat/i.test(a.textContent||'')&&!a.hidden)a.hidden=true;
   // The finish: one main way on, the rest quiet; nothing repeated from the landing.
   for(const sc of m.querySelectorAll('.screen.company, .screen.did')){for(const a of sc.querySelectorAll('a, button'))if(!a.closest('.fin-cloud')&&/star on github|open purser cloud|download as json|watch agents negotiate/i.test(a.textContent||'')&&!a.hidden)a.hidden=true;for(const x of sc.querySelectorAll('li.wide'))x.hidden=true}

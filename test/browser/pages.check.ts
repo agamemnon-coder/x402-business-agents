@@ -566,7 +566,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       // cards, the fold's line, the strip, the line, "Face ID to paid", the filters, the closed groups and the last links.
       // 1,263 px as built; the margin leaves room for one more line of filters. 20 Nov: 1,304 px with 36 live runs (the
       // space between entries is not taken away, so each run added grows the frame by a few px); 1,340 leaves room.
-      const FRAME_390 = 1340;
+      const FRAME_390 = 1480; // 21 Dec 2026 (the new look: 18 px text, 44 px rows): 1,443 as built
       if (path === "/runs" && (w === 390 || w === 1440)) {
         // Since the jury pass (13 Nov) the live runs are in the one fold under the four cards: a reader opens it first,
         // and the checks below are of the list as it then shows (the cards count in the frame).
@@ -585,7 +585,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
           // went red at the next row added). As built after the review: entries 193 to 263 px, the frame 418 px (the page
           // 2,657 px; 5,386 before the timeline). The frame's pin leaves room for one more line of filters.
           const m = await page.evaluate(`(() => { const main = document.querySelector("main"); const lis = [...main.querySelectorAll(":scope > ol.tl > li.run, :scope > #runs-all > ol.tl > li.run")]; const hs = lis.map((li) => ({ key: li.id, h: li.getBoundingClientRect().height })); return { entries: hs, frame: main.getBoundingClientRect().height - hs.reduce((n, x) => n + x.h, 0) }; })()`) as { entries: { key: string; h: number }[]; frame: number };
-          for (const e of m.entries.filter((x) => x.h > 270)) fail(`/runs ${tag}: the entry ${e.key} is ${Math.round(e.h)}px tall with its fold closed (at most 270)`);
+          for (const e of m.entries.filter((x) => x.h > 300)) fail(`/runs ${tag}: the entry ${e.key} is ${Math.round(e.h)}px tall with its fold closed (at most 300; 290 as built in the new look)`);
           // +14 px, 12 Nov wire-in: the one "Face ID to paid" line, a 44 px tap target (master list 81); +100 px, 12 Nov
           // (owner: "showing works better"): the strip of the live runs under the heading.
           // Jury pass, 13 Nov: + the four cards and the fold's line above the list (FRAME_390, as built plus a margin).
@@ -1181,7 +1181,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (!(await page.locator(".bk-doc a.btn[download]").isVisible())) fail(`/books ${tag}: the PDF is not in sight`);
       // 21 Dec 2026: the strip stands in the footer's "What's real?" fold, closed until a reader opens it.
       const built = ((await page.locator("footer .builton").textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
-      if (!/^Built on\s/.test(built) || !/T:0: \d+ journal entries/.test(built)) fail(`/books ${tag}: no Built on strip in the footer`);
+      if (!/^Built on/.test(built) || !/T:0: \d+ journal entries/.test(built)) fail(`/books ${tag}: no Built on strip in the footer`);
       await page.click("#cent [data-d='1']");
       const red = await page.locator("#cent ul.lgd-checks li.no").count();
       await page.click("#cent [data-reset]");

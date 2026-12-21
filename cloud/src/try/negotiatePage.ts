@@ -32,7 +32,7 @@ export const NEGOTIATE_COPY = {
   title: "Purser · agents negotiate",
   band: "Test money · test passkey · simulated bank · nothing real moves",
   head: "Two agents negotiate. Code holds the limits. You sign the deal.",
-  lede: "Purser's Sourcing agent (Claude) negotiates an early-payment discount with the supplier's agent (a simulated supplier, played by Claude). Every offer is signed and hashed, and passes the CFO's limits in code before it counts. Then you sign the exact terms with your passkey, as on /try.",
+  lede: "Purser's Sourcing agent (Claude) negotiates an early-payment discount with the supplier's agent (a simulated supplier, played by Claude). Every offer is signed and hashed, and passes the CFO's limits in code before it counts. Then you sign the exact terms with your passkey, as in the demo on Home.",
   simTag: "Simulated supplier, played by Claude",
   invoiceHead: "The invoice",
   invoice: [["Supplier", "Bergtex Textil GmbH"], ["Amount", "EUR 1,850.00"], ["Terms", "Net 30"], ["Pay to", "The account on file"]],
@@ -74,7 +74,7 @@ export const NEGOTIATE_COPY = {
   download: VERIFY_YOURSELF.download,
   downloadDeal: "Download the negotiation (JSON)",
   verify: VERIFY_YOURSELF.verify,
-  back: "Back to /try",
+  back: "Back to the full demo",
   noPasskey: "This browser can't make a passkey here. Open this page in Safari or Chrome to sign.",
   cancelled: "The passkey was not used. Nothing was signed or paid.",
   failed: "Something went wrong. Nothing was paid.",
@@ -83,28 +83,27 @@ export const NEGOTIATE_COPY = {
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-// 26 Nov (Max: "the page looked simple"): Purser's look, dark first: a violet glow behind the head, the agents' hues,
-// the colour system of ./negotiateKit.ts. A card's first heading sits at the card's own padding (15 Nov, Max, 1440 px).
+// 21 Dec 2026: the site's look (src/ui/siteLook.ts): the ground, the heading's face, flat cards, the solid button; what is
+// simulated is said in one plain line above the heading. The talk keeps the colours of ./negotiateKit.ts.
 const CSS = `${TOKENS.replace("url(assets/", "url(/assets/")}
 *{box-sizing: border-box;}[hidden]{display: none!important;}html{-webkit-text-size-adjust: 100%;scroll-padding-top: 84px;}
-body{margin: 0;color: var(--text);font: 400 16px/1.5 var(--font);-webkit-font-smoothing: antialiased;overflow-x: hidden;background: var(--card);}
-main{max-width: 1200px;margin: 0 auto;padding: 0 var(--gut,16px) 64px;overflow-x: clip;}
-.hero{max-width: 820px;padding: 30px 0 6px;}
-h1{font-size: clamp(31px,4.4vw,50px);line-height: 1.05;letter-spacing: -.035em;font-weight: 600;margin: 16px 0 14px;text-wrap: balance;}
-h2{font-size: 16px;margin: 0 0 10px;}h1:focus,h2:focus,h3:focus{outline: none;}p{margin: 0 0 12px;}
+body{margin: 0;color: var(--text);font: 400 16px/1.5 var(--font);-webkit-font-smoothing: antialiased;overflow-x: hidden;background: var(--bg);}
+main{max-width: 1200px;margin: 0 auto;padding: 0 var(--gut,16px) 96px;overflow-x: clip;}
+.hero{max-width: 820px;padding: 48px 0 6px;}
+h1{font-size: clamp(38px,5vw,60px);line-height: 1;letter-spacing: -.045em;font-stretch: 112%;font-weight: 720;margin: 14px 0 20px;text-wrap: balance;}
+h2{font-size: 18px;margin: 0 0 12px;}h1:focus,h2:focus,h3:focus{outline: none;}p{margin: 0 0 12px;}
 .lede,.note{color: var(--muted);}.lede{font-size: clamp(16px,1.4vw,18px);}.note{font-size: 14px;}
-.tags{display: flex;flex-wrap: wrap;gap: 8px;margin: 0;}
-.tag{--c: var(--n-wait);display: inline-flex;gap: 7px;align-items: center;padding: 4px 12px;border-radius: 99px;font-size: 14px;font-weight: 600;border: 1px solid color-mix(in srgb,var(--c) 40%,transparent);background: color-mix(in srgb,var(--c) 12%,transparent);color: color-mix(in srgb,var(--c) 82%,var(--text));}
-.tag::before{content: "";width: 7px;height: 7px;border-radius: 50%;background: var(--c);}.tag.s{--c: var(--n-s);}
+.tags{display: flex;flex-wrap: wrap;gap: 0 18px;margin: 0;}
+.tag{font-size: 14px;color: var(--muted);}
 .setup{display: grid;gap: 12px;margin: 18px 0 0;}
-.card{border: 1px solid var(--border);border-radius: 18px;background: var(--card);padding: 16px;}.card>h2:first-child{margin-top: 0;}
+.card{border-radius: 16px;background: var(--card);padding: 20px;}.card>h2:first-child{margin-top: 0;}
 dl.inv{display: grid;grid-template-columns: max-content 1fr;gap: 5px 16px;margin: 0 0 10px;}dl.inv dt{color: var(--muted);}dl.inv dd{margin: 0;font-weight: 600;}
 .lims{display: grid;gap: 12px;}.lims h3{margin: 0 0 7px;font-size: 14px;color: var(--muted);}
 .rails{list-style: none;margin: 0;padding: 0;display: grid;gap: 6px;}.rails li{display: flex;gap: 9px;align-items: baseline;font-size: 14px;}
 .rails li::before{content: "";flex: none;width: 8px;height: 8px;border-radius: 2px;background: var(--c,var(--n-bad));}.rails.pol li{--c: var(--accent);}
 @media (min-width:560px){.lims{grid-template-columns: 1fr 1fr;}}@media (min-width:860px){.setup{grid-template-columns: minmax(0,5fr) minmax(0,8fr);}}
-.btn{display: inline-flex;align-items: center;justify-content: center;gap: 7px;min-height: 46px;padding: 0 20px;border-radius: 99px;font: 600 16px/1.2 var(--font);text-decoration: none;border: 1px solid var(--glass-line,var(--border));background: var(--glass,var(--surface));color: var(--text);cursor: pointer;}
-.btn.primary{background: var(--btn-bg,var(--accent));color: var(--text);border-color: transparent;}
+.btn{display: inline-flex;align-items: center;justify-content: center;gap: 7px;min-height: 54px;padding: 0 26px;border-radius: 12px;font: 640 17px/1.2 var(--font);text-decoration: none;border: 0;box-shadow: inset 0 0 0 1.5px currentColor;background: none;color: var(--text);cursor: pointer;}
+.btn.primary{background: var(--btn-bg);color: var(--btn-ink);box-shadow: none;}
 .btn:disabled{opacity: .55;cursor: progress;}.btn:focus-visible,a:focus-visible,summary:focus-visible{outline: 3px solid var(--accent);outline-offset: 2px;}
 .row{display: flex;flex-wrap: wrap;gap: 10px;align-items: center;margin: 14px 0;}#talk:not(:empty){margin-top: 22px;}
 .mono{font-family: var(--mono,ui-monospace,Menlo,monospace);font-size: 14px;overflow-wrap: anywhere;}
