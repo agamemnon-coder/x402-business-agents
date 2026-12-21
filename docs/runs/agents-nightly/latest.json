@@ -3,21 +3,21 @@
   "label": "test company, test money: a month of supplier invoices decided by the live Claude agents, enforced by Purser's code, on the stand-in bank",
   "mode": "live",
   "status": "ok",
-  "run_day": "2026-12-18",
-  "started_at": "2026-12-18T08:44:06.776Z",
-  "ended_at": "2026-12-18T08:45:46.341Z",
-  "duration_ms": 99565,
+  "run_day": "2026-12-21",
+  "started_at": "2026-12-21T09:34:06.067Z",
+  "ended_at": "2026-12-21T09:36:25.100Z",
+  "duration_ms": 139033,
   "company": "Nightly Agents Test Co (test company)",
   "bank": "the stand-in bank (src/engine/standInBank.ts): in memory, test money, no Airwallex call",
   "passkey": "test CFO (labelled virtual test passkey, software authenticator; not a person's Face ID)",
   "limit_to_pay_alone": "EUR 500.00 , the test company's system default (no CFO signed it)",
   "how": "npm run agents:night (scripts/agents-night.ts, src/nightly/agentsNight.ts): the cloud engine (src/engine/host.ts) in Node on an in-memory ledger; every figure read back from the ledger and the stand-in bank",
-  "commit": "e3d091a41",
+  "commit": "2ef42ac2e",
   "budget": {
     "max_calls": 120,
     "max_usd": 2,
-    "calls": 76,
-    "spent_usd": 0.347881,
+    "calls": 78,
+    "spent_usd": 0.361862,
     "over": null
   },
   "invoices_in": 12,
@@ -121,7 +121,7 @@
     "checker": {
       "decided_by_model": 11,
       "fallback_by_code": 0,
-      "overridden_by_code": 0
+      "overridden_by_code": 1
     },
     "coder": {
       "decided_by_model": 6,
@@ -139,12 +139,12 @@
     "claude-sonnet-5-5"
   ],
   "usage": {
-    "calls": 76,
-    "input_tokens": 76176,
-    "output_tokens": 14980,
-    "cache_read_tokens": 106167,
+    "calls": 78,
+    "input_tokens": 79349,
+    "output_tokens": 15735,
+    "cache_read_tokens": 109981,
     "cache_write_tokens": 7196,
-    "cost_usd": 0.037894
+    "cost_usd": 0.038717
   },
   "invoices": [
     {
@@ -390,8 +390,8 @@
     }
   ],
   "ledger": {
-    "audit_rows": 383,
-    "audit_head": "5c12cca19ef352abdc12e0916229efce6ea11056a45b008b2790683d7842ccb2",
+    "audit_rows": 385,
+    "audit_head": "27590fb567835bad75171e49fc7a1986dc35dbe58633d961b1a894fe56b54695",
     "audit_chain_ok": true,
     "ledger_chain_ok": true
   },
@@ -452,7 +452,7 @@
     "failed": []
   },
   "integrity": {
-    "record_sha256": "926e4a30522033d20b41ac4242d0554b2816d52b37578e26c9596f1aeb4ce72f",
+    "record_sha256": "d09890249ba4d53b2ba698d2af0f8b792a710c537cbf96064e49624ce520d9d3",
     "scheme": "sha256 only (no checkpoint key in this environment: hashed, not signed)"
   }
 }
