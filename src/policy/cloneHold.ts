@@ -138,8 +138,13 @@ export function cloneHoldRefusal(db: DB, proposalId: string): string | null {
   return `${CLONE_HELD} (${h.hold_id}): invoice ${h.invoice_id} has the same number and total as another supplier's invoice ${h.other_invoice_id}; one may be a copy of the other under another name and account. Nothing is paid, signed or not, until a person decides: rejects one, or releases the pair after checking with both suppliers on contacts already on file`;
 }
 
-/** What the CFO's approval screen shows for this proposal: the match, in words (empty when none). */
+/** The words the CFO's signing page shows for a held payment: plain, the two invoices named after them. */
+export const CLONE_WARNING = "Another invoice has the same number and total. Check both before you sign.";
+
+/** What the CFO's approval screen shows for this proposal: the match, in plain words (empty when none). */
 export function cloneHoldWarnings(db: DB, proposalId: string): string[] {
-  const why = cloneHoldRefusal(db, proposalId);
-  return why ? [why] : [];
+  if (!has(db)) return [];
+  let holds: CloneHold[];
+  try { holds = heldInvoicesOf(db, proposalId); } catch { return [`${CLONE_WARNING} (the holds cannot be read)`]; }
+  return holds.length ? [`${CLONE_WARNING} (${[...new Set(holds.flatMap((h) => [h.invoice_id, h.other_invoice_id]))].join(", ")})`] : [];
 }
