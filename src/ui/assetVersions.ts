@@ -11,7 +11,7 @@ export const ASSET_VERSIONS = {
   "globe-land.txt": "290165f41167",
   "globe-light.webp": "0b455dba65c4",
   "globe-dark.webp": "90451b5a5262",
-  "purser-motion.js": "effd0ccdaec1",
+  "purser-motion.js": "dcc341a84b07",
   "logo-airwallex.png": "8ff76b83dde9",
   "logo-claude-slate.svg": "02737f748297",
 } as const;

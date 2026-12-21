@@ -68,7 +68,8 @@ void main() {
   if (side * lx < 0.) discard;
   float al = 1. - smoothstep(wd * .5 - .6, wd * .5 + .6, abs(sd) * (wd * .5 + 1.)), u = ang / 6.2831853;
   vec3 k = ink < .5 ? pal(A, u + shift) : pal(B, u + .35 - shift * .7); k = mix(k, pal(X, u + shift + ink * .3), md);
-  float on = max(clamp(w, 0., 1.), unw > 0. ? 1. : 0.); // unwinding, the line keeps its ink k = mix(blank, k, on);
+  // No ink before the pen was there; only a seal that is unwinding into the globe keeps the ink it has.
+  float on = max(clamp(w, 0., 1.), unw > 0. ? 1. : 0.); k = mix(blank, k, on);
   float a = al * mix(blankA, .85, on) * mix(1., smoothstep(-.12, .10, zz), smoothstep(.3, .8, ball));
   k = mix(k, tip, hot); a = mix(a, al * .92, hot); o = vec4(k * a, a) * seen;
 }`;

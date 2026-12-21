@@ -37,6 +37,11 @@ describe("the moving seal is the drawn seal", () => {
       expect(g.r + wave({ x: g.r, y: g.amp, z: g.n, w: g.p }, { x: g.pa, y: g.tw, z: g.ph }, t, i / g.lines * TAU)).toBeCloseTo(S.radius(g, i, t), 9);
     }
   });
+  it("inks a line only where it was engraved: no shader statement is lost behind a comment", () => {
+    const shaders = JSON.parse(/SHADERS = (\{.*?\});\n/.exec(MOTION_JS)![1]!) as Record<string, string[]>, fs = shaders.seal![1]!;
+    expect(fs).toMatch(/\n  float on = max\(clamp\(w, 0\., 1\.\), unw > 0\. \? 1\. : 0\.\); k = mix\(blank, k, on\);\n/);
+    for (const s of Object.values(shaders).flat()) for (const line of s.split("\n")) { const c = line.indexOf("//"); if (c >= 0) expect(line.slice(c), line).not.toMatch(/;|\}/); }
+  });
   it("reads no hash itself: the families come from PurserSeal", () => {
     expect(MOTION_JS).toContain("S.rings("); expect(MOTION_JS).not.toMatch(/% ?6\b|\/ ?255 ?\*|parseInt\([^)]*\), ?16\)[^/]*%/); expect(MOTION_JS).not.toMatch(/crypto|digest/);
   });
