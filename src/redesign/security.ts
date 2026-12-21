@@ -23,6 +23,7 @@ import { picon } from "./proofIcons.js";
 import { BACKDROP_CSS } from "./securityBackdrop.js";
 import { LAYER_ICON } from "./securityHero.js";
 import { sentinelCss, sentinelHtml } from "./securitySentinel.js";
+import { SUPPORT_PERIODS_CSS, supportPeriodsHtml } from "./supportPeriods.js";
 
 export { existingDoc };
 
@@ -200,6 +201,7 @@ export function limitsHtml(): string {
     <p>${esc(NOT_YET_LINE)}</p>
     ${foldHtml("Sources", [...NOT_YET_SOURCES.map(quoted), outLink(repoHref(NOT_IN_PLACE.doc, NOT_IN_PLACE.anchor), "What is not in place")])}</article>
   ${notFinishedHtml()}
+  ${supportPeriodsHtml()}
 </div>`;
 }
 
@@ -296,7 +298,7 @@ ${heroHtml(securityLead(groups), cats)}
   return page({
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
-    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}\n${sentinelCss()}\n${KIT_CSS}\n${INVARIANTS_CSS}\n${CALM_CSS}`,
+    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}\n${sentinelCss()}\n${KIT_CSS}\n${INVARIANTS_CSS}\n${CALM_CSS}\n${SUPPORT_PERIODS_CSS}`,
     body, stage: false, flow: { invite: "business#pilot" },
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [
