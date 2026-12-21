@@ -170,7 +170,8 @@ the same laptop as a daily desktop (Fedora bootc, GNOME, SELinux enforcing) with
 Firecracker microVM beside it, reached only by a typed vsock API, approvals confirmed on its own screen on VT 9 with a
 security key the desktop cannot open, outward actions behind the operator's PIN and key with a hash-chained audit
 signed with Ed25519 and ML-DSA-65, and its honest limit (root on the laptop reaches the vault: separate hardware is
-stronger) ([purser-os-workstation.md](purser-os-workstation.md)); and the CVP research sandbox in which Claude does security work on Purser's
+stronger) ([purser-os-workstation.md](purser-os-workstation.md); its security support statement, SBOM, weekly base re-pin and
+secure defaults: [purser-os-support.md](purser-os-support.md)); and the CVP research sandbox in which Claude does security work on Purser's
 own code only, in a microVM without a network device, through a key-injecting, scope-monitoring proxy
 ([research-sandbox.md](research-sandbox.md)).
 
