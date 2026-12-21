@@ -27,6 +27,16 @@ const LABEL = "purser/pilot-seal/v2";
 export const SEALED_FILE_MAGIC = new Uint8Array([0x50, 0x53, 0x4c, 0x32]);
 /** The prefix of a sealed text column; the key's id follows, then ":" and the sealed bytes. */
 export const SEALED_TEXT_PREFIX = "psl2:";
+/**
+ * The prefix of a text stored unsealed (no PILOT_SEAL_KEY) that would otherwise start like a sealed one or like this
+ * prefix itself (re-review, 21 Dec): a visitor's "psl2:…" is stored as "pslp:psl2:…", so it is never taken for a seal
+ * and reads back as written.
+ */
+export const UNSEALED_TEXT_PREFIX = "pslp:";
+/** A text as stored without a key: as it came, unless it starts like a seal or like UNSEALED_TEXT_PREFIX. */
+export const storedUnsealed = (v: string | null | undefined): string | null =>
+  v === null || v === undefined ? null : v.startsWith(SEALED_TEXT_PREFIX) || v.startsWith(UNSEALED_TEXT_PREFIX) ? UNSEALED_TEXT_PREFIX + v : v;
+
 /** How many bytes of SHA-256("purser/pilot-seal/kid" || key) name a key in a sealed value. */
 const KEY_ID_BYTES = 4;
 
@@ -143,15 +153,19 @@ export class PilotSealer {
     return `${SEALED_TEXT_PREFIX}${hex(body.subarray(0, KEY_ID_BYTES))}:${b64url(body)}`;
   }
 
-  /** A stored text column, opened; a value stored unsealed is returned as it is. */
+  /** A stored text column, opened; a value stored unsealed is returned as it came (storedUnsealed undone). */
   async openText(stored: string | null | undefined, p: SealPlace): Promise<string | null> {
     if (stored === null || stored === undefined) return null;
+    if (stored.startsWith(UNSEALED_TEXT_PREFIX)) return stored.slice(UNSEALED_TEXT_PREFIX.length);
     if (!isSealedText(stored)) return stored;
     let body: Uint8Array;
     try { body = fromB64url(stored.slice(stored.indexOf(":", SEALED_TEXT_PREFIX.length) + 1)); } catch { throw new SealRefused(`the sealed ${p.table}.${p.column} of ${p.ref} is malformed`); }
-    return new TextDecoder("utf-8", { fatal: true }).decode(await this.openBytes(body, p));
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(await this.openBytes(body, p));
   }
 }
+
+/** The first bytes (hex, as SQLite's hex() writes them) of a file sealed under this key id: for counting in SQL. */
+export const sealedFileHead = (kid: string): string => `${[...SEALED_FILE_MAGIC].map((x) => x.toString(16).padStart(2, "0")).join("")}${kid}`.toUpperCase();
 
 /** The key id a sealed file names (hex), or null for a file stored unsealed. */
 export function fileKeyId(b: Uint8Array): string | null {

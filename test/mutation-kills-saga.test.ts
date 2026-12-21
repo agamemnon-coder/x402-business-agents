@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, resuming } from "../src/policy/approvals.js";
-import { recordBlocked } from "../src/policy/blocked.js";
+import { blockedApprovals, recordBlocked } from "../src/policy/blocked.js";
 import { chaos, checkpoint, finishStep, moneyActionState, resumeInterrupted, startStep, step, stepDone } from "../src/policy/saga.js";
 
 const NOW = new Date("2026-11-20T10:00:00Z");
@@ -169,6 +169,19 @@ describe("where a money action stands, more cases", () => {
     recordBlocked(db, "P-0001", "EUR would now drop under its floor", NOW);
     expect(moneyActionState(db, "P-0001", NOW).state).toBe("blocked");
     expect(moneyActionState(db, "P-0002", NOW).state).toBe("approved");
+  });
+
+  it("the same words with another check are recorded again: a forgery after an old co-signature turns critical (sentinel-notary)", () => {
+    const db = openDb(":memory:");
+    proposal(db, "P-0001", "APPROVED");
+    const words = "execution_refused_unsigned: P-0001: the notaries must co-sign; no money moves on it";
+    recordBlocked(db, "P-0001", words, NOW, "notary_unsigned");
+    expect(blockedApprovals(db, NOW)[0]).toMatchObject({ check: "notary_unsigned", severity: "warning" });
+    recordBlocked(db, "P-0001", words, NOW, "notary_tampered");
+    expect(blockedApprovals(db, NOW)[0]).toMatchObject({ check: "notary_tampered", severity: "critical" });
+    // The same words and the same check again: not written twice.
+    recordBlocked(db, "P-0001", words, NOW, "notary_tampered");
+    expect((db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'execution.blocked'").get() as { n: number }).n).toBe(2);
   });
 
   it("names the open step even when a later one is finished, and the last of three finished ones", () => {

@@ -12,7 +12,8 @@ import { inboxSessionRequest, mintSession } from "../worker/src/inboxSession.js"
 import { GROWTH_PATH, type GrowthState, type LeadView } from "../src/growth/api.js";
 import type { GrowthAsk } from "../src/growth/agents.js";
 import type { PageRead } from "../src/growth/readPage.js";
-import { PILOT_SUBJECT_PATH } from "../src/business/pilotRequest.js";
+import { PilotSealer, textKeyId } from "../worker/src/pilotSeal.js";
+import { PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH } from "../src/business/pilotRequest.js";
 
 const BASE = "https://purseragent.com", TOKEN = "relay-token-for-tests", INBOX = "i".repeat(INBOX_KEY_MIN) + "nbox-key";
 const SITE = "molenaar-techniek.example", DAY = 86_400_000;
@@ -22,23 +23,26 @@ const FIT = { europe: yes("Tilburg, the Netherlands"), size: yes("We are 85 peop
 const OPENING = { situation: "You buy parts from 140 suppliers, so many invoices come in.", question: "Who signs those off today?", claims: ["cfo-signs", "duplicates"] };
 type Prompt = Parameters<GrowthAsk>[0];
 
-interface Setup { db?: Database.Database; sealKey?: string; agents?: GrowthOptions["agents"]; answers?: unknown[]; page?: PageRead; cost?: number; during?: () => void | Promise<unknown> }
+/** Made-up seal keys: the desk stores nothing without one (worker/src/pilotSeal.ts). */
+const SEAL = "s".repeat(40), SEAL2 = "t".repeat(40);
+interface Setup { db?: Database.Database; sealKey?: string | null; previous?: string; agents?: GrowthOptions["agents"]; answers?: unknown[]; page?: PageRead; cost?: number; during?: () => void | Promise<unknown> }
 function setup(o: Setup = {}) {
   const db = o.db ?? new Database(":memory:"), logs: Record<string, unknown>[] = [], prompts: Prompt[] = [], read: string[] = [];
   let clock = new Date("2026-12-21T09:00:00Z"), ip = 0;
   const answers = [...(o.answers ?? [FIT, OPENING])];
   const ask: GrowthAsk = async (p) => { prompts.push(p); await o.during?.(); const value = answers.shift(); if (value instanceof Error) throw value; return { value, ms: 1, costUsd: o.cost ?? 0.01 }; };
   const desk = new PilotDesk(sqlOver(db), {
-    adminToken: TOKEN, inboxKey: INBOX, ...(o.sealKey ? { sealKey: o.sealKey } : {}), now: () => clock, log: (l) => logs.push(l),
+    adminToken: TOKEN, inboxKey: INBOX, ...(o.sealKey === null ? {} : { sealKey: o.sealKey ?? SEAL }), ...(o.previous ? { sealKeyPrevious: o.previous } : {}), now: () => clock, log: (l) => logs.push(l),
     growth: { agents: o.agents === undefined ? ask : o.agents, page: async (a) => { read.push(a); return o.page ?? { ok: true, url: a, text: PAGE }; }, sender: growthSender({}), work: [] },
   });
   const raw = (init: RequestInit & { headers?: Record<string, string> }) => desk.fetch(new Request(`${BASE}${GROWTH_PATH}`, { ...init, headers: { "cf-connecting-ip": `192.0.2.${++ip % 250}`, ...init.headers } }));
-  const post = async (body: unknown) => { const r = await raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json", origin: BASE }, body: JSON.stringify(body) }); return { status: r.status, j: (await r.json()) as { error?: string; say?: string; rule?: string; lead?: string; stopped?: boolean; blocked?: boolean; state: GrowthState } }; };
+  const post = async (body: unknown) => { const r = await raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json", origin: BASE }, body: JSON.stringify(body) }); return { status: r.status, j: (await r.json()) as { error?: string; code?: string; say?: string; rule?: string; lead?: string; stopped?: boolean; blocked?: boolean; state: GrowthState } }; };
   const state = async () => (await raw({ headers: { authorization: `Bearer ${INBOX}` } })).json() as Promise<GrowthState>;
   const dump = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => JSON.stringify(db.prepare(`SELECT * FROM ${t.name}`).all())).join("\n");
   return { db, desk, logs, prompts, read, raw, post, state, dump, at: (days: number) => { clock = new Date(Date.parse("2026-12-21T09:00:00Z") + days * DAY); } };
 }
 type S = ReturnType<typeof setup>;
+const sealedRows = (db: Database.Database) => ["growth_leads", "growth_drafts", "growth_sent", "growth_blocked"].flatMap((table) => (db.prepare(`SELECT sealed FROM ${table}`).all() as { sealed: string }[]).map((r) => ({ table, sealed: r.sealed })));
 const check = (s: S, over: Record<string, unknown> = {}) => s.post({ action: "check", company: "Molenaar Techniek", website: SITE, lang: "en", ...over });
 const CONTACT = { action: "contact", channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", lang: "en" };
 /** A lead checked, with its contact and its first draft. */
@@ -50,9 +54,9 @@ async function drafted(o: Setup = {}): Promise<{ s: S; id: string; lead: LeadVie
   return { s, id, lead: w.j.state.leads[0]! };
 }
 /** Every word of the made-up lead that no log line may hold. */
-const TRACES = /molenaar|tilburg|85 people|140 suppliers|info@|bakker|GL-/i;
+const TRACES = /molenaar|tilburg|85 people|140 suppliers|info@|bakker|\bGL-/i;
 /** The same words without the lead's random id, which stands in the clear: what the store may never hold readable. */
-const WORDS = /molenaar|tilburg|85 people|140 suppliers|info@|bakker|KvK|finance/i;
+const WORDS = /molenaar|tilburg|85 people|140 suppliers|info@|bakker|KvK \d|finance/i;
 
 describe("only the owner", () => {
   it("opens the desk: no key, a wrong key and another site's page are refused, and nothing is read or kept", async () => {
@@ -270,7 +274,7 @@ describe("sealed at rest", () => {
     // Not even the hash of an address a holder of the store could guess.
     const guess = createHash("sha256").update("purser/do-not-contact/v1:site:bakkerij-de-vries.example").digest("hex");
     expect(s.dump()).not.toContain(guess);
-    for (const t of ["growth_leads", "growth_sent", "growth_blocked"]) for (const r of s.db.prepare(`SELECT sealed FROM ${t}`).all() as { sealed: string }[]) expect(r.sealed, t).toMatch(/^psl1:[A-Za-z0-9_-]+$/);
+    for (const t of ["growth_leads", "growth_sent", "growth_blocked"]) for (const r of s.db.prepare(`SELECT sealed FROM ${t}`).all() as { sealed: string }[]) expect(r.sealed, t).toMatch(/^psl2:[0-9a-f]{8}:[A-Za-z0-9_-]+$/);
   });
   it("shows nothing of a row that was moved to another company or changed, says so, and does not write from it", async () => {
     const { s, id } = await drafted(), other = (await check(s, { website: "drukkerij-smit.example", company: "Smit" })).j.lead!;
@@ -285,17 +289,122 @@ describe("sealed at rest", () => {
     const ask = await s.desk.fetch(new Request(`${BASE}${PILOT_SUBJECT_PATH}`, { method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json" }, body: JSON.stringify({ action: "export", email: `info@${SITE}` }) }));
     expect(await ask.json()).toMatchObject({ outreach: [{ website: SITE }], outreach_unreadable: 1 });
   });
-  it("writes to nobody while the do-not-contact list cannot be read whole, and still reads what the relay token sealed", async () => {
+  it("writes to nobody while the do-not-contact list cannot be read whole", async () => {
     const { s, id } = await drafted();
     await s.post({ action: "block", contact: "info@bakkerij-de-vries.example" });
-    const later = setup({ db: s.db, sealKey: "s".repeat(40) });
-    expect((await later.state()).leads[0]).toMatchObject({ company: "Molenaar Techniek", draft: { ready: true } });
-    s.db.prepare("UPDATE growth_blocked SET sealed = 'psl1:AAAA' WHERE rowid = 1").run();
-    const again = setup({ db: s.db });
-    expect((await again.state()).leads[0]!.draft).toMatchObject({ text: "", ready: false, refusals: [{ rule: "Do 4", why: expect.stringContaining("cannot be read") as string }] });
-    expect(await again.post({ action: "write", id })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
-    expect(await check(again, { website: "drukkerij-smit.example" })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
-    expect(again.read).toEqual([]);
+    // Damaged, sealed under a key that is gone, or put there in the clear: each counts as a list that cannot be read.
+    const lost = (await new PilotSealer({ seal: SEAL2 }).sealText('"x"', { table: "growth_blocked", column: "sealed", ref: "NC-1" }))!;
+    for (const bad of ["psl2:AAAA", lost, '"a hash in the clear"']) {
+      s.db.prepare("UPDATE growth_blocked SET sealed = ? WHERE rowid = 1").run(bad);
+      const again = setup({ db: s.db });
+      expect((await again.state()).leads[0]!.draft).toMatchObject({ text: "", ready: false, refusals: [{ rule: "Do 4", why: expect.stringContaining("cannot be read") as string }] });
+      expect(await again.post({ action: "write", id })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
+      expect(await check(again, { website: "drukkerij-smit.example" })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
+      expect(again.read).toEqual([]);
+    }
+  });
+  it("nothing is ever sealed with the relay token", async () => {
+    const { s, id, lead } = await drafted();
+    await s.post({ action: "sent", id, rev: lead.draft!.rev });
+    await s.post({ action: "block", contact: "info@bakkerij-de-vries.example" });
+    const relay = await new PilotSealer({ seal: TOKEN.padEnd(32, "x") }).ids(), seal = await new PilotSealer({ seal: SEAL }).ids();
+    for (const r of sealedRows(s.db)) {
+      expect(textKeyId(r.sealed), r.table).toBe(seal.current);
+      expect(textKeyId(r.sealed), r.table).not.toBe(relay.current);
+    }
+    // Another relay token, the same seal key: everything still reads.
+    const other = new PilotDesk(sqlOver(s.db), { adminToken: "another-relay-token", inboxKey: INBOX, sealKey: SEAL, now: () => new Date("2026-12-21T09:00:00Z"), log: () => {}, growth: { agents: "off", page: async () => ({ ok: false, why: "" }), sender: growthSender({}), work: [] } });
+    const st = await (await other.fetch(new Request(`${BASE}${GROWTH_PATH}`, { headers: { authorization: `Bearer ${INBOX}` } }))).json() as GrowthState;
+    expect(st).toMatchObject({ unreadable: 0, leads: [{ company: "Molenaar Techniek" }] });
+  });
+});
+
+describe("without a usable PILOT_SEAL_KEY", () => {
+  const TABLES = ["growth_leads", "growth_drafts", "growth_sent", "growth_blocked"];
+  /** One of each action that would keep or change something of a company or a person. */
+  const ACTIONS = (id: string): Record<string, unknown>[] => [
+    { action: "check", company: "Molenaar Techniek", website: SITE, lang: "en" }, { action: "check", company: "Molenaar Techniek", website: SITE, pasted: PAGE, lang: "en" },
+    { action: "decide", id, fit: "fit" }, { ...CONTACT, id }, { action: "write", id }, { action: "edit", id, rev: 1, subject: "Molenaar", text: "Tilburg" }, { action: "sent", id, rev: 1 },
+    { action: "replied", id, answer: "Please stop." }, { action: "state", id, state: "closed" }, { action: "stop", id }, { action: "block", contact: `info@${SITE}` }, { action: "is_blocked", contact: `info@${SITE}` },
+  ];
+  it.each([["none", null], ["one too short", "short-key"]])("(%s) stores nothing, reads no page, asks no agent, and says why", async (_what, sealKey) => {
+    const s = setup({ sealKey });
+    for (const a of ACTIONS("GL-AAAAAAAA")) {
+      expect(await s.post(a), String(a.action)).toMatchObject({ status: 409, j: { code: "seal_key_missing", error: "Set PILOT_SEAL_KEY first. Leads are stored only sealed." } });
+      for (const t of TABLES) expect(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get(), `${String(a.action)}: ${t}`).toEqual({ n: 0 });
+      expect(s.dump(), String(a.action)).not.toMatch(WORDS);
+    }
+    expect(s.read).toEqual([]);
+    expect(s.prompts).toEqual([]);
+    expect(await s.state()).toMatchObject({ seal_key_missing: true, leads: [], blocked: 0 });
+    expect(JSON.stringify(s.logs)).not.toMatch(TRACES);
+    expect(await setup().state()).toMatchObject({ seal_key_missing: false });
+  });
+  it("changes nothing that is stored, shows no draft to copy, and still lets the owner erase and make the week's posts", async () => {
+    const { s, id } = await drafted(), before = JSON.stringify(sealedRows(s.db));
+    const bare = setup({ db: s.db, sealKey: null, previous: SEAL });
+    for (const a of ACTIONS(id)) expect((await bare.post(a)).j, String(a.action)).toMatchObject({ code: "seal_key_missing" });
+    expect(JSON.stringify(sealedRows(s.db))).toBe(before);
+    expect((await bare.state()).leads[0]!.draft).toMatchObject({ text: "", ready: false });
+    expect((await bare.post({ action: "week" })).status).toBe(200);
+    expect(s.dump()).not.toMatch(/molenaar|tilburg/i);
+    expect((await setup({ db: s.db, sealKey: null }).post({ action: "erase", id })).status).toBe(200);
+    expect(sealedRows(s.db)).toEqual([]);
+  });
+});
+
+describe("rotating PILOT_SEAL_KEY", () => {
+  const status = async (s: S) => (await (await s.desk.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { authorization: `Bearer ${INBOX}`, "cf-connecting-ip": "192.0.2.251" } }))).json() as { sealing: { under_previous_key: Record<string, number> | null } }).sealing.under_previous_key;
+  /** One company written to, one with a draft, one with nothing; and two entries on the do-not-contact list. */
+  async function full(): Promise<{ s: S; id: string }> {
+    const { s, id, lead } = await drafted({ answers: [FIT, OPENING, FIT, OPENING, FIT] });
+    await s.post({ action: "sent", id, rev: lead.draft!.rev });
+    const second = (await check(s, { website: "drukkerij-smit.example", company: "Smit" })).j.lead!;
+    await s.post({ ...CONTACT, id: second, address: "info@drukkerij-smit.example", found_where: "https://drukkerij-smit.example/contact" });
+    expect((await s.post({ action: "write", id: second })).status).toBe(200);
+    await check(s, { website: "kaas-van-dam.example", company: "Van Dam" });
+    await s.post({ action: "block", contact: "info@bakkerij-de-vries.example" });
+    expect(sealedRows(s.db)).toHaveLength(3 + 1 + 1 + 2);
+    return { s, id };
+  }
+  it("the hourly sweep seals all four tables again under the new key, a few rows a run, and the count says when the old one can go", async () => {
+    const { s } = await full(), was = await s.state();
+    const both = setup({ db: s.db, sealKey: SEAL2, previous: SEAL }), next = (await new PilotSealer({ seal: SEAL2 }).ids()).current;
+    expect(await both.state()).toEqual(was);
+    expect(await status(both)).toEqual({ files: 0, fields: 0, growth: 7 });
+    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, failed: 0, growth: 6 });
+    expect(await status(both)).toEqual({ files: 0, fields: 0, growth: 1 });
+    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, failed: 0, growth: 1 });
+    expect(await status(both)).toEqual({ files: 0, fields: 0, growth: 0 });
+    expect(await both.desk.sealPending(2)).toEqual({ files: 0, fields: 0, failed: 0, growth: 0 });
+    for (const r of sealedRows(s.db)) expect(textKeyId(r.sealed), r.table).toBe(next);
+    // The old key is gone: every word, draft, message and stop is as it was.
+    const after = setup({ db: s.db, sealKey: SEAL2 });
+    expect(await after.state()).toEqual(was);
+    expect((await after.post({ action: "is_blocked", contact: "sales@bakkerij-de-vries.example" })).j.blocked).toBe(true);
+    const out = await (await after.desk.fetch(new Request(`${BASE}${PILOT_SUBJECT_PATH}`, { method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json" }, body: JSON.stringify({ action: "export", email: `info@${SITE}` }) }))).json() as { outreach: { messages: { text: string }[] }[] };
+    expect(out.outreach[0]!.messages[0]!.text).toContain(OPENING.situation);
+  });
+  it("leaves a row that does not open as it was, counts it, logs no word of it, and does the others", async () => {
+    const { s, id } = await full();
+    const v = (s.db.prepare("SELECT sealed FROM growth_leads WHERE id = ?").get(id) as { sealed: string }).sealed;
+    const bad = v.slice(0, -2) + (v.at(-2) === "A" ? "B" : "A") + v.slice(-1);
+    s.db.prepare("UPDATE growth_leads SET sealed = ? WHERE id = ?").run(bad, id);
+    const both = setup({ db: s.db, sealKey: SEAL2, previous: SEAL });
+    expect(await both.desk.sealPending()).toEqual({ files: 0, fields: 0, failed: 1, growth: 6 });
+    expect((s.db.prepare("SELECT sealed FROM growth_leads WHERE id = ?").get(id) as { sealed: string }).sealed).toBe(bad);
+    expect(await status(both)).toMatchObject({ growth: 1 });
+    expect(both.logs).toEqual([{ level: "warn", event: "growth_seal_sweep_failed", table: "growth_leads", error: "SealRefused" }]);
+  });
+  it("the old key removed too early: nobody can be written to, nothing is lost, and it opens again once it is set back", async () => {
+    const { s, id } = await full(), was = await s.state(), before = JSON.stringify(sealedRows(s.db));
+    const early = setup({ db: s.db, sealKey: SEAL2 });
+    expect(await early.state()).toMatchObject({ leads: [], unreadable: 3 });
+    expect(await early.desk.sealPending()).toEqual({ files: 0, fields: 0, failed: 0, growth: 0 });
+    expect(await check(early, { website: "nieuw-bedrijf.example", company: "Nieuw" })).toMatchObject({ status: 409, j: { rule: "Do 4", error: expect.stringContaining("nothing may be written to anyone") as string } });
+    expect((await early.post({ action: "write", id })).status).toBe(409);
+    expect(JSON.stringify(sealedRows(s.db))).toBe(before);
+    expect(await setup({ db: s.db, sealKey: SEAL2, previous: SEAL }).state()).toEqual(was);
   });
 });
 

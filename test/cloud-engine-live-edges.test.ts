@@ -74,7 +74,7 @@ describe("the sandbox payout's ask", () => {
     const l4 = ledger();
     const thrown = await sandboxPayout({ company: "t_try_a", proposalId: "P-1", termsSha256: SHA, terms, source: source(async () => { throw new Error("binding failed"); }), allowed: async () => true, db: l4.db, keep: l4.keep });
     expect(thrown).toMatchObject({ reason: "unavailable" });
-    expect(l4.notes.size).toBe(0);
+    expect(l4.notes.get("P-1")).toBeUndefined(); // not kept as final (only its unclear marker is)
     // An answer whose status or id is not one Airwallex gives is not taken.
     for (const odd of [{ ...live(terms), status: "in approval" }, { ...live(terms), transfer_id: "x" }, { ...live(terms), transfer_id: 5 }]) {
       const l5 = ledger();

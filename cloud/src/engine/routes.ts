@@ -67,6 +67,8 @@ export interface EngineKit<C extends EngineCtx> {
    * A policy change is never gated (the CFO's emergency stop and pause must work in an incident).
    */
   guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<{ status: number; code: string; error: string } | null>;
+  /** Whether the platform freeze stands (cloud/src/platformFreeze.ts): the emergency stop may then be pulled, never lifted. */
+  frozen?(c: C): Promise<boolean>;
 }
 
 /** The default cooling-off of a new approval key (src/engine/host.ts APPROVAL_KEY_COOLING_OFF_MS), and its floor in production. */
@@ -169,12 +171,19 @@ const CallbackOutcomeBody = z.object({
   credential: z.record(z.string(), z.unknown()),
 }).strict();
 
+// A person ends a possible invoice clone's hold, or asks the payee's bank again after a "no match" (round 7,
+// docs/security/fraud-defense.md "6. The same invoice under another supplier"). Each loosens what holds a payment.
+const InvoiceRejection = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
+const CopyRelease = z.object({ other: z.string().regex(/^AP-\d{4,9}$/, "the other invoice's id, AP-…"), note: z.string().trim().min(10).max(500) }).strict();
+const BankAgain = z.object({ iban: z.string().trim().min(15).max(42) }).strict();
+
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
+  "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -348,6 +357,14 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     const g = kit.guard ? await kit.guard(c, route, proposal) : null;
     return g ? kit.json(g.status, { error: g.error, code: g.code }) : null;
   };
+  /** The signed-in owner behind a route that loosens a hold, after a fresh passkey assertion; never a key or a federated sign-in. */
+  const ownerStepUp = async (c: C, what: string): Promise<string> => {
+    const who = c.caller!;
+    if (who.kind !== "session" || !who.user) throw new AuthError(403, `only a signed-in owner ${what}; a key, an agent or a model cannot`);
+    if (who.via) throw new AuthError(403, `a Google, Microsoft or Apple sign-in reads only: sign in with your passkey first (only a signed-in owner ${what})`);
+    if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+    return who.user;
+  };
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);
     return engine ? run(c, engine) : err(404, "the engine is not switched on for this cloud");
@@ -426,6 +443,33 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       // The value is not in the notice: which supplier, which kind, from where, and the contact's id.
       await kit.tellOwners?.(c, "supplier_contact.added", { person: who.user, vendor: out.contact.vendor.slice(0, 120), kind: out.contact.kind, source: out.contact.source, contact: out.contact.contact_id });
       return json(201, { contact: out.contact });
+    }) },
+    // Round 7: ending a possible invoice clone's hold, and asking the payee's bank again. A signed-in owner only, after a
+    // fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key, an agent or a model;
+    // the caller's own company's engine; refused while the platform freeze stands (the router). Every owner is told.
+    { method: "POST", path: "/v1/engine/invoices/{id}/rejection", summary: "Reject an invoice (a signed-in owner, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { reason }. When another supplier's invoice is held as a possible copy of this one (the same number and total), the rejection ends that hold; a payment the CFO signed before is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when it is refused (an invoice waiting for the CFO, paid, or not this company's).", need: "admin", run: on(async (c, e) => {
+      const person = await ownerStepUp(c, "rejects an invoice");
+      const b = await kit.body(c, InvoiceRejection, 2_000);
+      const out = await e.rejectInvoice({ person, invoice_id: c.params[0]!, reason: b.reason });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "invoice.rejected", { person, invoice: out.invoice.id });
+      return json(200, { invoice: out.invoice });
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/release-copy", summary: "Release two suppliers' invoices with the same number and total as both genuine, after checking both suppliers on contacts already on file (a signed-in owner, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { other (the other invoice, AP-…), note (how both were checked) }. Recorded both ways; a payment the CFO signed before the match was known is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when the two are not held as copies of each other.", need: "admin", run: on(async (c, e) => {
+      const person = await ownerStepUp(c, "releases two invoices held as possible copies");
+      const b = await kit.body(c, CopyRelease, 2_000);
+      const out = await e.releaseCopyMatch({ person, invoice_id: c.params[0]!, other_id: b.other, note: b.note });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "invoice.copy_released", { person, invoice: out.invoice.id, other: b.other });
+      return json(200, { invoice: out.invoice });
+    }) },
+    { method: "POST", path: "/v1/engine/payees/{id}/ask-bank", summary: "After a Verification of Payee \"no match\", ask the payee's bank again about the account on file of one payee (a signed-in owner, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { iban (the payee's account on file; another is refused, nothing asked) }. Answers 200 { check_id, result (match, close_match, no_match, not_possible), matched_name }: only a match lets a payment to the account run again. 409 with the reason when it is refused (no provider set up, another account).", need: "admin", run: on(async (c, e) => {
+      const person = await ownerStepUp(c, "asks the payee's bank again");
+      const b = await kit.body(c, BankAgain, 1_000);
+      const out = await e.askPayeeBank({ person, beneficiary_id: c.params[0]!, iban: b.iban });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "payee.bank_asked_again", { person, payee: c.params[0]!.slice(0, 80), result: out.result });
+      return json(200, { check_id: out.check_id, result: out.result, matched_name: out.matched_name });
     }) },
     { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);
@@ -686,6 +730,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "POST", path: "/v1/engine/emergency-stop", summary: "The CFO's emergency stop (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { on: true } pulls it, { on: false } lifts it. Answers { proposal }, a policy change the CFO approves with the passkey (POST /v1/engine/proposals/{id}/approve); nothing changes before that, and a key cannot ask. Once approved, nothing of this company is paid: proposals are still filed, but every payment executor refuses when it begins and again immediately before each create at the bank (the rail asks too), the agent pays nothing alone and nothing is sent to the Airwallex sandbox. GET /v1/engine says { emergency_stop: { on, since, proposal_id } }; both directions are in the audit log (policy.changed) and told to every owner. 409 when it already stands as asked.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const b = await kit.body(c, EmergencyStop, 1_000);
+      // During a platform freeze the stop may be pulled (it only tightens), never lifted.
+      if (!b.on && (await kit.frozen?.(c))) return kit.json(503, { error: "the platform is frozen by its operator: the emergency stop can be pulled, not lifted, until the freeze is lifted", code: "platform_frozen" });
       const out = await e.emergencyStop(b.on, await displayName(c, user), user);
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, b.on ? "emergency_stop.requested" : "emergency_stop.lift_requested", { person: user, proposal: out.proposal.id });

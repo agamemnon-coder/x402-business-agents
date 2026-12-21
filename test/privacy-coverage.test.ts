@@ -98,7 +98,7 @@ describe("every Purser Cloud table with a company's data has a decision", () => 
 const EXTRA_SECRET = () => EXPORT_EXTRA_TABLES.filter((t) => level.get(t) === "Secret");
 
 /** A stand-in database for the purge: the companies due and their names, every statement recorded, one statement made to fail. */
-function purgeDb(ids: string[], failOn: (q: string, params: SqlValue[]) => boolean = () => false) {
+function purgeDb(ids: string[], failOn: (q: string, params: SqlValue[]) => boolean = () => false, holdFails: (id: string) => boolean = () => false) {
   const names = new Map(ids.map((id) => [id, "Company"]));
   const ran: { sql: string; params: SqlValue[] }[] = [];
   const apply = (q: string, params: SqlValue[]) => {
@@ -108,7 +108,7 @@ function purgeDb(ids: string[], failOn: (q: string, params: SqlValue[]) => boole
   };
   const sql: Sql = {
     all: async <T>(q: string) => (/FROM tenants WHERE closed_at/.test(q) ? [...names].filter(([, n]) => n !== "[purged]").map(([id]) => ({ id })) : []) as T[],
-    first: async () => null,
+    first: async <T>(q: string, params: SqlValue[] = []) => { if (/FROM legal_holds/.test(q) && holdFails(String(params[0]))) throw new Error("D1_ERROR: read failed"); return null as T | null; },
     run: async (q, params = []) => { if (failOn(q, params)) throw new Error("disk I/O error"); apply(q, params); return { changes: 0 }; },
     // One transaction: all or nothing.
     batch: async (st) => { if (st.some((x) => failOn(x.sql, x.params ?? []))) throw new Error("disk I/O error"); for (const x of st) apply(x.sql, x.params ?? []); },
@@ -152,6 +152,21 @@ describe("the purge deletes every listed table for the purged company only", () 
     expect(names.get("t_a")).toBe("[purged]");
     for (const t of PURGED) expect(ran.some((r) => r.sql.startsWith(`DELETE FROM ${t} WHERE`) && r.params[0] === "t_a"), t).toBe(true);
     expect(await purgeExpired(sql, blobs, new Date("2027-06-03T00:00:00Z"))).toEqual([]);
+  });
+
+  it("a legal hold that cannot be read stops only that company, which is kept (fail closed); the next one is purged", async () => {
+    let broken = true;
+    const { sql, blobs, ran, names } = purgeDb(["t_a", "t_b"], () => false, (id) => broken && id === "t_a");
+    const lines: string[] = [];
+    const orig = console.error; console.error = (s: unknown) => { lines.push(String(s)); };
+    try {
+      expect(await purgeExpired(sql, blobs, new Date("2027-06-01T00:00:00Z"))).toEqual(["t_b"]);
+    } finally { console.error = orig; }
+    expect(names.get("t_a")).toBe("Company");
+    expect(ran.some((r) => r.params[0] === "t_a")).toBe(false);
+    expect(lines.map((l) => JSON.parse(l) as { event: string; tenant: string })).toEqual([expect.objectContaining({ event: "purge_company_failed", tenant: "t_a" })]);
+    broken = false;
+    expect(await purgeExpired(sql, blobs, new Date("2027-06-02T00:00:00Z"))).toEqual(["t_a"]);
   });
 });
 

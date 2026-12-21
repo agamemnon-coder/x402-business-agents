@@ -12,6 +12,8 @@ import { termsHash, type Terms } from "../src/lib/terms.js";
 import { decide } from "../src/policy/approvals.js";
 import { SUBMIT_SEAL, submitSealRefusal, type SealedTerms } from "../src/policy/submitSeal.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
+import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
+import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 
 const text = readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8");
 const FAST = { delaysMs: [], sleep: async () => {} };
@@ -25,8 +27,20 @@ class MidFlight extends FakeAirwallex {
   }
 }
 
+/** Airwallex whose next create runs `onCreate` and then fails as asked: refused for its fee (400), or its answer lost unsent. */
+class Flaky extends MidFlight {
+  next: { fail: "fee" | "lost"; onCreate?: () => void } | null = null;
+  creates = 0;
+  override async createTransfer(t: NewTransfer): Promise<Transfer> {
+    this.creates++;
+    const n = this.next; this.next = null;
+    if (n) { n.onCreate?.(); if (n.fail === "fee") throw new AirwallexError(400, "fee_unknown", { code: "fee_unknown" }, "/transfers/create"); throw new AirwallexAmbiguous("/transfers/create", new Error("socket hang up")); }
+    return super.createTransfer(t);
+  }
+}
+
 async function approved() {
-  const awx = new MidFlight();
+  const awx = new Flaky();
   const db = openDb(":memory:");
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
@@ -78,6 +92,41 @@ describe("the submit seal at the create", () => {
     w.awx.midFlight = () => { w.db.prepare("UPDATE proposals SET terms_json = replace(terms_json, ?, '9850.00') WHERE proposal_id = ?").run(String((w.terms as unknown as { amount: string }).amount), w.id); };
     expect(await refusal(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST))).toMatch(/^submit_seal: the ledger's terms .* are not the signed ones any more/);
     expect(w.awx.transfers).toEqual([]);
+  });
+});
+
+describe("the submit seal on every resend", () => {
+  const rowOf = (db: DB, rid: string) => db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(rid) as { status: string; transfer_id: string | null };
+
+  it("a payee swapped in place during the fee retry's wait: the resend is not sent", async () => {
+    const w = await approved();
+    w.awx.next = { fail: "fee" };
+    const swap = { delaysMs: [15_000], sleep: async () => { w.db.prepare("UPDATE beneficiaries SET iban_last4 = '6819', iban_sha256 = ? WHERE beneficiary_id = ?").run("d".repeat(64), w.terms.beneficiary_id); } };
+    expect(await refusal(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), swap))).toMatch(/fee_unknown/);
+    expect([w.awx.creates, w.awx.transfers.length]).toEqual([1, 0]);
+    const stopped = (w.db.prepare("SELECT payload_json FROM audit_log WHERE event = 'transfer.retry_stopped'").all() as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as { code?: string; reason: string });
+    expect(stopped).toMatchObject([{ code: SUBMIT_SEAL, reason: expect.stringMatching(/^submit_seal: the account on file .* no longer ends in the signed/) }]);
+    // Refused outright at its one send (a 400): nothing exists, so the row is closed, not left under way.
+    expect(rowOf(w.db, String((w.terms as unknown as { transfer_request_id: string }).transfer_request_id)).status).toBe("CANCELLED");
+  });
+
+  it("an approval rewritten while the first answer was lost: the resend is not sent, and the row stays SUBMITTING to be looked up", async () => {
+    const w = await approved();
+    w.awx.next = { fail: "lost", onCreate: () => { w.db.prepare("UPDATE approvals SET approved_sha256 = ? WHERE proposal_id = ?").run("f".repeat(64), w.id); } };
+    expect(await refusal(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST))).toMatch(/^submit_seal: the approval of .* is no longer an approval of these exact terms/);
+    expect([w.awx.creates, w.awx.transfers.length]).toEqual([1, 0]);
+    expect(rowOf(w.db, String((w.terms as unknown as { transfer_request_id: string }).transfer_request_id))).toEqual({ status: "SUBMITTING", transfer_id: null });
+    expect(sealRows(w.db)).toMatchObject([{ code: SUBMIT_SEAL }]);
+  });
+
+  it("a replacement and a batch line state the statuses their own guard allows", async () => {
+    const w = await approved();
+    const sha = termsHash(w.terms as Terms);
+    w.db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(w.id);
+    expect(submitSealRefusal(w.db, w.terms, sha)).toMatch(/is EXECUTED, not executing/);
+    expect(submitSealRefusal(w.db, w.terms, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] })).toBeNull();
+    w.db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = ?").run(w.terms.beneficiary_id);
+    expect(submitSealRefusal(w.db, w.terms, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] })).toMatch(/no longer the active account on file/);
   });
 });
 

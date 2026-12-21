@@ -23,6 +23,8 @@ export const BLOCKED_ALERT = "approved_blocked";
 export function blockedCheck(reason: string): string {
   const rules: [RegExp, string][] = [
     [/terms do not match the approved hash/, "terms_changed"],
+    // The notaries' refusals all name them (src/notary/guard.ts notaryRefusal); an approval signature's never do.
+    [/execution_refused_unsigned: .*notar/, "notary_unsigned"],
     [/execution_refused_unsigned/, "unsigned"],
     [/ledger_tampered/, "ledger_tampered"],
     [/EUR would now drop under its floor/, "eur_floor"],
@@ -30,28 +32,37 @@ export function blockedCheck(reason: string): string {
     [/emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
+    [/held as a possible invoice clone/, "clone_hold"],
     [/already paid|already has a payout/, "already_paid"],
     [/quote/, "quote"],
   ];
   return rules.find(([re]) => re.test(reason))?.[1] ?? "other";
 }
 
-/** Terms changed or an approval with no signature behind it: a possible tamper, critical. The rest: a warning. */
-const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered"]);
+/**
+ * Terms changed, an approval with no signature behind it, or a notary co-signature on record that is forged or a policy
+ * chain that does not stand (notary_tampered, sentinel-notary): a possible tamper, critical. The rest: a warning.
+ */
+const CRITICAL = new Set(["terms_changed", "unsigned", "ledger_tampered", "notary_tampered"]);
 
 /**
  * Records that the executor refused `proposalId` before it began, while it is APPROVED (not a failed run's retry, not a
  * restart's resume). Committed on its own, so it survives the error the caller throws. A refusal for the same reason
- * as the last one recorded is not written again. Never throws: recording must not hide the refusal itself.
+ * as the last one recorded is not written again. Never throws: recording must not hide the refusal itself. `check`: the
+ * refusing check's own code when the caller knows it (a notary refusal: notary_unsigned or notary_tampered, which the
+ * words alone cannot tell apart); else it is read from the words (blockedCheck).
  */
-export function recordBlocked(db: DB, proposalId: string, reason: string, now = new Date()): void {
+export function recordBlocked(db: DB, proposalId: string, reason: string, now = new Date(), check?: string): void {
   try {
     db.transaction(() => {
       const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
       if (p?.status !== "APPROVED") return;
       const last = lastBlock(db, proposalId);
-      if (last?.reason === reason.slice(0, 400)) return;
-      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: blockedCheck(reason), terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
+      // The same words AND the same check: not written again. Another check (an old co-signature, then a forgery with the
+      // same words) is written, so /health shows the newest check (sentinel-notary).
+      const code = check ?? blockedCheck(reason);
+      if (last?.reason === reason.slice(0, 400) && last.check === code) return;
+      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: code, terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
     }).immediate();
   } catch {
     // The refusal stands whatever happens here; a ledger that cannot be written is its own alarm.

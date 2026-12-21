@@ -129,8 +129,8 @@
         },
         {
           "file": "src/notary/guard.ts",
-          "last_commit": "608da1e77a5de975d1fa710d4d44a8dcffa44708",
-          "release": "v1.8.0"
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "release": null
         },
         {
           "file": "src/passkey/pqLeg.ts",
@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
@@ -275,12 +275,12 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
           "file": "src/policy/submitSeal.ts",
-          "last_commit": "35be86cf287569d3c8e220cdc3aa6229cf934b49",
+          "last_commit": "f72b4308c3bd22d987b39d487ae58e946c34d472",
           "release": null
         },
         {
@@ -330,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
@@ -494,8 +494,8 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "cce4f1f1ef03d8756d6423c8b258a95c49bffc86",
-          "release": "v1.7.1"
+          "last_commit": "d445149cb851a6457add47612b906d7f48932541",
+          "release": null
         },
         {
           "file": "src/ops/health.ts",
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
@@ -519,8 +519,8 @@
         },
         {
           "file": "src/policy/hashFirst.ts",
-          "last_commit": "16af822fdb9e481037d0eb25720346697137f83e",
-          "release": "v1.8.0"
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
+          "release": null
         },
         {
           "file": "src/policy/payeeChange.ts",
@@ -556,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "last_commit": "d7c20d98751386729c9d0fcceb565d9709cfdfc4",
           "release": null
         },
         {
@@ -636,14 +636,27 @@
           "file": "src/policy/vop.ts"
         },
         {
+          "fn": "askPayeeBankAgain",
+          "file": "src/policy/vop.ts"
+        },
+        {
           "fn": "codeFindings",
           "file": "src/ap/checkerCore.ts"
+        },
+        {
+          "fn": "cloneHoldRefusal",
+          "file": "src/policy/cloneHold.ts"
+        },
+        {
+          "fn": "releaseCloneMatch",
+          "file": "src/ap/inbox.ts"
         }
       ],
       "tests": [
         "test/invoice-duplicate-key.test.ts",
         "test/ap-cloned-invoice.test.ts",
         "test/payee-change-verification.test.ts",
+        "test/payee-add-verification.test.ts",
         "test/vop-wired.test.ts",
         "test/fraud.test.ts",
         "test/payee-change.test.ts",
@@ -675,6 +688,11 @@
           "release": null
         },
         {
+          "file": "src/ap/inbox.ts",
+          "last_commit": "3487be1d1594d7a5aed260a7c73c4b45378ef118",
+          "release": null
+        },
+        {
           "file": "src/policy/callbackVerify.ts",
           "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
@@ -682,6 +700,11 @@
         {
           "file": "src/policy/changeVerification.ts",
           "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "release": null
+        },
+        {
+          "file": "src/policy/cloneHold.ts",
+          "last_commit": null,
           "release": null
         },
         {
@@ -788,8 +811,8 @@
         },
         {
           "file": "src/guard/runner.ts",
-          "last_commit": "9f29259c724db6972dc3d64d4f387616b13f32e1",
-          "release": "v1.9.0"
+          "last_commit": "c506b752f45933a8b86e4661cfebd36e56efa1d8",
+          "release": null
         },
         {
           "file": "src/ops/alarmNotice.ts",

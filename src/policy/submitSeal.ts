@@ -10,6 +10,9 @@
 //      same hash (an approval replaced, revoked or rewritten during the awaits stops the payout);
 //   3. that the payee the terms name is still the supplier's ACTIVE account on file, with the signed last four of its
 //      IBAN (a bank-detail change applied, or the account swapped in place, while the payout was under way).
+// It runs right before EVERY send: the first create, a fee retry's resend after its wait, the resend after a lost answer,
+// a replacement of a failed payout (src/executors/replaceFailed.ts) and a batch's submit (src/executors/airwallexBatch.ts).
+// After an earlier send whose answer was lost, a refusal leaves the payout row SUBMITTING, to be looked up (invariant 3).
 // It reads the ledger only, calls nothing outside and never approves, releases or changes anything: it can only refuse.
 
 import type { DB } from "../db/open.js";
@@ -22,14 +25,16 @@ export const SUBMIT_SEAL = "submit_seal";
 export type SealedTerms = Terms & { proposal_id: string; beneficiary_id?: unknown; iban_last4?: unknown };
 
 /** Why the create must not be sent, or null when the terms about to be sent are exactly the signed ones, still. */
-export function submitSealRefusal(db: DB, t: SealedTerms, sha: string): string | null {
+export function submitSealRefusal(db: DB, t: SealedTerms, sha: string, o: { statuses?: readonly string[] } = {}): string | null {
   const no = (why: string) => `${SUBMIT_SEAL}: ${why}; nothing is sent, a person looks first`;
   let now: string;
   try { now = termsHash(t); } catch (e) { return no(`the terms about to be sent cannot be hashed (${(e as Error).message.slice(0, 80)})`); }
   if (!/^[0-9a-f]{64}$/.test(sha) || now !== sha) return no(`the terms about to be sent no longer hash to the signed ${sha.slice(0, 12)}`);
   const p = db.prepare("SELECT status, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(t.proposal_id) as { status: string; terms_json: string; terms_sha256: string } | undefined;
   if (!p) return no(`no proposal ${t.proposal_id} in the ledger`);
-  if (p.status !== "EXECUTING") return no(`${t.proposal_id} is ${p.status}, not executing`);
+  // EXECUTING for a payout of its own; a replacement of a failed payout and a batch line name the states their own guard allows.
+  const statuses = o.statuses ?? ["EXECUTING"];
+  if (!statuses.includes(p.status)) return no(`${t.proposal_id} is ${p.status}, not ${statuses.length === 1 ? "executing" : statuses.join(" or ").toLowerCase()}`);
   let stored: string | null;
   try { stored = termsHash(JSON.parse(p.terms_json) as Terms); } catch { stored = null; }
   if (p.terms_sha256 !== sha || stored !== sha) return no(`the ledger's terms of ${t.proposal_id} are not the signed ones any more`);

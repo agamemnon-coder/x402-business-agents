@@ -39,7 +39,7 @@ import { GROWTH_PATH } from "../../src/growth/api.js";
 import { mondayOf } from "../../src/growth/content.js";
 import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
-import { PilotSealer, SEALED_FILE_MAGIC, SEALED_TEXT_PREFIX, SealRefused, fileKeyId, textKeyId, type SealPlace } from "./pilotSeal.js";
+import { PilotSealer, SEALED_TEXT_PREFIX, SealRefused, sealedFileHead, storedUnsealed, textKeyId, type SealPlace } from "./pilotSeal.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
@@ -276,15 +276,16 @@ export class PilotDesk {
    * sample invoices and SEAL_BATCH optional-field rows still stored unsealed or under PILOT_SEAL_KEY_PREVIOUS, in place.
    * Each value is opened (an unsealed file checked against its SHA-256), sealed, opened again and compared before the
    * stored value is replaced, and only while it is still the one read. A row that fails is left as it was and logged by
-   * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all.
+   * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all. The
+   * Growth desk's rows go along (./growthDesk.ts resealPending), counted as `growth`.
    */
-  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; failed: number }> {
+  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; failed: number; growth?: number }> {
     const done = { files: 0, fields: 0, failed: 0 };
     if (!this.sealer.on) return done;
     const { previous } = await this.sealer.ids();
     const fail = (ref: string, column: string, e: unknown) => { done.failed++; this.logLine({ level: "warn", event: "pilot_seal_sweep_failed", reference: ref, column, error: e instanceof SealRefused ? "SealRefused" : (e as Error)?.name ?? "Error" }); };
     // An unsealed PDF starts "%PDF-" (hex 255044462D); one under the previous key starts "PSL2" and that key's id.
-    const prevFile = previous ? `${[...SEALED_FILE_MAGIC].map((x) => x.toString(16).padStart(2, "0")).join("")}${previous}`.toUpperCase() : "-";
+    const prevFile = previous ? sealedFileHead(previous) : "-";
     const files = this.sql.exec("SELECT ref, sha256, data FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D' OR hex(substr(data, 1, 8)) = ? ORDER BY random() LIMIT ?", prevFile, limit).toArray() as { ref: string; sha256: string; data: ArrayBuffer | Uint8Array }[];
     for (const r of files) {
       const place = { table: "pilot_files", column: "data", ref: r.ref, sha256: r.sha256 } as const;
@@ -314,6 +315,10 @@ export class PilotDesk {
         } catch (e) { fail(r.ref, c, e); }
       }
     }
+    if (this.growth) {
+      const g = await this.growth.resealPending(limit);
+      return { ...done, failed: done.failed + g.failed, growth: g.rows };
+    }
     return done;
   }
 
@@ -322,16 +327,17 @@ export class PilotDesk {
    * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
    * previous key. Counts only, never a value.
    */
-  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number } | null }> {
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number; growth?: number } | null }> {
     const { previous } = await this.sealer.ids();
     const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
     const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
     const unsealed = { files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'"), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)) };
-    let underPrevious: { files: number; fields: number } | null = null;
-    if (previous) {
-      const rows = this.sql.exec("SELECT data FROM pilot_files WHERE hex(substr(data, 1, 4)) = '50534C32'").toArray() as { data: ArrayBuffer | Uint8Array }[];
-      underPrevious = { files: rows.filter((r) => fileKeyId(r.data instanceof Uint8Array ? r.data : new Uint8Array(r.data)) === previous).length, fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)) };
-    }
+    // Counted in SQL by the key id after the magic, as the sweep finds them (re-review: no file is read into memory).
+    const underPrevious = previous ? {
+      files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 8)) = ?", sealedFileHead(previous)),
+      fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)),
+      ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}),
+    } : null;
     return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
   }
 
@@ -506,7 +512,7 @@ export class PilotDesk {
   private async store(ref: string, v: PilotRequest, at: number, fileSha = ""): Promise<void> {
     const seal = this.sealer.on;
     const place = (column: string): SealPlace => ({ table: "pilot_extra", column, ref });
-    const text = (x: string | undefined, column: string) => (seal ? this.sealer.sealText(x, place(column)) : Promise.resolve(x ?? null));
+    const text = (x: string | undefined, column: string) => (seal ? this.sealer.sealText(x, place(column)) : Promise.resolve(storedUnsealed(x)));
     const file = v.invoice ? (seal ? await this.sealer.sealFile(v.invoice.bytes, { table: "pilot_files", column: "data", ref, sha256: fileSha }) : v.invoice.bytes.slice().buffer) : null;
     const extra = v.phone || v.residence || v.comments ? [await text(v.phone, "phone"), await text(v.residence, "residence"), await text(v.comments, "comments")] : null;
     if (!seal && (file || extra)) this.logLine({ level: "warn", event: "pilot_stored_unsealed", reference: ref, why: "PILOT_SEAL_KEY" });

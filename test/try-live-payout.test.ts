@@ -71,8 +71,22 @@ describe("/try's sandbox payout after a verified signature", () => {
     const note = await sandboxPayout({ company: "t_try_a", proposalId: "P-0002", termsSha256: SHA, terms: TERMS, source: slow, allowed: async () => true, db: w.db, keep: w.keep, waitMs: 100 });
     expect(note).toMatchObject({ source: "simulated", reason: "timeout" });
     // Not kept: asked again later, with the same signed hash (kit11's request_id), it can still be made, once.
-    expect(w.notes.size).toBe(0);
+    expect(w.notes.get("P-0002")).toBeUndefined();
     expect(await sandboxPayout({ company: "t_try_a", proposalId: "P-0002", termsSha256: SHA, terms: { ...TERMS, amount: undefined }, source: slow, allowed: async () => true, db: w.db, keep: w.keep })).toMatchObject({ reason: "bad_request" });
+  });
+
+  it("after an unclear ask, a later 'switched off' (kit11 frozen, the switch off) is never kept as final; a transfer is (review 1.8)", async () => {
+    const w = await world();
+    const slow = { payout: () => new Promise<PayoutAnswerIn>(() => {}), payoutSimulate: () => new Promise<SimulateIn>(() => {}) };
+    const ask = (source: Parameters<typeof sandboxPayout>[0]["source"], allowed = true) => sandboxPayout({ company: "t_try_a", proposalId: "P-0002", termsSha256: SHA, terms: TERMS, source, allowed: async () => allowed, db: w.db, keep: w.keep, waitMs: 50 });
+    expect(await ask(slow)).toMatchObject({ reason: "timeout" });
+    expect(await ask(source(() => ({ ok: false, reason: "switched_off" }) as PayoutAnswerIn).src)).toMatchObject({ reason: "switched_off" });
+    expect(w.notes.get("P-0002")).toBeUndefined();
+    expect(await ask(slow, false)).toMatchObject({ reason: "switched_off" });
+    expect(w.notes.get("P-0002")).toBeUndefined();
+    const made = await ask(source((a) => ({ ok: true, transfer_id: "4074d684-4704-406c-a527-2832753baf4f", status: "IN_APPROVAL", amount: a.amount, currency: a.currency, request_id: "r" })).src);
+    expect(made).toMatchObject({ source: "airwallex-sandbox" });
+    expect(JSON.parse(w.notes.get("P-0002")!)).toMatchObject({ source: "airwallex-sandbox" });
   });
 
   it("Sandbox: move to PAID updates the note with the sandbox's status and logs the simulation; IN_APPROVAL stays, said so", async () => {

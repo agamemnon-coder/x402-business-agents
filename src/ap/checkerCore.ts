@@ -47,6 +47,8 @@ export interface Finding {
   signals?: { code: string; detail: string; asked?: string; on_file?: string }[];
   /** duplicate, possible_duplicate, rejected_before and negotiated_before: the earlier invoice it matches (14 Nov: /try shows it side by side). */
   of?: string;
+  /** possible_duplicate only: the invoice it matches is another supplier's (round 7, an invoice clone); the inbox holds that one too. */
+  other_supplier?: true;
 }
 
 /**
@@ -473,18 +475,20 @@ function examine(c: InvoiceCase): Examined {
     else if (c.alreadyInLedger) f.push({ code: "duplicate", level: "block", detail: `${c.alreadyInLedger}; a second copy is never paid` });
     // Round 7 (docs/security/fraud-defense.md, "6. The same invoice under another supplier"): a copy of a real
     // supplier's invoice re-issued under another company's name and account (an invoice clone) keeps its number and its
-    // total. Another supplier's invoice, received before this one and dated within the twin window, with the same
-    // number written the same way and the same total in the same currency, sends this one to a person. A number match,
-    // so it is never cleared as a twin (clearPossibleDuplicate): a person rejects it or pays it by hand. It only holds.
+    // total. Another supplier's invoice, dated within the twin window, with the same number written the same way and the
+    // same total in the same currency, sends this one to a person. Received before or after this one: the fraudster's
+    // copy may come first, so the genuine invoice is not the only one held (the inbox checks the other again when a
+    // later one matches it: src/ap/inbox.ts). A number match, so it is never cleared as a twin (clearPossibleDuplicate):
+    // a person rejects it or pays it by hand. It only holds.
     if (!f.some((x) => x.code === "duplicate" || x.code === "possible_duplicate") && MONEY.test(r.total)) {
       const asked = toCents(r.total);
-      const clone = others
-        .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x))
-        .filter((x) => !self || x.receivedAt < self || (x.receivedAt === self && x.id < c.invoice.id!))
-        .find((x) => invoiceKey(x.invoiceNo) === key && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked
+      // Every match, not only the first (third review F6): each one is named, and each filed one is held by the inbox.
+      const clones = others
+        .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x) && !c.clearedTwins.includes(x.id))
+        .filter((x) => invoiceKey(x.invoiceNo) === key && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked
           && Math.abs(day(x.issueDate || x.receivedAt) - day(r.issue_date || c.today)) <= win.twinDays * DAY_MS);
-      if (clone) {
-        f.push({ code: "possible_duplicate", level: "review", of: clone.id, detail: `${clone.id} from another supplier, ${clone.vendor}, carries the same invoice number ${clone.invoiceNo} and the same total ${r.currency} ${r.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
+      for (const clone of clones) {
+        f.push({ code: "possible_duplicate", level: "review", of: clone.id, other_supplier: true, detail: `${clone.id} from another supplier, ${clone.vendor}, carries the same invoice number ${clone.invoiceNo} and the same total ${r.currency} ${r.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
       }
     }
     // A copy of an invoice a person rejected goes back to a person, citing that rejection (red team round 4: resent with

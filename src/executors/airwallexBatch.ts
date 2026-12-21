@@ -20,6 +20,7 @@
 //     web app (Purser never approves there and never simulates past it); otherwise Airwallex schedules it.
 //  followAirwallexBatch reads it back later (GET only) and records each booked transfer id on its payout row.
 
+import { submitSealRefusal, type SealedTerms } from "../policy/submitSeal.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -183,7 +184,9 @@ const GOING = new Set(["IN_APPROVAL", "SCHEDULED", "OVERDUE", "BOOKING", "BOOKED
 function lineRefusalNow(db: DB, l: Line, at: Date): string | null {
   // The canary tripwire (src/policy/canary.ts) per line, last of all: its payee and its own document, also a trip recorded
   // after the line began (a resume at DRAFTING, or one that lands between the lines' guards and the submit).
-  const held = holdReason(db, l.terms, at) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms);
+  // The submit seal per line (src/policy/submitSeal.ts): its terms, its approval and its signed payee, at the begin and
+  // again right before the submit.
+  const held = submitSealRefusal(db, l.terms as unknown as SealedTerms, l.terms_sha256, { statuses: ["APPROVED", "FAILED", "EXECUTING"] }) ?? holdReason(db, l.terms, at) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms);
   if (held) return `${l.proposal_id}: ${held}`;
   if (Date.parse(l.terms.expires_at) <= at.getTime()) return `${l.proposal_id} ran out at ${l.terms.expires_at}; approval void`;
   return null;

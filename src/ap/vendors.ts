@@ -199,7 +199,7 @@ export function recordPayeeAddVerification(db: DB, id: string, v: { by: string; 
   const r = row(db, id);
   if (r.status !== "REQUESTED") throw new Error(`${id} is ${r.status.toLowerCase()}, not waiting for verification`);
   // Round 7: the number the person called is not one the invoice that brought the supplier printed (src/policy/changeVerification.ts).
-  const own = verificationRefusal(db, v.how, r.source);
+  const own = verificationRefusal(db, v.how, { source: r.source, vendor: r.vendor, requestedAt: r.created_at });
   if (own) {
     audit(db, "system", "payee.add_verification_refused", id, { vendor: r.vendor, why: own.slice(0, 300) }, now);
     throw new Error(`${own}; nothing was recorded`);
@@ -319,6 +319,11 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
   const t = beginExecution<PayeeAddTerms>(db, proposalId, (terms) => {
     if (terms.kind !== "payee_add") throw new Error(`${proposalId} is not a new supplier`);
     const bank = terms.bank ?? legacyPayeeBank(terms.vendor, terms.iban, terms.bic);
+    // Round 7: a supplier's denial on its known contact recorded after the CFO signed refuses it too, before Airwallex
+    // is asked, for a new supplier and a rail change alike (so before the rail change's own return below).
+    const key = accountKey(bank);
+    const denied = deniedChangeRefusal(db, terms.vendor, ibanSha(key), key.replace(/[^A-Z0-9]/gi, "").slice(-4));
+    if (denied) throw new Error(denied);
     // A rail change runs only while the SWIFT beneficiary it signed for is still the one on file.
     const signed = railChangeIn(terms);
     const onFileNow = railChangeOf(db, terms.vendor, ibanSha(accountKey(bank)), bank.method);

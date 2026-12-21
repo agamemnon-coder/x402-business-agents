@@ -12,6 +12,8 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Json } from "@metalntwx/metal-pay/mandates";
+import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
+import { closeAsStale } from "../policy/approvals.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
@@ -397,7 +399,62 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   await book(db, { ...deps, ...(early && inv.id === earlyId ? { early } : {}) }, inv, checkText);
   // An early run is waited for either way, so its calls are counted within this action.
   if (early) await early;
-  return { kind: "invoice", invoice: inv };
+  // Round 7: the same number and total as another supplier's invoice (an invoice clone, src/ap/checkerCore.ts). That
+  // other one is checked again now, so it is held too while it is not yet paid or filed (recheck takes ready, held and
+  // waiting-for-supplier invoices only): the fraudster's copy may be the one that came first.
+  const clones = [...new Set(findings.filter((x) => x.other_supplier && x.of).map((x) => x.of!))];
+  if (clones.length) {
+    audit(db, "system", "ap.clone_matched", id, { invoice_id: id, others: clones }, now);
+    // Second review B3: one already filed for payment is past the inbox's checks. A payment waiting for the CFO or
+    // approved and not begun is held where the execution guard reads it (src/policy/cloneHold.ts); one under way is
+    // left alone and audited, never cancelled blind.
+    holdFiledClones(db, id, findings, now);
+    await recheckUnsent(db, deps, clones);
+  }
+  return { kind: "invoice", invoice: apInvoice(db, id) ?? inv };
+}
+
+/**
+ * Every invoice a clone finding of `id` names that is filed for payment gets a hold (src/policy/cloneHold.ts): all of
+ * them, not only the first (third review F6). Asked after a new invoice is filed and after every check again.
+ */
+function holdFiledClones(db: DB, id: string, findings: readonly Finding[], now: Date): void {
+  for (const other of new Set(findings.filter((x) => x.other_supplier && x.of).map((x) => x.of!))) {
+    const o = apInvoice(db, other);
+    if (o?.status === "waiting_cfo") placeCloneHold(db, { invoiceId: other, otherInvoiceId: id, proposalId: o.proposal_id }, now);
+  }
+}
+
+/** Whether nothing of this invoice's payment went out: no proposal, or one that never began (never EXECUTING, EXECUTED, FAILED). */
+function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
+  if (!inv.proposal_id) return true;
+  const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined;
+  return !p || !["EXECUTING", "EXECUTED", "FAILED"].includes(p.status);
+}
+
+/**
+ * Checks these invoices again, leaving out one whose payment went out (third review F6): an invoice waiting for a person
+ * after its payout failed once sent never goes back to ready through a clone's release or rejection.
+ */
+function recheckUnsent(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids: readonly string[]): Promise<ApInvoiceRow[]> {
+  const unsent = [...new Set(ids)].filter((x) => { const i = apInvoice(db, x); return !!i && nothingSent(db, i); });
+  return unsent.length ? recheck(db, deps, unsent) : Promise.resolve([]);
+}
+
+/**
+ * After holds ended (third review F2, F3): a payment the CFO signed before the match was known no longer runs on that
+ * signature (NEEDS_REAPPROVAL: the CFO signs again, once the invoice is filed again), and the held invoices are checked
+ * again, so one that went back to a person after its payment expired is not left stuck.
+ */
+async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, ended: readonly CloneHold[], now: Date): Promise<void> {
+  for (const h of ended) {
+    const inv = apInvoice(db, h.invoice_id);
+    for (const pid of new Set([inv?.proposal_id, h.proposal_id].filter((x): x is string => !!x))) {
+      const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(pid) as { status: string } | undefined;
+      if (p?.status === "APPROVED") closeAsStale(db, pid, { error: `the hold ${h.hold_id} (a possible copy of ${h.other_invoice_id}) ended after this was signed: the CFO signs it again with the match known` }, {}, now);
+    }
+  }
+  await recheckUnsent(db, deps, ended.map((h) => h.invoice_id));
 }
 
 /** Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. */
@@ -512,6 +569,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (inv.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, inv.id, inv.vendor, scanned ? scanned.transcription ?? "" : text, inv.total, inv.currency, now);
     if (agent) recordChecked(db, inv.id, agent.out, status, now);
     if (!wasBookable) await book(db, deps, next, scanned ? scanned.transcription ?? "" : text);
+    // Third review F6: a match found on a second look holds every filed invoice it names too.
+    holdFiledClones(db, next.id, next.findings, now);
     out.push(needsNote(next) ? await writeReviewNote(db, deps.reader, next.id, now) : next);
   }
   return out;
@@ -545,6 +604,51 @@ export function clearPossibleDuplicate(db: DB, deps: Pick<InboxDeps, "now" | "si
     audit(db, "human", "ap.duplicate_cleared", id, { by: who, note, twins }, now);
   })();
   return recheck(db, deps, [id]).then(([next]) => next ?? apInvoice(db, id)!);
+}
+
+/**
+ * A person's word that two invoices of two suppliers with the same number and total are both genuine (second review
+ * B2): checked with both suppliers on contacts already on file. Only a person ("human"); the pair is kept in
+ * ap_duplicate_clearances both ways and in the audit log (ap.clone_released), any hold on either invoice's payment for
+ * this pair ends (src/policy/cloneHold.ts), and both invoices are checked again; every other check still applies.
+ */
+export async function releaseCloneMatch(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, other: string, by: { by: string; note: string; actor: string }): Promise<ApInvoiceRow> {
+  if (by.actor !== "human") {
+    audit(db, "system", "ap.clone_release_refused", id, { actor: String(by.actor).slice(0, 40), other, why: "only a person releases a possible invoice clone" }, (deps.now ?? (() => new Date()))());
+    throw new Error("only a person can release two invoices held as possible copies of each other; an agent cannot");
+  }
+  const who = by.by.trim();
+  const note = by.note.trim();
+  if (!who || who.length > 100) throw new Error("say who checked it (at most 100 characters)");
+  if (note.length < 10 || note.length > 500) throw new Error("say how both were checked (10 to 500 characters), e.g. \"called both suppliers on the numbers in our contracts\"");
+  const inv = apInvoice(db, id);
+  if (!inv) throw new Error(`no invoice ${id}`);
+  const named = inv.findings.some((x) => x.other_supplier && x.of === other) || openCloneHolds(db, id).some((h) => h.other_invoice_id === other);
+  if (!named) throw new Error(`${id} is not held as a possible copy of ${other}`);
+  const now = (deps.now ?? (() => new Date()))();
+  const ended = db.transaction((): CloneHold[] => {
+    for (const [a, b] of [[id, other], [other, id]] as const) {
+      db.prepare("INSERT OR IGNORE INTO ap_duplicate_clearances (invoice_id, twin_id, cleared_by, note, cleared_at) VALUES (?, ?, ?, ?, ?)").run(a, b, who, note, now.toISOString());
+    }
+    const out = releaseCloneHolds(db, { invoiceId: id, otherInvoiceId: other, by: who, how: `released by a person: ${note}` }, now);
+    audit(db, "human", "ap.clone_released", id, { by: who, note, other }, now);
+    return out;
+  })();
+  await endedHolds(db, deps, ended, now);
+  await recheckUnsent(db, deps, [id, other]);
+  return apInvoice(db, id)!;
+}
+
+/**
+ * After an invoice is rejected (second review B2): it no longer copies anything, so the holds that name it end and the
+ * invoices whose clone finding names it are checked again. Called by rejectApInvoice and syncPayments (src/ap/pay.ts).
+ */
+export async function afterCloneRejected(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, rejected: string, by: string): Promise<void> {
+  const now = (deps.now ?? (() => new Date()))();
+  const ended = releaseCloneHolds(db, { invoiceId: rejected, by, how: `${rejected} was rejected` }, now);
+  await endedHolds(db, deps, ended, now);
+  const naming = apInvoices(db, {}).filter((x) => x.id !== rejected && x.findings.some((f) => f.other_supplier && f.of === rejected)).map((x) => x.id);
+  await recheckUnsent(db, deps, naming);
 }
 
 /**

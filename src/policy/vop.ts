@@ -38,6 +38,8 @@ export { VOP_KEY, VOP_NOT_POSSIBLE_KEY };
 export const VOP_HELD = "payment.vop_held";
 /** The execution guard's refusal: a no match on record for the account the terms pay (vopRefusal). */
 export const VOP_REFUSED = "Verification of Payee";
+/** What a no match means next, said wherever it holds or refuses: a signature does not pay it. */
+const NO_MATCH_NEXT = `a signature will not pay it while this answer stands (the execution guard refuses it); a person asks the payee's bank again (the payables page's "ask the bank again", or npm run payables -- ask-bank) once the supplier has corrected its name or account, or the CFO turns Verification of Payee off in the policy with the passkey`;
 /** The four outcomes of the EPC scheme, as Purser names them. */
 export const VOP_RESULTS = ["match", "close_match", "no_match", "not_possible"] as const;
 export type VopResult = (typeof VOP_RESULTS)[number];
@@ -161,6 +163,12 @@ function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | und
   return db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(name, ibanSha256) as VopCheckRow | undefined;
 }
 
+/** The latest match or no match on record for this name and account (the answers that settle whose the account is), or undefined. */
+function lastConclusive(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
+  ensureVopTables(db);
+  return db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND result IN ('match', 'no_match') ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(name, ibanSha256) as VopCheckRow | undefined;
+}
+
 /** Whether the answer on record is current for this account: there, younger than the policy allows, and not from before a change. */
 function current(db: DB, last: VopCheckRow | undefined, since: string | null, now: Date): last is VopCheckRow {
   if (!last) return false;
@@ -201,7 +209,7 @@ export function vopHold(db: DB, p: { kind: string; terms_json: string }, now = n
   if (!current(db, last, target.since, now)) return `Verification of Payee: ${first} (…${target.ibanLast4}) has no current answer from the payee's bank on record, so the CFO signs it`;
   if (last.result === "match") return null;
   if (last.result === "close_match") return `Verification of Payee: close match (${last.check_id}): the payee's bank holds …${target.ibanLast4} as "${last.matched_name}", not "${target.name}"; the CFO decides`;
-  if (last.result === "no_match") return `Verification of Payee: no match (${last.check_id}): the payee's bank says …${target.ibanLast4} is not "${target.name}"'s; the CFO decides`;
+  if (last.result === "no_match") return `Verification of Payee: no match (${last.check_id}): the payee's bank says …${target.ibanLast4} is not "${target.name}"'s; ${NO_MATCH_NEXT}`;
   return holdNotPossible(db) ? `Verification of Payee: verification check not possible (${last.check_id}${last.reason ? `, ${last.reason}` : ""}) for …${target.ibanLast4}; the policy holds it for the CFO` : null;
 }
 
@@ -248,18 +256,42 @@ export async function vopProviderFromEnv(): Promise<VopProvider | null> {
   return v ? vopProviderFromNames(v) : null;
 }
 
+
+/**
+ * A person asks the payee's bank again about one beneficiary's account (round 7, second review B4): after a no match,
+ * when the supplier corrected the name its bank holds, or the account. Only a person ("human"): an agent, a tool or a
+ * model is refused and recorded, and nothing is asked. The IBAN must be the beneficiary's on file (runVop). Audited as
+ * vop.asked_again. The answer is recorded like any other: a match lifts the no match, anything else does not.
+ */
+export async function askPayeeBankAgain(db: DB, provider: VopProvider, a: { beneficiaryId: string; iban: string; bic?: string | null; person: string }, actor: Actor, now = new Date()): Promise<VopCheckRow> {
+  if (actor !== "human") {
+    audit(db, "system", "vop.ask_again_refused", a.beneficiaryId.slice(0, 60), { actor: String(actor).slice(0, 40), why: "only a person asks the payee's bank again" }, now);
+    throw new Error(`only a person asks the payee's bank again; ${String(actor)} cannot`);
+  }
+  const person = a.person.trim();
+  if (!person || person.length > 100) throw new Error("say who asks (at most 100 characters)");
+  const b = db.prepare("SELECT name FROM beneficiaries WHERE beneficiary_id = ?").get(a.beneficiaryId) as { name: string } | undefined;
+  if (!b) throw new Error(`no beneficiary ${a.beneficiaryId}; nothing was asked`);
+  const row = await runVop(db, provider, { vendor: b.name, iban: a.iban, bic: a.bic ?? null, beneficiaryId: a.beneficiaryId }, "human", now);
+  audit(db, "human", "vop.asked_again", row.check_id, { beneficiary_id: a.beneficiaryId, vendor: b.name, account_last4: row.account_last4, result: row.result, by: person }, now);
+  return row;
+}
+
 function lineVopRefusal(db: DB, kind: string, t: Record<string, unknown>): string | null {
   if (!PAYMENT_KINDS.has(kind)) return null;
   const b = beneficiaryOf(db, kind, t);
   if (!b?.ben) return null;
-  const last = lastAnswer(db, b.ben.name, b.ben.iban_sha256);
+  // The latest CONCLUSIVE answer counts: a no match stands until the payee's bank answers a match. A later "not
+  // possible", an unreadable answer (recorded as not possible) or a close match says nothing that lifts it.
+  const last = lastConclusive(db, b.ben.name, b.ben.iban_sha256);
   if (last?.result !== "no_match") return null;
-  return `${VOP_REFUSED}: the payee's bank answered no match (${last.check_id}, ${last.checked_at}) for "${b.ben.name}" and the account …${b.ben.iban_last4}: the account is not the supplier's by its own bank's word; nothing is paid to it, signed or not, until a newer answer matches (or the CFO turns ${VOP_KEY} off with the passkey)`;
+  return `${VOP_REFUSED}: the payee's bank answered no match (${last.check_id}, ${last.checked_at}) for "${b.ben.name}" and the account …${b.ben.iban_last4}: the account is not the supplier's by its own bank's word; nothing is paid to it; ${NO_MATCH_NEXT}`;
 }
 
 /**
  * The execution guard's check (src/policy/approvals.ts beginExecution), with payee.vop on: a payment, or any line of a
- * batch, to an account whose latest Verification of Payee answer is a no match is refused, whoever signed it. The CFO's
+ * batch, to an account whose latest conclusive Verification of Payee answer (a match or a no match) is a no match is
+ * refused, whoever signed it; a later close match or "not possible" does not lift it. The CFO's
  * passkey says the CFO wants these terms paid; it does not make the account the supplier's when the payee's own bank says
  * it is not (the EPC rulebook's warning: funds "to a Payment Account not held by the Payment Counterparty"). A newer
  * match lifts it; so does payee.vop off, a loosening the CFO signs. It only refuses; it never lets anything through.

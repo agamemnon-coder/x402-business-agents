@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { ACT_CURRENCIES, ActCapReached, ActOff, RoutedRail, failureWords, fromAirwallexSide, refusedOutright, type ActGuard, type Bank, type Rails3, type RouteRow, type RouteStore } from "../src/airwallex/routedRail.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { GatewayRefused } from "../src/airwallex/gatewayRules.js";
+import { HeldBeforeCreate } from "../src/airwallex/routedRail.js";
+import { FROZEN_PREFIX, KIT_FROZEN_WORDS } from "../src/lib/platformFreeze.js";
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "../src/airwallex/batchTransfers.js";
 import type { NewPayoutBeneficiary, Quote, Transfer } from "../src/airwallex/port.js";
 
@@ -182,6 +184,48 @@ describe("a quote is remembered at its bank, and its conversion goes there", () 
     expect(s.rail.bankOfId("tr", "8a7c-uuid")).toBe("simulated");
     expect(s.rail.routeOf("tr:8a7c-uuid")).toEqual({ bank: "simulated", twin: null });
     expect(s.rail.routeOf("tr:nothing")).toBeNull();
+  });
+});
+
+describe("the platform freeze's refusal before the bank is HeldBeforeCreate (review 1.5)", () => {
+  it("from the Cloud's guard and from kit11's gateway: nothing sent, the amount freed, so a first send's row is closed", async () => {
+    const s = setup();
+    const ben = await s.rail.within("airwallex", () => s.rail.createPayoutBeneficiary(payee));
+    s.guard.g.blockedNow = `${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`;
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.createPayoutTransfer(payout("req-frozen-1", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate);
+    });
+    s.guard.g.blockedNow = null;
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.createPayoutTransfer(payout("req-frozen-2", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate);
+    });
+    // The test guard's spend returns nothing (not "newly counted"), so a hold frees nothing (review C2).
+    expect(s.guard.released).not.toContain("req-frozen-2");
+    // Any other gateway refusal is not a freeze and stays what it was.
+    s.awx.fail.next = new GatewayRefused("payee writes are off");
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.createPayoutTransfer(payout("req-other", ben.id))).rejects.toBeInstanceOf(GatewayRefused);
+    });
+  });
+});
+
+describe("a hold before the bank frees the amount only when this call newly counted it (review C2)", () => {
+  it("newly counted: freed; a key counted before (a retry): kept", async () => {
+    const s = setup();
+    const counted = new Set<string>();
+    s.guard.g.spend = async (a) => { const fresh = !counted.has(a.key); counted.add(a.key); return fresh; };
+    const ben = await s.rail.within("airwallex", () => s.rail.createPayoutBeneficiary(payee));
+    s.guard.g.blockedNow = null;
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => { await expect(s.rail.createPayoutTransfer(payout("req-c2", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate); });
+    expect(s.guard.released).toEqual(["req-c2"]);
+    // The same key again, counted before: held again, and its amount stays counted.
+    s.guard.released.length = 0;
+    counted.add("req-c2b");
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => { await expect(s.rail.createPayoutTransfer(payout("req-c2b", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate); });
+    expect(s.guard.released).toEqual([]);
   });
 });
 
