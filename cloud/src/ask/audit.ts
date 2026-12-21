@@ -13,15 +13,14 @@ import { ASK_TOOLS, COMPANY_TOOL_NAMES, COMPANY_TOOLS } from "./tools.js";
 /** The model and the prompt an answer ran on: the provenance each live answer carries (its done event, its audit row). */
 export interface AskProvenance { model: string; prompt_sha256: string }
 
-const prompts = new Map<string, Promise<string>>();
+const prompts = new Map<string, string>();
 /** SHA-256 of the rules and the tool schemas the model is given: the public chat's, or a signed-in company's. */
-export function askPromptSha256(kind: "public" | "company"): Promise<string> {
-  let p = prompts.get(kind);
-  if (!p) {
-    p = sha256Hex(JSON.stringify(kind === "public" ? { system: SYSTEM, tools: ASK_TOOLS } : { system: COMPANY_SYSTEM, tools: COMPANY_TOOLS }));
-    prompts.set(kind, p);
-  }
-  return p;
+export async function askPromptSha256(kind: "public" | "company"): Promise<string> {
+  const had = prompts.get(kind);
+  if (had) return had;
+  const sha = await sha256Hex(JSON.stringify(kind === "public" ? { system: SYSTEM, tools: ASK_TOOLS } : { system: COMPANY_SYSTEM, tools: COMPANY_TOOLS }));
+  prompts.set(kind, sha);
+  return sha;
 }
 
 export async function askProvenance(kind: "public" | "company"): Promise<AskProvenance> {

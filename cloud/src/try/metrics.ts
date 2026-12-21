@@ -5,6 +5,7 @@
 //
 // p50 and p95 are read from the buckets, so they are upper bounds ("at most 400 ms"), and the page says so.
 // Who read each invoice (Claude or Purser's code) is noted from the engine's own answer (InvoiceView.read_by).
+import { oncePerDb } from "../oncePerDb.js";
 import type { Sql } from "../store.js";
 
 /** Upper bounds of the latency buckets in ms; the last bucket is everything slower. */
@@ -16,15 +17,7 @@ export const METRICS_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS try_status (key TEXT PRIMARY KEY, at TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0)",
 ];
 
-const ready = new WeakMap<Sql, Promise<void>>();
-export function metricsTables(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = (async () => { for (const s of METRICS_SCHEMA) await sql.run(s); })().catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+export const metricsTables = oncePerDb(METRICS_SCHEMA);
 
 export const bucketOf = (ms: number): number => { const i = BUCKETS_MS.findIndex((b) => ms <= b); return i < 0 ? BUCKETS_MS.length : i; };
 /** 2xx, 3xx, 4xx by its common causes, 5xx: the "errors by kind" the page shows. */

@@ -18,6 +18,7 @@
 // The passkey signs SHA-256("purser/signin/v1" || the challenge), as every sign-in and step-up does
 // (src/lib/challengeDomain.ts): never an approval's challenge.
 
+import { oncePerDb } from "./oncePerDb.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
@@ -42,12 +43,7 @@ export class AdminPasskeyRefused extends Error {
   constructor(readonly status: 401 | 403 | 409 | 429, readonly code: string, message: string) { super(message); }
 }
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function tables(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) { p = sql.run(ADMIN_PASSKEYS_SCHEMA).then(() => sql.run(ADMIN_CHALLENGES_SCHEMA)).then(() => undefined).catch((e: unknown) => { ready.delete(sql); throw e; }); ready.set(sql, p); }
-  return p;
-}
+const tables = oncePerDb([ADMIN_PASSKEYS_SCHEMA, ADMIN_CHALLENGES_SCHEMA]);
 
 const bearer = (authorization: string | null) => /^Bearer (\S+)$/.exec(authorization ?? "")?.[1] ?? "";
 /** What binds a step-up to the admin key it was made with: a hash of the key, never the key. */

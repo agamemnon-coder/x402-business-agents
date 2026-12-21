@@ -4,6 +4,7 @@
 
 import { edgeKey } from "./netKey.js";
 import { freezeState, FROZEN_CODE, FROZEN_WORDS, passesFreeze, setFreeze } from "./platformFreeze.js";
+import { oncePerDb } from "./oncePerDb.js";
 import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
@@ -21,7 +22,7 @@ import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerso
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
-import type { Blobs, Sql } from "./store.js";
+import { splitScript, type Blobs, type Sql } from "./store.js";
 import { applySync, SyncBatch, SyncRefused, syncState } from "./sync.js";
 import { readAuthorityMap } from "./authorityMap.js";
 import { readCompliance } from "./compliance.js";
@@ -2085,16 +2086,8 @@ function match(path: string, pattern: string): string[] | null {
   return params;
 }
 
-const ready = new WeakMap<Sql, Promise<void>>();
 /** The schema, applied once per database per isolate (CREATE ... IF NOT EXISTS; production also runs the D1 migration). */
-export function ensureSchema(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = sql.exec(SCHEMA).catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+export const ensureSchema = oncePerDb(splitScript(SCHEMA));
 
 /** The API and the console, with one structured log line per request (the route's pattern, never a token or a body). */
 export async function handle(req: Request, env: CloudEnv): Promise<Response> {

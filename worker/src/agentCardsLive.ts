@@ -28,8 +28,15 @@ export async function agentCardsLive(ask: (a: CardsAsk) => Promise<CardsAnswer>,
   const now = opts.now ?? Date.now;
   if (opts.off) return { source: "unavailable", reason: "live reads are switched off", checked_at: new Date(now()).toISOString() };
   if (cache && now() - cache.at < TTL_MS) return cache.body;
-  inflight ??= readOnce(ask, now).finally(() => { inflight = null; });
-  return inflight;
+  const shared = inflight ??= readOnce(ask, now).finally(() => { inflight = null; });
+  try {
+    return await shared;
+  } catch {
+    // The request that started it may have ended first (its visitor left): its promise then never settles, so this one
+    // reads for itself (21 December 2026, the same fault as cloud/src/oncePerDb.ts).
+    if (inflight === shared) inflight = null;
+    return readOnce(ask, now);
+  }
 }
 
 async function readOnce(ask: (a: CardsAsk) => Promise<CardsAnswer>, now: () => number): Promise<AgentCardsAnswer> {

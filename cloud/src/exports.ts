@@ -16,6 +16,7 @@
 // secret still makes the export (the company's right to its data does not wait on a key), labelled unsigned: the
 // manifest names no signer, and the security event says sig_scheme "none".
 
+import { oncePerDb } from "./oncePerDb.js";
 import { signManifest } from "../../src/crypto/cloudExportManifest.js";
 import { hmacB64u, hmacValid, randomToken, sha256Hex } from "./crypto.js";
 import { companySigner } from "./pqSigning.js";
@@ -142,12 +143,7 @@ export const EXPORT_LINK_HEADER = "x-purser-export-link";
 
 /** Spent links (their nonce), until they would have expired anyway: one row per download (cloud/migrations/0007_export_links.sql). */
 export const EXPORT_LINKS_SCHEMA = "CREATE TABLE IF NOT EXISTS export_links_used (nonce TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, used_at TEXT NOT NULL, expires_at TEXT NOT NULL)";
-const linksReady = new WeakMap<Sql, Promise<void>>();
-function linksTable(sql: Sql): Promise<void> {
-  let p = linksReady.get(sql);
-  if (!p) { p = sql.run(EXPORT_LINKS_SCHEMA).then(() => undefined).catch((e: unknown) => { linksReady.delete(sql); throw e; }); linksReady.set(sql, p); }
-  return p;
-}
+const linksTable = oncePerDb([EXPORT_LINKS_SCHEMA]);
 
 export interface SignedLink {
   /** For a browser: the bare URL with the signature in its query (good once, 15 minutes). */
