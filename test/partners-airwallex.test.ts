@@ -4,6 +4,7 @@
 // asks, each from docs/real-customers.md or docs/airwallex-platform.md, which the page checks still say them. No logo
 // beyond the site's own header, and no claim of a partnership. Served by the site Worker, the local dashboard and the
 // offline judge.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { describe, expect, it } from "vitest";
 import { apiTrail } from "../src/airwallex/apiTrail.js";
 import { PARTNERS_AWX_ASKS, PARTNERS_AWX_PATH, partnersAirwallexPage } from "../src/redesign/partnersAirwallex.js";
@@ -51,7 +52,7 @@ describe("/partners/airwallex", () => {
   // 13 Dec 2026 (the owner: "upgrade the ... partners page"): one script, the silk light behind the page (src/ui/siteFlow.ts),
   // under its hash only: no 'unsafe-inline', and nothing it may ask of the network (no connect-src).
   it("is served by the site Worker and the local dashboard, its one script under a hash-based CSP", async () => {
-    expect(PARTNERS_AWX_PAGE).toBe(html);
+    expect(PARTNERS_AWX_PAGE).toBe(withSeo(html, "/partners/airwallex")); // 21 Dec 2026: the served page carries its search head (src/redesign/seoHead.ts)
     expect(PARTNERS_AWX_CSP).toContain("default-src 'none'");
     expect(PARTNERS_AWX_CSP).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
     expect(PARTNERS_AWX_CSP).not.toMatch(/unsafe|connect-src/);

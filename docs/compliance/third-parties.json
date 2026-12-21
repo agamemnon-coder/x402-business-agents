@@ -463,6 +463,20 @@
       "substitutes": "Another registry or a git dependency; the check itself is optional",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/ops/ownerAccounts.ts"]
+    },
+    {
+      "id": "indexnow",
+      "name": "IndexNow (api.indexnow.org)",
+      "service": "A shared endpoint of search engines (Bing, Yandex, Seznam, Naver and others): a site tells them which of its public pages changed",
+      "functions": ["Receives the public site's sitemap URLs when the owner runs npm run indexnow (scripts/indexnow.ts), so the engines fetch the changed pages"],
+      "criticality": "optional",
+      "hosts": ["api.indexnow.org"],
+      "data_shared": [{ "level": "Public", "what": "The public site's own page addresses and its IndexNow key, which is public by design; no company or personal data" }],
+      "location": "The search engines' shared public endpoint",
+      "contract": "none: a public protocol, used without an account",
+      "substitutes": "Submitting the sitemap in each engine's webmaster tools, or waiting for their crawlers; the submission itself is optional",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/lib/indexNow.ts", "scripts/indexnow.ts"]
     }
   ]
 }

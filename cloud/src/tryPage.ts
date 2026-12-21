@@ -27,6 +27,9 @@
 // - Icons are SVG elements made one by one with createElementNS from shape data (src/ui/icons.ts), never from markup.
 import { ICON_LINKS } from "./brand.js";
 import { previewTags } from "../../src/ui/meta.js";
+import { seoPage } from "../../src/lib/seo.js";
+import { seoGraph } from "../../src/redesign/seoHead.js";
+import { ldScript } from "./geo.js";
 import { consoleCsp } from "./console.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
@@ -2323,6 +2326,11 @@ const nonce = () => {
 const escAttr = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
+/** /try's search title (src/lib/seo.ts, 21 Dec 2026: the category first, the brand last). */
+export const TRY_TITLE = seoPage("/try")!.title;
+/** /try's JSON-LD: the site's shared nodes and this page (src/redesign/seoHead.ts); a data block, never run, with the
+ * page's nonce all the same, as every script element on Purser Cloud's pages (as /ask's, ./geo.ts). */
+const TRY_LD = (n: string) => ldScript(seoGraph("/try", [], { title: TRY_TITLE, description: TRY_DESCRIPTION, lang: "en" }, SITE_ORIGIN), n);
 /** What /try is, for a search engine or a link preview (final jury, 13 Nov: the page had no meta description). */
 export const TRY_DESCRIPTION = "Run a test company's payables: AI agents read and check each invoice, and you approve what is above their limit with your passkey. Test money: paid through the Airwallex sandbox when this deployment allows it, else on a simulated bank; deleted after 24 hours.";
 
@@ -2415,7 +2423,9 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
 <meta name="color-scheme" content="dark">
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
-<title>Purser · hands-on</title>
+<link rel="canonical" href="${SITE_ORIGIN}/try">
+${TRY_LD(n)}
+<title>${escAttr(TRY_TITLE)}</title>
 <style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}</style></head><body>
 ${SILK_HTML}
 ${siteHeader("try")}

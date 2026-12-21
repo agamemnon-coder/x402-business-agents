@@ -14,7 +14,7 @@ describe("recording mode", () => {
   it("adds nothing to /try without the flag", () => {
     const html = tryPage("n0nce", cfg);
     expect(html).not.toContain("pv-card");
-    expect(html.match(/<script /g)).toHaveLength(1);
+    expect(html.match(/<script (?!type="application\/ld\+json")/g)).toHaveLength(1); // (21 Dec 2026: the JSON-LD block is data, never run)
   });
 
   it("with the flag: one more style and one script, under the page's nonce, before the page's own script", () => {

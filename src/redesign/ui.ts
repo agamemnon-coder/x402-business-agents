@@ -610,7 +610,8 @@ export function page(o: { title: string; description: string; /** The page's one
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
-  /** The site's flow (src/ui/siteFlow.ts): accent words, ribbons, section wipes and the pilot's invitation (its link; false: none). */ flow?: { invite: string | false; /** false: no accent word in the headings (13 Dec 2026: the partner pages, whose headings their tests hold word for word). */ accent?: boolean } }): string {
+  /** The site's flow (src/ui/siteFlow.ts): accent words, ribbons, section wipes and the pilot's invitation (its link; false: none). */ flow?: { invite: string | false; /** false: no accent word in the headings (13 Dec 2026: the partner pages, whose headings their tests hold word for word). */ accent?: boolean };
+  /** The page's language (21 Dec 2026: /nl is Dutch); default English. */ lang?: "en" | "nl" }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
   // is a page of the site, inside the page's one <style> and one <script>, so the page's CSP hashes cover them. The bar
   // shows only while a tour runs; a page that had no script gets one with the bar's alone (no stage).
@@ -623,12 +624,12 @@ export function page(o: { title: string; description: string; /** The page's one
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs()}${stage === false ? "" : STAGE_JS}
 ${js}</script>`;
   return formerlyMetal(`<!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="${o.lang ?? "en"}" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${esc(o.description)}">
-${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">\n` : ""}<meta name="theme-color" content="#07060c">
+${url ? `<link rel="canonical" href="${esc(url)}">\n` : ""}<meta name="theme-color" content="#07060c">
 ${previewTags({ title: o.og?.title ?? pageTitle(o.title), description: o.og?.description ?? o.description, ...(url ? { url } : {}) }).join("\n")}
 ${jsonLdBlock(withContactPoints(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) })))}
 ${ALTERNATE_LINKS}

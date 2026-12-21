@@ -1,6 +1,7 @@
 // /privacy (20 Nov; outside audit, finding 3.4): a short public page, under "More" and in the footer, that says what is
 // kept, for how long and who processes it, links the engineering inventory and its subprocessor list, gives the contact
 // the owner asked to publish, says it is not legal advice, carries no founder bio, and stays within its word budget.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -30,7 +31,7 @@ function grepFiles(dir: string, re: RegExp, out: string[] = []): string[] {
 
 describe("/privacy", () => {
   it("is served by the site, listed under More and in the footer, and built once", () => {
-    expect(PRIVACY_PAGE).toBe(html);
+    expect(PRIVACY_PAGE).toBe(withSeo(html, "/privacy")); // 21 Dec 2026: the served page carries its search head (src/redesign/seoHead.ts)
     const pages = buildPages() as unknown as Pages;
     const res = pageResponse(new Request("https://x.test/privacy"), pages);
     expect(res?.status).toBe(200);

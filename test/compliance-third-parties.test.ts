@@ -24,6 +24,8 @@ const NOT_CALLED: Record<string, string> = {
   "schema.org": "the JSON-LD vocabulary named in each page's structured data (@context), never fetched",
   // 20 Dec 2026: the DID document's JSON-LD contexts (src/agentpass/did.ts), named so verifiers know the terms; never fetched.
   "w3id.org": "the security vocabularies named in a company's DID document (@context), never fetched",
+  // 21 Dec 2026: IndexNow's documentation, named in a comment of src/lib/indexNow.ts; the code calls api.indexnow.org only.
+  "www.indexnow.org": "a link to IndexNow's documentation, in a comment",
   "docs.sigstore.dev": "a link to Sigstore's documentation, in a comment",
   "www.airwallex.com": "links to Airwallex's documentation and products",
   "airwallexdev.com": "a link to Airwallex's builder guide, in a comment",

@@ -20,6 +20,8 @@ const HOSTILE_CLAIM = hostileClaimText();
 const HOSTILE_TILE = claudeEvidence().hostile ? hostileTileLabel(claudeEvidence().hostile!) : "\u0000";
 import { esc } from "../src/redesign/ui.js";
 import { apiTrail } from "../src/airwallex/apiTrail.js";
+/** Where the Visa Award is a fact read from the record of Airwallex's announcement (src/redesign/awards.ts): /press, /nl (21 Dec 2026) and llms.txt's "Awards:" line. */
+const AWARD_FACT_PAGES = ["press", "nl", "llms"];
 
 const { file, record } = loadRecord();
 const RAW = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -365,7 +367,7 @@ describe("the redesigned public pages", () => {
     }
     // 15 Dec 2026: Purser won the Visa Award; /press names it from the record of Airwallex's announcement
     // (test/press-page.test.ts). Every TAP overclaim stays refused on every page, /press included.
-    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, bad: /confirmed (that )?TAP|TAP counts as Visa tooling|counts as Visa tooling|still being confirmed with Visa|\+ Visa Award|Visa Award entry/i.test(body) || (name !== "press" && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, bad: false });
+    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, bad: /confirmed (that )?TAP|TAP counts as Visa tooling|counts as Visa tooling|still being confirmed with Visa|\+ Visa Award|Visa Award entry/i.test(body) || (!AWARD_FACT_PAGES.includes(name) && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, bad: false });
   });
 
   it("labels the licence payment by who planned it: the Treasury agent itself in the main run; agent run 1's honest note is kept", () => {

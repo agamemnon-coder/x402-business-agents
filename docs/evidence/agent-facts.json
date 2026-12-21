@@ -1,6 +1,40 @@
 {
   "schema": "purser.agent-facts/v1",
   "version": "2.0.0",
+  "about": {
+    "name": "Purser",
+    "alternate_names": [
+      "Purser AI",
+      "Purser Agent"
+    ],
+    "disambiguation": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
+    "categories": {
+      "en": [
+        "agentic banking",
+        "AI agents that pay supplier invoices",
+        "AI accounts payable with CFO approval",
+        "AI agent payments with passkey approval",
+        "accounts payable automation with AI agents",
+        "spending limits for AI agents"
+      ],
+      "nl": [
+        "AI-agents die leveranciersfacturen betalen",
+        "crediteurenadministratie met AI",
+        "AI-boekhouding met goedkeuring door de CFO",
+        "agentic banking voor bedrijven",
+        "betalingen door AI-agents met passkey-goedkeuring"
+      ]
+    },
+    "pages": {
+      "home": "https://purseragent.com/home",
+      "dutch": "https://purseragent.com/nl",
+      "press": "https://purseragent.com/press",
+      "for_agents": "https://purseragent.com/for-agents",
+      "try": "https://purseragent.com/try",
+      "pilot": "https://purseragent.com/business#pilot",
+      "llms": "https://purseragent.com/llms.txt"
+    }
+  },
   "how_to_verify": "Fetch each record from https://github.com/agamemnon-coder/x402-business-agents at the version's tag (or main), hash its bytes with SHA-256 and compare with record_sha256; bundle_sha256 is SHA-256 of the facts array in canonical JSON (keys sorted, no spaces).",
   "facts": [
     {
@@ -8,7 +42,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "46b8f54944da089ac5777f1cb0338f12fd56fd5e50ee52c3a06bd0a0d7477291"
+      "record_sha256": "9e10b21af54e2389d3fe937d72469ab2afd5cfc2128980d7a89fb286b9d794ee"
     },
     {
       "id": "attacks-stopped",
@@ -67,12 +101,33 @@
       "record_sha256": "d1eda80979f2b03024487a4fca3e767723e7eb119612f6384ff4b1f72f019675"
     },
     {
+      "id": "brand",
+      "claim": "What Purser is, and what it is not",
+      "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
+      "record": "llms.txt",
+      "record_sha256": "da222502fa9e6fad3d117269283283a4f3ac227b53197fe1c931a44cd8960457"
+    },
+    {
+      "id": "awards",
+      "claim": "Awards Purser won, as the organiser announced them",
+      "value": "Founder's Award, Visa Award, Alta Award at the Airwallex Agentic Banking Hackathon (announced 2026-12-15)",
+      "record": "docs/evidence/airwallex-hackathon-2026.json",
+      "record_sha256": "858e8be64c3c6b4bcc7ac2b41335da3241ab38ed510fad2db878e3cc277bd860"
+    },
+    {
+      "id": "award-prize-usd",
+      "claim": "Prize money across those awards, in US dollars",
+      "value": 22500,
+      "record": "docs/evidence/airwallex-hackathon-2026.json",
+      "record_sha256": "858e8be64c3c6b4bcc7ac2b41335da3241ab38ed510fad2db878e3cc277bd860"
+    },
+    {
       "id": "money",
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "41cf3648bfdf5d60f3c1b0d6b75ecb9ad2523c50f22412ead2606ab8b836d831"
+      "record_sha256": "da222502fa9e6fad3d117269283283a4f3ac227b53197fe1c931a44cd8960457"
     }
   ],
-  "bundle_sha256": "d1cac14f6592ded95f19d64d47e49bf58b6d9fc496673fd13e06ef0ecc047391"
+  "bundle_sha256": "268e922d4c49d77fe1141cf3d412266fa61e9425bb33e05ce3ee7f3294ef3738"
 }

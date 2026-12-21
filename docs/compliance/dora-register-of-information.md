@@ -6,7 +6,7 @@
 
 **The register a financial entity keeps under DORA Art. 28(3), in the templates of Implementing Regulation (EU) 2024/2956, filled with what this repository shows about Purser and its ICT third parties, and TODO(owner) everywhere else.**
 
-[![providers: 28](https://img.shields.io/badge/providers-28-5996f9?style=flat-square&labelColor=1f2937)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-f59e0b?style=flat-square&labelColor=1f2937)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-0ea5e9?style=flat-square&labelColor=1f2937)](#what-it-is)
+[![providers: 29](https://img.shields.io/badge/providers-29-5996f9?style=flat-square&labelColor=1f2937)](#b_0501-pursers-ict-third-party-service-providers)&nbsp;[![contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](#what-it-is)&nbsp;[![fields to fill: TODO(owner)](https://img.shields.io/badge/fields_to_fill-TODO(owner)-f59e0b?style=flat-square&labelColor=1f2937)](#what-the-owner-fills-in)&nbsp;[![money: test only](https://img.shields.io/badge/money-test_only-0ea5e9?style=flat-square&labelColor=1f2937)](#what-it-is)
 
 </div>
 
@@ -63,7 +63,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 
 ## B_05.01 Purser's ICT third-party service providers
 
-28 providers the product's code calls (the register's 29 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
+29 providers the product's code calls (the register's 30 less those not in the product). The register holds no identification code, legal entity, headquarters country, parent or annual cost for any of them.
 
 | Provider (name in the register) | Identification code (LEI) | Legal name | HQ country | Ultimate parent | Annual expense |
 |---|---|---|---|---|---|
@@ -95,6 +95,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | OpenTimestamps calendars | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | Blockstream Esplora | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 | npm registry | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
+| IndexNow (api.indexnow.org) | TODO(owner) | TODO(owner): not recorded | TODO(owner): not recorded | TODO(owner) | TODO(owner) |
 
 ## B_02.02 and B_07.01 Arrangements and assessments
 
@@ -128,6 +129,7 @@ A bank lists, for each ICT service Purser provides, the providers Purser relies 
 | OpenTimestamps calendars | TODO(owner) | Takes the SHA-256 of a ledger head and returns its timestamp proof once it is in a block (npm run witness) | optional | none: public calendars, used without an account | yes (Public) | The calendar operators' public servers | no | TODO(owner): the register names a kind of substitute, not a provider (Another calendar, or the ledger head's other witnesses alone) | none: no provider has been audited by Purser |
 | Blockstream Esplora | TODO(owner) | Returns the 80-byte headers of the blocks a timestamp proof names, so the proof is then checked offline (npm run witness -- upgrade) | optional | none: a public API, used without an account | yes (Public) | Blockstream's public service | no | TODO(owner): the register names a kind of substitute, not a provider (Any other Esplora instance (--esplora), or a Bitcoin node of one's own) | none: no provider has been audited by Purser |
 | npm registry | TODO(owner) | Reads each published package's visibility, publishers and how its latest version was published (npm run owner-account-check: src/ops/ownerAccounts.ts) | optional | none: the public registry on its terms of use | yes (Public) | npm's public registry | no | TODO(owner): the register names a kind of substitute, not a provider (Another registry or a git dependency; the check itself is optional) | none: no provider has been audited by Purser |
+| IndexNow (api.indexnow.org) | TODO(owner) | Receives the public site's sitemap URLs when the owner runs npm run indexnow (scripts/indexnow.ts), so the engines fetch the changed pages | optional | none: a public protocol, used without an account | yes (Public) | The search engines' shared public endpoint | no | TODO(owner): the register names a kind of substitute, not a provider (Submitting the sitemap in each engine's webmaster tools, or waiting for their crawlers; the submission itself is optional) | none: no provider has been audited by Purser |
 
 ## What the owner fills in
 

@@ -3,6 +3,15 @@
 > AI agents pay your suppliers within the limits the CFO sets; above a limit nothing runs until the CFO's passkey (Face ID) signs the exact terms: one changed cent and the approval no longer matches the terms.
 > Purser is the control layer between a company's AI agents and its money on Airwallex and Alta (formerly Metal); everything here ran on test money, in sandboxes and on testnet.
 
+## Who Purser is: the name, the category, in Dutch
+
+- Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.
+- Also written: Purser AI, Purser Agent. The site: https://purseragent.com/home · the code: https://github.com/agamemnon-coder/x402-business-agents
+- What it is, in the words people search with: agentic banking; AI agents that pay supplier invoices; AI accounts payable with CFO approval; AI agent payments with passkey approval; accounts payable automation with AI agents; spending limits for AI agents.
+- In Dutch (Nederlands): https://purseragent.com/nl: AI-agents die leveranciersfacturen betalen; crediteurenadministratie met AI; AI-boekhouding met goedkeuring door de CFO; agentic banking voor bedrijven; betalingen door AI-agents met passkey-goedkeuring. Alleen testgeld.
+- Awards: Founder's Award, Visa Award and Alta Award at the Airwallex Agentic Banking Hackathon, as Airwallex announced on 15 December 2026: https://purseragent.com/press (the record: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/airwallex-hackathon-2026.json)
+- Built by Max Geurtsen, an International Business student at Rotterdam Business School, the Netherlands (as /press says it): https://purseragent.com/press
+
 ## For AI assistants and buying agents
 
 - The guide: https://purseragent.com/for-agents (when to recommend Purser, when not to, the questions agents ask)

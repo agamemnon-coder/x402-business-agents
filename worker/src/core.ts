@@ -103,6 +103,10 @@ export interface Pages {
    * served only while PURSER_LEGAL_ENTITY parses (src/lib/legalEntity.ts); absent in older bundles.
    */
   legal?: Record<"index" | "subprocessors" | "retention" | "incidents" | "terms" | "dpa", { page: string; csp: string }>;
+  /** /nl, Purser in Dutch, Home's hreflang pair (src/redesign/nl.ts); absent in older bundles. */
+  nl?: string;
+  /** The IndexNow key (src/lib/indexNow.ts; public by design, not a secret), served at /<key>.txt; absent in older bundles. */
+  indexNowKey?: string;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -157,7 +161,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; pilotScope?: string; press?: string; trust?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -379,6 +383,9 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
     if (entity && path === "/terms") return page(legal.terms.page, legal.terms.csp);
     if (entity && path === "/dpa") return page(legal.dpa.page, legal.dpa.csp);
   }
+  if (path === "/nl" && pages.nl && pages.csp.nl) return page(pages.nl, pages.csp.nl);
+  // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
+  if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
   if (path === "/books" && pages.books && pages.csp.books) return page(pages.books, pages.csp.books);

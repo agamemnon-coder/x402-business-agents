@@ -23,6 +23,8 @@
     "test": "vitest run",
     "openapi": "tsx scripts/openapi.ts",
     "agent-facts": "tsx scripts/agent-facts.ts",
+    "indexnow": "tsx scripts/indexnow.ts",
+    "seo:lastmod": "tsx scripts/seo-lastmod.ts",
     "threat-intel": "tsx scripts/threat-intel.ts",
     "sbom:workspaces": "tsx scripts/sbom-workspaces.ts",
     "security-metrics": "tsx scripts/security-metrics.ts",

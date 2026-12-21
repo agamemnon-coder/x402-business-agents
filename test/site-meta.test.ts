@@ -70,11 +70,14 @@ describe("every page's head (Q5)", () => {
       expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://purseragent.com${path}` });
       const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(h)![1]!) as unknown;
       const types = (Array.isArray(ld) ? ld : [ld]).map((x) => (x as { "@type": string })["@type"]);
-      expect({ key, types }).toEqual({ key, types: key === "home" ? ["Organization", "SoftwareApplication", "FAQPage"] : ["WebPage"] });
+      // 21 Dec 2026 (search, src/redesign/seoHead.ts): one graph on every public page: the organisation, the website, the
+      // application, the page and its breadcrumb; Home keeps its FAQ (test/seo.test.ts holds each node's fields).
+      expect({ key, types }).toEqual({ key, types: key === "home" ? ["Organization", "WebSite", "SoftwareApplication", "WebPage", "FAQPage"] : ["Organization", "WebSite", "SoftwareApplication", "WebPage", "BreadcrumbList"] });
       expect(JSON.stringify(ld)).not.toMatch(/aggregateRating|review|offers|price|customer|award/i);
     }
-    // Home's own <title> says what Purser does (30 Nov, the owner: descriptive), its preview keeps the brand line.
-    expect(of(pages.home as string, /<title>([^<]+)<\/title>/)).toBe("Purser · AI agents pay supplier invoices, the CFO signs above their limit");
+    // Home's own <title> says what Purser does (30 Nov, the owner: descriptive), its preview keeps the brand line. 21 Dec
+    // 2026 (search, src/lib/seo.ts): the category first, the brand last.
+    expect(of(pages.home as string, /<title>([^<]+)<\/title>/)).toBe("Agentic banking: AI agents pay invoices, the CFO signs · Purser AI");
     // Try is Purser Cloud's page, passed on by the site: its own preview too.
     const t = tryPage(n, { origin: "https://x.test", rpId: "x.test" });
     expect(of(t, /<meta property="og:title" content="([^"]+)">/)).toBe("Purser · Try it: a test company's payables, hands-on");

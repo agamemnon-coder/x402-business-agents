@@ -6,6 +6,8 @@
 // font and image, the redirects and the 404. test/site-index.test.ts holds both lists.
 
 import { SITE_URL } from "../ui/siteUrl.js";
+import { HREFLANG_PAGES, HREFLANG_PATHS } from "./seo.js";
+import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
 
 /** The Kit 11 agents, each with a public page at /agents/<id> (src/redesign/agents.ts). */
 export const AGENT_PAGE_IDS = ["sourcing", "support", "treasury"] as const;
@@ -31,6 +33,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/trust",
   // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record.
   "/legal", "/subprocessors", "/retention", "/incidents",
+  // 21 Dec 2026 (the owner: found in English and Dutch): the Dutch landing page (src/redesign/nl.ts), Home's hreflang pair.
+  "/nl",
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
@@ -58,13 +62,20 @@ export const LEGAL_GATED_PATHS: readonly string[] = ["/terms", "/dpa"];
 /** The pages /sitemap.xml lists: each canonical address once (/ and /home are one page). */
 export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(canonicalUrl))];
 
-/** /sitemap.xml (sitemaps.org 0.9): the canonical addresses, nothing else; the binding legal pages only while they are live. */
+/**
+ * /sitemap.xml (sitemaps.org 0.9): the canonical addresses, each with its <lastmod> (the day its renderer last changed,
+ * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for Home and /nl, their language alternates (hreflang, as
+ * Google reads them in a sitemap: xhtml:link, each page naming every alternate including itself); the binding legal
+ * pages (/terms, /dpa) only while they are live.
+ */
+const HREFLANG_URLS = new Set([...HREFLANG_PATHS].map(canonicalUrl));
+const alternates = (u: string) => (HREFLANG_URLS.has(u) ? HREFLANG_PAGES.map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
 export function sitemapXml(legalLive = false): string {
   const urls = legalLive ? [...SITEMAP_URLS, ...LEGAL_GATED_PATHS.map(canonicalUrl)] : SITEMAP_URLS;
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls.map((u) => `  <url><loc>${u}</loc></url>`),
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...urls.map((u) => `  <url><loc>${u}</loc>${SITEMAP_LASTMOD[u] ? `<lastmod>${SITEMAP_LASTMOD[u]}</lastmod>` : ""}${alternates(u)}</url>`),
     "</urlset>",
     "",
   ].join("\n");

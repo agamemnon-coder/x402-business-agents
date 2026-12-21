@@ -71,6 +71,8 @@ import { pressPage } from "../redesign/press.js";
 import { trustPage } from "../redesign/trust.js";
 import { dpaPage, incidentsPage, legalIndexPage, retentionPage, subprocessorsPage, termsPage } from "../redesign/legal.js";
 import { fillLegal, parseLegalEntity } from "../lib/legalEntity.js";
+import { nlPage } from "../redesign/nl.js";
+import { withSeo } from "../redesign/seoHead.js";
 import { forAgentsPage } from "../redesign/forAgents.js";
 
 /** What each agent is called on the pages (docs/decisions.md D2), as a data block: no markup, not part of any hash. */
@@ -287,9 +289,9 @@ function tryPage(mode: "hosted" | "offline"): string {
   return withMeta(html.replace("__TRY_PROOF_RUN__", () => text(`the run recorded on ${dayLong(rec.recorded_at)}`)).replace("__TRY_JSON__", () => JSON.stringify(data).replace(/</g, "\\u003c")), { description: "Give an agent a task of yours: Claude reads it, code applies the CFO's limits, no money moves." });
 }
 /** The hosted page (the relay): Claude reads each request. */
-export const TRY_PAGE = tryPage("hosted");
+export const TRY_PAGE = withSeo(tryPage("hosted"), "/try");
 /** The offline copy (npm run judge, the local dashboard server): no model is asked, and the page says so. */
-export const TRY_PAGE_OFFLINE = tryPage("offline");
+export const TRY_PAGE_OFFLINE = withSeo(tryPage("offline"), "/try");
 // Both copies carry the same script and style, so one CSP answers for both.
 export const TRY_CSP = cspFor(TRY_PAGE);
 
@@ -299,7 +301,7 @@ const metalData = () => JSON.parse(readFileSync(METAL_FILE, "utf8")) as { disput
 // The partner pages (src/redesign/partners.ts): short, picture first, the details folded; no script (but /airwallex's one,
 // below), so a style-only policy.
 const styleOnlyCsp = (page: string) => ["default-src 'none'", `style-src ${inlineHash(page, "style")}`, "font-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join("; ");
-export const METAL_PAGE = metalPage();
+export const METAL_PAGE = withSeo(metalPage(), "/alta");
 /** /metal's inspector on a local server (this dashboard, the judge's): the record's read of 12 November, no chain call. */
 const METAL_DESK = localInspector(inspectorRecord().recorded);
 export async function sendInspector(res: Response): Promise<void> {
@@ -324,9 +326,9 @@ export const ALTA_TX_ROUTE = `${ALTA_TX_PATH}/:hash`;
 // /metal has one script (jury panel, 12 Nov): it asks this origin's read-only inspector (GET /api/metal/mandates) for
 // the mandates' spend; so its hash and connect-src 'self', nothing else.
 export const METAL_CSP = cspFor(METAL_PAGE);
-export const VISA_PAGE = visaPage();
-export const AIRWALLEX_PAGE = airwallexPage();
-export const CLAUDE_PAGE = claudePage();
+export const VISA_PAGE = withSeo(visaPage(), "/visa");
+export const AIRWALLEX_PAGE = withSeo(airwallexPage(), "/airwallex");
+export const CLAUDE_PAGE = withSeo(claudePage(), "/claude");
 // /airwallex has one inline script (OPEN_TARGET_JS: a link into its cards' fold opens it), hashed like its style. Since
 // 15 Nov it also reads the agents' cards live from this origin (GET /api/awx/agent-cards, src/redesign/cardCent.ts), so
 // its policy allows requests to the site itself only (connect-src 'self'), as /metal's and /status's do.
@@ -336,11 +338,11 @@ export const AIRWALLEX_CSP = AIRWALLEX_PAGE.includes("<script>") ? cspFor(AIRWAL
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
 export const CLAUDE_CSP = CLAUDE_PAGE.includes("<script>") ? styleAndScriptCsp(CLAUDE_PAGE) : styleOnlyCsp(CLAUDE_PAGE);
 /** /airwallex/calls (15 Nov): every Airwallex sandbox API call in the run records (src/redesign/awxTrailPage.ts); no script, a style-only policy. */
-export const AWX_CALLS_PAGE = awxCallsPage();
+export const AWX_CALLS_PAGE = withSeo(awxCallsPage(), "/airwallex/calls");
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
 export const AWX_CALLS_CSP = AWX_CALLS_PAGE.includes("<script>") ? styleAndScriptCsp(AWX_CALLS_PAGE) : styleOnlyCsp(AWX_CALLS_PAGE);
 /** /partners/airwallex (30 Nov): for Airwallex's partnerships team (src/redesign/partnersAirwallex.ts). */
-export const PARTNERS_AWX_PAGE = partnersAirwallexPage();
+export const PARTNERS_AWX_PAGE = withSeo(partnersAirwallexPage(), "/partners/airwallex");
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): its hash and the style's.
 export const PARTNERS_AWX_CSP = PARTNERS_AWX_PAGE.includes("<script>") ? styleAndScriptCsp(PARTNERS_AWX_PAGE) : styleOnlyCsp(PARTNERS_AWX_PAGE);
 /**
@@ -348,34 +350,34 @@ export const PARTNERS_AWX_CSP = PARTNERS_AWX_PAGE.includes("<script>") ? styleAn
  * upgraded") one inline script, the wave behind its heading (src/ui/wave.ts), so its hash and the style's; nothing
  * else. /pricing went on 13 Nov (owner).
  */
-export const SECURITY_PAGE = securityPage();
+export const SECURITY_PAGE = withSeo(securityPage(), "/security");
 export const SECURITY_CSP = SECURITY_PAGE.includes("<script>") ? styleAndScriptCsp(SECURITY_PAGE) : styleOnlyCsp(SECURITY_PAGE);
 /** /docs, "Docs and API" (12 Nov), under "More" too (src/redesign/docs.ts): no script, so a style-only policy. */
-export const DOCS_PAGE = docsPage();
+export const DOCS_PAGE = withSeo(docsPage(), "/docs");
 // /docs carries one small script since 14 Nov: the copy buttons (src/redesign/runs.ts COPY_JS).
 export const DOCS_CSP = DOCS_PAGE.includes("<script>") ? styleAndScriptCsp(DOCS_PAGE) : styleOnlyCsp(DOCS_PAGE);
 /** /privacy (20 Nov), under "More" too (src/redesign/privacy.ts): no script, so a style-only policy. */
-export const PRIVACY_PAGE = privacyPage();
+export const PRIVACY_PAGE = withSeo(privacyPage(), "/privacy");
 // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts), so its hash and the style's.
 export const PRIVACY_CSP = PRIVACY_PAGE.includes("<script>") ? styleAndScriptCsp(PRIVACY_PAGE) : styleOnlyCsp(PRIVACY_PAGE);
 /** /business, "For companies" (21 Nov), under "More" (src/redesign/business.ts): one script, the calculator, so its hash and the style's. */
-export const BUSINESS_PAGE = businessPage();
+export const BUSINESS_PAGE = withSeo(businessPage(), "/business");
 // 30 Nov (the owner: a pilot request that arrives): the form posts to this site's own Worker (POST /api/pilot-request,
 // worker/src/pilotDesk.ts): from its script (connect-src 'self') or, without script, as a plain form (form-action
 // 'self'). Only this page's policy opens either; every other page keeps 'none'.
 export const businessCsp = (page: string) => styleAndScriptCsp(page).replace("font-src 'self'", "connect-src 'self'; font-src 'self'").replace("form-action 'none'", "form-action 'self'");
 export const BUSINESS_CSP = businessCsp(BUSINESS_PAGE);
 /** /one-pager, the printable sales sheet linked from /business: one script, the print button. */
-export const ONE_PAGER_PAGE = onePagerPage();
+export const ONE_PAGER_PAGE = withSeo(onePagerPage(), "/one-pager");
 export const ONE_PAGER_CSP = styleAndScriptCsp(ONE_PAGER_PAGE);
 /** /pilot-scope (P25-034): the pilot's Annex A drafted in the browser; it can send nothing (connect-src 'none'). */
-export const PILOT_SCOPE_PAGE = pilotScopePage();
+export const PILOT_SCOPE_PAGE = withSeo(pilotScopePage(), "/pilot-scope");
 export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-src 'self'", "img-src 'self'; connect-src 'none'");
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
-export const PRESS_PAGE = pressPage();
+export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
 /** /trust (16 Dec 2026): the questions a buyer's privacy and security team asks, each routed to where it is held (src/redesign/trust.ts). */
-export const TRUST_PAGE = trustPage();
+export const TRUST_PAGE = withSeo(trustPage(), "/trust");
 export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRUST_PAGE) : styleOnlyCsp(TRUST_PAGE);
 /**
  * The legal pages (21 Dec 2026, src/redesign/legal.ts), each with its own CSP. /terms and /dpa are served only with a
@@ -386,17 +388,20 @@ export const LEGAL_PAGES = {
   index: legalEntry(legalIndexPage()), subprocessors: legalEntry(subprocessorsPage()), retention: legalEntry(retentionPage()),
   incidents: legalEntry(incidentsPage()), terms: legalEntry(termsPage()), dpa: legalEntry(dpaPage()),
 } as const;
+/** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
+export const NL_PAGE = withSeo(nlPage(), "/nl");
+export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
-export const FOR_AGENTS_PAGE = forAgentsPage();
+export const FOR_AGENTS_PAGE = withSeo(forAgentsPage(), "/for-agents");
 export const FOR_AGENTS_CSP = FOR_AGENTS_PAGE.includes("<script>") ? styleAndScriptCsp(FOR_AGENTS_PAGE) : styleOnlyCsp(FOR_AGENTS_PAGE);
 /**
  * /status (12 Nov), under "More" too (src/redesign/status.ts). Its one small script reads the site's own /health, so its
  * policy names that script and the style by hash and allows requests to the site itself only (connect-src 'self').
  * The offline copy (`npm run judge`, which has no /health) carries no script: a style-only policy.
  */
-export const STATUS_PAGE = statusPage();
+export const STATUS_PAGE = withSeo(statusPage(), "/status");
 export const STATUS_CSP = cspFor(STATUS_PAGE);
-export const STATUS_PAGE_OFFLINE = statusPage("offline");
+export const STATUS_PAGE_OFFLINE = withSeo(statusPage("offline"), "/status");
 export const STATUS_OFFLINE_CSP = styleOnlyCsp(STATUS_PAGE_OFFLINE);
 /** The read-back /books offers and its close check fetches, byte for byte (the Worker serves the same file). */
 export const T0_READBACK_TEXT = readFileSync(new URL(`../../${T0_READBACK_FILE}`, import.meta.url), "utf8");
@@ -404,24 +409,24 @@ export const T0_READBACK_TEXT = readFileSync(new URL(`../../${T0_READBACK_FILE}`
  * /books (owner, 12 Nov; with T:0 in it since 21 Nov, when /t0 became a 301 to it): the books, the one-cent demo and
  * T:0's close check, which runs in the browser on /t0-readback.json (same origin): its script, its style, connect-src 'self'.
  */
-export const BOOKS_PAGE = booksPage();
+export const BOOKS_PAGE = withSeo(booksPage(), "/books");
 export const BOOKS_CSP = cspFor(BOOKS_PAGE);
 /** /trace: any payment of the main run, step by step (src/redesign/trace.ts); no script, so a style-only policy. */
-export const TRACE_PAGE = tracePage();
+export const TRACE_PAGE = withSeo(tracePage(), "/trace");
 export const TRACE_CSP = styleOnlyCsp(TRACE_PAGE);
 /** /runs: every live run, newest first (src/redesign/runs.ts); one inline script (copy an id), its own hash only, no connect. */
-export const RUNS_PAGE = runsPage();
+export const RUNS_PAGE = withSeo(runsPage(), "/runs");
 export const RUNS_CSP = styleAndScriptCsp(RUNS_PAGE);
 /** /agents/<id>: one page per Kit 11 agent from the main run (src/redesign/agents.ts); no script. */
-export const AGENT_PAGES: Record<string, string> = agentPages();
+export const AGENT_PAGES: Record<string, string> = Object.fromEntries(Object.entries(agentPages()).map(([id, html]) => [id, withSeo(html, `/agents/${id}`)]));
 export const AGENT_CSPS: Record<string, string> = Object.fromEntries(Object.entries(AGENT_PAGES).map(([id, html]) => [id, styleOnlyCsp(html)]));
 /** The clean 404, for any address that is not a page; its links and assets absolute, since it answers at any depth. */
 export const NOT_FOUND_PAGE = notFoundPage().replace(/(href|src)="(?!https?:|#|\/|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
 export const NOT_FOUND_CSP = styleOnlyCsp(NOT_FOUND_PAGE);
 /** The public pages of the redesign (src/redesign/): Home, Watch and Proof, from the recorded agent run. */
-export const HOME_PAGE = homePage();
+export const HOME_PAGE = withSeo(homePage(), "/home");
 export const WATCH_PAGE = watchPage();
-export const PROOF_PAGE = proofPage();
+export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 /** Home's hero checks a signature in the browser and Home calls no server: its CSP allows no connection at all. */
 const homeCsp = (html: string) => cspFor(html).replace("connect-src 'self'", "connect-src 'none'");
 export const HOME_CSP = homeCsp(HOME_PAGE);
@@ -434,7 +439,7 @@ export const TRY_VERIFY_CSP = cspFor(TRY_VERIFY_PAGE).replace("connect-src 'self
 /** /verify checks a /try proof bundle in the browser and calls no server; its two samples (docs/proof/, from a /try run) are in the page. */
 /** The samples' own text, byte for byte: in the page, and served as downloads at /verify/samples/<file> (one source). */
 export const PROOF_SAMPLE_TEXT: Record<string, string> = Object.fromEntries(Object.values(PROOF_SAMPLES).map((f) => [f, readFileSync(new URL(`../../docs/proof/${f}`, import.meta.url), "utf8")]));
-export const VERIFY_BUNDLE_PAGE = verifyBundlePage({ paid: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.paid]!), refused: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.refused]!) });
+export const VERIFY_BUNDLE_PAGE = withSeo(verifyBundlePage({ paid: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.paid]!), refused: JSON.parse(PROOF_SAMPLE_TEXT[PROOF_SAMPLES.refused]!) }), "/verify");
 export const VERIFY_BUNDLE_CSP = cspFor(VERIFY_BUNDLE_PAGE).replace("connect-src 'self'", "connect-src 'none'");
 // /tools/admin-key: a Purser Cloud platform admin key made in the owner's browser (src/ops/adminKeyPage.ts), with the
 // code of npm run cloud:admin-key. No server call at all: connect-src 'none', as /verify.
@@ -445,7 +450,7 @@ export const INBOX_PAGE = inboxPage();
 export const INBOX_CSP = cspFor(INBOX_PAGE);
 /** Home with its "Sign with your own Face ID" button: only in a bundle that also carries /try/sign. */
 export function homeWithTrySign(): { page: string; csp: string } {
-  const page = homePage(undefined, { trySign: true });
+  const page = withSeo(homePage(undefined, { trySign: true }), "/home");
   return { page, csp: homeCsp(page) };
 }
 export const WATCH_CSP = cspFor(WATCH_PAGE);
@@ -453,7 +458,7 @@ export const WATCH_CSP = cspFor(WATCH_PAGE);
  * /watch: the published demo (src/redesign/filmWatch.ts WATCH_VIDEO, 30 Nov): its few lines of script and
  * youtube-nocookie.com's player only. The replay of the main run (WATCH_PAGE above) moved to /replay.
  */
-export const FILM_WATCH_PAGE = filmWatchPage();
+export const FILM_WATCH_PAGE = withSeo(filmWatchPage(), "/watch");
 export const FILM_WATCH_CSP = filmWatchCsp(FILM_WATCH_PAGE, filmId(WATCH_VIDEO.id) !== null, cspFor, styleOnlyCsp);
 export const PROOF_CSP = cspFor(PROOF_PAGE);
 /** Old addresses of pages folded into the four tabs: they redirect, so no link a juror has ends in a 404. */
@@ -636,6 +641,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
       res.type("html").send(fillLegal(LEGAL_PAGES[key].page, entity));
     });
   }
+  app.get("/nl", (_req, res) => {
+    res.setHeader("Content-Security-Policy", NL_CSP);
+    res.type("html").send(NL_PAGE);
+  });
   app.get("/pilot-scope", (_req, res) => {
     res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
     res.type("html").send(PILOT_SCOPE_PAGE);

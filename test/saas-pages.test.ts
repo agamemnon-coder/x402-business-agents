@@ -5,6 +5,7 @@
 // `npm run judge` under a style-only policy (no script), linked from "More" and from the footer, and named in llms.txt.
 // /pricing went on 13 Nov, evening (owner): it answers 302 to /home, and nothing links to it.
 
+import { withSeo } from "../src/redesign/seoHead.js";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CHECK_PATHS } from "../src/cli/judge.js";
@@ -77,7 +78,7 @@ describe("the page on the site, and the one that went", () => {
   const pages = buildPages() as Pages;
 
   it("is built once and served as it is: the same page from the Worker's bundle and the judge server; /pricing is gone", () => {
-    expect(SECURITY_PAGE).toBe(securityPage());
+    expect(SECURITY_PAGE).toBe(withSeo(securityPage(), "/security")); // 21 Dec 2026: with its search head (src/redesign/seoHead.ts)
     // Without /try/sign in the bundle the page is served unchanged; with it, /security's link to Try leads there.
     expect(pages.security).toBe(SECURITY_PAGE);
     const gone = pageResponse(new Request("https://x.test/pricing"), pages);
@@ -109,7 +110,8 @@ describe("the page on the site, and the one that went", () => {
       const res = pageResponse(new Request(`https://x.test/${name}`), pages)!;
       expect({ name, status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ name, status: 200, type: "text/html; charset=utf-8", csp });
       // No image, font or script from anywhere but the site itself.
-      expect({ name, outside: html.match(/<(?:img|script|link)[^>]*(?:src|href)="https?:[^"]*"/g) ?? [] }).toEqual({ name, outside: [] });
+      // (The canonical and language links name the page's own address: nothing is loaded from them.)
+      expect({ name, outside: html.match(/<(?:img|script|link)(?![^>]*rel="(?:canonical|alternate)")[^>]*(?:src|href)="https?:[^"]*"/g) ?? [] }).toEqual({ name, outside: [] });
     }
     // An older bundle without the pages answers nothing for them (the Worker then serves the clean 404).
     const { security: _s, ...older } = pages;

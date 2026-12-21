@@ -3,6 +3,7 @@
 // protocol), the command and the variable names from package.json and the code, and links only to files that exist.
 // /status starts neutral and turns positive only on a well-formed answer of the site's own /health; a failed or odd
 // answer says so, and the page can never show a false "all good". Its list of runs is /runs' own.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
@@ -269,7 +270,7 @@ describe("/docs on the site", () => {
 
   // 14 Nov (Max: "more clear and concrete"): one small script, the copy buttons, under a hash-based policy.
   it("is built once and served as it is, by the Worker's bundle and the judge server, its one script the copy buttons under a hash-based policy", () => {
-    expect(DOCS_PAGE).toBe(docsPage());
+    expect(DOCS_PAGE).toBe(withSeo(docsPage(), "/docs")); // 21 Dec 2026: with its search head (src/redesign/seoHead.ts)
     expect(pages.docs).toBe(DOCS_PAGE);
     expect(scriptBlocks(DOCS_PAGE).length).toBe(1);
     expect(scriptBlocks(DOCS_PAGE)[0]).toContain(COPY_JS);
@@ -278,7 +279,8 @@ describe("/docs on the site", () => {
     expect(pages.csp.docs).toBe(DOCS_CSP);
     const res = pageResponse(new Request("https://x.test/docs"), pages)!;
     expect({ status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ status: 200, type: "text/html; charset=utf-8", csp: DOCS_CSP });
-    expect(DOCS_PAGE.match(/<(?:img|script|link)[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
+    // (The canonical link names the page's own address: nothing is loaded from it; 21 Dec 2026.)
+    expect(DOCS_PAGE.match(/<(?:img|script|link)(?![^>]*rel="(?:canonical|alternate)")[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
     expect(CHECK_PATHS).toContain("/docs");
     expect(HEADER_PATHS.filter((h) => h.path === "/docs")).toEqual([{ path: "/docs", kind: "page", status: 200 }]);
     // An older bundle without the page answers nothing for it (the Worker then serves the clean 404).
@@ -633,12 +635,13 @@ describe("/status on the site", () => {
   afterAll(() => judge?.close());
 
   it("is built once and served by the Worker's bundle with its script, under its own policy", () => {
-    expect(STATUS_PAGE).toBe(statusPage());
+    expect(STATUS_PAGE).toBe(withSeo(statusPage(), "/status"));
     expect(pages.status).toBe(STATUS_PAGE);
     expect(pages.csp.status).toBe(STATUS_CSP);
     const res = pageResponse(new Request("https://x.test/status"), pages)!;
     expect({ status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ status: 200, type: "text/html; charset=utf-8", csp: STATUS_CSP });
-    expect(STATUS_PAGE.match(/<(?:img|script|link)[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
+    // (The canonical link names the page's own address: nothing is loaded from it; 21 Dec 2026.)
+    expect(STATUS_PAGE.match(/<(?:img|script|link)(?![^>]*rel="(?:canonical|alternate)")[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
     expect(CHECK_PATHS).toContain("/status");
     expect(HEADER_PATHS.filter((h) => h.path === "/status")).toEqual([{ path: "/status", kind: "page", status: 200 }]);
     const { status: _s, ...older } = pages;
@@ -670,7 +673,7 @@ describe("/status on the site", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toBe(STATUS_PAGE_OFFLINE);
-    expect(STATUS_PAGE_OFFLINE).toBe(statusPage("offline"));
+    expect(STATUS_PAGE_OFFLINE).toBe(withSeo(statusPage("offline"), "/status"));
     expect(res.headers.get("content-security-policy")).toBe(STATUS_OFFLINE_CSP);
     expect(STATUS_OFFLINE_CSP).toMatch(STYLE_ONLY);
     expect(scriptBlocks(html)).toEqual([]);

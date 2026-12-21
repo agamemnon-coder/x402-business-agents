@@ -19,6 +19,7 @@ import { REPO_BLOB } from "../src/redesign/metalStory.js";
 import { TOUR_PAGES, TOUR_START_HREF, TOUR_STOPS } from "../src/redesign/tour.js";
 import { TRY_URL } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
+import { withSeo } from "../src/redesign/seoHead.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -93,7 +94,7 @@ describe("Home, 13 Dec 2026: the hero, then the story", () => {
       expect(mainOf(html)).toContain('id="tour"');
     }
     expect(mainOf(pagesFor({ TRY_SIGN_ENABLED: "on" }).home!)).toBe(mainOf(ON));
-    expect(pagesFor({}).home).toBe(OFF);
+    expect(pagesFor({}).home).toBe(withSeo(OFF, "/home")); // 21 Dec 2026: the search head (src/redesign/seoHead.ts) on the served page
     for (const html of [ON, OFF]) expect(html).not.toMatch(/href="\/?(pricing|judge)"/);
   });
 

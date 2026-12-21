@@ -11,6 +11,7 @@ import { CORE_SENTENCE, DIFFERENTIATORS, HERO, WHAT_IT_IS } from "../src/config/
 import { HOME_SUB, HOME_SUB_PHONE, CFO_FORWARD_JS, homeHeadingHtml } from "../src/redesign/home.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
+import { SEO_PAGES } from "../src/lib/seo.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { textOutsideTags } from "./support/scriptBlocks.js";
 
@@ -60,8 +61,9 @@ describe("/ for a guest", () => {
     expect(pages.home).toContain('<div class="ctas"><a class="btn primary big start" href="/try">');
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(DIFFERENTIATORS.length).toBe(3);
-    // The core sentence stays the page's description.
-    expect(pages.home).toContain(`<meta name="description" content="${HERO} ${CORE_SENTENCE}">`);
+    // 21 Dec 2026 (search): the description says what Purser is, for a search result (src/lib/seo.ts); the heading and
+    // the core sentence stay on the page as they were.
+    expect(pages.home).toContain(`<meta name="description" content="${SEO_PAGES["/home"]!.description!}">`);
   });
   it("is Home itself (no query), under Home's own CSP: no redirect, nothing of the CFO dashboard in the HTML", async () => {
     for (const path of ["/", "/?"]) {

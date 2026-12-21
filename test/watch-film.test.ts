@@ -4,6 +4,7 @@
 // simulated, the runs behind it with their records, and the next step. The longer walkthrough (src/film/cuts.ts) is not
 // published, so its chapters and transcript are not on the page; Watch stays out of the menu (src/config/film.ts).
 // The replay of the main run that was at /watch answers at /replay.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { describe, expect, it } from "vitest";
 import { DEMO_URL, PROMO_URL } from "../src/config/brand.js";
 import { FILM_YOUTUBE_ID, WATCH_IN_MENU, filmId } from "../src/config/film.js";
@@ -30,7 +31,7 @@ describe("/watch plays the published demo (30 Nov)", () => {
   it("is the demo Home, the README and /proof link: its id, its length, its title; no \"Film coming\", no 4:43, no Metal as a name", () => {
     expect(DEMO_URL).toBe(`https://youtu.be/${WATCH_VIDEO.id}`);
     expect(WATCH_VIDEO.length).toBe("3:15");
-    expect(FILM_WATCH_PAGE).toBe(demo);
+    expect(FILM_WATCH_PAGE).toBe(withSeo(demo, "/watch")); // 21 Dec 2026: the served page carries its search head (src/redesign/seoHead.ts)
     expect(demo).toContain(`<div class="player" id="player" data-id="${WATCH_VIDEO.id}">`);
     expect(demo).toContain('<button class="poster" id="play" type="button" aria-label="Play the demo (3:15)">');
     expect(demo).toContain(`<noscript><a class="poster" href="https://youtu.be/${WATCH_VIDEO.id}">`);
