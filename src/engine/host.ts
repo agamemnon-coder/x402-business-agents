@@ -25,7 +25,9 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf } from "../ap/docStore.js";
-import { clearPossibleDuplicate, ingestDocument, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IngestResult } from "../ap/inbox.js";
+import { cloneHoldWarnings } from "../policy/cloneHold.js";
+import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { earlyPayer, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
@@ -892,7 +894,10 @@ export class EngineHost {
     }
     const shown = p.status === "PENDING_APPROVAL" ? spcTermsOf(p.kind, JSON.parse(p.terms_json) as unknown) : null;
     const spc = shown ? { ...spcRequestOf(shown, this.deps.rp.origin), ...(browserConfirmRequired(this.deps.db, p) ? { required: true as const } : {}) } : null;
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings, ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    // Round 7 (third review F5): a payment of an invoice held as a possible copy of another supplier's says so where the
+    // CFO signs; the execution guard refuses it until a person decides (src/policy/cloneHold.ts).
+    const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings: [...warnings, ...held], ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
   }
 
@@ -2240,6 +2245,53 @@ export class EngineHost {
       } catch (e) {
         return { ok: false as const, reason: message(e) };
       }
+    });
+  }
+
+  /**
+   * A person rejects an invoice in Purser Cloud (third review F5). When that ends a hold on another supplier's invoice
+   * held as a possible copy of it, it loosens the execution guard: the route that calls this must be a signed-in
+   * person's with a fresh passkey assertion (ASSERTION_ROUTES and SESSION_ONLY_ROUTES), which is the step-up here; a key,
+   * an agent or a model never reaches it. `person`: the Cloud's id for that person, recorded with the rejection.
+   */
+  rejectInvoice(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person rejects an invoice" };
+      try {
+        const next = await rejectApInvoice(this.deps.db, a.invoice_id, a.reason, {}, this.now(), { person: a.person, stepUp: () => undefined });
+        return { ok: true as const, invoice: this.view(next) };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * A person releases two suppliers' invoices with the same number and total as both genuine (third review F5), after
+   * checking both on contacts already on file. Same route rules as rejectInvoice: a signed-in person, a fresh passkey.
+   * A payment signed before the match was known is closed; the CFO signs it again.
+   */
+  releaseCopyMatch(a: { person: string; invoice_id: string; other_id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person releases two invoices held as possible copies" };
+      try {
+        const next = await this.withClaude(`engine.release-copy:${a.invoice_id}`, (reader) => releaseCloneMatch(this.deps.db, { now: () => this.now(), reader }, a.invoice_id, a.other_id, { by: a.person, note: a.note, actor: "human" }));
+        return { ok: true as const, invoice: this.view(next) };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * After a "no match", a person asks the payee's bank again about one account on file (third review F5). Same route
+   * rules: a signed-in person, a fresh passkey. No provider set up: refused, nothing asked.
+   */
+  askPayeeBank(a: { person: string; beneficiary_id: string; iban: string }): Promise<{ ok: true; check_id: string; result: string; matched_name: string | null } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person asks the payee's bank again" };
+      const provider = await vopProviderFromEnv();
+      if (!provider) return { ok: false as const, reason: "no Verification of Payee provider is set up for this company: the bank cannot be asked" };
+      try {
+        const row = await askPayeeBankAgain(this.deps.db, provider, { beneficiaryId: a.beneficiary_id, iban: a.iban, person: a.person }, "human", this.now());
+        return { ok: true as const, check_id: row.check_id, result: row.result, matched_name: row.matched_name };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
   }
 

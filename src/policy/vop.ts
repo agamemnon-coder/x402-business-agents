@@ -39,7 +39,7 @@ export const VOP_HELD = "payment.vop_held";
 /** The execution guard's refusal: a no match on record for the account the terms pay (vopRefusal). */
 export const VOP_REFUSED = "Verification of Payee";
 /** What a no match means next, said wherever it holds or refuses: a signature does not pay it. */
-const NO_MATCH_NEXT = `a signature will not pay it while this answer stands (the execution guard refuses it); a person asks the payee's bank again (askPayeeBankAgain) once the supplier has corrected its name or account, or the CFO turns ${VOP_KEY} off with the passkey`;
+const NO_MATCH_NEXT = `a signature will not pay it while this answer stands (the execution guard refuses it); a person asks the payee's bank again (the payables page's "ask the bank again", or npm run payables -- ask-bank) once the supplier has corrected its name or account, or the CFO turns Verification of Payee off in the policy with the passkey`;
 /** The four outcomes of the EPC scheme, as Purser names them. */
 export const VOP_RESULTS = ["match", "close_match", "no_match", "not_possible"] as const;
 export type VopResult = (typeof VOP_RESULTS)[number];

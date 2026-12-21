@@ -136,7 +136,8 @@ describe("after a no match (second review, B4)", () => {
     const terms = { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount: "900.00", currency: "EUR", vendor: VENDOR, beneficiary_name: VENDOR, beneficiary_id: "ben_btx" } as Terms;
     createProposal(db, { terms, createdBy: "treasury" }, at(1));
     const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string };
-    expect(vopHold(db, p, at(3))).toMatch(/no match \(V-0001\).*a signature will not pay it while this answer stands .*askPayeeBankAgain/);
+    expect(vopHold(db, p, at(3))).toMatch(/no match \(V-0001\).*a signature will not pay it while this answer stands .*a person asks the payee's bank again \(the payables page's "ask the bank again"/);
+    expect(vopHold(db, p, at(3))).not.toMatch(/askPayeeBankAgain|[a-z][A-Z]\w+\(/);
     expect(vopHold(db, p, at(3))).not.toMatch(/the CFO decides/);
     const signed = signedPayment(db);
     expect(() => beginExecution(db, signed, () => {}, at(3))).toThrow(/a signature will not pay it while this answer stands/);
