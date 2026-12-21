@@ -161,6 +161,12 @@ function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | und
   return db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(name, ibanSha256) as VopCheckRow | undefined;
 }
 
+/** The latest match or no match on record for this name and account (the answers that settle whose the account is), or undefined. */
+function lastConclusive(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
+  ensureVopTables(db);
+  return db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND result IN ('match', 'no_match') ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(name, ibanSha256) as VopCheckRow | undefined;
+}
+
 /** Whether the answer on record is current for this account: there, younger than the policy allows, and not from before a change. */
 function current(db: DB, last: VopCheckRow | undefined, since: string | null, now: Date): last is VopCheckRow {
   if (!last) return false;
@@ -252,14 +258,17 @@ function lineVopRefusal(db: DB, kind: string, t: Record<string, unknown>): strin
   if (!PAYMENT_KINDS.has(kind)) return null;
   const b = beneficiaryOf(db, kind, t);
   if (!b?.ben) return null;
-  const last = lastAnswer(db, b.ben.name, b.ben.iban_sha256);
+  // The latest CONCLUSIVE answer counts: a no match stands until the payee's bank answers a match. A later "not
+  // possible", an unreadable answer (recorded as not possible) or a close match says nothing that lifts it.
+  const last = lastConclusive(db, b.ben.name, b.ben.iban_sha256);
   if (last?.result !== "no_match") return null;
   return `${VOP_REFUSED}: the payee's bank answered no match (${last.check_id}, ${last.checked_at}) for "${b.ben.name}" and the account …${b.ben.iban_last4}: the account is not the supplier's by its own bank's word; nothing is paid to it, signed or not, until a newer answer matches (or the CFO turns ${VOP_KEY} off with the passkey)`;
 }
 
 /**
  * The execution guard's check (src/policy/approvals.ts beginExecution), with payee.vop on: a payment, or any line of a
- * batch, to an account whose latest Verification of Payee answer is a no match is refused, whoever signed it. The CFO's
+ * batch, to an account whose latest conclusive Verification of Payee answer (a match or a no match) is a no match is
+ * refused, whoever signed it; a later close match or "not possible" does not lift it. The CFO's
  * passkey says the CFO wants these terms paid; it does not make the account the supplier's when the payee's own bank says
  * it is not (the EPC rulebook's warning: funds "to a Payment Account not held by the Payment Counterparty"). A newer
  * match lifts it; so does payee.vop off, a loosening the CFO signs. It only refuses; it never lets anything through.

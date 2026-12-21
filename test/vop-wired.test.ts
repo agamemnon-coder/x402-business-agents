@@ -21,7 +21,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
-import { runVop, vopBeforePaying, vopProviderFromNames, vopRefusal, VOP_KEY, type VopProvider } from "../src/policy/vop.js";
+import { runVop, vopBeforePaying, vopProviderFromNames, vopRefusal, VOP_KEY, VOP_NOT_POSSIBLE_KEY, type VopProvider } from "../src/policy/vop.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -82,6 +82,27 @@ describe("the execution guard, with payee.vop on", () => {
     const other = { kind: "invoice_payment", terms: { vendor: "Someone Else GmbH", beneficiary_id: "ben_none", amount: "10.00", currency: "EUR" } };
     expect(vopRefusal(db, { kind: "payment_batch", lines: [other, line] })).toMatch(/no match \(V-0001/);
     expect(vopRefusal(db, { kind: "payment_batch", lines: [other] })).toBeNull();
+  });
+
+  it("a newer not possible (under hold and under allow), unreadable or close match answer does not lift a no match: only a match does", async () => {
+    const db = ledger();
+    const id = signedPayment(db);
+    await ask(db, "Jan Kowalski");
+    const after = (bank: FakeVop, min: number) => runVop(db, bank, { vendor: VENDOR, iban: IBAN, beneficiaryId: "ben_btx" }, "treasury", at(min));
+    await after(new FakeVop({ [IBAN]: { holder: VENDOR, reachable: false } }), 3);
+    expect(() => beginExecution(db, id, () => {}, at(4))).toThrow(/Verification of Payee: the payee's bank answered no match \(V-0001/);
+    set(db, VOP_NOT_POSSIBLE_KEY, "allow", at(4));
+    expect(() => beginExecution(db, id, () => {}, at(5))).toThrow(/answered no match \(V-0001/);
+    await after(new FakeVop({}, { result: "match", providerRef: "not; readable" }), 6);
+    expect(checks(db).at(-1)).toEqual({ result: "not_possible", provider: "fake" });
+    expect(() => beginExecution(db, id, () => {}, at(7))).toThrow(/answered no match \(V-0001/);
+    await after(new FakeVop({ [IBAN]: { holder: "Bergtex Textil Handels GmbH & Co. KG" } }), 8);
+    expect(checks(db).at(-1)).toEqual({ result: "close_match", provider: "fake" });
+    expect(() => beginExecution(db, id, () => {}, at(9))).toThrow(/answered no match \(V-0001/);
+    expect(status(db, id)).toBe("APPROVED");
+    await after(new FakeVop({ [IBAN]: { holder: VENDOR } }), 10);
+    beginExecution(db, id, () => {}, at(11));
+    expect(status(db, id)).toBe("EXECUTING");
   });
 
   it("a newer match lifts it; a close match or not possible does not refuse here (they hold code's approval: vopHold)", async () => {
