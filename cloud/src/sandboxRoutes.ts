@@ -50,7 +50,7 @@ export async function requireSandbox(sql: Sql, tenantId: string): Promise<void> 
 export async function intakeOne(c: { env: { sql: Sql; mailDomain?: string }; caller: Caller | null; now: Date }, engine: EngineApi, inv: SandboxInvoice, channel: IntakeChannel): Promise<UploadResult> {
   const give = await reserveIntake(c.env.sql, c.caller!.tenantId, channel, c.now);
   try {
-    const out = await engine.fileSandbox(inv, inboxOf(c));
+    const out = await engine.fileSandbox(inv, inboxOf(c), channel === "generated");
     // Nothing new filed (the same file again, or an e-mail whose PDF was): not counted.
     if (out.kind === "duplicate_document" || !out.invoice) await give();
     return out;

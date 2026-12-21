@@ -5,12 +5,11 @@
 // page as text (textContent), never as HTML; account numbers come masked from the runner. The console reads and
 // manages; it never pays: a payment is approved on the CFO's phone with Face ID, through the runner's approval flow.
 
-import { CONSOLE_PREMIUM_CSS, LOOK_CSS } from "../../src/ui/premium.js";
 import { OVERVIEW_PLUS_CSS, OVERVIEW_PLUS_JS } from "./consoleOverviewPlus.js";
-import { THEME_CSS } from "./consoleTheme.js";
-import { CLEAN_CSS, CLEAN_JS } from "./consoleClean.js";
+import { CONSOLE_LOOK, flatten } from "./consoleLook.js";
 import { ASK_BUTTON_JS } from "./ask/page.js";
-import { SIGNIN_CSS, SIGNIN_HERO, SIGNIN_JS } from "./signInLook.js";
+import { SIGNIN_JS } from "./consoleSignIn.js";
+import { TODAY_JS } from "./consoleToday.js";
 import { PREVIEW_TAGS } from "./brand.js";
 import { EVENT_LINE_JS } from "../../src/ui/engineEvents.js";
 import { consoleKeys, DATA_NL, I18N_JS, keysUsedIn, MESSAGES, t as tr } from "../../src/ui/i18n.js";
@@ -68,9 +67,10 @@ import { SECURITY_SETTINGS_CSS, SECURITY_SETTINGS_JS } from "./securitySettingsV
 import { SETTINGS_CSS, SETTINGS_JS } from "./consoleSettings.js";
 import { GUARD_VIEW_JS } from "./guardView.js";
 import { t0CloseLine } from "./t0Close.js";
-import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
+import { SITE_ORIGIN } from "./siteHeader.js";
 import { PRIVACY_NOTICE } from "./privacy.js";
 import type { CloudEnv } from "./app.js";
+import { offered } from "./oidc.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
 import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
@@ -489,16 +489,14 @@ const MENU_HTML = NAV_GROUPS.map(([g, pages]) => (g === "overview" ? "" : `<span
 
 // The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch.
 const BODY = `
-${siteHeader(null)}
 <div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}">${MENU_HTML}</nav>
 <span class="spacer"></span>
 <span class="who-am-i"><span class="cosw" id="cosw"><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevron-down", 16)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></span><span id="who"></span><span id="ask-slot"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}</button></span>
 <button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
 <span class="test" id="testchip" title="${escAttr(tr("en", "test.title"))}">${svg("flask", 14)}<span class="tl" data-t="test.label"> ${tr("en", "test.label")}</span></span></div></div>
-${SIGNIN_HERO}
 <div class="sandboxbar" id="sandboxbar" role="note" hidden><div class="wrap"><p>${svg("triangle-alert", 16)}<span data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</span><b id="sandboxbar-pilot" data-t="cs.sandbox.pilot" hidden>${tr("en", "cs.sandbox.pilot")}</b><a href="#/sandbox" data-t="cs.sandbox.tools">${tr("en", "cs.sandbox.tools")}</a><a href="#/pilot" id="sandboxbar-program" data-t="cs.pp.h" hidden>${tr("en", "cs.pp.h")}</a></p></div></div>
 <div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
-<main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
+<main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button><span id="top-slot"></span></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
 <footer class="cfoot">
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
 </footer>
@@ -606,6 +604,9 @@ async function api(path,o){
   if(NL&&j&&typeof j==='object'){if(r.ok&&(!o.method||o.method==='GET')&&NL_DATA_PATHS.test(path))j=nxAll(j,nlFields(path));else if(typeof j.error==='string')j.error=nx(j.error)}
   // The server asks for the passkey again: one Face ID prompt, then the same request once more.
   if(r.status===403&&j.code==='step_up_required'&&!o.token&&!o.stepped&&S){await stepUp();return api(path,Object.assign({},o,{stepped:true}))}
+  // Signed in with an account, something to change (cloud/src/auth.ts PasskeyRequired): the person's passkey once, which
+  // makes this a passkey session, then the same request. A read that needs it never prompts: the page offers it instead.
+  if(r.status===403&&j.code==='passkey_required'&&!o.token&&!o.stepped&&S){if(o.method&&o.method!=='GET'){await stepUp();return api(path,Object.assign({},o,{stepped:true}))}if(!o.bg)setTimeout(()=>{if(S&&S.via)askPasskeyBar()},400)}
   // The answer's code, body and status go with the error (a new approval key's endorsement asks for a second step; a
   // gateway's 5xx is an answer that did not arrive, cloud/src/approvalAnswer.ts).
   if(!r.ok){const x=new Error(j.error||r.statusText);x.code=j.code;x.body=j;x.status=r.status;throw x}
@@ -614,11 +615,15 @@ async function api(path,o){
 // signs a fresh challenge; the step-up token lasts five minutes and works with this session only.
 async function stepUp(){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
-  const ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true});
+  let ch;try{ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true})}
+  // No passkey made yet, after an invite accepted with an account: made now, with what the invite left (consoleSignIn.ts).
+  catch(e){if(e.code!=='no_passkey')throw e;if(!pkWaiting())throw new Error(si('no_passkey'));await makeMyPasskey();ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true})}
   let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}})}
   catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
   const r=await api('/v1/auth/step-up',{method:'POST',stepped:true,body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
-  S.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};save(S);
+  // Signed in with an account until now: the answer carries a passkey session in its place.
+  if(r.session){S={token:r.session,exp:Date.now()+r.session_expires_in*1000-5000,slug:S.slug};ME=null}
+  S.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};save(S);if(r.session)await me();
 }
 function saveFile(blob,name){const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 async function download(path,name){const r=await api(path,{raw:true});saveFile(await r.blob(),name)}
@@ -656,71 +661,22 @@ function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilo
 // browser and load the page again when it is not the page's. Signed in, the person's own language decides (langOf).
 function useLanguage(lang){if(lang!=='nl'&&lang!=='en')return;try{localStorage.setItem('purser.cloud.language',lang)}catch(e){}if(lang!==L.lang)location.reload()}
 // me(): the demo company's name in the page's language ("Northwind Outdoor (demobedrijf)"), a company's own name stays.
-async function me(){if(!ME){ME=await api('/v1/me');if(NL&&ME.demo&&ME.tenant&&ME.tenant.name)ME.tenant.name=nx(ME.tenant.name);today=ME.demo&&ME.demo.as_of?String(ME.demo.as_of).slice(0,10):new Date().toISOString().slice(0,10);const want=langOf(PREF,ME.user&&ME.user.language);if(want!==L.lang)useLanguage(want)}return ME}
+async function me(){if(!ME){ME=await api('/v1/me');
+  // An account's session: the page shows what the person's role may do, and the server asks their passkey when they do it.
+  if(ME.raises_to){ME.scopes=ME.raises_to.scopes;ME.approves=ME.raises_to.approves}
+  if(NL&&ME.demo&&ME.tenant&&ME.tenant.name)ME.tenant.name=nx(ME.tenant.name);today=ME.demo&&ME.demo.as_of?String(ME.demo.as_of).slice(0,10):new Date().toISOString().slice(0,10);const want=langOf(PREF,ME.user&&ME.user.language);if(want!==L.lang)useLanguage(want)}return ME}
 const title=(t)=>{document.title=t?'Purser Cloud · '+t:'Purser Cloud'};
 const head=(h,sub,tools)=>{const g=groupWords();return el('div','head',[el('div','',[g?el('span','eyebrow',g):null,el('h1','',h),sub?el('p','lede',sub):null]),tools?el('div','tools',tools):null])};
 
 // --- Signing in -------------------------------------------------------------------------------------------------
+// slug: the company, or null to let the passkey say which one it was made for (cloud/src/auth.ts companyOfPasskey).
 async function signIn(slug,status){
   status.replaceChildren(note(t('cs.waiting_passkey')));
-  const ch=await api('/v1/auth/challenge',{method:'POST',body:{tenant:slug},token:'-'});
+  const ch=await api('/v1/auth/challenge',{method:'POST',body:slug?{tenant:slug}:{},token:'-'});
   const cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
-  const r=await api('/v1/auth/login',{method:'POST',token:'-',body:{tenant:slug,challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
-  S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:slug};save(S);ME=null;
+  const r=await api('/v1/auth/login',{method:'POST',token:'-',body:{...(slug?{tenant:slug}:{}),challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
+  S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant||slug};save(S);ME=null;
 }
-// An OpenID Connect start waiting for the provider to send the browser back: in this tab only, ten minutes at most.
-const OIDC_KEY='purser.oidc';
-function oidcPending(o){try{if(o)sessionStorage.setItem(OIDC_KEY,JSON.stringify(Object.assign({at:Date.now()},o)));else{const v=JSON.parse(sessionStorage.getItem(OIDC_KEY)||'null');sessionStorage.removeItem(OIDC_KEY);return v&&Date.now()-v.at<600000?v:null}}catch(e){return null}}
-// Back from Google, Microsoft, GitHub or Apple (GET or POST /v1/auth/oidc/{provider}/callback put the code in this fragment):
-// a sign-in gets a read-only session; a link is finished by the signed-in person who started it.
-async function oidcBack(q){
-  const p=q.get('provider');const pend=oidcPending();
-  history.replaceState(null,'',S?'#/settings':'#/sign-in');
-  if(!pend||pend.provider!==p){notice=t('cs.oidc.lost');return go(S?'#/settings':'#/sign-in')}
-  if(q.get('error')||!q.get('code')){if(pend.purpose==='link'){idNote=[t('cs.oidc.declined'),'bad'];return go('#/settings')}notice=t('cs.oidc.declined');return go('#/sign-in')}
-  const body={code:q.get('code'),state:q.get('state'),browser_secret:pend.browser_secret};
-  if(pend.purpose==='link'){if(!S)return go('#/sign-in');try{await api('/v1/me/identities/'+p+'/finish',{method:'POST',body});idNote=[t('cs.oidc.linked'),'ok']}catch(e){if(e instanceof Expired)return;idNote=[e.message,'bad']}return go('#/settings')}
-  try{const r=await api('/v1/auth/oidc/'+p+'/finish',{method:'POST',token:'-',body});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant||pend.slug,via:'oidc'};save(S);dropPage();ME=null;go('#/overview')}
-  catch(e){notice=e.message;go('#/sign-in')}
-}
-function signInView(){
-  title(t('cs.sign_in'));
-  const slug=el('input','field');slug.id='slug';slug.autocomplete='organization';slug.placeholder='your-company';slug.spellcheck=false;
-  try{slug.value=localStorage.getItem('purser.cloud.slug')||''}catch(e){}
-  const status=el('div','');status.setAttribute('role','status');
-  const b=btn(t('cs.sign_in_passkey'),'primary big','scan-face');
-  // What Purser Cloud is (13 Nov), as the card's own lede: one line, so the card and the trust line still fit a phone.
-  // 21 Nov (Max, his mockup: "no paragraphs"): the card is the heading, the address, the passkey, set it up, or the
-  // guest way; what Purser Cloud is stays in the page's description, what a passkey is in the button's title.
-  b.title=t('cs.passkey_note');
-  const slugLab=el('label','',t('cs.company_address'));slugLab.htmlFor='slug';
-  const card=el('div','card auth',[el('h1','',t('cs.sign_in')),
-    slugLab,el('div','addr',[slug,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),b,status,
-    // The lost-passkey question shares the "New company?" line, so the card and the trust line still fit a phone.
-    el('div','alt-row',[el('p','alt',[t('cs.new_company'),(()=>{const a=el('a','',t('cs.set_it_up'));a.href='#/start';return a})()]),lostPasskey()])]);
-  // Try as guest: the demo company, read only, no passkey and no e-mail (POST /v1/auth/guest). Its data is demo data.
-  const gb=btn(t('cs.guest.button'),'ghost big','arrow-up-right');gb.id='guest';
-  const gs=el('div','');gs.setAttribute('role','status');
-  gb.onclick=async()=>{gb.disabled=true;gs.replaceChildren(note(t('cs.guest.opening')));
-    try{await guestIn(true)}
-    catch(e){gs.replaceChildren(note(t('cs.guest.failed',{error:e.message}),'bad'));gb.disabled=false}};
-  gb.title=t('cs.guest.sub');card.append(el('div','guest',[el('div','or',[el('span','',t('cs.guest.or'))]),gb,gs]));
-  if(notice){status.append(note(notice,'bad'));notice=null}
-  if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}
-  // Sign in with a linked Google, Microsoft, GitHub or Apple account (cloud/src/oidc.ts): read only; only the providers this
-  // cloud has switched on. The browser secret stays in this tab until the provider sends the browser back.
-  const idps=el('div','idps');
-  api('/v1/auth/oidc',{token:'-'}).then((r)=>{for(const p of r.providers||[]){const ob=btn(t('cs.oidc.with.'+p),'ghost','log-out');ob.id='oidc-'+p;
-    ob.onclick=async()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
-      ob.disabled=true;try{const o=await api('/v1/auth/oidc/'+p+'/start',{method:'POST',token:'-',body:{tenant:s}});oidcPending({purpose:'sign-in',provider:p,browser_secret:o.browser_secret,slug:s});try{localStorage.setItem('purser.cloud.slug',s)}catch(e){}location.assign(o.url)}
-      catch(e){status.replaceChildren(note(e.message,'bad'));ob.disabled=false}};idps.append(ob)}
-    if(idps.children.length){idps.append(el('p','sub',t('cs.oidc.read_only')));b.after(idps)}},()=>{});
-  b.onclick=async()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
-    b.disabled=true;try{await signIn(s,status);try{localStorage.setItem('purser.cloud.slug',s)}catch(e){}go(takePage(s)||'#/overview')}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):signInWords(e),'bad'))}finally{b.disabled=false}};
-  slug.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
-  view().replaceChildren(card);slug.focus({preventScroll:true});
-}
-
 // Lost a passkey, or a new phone (production walkthrough, 3 Dec): what exists, in plain words, and no new way in: a synced
 // passkey, an owner's new invite, the platform's recovery by two admins (cloud/src/recovery.ts), a second key beforehand.
 function lostPasskey(){
@@ -806,14 +762,19 @@ function startView(q){
     const ln=el('label','',t('cs.company_name'));ln.htmlFor='start-name';
     if(info.owner_has_passkey)b.disabled=true;
     if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys_short'),'bad'))}
-    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,consentBox(b),b]);
     const how={phone:false};
+    // The company's language becomes the page's (16 Dec 2026): the cloud stores Dutch for a new company, and a payment's
+    // terms are worded in the company's language, so an English page showed them in Dutch. An owner changes it in Settings.
+    const nameIt=()=>api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});
+    const inviteOf=()=>api('/v1/users/'+encodeURIComponent(info.user.id)+'/enrolment',{method:'POST',token:key});
+    // Or with an account first (cloud/src/consoleSignIn.ts): the owner looks around at once, and makes the passkey next.
+    const idps=info.owner_has_passkey?[]:idpsOn().map((p)=>idpBtn(p,si('with',{p:provName(p)}),async()=>{await nameIt();const e=await inviteOf();await idpGo(p,{invite:{enrolment_id:e.enrolment_id,token:e.token},privacy_notice:CFG.privacyNotice},{purpose:'invite'})},status));
+    const pkOff=b.disabled;const c=consentBox({set disabled(v){b.disabled=v||pkOff;for(const x of idps)x.disabled=v},get disabled(){return false}});
+    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,c,b,...(idps.length?[el('div','or',si('or')),...idps]:[])]);
     b.onclick=async()=>{b.disabled=true;try{
-      // The company's language becomes the page's (16 Dec 2026): the cloud stores Dutch for a new company, and a payment's
-      // terms are worded in the company's language, so an English page showed them in Dutch. An owner changes it in Settings.
-      await api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});
+      await nameIt();
       status.replaceChildren(note(t('cs.follow_device')));
-      const e=await api('/v1/users/'+encodeURIComponent(info.user.id)+'/enrolment',{method:'POST',token:key});
+      const e=await inviteOf();
       await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));
       await signIn(slug,status);
@@ -841,36 +802,9 @@ function startView(q){
   // Test money, said where the company is set up, in the console's colour for it (amber, consoleColor.ts).
   const tm=()=>el('p','tm-chip',[ic('flask'),t('cs.side.status')]);
   box.append(el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),tm(),steps,sub,body,status);
-  view().replaceChildren(box);stage1();
+  siFrame(box);stage1();
   // From an invite link: both fields filled and checked as if typed; a link that is not well formed fills nothing.
   if(inv&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)){const s=$('#start-slug'),k=$('#start-key'),b=body.querySelector('button');if(s&&k&&b){s.value=inv.c;k.value=inv.k;b.click()}}
-}
-
-// --- An invited person makes their passkey (the owner shares the link; its secret is in the fragment, never sent) ---
-function enrolView(q){
-  // The secret leaves the address bar and the history at once (red team round 5); the page keeps it in memory only.
-  const e=q.get('e')||'',k=q.get('k')||'';
-  history.replaceState(null,'','#/enrol');
-  title(t('cs.enrol_title'));
-  const status=el('div','');status.setAttribute('role','status');
-  const b=btn(t('cs.make_passkey'),'primary big','scan-face');b.disabled=true;
-  const who=el('p','',t('cs.checking_invite'));
-  const consent=el('div','');
-  const card=el('div','card auth enrol',[el('span','en-mk',ic('key-round')),el('h1','',t('cs.enrol_title')),el('p','tm-chip',[ic('flask'),t('cs.side.status')]),who,consent,b,status]);
-  view().replaceChildren(card);
-  if(!e||!k){who.replaceChildren(note(t('cs.link_used'),'bad'));return}
-  if(!hasPasskeys()){status.append(note(t('cs.no_passkeys_short'),'bad'))}
-  // Which company and person the secret is for comes from the server, never from the link (red team round 5).
-  api('/v1/auth/invite',{method:'POST',token:'-',body:{enrolment_id:e,token:k}}).then((inv)=>{
-    who.replaceChildren(t('cs.enrol_added'),el('b','',inv.company),' (',el('span','mono',inv.tenant),')',t('cs.enrol_as'),el('b','',inv.person),t('cs.enrol_no_password'));
-    if(hasPasskeys())b.disabled=false;
-    consent.replaceChildren(consentBox(b));
-    const how={phone:false};
-    b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone});
-      history.replaceState(null,'','#/sign-in');try{localStorage.setItem('purser.cloud.slug',inv.tenant)}catch(x){}
-      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){b.disabled=false;status.replaceChildren(...passkeyFail(x,b,how))}};
-  },(x)=>{who.replaceChildren(note(x.message,'bad'))});
 }
 
 // --- Overview ------------------------------------------------------------------------------------------------------
@@ -1224,7 +1158,9 @@ async function invoicesView(q,embed){
     return reloading}
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,tools,totals,selBar,selOut,list,more])].filter(Boolean);
+  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,el('section','section',[bar,sum,tools,totals,selBar,selOut,list,more]),
+    // The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for.
+    write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
   // An invoice that arrived, was paid or was filed in the archive: the list is read again.
   if(eng)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='ap.received'||e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))reload()};
@@ -1399,7 +1335,7 @@ function payCard(o){
   // The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
   // phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last.
   const factsDl=(fs)=>{const d=dl(fs);d.classList.add('facts');return d};
-  const terms=(p)=>{const fs=p.facts||[];return [...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(p.second_key.message,'warn'):null,awxBankNote(i.id),factsDl(fs.slice(0,4)),
+  const terms=(p)=>{const fs=p.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(p.second_key.message,'warn'):null,awxBankNote(i.id),factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
   // 30 Nov (layer 4): an approved payment not paid yet (in the CFO's cancel window) can be cancelled by whoever approves.
@@ -1412,7 +1348,7 @@ function payCard(o){
     const mine=myKey();
     // A high-risk payment (src/policy/secondKey.ts) whose Face ID is in: the security key is next.
     const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
-    const b=mine?(keyNext?btn(t('cs.eng.touch_key'),'primary','key-round'):btn(t('cs.eng.approve'),'primary','scan-face')):btn(t('cs.eng.setup'),'primary','key-round');
+    const b=mine?(keyNext?btn(t('cs.eng.touch_key'),'sign','key-round'):btn(t('cs.eng.approve'),'sign','scan-face')):btn(t('cs.eng.setup'),'sign','key-round');
     if(mine)act(b,()=>approve(p));
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
     draw([...terms(p),o.ownerApproves?note(t('cs.eng.owner_approves')):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,
@@ -2000,9 +1936,8 @@ async function identitiesCard(m){
   for(const p of r.offered){const l=r.linked.find(x=>x.provider===p);
     let act;
     if(l){act=btn(t('cs.oidc.unlink'),'danger','x');act.onclick=async()=>{act.disabled=true;try{await api('/v1/me/identities/'+p,{method:'DELETE'});go('#/settings');route()}catch(e){if(!(e instanceof Expired)){out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}}
-    else{act=btn(t('cs.oidc.link'),'primary','scan-face');act.disabled=m.signed_in_with==='oidc';act.onclick=async()=>{act.disabled=true;try{const o=await api('/v1/me/identities/'+p+'/start',{method:'POST'});oidcPending({purpose:'link',provider:p,browser_secret:o.browser_secret});location.assign(o.url)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}
-    kids.push(settingsRow(t('cs.oidc.name.'+p),l&&l.email?el('span','mono',l.email):null,[el('span','pill'+(l?' ok':''),l?t('cs.oidc.st.linked'):t('cs.oidc.st.not_linked')),act]))}
-  if(m.signed_in_with==='oidc')kids.push(note(t('cs.oidc.signed_in_read_only')));
+    else{act=btn(t('cs.oidc.link'),'','scan-face');act.onclick=async()=>{act.disabled=true;try{const o=await api('/v1/me/identities/'+p+'/start',{method:'POST'});oidcPending({purpose:'link',provider:p,browser_secret:o.browser_secret});location.assign(o.url)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}
+    kids.push(settingsRow(provName(p),l&&(l.email||l.account)?String(l.email||l.account):null,[el('span','pill'+(l?' ok':''),l?t('cs.oidc.st.linked'):t('cs.oidc.st.not_linked')),act]))}
   if(idNote){out.replaceChildren(note(idNote[0],idNote[1]));idNote=null}
   card.replaceChildren(...kids,out);return card;
 }
@@ -2471,6 +2406,8 @@ async function route(){
   try{
     if(path==='/enrol')return enrolView(q);
     if(path==='/oidc')return oidcBack(q);
+    if(path==='/passkey'&&S)return passkeyNextView();
+    if(path==='/deleted')return deletedView(q);
     if(open[path])return open[path](q);
     // Try as guest from a link (the hands-on demo's last step, 13 Nov): the demo company opens read only, as the sign-in's
     // button does; a session already open is kept.
@@ -2780,27 +2717,36 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
+
+/** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
+let css = "";
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK);
+
+/**
+ * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
+ * demo company, and which ways of telling people are set up (never a secret: names and yes or no).
+ */
+export interface ConsoleConfig { origin: string; rpId: string; mailDomain: string; engine?: boolean; idps?: string[]; guest?: boolean; tells?: { email: boolean; push: boolean } }
 
 /** The console's page: one document, its config in a meta tag (the origin, the passkey RP id, the mail domain, whether the cloud runs an engine). */
-export function consolePage(n: string, cfg: { origin: string; rpId: string; mailDomain: string; engine?: boolean }): string {
+export function consolePage(n: string, cfg: ConsoleConfig): string {
   // Both languages' words (the console's only) as JSON: the script picks English unless the person chose Dutch.
   const keep = (k: string) => consoleKeys(k as keyof typeof MESSAGES.en) || USED.has(k);
   const cat = (lang: "nl" | "en") => ({ lang, m: Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => keep(k))), ...(lang === "nl" ? { data: DATA_NL, x: NL_EXACT, p: NL_PATTERNS } : { data: {} }) });
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + CLEAN_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SIGNIN_JS + TODAY_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
-<meta name="color-scheme" content="dark">
-<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` }))}">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
+<meta name="color-scheme" content="light dark">
+<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, site: SITE_ORIGIN }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
-<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${REGISTRY_CSS}${TABLE_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${VOICE_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${PILOT_CSS}${VALUE_CSS}${EXIT_CSS}${SUPPLIERS_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}${SECURITY_SETTINGS_CSS}${THEME_CSS}${LOOK_CSS}${SETTINGS_CSS}${CLEAN_CSS}</style></head><body class="signed-out">
+<style nonce="${n}">${pageCss()}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
 <script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${script}
-${SIGNIN_JS}
 ${ASK_BUTTON_JS}</script>
 </body></html>`;
 }
@@ -2860,6 +2806,9 @@ const PAGE_HEADERS = {
   "strict-transport-security": "max-age=31536000; includeSubDomains", "x-frame-options": "DENY",
 };
 
+/** The console's font files (SIL OFL 1.1, their licences beside them in src/ui). */
+const FONTS: Readonly<Record<string, VersionedAsset>> = { "/assets/inter.woff2": "inter.woff2", "/assets/mona-sans.woff2": "mona-sans.woff2" };
+
 /** Paths people type for the console, and the console route each one opens. */
 export const CONSOLE_PATHS: Record<string, string> = { "/sign-in": "#/sign-in", "/signin": "#/sign-in", "/login": "#/sign-in", "/console": "#/sign-in", "/start": "#/start", "/overview": "#/overview" };
 
@@ -2869,7 +2818,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" } });
   if (url.pathname === "/") {
     const n = nonce();
-    return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
+    return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
@@ -2907,14 +2856,15 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   }
   // Site audit, 19 Nov: a file asked for with its content version (src/ui/assetVersions.ts) is cached for a year; else a day.
   const cacheFor = (name: VersionedAsset) => (url.searchParams.get("v") === ASSET_VERSIONS[name] ? IMMUTABLE_CACHE : DAY_CACHE);
-  // The console's font (Inter, src/ui/inter.woff2), not base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB
-  // compressed limit): env.asset serves it from the site Worker (the SITE binding, cloud/src/worker.ts).
-  if (url.pathname === "/assets/inter.woff2" && env.asset) {
-    const r = await env.asset("/assets/inter.woff2");
-    if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
+  // The console's fonts, never base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB compressed limit): Inter
+  // for its rows and Mona Sans for headings and amounts (21 Dec 2026, the site's own), from the Worker's assets
+  // (cloud/scripts/pdfjs.ts copies them there before a deploy) or, for Inter, the site Worker (the SITE binding).
+  const font = FONTS[url.pathname];
+  if (font) {
+    const r = env.asset ? await env.asset(url.pathname) : null;
+    const file = r?.ok ? r.body : localAsset(url.pathname);
+    if (file) return new Response(file as BodyInit, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(font), "x-content-type-options": "nosniff" } });
   }
-  const localFont = url.pathname === "/assets/inter.woff2" ? localAsset("/assets/inter.woff2") : null;
-  if (localFont) return new Response(new Uint8Array(localFont), { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
   // The partners' official logos for /try's start screen (cloud/src/try/logos.gen.ts, the files unaltered): the paths and
   // bytes the site serves, so the page shows them on kit11 (the site's own /assets) and on purser-try alike.
   // The Airwallex logo of the "Built on" badge, from this origin (17 Nov: from the live site, it made every page's load wait

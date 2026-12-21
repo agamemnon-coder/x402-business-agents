@@ -149,13 +149,13 @@ addEventListener('keydown',(e)=>{if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toL
 function sbSet(min){document.documentElement.classList.toggle('sbmin',min);const b=$('#sbx');if(b){b.setAttribute('aria-pressed',String(min));b.setAttribute('aria-label',sw(min?'sb_max':'sb_min'));b.title=sw(min?'sb_max':'sb_min')}try{localStorage.setItem('purser.cloud.sb',min?'1':'')}catch(e){}}
 {const b=$('#sbx');if(b)b.onclick=()=>sbSet(!document.documentElement.classList.contains('sbmin'));let v=false;try{v=localStorage.getItem('purser.cloud.sb')==='1'}catch(e){}sbSet(v);
   for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.title=a.textContent}
-// Ask Purser: floating on a laptop; in the top bar on a phone, where it covers nothing.
+// Ask Purser sits in the page's top line on a laptop and in the top bar on a phone, where it covers nothing.
 const PHONE=matchMedia('(max-width: 1023px)');
 // In the phone's top bar it is a sparkle, not a second Purser mark beside the bar's own (production walkthrough, 3 Dec);
 // its name stays "Ask Purser".
 function placeAsk(){const f=$('#pask-fab'),slot=$('#ask-slot');if(!f||!slot)return;if(!f.querySelector('.ask-ic')){const i=ic('sparkles');i.classList.add('ask-ic');f.append(i)}
-  const inBar=PHONE.matches&&document.body.classList.contains('signed-in');
-  if(inBar&&f.parentElement!==slot)slot.append(f);else if(!inBar&&f.parentElement===slot)document.body.append(f)}
+  if(!document.body.classList.contains('signed-in')){if(f.parentElement!==document.body)document.body.append(f);return}
+  const to=PHONE.matches?slot:$('#top-slot')||slot;if(f.parentElement!==to)to.append(f)}
 PHONE.addEventListener('change',placeAsk);setTimeout(placeAsk,0);
 // The group a page belongs to, for its header's eyebrow.
 function groupWords(){const tab=(location.hash.split('/')[1]||'').split('?')[0];const g=groupOf(tab);return g&&g[1].length>1?sw('g_'+g[0]):''}

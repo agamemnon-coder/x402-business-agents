@@ -35,6 +35,7 @@ import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, aiStatus } from "../../src/lib/aiChain.js";
 import { askWithFallback, workersAiAskModel, workersAiFrom, type WorkersAi } from "./ask/fallback.js";
 import { expireStale } from "./engine/spend.js";
+import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
@@ -438,6 +439,14 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
+    // two weeks later, and the receipts of those whose data is gone.
+    const pilotEnds = async () => {
+      try {
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
+      } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); await drip(); return; }
     await drip();
     await recoveryRevocations();
@@ -451,6 +460,7 @@ export default {
       }
     }
     await purgeExpired(env.sql, env.blobs, new Date(), env.engine);
+    await pilotEnds();
     // Staged exports past their day lose their parts (a request for the company does the same on its way).
     await sweepExports(env.sql, env.blobs, new Date());
     // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep and each on its own: one that fails is

@@ -274,8 +274,9 @@ function feedbackCard(m){
 const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sparkles',question:'info'};
 function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&ME.sandbox&&ME.sandbox.pilot);
   if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
-  if(b){b.hidden=false;return}
-  b=el('button','fbfab',[ic('mail'),el('span','',cw('fbx_open'))]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=openFb;document.body.append(b)}
+  const put=()=>{const to=$(PHONE.matches?'#ask-slot':'#top-slot')||document.body;if(b.parentElement!==to)to.prepend(b)};
+  if(b){b.hidden=false;put();return}
+  b=el('button','fbfab',[ic('mail'),el('span','',cw('fbx_open'))]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=openFb;put()}
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
 function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('textarea');if(f)f.focus();return}
   const page=fbPage();

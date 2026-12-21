@@ -319,6 +319,14 @@ export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> 
   return new Set<Scope>(["read"]);
 }
 
+/** Why a person whose role holds these scopes may approve, or null (Caller.approves). */
+const approvesAs = (role: Role, scopes: Set<Scope>): NonNullable<Caller["approves"]> | null => !scopes.has("approve") ? null : role === "cfo" ? "cfo" : "owner_without_cfo";
+/** What a role may do with a passkey session: for a page of someone signed in with an account (GET /v1/me raises_to). */
+export function raisesTo(role: Role, companyHasCfoNow: boolean): { scopes: Scope[]; approves: ReturnType<typeof approvesAs> } {
+  const scopes = scopesOf(role, { companyHasCfo: companyHasCfoNow });
+  return { scopes: [...scopes], approves: approvesAs(role, scopes) };
+}
+
 /** A visitor's test company's id starts so (cloud/src/try/start.ts TRY_PREFIX, held equal by a test). */
 export const TRY_TENANT_PREFIX = "t_try_";
 /** A test company's whole id (start.ts: TRY_PREFIX and 16 hex); an admin-made company is t_ and 12 letters or digits. */
@@ -373,7 +381,7 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   if (p.m !== undefined) throw new AuthError(401, "bad session");
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
   const scopes = scopesOf(p.r, { companyHasCfo: hasCfo });
-  const approves = !scopes.has("approve") ? undefined : p.r === "cfo" ? "cfo" as const : "owner_without_cfo" as const;
+  const approves = approvesAs(p.r, scopes);
   return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}) };
 }
 

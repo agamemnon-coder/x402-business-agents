@@ -1,9 +1,10 @@
-// Claude's pilot allowance (12 Dec 2026; docs/pilot/sandbox.md): a pilot company has Claude read 100 of its invoices,
-// generated ones and its own (upload, mail, AI submit) alike. Counted per document in D1 (claude_reads, migration
-// 0028_pilot_program.sql), every query with the company's id (invariant 4).
+// Claude's pilot allowance (12 Dec 2026; docs/pilot/sandbox.md): a pilot company has Claude read 100 of its invoices.
+// Since 21 Dec 2026 at least OWN_RESERVED of them are kept for its own (upload, mail, typed in, AI submit): the practice
+// invoices Purser generates take at most the rest, then its parser reads them. Counted per document in D1 (claude_reads,
+// migrations 0028_pilot_program.sql and 0041_pilot_end.sql), every query with the company's id (invariant 4).
 //
 //   counted      an invoice read is the engine's upload action (src/engine/host.ts withClaude, task
-//                "engine.upload:<16 hex of the document>"). Its row is claimed before Claude is asked, in one INSERT that
+//                "engine.upload:<16 hex of the document>", or "engine.practice:<...>" for a generated one). Its row is claimed before Claude is asked, in one INSERT that
 //                also checks the count is under 100 (atomic: two reads racing cannot both take the 100th), and given
 //                back when Claude was not asked after all (the caps refused, or the action made no call: the same file
 //                again). It counts once Claude's calls for it cost something.
@@ -22,10 +23,14 @@ import type { Sql } from "./store.js";
 
 /** The reads of Claude a pilot company has. */
 export const PILOT_CLAUDE_READS = 100;
+/** Of those, the ones practice invoices can never use: kept for the company's own. */
+export const OWN_RESERVED = 60;
 /** What a document filed after the allowance says, word for word. */
 export const ALLOWANCE_USED = "Claude's pilot allowance of 100 reads is used: read by Purser's parser and checks only";
-/** The engine's task for one invoice read (src/engine/host.ts ingest). */
-const UPLOAD_TASK = /^engine\.upload:([0-9a-f]{16})$/;
+/** What a practice invoice says once practice has had its share. */
+export const PRACTICE_USED = `Claude's reads for practice invoices are used (${OWN_RESERVED} are kept for your own): read by Purser's parser and checks only`;
+/** The engine's task for one invoice read (src/engine/host.ts ingest): the company's own, or a practice one. */
+const READ_TASK = /^engine\.(upload|practice):([0-9a-f]{16})$/;
 
 /**
  * A pilot's Claude caps, in micro-USD, where the platform has set none of its own: USD 0.50 an action (a read of one
@@ -86,9 +91,11 @@ export async function claudeReadsUsed(sql: Sql, tenantId: string): Promise<numbe
  * One read claimed for a document: "claimed" (a new row, under the allowance), "again" (Claude read this document
  * before: no new count), "used" (the allowance is used, or the document was filed after it: Claude does not read it).
  */
-export async function claimRead(sql: Sql, tenantId: string, doc: string, now: Date, limit = PILOT_CLAUDE_READS): Promise<"claimed" | "again" | "used"> {
-  const done = await sql.run(`INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms) SELECT ?, ?, 'claude', NULL, ?, NULL
-    WHERE (SELECT COUNT(*) FROM claude_reads WHERE tenant_id = ? AND reader = 'claude') < ?`, [tenantId, doc, now.toISOString(), tenantId, limit]);
+export async function claimRead(sql: Sql, tenantId: string, doc: string, now: Date, limit = PILOT_CLAUDE_READS, practice = false): Promise<"claimed" | "again" | "used"> {
+  const done = await sql.run(`INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms, practice) SELECT ?, ?, 'claude', NULL, ?, NULL, ?
+    WHERE (SELECT COUNT(*) FROM claude_reads WHERE tenant_id = ? AND reader = 'claude') < ?
+    AND (? = 0 OR (SELECT COUNT(*) FROM claude_reads WHERE tenant_id = ? AND reader = 'claude' AND practice = 1) < ?)`,
+  [tenantId, doc, now.toISOString(), practice ? 1 : 0, tenantId, limit, practice ? 1 : 0, tenantId, Math.max(0, limit - OWN_RESERVED)]);
   if (done.changes === 1) return "claimed";
   const was = await sql.first<{ reader: string }>("SELECT reader FROM claude_reads WHERE tenant_id = ? AND doc = ?", [tenantId, doc]);
   return was?.reader === "claude" ? "again" : "used";
@@ -100,8 +107,8 @@ async function giveBack(sql: Sql, tenantId: string, doc: string): Promise<void> 
 }
 
 /** A document read by the parser alone (after the allowance, or with Claude turned off): marked, with the reason in words. */
-async function markParser(sql: Sql, tenantId: string, doc: string, now: Date, reason: string = ALLOWANCE_USED): Promise<void> {
-  await sql.run("INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms) VALUES (?, ?, 'parser', ?, ?, NULL)", [tenantId, doc, reason, now.toISOString()]);
+async function markParser(sql: Sql, tenantId: string, doc: string, now: Date, reason: string, practice: boolean): Promise<void> {
+  await sql.run("INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms, practice) VALUES (?, ?, 'parser', ?, ?, NULL, ?)", [tenantId, doc, reason, now.toISOString(), practice ? 1 : 0]);
 }
 
 /**
@@ -116,10 +123,10 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
       let pilot: boolean;
       try { pilot = await isPilot(sql, tenantId); } catch { return { ok: false, reason: "switch_off" }; }
       if (!pilot) return access.reserve(opts);
-      const doc = UPLOAD_TASK.exec(opts?.task ?? "")?.[1] ?? null;
+      const read = READ_TASK.exec(opts?.task ?? ""), doc = read?.[2] ?? null, practice = read?.[1] === "practice";
       // The company said no (companyClaudeOff): Claude is not asked for anything, and a new invoice is marked as the parser's.
       if (await companyClaudeOff(sql, tenantId)) {
-        if (doc) await markParser(sql, tenantId, doc, now(), COMPANY_OFF);
+        if (doc) await markParser(sql, tenantId, doc, now(), COMPANY_OFF, practice);
         return { ok: false, reason: "company_off" };
       }
       if (!doc) {
@@ -128,9 +135,10 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
         if ((await claudeReadsUsed(sql, tenantId)) >= PILOT_CLAUDE_READS) return { ok: false, reason: "pilot_allowance" };
         return access.reserve(opts);
       }
-      const claim = await claimRead(sql, tenantId, doc, now());
+      const claim = await claimRead(sql, tenantId, doc, now(), PILOT_CLAUDE_READS, practice);
       if (claim === "used") {
-        await markParser(sql, tenantId, doc, now());
+        const all = (await claudeReadsUsed(sql, tenantId)) >= PILOT_CLAUDE_READS;
+        await markParser(sql, tenantId, doc, now(), all ? ALLOWANCE_USED : PRACTICE_USED, practice);
         return { ok: false, reason: "pilot_allowance" };
       }
       const got = await access.reserve(opts);
@@ -160,6 +168,8 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
 export interface ClaudeReadsView {
   /** Invoices Claude read, and the allowance. */
   used: number; allowance: number; remaining: number; percent: number;
+  /** Of `used`: the practice invoices, and the most they may take; the rest is kept for the company's own. */
+  practice: { used: number; at_most: number };
   /** Documents filed after the allowance was used: read by the parser and the checks only. */
   parser_only: number;
   /** The newest of those, with the reason in words (16 hex of the document; when). */
@@ -167,11 +177,12 @@ export interface ClaudeReadsView {
 }
 
 export async function claudeReadsView(sql: Sql, tenantId: string): Promise<ClaudeReadsView> {
-  const rows = await sql.all<{ reader: string; n: number }>("SELECT reader, COUNT(*) AS n FROM claude_reads WHERE tenant_id = ? GROUP BY reader", [tenantId]);
+  const rows = await sql.all<{ reader: string; n: number; p: number }>("SELECT reader, COUNT(*) AS n, SUM(practice) AS p FROM claude_reads WHERE tenant_id = ? GROUP BY reader", [tenantId]);
   const used = Number(rows.find((r) => r.reader === "claude")?.n ?? 0), parser = Number(rows.find((r) => r.reader === "parser")?.n ?? 0);
   const after = await sql.all<{ doc: string; started_at: string; reason: string | null }>("SELECT doc, started_at, reason FROM claude_reads WHERE tenant_id = ? AND reader = 'parser' ORDER BY started_at DESC LIMIT 20", [tenantId]);
   return {
     used, allowance: PILOT_CLAUDE_READS, remaining: Math.max(0, PILOT_CLAUDE_READS - used), percent: Math.min(100, Math.floor((used * 100) / PILOT_CLAUDE_READS)),
+    practice: { used: Number(rows.find((r) => r.reader === "claude")?.p ?? 0), at_most: PILOT_CLAUDE_READS - OWN_RESERVED },
     parser_only: parser, after_allowance: after.map((r) => ({ doc: r.doc, at: r.started_at, reason: r.reason ?? ALLOWANCE_USED })),
   };
 }

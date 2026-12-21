@@ -14,7 +14,7 @@ import { ensureRecoveryTable } from "./recovery.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { ensureSessionsTable } from "./sessions.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
-import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
+import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
  * The privacy notice a person accepts when they enrol their passkey (ASVS V8.3.3: clear language, and opt-in consent
@@ -273,7 +273,8 @@ export interface OffboardResult {
   purge_after: string;
   /** The company's instruction to archive its books (30 Nov, item 4), or null: then they go after the grace period. */
   archive: ArchiveInstruction | null;
-  export_id: string;
+  /** The export the owner took first; null when Purser closed an ended pilot. */
+  export_id: string | null;
   people_pseudonymised: number;
   passkeys_removed: number;
   sign_in_links_removed: number;
@@ -310,6 +311,41 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   if (a.archiveYears !== undefined && a.archiveYears !== ARCHIVE_YEARS) throw new PrivacyRefused(`an archive instruction keeps the books ${ARCHIVE_YEARS} years, no other period`);
   const archive: ArchiveInstruction | null = a.archiveYears ? { years: ARCHIVE_YEARS, instructed_by: a.by, instructed_at: iso } : null;
   const purge_after = await purgeAfter(sql, a.tenantId, a.now, archive !== null);
+  // The guard goes first and is checked at commit: the company is still open, its export still open and downloaded.
+  const guard = { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'offboard' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
+          AND EXISTS (SELECT 1 FROM exports WHERE tenant_id = ? AND id = ? AND status = 'ready' AND expires_at > ? AND downloaded_at IS NOT NULL)), ?)`,
+  params: [a.tenantId, `ob_${iso}_${crypto.randomUUID()}`, a.tenantId, a.tenantId, a.exportId, iso, iso] };
+  try {
+    return await leave(sql, { tenantId: a.tenantId, by: a.by, now: a.now, purge_after, archive, exportId: a.exportId, guard });
+  } catch (e) {
+    if (e instanceof WriteConflict) throw new PrivacyRefused("the company was closed, or its export ended, while this was asked; nothing was changed");
+    throw e;
+  }
+}
+
+/**
+ * A pilot that ended and was not extended (./pilotEnd.ts, 21 Dec 2026): closed as offboarding closes a company, by
+ * Purser and without an export of the owner's, which they were told to take twice before. The bookkeeping stays through
+ * the same grace period and is then purged. Refused under a legal hold; checked at commit: the company is still open, is
+ * still a pilot, and its window still ended before `endedBefore` (an extension at the same moment wins).
+ */
+export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date }): Promise<OffboardResult | null> {
+  if (await legalHold(sql, a.tenantId)) return null;
+  const iso = a.now.toISOString(), id = a.tenantId;
+  const guard = { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'pilot-end' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
+      AND EXISTS (SELECT 1 FROM company_modes WHERE tenant_id = ? AND id = 'main' AND pilot = 1) AND EXISTS (SELECT 1 FROM pilot_window WHERE tenant_id = ? AND ends_at <= ?)), ?)`,
+  params: [id, `pe_${iso}_${crypto.randomUUID()}`, id, id, id, a.endedBefore, iso] };
+  try {
+    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard });
+  } catch (e) {
+    if (e instanceof WriteConflict) return null;
+    throw e;
+  }
+}
+
+/** What leaving does, whoever asked (offboardTenant's and offboardEndedPilot's): one transaction, `guard` first. */
+async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt }): Promise<OffboardResult> {
+  const db = new TenantDb(sql, a.tenantId), iso = a.now.toISOString(), { purge_after, archive } = a;
   await ensureSessionsTable(sql);
   await ensureRecoveryTable(sql);
   const people = await db.count("users");
@@ -319,12 +355,8 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks"));
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
   const detail = { export_id: a.exportId, purge_after, archive, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
-  try {
-    await db.apply([
-      // The guard goes first and is checked at commit: the company is still open, its export still open and downloaded.
-      { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'offboard' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
-          AND EXISTS (SELECT 1 FROM exports WHERE tenant_id = ? AND id = ? AND status = 'ready' AND expires_at > ? AND downloaded_at IS NOT NULL)), ?)`,
-        params: [a.tenantId, `ob_${iso}_${crypto.randomUUID()}`, a.tenantId, a.tenantId, a.exportId, iso, iso] },
+  await db.apply([
+      a.guard,
       ...closeStatements(a.tenantId, iso, purge_after),
       // People: a pseudonym for the name, no e-mail. The id stays, so the records that name it still read.
       { sql: "UPDATE users SET display_name = 'Former member ' || id, email = NULL, erased_at = COALESCE(erased_at, ?) WHERE tenant_id = ?", params: [iso, a.tenantId] },
@@ -340,11 +372,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
       db.delete("chat_hooks", {}),
       { sql: "UPDATE alert_deliveries SET target_mask = '[removed]' WHERE tenant_id = ?", params: [a.tenantId] },
       db.insert("security_events", { id: `se_${iso}_offboard`.replace(/[^A-Za-z0-9_]/g, "x"), at: iso, kind: "company.offboarded", actor: a.by, detail_json: JSON.stringify({ ...detail, kept_until_purge: STATUTORY_TABLES }) }),
-    ]);
-  } catch (e) {
-    if (e instanceof WriteConflict) throw new PrivacyRefused("the company was closed, or its export ended, while this was asked; nothing was changed");
-    throw e;
-  }
+  ]);
   return { closed_at: iso, ...detail, kept_until_purge: STATUTORY_TABLES };
 }
 

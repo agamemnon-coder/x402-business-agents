@@ -123,8 +123,8 @@ if (!document.getElementById('pvoice-fab')) {
   fab.addEventListener('click', () => open(panel.hidden));
   // Only for a signed-in person: the sign-in screen stays as it is (the owner, 13 Dec: "only Purser Cloud and sign in").
   const PHONE = matchMedia('(max-width: 1023px)');
-  // On a phone, in the top bar beside Ask Purser (#ask-slot), as Ask Purser is; floating on a laptop.
-  const place = () => { const slot = document.getElementById('ask-slot'); const inBar = !!slot && PHONE.matches && document.body.classList.contains('signed-in'); if (inBar && fab.parentElement !== slot) slot.prepend(fab); else if (!inBar && fab.parentElement !== document.body) document.body.append(fab); };
+  // In the page's top line beside Ask Purser (#top-slot), or a phone's top bar (#ask-slot): it covers nothing.
+  const place = () => { const to = document.body.classList.contains('signed-in') ? document.getElementById(PHONE.matches ? 'ask-slot' : 'top-slot') : null; if (to ? fab.parentElement !== to : fab.parentElement !== document.body) (to || document.body).prepend(fab); };
   const sync = () => { const on = !!(S && S.token); fab.hidden = !on; if (!on && !panel.hidden) open(false); place(); };
   sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); PHONE.addEventListener('change', place); setTimeout(sync, 0);
   // Signing in sets body.signed-in after the hash moves: follow the class itself.

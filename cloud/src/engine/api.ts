@@ -214,7 +214,7 @@ export interface EngineApi {
    * PDF and, when it came by e-mail, that e-mail, filed through the inbox as any document is (src/engine/host.ts).
    * `inbox`: the company's address the e-mail is to.
    */
-  fileSandbox(doc: SandboxInvoice, inbox?: string): Promise<UploadResult>;
+  fileSandbox(doc: SandboxInvoice, inbox?: string, practice?: boolean): Promise<UploadResult>;
   /**
    * The pilot sandbox's reset (src/engine/host.ts sandboxReset): never a wipe. Refused while any payment is not settled
    * or a payout at Airwallex is not reconciled; otherwise the invoices not yet paid are archived (rejected, audited).

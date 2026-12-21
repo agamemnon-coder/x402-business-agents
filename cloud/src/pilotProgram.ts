@@ -198,7 +198,7 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
     const t0 = Date.now();
     let row: { filed: string; invoice_id: string | null; status: string | null; payable: number | null; findings: string; doc: string | null };
     try {
-      const out = await engine.fileSandbox(inv, d.mailDomain ? `ap@${d.mailDomain}` : undefined);
+      const out = await engine.fileSandbox(inv, d.mailDomain ? `ap@${d.mailDomain}` : undefined, true);
       if (out.kind === "duplicate_document" || !out.invoice) await give();
       row = { filed: out.kind, invoice_id: out.invoice?.id ?? null, status: out.invoice?.status ?? null, payable: out.invoice ? (out.invoice.payable ? 1 : 0) : null, findings: codesOf(out), doc: /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null };
     } catch (e) {

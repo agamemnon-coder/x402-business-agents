@@ -251,6 +251,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/feedback": "sendFeedback",
   "GET /v1/feedback": "listFeedback",
   "GET /v1/pilot/progress": "pilotProgress",
+  "GET /v1/pilot/summary": "getPilotSummary",
+  "GET /v1/pilot/deletion/{receipt}": "getPilotDeletionReceipt",
   "GET /v1/pilot/program": "getPilotProgram",
   "POST /v1/pilot/program/start": "startPilotProgram",
   "POST /v1/pilot/program/pace": "setPilotProgramPace",

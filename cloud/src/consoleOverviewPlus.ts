@@ -136,6 +136,7 @@ async function overviewNext(){
   title(t('cs.nav.overview'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
   const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
+  const [reg,pilot]=await Promise.all([soft('/v1/approvals/register?limit=100'),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null]);
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
   const wait=items.filter((i)=>i.status==='waiting_cfo'),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
   const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status));
@@ -144,7 +145,8 @@ async function overviewNext(){
   // On a phone the work comes first (site audit, 2 Dec: the globe filled the first screen): the connected-rails card,
   // its globe, goes below the invoices to act on and the figures; wider, it stays beside the header.
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
-  const hero=head(t('cs.nav.overview'),sw('as_of',{name:m.tenant.name||'',day:dday(new Date(now).toISOString())}),net&&!phone?[net]:null);hero.classList.add('ov-head');
+  // What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line.
+  const today1=todayTop(m,items,D,{now,reg,pilot});
   // Four figures, each from the records; a change or a meter only where the records hold what it compares with.
   // The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
   // the ledger's bank when every movement is booked, as Books and Cash & FX show it.
@@ -200,12 +202,12 @@ async function overviewNext(){
   // key figures come first as one grid of six (the four of the books, then the passports and post-quantum), then the
   // work, the cash beside the agents, what happened beside the rails, the flow (hidden unless shown) and the two charts.
   const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
-  const dash=el('div','dash ov2',[hero,first]);
+  const dash=el('div','dash ov2',[first]);
   // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
   // A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere).
-  if(phone){const off=wgState(m).hidden;dash.append(W[1][1],W[0][1],...(net?[net]:[]),...W.slice(2).filter((w)=>!off.includes(w[0])).map((w)=>w[1]))}
+  if(phone){const off=wgState(m).hidden;dash.append(...W.filter((w)=>!off.includes(w[0])).map((w)=>w[1]),...(net?[net]:[]))}
   else wgMount(dash,m,W);
-  view().replaceChildren(dash,awlOverview());if(m.demo)ovGlobe();
+  view().replaceChildren(...today1,...(items.length||m.demo?[tdLab(td('rest'))]:[]),dash,awlOverview());if(m.demo)ovGlobe();
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
 }
 
@@ -223,7 +225,8 @@ function wgState(m){const v=wgRead(wgKey(m))||{};const ok=(a)=>Array.isArray(a)?
   const size={};if(v.size&&typeof v.size==='object')for(const id of WG_IDS)if(['s','m','l'].includes(v.size[id]))size[id]=v.size[id];
   // 11 Dec 2026 (the owner: "Purser Cloud now shows how money moves twice"): the invoices' flow starts hidden; Edit
   // widgets shows it again. (The system map it duplicated was removed on 13 Dec 2026.)
-  return {order:ok(v.order),hidden:ok(v.hidden)||['flow'],uses,size}}
+  // 21 Dec 2026: the invoices to act on are the page's own first lists now (consoleToday.ts), so their widget starts hidden too.
+  return {order:ok(v.order),hidden:ok(v.hidden)||['flow','work'],uses,size}}
 // One use of a widget or a page, counted on this device; older uses weigh less (each new day halves what came before).
 function wgUse(m,what){const k=wgKey(m);if(!k||!/^[wp]:[a-z/-]{1,38}$/.test(what))return;const s=wgState(m);const day=Math.floor(Date.now()/864e5);const v=wgRead(k)||{};
   if(v.day!==undefined&&v.day!==day){const f=Math.pow(.5,Math.min(30,day-v.day));for(const x of Object.keys(s.uses))s.uses[x]=Math.round(s.uses[x]*f*100)/100}

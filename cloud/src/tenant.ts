@@ -55,7 +55,7 @@ const COLUMNS = {
   // into another company (cloud/src/restore.ts NOT_RESTORED): a pilot's practice record does not carry over.
   pilot_program: ["id", "started_at", "started_by", "pace", "clock_ms", "clock_at", "total", "released", "stopped", "manual_minutes", "updated_at"],
   pilot_releases: ["seq", "released_at", "scenario", "fraud", "filed", "invoice_id", "status", "payable", "findings", "doc", "ms"],
-  claude_reads: ["doc", "reader", "reason", "started_at", "ms"],
+  claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
