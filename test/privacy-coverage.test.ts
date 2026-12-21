@@ -1,0 +1,152 @@
+// Data-subject requests and the purge cover every table that holds personal data (21 Dec 2026, privacy round). Derived
+// from the schema itself (every CREATE TABLE in the D1 migrations and the code, test/support/schemaTables.ts) and the
+// classification (docs/security/data-classification.md), so a new table without a decision fails here:
+//
+//   the purge      every Purser Cloud table with a company's id is deleted with the company (cloud/src/privacy.ts
+//                  purgeExpired), or named in KEPT_PAST_PURGE with the rule it goes by instead;
+//   the export     every such table rated Restricted (personal or financial data) is in the company's export, or named
+//                  below with why not;
+//   an erasure     every table with a column that identifies a person (an e-mail address, a name, a network, a browser)
+//                  is handled by eraseUser, or named below with why not;
+//   the pilot desk every table of /business's pilot desk keyed by a request is erased by a subject request and pruned.
+import { readdirSync, readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { EDGE_TENANT_TABLES, EXPORT_EXTRA_TABLES, KEPT_PAST_PURGE, LAZY_TENANT_TABLES, PURGE_ACCESS_TABLES, exportTenant, purgeExpired } from "../cloud/src/privacy.js";
+import { GUARD_SCHEMA } from "../cloud/src/guard.js";
+import type { Blobs, Sql, SqlValue } from "../cloud/src/store.js";
+import { TENANT_TABLES } from "../cloud/src/tenant.js";
+import { schemaTables } from "./support/schemaTables.js";
+import { testCloud, type TestCloud } from "./support/cloud.js";
+
+const DOC = readFileSync("docs/security/data-classification.md", "utf8");
+const level = new Map<string, string>();
+for (const m of DOC.matchAll(/^\| ((?:`[a-z_0-9]+`(?:, )?)+) \| (Secret|Restricted|Internal|Public) \|/gm)) for (const t of m[1]!.matchAll(/`([a-z_0-9]+)`/g)) level.set(t[1]!, m[2]!);
+
+/** Tables a migration builds only to rename over an older one (SQLite's way to change a column): never a table of their own. */
+const RENAMED = new Set<string>();
+for (const f of readdirSync("cloud/migrations").filter((n) => n.endsWith(".sql")).map((n) => `cloud/migrations/${n}`)) for (const m of readFileSync(f, "utf8").matchAll(/ALTER TABLE ([a-z_0-9]+) RENAME TO/g)) RENAMED.add(m[1]!);
+const cloudTables = [...schemaTables()].filter(([t, v]) => [...v.files].some((f) => f.startsWith("cloud/")) && !RENAMED.has(t));
+const tenantTables = cloudTables.filter(([, v]) => v.columns.has("tenant_id")).map(([t]) => t);
+
+const PURGED = new Set<string>([...TENANT_TABLES, ...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES, ...PURGE_ACCESS_TABLES]);
+const EXPORTED = new Set<string>([...TENANT_TABLES, ...EXPORT_EXTRA_TABLES, "device_revocations"]);
+
+/** Restricted tables with a company's id that are not in its export, and why. */
+const NOT_EXPORTED: Record<string, string> = {
+  challenges: "single-use passkey challenges, spent in minutes and deleted a day after they expire: no record of the company",
+  sessions: "a person's own sign-ins (network cut short, browser): shown to that person in their security settings, not the company's records",
+  recovery_requests: "the platform admins' recovery of an owner's access: the platform's process, answered to the owner directly",
+  idempotency_keys: "a stored answer to a repeated request, kept a day so a retry is not done twice: a copy of what the API already answered",
+  legal_holds: "the platform's own record of a court's or regulator's order to keep the company's data",
+  security_log: "the platform's own security log (a year); a person's lines are given on a request to the privacy contact",
+  export_links_used: "the nonces of export links already used, kept fifteen minutes: no record of the company",
+  keylog_heads: "the signed heads of the company's key log: public integrity anchors, rebuilt from the engine's key log",
+  keylog_anchors: "the last anchored head of the company's key log: a public integrity anchor",
+  card_reads: "a short cache of what the card provider answered; the cards and their approved actions are exported",
+};
+/** Tables with a column that identifies a person that eraseUser does not touch, and why. */
+const NOT_ERASED: Record<string, string> = {
+  security_log: "the platform's security log keeps the acting id and the network cut to its prefix for a year (fraud and abuse, GDPR Art. 6(1)(f)); never a name or an address",
+  pilot_kyb: "the signatory's name in the business identity check is kept for its legal period (Art. 17(3)(b), anti-money-laundering), to 31 December of the seventh year",
+  tenants: "a company's name, not a person's: the company's own record, purged with it",
+  vendors: "a supplier's name is bookkeeping the company must keep seven years (Article 52 AWR); kept until the purge",
+  supplier_list: "a supplier's name and account the company imported: bookkeeping, kept until the purge",
+  api_keys: "a key's name is the label its maker typed; the key is revoked on the erasure",
+};
+const PERSON_COLUMN = /^(email|display_name|user_agent|ip|phone|signatory_name|name)$/;
+
+describe("every Purser Cloud table with a company's data has a decision", () => {
+  it("the schema is read: the company tables are found", () => {
+    expect(tenantTables.length).toBeGreaterThan(60);
+    expect(tenantTables).toEqual(expect.arrayContaining(["users", "guard_log", "card_actions", "pilot_kyb"]));
+  });
+
+  it("each is purged with the company, or kept by a rule of its own that is named", () => {
+    expect(tenantTables.filter((t) => !PURGED.has(t) && !Object.hasOwn(KEPT_PAST_PURGE, t)).map((t) => `${t}: neither purged (cloud/src/privacy.ts) nor in KEPT_PAST_PURGE`)).toEqual([]);
+    for (const [t, why] of Object.entries(KEPT_PAST_PURGE)) {
+      expect(PURGED.has(t), `${t} is purged and kept`).toBe(false);
+      expect(why.length, t).toBeGreaterThan(40);
+    }
+  });
+
+  it("each one with personal or financial data (Restricted) is in the company's export, or says why not", () => {
+    const restricted = tenantTables.filter((t) => level.get(t) === "Restricted");
+    expect(restricted.length).toBeGreaterThan(40);
+    expect(restricted.filter((t) => !EXPORTED.has(t) && !Object.hasOwn(NOT_EXPORTED, t)).map((t) => `${t}: Restricted, not exported, no reason`)).toEqual([]);
+    for (const t of Object.keys(NOT_EXPORTED)) expect(EXPORTED.has(t), `${t} is exported and listed as not`).toBe(false);
+    // No table in the export is Secret: credentials never leave (cloud/src/privacy.ts SECRET_COLUMNS strips the rest).
+    expect([...EXTRA_SECRET()]).toEqual([]);
+  });
+
+  it("each one with a column that identifies a person is handled by a person's erasure, or says why not", () => {
+    const src = readFileSync("cloud/src/privacy.ts", "utf8");
+    const erase = src.slice(src.indexOf("export async function eraseUser"), src.indexOf("/** A real calendar day"));
+    expect(erase.length).toBeGreaterThan(1000);
+    const personal = cloudTables.filter(([, v]) => [...v.columns].some((c) => PERSON_COLUMN.test(c))).map(([t]) => t);
+    expect(personal).toEqual(expect.arrayContaining(["users", "identity_links", "sessions"]));
+    const handled = (t: string) => new RegExp(`"${t}"|FROM ${t} `).test(erase);
+    expect(personal.filter((t) => !handled(t) && !Object.hasOwn(NOT_ERASED, t)).map((t) => `${t}: holds a person's data, not in eraseUser, no reason`)).toEqual([]);
+    for (const [t, why] of Object.entries(NOT_ERASED)) expect(why.length, t).toBeGreaterThan(40);
+  });
+});
+const EXTRA_SECRET = () => EXPORT_EXTRA_TABLES.filter((t) => level.get(t) === "Secret");
+
+describe("the purge deletes every listed table for the purged company only", () => {
+  it("names each table, scoped by the company's id", async () => {
+    const ran: { sql: string; params: SqlValue[] }[] = [];
+    const sql: Sql = {
+      all: async <T>(q: string) => (/FROM tenants WHERE closed_at/.test(q) ? [{ id: "t_gone" }] : []) as T[],
+      first: async () => null,
+      run: async (q, params = []) => { ran.push({ sql: q, params }); return { changes: 0 }; },
+      batch: async (st) => { for (const s of st) ran.push({ sql: s.sql, params: s.params ?? [] }); },
+      exec: async () => undefined,
+    };
+    const blobs: Blobs = { put: async () => undefined, get: async () => null, delete: async () => undefined, list: async () => [] };
+    expect(await purgeExpired(sql, blobs, new Date("2027-06-01T00:00:00Z"))).toEqual(["t_gone"]);
+    for (const t of PURGED) {
+      expect(ran.some((r) => r.sql === `DELETE FROM ${t} WHERE tenant_id = ?` && r.params[0] === "t_gone"), t).toBe(true);
+    }
+    for (const t of Object.keys(KEPT_PAST_PURGE)) expect(ran.some((r) => new RegExp(`DELETE FROM ${t}\\b`).test(r.sql)), t).toBe(false);
+  });
+});
+
+describe("the export carries the company's records outside its main tables, and no other company's", () => {
+  let c: TestCloud;
+  beforeAll(() => { c = testCloud(); });
+  afterAll(() => c.close());
+  it("Sentinel Guard's findings are in one company's export, not the other's", async () => {
+    const a = await c.tenant("cov-a"), b = await c.tenant("cov-b");
+    for (const s of GUARD_SCHEMA) await c.env.sql.run(s);
+    for (const t of [a, b]) await c.env.sql.run("INSERT INTO guard_incidents (tenant_id, id, at, finding, kind, severity, title, explanation, source) VALUES (?, ?, '2026-12-21T00:00:00Z', 'f', 'k', 'low', ?, 'e', 's')", [t.id, `gi_${t.id}`, `title of ${t.id}`]);
+    const out = await exportTenant(c.env.sql, a.id);
+    for (const t of EXPORT_EXTRA_TABLES) expect(Array.isArray(out[t]), t).toBe(true);
+    expect(out.guard_incidents).toEqual([expect.objectContaining({ tenant_id: a.id, title: `title of ${a.id}` })]);
+    expect(JSON.stringify(out)).not.toContain(b.id);
+  });
+});
+
+describe("/business's pilot desk: every table keyed by a request is erased on request and pruned", () => {
+  it("reads the desk's tables and holds each to its erase list and its prune", () => {
+    const src = readFileSync("worker/src/pilotDesk.ts", "utf8");
+    const keyed = [...src.matchAll(/CREATE TABLE IF NOT EXISTS ([a-z_]+) \(ref TEXT/g)].map((m) => m[1]!);
+    expect(keyed).toEqual(expect.arrayContaining(["pilot_requests", "pilot_files", "pilot_extra", "pilot_terms"]));
+    const eraseList = /const TABLES = \[([^\n]+)\] as const;/.exec(src)?.[1] ?? "";
+    const prune = src.slice(src.indexOf("  prune(): {"), src.indexOf("  async sealPending"));
+    for (const t of keyed) {
+      expect(eraseList, `${t}: not erased by a subject request`).toContain(`"${t}"`);
+      expect(prune, `${t}: not pruned`).toMatch(new RegExp(`DELETE FROM ${t} WHERE`));
+    }
+  });
+});
+
+describe("the published retention page states the pilot desk's periods as the code keeps them", () => {
+  it("12 months for a request, 90 days for its sample invoice", async () => {
+    const { PILOT_INVOICE_KEEP_DAYS, PILOT_RETENTION_DAYS } = await import("../src/business/pilotRequest.js");
+    const { cloudRetentionRows } = await import("../src/redesign/legal.js");
+    const rows = cloudRetentionRows();
+    const pilot = rows.find((r) => r[0]!.startsWith("Pilot requests"));
+    const files = rows.find((r) => r[0]!.startsWith("Pilot sample invoices"));
+    expect(pilot?.[2]).toBe(`${PILOT_RETENTION_DAYS / 365 * 12} months`);
+    expect(files?.[2]).toMatch(new RegExp(`^${PILOT_INVOICE_KEEP_DAYS} days\\b`));
+  });
+});

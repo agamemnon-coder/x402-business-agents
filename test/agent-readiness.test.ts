@@ -84,7 +84,7 @@ describe("the A2A Agent Card", () => {
   it("has A2A 1.0's required fields at /.well-known/agent-card.json, its interface Purser Cloud's A2A endpoint", async () => {
     const card = await get("/.well-known/agent-card.json").json() as Record<string, unknown>;
     expect(a2a10Problems(card)).toEqual([]);
-    expect(card.supportedInterfaces).toEqual([{ url: `${PURSER_CLOUD_URL}v1/agents/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }, { url: "https://cloud.example.test/v1/a2a", protocolBinding: "JSONRPC", protocolVersion: "0.3" }]);
+    expect(card.supportedInterfaces).toEqual([{ url: `${PURSER_CLOUD_URL}v1/agents/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }]);
     // The 0.3 fields agree with it: the endpoint speaks protocol 0.3 (cloud/src/agentPassRoutes.ts).
     expect(card).toMatchObject({ url: `${PURSER_CLOUD_URL}v1/agents/a2a`, preferredTransport: "JSONRPC", protocolVersion: "0.3.0" });
     expect(await get("/.well-known/agent.json").json()).toEqual(card);
@@ -96,7 +96,7 @@ describe("the A2A Agent Card", () => {
 
   it("Purser Cloud's own card names the same endpoint in A2A 1.0's field, signed or not", () => {
     const card = cloudAgentCard("https://cloud.example.test") as Record<string, unknown>;
-    expect(card.supportedInterfaces).toEqual([{ url: "https://cloud.example.test/v1/agents/a2a", protocolBinding: "JSONRPC", protocolVersion: "0.3" }]);
+    expect(card.supportedInterfaces).toEqual([{ url: "https://cloud.example.test/v1/agents/a2a", protocolBinding: "JSONRPC", protocolVersion: "0.3" }, { url: "https://cloud.example.test/v1/a2a", protocolBinding: "JSONRPC", protocolVersion: "0.3" }]);
   });
 });
 
