@@ -24,6 +24,11 @@ import { canonicalJson, CODE_SIG_SCHEME, MANIFEST_SCHEMA, SLSA_PROVENANCE, type 
 
 /** Files in a static assets folder that configure the edge and are not served. */
 const NOT_SERVED = new Set(["_headers", "_redirects", ".assetsignore"]);
+/**
+ * Files the Worker reads for itself and answers 404 for (cloud/src/edgeAssets.ts WORKER_FIRST; the sanctions list of
+ * cloud/src/sanctionsList.ts). Listed with their SHA-384 and size, without a route: the live check has nothing to fetch.
+ */
+export const WORKER_ONLY: ReadonlySet<string> = new Set(["assets/sanctions-list.json"]);
 
 /** Every file under dir, as posix paths relative to it, sorted (byte order). */
 export function listFiles(dir: string): string[] {
@@ -61,7 +66,7 @@ export function bundleFiles(dir: string, target: string): ManifestFile[] {
     for (const f of listFiles(base)) {
       const bytes = readFileSync(join(base, f));
       const name = f.slice(f.lastIndexOf("/") + 1);
-      const route = part === "assets" && !(f === name && NOT_SERVED.has(name)) ? `/${f}` : null;
+      const route = part === "assets" && !(f === name && NOT_SERVED.has(name)) && !WORKER_ONLY.has(f) ? `/${f}` : null;
       files.push({ path: `${part}/${f}`, route, sha384: createHash("sha384").update(bytes).digest("base64"), size: bytes.length });
     }
   }

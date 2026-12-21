@@ -48,6 +48,7 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
   "POST /v1/admin/tenants/{id}/recovery/{request}/approve": "recovery",
   "GET /v1/admin/companies": "read",
   "GET /v1/admin/security-log": "read",
+  "GET /v1/admin/freeze": "read",
   "POST /v1/try/ops": "read",
   "POST /v1/try/admin": "try",
 };
@@ -118,7 +119,7 @@ export const ADMIN_KEYS_SEEN_SCHEMA = "CREATE TABLE IF NOT EXISTS admin_keys_see
 export const ADMIN_KEYS_CONFIG_SCHEMA = "CREATE TABLE IF NOT EXISTS admin_keys_config (serial INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, first_seen TEXT NOT NULL)";
 
 /** The last configuration value observed per database in this isolate: a change of value (either way) observes again. */
-const observed = new WeakMap<Sql, { value: string; run: Promise<Map<string, string>> }>();
+const observed = new WeakMap<Sql, { value: string; removed: Map<string, string> }>();
 
 /**
  * Records the admin keys this configuration lists (and the legacy token's hash while it is set), and, when this
@@ -127,11 +128,11 @@ const observed = new WeakMap<Sql, { value: string; run: Promise<Map<string, stri
  * removed. Runs again whenever the configuration value differs from the last one this isolate observed (a new value of
  * the secret also starts a new Worker version, so a new isolate); the daily job calls it with `fresh` too.
  */
-export function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | undefined; adminTokenSha256: string }, now: Date, fresh = false): Promise<Map<string, string>> {
+export async function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | undefined; adminTokenSha256: string }, now: Date, fresh = false): Promise<Map<string, string>> {
   const value = `${cfg.adminKeys ?? ""}|${cfg.adminTokenSha256}`;
   const had = observed.get(sql);
-  if (had && had.value === value && !fresh) return had.run;
-  const run = (async () => {
+  if (had && had.value === value && !fresh) return had.removed;
+  const observe = async () => {
     await sql.run(ADMIN_KEYS_SEEN_SCHEMA);
     await sql.run(ADMIN_KEYS_CONFIG_SCHEMA);
     const parsed = parseAdminKeys(cfg.adminKeys);
@@ -170,16 +171,18 @@ export function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | undefined
         // Only the first removal counts (a concurrent isolate that also saw it gone does not move the day), and only
         // while no configuration newer than this one has been seen.
         const done = await sql.run("UPDATE admin_keys_seen SET removed_at = ? WHERE sha256 = ? AND removed_at IS NULL AND NOT EXISTS (SELECT 1 FROM admin_keys_config WHERE serial > ?)", [iso, r.sha256, removes]);
-        if (done.changes === 1) removed.set(r.sha256, iso);
+        // Another request or isolate marked it first: it is removed all the same, on that day.
+        const at = done.changes === 1 ? iso : (await sql.first<{ removed_at: string | null }>("SELECT removed_at FROM admin_keys_seen WHERE sha256 = ?", [r.sha256]))?.removed_at;
+        if (at) removed.set(r.sha256, at);
       }
     }
     // An error, not a warning: production must see that a key taken out of ADMIN_KEYS is not refused yet.
     if (notInferred) logEvent("error", "admin_keys_removal_not_inferred", { keys: notInferred, why, note: "keys seen before and not listed now are not marked removed: set ADMIN_KEYS complete, with serial:<n> raised" }, now);
     return removed;
-  })();
-  run.catch(() => { if (observed.get(sql)?.run === run) observed.delete(sql); });
-  observed.set(sql, { value, run });
-  return run;
+  };
+  const removed = await observe();
+  observed.set(sql, { value, removed });
+  return removed;
 }
 
 const removedSinceWords = (day: string) => `this admin key was removed from ADMIN_KEYS on ${day.slice(0, 10)} and does not come back; make a new one (npm run cloud:admin-key)`;

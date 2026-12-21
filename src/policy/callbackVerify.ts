@@ -167,12 +167,14 @@ export interface ChangeToVerify {
   arrivedWith: string;
 }
 
-/** The text Purser holds of the document a change came with: the invoice's reading and findings, or its extraction. */
+/** The text Purser holds of the document a change came with: the invoice's reading, findings and scan transcription, or its extraction. */
 export function textOfSource(db: DB, source: string | null): string {
   if (!source) return "";
   const parts: string[] = [];
   const q = (sql: string, ...a: unknown[]) => { try { return db.prepare(sql).all(...a) as Record<string, string | null>[]; } catch { return []; } };
   for (const r of q("SELECT reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "");
+  // Round 7: a scan's transcription too (the text of its pages, as Purser read them), where one is kept.
+  for (const r of q("SELECT s.transcription FROM ap_scan_readings s JOIN ap_invoices i ON i.id = s.invoice_id WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?", source, source, source)) parts.push(r.transcription ?? "");
   for (const r of q("SELECT extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source)) parts.push(r.extracted_json ?? "");
   for (const r of q("SELECT meta_json FROM ap_documents WHERE sha256 = ?", source)) parts.push(r.meta_json ?? "");
   return parts.join("\n");

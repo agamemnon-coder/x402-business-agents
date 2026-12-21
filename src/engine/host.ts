@@ -26,7 +26,9 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf } from "../ap/docStore.js";
-import { clearPossibleDuplicate, ingestDocument, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IngestResult } from "../ap/inbox.js";
+import { cloneHoldWarnings } from "../policy/cloneHold.js";
+import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { earlyPayer, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
@@ -72,6 +74,8 @@ import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
+/** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
+const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
@@ -702,14 +706,14 @@ export class EngineHost {
   /** The inbox, inside the queue: filed, read (within the Claude caps when they are on) and checked, within the company's document cap. */
   // 18 Dec 2026: an e-mail (the cloud's inbox files each one as an .eml) is filed as source "email", so its event says so.
   // `practice`: an invoice Purser generated for a pilot, so its read counts apart (cloud/src/pilotReads.ts); nothing else differs.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }, practice = false): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }, opts: { resumeUnread?: boolean; practice?: boolean } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const out = await this.withClaude(`engine.${practice ? "practice" : "upload"}:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
+    const out = await this.withClaude(`engine.${opts.practice ? "practice" : "upload"}:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }, 0, opts));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -899,7 +903,10 @@ export class EngineHost {
     const read = this.deps.db.prepare("SELECT read_by FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { read_by: string } | undefined;
     const shown = p.status === "PENDING_APPROVAL" ? spcTermsOf(p.kind, JSON.parse(p.terms_json) as unknown) : null;
     const spc = shown ? { ...spcRequestOf(shown, this.deps.rp.origin), ...(browserConfirmRequired(this.deps.db, p) ? { required: true as const } : {}) } : null;
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings, ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    // Round 7 (third review F5): a payment of an invoice held as a possible copy of another supplier's says so where the
+    // CFO signs; the execution guard refuses it until a person decides (src/policy/cloneHold.ts).
+    const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
   }
 
@@ -2251,6 +2258,53 @@ export class EngineHost {
   }
 
   /**
+   * A person rejects an invoice in Purser Cloud (third review F5). When that ends a hold on another supplier's invoice
+   * held as a possible copy of it, it loosens the execution guard: the route that calls this must be a signed-in
+   * person's with a fresh passkey assertion (ASSERTION_ROUTES and SESSION_ONLY_ROUTES), which is the step-up here; a key,
+   * an agent or a model never reaches it. `person`: the Cloud's id for that person, recorded with the rejection.
+   */
+  rejectInvoice(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person rejects an invoice" };
+      try {
+        const next = await rejectApInvoice(this.deps.db, a.invoice_id, a.reason, {}, this.now(), { person: a.person, stepUp: () => undefined });
+        return { ok: true as const, invoice: this.view(next) };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * A person releases two suppliers' invoices with the same number and total as both genuine (third review F5), after
+   * checking both on contacts already on file. Same route rules as rejectInvoice: a signed-in person, a fresh passkey.
+   * A payment signed before the match was known is closed; the CFO signs it again.
+   */
+  releaseCopyMatch(a: { person: string; invoice_id: string; other_id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person releases two invoices held as possible copies" };
+      try {
+        const next = await this.withClaude(`engine.release-copy:${a.invoice_id}`, (reader) => releaseCloneMatch(this.deps.db, { now: () => this.now(), reader }, a.invoice_id, a.other_id, { by: a.person, note: a.note, actor: "human" }));
+        return { ok: true as const, invoice: this.view(next) };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * After a "no match", a person asks the payee's bank again about one account on file (third review F5). Same route
+   * rules: a signed-in person, a fresh passkey. No provider set up: refused, nothing asked.
+   */
+  askPayeeBank(a: { person: string; beneficiary_id: string; iban: string }): Promise<{ ok: true; check_id: string; result: string; matched_name: string | null } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      if (!a.person.trim()) return { ok: false as const, reason: "only a signed-in person asks the payee's bank again" };
+      const provider = await vopProviderFromEnv();
+      if (!provider) return { ok: false as const, reason: "no Verification of Payee provider is set up for this company: the bank cannot be asked" };
+      try {
+        const row = await askPayeeBankAgain(this.deps.db, provider, { beneficiaryId: a.beneficiary_id, iban: a.iban, person: a.person }, "human", this.now());
+        return { ok: true as const, check_id: row.check_id, result: row.result, matched_name: row.matched_name };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
    * The suppliers this company has on file: the payees the seed recorded in the ledger (active, with the same IBAN),
    * never one made up here. Their IBANs are published test IBANs.
    */
@@ -2284,10 +2338,27 @@ export class EngineHost {
     return this.act(async () => {
       const filename = fileNameOf(inv);
       const pdf = await sandboxPdf(inv, this.deps.company.name);
-      if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, practice);
+      // An A2A task's own document (its key printed in it: cloud/src/a2aCounterparty.ts) filed by an earlier try that
+      // stopped before it was read is read now, never answered as a duplicate with no invoice (money-path review A3).
+      if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) });
       const eml = sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename);
       const auth = senderAuthOf(inv);
-      return this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, practice);
+      return this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice });
+    });
+  }
+
+  /**
+   * What the engine holds of one sandbox invoice's document (21 Dec 2026, A2A; money-path review A1, A4): the SHA-256 of
+   * the PDF it would file (deterministic: the same invoice, key and company make the same bytes), whether that document is
+   * filed, and its invoice when it was read. Files nothing, reads nothing new.
+   */
+  sandboxDocument(inv: SandboxInvoice): Promise<{ sha256: string; filed: boolean; invoice: InvoiceView | null }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const sha = sha256(await sandboxPdf(inv, this.deps.company.name));
+      const filed = !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha);
+      const row = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
+      return { sha256: sha, filed, invoice: row ? this.invoice(row.id) : null };
     });
   }
 

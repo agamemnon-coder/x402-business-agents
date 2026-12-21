@@ -22,6 +22,7 @@ import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
+import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { authorize } from "../policy/principals.js";
 import { corridorRefusalOf, counterpartyAllowed, paused } from "../policy/rules.js";
@@ -65,7 +66,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
   const begun = (name: string) => !!db.prepare("SELECT 1 FROM money_steps WHERE action_id = ? AND step = ?").get(proposalId, name);
 
   // The balances are read and judged, and what this payment speaks for is held, before any other payment can read them.
-  const terms = await exclusive(async () => {
+  const terms = await exclusive(db, async () => {
     const pre = await rail.balancesAll();
     return closedIfRefusedBeforeAnyStep(db, proposalId, () => beginExecution<SupplierPaymentTerms>(db, proposalId, (t) => {
       if (t.kind !== "supplier_payment") throw new Error(`${proposalId} is not a supplier payment`);
@@ -121,7 +122,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         if (found) return { conversionId: found.conversionId, buyAmountCents: found.buyAmountCents, sellAmountCents: found.sellAmountCents, status: found.status, adopted: true };
         if (retry) {
           // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
-          await exclusive(async () => {
+          await exclusive(db, async () => {
             const fresh = await rail.balancesAll();
             if (freeCents(db, fresh, c.sell_currency, undefined, proposalId) - toCents(c.sell_amount) < 0) throw new Error(`${c.sell_currency} would now drop under its floor; a new proposal is needed`);
             hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
@@ -142,7 +143,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         }
       }, now);
       // Recorded, and the hold moved onto the balance it is now in, before any other payment reads the balances.
-      await exclusive(() => db.transaction(() => {
+      await exclusive(db, () => db.transaction(() => {
         const added = db.prepare("INSERT OR IGNORE INTO fx_conversions (conversion_id, quote_id, request_id, buy_amount, sell_amount, status, approval_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .run(conv.conversionId, c.quote_id, c.request_id, fromCents(conv.buyAmountCents), fromCents(conv.sellAmountCents), conv.status, sha);
         if (added.changes === 1) {
@@ -209,7 +210,10 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
   // Sanctions screening too (src/compliance/sanctions/gate.ts): a FAILED re-run after an ambiguous answer was let through the
   // execution guard to look up and adopt; if it must send anew, a hit, a close match approved by code or a stale list stops it here.
-  const held = holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
+  // The submit seal first (src/policy/submitSeal.ts, 21 Dec): the terms about to be sent, the ledger's proposal and
+  // approval, and the signed payee on file, checked again independently of the execution guard.
+  const sealed = submitSealRefusal(db, t, sha);
+  const held = sealed ?? holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -217,7 +221,7 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
         .run(`not sent: ${held}`.slice(0, 300), at.toISOString(), t.transfer_request_id);
     }
     const ref = before === "transfer" ? t.transfer_request_id : t.conversion?.request_id ?? t.transfer_request_id;
-    audit(db, "awx-executor", "transfer.held_before_create", ref, { before, reason: held, proposal_id: t.proposal_id, request_id: ref, amount: `${t.currency} ${t.amount}`, approval_sha256: sha }, at);
+    audit(db, "awx-executor", "transfer.held_before_create", ref, { before, reason: held, proposal_id: t.proposal_id, request_id: ref, amount: `${t.currency} ${t.amount}`, approval_sha256: sha, ...(sealed ? { code: SUBMIT_SEAL } : {}) }, at);
   })();
   throw new Error(held);
 }
@@ -255,7 +259,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     if (keyStopped) throw new Error(`the approval key that signed ${proposalId} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
   }
   // Nothing at Airwallex under this request_id: the floor on fresh balances, and the row written, as one step.
-  await exclusive(async () => {
+  await exclusive(db, async () => {
     const fresh = await rail.balancesAll();
     // After the fresh balance read: a hold set since the execution began (the emergency stop, a pause, a revocation, a
     // blocked payee) stops it before anything is written (outside audit, 22 November).
@@ -320,7 +324,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
  * adoption, recorded it first).
  */
 function record(db: DB, t: SupplierPaymentTerms, tr: Transfer, sha: string): Promise<boolean> {
-  return exclusive(() => {
+  return exclusive(db, () => {
     const r = db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ? AND status = 'SUBMITTING' AND transfer_id IS NULL")
       .run(tr.id, tr.status, new Date().toISOString(), t.transfer_request_id);
     if (r.changes === 1) return true;

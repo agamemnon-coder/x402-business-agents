@@ -213,8 +213,8 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 | `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up) | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
 | `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the two fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
 | `pilot_status` | The owner's status for each pilot request (new, replied, done, spam) and when it was set, by its reference; nothing of the person | Technical; about a request | Answering the request (the owner keeps track of which were answered) | As long as its request | Deleted with its request by `prune` |
-| `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
-| `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
+| `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference. Since 21 December each value is sealed at rest while the Worker secret `PILOT_SEAL_KEY` is set (AES-256-GCM, a key per request and column by HKDF; [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); while it is not set the values are stored as they came, and /inbox says so | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
+| `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI. Since 21 December sealed at rest like `pilot_extra` while `PILOT_SEAL_KEY` is set, bound to its reference and SHA-256: a changed or moved file is refused, never served | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
 | `pilot_signin` | Since 20 December, which provider (GitHub, Google or Microsoft) a person signed in with to fill in the form, by its reference; only when the e-mail sent is the one the provider gave. No token, id or other detail of the account is kept (`worker/src/pilotSignin.ts`) | Personal: about the request | The same as its request | As long as its request | Deleted with its request by `prune` |
 | `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started; counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
 | `pilot_pow_used` | Since 15 December, the form's bot check (a proof of work in the browser, no third party): the random part of each challenge used, so one answer sends one request; nothing of a person | Technical | Security (f): keeping scripted requests out | 30 minutes | `prune` |
@@ -251,6 +251,34 @@ reference, or erases it with every row beside it, through `POST /api/pilot-reque
 `test/pilot-subject-rights.test.ts`). The address travels in the body, never a URL; the log line names the action and
 the count only. Copies outside the desk (the notices in the owner's channels and mailbox, the confirmation e-mail) are
 deleted by hand; the answer lists them. How a request is answered: [data-subject-requests.md](data-subject-requests.md).
+
+## The Growth desk (the site's Worker)
+
+Since 21 December 2026 the owner's inbox has a second desk ([docs/growth/growth-desk.md](../growth/growth-desk.md),
+[worker/src/growthDesk.ts](../../worker/src/growthDesk.ts)): it helps the owner decide which company to write to and
+drafts the message. Its data lives in the same private store as the pilot requests, behind the same key and Cloudflare
+Access, and nowhere else: never in this repository, never in a log line (a line names the action and whether it worked).
+Everything of a company or a person in it is sealed at rest as the sample invoices are (AES-256-GCM, a key per row,
+[worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); a random id, where the conversation stands and dates stay in
+the clear. Without the Worker secret `PILOT_SEAL_KEY` none of it is stored. A row that no longer opens is never shown or written to, and while one line of the do-not-contact list does not
+open, nothing can be written to anyone.
+The record of processing names it (R18, [docs/compliance/gdpr.md](../compliance/gdpr.md)).
+
+| Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
+|---|---|---|---|---|---|
+| `growth_leads` | A company the owner checked: its name, website, the facts read on its own page with the passage, the one address the owner typed in, where it was found, the legal form, and where the conversation stands | Business; personal where the address or the company is a person's | Writing to a company about a pilot that may fit it: Art. 6(1)(f) ([the assessment](../compliance/legitimate-interest.md#r18)) | 90 days when nothing was sent; 12 months after the last message | `prune`, hourly and at each look at the desk; at once with *Erase* or *They said stop* |
+| `growth_drafts` | The one message being prepared | The same | The same | As long as its company, or until it is sent | With its company; when marked as sent |
+| `growth_sent` | What the owner says was sent: the words, the address and the day | The same | The same, and showing what was sent | As long as its company | With its company |
+| `growth_blocked` | The do-not-contact list: the SHA-256 of an address and of the company's domain, why and the day; no name, no address. The hash is sealed too, so a copy of the store cannot be tested against a guess | Pseudonymous | Honouring an objection (Art. 21(3)) | As long as Purser writes to companies | Not deleted: it is what remembers the stop |
+| `growth_weeks` | The week's drafts for Purser's own channels: theme and questions | None of a person | Purser's own posts | 180 days | `prune` |
+| `growth_spend` | What the desk's agents cost per UTC day | Technical | The day's budget | 30 days | `prune` |
+
+Where it comes from (Art. 14): the company's own website, its KvK listing, LinkedIn as the owner read it, or the person's
+own invitation; every first message says which, and links [/privacy](../../src/redesign/privacy.ts). What people write
+back is read once, by code, for a request to stop, and is not kept. With the agents switched on (`GROWTH_AGENTS`), the
+words of the one page the owner asked for go to Anthropic with e-mail addresses, phone numbers and account numbers taken
+out, and the company's name; the address, the messages and the answers never do. A person's rights: the export and the
+erasure by e-mail address above cover this desk too.
 
 ## Page views (Cloudflare Web Analytics, the site's Worker)
 

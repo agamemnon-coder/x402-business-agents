@@ -3,7 +3,8 @@
 // 1.1): app.purseragent.com has no SITE binding, so until 21 Dec 2026 it served neither. The copies are not in git (cloud/public/assets is ignored); the version is
 // the one package.json pins.
 // It also writes the files served at the edge without the Worker (cloud/src/edgeAssets.ts: the icons and logos), from
-// the same sources the Worker answers them from; they are not in git either (.gitignore), cloud/public/_headers is.
+// the same sources the Worker answers them from, and the committed sanctions list the Worker loads itself after a deploy
+// (cloud/src/sanctionsList.ts seedSanctionsList; not served); they are not in git either (.gitignore), cloud/public/_headers is.
 import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { writeEdgeAssets } from "../src/edgeAssets.js";
@@ -13,5 +14,7 @@ mkdirSync(new URL("../public/assets/", import.meta.url), { recursive: true });
 copyFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")), fileURLToPath(to));
 for (const f of ["inter.woff2", "mona-sans.woff2"]) copyFileSync(new URL(`../../src/ui/${f}`, import.meta.url), new URL(`../public/assets/${f}`, import.meta.url));
 console.log(`pdf.js copied to ${fileURLToPath(to)}`);
+copyFileSync(fileURLToPath(new URL("../../docs/evidence/sanctions/sanctions-list.json", import.meta.url)), fileURLToPath(new URL("../public/assets/sanctions-list.json", import.meta.url)));
+console.log("the committed sanctions list copied to cloud/public/assets");
 const edge = writeEdgeAssets(fileURLToPath(new URL("../public/", import.meta.url)));
 console.log(`${edge.length} files for the edge written to cloud/public`);

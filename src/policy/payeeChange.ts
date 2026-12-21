@@ -16,6 +16,7 @@ import type { AirwallexRail } from "../airwallex/port.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "./approvals.js";
 import { canaryIn, documentOf, tripCanary } from "./canary.js";
 import { startCooling } from "./payeeCooling.js";
+import { deniedChangeRefusal, verificationRefusal } from "./changeVerification.js";
 import { freshCheck, nameCheckGate, payeeCheckOn, runNameCheck, type NameCheckRow, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 
 /** A payee change waits an hour for the CFO, like a mandate change. */
@@ -99,6 +100,12 @@ export function recordVerification(db: DB, id: string, v: { by: string; how: str
   if (v.how.trim().length < 20) throw new Error("say how it was verified: who you called, on which number from your own records");
   const r = row(db, id);
   if (r.status !== "REQUESTED") throw new Error(`${id} is ${r.status.toLowerCase()}, not waiting for verification`);
+  // Round 7: the number the person called is not one the change itself brought (src/policy/changeVerification.ts).
+  const own = verificationRefusal(db, v.how, { source: r.source, vendor: r.vendor, requestedAt: r.created_at });
+  if (own) {
+    audit(db, "system", "payee.change_verification_refused", id, { vendor: r.vendor, why: own.slice(0, 300) }, now);
+    throw new Error(`${own}; nothing was recorded`);
+  }
   db.transaction(() => {
     db.prepare("UPDATE payee_changes SET status = 'VERIFIED', verification_json = ? WHERE change_id = ? AND status = 'REQUESTED'")
       .run(JSON.stringify({ by: v.by, how: v.how.trim(), at: now.toISOString() }), id);
@@ -132,6 +139,9 @@ export function proposePayeeChange(db: DB, id: string, by: Actor, now = new Date
   if (r.status !== "VERIFIED" || !r.verification_json) throw new Error(`${id} is not verified by a person yet; nothing to propose`);
   const on = active(db, r.vendor);
   if (!on || on.beneficiary_id !== r.old_beneficiary_id) throw new Error(`${r.vendor}'s account on file changed since ${id} was requested`);
+  // Round 7: a supplier's denial on its known contact stops the change itself, whatever the call-back policy says.
+  const denied = deniedChangeRefusal(db, r.vendor, ibanSha(normal(r.new_iban)), normal(r.new_iban).slice(-4));
+  if (denied) throw new Error(denied);
   // On by default: the new account must carry the supplier's name at its bank (src/airwallex/payeeName.ts).
   const nameCheck = nameCheckGate(db, r.vendor, normal(r.new_iban), now);
   const terms: PayeeChangeTerms = {
@@ -156,6 +166,9 @@ export async function executePayeeChange(db: DB, rail: AirwallexRail, proposalId
     }
     const other = accountOfAnother(db, terms.new_iban, terms.vendor);
     if (other) throw new Error(`the new account is already on file for ${other}; one account is never two suppliers'; nothing changed`);
+    // A denial recorded after the CFO signed refuses it too, before Airwallex is asked to add the account.
+    const denied = deniedChangeRefusal(db, terms.vendor, ibanSha(normal(terms.new_iban)), normal(terms.new_iban).slice(-4));
+    if (denied) throw new Error(denied);
   }, now);
   if (!t.new_iban.startsWith("DE")) {
     finishExecution(db, proposalId, "FAILED", { error: "this build adds German (DE) accounts at Airwallex only" }, now);

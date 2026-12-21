@@ -14,7 +14,8 @@ import { rateLimit } from "express-rate-limit";
 import type { Request, Response } from "express";
 import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import { apJournal, invoicesCsv, journalCsv } from "../ap/books.js";
-import { clearPossibleDuplicate, ingestDocument, recheck, type InboxDeps } from "../ap/inbox.js";
+import { clearPossibleDuplicate, ingestDocument, recheck, releaseCloneMatch, type InboxDeps } from "../ap/inbox.js";
+import { askPayeeBankAgain, vopProviderFromEnv, type VopProvider } from "../policy/vop.js";
 import { invoiceDetail } from "../ap/detail.js";
 import { insights } from "../ap/insights.js";
 import { acceptCreditNote } from "../ap/credits.js";
@@ -42,6 +43,8 @@ export interface PayablesOptions {
   rail: (AirwallexRail & PayoutRail) | null;
   /** The payee's bank (Airwallex account verification), asked before a supplier is proposed; defaults to the env's keys. */
   payeeNames?: PayeeNameVerifier | null;
+  /** The Verification of Payee provider asked again after a no match; defaults to the env's (Airwallex) keys. */
+  vop?: VopProvider | null;
   /** Requests per window per client; the default suits one person working on the page. */
   rateLimit?: { windowMs: number; limit: number };
   /**
@@ -315,12 +318,68 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
     } catch (e) { fail(res, e); }
   });
   // A person rejects the invoice: it is never paid. Never one filed for the CFO (that is decided on the phone) or paid.
+  // When that ends a hold on another supplier's invoice (held as a possible copy of this one), it loosens the execution
+  // guard, so it takes the person's name and the code shown in the terminal (X-PLAN-001; third review F2).
+  app.post("/api/payables/invoices/:id/reject-code", (req, res) => {
+    const id = String(req.params.id);
+    const inv = apInvoice(db, id);
+    if (!inv) { res.status(404).json({ error: `no payables invoice ${id}` }); return; }
+    try {
+      const code = issueCode(`reject:${id}`);
+      notify(`Payables: the code to reject ${id} (${inv.vendor} ${inv.invoice_no}, ${inv.currency} ${inv.total}), which ends a hold on another supplier's invoice, is ${code}. It works once, for 10 minutes.`);
+      res.json({ ok: true, shown: "in the terminal that runs this page" });
+    } catch (e) { res.status(429).json({ error: (e as Error).message, code: "code_refused" }); }
+  });
   app.post("/api/payables/invoices/:id/reject", express.json({ limit: "10kb" }), async (req, res) => {
     try {
-      const b = (req.body ?? {}) as { reason?: unknown };
+      const b = (req.body ?? {}) as { reason?: unknown; by?: unknown; code?: unknown };
       const id = String(req.params.id);
-      await rejectApInvoice(db, id, typeof b.reason === "string" ? b.reason : "", opts.inbox, opts.inbox.now?.() ?? new Date());
+      const by = { person: typeof b.by === "string" ? b.by : "", stepUp: () => takeCode(`reject:${id}`, b.code, () => true, "") };
+      await rejectApInvoice(db, id, typeof b.reason === "string" ? b.reason : "", opts.inbox, opts.inbox.now?.() ?? new Date(), by);
       res.json(publicInvoice(apInvoice(db, id)!));
+    } catch (e) { fail(res, e); }
+  });
+  // Two suppliers' invoices with the same number and total are both genuine (third review F5): a person who checked both
+  // suppliers on contacts already on file releases the pair, with the code shown in the terminal.
+  app.post("/api/payables/invoices/:id/release-copy-code", (req, res) => {
+    const id = String(req.params.id);
+    const inv = apInvoice(db, id);
+    if (!inv) { res.status(404).json({ error: `no payables invoice ${id}` }); return; }
+    try {
+      const code = issueCode(`clone:${id}`);
+      notify(`Payables: the code to release ${id} (${inv.vendor} ${inv.invoice_no}, ${inv.currency} ${inv.total}) and the other supplier's invoice with the same number and total is ${code}. It works once, for 10 minutes.`);
+      res.json({ ok: true, shown: "in the terminal that runs this page" });
+    } catch (e) { res.status(429).json({ error: (e as Error).message, code: "code_refused" }); }
+  });
+  app.post("/api/payables/invoices/:id/release-copy", express.json({ limit: "10kb" }), async (req, res) => {
+    try {
+      const b = (req.body ?? {}) as { other?: unknown; by?: unknown; note?: unknown; code?: unknown };
+      const s = (v: unknown) => (typeof v === "string" ? v : "");
+      const id = String(req.params.id);
+      takeCode(`clone:${id}`, b.code, () => true, "");
+      res.json(publicInvoice(await releaseCloneMatch(db, opts.inbox, id, s(b.other), { by: s(b.by), note: s(b.note), actor: "human" })));
+    } catch (e) { fail(res, e); }
+  });
+  // After a "no match" from the payee's bank (third review F5): a person asks the bank again about one account on file,
+  // once the supplier corrected its name or account, with the code shown in the terminal.
+  app.post("/api/payables/payees/:id/ask-bank-code", (req, res) => {
+    const id = String(req.params.id);
+    try {
+      const code = issueCode(`askbank:${id}`);
+      notify(`Payables: the code to ask the payee's bank again about ${id} is ${code}. It works once, for 10 minutes.`);
+      res.json({ ok: true, shown: "in the terminal that runs this page" });
+    } catch (e) { res.status(429).json({ error: (e as Error).message, code: "code_refused" }); }
+  });
+  app.post("/api/payables/payees/:id/ask-bank", express.json({ limit: "10kb" }), async (req, res) => {
+    try {
+      const b = (req.body ?? {}) as { iban?: unknown; by?: unknown; code?: unknown };
+      const s = (v: unknown) => (typeof v === "string" ? v : "");
+      const id = String(req.params.id);
+      const provider = opts.vop !== undefined ? opts.vop : await vopProviderFromEnv();
+      if (!provider) { res.status(503).json({ error: "no Verification of Payee provider is set up (the Airwallex sandbox keys): the bank cannot be asked" }); return; }
+      takeCode(`askbank:${id}`, b.code, () => true, "");
+      const row = await askPayeeBankAgain(db, provider, { beneficiaryId: id, iban: s(b.iban), person: s(b.by) }, "human");
+      res.json({ check_id: row.check_id, result: row.result, matched_name: row.matched_name, account_last4: row.account_last4 });
     } catch (e) { fail(res, e); }
   });
   // A person accepts a credit note they checked with the supplier: only then is it set against that supplier's invoices.

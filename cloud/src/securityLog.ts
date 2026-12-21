@@ -11,6 +11,7 @@
 // threshold writes one "alarm.raised" row and an error log line. GET /v1/health shows how many alarms were raised in the
 // last 24 hours (a count, no company, no address), so an uptime monitor can watch it; the platform admin reads the rows
 // with GET /v1/admin/security-log. Writing an event never fails the request it is about.
+import { oncePerDb } from "./oncePerDb.js";
 import { bump } from "./auth.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
@@ -29,15 +30,7 @@ export const SECURITY_LOG_SCHEMA = [
   `CREATE TRIGGER IF NOT EXISTS security_log_keep BEFORE DELETE ON security_log WHEN OLD.at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${SECURITY_LOG_KEEP_DAYS} days') BEGIN SELECT RAISE(ABORT, 'security_log rows are kept a year'); END`,
 ];
 
-const ready = new WeakMap<Sql, Promise<void>>();
-export function securityLogTable(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = (async () => { for (const s of SECURITY_LOG_SCHEMA) await sql.run(s); })().catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+export const securityLogTable = oncePerDb(SECURITY_LOG_SCHEMA);
 
 export interface SecurityEvent {
   kind: SecurityKind;

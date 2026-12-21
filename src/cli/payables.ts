@@ -16,6 +16,15 @@
 //                                       an invoice held for words the screen flagged (an instruction to its reader,
 //                                       pressure): after reading them, a person releases it to the CFO's Face ID (never
 //                                       paid alone); asks you to type its total back; recorded in the audit log
+// npm run payables -- reject <id> --by <name> --reason "<why>"
+//                                       a person rejects an invoice; when that ends a hold on another supplier's invoice
+//                                       (a possible copy of this one), asks you to type its total back, in this terminal
+// npm run payables -- release-clone <id> <other-id> --by <name> --note "<how both suppliers were checked>"
+//                                       two suppliers' invoices with the same number and total are both genuine: asks
+//                                       you to type the total back; the CFO signs again any payment signed before
+// npm run payables -- ask-bank <beneficiary-id> <IBAN> --by <name>
+//                                       after a "no match", asks the payee's bank again about the account on file (once
+//                                       the supplier corrected its name or account): asks you to type its last four back
 // npm run payables -- quarantine [delete|keep <Q-id> --by <name> --note "<why>"]
 //                                       the files the malware scan refused, kept apart (never filed or read): list them,
 //                                       delete one, or keep it as evidence (src/ap/fileQuarantine.ts); none is released
@@ -30,9 +39,11 @@ import { PURSER_OS_MARKER, usePdfReader } from "../ap/pdfText.js";
 import { purserOsPdfReader } from "../ap/pdfTextPurserOs.js";
 import { processPdfReader } from "../ap/pdfTextProcess.js";
 import { apJournal, invoicesCsv, journalCsv, payablesSink } from "../ap/books.js";
-import { clearPossibleDuplicate, ingestDocument, recheck, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, ingestDocument, recheck, releaseCloneMatch, releaseFlaggedWords, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { insights } from "../ap/insights.js";
-import { payApInvoice, syncPayments } from "../ap/pay.js";
+import { namingInvoices, payApInvoice, rejectApInvoice, syncPayments } from "../ap/pay.js";
+import { holdsNaming } from "../policy/cloneHold.js";
+import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
 import { checkThenProposePayeeAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
 import { scanFolder } from "../ap/watch.js";
@@ -154,6 +165,33 @@ async function main(): Promise<void> {
     await typedBack(`Type the total of ${i.id} (${i.vendor} ${i.invoice_no}) to confirm you read the flagged words and the CFO may sign it: `, i.total);
     const next = await releaseFlaggedWords(db, deps, i.id, { by: flag("--by") ?? "", note: flag("--note") ?? "", actor: "human" });
     console.log(`${next.id}  ${next.status.replace(/_/g, " ")}`);
+  } else if (cmd === "reject") {
+    const i = apInvoice(db, args[1] ?? "");
+    if (!i) throw new Error(`no payables invoice ${args[1]}`);
+    const by = (flag("--by") ?? "").trim();
+    const ends = [...new Set([...holdsNaming(db, i.id).map((h) => h.invoice_id), ...namingInvoices(db, i.id)])];
+    if (ends.length) {
+      console.log(`${i.id}: rejecting it ends the hold on ${ends.join(", ")} (held as a possible copy of it); a payment signed before is signed again by the CFO`);
+      // The person at this terminal is the step-up (the page asks for the code shown here instead).
+      await typedBack(`Type the total of ${i.id} (${i.vendor} ${i.invoice_no}) to confirm the rejection: `, i.total);
+    }
+    const next = await rejectApInvoice(db, i.id, flag("--reason") ?? "", deps, new Date(), ends.length ? { person: by, stepUp: () => undefined } : undefined);
+    console.log(`${next.id}  ${next.status.replace(/_/g, " ")}`);
+  } else if (cmd === "release-clone") {
+    const i = apInvoice(db, args[1] ?? "");
+    const o = apInvoice(db, args[2] ?? "");
+    if (!i || !o) throw new Error(`name two payables invoices: ${args[1] ?? "?"} and ${args[2] ?? "?"}`);
+    console.log(`${i.id}: ${i.vendor} ${i.invoice_no} ${i.currency} ${i.total}\n${o.id}: ${o.vendor} ${o.invoice_no} ${o.currency} ${o.total}`);
+    await typedBack(`Type the total to confirm you checked both suppliers on contacts already on file and both invoices are genuine: `, i.total);
+    const next = await releaseCloneMatch(db, deps, i.id, o.id, { by: flag("--by") ?? "", note: flag("--note") ?? "", actor: "human" });
+    console.log(`${next.id}  ${next.status.replace(/_/g, " ")}`);
+  } else if (cmd === "ask-bank") {
+    const iban = (args[2] ?? "").replace(/\s+/g, "").toUpperCase();
+    const provider = await vopProviderFromEnv();
+    if (!provider) throw new Error("no Verification of Payee provider is set up (the Airwallex sandbox keys): the bank cannot be asked");
+    await typedBack(`Type the last four characters of the account to ask the payee's bank about it again: `, iban.slice(-4));
+    const row = await askPayeeBankAgain(db, provider, { beneficiaryId: args[1] ?? "", iban, person: flag("--by") ?? "" }, "human");
+    console.log(`${row.check_id}  ${row.result.replace(/_/g, " ")}${row.matched_name ? ` (the bank holds "${row.matched_name}")` : ""}`);
   } else if (cmd === "quarantine") {
     const sub = args[1];
     if (sub === "delete" || sub === "keep") {

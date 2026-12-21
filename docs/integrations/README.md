@@ -428,7 +428,7 @@ auth:   securitySchemes.bearer (an API key, or a connector token at /mcp)
 ```
 
 An Agent Card in Google's Agent2Agent (A2A) protocol format (0.3 fields): Purser's name, description, skills, auth
-scheme and URL. Purser runs A2A task messaging (`message/send`, JSON-RPC, at `/v1/agents/a2a`, the card's `additionalInterfaces`) for three skills only: an agent passport's spend check, Know Your Agent and a company's agent trust. Otherwise the card is for discovery, and points an
+scheme and URL. Purser runs A2A task messaging (`message/send`, JSON-RPC, the card's `additionalInterfaces`) at `/v1/agents/a2a` for the public skills (an agent passport's spend check, Know Your Agent, a company's agent trust and the rest), and at `/v1/a2a` for a supplier's agent with the supplier agent key a company made for it: it files its own invoices and asks how they stand (`tasks/get`); the integrator's guide is [a2a.md](a2a.md). Otherwise the card is for discovery, and points an
 agent to the MCP server (`url`) and the REST API (`capabilities.extensions[0].params`). Purser Cloud's Worker serves
 it. The site's own Worker (`worker/src`) does not: it passes only the hands-on demo's paths to Purser Cloud, and a card
 there would name an MCP address the site does not serve.

@@ -73,6 +73,12 @@ none of that, those addresses answer 404, and the form asks for nothing. The pol
   answers 200. Tests: [test/legal-pages.test.ts](../test/legal-pages.test.ts) and
   [test/legal-contracts.test.ts](../test/legal-contracts.test.ts).
 
+## The Growth desk in /inbox
+
+The owner's second tab in /inbox ([docs/growth/growth-desk.md](../docs/growth/growth-desk.md), [src/growthDesk.ts](src/growthDesk.ts)):
+it drafts messages to companies and never sends one. It works without a model. `GROWTH_AGENTS` set to `on`, with
+`ANTHROPIC_API_KEY` set, lets its agents ask Claude, at most USD 0.50 a UTC day; any other value, or none, keeps them off.
+
 ## Cloudflare Web Analytics
 
 How many people read the public pages, without cookies ([src/webAnalytics.ts](src/webAnalytics.ts)). Cloudflare's

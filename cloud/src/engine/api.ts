@@ -205,6 +205,12 @@ export interface EngineApi {
    * filed and recorded as replacing it; withdrawn again when it cannot be (src/engine/host.ts agreed).
    */
   agreed(input: ComposeInput, facts: NegotiatedFacts): Promise<{ ok: true; invoice: InvoiceView; superseded: InvoiceView | null } | { ok: false; code: "not_recorded" | "not_ready"; reason: string; invoice?: InvoiceView } | ComposeRefusal>;
+  /** A signed-in owner's rejection of an invoice, which may end a possible clone's hold (src/engine/host.ts rejectInvoice). */
+  rejectInvoice(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
+  /** A signed-in owner releases two suppliers' invoices held as possible copies (src/engine/host.ts releaseCopyMatch). */
+  releaseCopyMatch(a: { person: string; invoice_id: string; other_id: string; note: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
+  /** A signed-in owner asks the payee's bank again after a no match (src/engine/host.ts askPayeeBank). */
+  askPayeeBank(a: { person: string; beneficiary_id: string; iban: string }): Promise<{ ok: true; check_id: string; result: string; matched_name: string | null } | { ok: false; reason: string }>;
   /** The hands-on demo's Reject of a held invoice (src/engine/host.ts rejectHold). */
   rejectHold(id: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
   /** The suppliers the seed put on file (test IBANs). */
@@ -217,6 +223,8 @@ export interface EngineApi {
    * `inbox`: the company's address the e-mail is to.
    */
   fileSandbox(doc: SandboxInvoice, inbox?: string, practice?: boolean): Promise<UploadResult>;
+  /** What the engine holds of one sandbox invoice's document: its PDF's SHA-256, whether it is filed, its invoice (files nothing; A2A, 21 Dec 2026). */
+  sandboxDocument(doc: SandboxInvoice): Promise<{ sha256: string; filed: boolean; invoice: InvoiceView | null }>;
   /**
    * The pilot sandbox's reset (src/engine/host.ts sandboxReset): never a wipe. Refused while any payment is not settled
    * or a payout at Airwallex is not reconciled; otherwise the invoices not yet paid are archived (rejected, audited).
@@ -310,4 +318,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxReset", "evidence", "evidenceReveal"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "askPayeeBank", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "sandboxReset", "evidence", "evidenceReveal"] as const);

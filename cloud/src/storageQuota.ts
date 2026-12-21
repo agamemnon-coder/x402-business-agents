@@ -3,6 +3,7 @@
 // its bytes and one file in one statement that only adds while the total stays within the quota, so two uploads at once
 // cannot both pass the last free bytes; an upload that ends up storing nothing (refused, a duplicate) gives them back.
 // Inbound e-mail has its own daily quota (cloud/src/mail.ts). Nothing here runs at import.
+import { oncePerDb } from "./oncePerDb.js";
 import type { Sql } from "./store.js";
 
 export interface StorageQuota { bytes: number; files: number }
@@ -17,12 +18,7 @@ export class QuotaExceeded extends Error {
   constructor(message: string) { super(message); }
 }
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function table(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) { p = sql.run(STORAGE_QUOTA_SCHEMA).then(() => undefined).catch((e: unknown) => { ready.delete(sql); throw e; }); ready.set(sql, p); }
-  return p;
-}
+const table = oncePerDb([STORAGE_QUOTA_SCHEMA]);
 
 /**
  * Reserves `bytes` and `files` for one company, or throws QuotaExceeded and reserves nothing. Returns the function that

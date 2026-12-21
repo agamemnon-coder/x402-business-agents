@@ -210,11 +210,15 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       uploadSample: async (key) => (await host()).uploadSample(key),
       clearHold: async (id) => (await host()).clearHold(id),
       rejectHold: async (id) => (await host()).rejectHold(id),
+      rejectInvoice: async (a) => (await host()).rejectInvoice(a),
+      releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
+      askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       negotiated: async (r, f) => (await host()).negotiated(r, f),
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
       fileSandbox: async (doc, inbox, practice) => (await host()).fileSandbox(doc, inbox, practice),
+      sandboxDocument: async (doc) => (await host()).sandboxDocument(doc),
       sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),
       terms: async (id) => {
         await host();

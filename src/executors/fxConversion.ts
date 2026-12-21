@@ -60,7 +60,7 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
     if (!conv) {
       const max = toCents(t.sell_max);
       // Judged and held under the payout lock: what other executing payments hold counts, and this one's maximum is held.
-      const floorWhy = await exclusive(async (): Promise<string | null> => {
+      const floorWhy = await exclusive(db, async (): Promise<string | null> => {
         const fresh = await rail.balancesAll();
         const free = freeCents(db, fresh, t.sell_currency, undefined, proposalId);
         if (free - max < 0) return `${t.sell_currency} ${fromCents(Math.max(0, fresh[t.sell_currency]?.availableCents ?? 0))} available, ${fromCents(Math.max(0, free))} free above its floor, commitments and payments under way: selling up to ${t.sell_max} would take it under its floor; a new proposal is needed`;

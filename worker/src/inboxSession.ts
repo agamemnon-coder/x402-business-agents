@@ -3,12 +3,18 @@
 // in the Cf-Access-Jwt-Assertion header of the page's request. This file checks that token itself, never trusting the
 // header alone: RS256 only, signed by a key from the team's own certs, its issuer the team, its audience this Access
 // app, not expired. Then the page's answer sets a short session cookie (HttpOnly, Secure, SameSite=Strict, host-only,
-// signed with a key derived from RELAY_TOKEN), and the page's same-origin calls to the three owner paths with that
+// signed with a key derived from the inbox key itself), and the page's same-origin calls to the owner's paths with that
 // cookie get the inbox key added inside the Worker. The key itself never reaches the browser. Off unless the Worker
 // has ACCESS_TEAM_DOMAIN and ACCESS_AUD (neither is a secret: the Access app's audience tag and team domain); the
 // typed inbox key keeps working either way.
+//
+// 21 Dec 2026 (security audit): the cookie was signed with a key derived from RELAY_TOKEN, the runner's machine token, so
+// a leaked runner could make inbox sessions. It is derived from PILOT_INBOX_KEY now: putting a new inbox key ends every
+// session. And PILOT_OWNER_EMAILS (a comma-separated list), once set, names who may open the inbox: a login Access let
+// through with any other address, or none, gets no session, whatever the Access policy allows.
 import { z } from "zod";
 import { PILOT_INVOICE_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH, PILOT_TEST_NOTICE_PATH } from "../../src/business/pilotRequest.js";
+import { GROWTH_PATH } from "../../src/growth/api.js";
 
 export const INBOX_SESSION_COOKIE = "__Host-purser-inbox";
 /** Eight hours: shorter than the Access session (24 h); a new visit to /inbox makes a new one. */
@@ -122,26 +128,34 @@ export async function sessionValid(cookieHeader: string | null, secret: string, 
   }
 }
 
-const OWNER_PATHS = new Set([PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH, PILOT_INVOICE_PATH, PILOT_SUBJECT_PATH]);
+const OWNER_PATHS = new Set([PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH, PILOT_INVOICE_PATH, PILOT_SUBJECT_PATH, GROWTH_PATH]);
 
 /** An owner-path call with a valid session gets the inbox key added here; any other request goes on as it came. */
 export async function inboxSessionRequest(req: Request, env: Env, now: number): Promise<Request> {
   const inboxKey = str(env.PILOT_INBOX_KEY);
   const site = req.headers.get("sec-fetch-site");
   if (!OWNER_PATHS.has(new URL(req.url).pathname) || req.headers.has("authorization") || inboxKey.length < INBOX_KEY_MIN || (site !== null && site !== "same-origin")) return req;
-  if (!(await sessionValid(req.headers.get("cookie"), str(env.RELAY_TOKEN), now))) return req;
+  if (!(await sessionValid(req.headers.get("cookie"), inboxKey, now))) return req;
   const out = new Request(req);
   out.headers.set("authorization", `Bearer ${inboxKey}`);
   return out;
 }
 
+/** Whether this Access login is the owner's: every one Access lets through while PILOT_OWNER_EMAILS is unset. */
+export function ownerEmail(email: string, env: Env): boolean {
+  if (env.PILOT_OWNER_EMAILS === undefined) return true;
+  const allowed = str(env.PILOT_OWNER_EMAILS).toLowerCase().split(",").map((e) => e.trim()).filter(Boolean);
+  return allowed.includes(email.trim().toLowerCase());
+}
+
 /** /inbox's page answer with a new session cookie when Access vouches for the visitor; any other answer unchanged. */
 export async function withInboxSession(req: Request, res: Response, env: Env, keys: KeySource, now: number): Promise<Response> {
   const cfg = accessConfig(env);
-  const secret = str(env.RELAY_TOKEN);
+  const secret = str(env.PILOT_INBOX_KEY);
   const token = req.headers.get("cf-access-jwt-assertion");
-  if (new URL(req.url).pathname !== "/inbox" || res.status !== 200 || !cfg || !secret || !token) return res;
-  if (!(await verifyAccessJwt(token, cfg, keys, now))) return res;
+  if (new URL(req.url).pathname !== "/inbox" || res.status !== 200 || !cfg || secret.length < INBOX_KEY_MIN || !token) return res;
+  const who = await verifyAccessJwt(token, cfg, keys, now);
+  if (!who || !ownerEmail(who.email, env)) return res;
   const out = new Response(res.body, res);
   out.headers.append("set-cookie", await mintSession(secret, now));
   out.headers.set("cache-control", "no-store");

@@ -2,6 +2,9 @@
 // the OpenAPI document (/v1/openapi.json), so the two cannot disagree. Every tenant route works through the caller's
 // TenantDb; a route never names a tenant itself.
 
+import { edgeKey } from "./netKey.js";
+import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
+import { oncePerDb } from "./oncePerDb.js";
 import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
@@ -10,7 +13,7 @@ import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
 import { ALARM_PAUSE_EVENTS, ALARM_PAUSE_MS, armedStands } from "../../src/lib/alarmPauseCore.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, PasskeyRequired, requirePasskeySession, raisedSession, raisesTo, companyHasCfo, openInvite, ANY_COMPANY, companyOfPasskey, HoneytokenUsed, A2A_SUPPLIER_PREFIX, A2A_SUPPLIER_ROUTES, AUDITOR_KEY_MAX_DAYS, AUDITOR_KEY_PURPOSE, hasScope, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -19,7 +22,7 @@ import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerso
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
-import type { Blobs, Sql } from "./store.js";
+import { splitScript, type Blobs, type Sql } from "./store.js";
 import { applySync, SyncBatch, SyncRefused, syncState } from "./sync.js";
 import { readAuthorityMap } from "./authorityMap.js";
 import { readCompliance } from "./compliance.js";
@@ -111,6 +114,7 @@ import { pilotEndRoutes } from "./pilotEnd.js";
 import { portalHomeRoutes } from "./portalHome.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
 import { AGENT_PASS_BODIES, agentPassRoutes, isCompanyDidPath } from "./agentPassRoutes.js";
+import { CounterpartyBody, CounterpartyKeyBody, counterpartyRoutes } from "./a2aCounterparty.js";
 import { TRY_AGENT_BODIES, tryAgentRoutes } from "./try/agentsDemo.js";
 import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
@@ -119,7 +123,7 @@ import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow } from "./pilotWindow.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
-import { cloudScreen, sanctionsHealth, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
+import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
@@ -136,6 +140,8 @@ export interface CloudEnv {
   edgeLimit?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** HMAC key for session tokens (a Worker secret). */
   sessionSecret: string;
+  /** The session secret before a planned rotation (SESSION_SECRET_PREVIOUS): sessions it signed still verify until they end. Never after a leak (it keeps the leaked secret valid). */
+  sessionSecretPrevious?: string;
   /**
    * The legacy platform admin token's SHA-256 (hex; the Worker secret ADMIN_TOKEN_SHA256): every scope, logged as
    * platform:legacy, until the secret is deleted. Empty: no legacy token.
@@ -308,12 +314,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 /** The routes that exist for the demo's samples only (ASVS V14.2.2): 404 in a production deployment. */
 export const SAMPLE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/auth/guest"]);
 
-/** The address a rate limit counts: an IPv4 address as is, an IPv6 address by its /64 (one subscriber gets a /64). */
-export function edgeKey(ip: string): string {
-  if (!ip.includes(":")) return ip;
-  const full = ip.includes("::") ? (() => { const [a, b] = ip.split("::"); const l = a ? a.split(":") : [], r = b ? b.split(":") : []; return [...l, ...Array(8 - l.length - r.length).fill("0"), ...r]; })() : ip.split(":");
-  return `${full.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
-}
+/** The address a rate limit counts: an IPv4 address as is, an IPv6 address by its /64 (./netKey.ts; every D1 limit too). */
+export { edgeKey };
 
 const CODES: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large", 415: "unsupported_media_type", 422: "unprocessable", 429: "rate_limited", 500: "internal", 502: "upstream" };
 // A 429 says when to come back (security scan, 14 Nov).
@@ -428,7 +430,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
 // archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -436,9 +438,15 @@ export function withoutSecret(r: Record<string, unknown>): Record<string, unknow
   return copy;
 }
 /** The sanctions list Purser Cloud holds, for the KYB check's own screening (./sanctionsList.ts); null: none uploaded. */
-async function kybScreen(sql: Sql): Promise<CloudScreen | null> {
+async function kybScreen(env: Pick<CloudEnv, "sql" | "asset">): Promise<CloudScreen | null> {
   try {
-    return await cloudScreen(sql);
+    await seedSanctionsList(env.sql, env.asset, new Date());
+  } catch (e) {
+    // The deployment's own file was refused or not stored: the list already here, if any, is still the one to screen by.
+    logEvent("error", "sanctions_list_seed_refused", { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
+  }
+  try {
+    return await cloudScreen(env.sql);
   } catch (e) {
     throw new KybRefused("kyb_screening", `the sanctions list Purser Cloud holds could not be read (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); nothing was recorded`);
   }
@@ -1058,8 +1066,15 @@ export const ROUTES: Route[] = [
       return json(200, { step_up: up.token, expires_at: up.expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
     } catch (e) { return adminRefusal(e); }
   } },
+  { method: "GET", path: "/v1/admin/freeze", summary: "The platform freeze (21 Dec 2026): { on, since, by, reason }. While it stands every write of Purser Cloud answers 503 platform_frozen (reads, the sign-in and the admin's routes excepted) and the bank gateways send nothing.", need: "platform", run: async (c) => json(200, await freezeState(c.env.sql)) },
+  { method: "POST", path: "/v1/admin/freeze", summary: "Set or lift the platform freeze: { on: true|false, reason }. A named admin with a fresh passkey step-up (x-purser-admin-step-up), in every deployment. It only stops: it approves, releases and pays nothing; lifting it lets each request meet its own checks again. A security event, admin.action.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ on: z.boolean(), reason: z.string().min(3).max(300) }).strict());
+    const st = await setFreeze(c.env.sql, { on: b.on, by: c.audit.admin ?? "admin", reason: b.reason, now: c.now });
+    logEvent("warn", b.on ? "platform.frozen" : "platform.unfrozen", { admin: c.audit.admin ?? null }, c.now);
+    return json(200, st);
+  } },
   { method: "POST", path: "/v1/admin/signin/challenge", summary: "A platform admin signs in with their passkey alone (18 Dec 2026): a challenge no admin owns yet, five minutes, used once. The admin key is needed once, to register the passkey; never here.", need: "public", run: async (c) => {
-    try { return json(200, await adminSignInChallenge(c.env.sql, c.now)); } catch (e) { return adminRefusal(e); }
+    try { return json(200, await adminSignInChallenge(c.env.sql, c.now, c.env.sessionSecret)); } catch (e) { return adminRefusal(e); }
   } },
   { method: "POST", path: "/v1/admin/signin", summary: "The passkey's answer to a sign-in challenge: { challenge_id, credential_id, assertion }. The passkey names its admin, whose admin key must still be live in ADMIN_KEYS. Answers { admin, session (send it as the bearer, eight hours, ended at once if that key is removed, replaced or expires), step_up (five minutes, as x-purser-admin-step-up), header }.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
@@ -1091,7 +1106,7 @@ export const ROUTES: Route[] = [
       sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional() }).strict(), 16_000);
     // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
     if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
-    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql)) : null;
+    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env)) : null;
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
     const iso = c.now.toISOString();
@@ -1161,7 +1176,7 @@ export const ROUTES: Route[] = [
     return json(200, { mode });
   } },
 
-  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, after each deploy (and weekly, after npm run sanctions:update and a deploy): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, when a deployment did not take its own list by itself (GET /v1/health says so): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
     const text = await rawJson(c, SANCTIONS_UPLOAD_MAX_BYTES);
     const by = `platform:${c.audit.admin ?? "legacy"}`;
     const stored = await storeSanctionsList(c.env.sql, text, by, c.now);
@@ -1175,7 +1190,7 @@ export const ROUTES: Route[] = [
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
     const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
     if (!tenant || tenant.closed_at) return notFound("company");
-    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql));
+    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env));
     await recordKyb(c.env.sql, tenantId, row);
     logEvent("info", "pilot_kyb_recorded", { tenant: tenantId, result: row.screening.result, domain_match: row.domain_match }, c.now);
     return json(201, { kyb: row });
@@ -1269,13 +1284,13 @@ export const ROUTES: Route[] = [
 
   { method: "POST", path: "/v1/auth/challenge", summary: "Start a passkey sign-in: a one-time challenge for the company { tenant }, or {} to let the passkey itself say which company it is for.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG.optional() }).strict());
-    if (b.tenant === undefined) return json(200, await newChallenge(c.env.sql, ANY_COMPANY, c.now));
+    if (b.tenant === undefined) return json(200, await newChallenge(c.env.sql, ANY_COMPANY, c.now, "sign-in", c.env.sessionSecret));
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
     // No such company, or a closed one: the same answer as a company's, a challenge stored nowhere that no sign-in can
-    // take (./auth.ts decoyChallenge), so a request or a few cannot tell which companies exist. Not hidden: a flood past
-    // a company's open-challenge cap (its 429), and a small timing difference (decoyChallenge says which).
-    if (!t || t.closed_at) return json(200, await decoyChallenge(c.env.sql, c.now));
-    return json(200, await newChallenge(c.env.sql, t.id, c.now));
+    // take (./auth.ts decoyChallenge), so a request or a few cannot tell which companies exist. Both are stateless since
+    // 21 Dec (no row, no cap: a flood can neither lock a CFO out nor tell the two apart); a small timing difference stays.
+    if (!t || t.closed_at) return json(200, await decoyChallenge(c.env.sql, c.now, c.env.sessionSecret));
+    return json(200, await newChallenge(c.env.sql, t.id, c.now, "sign-in", c.env.sessionSecret));
   } },
   { method: "POST", path: "/v1/auth/login", summary: "Finish a passkey sign-in; returns a session token that lasts 15 minutes idle for an owner or CFO and 30 for an accountant, viewer or clerk (expires_in), each request moving its end on, and 8 hours at most (absolute_expires_in). Every answer to a request with it says the seconds left in x-purser-session-left.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG.optional(), challenge_id: z.string().max(80), credential_id: z.string().max(400),
@@ -1591,6 +1606,7 @@ export const ROUTES: Route[] = [
     const b = await body(c, z.object({ kind: z.enum(CARD_ACTION_KINDS as [string, ...string[]]), agent: z.string().min(1).max(40) }).strict(), 2_000);
     const stopped = await stopRefusesCard(c, b.kind);
     if (stopped) return err(409, stopped);
+    if (!cardActionThroughFreeze(b.kind)) { const fz = await freezeState(c.env.sql); if (fz.on) return json(503, frozenAnswer(fz)); }
     try { return json(201, await startCardAction({ sql: c.env.sql, caller: c.caller!, ...(c.env.awxCards ? { gateway: c.env.awxCards } : {}), kind: b.kind as never, agent: b.agent, now: c.now })); }
     catch (e) { if (e instanceof CardRefused) return err(e.status, e.message); throw e; }
   } },
@@ -1602,6 +1618,7 @@ export const ROUTES: Route[] = [
     const kind = (await c.env.sql.first<{ kind: string }>("SELECT kind FROM card_actions WHERE tenant_id = ? AND id = ?", [c.caller!.tenantId, c.params[0]!]))?.kind;
     const stopped = await stopRefusesCard(c, kind);
     if (stopped) return err(409, stopped);
+    if (!cardActionThroughFreeze(kind)) { const fz = await freezeState(c.env.sql); if (fz.on) return json(503, frozenAnswer(fz)); }
     try { return json(200, await signCardAction({ sql: c.env.sql, caller: c.caller!, ...(c.env.awxCards ? { gateway: c.env.awxCards } : {}), id: c.params[0]!, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now })); }
     catch (e) { if (e instanceof CardRefused) return err(e.status, e.message); throw e; }
   } },
@@ -1632,7 +1649,7 @@ export const ROUTES: Route[] = [
     const view = c.params[0]!;
     if (!isAwxLiveView(view) && view !== "events") return notFound("such Airwallex view");
     // Its own cap per visitor (one network, or one key), under the route's own: the gateway also caps all visitors together.
-    const who = isDemoTenant(c.caller!.tenantId) ? `ip:${c.req.headers.get("cf-connecting-ip") ?? "unknown"}` : `${c.caller!.kind}:${c.caller!.principal}`;
+    const who = isDemoTenant(c.caller!.tenantId) ? `ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}` : `${c.caller!.kind}:${c.caller!.principal}`;
     if (!(await withinRate(c.env.sql, `awx-live:${who}`, c.now, { windowSec: 60, max: AWX_VISITOR_PER_MINUTE }))) return err(429, "too many Airwallex reads; wait a minute");
     // The demo company reads its pages as of the month's end; the sandbox is read now, and says when.
     // "events": what Airwallex sent the site's webhook, signature verified, four fields each (worker/src/awxEvents.ts).
@@ -2045,7 +2062,13 @@ export const ROUTES: Route[] = [
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
   ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, toldOwners, confirmed: confirmApproval,
     // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
-    guard: (c, route, proposal) => guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) }) }),
+    guard: async (c, route, proposal) => {
+      // The platform freeze (./platformFreeze.ts): an approval passes only of a policy change that only tightens.
+      const fz = await freezeState(c.env.sql);
+      if (fz.on && !(route === "approve" && proposal?.kind === "policy_change" && proposal.loosens === false)) return { status: 503, ...frozenAnswer(fz) };
+      return guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) });
+    },
+    frozen: async (c) => (await freezeState(c.env.sql)).on }),
   ...edgeRoutes<Ctx>({ json, err }),
 
   // The hands-on demo's engine routes (cloud/src/try/engineRoutes.ts): one block, the caller's own company only.
@@ -2076,6 +2099,9 @@ export const ROUTES: Route[] = [
   // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).
   ...agentPassRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
+  // A2A for a company's counterparties (cloud/src/a2aCounterparty.ts, 21 Dec 2026): a supplier's agent, with the key an
+  // owner made for that one supplier, files its own invoices and reads how they stand; nothing approves.
+  ...counterpartyRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
   // The hands-on demo's agent to agent (cloud/src/try/agentsDemo.ts): the same passport functions, in a visitor's own
   // test company only, with the demo's agent and shop run on the server and the visitor's own passkeys.
   ...tryAgentRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
@@ -2111,16 +2137,8 @@ function match(path: string, pattern: string): string[] | null {
   return params;
 }
 
-const ready = new WeakMap<Sql, Promise<void>>();
 /** The schema, applied once per database per isolate (CREATE ... IF NOT EXISTS; production also runs the D1 migration). */
-export function ensureSchema(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = sql.exec(SCHEMA).catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+export const ensureSchema = oncePerDb(splitScript(SCHEMA));
 
 /** The API and the console, with one structured log line per request (the route's pattern, never a token or a body). */
 export async function handle(req: Request, env: CloudEnv): Promise<Response> {
@@ -2257,6 +2275,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // ASVS V14.2.2: a production deployment carries no samples; the guest sign-in to the demo company is not there.
     if (env.noSamples && SAMPLE_ROUTES.has(`${hit.r.method} ${hit.r.path}`)) return err(404, "no such route");
     const ctx: Ctx = { env, req, url, now, params: hit.p!, caller: null, db: null, audit };
+    // The platform freeze (./platformFreeze.ts): while it stands, nothing but a read, the sign-in and the admin's own routes.
+    if (!passesFreeze(req.method, hit.r.path)) { const fz = await freezeState(env.sql); if (fz.on) return json(503, frozenAnswer(fz, hit.r.path)); }
     audit.platform = hit.r.need === "platform";
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
     // The caller's address: Cloudflare's edge sets cf-connecting-ip and overwrites any value a client sends; behind any
@@ -2272,7 +2292,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (hit.r.need === "public") {
       // The consent page, where a person pastes a token, is held to the sign-in limit per address. OAuth's registration and
       // token requests come from a client's servers (claude.ai's share addresses) and carry nothing guessable.
-      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path === "/oauth/authorize") && !(await withinRate(env.sql, `ip:${ip}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
+      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
     } else if (hit.r.need === "platform") {
       // Named, scoped, expiring admin keys (./adminKeys.ts), or the legacy token while it is set. No lockout: a flood of
       // wrong tokens from an address must never lock the right one out (test/try-redteam.test.ts; a key is 256 random
@@ -2296,14 +2316,14 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         const text = await readCapped(req, 100_000);
         const pub = await mcpPublicAnswer(env.origin, text, req.headers, now);
         if (pub) {
-          if (!(await withinRate(env.sql, `mcp-public:${ip}`, now, { windowSec: 60, max: MCP_PUBLIC_PER_MINUTE }))) return err(429, "too many requests; wait a minute");
+          if (!(await withinRate(env.sql, `mcp-public:${edgeKey(ip)}`, now, { windowSec: 60, max: MCP_PUBLIC_PER_MINUTE }))) return err(429, "too many requests; wait a minute");
           return pub.status === 202 ? new Response(null, { status: 202 }) : json(pub.status, pub.body);
         }
       }
       let caller: Caller;
       try {
         // A page's own poll in the background (x-purser-background: 1) leaves a session's idle end where it was (./auth.ts).
-        caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now, { slide: req.headers.get(BACKGROUND_HEADER) !== "1" });
+        caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now, { slide: req.headers.get(BACKGROUND_HEADER) !== "1", previous: env.sessionSecretPrevious ?? null });
       } catch (e) {
         // A planted honeytoken (./auth.ts HoneytokenUsed): answered as an unknown key; its event names it, with the address.
         if (e instanceof HoneytokenUsed) audit.honeytoken = e.tokenId;
@@ -2340,7 +2360,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // per address, on the demo company as seeded. Refused before anything else of the route is asked.
       if (caller.purpose === DEMO_API_PURPOSE) {
         if (req.method !== "GET" || !isReadRoute(hit.r)) return err(403, "the demo company's public, read-only key reads the /v1 read API only (GET): it never writes, proposes or pays; make your own key in Purser Cloud");
-        if (!(await withinRate(env.sql, `demo-api:${ip}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
+        if (!(await withinRate(env.sql, `demo-api:${edgeKey(ip)}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
       }
       // A Sentinel posture key (./auth.ts POSTURE_KEY_PURPOSE) reads Sentinel's posture and nothing else: refused every
       // other route before the route's own scope check.
@@ -2353,6 +2373,11 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       const attestDevice = deviceOfAttestKey(caller.purpose);
       if ((attestDevice !== null || caller.purpose?.startsWith(DEVICE_ATTEST_PREFIX)) && !(DEVICE_ATTEST_ROUTES.has(`${req.method} ${hit.r.path}`) && hit.p?.[0] === attestDevice)) return err(403, "a device-attest key fetches its own laptop's attestation nonce and posts its quote only (POST /v1/engine/notary/devices/{its device}/nonce and .../attest): it never writes or reads anything else");
       requirePasskeySession(caller, req.method, `${req.method} ${hit.r.path}`);
+      // A supplier's agent key (./auth.ts A2A_SUPPLIER_PREFIX, ./a2aCounterparty.ts) speaks A2A at POST /v1/a2a and nothing
+      // else, and that route takes no other caller: refused here, before the route's own check.
+      const supplierKey = caller.purpose?.startsWith(A2A_SUPPLIER_PREFIX) === true;
+      if (supplierKey && !A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a supplier's agent key speaks A2A at POST /v1/a2a only: it files its own invoices and reads how they stand; it never reads the books, proposes, approves or pays");
+      if (!supplierKey && A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "POST /v1/a2a takes a supplier's agent key only (made in Purser Cloud by an owner); the public A2A skills are at POST /v1/agents/a2a");
       need(caller, hit.r.need);
       // A sandbox company (./pilot.ts) never binds a live account or key, nor takes a runner's own payments: refused here.
       await refuseLiveForSandbox(env.sql, caller.tenantId, `${req.method} ${hit.r.path}`);

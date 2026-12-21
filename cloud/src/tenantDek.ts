@@ -60,6 +60,7 @@
 // Every statement names the company (tenant_id = ?), but the daily job's lists of every company's DEKs, which are the
 // platform's; each write those lists lead to names the company again.
 
+import { oncePerDb } from "./oncePerDb.js";
 import { xwingDecap, xwingEncap, xwingKeygen } from "../../src/crypto/xwingLean.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { fromB64, sha256Hex, toB64u } from "./crypto.js";
@@ -101,7 +102,7 @@ const wrapAadPq = (r: Pick<DekRow, "tenant_id" | "purpose" | "id" | "version">, 
 
 interface PqKek { kid: string; publicKey: Uint8Array; secretKey: Uint8Array }
 let pqSeeds: { current: Uint8Array; previous: Uint8Array | null } | null = null;
-let pqKeys: Promise<{ current: PqKek; previous: PqKek | null }> | null = null;
+let pqKeys: { current: PqKek; previous: PqKek | null } | null = null;
 /** A PQ key that is set but unusable: what fails is only what needs it (never every request). */
 let pqBroken: string | null = null;
 /** PURSER_DEK_CLASSICAL_REFUSED: no w1 wrapping is read or written for any company (the anchor outside the database). */
@@ -146,12 +147,11 @@ async function pqKeysOf(): Promise<{ current: PqKek; previous: PqKek | null } | 
   if (pqBroken) throw new DekUnavailable(`no data key is wrapped or opened hybrid here: ${pqBroken}`);
   if (!pqSeeds) return null;
   const seeds = pqSeeds;
-  pqKeys ??= (async () => {
-    const of = async (seed: Uint8Array): Promise<PqKek> => { const k = xwingKeygen(seed); return { kid: (await sha256Hex(k.publicKey)).slice(0, 8), publicKey: k.publicKey, secretKey: k.secretKey }; };
-    return { current: await of(seeds.current), previous: seeds.previous ? await of(seeds.previous) : null };
-  })();
-  pqKeys.catch(() => { pqKeys = null; });
-  return pqKeys;
+  if (pqKeys) return pqKeys;
+  const of = async (seed: Uint8Array): Promise<PqKek> => { const k = xwingKeygen(seed); return { kid: (await sha256Hex(k.publicKey)).slice(0, 8), publicKey: k.publicKey, secretKey: k.secretKey }; };
+  const keys = { current: await of(seeds.current), previous: seeds.previous ? await of(seeds.previous) : null };
+  if (pqSeeds === seeds) pqKeys = keys; // not where another key was set meanwhile
+  return keys;
 }
 
 /** The PQ layer's key id of a w2 wrapping, or null for any other. */
@@ -167,12 +167,7 @@ async function innerKey(sharedSecret: Uint8Array, aad: Uint8Array): Promise<Cryp
 
 /** Also in cloud/migrations/0033_cloud_pq.sql and 0001_init.sql, for a database made before. */
 export const TENANT_PQ_POLICY_TABLE = "CREATE TABLE IF NOT EXISTS tenant_pq_policy (tenant_id TEXT NOT NULL, id TEXT NOT NULL, deks_hybrid_at TEXT NOT NULL, set_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id))";
-const policyReady = new WeakMap<Sql, Promise<void>>();
-function policyTable(sql: Sql): Promise<void> {
-  let p = policyReady.get(sql);
-  if (!p) { p = sql.run(TENANT_PQ_POLICY_TABLE).then(() => undefined).catch((e: unknown) => { policyReady.delete(sql); throw e; }); policyReady.set(sql, p); }
-  return p;
-}
+const policyTable = oncePerDb([TENANT_PQ_POLICY_TABLE]);
 
 /** Since when the company's data keys are all hybrid (no classical-only wrapping opens for it), or null. */
 export async function dekHybridSince(sql: Sql, tenantId: string): Promise<string | null> {
@@ -285,7 +280,7 @@ async function unwrapRaw(sql: Sql, ring: SealKeyring, r: DekRow): Promise<Uint8A
 // Used only after the KEK that wrapped the DEK is found in the keyring, and only for a row read from the database now:
 // a DEK deleted, re-wrapped or wrapped under a KEK no longer configured is never opened from here.
 const MAX_KEPT = 512;
-const kept = new Map<string, Promise<CryptoKey>>();
+const kept = new Map<string, CryptoKey>();
 
 async function dekKey(sql: Sql, ring: SealKeyring, r: DekRow): Promise<CryptoKey> {
   kekOf(ring, r);
@@ -302,17 +297,14 @@ async function dekKey(sql: Sql, ring: SealKeyring, r: DekRow): Promise<CryptoKey
     if (!keys || (keys.current.kid !== kid && keys.previous?.kid !== kid)) throw new DekUnavailable(`the company's data key is wrapped under post-quantum key ${kid}, which this cloud does not have (set PURSER_DEK_PQ_KEY, and PURSER_DEK_PQ_KEY_PREVIOUS during its rotation)`);
   }
   const k = `${r.tenant_id}|${r.purpose}|${r.id}|${r.version}|${r.kek_id}|${r.wrapped}`;
-  let p = kept.get(k);
-  if (!p) {
-    p = (async () => {
-      const raw = await unwrapRaw(sql, ring, r);
-      try { return await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]); } finally { raw.fill(0); }
-    })();
-    kept.set(k, p);
-    p.catch(() => kept.delete(k));
-    while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
-  }
-  return p;
+  const had = kept.get(k);
+  if (had) return had;
+  const raw = await unwrapRaw(sql, ring, r);
+  let key: CryptoKey;
+  try { key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]); } finally { raw.fill(0); }
+  kept.set(k, key);
+  while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
+  return key;
 }
 
 const activeRow = (sql: Sql, tenantId: string, purpose: SealPurpose) =>

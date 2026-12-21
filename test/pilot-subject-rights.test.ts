@@ -76,7 +76,9 @@ describe("a pilot request's data-subject rights (Arts. 15, 17, 20)", () => {
     expect(db.prepare("SELECT ref FROM pilot_terms").all()).toEqual([{ ref: "PR-AAAAAAAAA3" }]);
     expect(db.prepare("SELECT email FROM pilot_requests").all()).toEqual([{ email: "bo@other.example" }]);
     for (const t of ["pilot_status", "pilot_signin", "pilot_files"]) expect(count(db, t), t).toBe(0);
-    expect(db.prepare("SELECT comments FROM pilot_extra").all()).toEqual([{ comments: "keep me" }]);
+    // Bo's optional field stays, sealed at rest (worker/src/pilotSeal.ts), and reads as he sent it.
+    expect(db.prepare("SELECT ref FROM pilot_extra").all()).toEqual([{ ref: "PR-AAAAAAAAA3" }]);
+    expect(((await (await ask(d, { action: "export", email: "bo@other.example" })).json()) as Exported).requests[0]!.comments).toBe("keep me");
     expect(db.prepare("SELECT DISTINCT ref FROM pilot_idem").all()).toEqual([{ ref: "PR-AAAAAAAAA3" }]);
     expect(count(db, "pilot_requests")).toBe(1);
     // Gone for good: the export finds nothing, a second erasure erases nothing.
@@ -96,7 +98,7 @@ describe("a pilot request's data-subject rights (Arts. 15, 17, 20)", () => {
     expect((await ask(d, { action: "erase", email: "ada@northwind.example" }, "wrong-key")).status).toBe(401);
     expect(count(db, "pilot_requests")).toBe(1);
     for (const bad of [{ action: "export" }, { action: "export", email: "ada@northwind.example", reference: "PR-AAAAAAAAA1" }, { action: "delete", email: "ada@northwind.example" }, { action: "export", email: "ada@northwind.example", extra: 1 }, { action: "export", email: "%" }]) {
-      expect((await ask(d, bad, TOKEN)).status, JSON.stringify(bad)).toBe(400);
+      expect((await ask(d, bad, INBOX)).status, JSON.stringify(bad)).toBe(400);
     }
     expect(PilotSubjectBody.safeParse({ action: "erase", reference: "PR-AAAAAAAAA1" }).success).toBe(true);
     // Never by GET: the address would travel in a URL.

@@ -131,7 +131,8 @@ describe("one company, its own list (tenant id on every query)", () => {
   it("every statement that reads or writes passkey_aaguid_policy is scoped by tenant_id with the caller's tenant", async () => {
     const seen: { sql: string; params: unknown[] }[] = [];
     const spy = (sql: Sql): Sql => {
-      const note = (s: string, p: unknown[] | undefined) => { if (/passkey_aaguid_policy/.test(s)) seen.push({ sql: s, params: p ?? [] }); };
+      // Making the table (the schema, sent as one batch) reads and writes no company's row.
+      const note = (s: string, p: unknown[] | undefined) => { if (/passkey_aaguid_policy/.test(s) && !/^\s*CREATE (TABLE|INDEX) /.test(s)) seen.push({ sql: s, params: p ?? [] }); };
       return {
         all: (s, p) => { note(s, p); return sql.all(s, p); }, first: (s, p) => { note(s, p); return sql.first(s, p); },
         run: (s, p) => { note(s, p); return sql.run(s, p); }, exec: (s) => sql.exec(s),

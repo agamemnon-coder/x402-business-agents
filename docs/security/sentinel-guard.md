@@ -61,6 +61,9 @@ Each pass does these five steps.
 | `account-takeover` | an owner recovery, or an approval key added or removed, then within a day a payee whose bank details changed or a new payee (11 Dec) | alone: low; with the payee change: high; with payments to that payee: critical |
 | `alert-silencing` | an alert target or chat hook removed, then within a day a payee change (11 Dec) | alone: medium; with the payee change: high; with payments to it: critical |
 | `tamper-alarm` | the audit chain's tamper alarm; the engine's audit checkpoints started afresh (11 Dec) | tamper: critical; checkpoints afresh: high |
+| `signed-terms-tamper` | a payment refused because what the CFO signed was changed after the signature: `execution.blocked` for changed terms, no signature or a rewritten ledger, `execution.refused_unsigned`, and the submit seal at the create (`transfer.held_before_create`, code `submit_seal`; 21 Dec). Counted by payment (distinct proposals), never by log row; notaries that did not co-sign (check `notary_unsigned`: an outage looks the same, and so does a co-signature under an earlier verified version of the notary policy or from a since revoked partner) are not counted; a forged or unpinned co-signature or a broken policy chain (`notary_tampered`) is critical at once, and `/health` shows it critical | 1 payment: high, 3 payments: critical |
+| `impossible-travel` | one passkey (credential) used from two countries within an hour: Purser Cloud records the country of each `passkey.success`, never more (21 Dec) | two countries: high; three or more: critical |
+| `off-hours-control-change` | who can do what changed (passkeys, keys, people, roles, alert targets) outside the company's working hours or on a weekend; runs only where the company's hours are given, never on a guessed time zone: on the runner its setting `sentinel.work_hours` ("60,7,19": offset in minutes, start and end hour); dormant in Purser Cloud, which keeps no company hours yet (21 Dec) | 1: medium, 3: high |
 
 The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed pull request.
 
@@ -68,10 +71,10 @@ The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed 
 
 | Action | Supported only by | At least | Target |
 | --- | --- | --- | --- |
-| `hold_payment` | signature-burst, new-payee, bank-details-change, anomaly-score, injection-campaign, payment-refusals, account-takeover, alert-silencing | high | a payment the finding names |
+| `hold_payment` | signature-burst, new-payee, bank-details-change, anomaly-score, injection-campaign, payment-refusals, account-takeover, alert-silencing, signed-terms-tamper | high | a payment the finding names |
 | `pause_agent` | velocity-spike, injection-campaign, anomaly-score | high | the agent the finding names |
 | `freeze_payee` | new-payee, bank-details-change, account-takeover, alert-silencing | high | the payee the finding names |
-| `require_step_up` | signature-burst, api-abuse, key-log-event, account-takeover | high | the company |
+| `require_step_up` | signature-burst, api-abuse, key-log-event, account-takeover, signed-terms-tamper, impossible-travel, off-hours-control-change | high | the company |
 | `alert_owners` | any | medium | the company |
 | `open_incident` | any | medium | the finding |
 
@@ -79,7 +82,7 @@ Code runs an action only when a deterministic finding of **this company, of a ma
 target** supports it. A finding made by the daily canary supports nothing.
 
 **The emergency stop is not an action.** The guard can only propose it, when a critical finding of the kinds
-`pq-verify-disagreement`, `csprng-failure`, `code-transparency-mismatch`, `key-log-event`, `injection-campaign` or `tamper-alarm` calls
+`pq-verify-disagreement`, `csprng-failure`, `code-transparency-mismatch`, `key-log-event`, `injection-campaign`, `tamper-alarm` or `signed-terms-tamper` calls
 for it.
 
 - **In Purser Cloud,** the proposal is a row the owner sees under Security. "Review and confirm with your passkey"

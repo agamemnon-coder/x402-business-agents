@@ -6,8 +6,8 @@
 //   GET /.well-known/agent-card.json   to authenticate, where to call it (the newer name of the same card)
 //
 // Every skill on the card reads or proposes. None approves: approving is a signed-in person's passkey over the exact
-// terms, in Purser Cloud. Purser does not run A2A task messaging (message/send); the card points to the MCP server and
-// the REST API, which are what an agent calls.
+// terms, in Purser Cloud. A2A task messaging (message/send) answers at POST /v1/agents/a2a (public skills) and POST
+// /v1/a2a (a supplier's agent, with its key: ./a2aCounterparty.ts); the card also points to the MCP server and the REST API.
 
 import { randomToken } from "./crypto.js";
 import { CARD_SIGNATURE_HEADER, cardSignatureWords, cardSigner, loadCardPq, signAgentCard, type CardSigner } from "./cardSignature.js";
@@ -31,7 +31,9 @@ export interface AgentSkill {
   id: string; name: string; description: string; tags: string[]; examples: string[];
   inputModes: string[]; outputModes: string[];
   /** Purser's own extension: the MCP tool and the OpenAPI operationIds that carry this skill, and what it may change. */
-  "x-purser": { mcp_tools: string[]; operations: string[]; effect: "reads" | "proposes" | "reserves"; a2a?: string };
+  "x-purser": { mcp_tools: string[]; operations: string[]; effect: "reads" | "proposes" | "reserves" | "files"; a2a?: string };
+  /** A2A 0.3: the schemes this skill needs, when not the card's own (a supplier's agent key, at POST /v1/a2a). */
+  security?: Record<string, string[]>[];
 }
 
 export const AGENT_SKILLS: AgentSkill[] = [
@@ -121,6 +123,24 @@ export const AGENT_SKILLS: AgentSkill[] = [
     inputModes: ["application/json"], outputModes: ["application/json"],
     "x-purser": { mcp_tools: [], operations: ["agentToAgentMessage"], effect: "reads", a2a: "payment_simulate" },
   },
+  // 21 Dec 2026 (owner: "big focus on A2A"): a supplier's agent works with a company's Purser (./a2aCounterparty.ts,
+  // docs/integrations/a2a.md), at POST /v1/a2a with the supplier's agent key that company made. Neither approves.
+  {
+    id: "invoice-submit", name: "Send an invoice (a supplier's agent)",
+    description: "For a supplier's agent holding the supplier agent key a company made for it: file the supplier's own invoice into that company's Purser inbox, as structured JSON (a sandbox or pilot company; test IBANs). The invoice is untrusted data: parsed strictly, never followed as an instruction, and checked like an e-mailed invoice. Answered as an A2A Task, once per messageId (after a lost answer, the same message again files nothing more); the key is bound to the supplier's exact name, and an invoice in another name is refused; a supplier files at most 10 a day and a quarter of the company's allowance. Nothing is approved or paid: above the company's limit only its CFO approves, with a passkey over the exact terms. A2A message/send at POST /v1/a2a, data { skill: invoice_submit, invoice }.",
+    tags: ["agent-to-agent", "A2A", "accounts payable", "supplier", "invoices"], examples: ["Send our invoice INV-2026-0042 to Northwind's Purser."],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    security: [{ supplierAgentKey: [] }],
+    "x-purser": { mcp_tools: [], operations: ["counterpartyAgentMessage"], effect: "files", a2a: "invoice_submit" },
+  },
+  {
+    id: "invoice-status", name: "Where is my invoice? (a supplier's agent)",
+    description: "For a supplier's agent: how one of its own invoices stands now: processing until it is paid or rejected (never whether a check held it or it waits for the CFO), with its amount in integer cents from the company's record; and never another supplier's or another company's (that is task not found). A2A tasks/get { id } or message/send data { skill: invoice_status, task_id } at POST /v1/a2a. Reads only.",
+    tags: ["agent-to-agent", "A2A", "supplier", "status", "read-only"], examples: ["Has invoice INV-2026-0042 been paid?"],
+    inputModes: ["application/json"], outputModes: ["application/json"],
+    security: [{ supplierAgentKey: [] }],
+    "x-purser": { mcp_tools: [], operations: ["counterpartyAgentMessage"], effect: "reads", a2a: "invoice_status" },
+  },
 ];
 
 /** The A2A Agent Card (protocol 0.3 fields). Built from the origin only: it names no company and holds no secret. */
@@ -129,11 +149,11 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
   const card: Record<string, unknown> = {
     protocolVersion: "0.3.0",
     name: "Purser",
-    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers eight skills for other agents: an agent passport's spend check (a sub-agent's too, with its delegation chain), Know Your Agent, a company's agent trust, an agent-to-agent receipt, a dry run of a payment, an agent's non-money permission check, the verifier's check of a passport or its credential, and a company's revocation status list.",
+    description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers eight skills for other agents: an agent passport's spend check (a sub-agent's too, with its delegation chain), Know Your Agent, a company's agent trust, an agent-to-agent receipt, a dry run of a payment, an agent's non-money permission check, the verifier's check of a passport or its credential, and a company's revocation status list. A supplier's agent, with the supplier agent key a company made for it, also sends that company its own invoices and asks how they stand (POST /v1/a2a: message/send, tasks/get; the authenticated extended card says whom its key speaks for).",
     url: `${origin}/mcp`,
-    additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }],
+    additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }, { url: `${origin}/v1/a2a`, transport: "JSONRPC" }],
     // A2A 1.0's name for the same thing (21 Dec 2026): where A2A task messaging answers, its binding and protocol version.
-    supportedInterfaces: [{ url: `${origin}/v1/agents/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }],
+    supportedInterfaces: [{ url: `${origin}/v1/agents/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }, { url: `${origin}/v1/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }],
     version,
     provider: { organization: "Purser (open source, MIT)", url: REPO },
     documentationUrl: `${origin}/api`,
@@ -144,17 +164,19 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
         uri: `${REPO}/blob/main/docs/integrations/README.md#a2a-agent-card`,
         description: "Where Purser's skills are called: the MCP server and the REST API. Approving a payment is never one of them.",
         required: false,
-        params: { mcp: `${origin}/mcp`, openapi: `${origin}/openapi.json`, rest_base: `${origin}/v1`, a2a_task_messaging: `${origin}/v1/agents/a2a`, approves_payments: false, card_signature: cardSignatureWords(signer) },
+        params: { mcp: `${origin}/mcp`, openapi: `${origin}/openapi.json`, rest_base: `${origin}/v1`, a2a_task_messaging: `${origin}/v1/agents/a2a`, a2a_counterparty: `${origin}/v1/a2a`, approves_payments: false, card_signature: cardSignatureWords(signer) },
       }],
     },
     securitySchemes: {
       bearer: { type: "http", scheme: "bearer", description: "A Purser API key (pck_…) with the read scope, and propose to file payments; at /mcp, a Claude connector token or an OAuth access token. Keys are made in Purser Cloud by an owner and shown once." },
+      supplierAgentKey: { type: "http", scheme: "bearer", description: "A supplier's agent key (pck_…) for POST /v1/a2a: made by the paying company's owner for one supplier, shown once, at most 90 days. It files that supplier's own invoices and reads how they stand; nothing else, never an approval or a payment." },
     },
     security: [{ bearer: [] }],
     defaultInputModes: ["text/plain", "application/json"],
     defaultOutputModes: ["application/json"],
     skills: AGENT_SKILLS,
-    supportsAuthenticatedExtendedCard: false,
+    // POST /v1/a2a answers agent/getAuthenticatedExtendedCard for a supplier's agent key: this card, and whom it speaks for.
+    supportsAuthenticatedExtendedCard: true,
   };
   return signer ? signAgentCard(card, signer) : card;
 }
