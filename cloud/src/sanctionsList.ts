@@ -167,7 +167,7 @@ export interface CloudListHealth {
   version: string | null;
   updated_at: string | null;
   age_days: number | null;
-  /** Whether the list here is the one committed with this deployment (after a deploy, upload it again). */
+  /** Whether the list here is the one committed with this deployment (a newer one loads by itself after a deploy). */
   deployed: boolean;
   words: string;
 }
@@ -177,14 +177,14 @@ export async function sanctionsHealth(sql: Sql, now: Date): Promise<CloudListHea
   let m: StoredListMeta | null;
   try { m = await storedListMeta(sql); } catch { m = null; }
   const maxAge = Number(SANCTIONS_MAX_AGE_DEFAULT);
-  if (!m) return { ok: false, status: "missing", version: null, updated_at: null, age_days: null, deployed: false, words: "no sanctions list in Purser Cloud: payments above the limit to pay alone are held until the platform owner uploads it (POST /v1/admin/sanctions)" };
+  if (!m) return { ok: false, status: "missing", version: null, updated_at: null, age_days: null, deployed: false, words: "no sanctions list in Purser Cloud: payments above the limit to pay alone are held until the deployment's own list is loaded (by itself, on the engine's next start and every day) or the platform owner uploads it (POST /v1/admin/sanctions)" };
   const age = Math.max(0, (now.getTime() - Date.parse(m.built_at)) / 86_400_000);
   const stale = !(age <= maxAge);
   const deployed = m.sha256 === SANCTIONS_RECORD_DEPLOYED.dataset_sha256;
   return {
     ok: !stale, status: stale ? "stale" : "fresh", version: m.version, updated_at: m.built_at, age_days: Math.floor(age * 10) / 10, deployed,
-    words: stale ? `the sanctions list was last updated ${m.built_at.slice(0, 10)}, more than ${maxAge} days ago: npm run sanctions:update, deploy, and upload it (POST /v1/admin/sanctions); payments above the limit to pay alone are held`
-      : `the sanctions list was updated ${m.built_at.slice(0, 10)} (${m.version})${deployed ? "" : "; this deployment carries another one: upload it (POST /v1/admin/sanctions)"}`,
+    words: stale ? `the sanctions list was last updated ${m.built_at.slice(0, 10)}, more than ${maxAge} days ago: npm run sanctions:update and deploy; payments above the limit to pay alone are held`
+      : `the sanctions list was updated ${m.built_at.slice(0, 10)} (${m.version})${deployed ? "" : "; this deployment carries another one: it loads by itself when it is newer, or upload it (POST /v1/admin/sanctions)"}`,
   };
 }
 
