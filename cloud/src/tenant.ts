@@ -87,6 +87,9 @@ const COLUMNS = {
   headless_auditor_links: ["id", "label", "created_by", "created_at", "expires_at", "revoked_at"],
   headless_push_subs: ["id", "user_id", "endpoint", "p256dh", "auth", "created_at", "removed_at"],
   headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
+  // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
+  // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
+  a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "filed_kind", "failure", "created_at", "updated_at"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;

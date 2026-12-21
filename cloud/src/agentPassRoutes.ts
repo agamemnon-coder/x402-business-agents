@@ -133,7 +133,7 @@ export const A2aBody = z.object({
   jsonrpc: z.literal("2.0"),
   id: z.union([z.string().max(200), z.number().int()]),
   method: z.string().max(100),
-  params: z.object({ message: z.object({ role: z.literal("user"), messageId: z.string().max(200), kind: z.literal("message").optional(), parts: z.array(z.object({ kind: z.string().max(20), data: z.unknown().optional(), text: z.string().max(2000).optional() }).passthrough()).min(1).max(4) }).passthrough() }).passthrough().optional(),
+  params: z.object({ message: z.object({ role: z.literal("user"), messageId: z.string().max(200), kind: z.literal("message").optional(), parts: z.array(z.object({ kind: z.string().max(20), data: z.unknown().optional(), text: z.string().max(2000).optional() }).passthrough()).min(1).max(4) }).passthrough().optional(), id: z.string().max(200).optional() }).passthrough().optional(),
 }).strict();
 /** The skills A2A messaging answers: the same as the routes, each by name. */
 const A2aSkill = z.discriminatedUnion("skill", [
@@ -550,9 +550,16 @@ async function ap2Mandate(c: AgentPassCtx, slug: string, passSha: string) {
 export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const rpc = (result: unknown) => ({ jsonrpc: "2.0", id: b.id, result });
   const fail = (code: number, message: string) => ({ jsonrpc: "2.0", id: b.id, error: { code, message } });
+  // A2A 0.3's own errors (21 Dec 2026, cloud/src/a2aCounterparty.ts): this endpoint keeps no task (every skill answers one
+  // message with one message), so tasks/get and tasks/cancel find none; streaming and push are not offered.
+  if (b.method === "tasks/get" || b.method === "tasks/cancel") return fail(-32001, "no such task: this public endpoint keeps none (each skill answers one message with one message); a supplier's agent's invoice tasks are at POST /v1/a2a, with its key");
+  if (b.method === "message/stream" || b.method === "tasks/resubscribe") return fail(-32004, "streaming is not offered (capabilities.streaming: false): use message/send");
+  if (b.method.startsWith("tasks/pushNotificationConfig/")) return fail(-32003, "push notifications are not offered (capabilities.pushNotifications: false)");
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");
-  const part = b.params?.message.parts.find((p) => p.kind === "data");
+  const part = b.params?.message?.parts.find((p) => p.kind === "data");
   const ask = A2aSkill.safeParse(part?.data);
+  const named = (part?.data as { skill?: unknown } | undefined)?.skill;
+  if (!ask.success && (named === "invoice_submit" || named === "invoice_status")) return fail(-32602, `${named} is a supplier's agent's skill: send it to POST /v1/a2a with the supplier's agent key the company made`);
   if (!ask.success) return fail(-32602, `one data part naming a skill: ${A2A_SKILLS.join(", ")}, with its arguments`);
   let data: unknown;
   try {

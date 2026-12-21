@@ -7883,8 +7883,9 @@ paths:
                         - messageId
                         - parts
                       additionalProperties: {}
-                  required:
-                    - message
+                    id:
+                      type: string
+                      maxLength: 200
                   additionalProperties: {}
               required:
                 - jsonrpc
@@ -8026,6 +8027,120 @@ paths:
           required: true
           schema:
             type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/a2a":
+    post:
+      operationId: counterpartyAgentMessage
+      tags:
+        - Agent passports (A2A)
+      summary: "A supplier's agent, over A2A (Agent2Agent 0.3, JSON-RPC 2.0), with its supplier's agent key as Authorization: Bearer and no other caller. message/send with one data part naming a skill: invoice_submit { invoice: { supplier: { name (the key's supplier), iban (a test IBAN), ... }, invoice_no, issue_date, due_date, lines, ... } } files the supplier's own invoice into the company's inbox (a sandbox or pilot company; untrusted data, parsed strictly, the same checks as an e-mailed invoice; once per messageId) and answers an A2A Task; invoice_status { task_id }, or tasks/get { id }, answers how that invoice stands now (received, in_review, awaiting_cfo, ready_to_pay, paid, rejected; amounts in integer cents from the company's record), only for the key's own supplier: another supplier's or company's task is -32001. Any public skill of POST /v1/agents/a2a is answered too. tasks/cancel is -32002; agent/getAuthenticatedExtendedCard answers the card and whom the key speaks for. Nothing sent over A2A approves, proposes or pays. Purser's checks read every invoice; above the company's limit only its CFO approves a payment, with a passkey over the exact terms. At most 30 requests a minute per key."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                jsonrpc:
+                  type: string
+                  const: "2.0"
+                id:
+                  anyOf:
+                    - type: string
+                      maxLength: 200
+                    - type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                method:
+                  type: string
+                  maxLength: 100
+                params: {}
+              required:
+                - jsonrpc
+                - id
+                - method
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/a2a/counterparties":
+    post:
+      operationId: createSupplierAgentKey
+      tags:
+        - Agent passports (A2A)
+      summary: "A supplier's agent key, for one supplier's agent to speak A2A with this company at POST /v1/a2a: { supplier_name (the name its invoices carry; it makes the key's supplier ref), expires_in_days? (at most 90) }. An owner or the CFO, signed in with a fresh passkey assertion (a key is refused, 403); a sandbox or pilot company only (403 not_sandbox). The key files that supplier's invoices and reads how they stand, nothing else; it never proposes, approves or pays. Shown once; only its hash is kept; revoked with DELETE /v1/keys/{id}."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                supplier_name:
+                  type: string
+                  minLength: 2
+                  maxLength: 80
+                expires_in_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+              required:
+                - supplier_name
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: listSupplierAgentKeys
+      tags:
+        - Agent passports (A2A)
+      summary: "The company's supplier agent keys (never their secrets): each one's id, supplier ref, when made, its end, when revoked and last used, and how many A2A tasks its supplier started. Reads only."
       security:
         - bearer:
             - read
