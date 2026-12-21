@@ -6,7 +6,7 @@
 
 **Every outside service Purser's code calls: what it does for Purser, what it receives, how critical it is, and how it would be replaced.**
 
-[![Providers: 32](https://img.shields.io/badge/providers-32-2563eb?style=flat-square&labelColor=1f2937)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-ca8a04?style=flat-square&labelColor=1f2937)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../../README.md)
+[![Providers: 35](https://img.shields.io/badge/providers-35-2563eb?style=flat-square&labelColor=1f2937)](#the-register)&nbsp;[![Critical: 3](https://img.shields.io/badge/critical-3-ca8a04?style=flat-square&labelColor=1f2937)](exit-plans.md)&nbsp;[![Contracts: none yet](https://img.shields.io/badge/contracts-none_yet-475569?style=flat-square&labelColor=1f2937)](exit-plans.md#contracts-what-a-production-contract-must-include)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../../README.md)
 
 </div>
 
@@ -39,13 +39,15 @@ flowchart LR
   P --> cloudflare
   github["GitHub<br/>important"]
   P --> github
-  OPT["25 optional integrations<br/>opt-in, per company"]
+  eusanctionslist["European Commission (EU consolidated financial sanctions list)<br/>important"]
+  P --> eusanctionslist
+  OPT["27 optional integrations<br/>opt-in, per company"]
   P -.-> OPT
 ```
 
 ## The register
 
-32 providers: 3 critical, 3 important, 25 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
+35 providers: 3 critical, 4 important, 27 optional (switched on per company), 1 not in the product. Critical or important means the function it supports stops or degrades without it (DORA Art. 3(22)); each has an [exit plan](exit-plans.md).
 
 | Provider | Function for Purser | Data it receives (level) | Criticality | Hosts the code calls | Location | Contract | Exit and substitution |
 |---|---|---|---|---|---|---|---|
@@ -81,6 +83,9 @@ flowchart LR
 | **Blockstream Esplora** | Returns the 80-byte headers of the blocks a timestamp proof names, so the proof is then checked offline (npm run witness -- upgrade) | Bitcoin block heights and hashes; no company or personal data (Public) | optional (opt-in) | `blockstream.info` | Blockstream's public service | none: a public API, used without an account | Any other Esplora instance (--esplora), or a Bitcoin node of one's own |
 | **npm registry** | Reads each published package's visibility, publishers and how its latest version was published (npm run owner-account-check: src/ops/ownerAccounts.ts) | Purser's own package names; no company or personal data (Public) | optional (opt-in) | `registry.npmjs.org` | npm's public registry | none: the public registry on its terms of use | Another registry or a git dependency; the check itself is optional |
 | **IndexNow (api.indexnow.org)** | Receives the public site's sitemap URLs when the owner runs npm run indexnow (scripts/indexnow.ts), so the engines fetch the changed pages | The public site's own page addresses and its IndexNow key, which is public by design; no company or personal data (Public) | optional (opt-in) | `api.indexnow.org` | The search engines' shared public endpoint | none: a public protocol, used without an account | Submitting the sitemap in each engine's webmaster tools, or waiting for their crawlers; the submission itself is optional |
+| **European Commission (EU consolidated financial sanctions list)** | Supplies the list Purser screens every payee and pilot company against: the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; payments read the committed dataset, never the publisher | Nothing of Purser's: a plain download of the public list; names are screened locally, no company or personal data is sent (Public) | important | `webgate.ec.europa.eu` | The European Commission's public file service | none: a public file, downloaded without an account | The same list from the EU open data portal (data.europa.eu), or a commercial screening provider; the UN and OFAC lists add to it but do not replace it. [Exit plan](exit-plans.md#eu-sanctions-list) |
+| **United Nations Security Council (consolidated sanctions list)** | Adds the UN list to the screening dataset when the owner runs npm run sanctions:update -- --un (or --all) | Nothing of Purser's: a plain download of the public list; no company or personal data is sent (Public) | optional (opt-in) | `scsanctions.un.org` | The United Nations' public file service | none: a public file, downloaded without an account | The EU list, which carries the UN's designations into EU law, or a commercial screening provider |
+| **US Treasury OFAC (SDN list)** | Adds the SDN list (and its EVM addresses) to the screening dataset when the owner runs npm run sanctions:update -- --ofac (or --all) | Nothing of Purser's: a plain download of the public list; no company or personal data is sent (Public) | optional (opt-in) | `sanctionslistservice.ofac.treas.gov` | The US Treasury's public sanctions list service | none: a public file, downloaded without an account | A commercial screening provider; the EU list is the one Purser must apply |
 
 ## Transfers (GDPR Chapter V)
 
@@ -120,6 +125,9 @@ Per provider: who Purser would contract with, that entity's country, where the d
 | **Blockstream Esplora** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **npm registry** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **IndexNow (api.indexnow.org)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **European Commission (EU consolidated financial sanctions list)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **United Nations Security Council (consolidated sanctions list)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **US Treasury OFAC (SDN list)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 
 ## To confirm by the owner
 

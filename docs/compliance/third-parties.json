@@ -512,6 +512,49 @@
       "substitutes": "Submitting the sitemap in each engine's webmaster tools, or waiting for their crawlers; the submission itself is optional",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/lib/indexNow.ts", "scripts/indexnow.ts"]
+    },
+    {
+      "id": "eu-sanctions-list",
+      "name": "European Commission (EU consolidated financial sanctions list)",
+      "service": "The official consolidated list of persons, groups and entities subject to EU financial sanctions, published as a public file",
+      "functions": ["Supplies the list Purser screens every payee and pilot company against: the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; payments read the committed dataset, never the publisher"],
+      "criticality": "important",
+      "hosts": ["webgate.ec.europa.eu"],
+      "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; names are screened locally, no company or personal data is sent" }],
+      "location": "The European Commission's public file service",
+      "contract": "none: a public file, downloaded without an account",
+      "substitutes": "The same list from the EU open data portal (data.europa.eu), or a commercial screening provider; the UN and OFAC lists add to it but do not replace it",
+      "exit_plan": "exit-plans.md#eu-sanctions-list",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
+    },
+    {
+      "id": "un-sanctions-list",
+      "name": "United Nations Security Council (consolidated sanctions list)",
+      "service": "The Security Council's consolidated sanctions list, published as a public XML file",
+      "functions": ["Adds the UN list to the screening dataset when the owner runs npm run sanctions:update -- --un (or --all)"],
+      "criticality": "optional",
+      "hosts": ["scsanctions.un.org"],
+      "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; no company or personal data is sent" }],
+      "location": "The United Nations' public file service",
+      "contract": "none: a public file, downloaded without an account",
+      "substitutes": "The EU list, which carries the UN's designations into EU law, or a commercial screening provider",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
+    },
+    {
+      "id": "ofac-sdn-list",
+      "name": "US Treasury OFAC (SDN list)",
+      "service": "The Office of Foreign Assets Control's Specially Designated Nationals list, published as a public CSV file",
+      "functions": ["Adds the SDN list (and its EVM addresses) to the screening dataset when the owner runs npm run sanctions:update -- --ofac (or --all)"],
+      "criticality": "optional",
+      "hosts": ["sanctionslistservice.ofac.treas.gov"],
+      "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; no company or personal data is sent" }],
+      "location": "The US Treasury's public sanctions list service",
+      "contract": "none: a public file, downloaded without an account",
+      "substitutes": "A commercial screening provider; the EU list is the one Purser must apply",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
     }
   ]
 }

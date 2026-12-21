@@ -30,6 +30,11 @@ const NOT_CALLED: Record<string, string> = {
   "schema.org": "the JSON-LD vocabulary named in each page's structured data (@context), never fetched",
   // 20 Dec 2026: the DID document's JSON-LD contexts (src/agentpass/did.ts), named so verifiers know the terms; never fetched.
   "w3id.org": "the security vocabularies named in a company's DID document (@context), never fetched",
+  // 21 Dec 2026 (sanctions screening): each official list's human-readable page beside the file the update script
+  // downloads (src/compliance/sanctions/list.ts SOURCES); the script fetches only the files' hosts, which are registered.
+  "data.europa.eu": "the EU sanctions list's page on the EU open data portal, named beside its file; never fetched",
+  "main.un.org": "the UN Security Council list's page, named beside its file; never fetched",
+  "ofac.treasury.gov": "OFAC's page of the SDN list, named beside its file; never fetched",
   // 21 Dec 2026: IndexNow's documentation, named in a comment of src/lib/indexNow.ts; the code calls api.indexnow.org only.
   "www.indexnow.org": "a link to IndexNow's documentation, in a comment",
   "docs.sigstore.dev": "a link to Sigstore's documentation, in a comment",
