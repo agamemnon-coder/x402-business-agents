@@ -116,6 +116,8 @@ export const DOWNLOADS: Record<string, { type: string; body: Buffer }> = (() => 
 })();
 /** The sponsors' official logos (src/ui/logos/README.md), served as /assets/<name> for the landing's "Built on". */
 export const LOGOS: Record<string, { type: string; body: Buffer }> = {
+  // The public pages' typeface (21 Dec 2026): Mona Sans, weight and width axes, latin (OFL, src/ui/mona-sans-LICENSE.txt).
+  "mona-sans.woff2": { type: "font/woff2", body: readFileSync(new URL("../ui/mona-sans.woff2", import.meta.url)) },
   // Site audit, 19 Nov: the official wordmark scaled to 306 x 42 (3x the badge), resized only; the original stays in src/ui/logos/.
   "logo-airwallex.png": { type: "image/png", body: readFileSync(new URL("../ui/logos/airwallex-306x42.png", import.meta.url)) },
   "logo-metal.svg": { type: "image/svg+xml", body: readFileSync(new URL("../ui/logos/metal.svg", import.meta.url)) },
