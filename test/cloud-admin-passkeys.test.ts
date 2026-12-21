@@ -231,12 +231,10 @@ describe("signing in with the admin's passkey alone", () => {
     expect((await asSession(fresh.json.session as string)).status).toBe(401);
   });
 
-  it("refused past 500 open sign-in challenges; expired ones are cleared, so it opens again", async () => {
-    for (let i = 0; i < 500; i++) expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
-    const busy = await c.req("POST", "/v1/admin/signin/challenge", {});
-    expect([busy.status, busy.json.code]).toEqual([429, "admin_signin_busy"]);
-    c.clock.now = new Date(c.clock.now.getTime() + 6 * 60 * 1000);
-    expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
+  it("is stateless (21 Dec): 600 sign-in challenges in a row are all answered and none is stored, so nobody can fill them and lock the admin out", async () => {
+    const before = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM platform_admin_challenges"))?.n ?? 0;
+    for (let i = 0; i < 600; i++) expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM platform_admin_challenges"))?.n ?? 0).toBe(before);
   });
 
   it("pings the operator's topic on each sign-in, with the admin's id and never a token", async () => {

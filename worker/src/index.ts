@@ -1,6 +1,7 @@
 // The Worker entry: pages are served straight from the bundle; every /api/ request goes to the one Durable Object
 // that holds the relay's state (the runner's last push, the queue, the tickets), so all of them see it in order.
 
+import { CARD_OPS_THROUGH_FREEZE, KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
@@ -422,10 +423,13 @@ export class AwxFx extends WorkerEntrypoint<Env> {
   }
   /** Step 2: one sandbox transfer for a test company's signed payment (worker/src/awxPayout.ts), or a fixed reason. */
   async payout(a: PayoutAsk): Promise<PayoutAnswer> {
+    // The platform freeze (src/lib/platformFreeze.ts): nothing is sent.
+    if (kitFrozen(this.env.PLATFORM_FREEZE)) return { ok: false, reason: "switched_off" };
     return this.payoutStub().awxPayoutCreate(a);
   }
   /** Step 2's labelled "Sandbox: move to PAID": the sandbox's own simulation of the company's transfer. */
   async payoutSimulate(a: { company: string; terms_sha256: string }): Promise<SimulateAnswer> {
+    if (kitFrozen(this.env.PLATFORM_FREEZE)) return { ok: false, reason: "switched_off" };
     return this.payoutStub().awxPayoutSimulate(a);
   }
 }
@@ -442,7 +446,7 @@ export class AwxGateway extends WorkerEntrypoint<Env> {
     // Purser Cloud's switch and caps stay the locks either way. The key is read here and handed to the desk only.
     const id = this.env.AWX_ACT_CLIENT_ID ?? this.env.AIRWALLEX_CLIENT_ID;
     const key = this.env.AWX_ACT_API_KEY ?? this.env.AIRWALLEX_API_KEY;
-    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT })).call(r);
+    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT, PLATFORM_FREEZE: this.env.PLATFORM_FREEZE })).call(r);
   }
 }
 
@@ -454,6 +458,7 @@ export class AwxGateway extends WorkerEntrypoint<Env> {
 let cardsDesk: AwxCardsDesk | undefined;
 export class AwxCards extends WorkerEntrypoint<Env> {
   async ask(a: CardsAsk): Promise<CardsAnswer> {
+    if (kitFrozen(this.env.PLATFORM_FREEZE) && !CARD_OPS_THROUGH_FREEZE.has(String((a as { op?: unknown }).op))) return { ok: false, code: "writes_off", reason: KIT_FROZEN_WORDS, status: 503 };
     cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: this.env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: this.env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: this.env.AWX_CARDS_WRITE });
     return cardsDesk.ask(a);
   }

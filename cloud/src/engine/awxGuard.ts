@@ -17,6 +17,7 @@
 // What a company is told (invariant 4; security review, 16 Dec 2026): its own use and the caps, never what the other
 // companies moved. The sum across companies decides a payment's fate here and stays here: neither caps() nor a refusal's
 // words carry it (a company polling it would read each other company's payment, its amount and when, as the difference).
+import { freezeState } from "../platformFreeze.js";
 import type { ActGuard, SpendKind } from "../../../src/airwallex/routedRail.js";
 import { ActCapReached } from "../../../src/airwallex/routedRail.js";
 import type { Sql } from "../store.js";
@@ -66,6 +67,8 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
   return {
     async blocked() {
       if (!o.gateway) return "this deployment has no Airwallex gateway";
+      // The platform freeze (../platformFreeze.ts), before anything else is asked: nothing is sent while it stands.
+      if ((await freezeState(o.sql)).on) return "the platform is frozen by its operator: nothing is sent to Airwallex until it is lifted";
       const s = await switches();
       if (!s) return "the switches could not be read";
       if (!on(s, "awx_act")) return "Airwallex actions are switched off (awx_act)";

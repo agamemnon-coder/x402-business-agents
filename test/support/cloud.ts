@@ -9,6 +9,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
+import { sessionToken, type Role } from "../../cloud/src/auth.js";
+import { recordSession } from "../../cloud/src/sessions.js";
 import type { EngineApi } from "../../cloud/src/engine/api.js";
 import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
@@ -279,4 +281,13 @@ export async function legacyChildKey(c: TestCloud, parentKey: string, scopes: st
   await c.env.sql.run("INSERT INTO api_keys (id, tenant_id, name, scopes, secret_sha256, created_by, created_by_user, parent_key, purpose, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
     [id, p.tenant_id, "legacy child", scopes.join(" "), await sha256Hex(randomTokenPart), parentId, p.created_by_user, parentId, c.clock.now.toISOString(), p.expires_at]);
   return `pck_${id}_${randomTokenPart}`;
+}
+
+/**
+ * A session token for a person of a company, listed as a passkey sign-in lists it (cloud/src/sessions.ts): since 21 Dec a
+ * company's session without its row is refused (only a /try test company's and the demo guest's have none).
+ */
+export async function listedSession(c: Pick<TestCloud, "env" | "clock">, a: { tenantId: string; userId: string; role: Role; gen?: number; via?: "oidc" }): Promise<string> {
+  const sid = await recordSession(c.env.sql, { tenantId: a.tenantId, userId: a.userId, userAgent: "test", ip: null, now: c.clock.now, expiresAt: new Date(c.clock.now.getTime() + 15 * 60_000) });
+  return sessionToken(c.env.sessionSecret, { tenantId: a.tenantId, userId: a.userId, role: a.role, gen: a.gen ?? 0, sid, ...(a.via ? { via: a.via } : {}) }, c.clock.now);
 }
