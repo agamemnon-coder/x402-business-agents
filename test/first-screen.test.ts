@@ -15,7 +15,6 @@ import { readmeFull } from "./readmeFull.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { readmeInFull } from "../scripts/readme-in-full.js";
 import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
-import { TRY_URL } from "../src/redesign/ui.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 import { centredTop, inOrder, lineOf, lineStarting, nextNonBlank, sectionOf, tableFrom } from "./support/docFacts.js";

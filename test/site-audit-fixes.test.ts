@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONTACT_LINE, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL } from "../src/config/brand.js";
+import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
 import { PRIVACY_CONTACT } from "../src/redesign/privacy.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 import { homePage } from "../src/redesign/home.js";

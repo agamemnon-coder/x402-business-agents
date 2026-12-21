@@ -347,7 +347,7 @@ export function verifyProofBundleIndependent(bundle: unknown, o: IndependentOpti
   try { checks = fileChecks(bundle); } catch { checks = [{ check: "error", ok: false }]; }
   const formatOk = checks[0]?.check === "format" && checks[0].ok;
   if (formatOk && (bundle as Record<string, unknown>).pq_approval !== undefined) {
-    let ok = false;
+    let ok: boolean;
     try { ok = pqApprovalOk(bundle as Record<string, unknown>); } catch { ok = false; }
     checks.push({ check: "post-quantum signature", ok });
   }

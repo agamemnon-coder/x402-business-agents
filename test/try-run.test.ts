@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { GUIDE, RUN, SAME_STEP, START, STEPS } from "../cloud/src/tryCopy.js";
+import { GUIDE, RUN, SAME_STEP, STEPS } from "../cloud/src/tryCopy.js";
 import { RUN_JS, START_LOGOS, STEP_PROOF, TOUR_JS } from "../cloud/src/try/run.js";
 import { LOGO_FILES } from "../cloud/src/try/logos.gen.js";
 import { tryPage } from "../cloud/src/tryPage.js";

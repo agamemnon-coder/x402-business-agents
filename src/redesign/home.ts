@@ -12,7 +12,7 @@
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
-import { CAVEAT_LINE, CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
+import { CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import type { Awx1Record } from "../awx/scenario.js";
 import { agentRun, type AgentRun } from "./run.js";
 import { AWX_RUN_FILE, AWX_RUN_STEPS_ID, awxRun } from "./awxRun.js";

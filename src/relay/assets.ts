@@ -36,7 +36,6 @@ import { inlinePhonePage } from "../approve/integrity.js";
 import { readIndexNowKey } from "../lib/indexNow.js";
 import { htmlToMarkdown } from "../lib/htmlMarkdown.js";
 import { INDEXABLE_PATHS, canonicalUrl } from "../lib/siteIndex.js";
-import { SITE_URL } from "../ui/siteUrl.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 /** The Agent Skills discovery index and the SKILL.md files it names (src/redesign/agentSkills.ts), from the repository. */

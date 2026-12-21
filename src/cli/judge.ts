@@ -53,7 +53,10 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   // "/" as the relay answers it (worker/src/core.ts): Home itself, and with a query (?recorded, ?autonomy, ?signin…) the
   // CFO dashboard's page.
   const dashboard = page(CSP, () => PAGE);
-  const home = page(HOME_CSP, () => HOME_PAGE);
+  // Home holds the live demo (21 Dec 2026), and its passkey belongs to localhost: opened as 127.0.0.1, Home goes to the
+  // same address under localhost, as the full demo does (./judgeTry.ts).
+  const homeHere = page(HOME_CSP, () => HOME_PAGE);
+  const home = (req: express.Request, res: express.Response) => { if (/^127\.0\.0\.1(:\d{1,5})?$/.test(req.headers.host ?? "")) res.redirect(302, `http://localhost:${req.socket.localPort}${req.path === "/home" ? "/home" : "/"}`); else homeHere(req, res); };
   app.get("/", (req, res) => (new URL(req.originalUrl, "http://judge.local").search ? dashboard : home)(req, res));
   app.get("/home", home);
   app.get("/watch", page(FILM_WATCH_CSP, () => FILM_WATCH_PAGE));

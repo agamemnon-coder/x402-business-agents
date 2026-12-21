@@ -16,7 +16,6 @@
 // the refusal in sight.
 
 import { readFileSync } from "node:fs";
-import { esc, icon } from "./ui.js";
 
 /** The two records the explainer reads. */
 export const MONEY_FLOW_RECORDS = ["docs/proof/try-paid.json", "docs/proof/try-refused.json"] as const;

@@ -51,7 +51,7 @@ async function payment(second: boolean, ip: string): Promise<{ paid: ProofBundle
   }
   const invoice = ((await c.req("POST", "/v1/engine/samples/clean", { key: s })).json.invoice as { id: string }).id;
   const p = (await c.req("POST", `/v1/engine/invoices/${invoice}/pay`, { key: s })).json.proposal as { id: string; challenge: string; terms_sha256: string };
-  const hw = phone.assert({ challenge: p.challenge, ...at, counter: ++n }, SALT);
+  const hw = phone.assert({ challenge: p.challenge, ...at, counter: n + 1 }, SALT);
   const leg = second ? ((await c.req("GET", "/v1/engine/passkey/pq/wraps", { key: s })).json as { legs: LegRecord[] }).legs[0] : null;
   const signed = { credential: withoutPrf(hw), ...(leg ? { pq: await ask({ op: "assert", record: leg, prf: prf(hw), challenge: p.challenge, rp }) } : {}) };
   expect((await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s, body: { terms_sha256: p.terms_sha256, ...signed } })).json).toMatchObject({ status: "approved" });

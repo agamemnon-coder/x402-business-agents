@@ -8,7 +8,7 @@
 import { outLink, repoHref, repoText } from "./productPage.js";
 import { committedWall, type EvidenceWall } from "./evidenceWall.js";
 import { EV_TAG_WORDS, evidenceItems, fromWall, itemHref, securityEvidence, type EvGroup, type EvItem } from "./securityEvidence.js";
-import { CI_CSS, ciChecksHtml } from "./ciChecks.js";
+import { ciChecksHtml } from "./ciChecks.js";
 import { esc } from "./ui.js";
 
 /** A doc as running text: bold and code marks out, line breaks as spaces. */

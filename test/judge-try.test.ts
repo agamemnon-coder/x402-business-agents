@@ -2,6 +2,7 @@
 // recording-mode script), answered by Purser Cloud in the judge's own process, with a label that says it is the
 // offline copy; its API works with no key and no network (a test company starts, code reads, the simulated bank pays).
 // The earlier task demo moved to /tasks. The browser run is test/browser/judge-try.check.ts.
+import { tryRedirect } from "../src/lib/tryRedirect.js";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CHECK_PATHS, judgeMenu, startJudge } from "../src/cli/judge.js";
@@ -19,7 +20,10 @@ const hosted = async () => tryPageResponse(new Request("https://kit11.max-31b.wo
 
 describe("npm run judge: the hands-on /try, offline", () => {
   it("serves the hosted page's v2 frame (the Live engine rail), for this origin, with the offline label", async () => {
-    const res = await fetch(`${base}/try`);
+    // 21 Dec 2026: the short demo is Home's first screen, /try goes there, and every step of it is at /try/full.
+    const old = await fetch(`${base}/try`, { redirect: "manual" });
+    expect([old.status, old.headers.get("location")]).toEqual([302, tryRedirect("")]);
+    const res = await fetch(`${base}/try/full`);
     expect(res.status).toBe(200);
     const html = await res.text();
     for (const marker of ["pv-rail", "Live engine", "pv-shell", '<main id="main">']) expect({ marker, has: html.includes(marker) }).toEqual({ marker, has: true });
@@ -35,7 +39,7 @@ describe("npm run judge: the hands-on /try, offline", () => {
 
   it("says code reads the invoice and the simulated bank pays, in place of each of the hosted page's fixed words", async () => {
     const page = await hosted();
-    const offline = await (await fetch(`${base}/try`)).text();
+    const offline = await (await fetch(`${base}/try/full`)).text();
     for (const [h, o] of OFFLINE_WORDS) {
       expect({ h, hosted: page.includes(h) }).toEqual({ h, hosted: true });
       expect({ h, offline: offline.includes(h), says: offline.includes(o) }).toEqual({ h, offline: false, says: true });
@@ -60,9 +64,10 @@ describe("npm run judge: the hands-on /try, offline", () => {
   });
 
   it("sends 127.0.0.1 to localhost, where the passkey belongs", async () => {
-    const r = await fetch(`${base.replace("localhost", "127.0.0.1")}/try?present=1`, { redirect: "manual" });
-    expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe(`${base}/try?present=1`);
+    for (const path of ["/try/full?present=1", "/home", "/"]) {
+      const r = await fetch(`${base.replace("localhost", "127.0.0.1")}${path}`, { redirect: "manual" });
+      expect([path, r.status, r.headers.get("location")]).toEqual([path, 302, `${base}${path}`]);
+    }
   });
 
   it("keeps the earlier task demo at /tasks, and checks and names both", async () => {

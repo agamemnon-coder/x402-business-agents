@@ -5,7 +5,6 @@
 // every internal link answers (old addresses redirect, anything else gets the clean 404).
 import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { LIVE_CARDS_JS } from "../src/redesign/cardCent.js";
-import { WATCH_IN_MENU } from "../src/config/film.js";
 import { cardSceneData, VISA_CARD_SCENE_JS } from "../src/redesign/visaCardScene.js";
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";

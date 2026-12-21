@@ -3,7 +3,6 @@
 // /?autonomy, as the README and the deck link them); the CFO's viewer link (#view=…, never sent to a server) goes on
 // from Home to the dashboard. The browser side of the same: test/browser/root.check.ts.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startJudge } from "../src/cli/judge.js";

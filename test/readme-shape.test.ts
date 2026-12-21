@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import { readmeInFull } from "../scripts/readme-in-full.js";
 import { readmeLine, type Summary } from "../scripts/test-count.js";
 import { liveRunCount } from "../src/redesign/runs.js";
-import { stripFigures } from "../scripts/readme-proof-strip.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md");
