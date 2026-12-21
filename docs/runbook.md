@@ -27,6 +27,14 @@ run is expected (the runner synced in the last 30 minutes, or the Worker variabl
 between live runs it answers 200 with "Recorded demo · the live runner runs during live runs" and the codes that stood
 at the runner's last sync (`src/ops/publicHealth.ts`).
 
+**No runner expected** (21 Dec 2026): the demo runner that synced to the hosted relay last synced on 14 Nov 2026 and is
+retired, and its silence made `/health/live` answer 503 `runner_down` to every uptime probe. The runner is now an
+optional component: the relay expects one only when the Worker's plain variable `RUNNER_EXPECTED` is `on` (or
+`LIVE_RUN=on`). Off, the default, `/health` and `/health/live` say `runner: "retired"` with "Demo runner retired 14 Nov
+2026", the codes that stood at its last sync as a dated record (`alerts_at_last_sync`, deciding nothing), and answer
+200 unless a security alarm was raised in the last 24 hours (`security_alarm`, 503; `retiredHealth`). Set
+`RUNNER_EXPECTED=on` before a runner syncs to the relay again, so its silence is an alarm once more.
+
 **A honeytoken was used** (X-PLAN-051): the platform's security log (`GET /v1/admin/security-log`) shows a
 `honeytoken.used` event with the caller's address and the token's id (`honeytoken_id`), and the `honeytoken` alarm.
 It has its own alarm, so honeytokens can never use up the tamper alarm; the caller gets the same answer as for any

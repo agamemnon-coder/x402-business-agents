@@ -20,7 +20,7 @@ import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
 import { normalizeCode } from "../../src/passkey/code.js";
 import { AI_GENERATED_HEADER } from "../../src/lib/aiMark.js";
 import { approvalChallengeOf, signInChallengeOf } from "../../src/lib/challengeDomain.js";
-import { publicHealth, publicStatus, type Health } from "../../src/ops/publicHealth.js";
+import { publicHealth, publicStatus, retiredHealth, type Health } from "../../src/ops/publicHealth.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
 import type { MetalRecorded } from "./metalInspector.js";
 import type { AltaTxTarget } from "./altaTx.js";
@@ -663,6 +663,12 @@ export class Relay {
 
   /** liveRun: a live run is declared (the Worker's LIVE_RUN variable), so /health keeps the alarm however long the runner is silent. */
   /**
+   * runnerExpected: whether a runner is expected to sync at all (the Worker's RUNNER_EXPECTED variable, off there by
+   * default since the demo runner retired on 14 Nov 2026). Absent here it is true, the relay's behaviour before. False,
+   * and no live run declared: /health and /health/live answer retiredHealth (src/ops/publicHealth.ts), where the
+   * runner's silence is no alarm and security.ok decides.
+   */
+  /**
    * liveAgents: /try/sign's spend on live agents today, read from its own instance ("try-sign", worker/src/index.ts),
    * where its table is; absent, /health says nothing about it.
    */
@@ -675,7 +681,7 @@ export class Relay {
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
    * that holds the private key (the relay never does). Absent, the push routes answer 404 and nothing is sent.
    */
-  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
+  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
     this.now = opts.now ?? (() => new Date());
     this.alarmRules = alarmRules(opts.securityAlarms);
     this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
@@ -913,20 +919,26 @@ export class Relay {
     // /health/live is the alarm, for an uptime monitor and the CFO: 503 while anything is wrong or the runner has stopped
     // syncing. /health is what anyone sees: the same while a live run is expected (the runner synced in the last 30
     // minutes, or LIVE_RUN declares one); between live runs, 200 and "Recorded demo · the live runner runs during live runs".
+    // With no runner expected at all (RUNNER_EXPECTED off: the demo runner retired on 14 Nov 2026), both say so and
+    // answer 503 only on a security alarm (retiredHealth).
     if (route("GET", "/health") || route("GET", "/health/live")) {
       const state = this.state();
       const raw = state?.snapshot.health as Health | undefined;
       // A runner too old to send health is "unknown", never "ok".
       const ok = raw && typeof raw.at === "string" && Array.isArray(raw.alerts) ? raw : null;
       const info = state ? this.relayInfo(state) : null;
-      const h = path === "/health/live" ? publicHealth(ok, info?.age_ms ?? null) : publicStatus(ok, info?.age_ms ?? null, { liveRun: this.opts.liveRun, lastSync: info?.synced_at ?? null });
+      const securityOk = this.securityAlarms().alarms_24h === 0;
+      // No runner expected (RUNNER_EXPECTED off, no live run declared): its silence is no alarm, security.ok decides.
+      const h = this.opts.runnerExpected === false && this.opts.liveRun !== true
+        ? retiredHealth(ok, securityOk, info?.synced_at ?? null)
+        : path === "/health/live" ? publicHealth(ok, info?.age_ms ?? null) : publicStatus(ok, info?.age_ms ?? null, { liveRun: this.opts.liveRun, lastSync: info?.synced_at ?? null });
       // Section 6 (Max, 7 Nov): today's spend on /try/sign's live agents, against its daily budget, on /health.
       const live = path === "/health" ? await this.liveAgentsToday() : null;
       // Whether a security alarm was raised in the last 24 hours, as one boolean (v1.7.0): counts per rule told anyone
       // how near a threshold their own attempts were. The counts are behind the viewer key (/api/security).
       // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
       const build = { sha: this.opts.build?.sha ?? null, built_at: this.opts.build?.built_at ?? null };
-      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: { ok: this.securityAlarms().alarms_24h === 0 } });
+      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: { ok: securityOk } });
     }
     // The live Airwallex events feed: public, read-only, four fields of each verified webhook (./awxEvents.ts).
     if (path === AWX_EVENTS_PATH) {

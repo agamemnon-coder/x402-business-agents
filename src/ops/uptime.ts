@@ -38,14 +38,16 @@ export const UPTIME_TARGETS: readonly UptimeTarget[] = [
   { key: "kit11_security", host: "kit11", label: "kit11 /security", method: "GET", url: `${STATUS_PAGES}/security`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
   {
     key: "kit11_health", host: "kit11", label: "kit11 /health", method: "GET", url: `${STATUS_SITE}/health`, p95_ms: API_P95_MS,
-    expect: "200 or 503 (the runner's alarm), /health's JSON: a status and a list of alerts",
-    // 503 is /health's own answer while a runner alarm stands (worker/src/core.ts): the site answered as designed.
+    expect: "200 or 503 (an alarm), /health's JSON: a status and a list of alerts",
+    // 503 is /health's own answer while an alarm stands (worker/src/core.ts): a security alarm, or the runner's while
+    // one is expected (RUNNER_EXPECTED=on or LIVE_RUN=on). The site answered as designed.
     pass: (status, _t, body) => { const b = obj(parsed(body)); return (status === 200 || status === 503) && typeof b?.status === "string" && Array.isArray(b.alerts); },
   },
   {
     key: "kit11_health_live", host: "kit11", label: "kit11 API health (/health/live)", method: "GET", url: `${STATUS_SITE}/health/live`, p95_ms: API_P95_MS,
-    expect: "200, or 503 while the runner is off or alarmed, with JSON naming its status and alerts",
-    // Between live runs the runner is off and /health/live says so with a 503 (runner_down): that is the route working.
+    expect: "200, or 503 while an alarm stands, with JSON naming its status and alerts",
+    // With no runner expected (the demo runner retired 14 Nov 2026; RUNNER_EXPECTED off) /health/live is 200 unless a
+    // security alarm stands; with one expected, a silent runner is a 503 (runner_down). Either is the route working.
     pass: (status, _t, body) => { const b = obj(parsed(body)); return (status === 200 || status === 503) && typeof b?.status === "string" && Array.isArray(b.alerts); },
   },
   { key: "try_home", host: "purser-try", label: "purser-try /", method: "GET", url: `${STATUS_CLOUD}/`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },

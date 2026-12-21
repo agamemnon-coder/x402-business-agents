@@ -12,7 +12,7 @@
 // "offline": the copy `npm run judge` serves. That server has no /health and no runner, so its copy says so, carries no
 // script and links to the hosted page instead of an address that would not answer.
 
-import { RUNNER_DOWN_AFTER_MS } from "../ops/publicHealth.js";
+import { RUNNER_DOWN_AFTER_MS, RUNNER_RETIRED_DAY } from "../ops/publicHealth.js";
 import { CHECKS_END, CHECKS_START } from "../ops/syntheticChecks.js";
 import { SITE_URL } from "../ui/meta.js";
 import { REPO_BLOB } from "./metalStory.js";
@@ -62,6 +62,7 @@ export const STATUS_JS = `(function () {
   var card = document.getElementById("now");
   if (!card) return;
   var DOWN = ${JSON.stringify(minutes(RUNNER_DOWN_AFTER_MS))};
+  var RETIRED = ${JSON.stringify(`Retired ${RUNNER_RETIRED_DAY}`)};
   var CODE = /^[a-z0-9_]{1,40}$/;
   function put(id, text, cls) { var e = document.getElementById(id); if (e) { e.textContent = text; e.className = cls || ""; } }
   function agents(text) { var row = document.getElementById("st-agents-row"); if (row) row.hidden = text === null; if (text !== null) put("st-agents", text); }
@@ -85,11 +86,24 @@ export const STATUS_JS = `(function () {
     var quiet = http === 200 && b.status === "recorded_demo" && b.runner === "off";
     var ok = http === 200 && b.status === "ok" && b.runner === "up" && n === 0;
     var alarm = http === 503 && b.status === "alert" && (b.runner === "up" || b.runner === "down" || b.runner === "unknown");
-    if (!quiet && !ok && !alarm) return unread();
+    // No runner expected (the demo runner retired, 14 Nov 2026): calm while no security alarm stands, else an alarm.
+    var retired = b.runner === "retired" && ((http === 200 && b.status === "ok" && n === 0) || (http === 503 && b.status === "alert" && n > 0));
+    if (!quiet && !ok && !alarm && !retired) return unread();
     var last = b.last_sync == null ? null : when(b.last_sync);
-    if (quiet && b.last_sync != null && !last) return unread();
+    if ((quiet || retired) && b.last_sync != null && !last) return unread();
+    var before = retired && Array.isArray(b.alerts_at_last_sync) ? b.alerts_at_last_sync : [];
+    for (var j = 0; j < before.length; j++) if (typeof before[j] !== "string" || !CODE.test(before[j])) return unread();
     put("st-site", "Up", "good");
     comp("st-c-site", "Up", "up");
+    if (retired) {
+      comp("st-c-relay", "Runner retired", "unknown");
+      card.setAttribute("data-tone", n ? "alarm" : "quiet");
+      put("st-head", n ? "Site up, with a security alarm in the last 24 hours" : "Site up; the demo runner is retired, its runs are recorded");
+      put("st-runner", RETIRED);
+      put("st-sync", last ? "Last synced " + last + " (a dated record, not live)" : "None on record");
+      put("st-alarms", n ? codes : before.length ? "None now; " + before.join(", ") + " at the runner's last sync" : "None", n ? "bad" : before.length ? "" : "good");
+      return agentsOf(b);
+    }
     comp("st-c-relay", b.runner === "up" ? "Syncing" : b.runner === "off" ? "Off between runs" : b.runner === "down" ? "Not syncing" : "No sync on record", b.runner === "up" ? "up" : b.runner === "down" ? "down" : "unknown");
     if (quiet) {
       card.setAttribute("data-tone", "quiet");
@@ -111,6 +125,9 @@ export const STATUS_JS = `(function () {
       put("st-sync", b.runner === "up" ? "In the last " + DOWN : b.runner === "down" ? "Over " + DOWN + " ago" : "None on record");
       put("st-alarms", n ? codes : "No health report from the runner", "bad");
     }
+    agentsOf(b);
+  }
+  function agentsOf(b) {
     var a = b.live_agents_today;
     agents(a && typeof a === "object" && typeof a.usd === "number" && typeof a.budget_usd === "number" && isFinite(a.usd) && isFinite(a.budget_usd) && a.usd >= 0 && a.budget_usd > 0 ? "$" + a.usd.toFixed(2) + " of $" + a.budget_usd.toFixed(2) : null);
   }

@@ -313,13 +313,27 @@ describe("inside one instance, the desk for the path", () => {
     const ns = namespace({ fetch: async (instance) => (instance === "try-sign" ? Response.json({ usd: 0.12, budget_usd: 5 }) : new Response("", { status: 500 })) });
     const { obj } = object({}, ns);
     const health = (await (await obj.fetch(go("/health"))).json()) as { status: string; runner: string; live_agents_today: unknown };
-    expect(health.status).toBe("recorded_demo");
-    expect(health.runner).toBe("off");
+    // RUNNER_EXPECTED unset (the default since the demo runner retired, 14 Nov 2026): the runner is retired, no alarm.
+    expect(health.status).toBe("ok");
+    expect(health.runner).toBe("retired");
     expect(health.live_agents_today).toEqual({ usd: 0.12, budget_usd: 5 });
     expect(ns.calls).toEqual([{ instance: "try-sign", path: LIVE_AGENTS_PATH }]);
+    expect((await obj.fetch(go("/health/live"))).status).toBe(200);
     // A runner sync without the token is refused by the relay's own desk.
     const sync = await obj.fetch(go("/api/runner/sync", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
     expect(sync.status).toBe(401);
+  });
+
+  it("RUNNER_EXPECTED=on (or LIVE_RUN=on) expects a runner again: /health between runs, /health/live the runner's alarm", async () => {
+    const live = (over: Record<string, unknown>) => object(over, namespace({ fetch: async () => new Response("", { status: 500 }) })).obj;
+    const expected = live({ RUNNER_EXPECTED: "on" });
+    expect(await (await expected.fetch(go("/health"))).json()).toMatchObject({ status: "recorded_demo", runner: "off" });
+    expect(await (await expected.fetch(go("/health/live"))).json()).toMatchObject({ status: "alert", runner: "unknown" });
+    expect((await expected.fetch(go("/health/live"))).status).toBe(503);
+    const declared = live({ LIVE_RUN: "on" });
+    expect((await declared.fetch(go("/health"))).status).toBe(503);
+    // Any other value is off.
+    expect((await live({ RUNNER_EXPECTED: "yes" }).fetch(go("/health/live"))).status).toBe(200);
   });
 
   it("/health shows no live agents' spend when the try-sign instance does not answer", async () => {

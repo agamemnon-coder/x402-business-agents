@@ -2103,10 +2103,11 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // The page says plainly whether Claude answers here now (its model set, the switches claude and ask on).
     if ((req.method === "GET" || req.method === "HEAD") && (url.pathname === ASK_PATH || url.pathname === ASK_BUTTON_PATH)) return url.pathname === ASK_PATH ? askPageResponse(url, await askLive(env), url.searchParams.get("embed") === "1" ? null : await demoWaiting({ sql: env.sql, ...(env.blobs ? { blobs: env.blobs } : {}), origin: env.origin ?? "" })) : askButtonResponse();
     // An agent's card on a phone, by its signed link (./agentPhoneCard.ts): read only, no script.
-    if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/card/")) return phoneCardResponse(url, env, now);
+    // Awaited here (as every answer below is), so a failure inside lands in this function's catch, never escapes it.
+    if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/card/")) return await phoneCardResponse(url, env, now);
     // The console (cloud/src/console.ts): the browser pages, everything outside /v1.
     // A company's did:web document (./agentPassRoutes.ts) is a route too, outside /v1 where did:web resolves it.
-    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname) && !isCompanyDidPath(url.pathname)) return consoleResponse(req, url, env);
+    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname) && !isCompanyDidPath(url.pathname)) return await consoleResponse(req, url, env);
     // A browser request that changes something must come from the console's own origin: a page elsewhere cannot make a
     // signed-in browser post here (the console keeps its session in the tab and sends it as a bearer token, so there is
     // no cookie to ride on either). The runner and other programs send no Origin.
@@ -2316,6 +2317,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       return err(e.status, e.message);
     }
     if (e instanceof BadRequest) return err(400, e.message);
+    // An address that is not valid percent-encoding, wherever it was decoded (21 Dec 2026: scanners' paths): the
+    // caller's mistake, 400, never a 500. URIError comes only from decodeURI/decodeURIComponent on what was sent.
+    if (e instanceof URIError) return err(400, "the address is not valid percent-encoding");
     if (e instanceof UnsupportedMediaType) return err(415, e.message);
     if (e instanceof QuotaExceeded) return err(413, e.message);
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }

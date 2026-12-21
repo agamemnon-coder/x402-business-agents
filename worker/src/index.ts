@@ -130,6 +130,12 @@ export interface Env extends GatewayEnv {
   /** "on" declares a live run (a plain var, off by default): /health then keeps the alarm however long the runner is silent. */
   LIVE_RUN?: string;
   /**
+   * "on" when a runner is expected to sync to the relay (a plain var, off by default): /health/live then raises
+   * runner_down when it stops. Off, the demo runner (retired 14 Nov 2026) is reported as retired and its silence is no
+   * alarm; a security alarm still is (src/ops/publicHealth.ts retiredHealth). LIVE_RUN=on implies it.
+   */
+  RUNNER_EXPECTED?: string;
+  /**
    * Cloudflare Web Analytics' site token (./webAnalytics.ts): public by design, it is in every counted page. Set by the
    * owner (worker/README.md); no script or config here sets it. Unset, empty or not 32 hex characters: no beacon and
    * every page's CSP unchanged.
@@ -363,7 +369,7 @@ export class RelayObject extends DurableObject<Env> {
     return (this.relay ??= new Relay(this.ctx.storage.sql, {
       // The private key goes into the sender only; the relay holds the public key.
       ...(vapid ? { push: { publicKey: vapid.publicKey, send: pushSender(vapid) } } : {}),
-      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
+      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
       ...(this.env.SECURITY_ALARMS ? { securityAlarms: this.env.SECURITY_ALARMS } : {}),
       // /health's live agents: read from the try-sign instance, where their spend is kept (code review, 13 Nov).
       liveAgents: async () => {

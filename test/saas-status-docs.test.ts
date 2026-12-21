@@ -508,6 +508,35 @@ describe("/status against the relay's own logic at other times (worker/src/core.
   });
 });
 
+// 21 Dec 2026: the demo runner retired on 14 Nov; with RUNNER_EXPECTED off the relay says so, and the page says it plainly.
+describe("/status with no runner expected (the demo runner retired 14 Nov 2026)", () => {
+  const html = statusPage();
+  const retired = { status: "ok", runner: "retired", words: "x", alerts: [], alerts_at_last_sync: [], checked_at: "2026-11-14T12:00:00.000Z", last_sync: "2026-11-14T12:00:00.000Z" };
+
+  it("calm, with the retirement and the last sync as a dated record", async () => {
+    expect(await shown(html, answer(200, retired))).toEqual({ tone: "quiet", head: "Site up; the demo runner is retired, its runs are recorded", site: "Up", runner: "Retired 14 Nov 2026", sync: "Last synced 14 Nov 2026, 12:00 UTC (a dated record, not live)", alarms: "None", agents: null, good: ["st-site", "st-alarms"], bad: [] });
+    expect(await shown(html, answer(200, { ...retired, last_sync: null, checked_at: null }))).toMatchObject({ tone: "quiet", sync: "None on record" });
+    expect(await shown(html, answer(200, { ...retired, alerts_at_last_sync: ["ledger_mismatch"] }))).toMatchObject({ tone: "quiet", alarms: "None now; ledger_mismatch at the runner's last sync", good: ["st-site"] });
+  });
+
+  it("a security alarm is an alarm, never 'None'", async () => {
+    expect(await shown(html, answer(503, { ...retired, status: "alert", alerts: ["security_alarm"] }))).toEqual({ tone: "alarm", head: "Site up, with a security alarm in the last 24 hours", site: "Up", runner: "Retired 14 Nov 2026", sync: "Last synced 14 Nov 2026, 12:00 UTC (a dated record, not live)", alarms: "security_alarm", agents: null, good: ["st-site"], bad: ["st-alarms"] });
+  });
+
+  it("against the relay's own logic: its answer, read by the page", async () => {
+    const relay = new Relay(sqlOver(new Database(":memory:")), { relayToken: "status-retired-token", runnerExpected: false });
+    const live = () => relay.fetch(new Request("https://x.test/health/live"));
+    expect((await live()).status).toBe(200);
+    expect(await shown(html, () => relay.fetch(new Request("https://x.test/health")))).toMatchObject({ tone: "quiet", runner: "Retired 14 Nov 2026", sync: "None on record", alarms: "None" });
+  });
+
+  it("anything else with a retired runner is not read as good", async () => {
+    for (const [status, body] of [[503, retired], [200, { ...retired, status: "alert", alerts: ["security_alarm"] }], [200, { ...retired, alerts: ["security_alarm"] }], [503, { ...retired, status: "alert" }], [200, { ...retired, last_sync: "yesterday" }], [200, { ...retired, alerts_at_last_sync: ["<b>x</b>"] }]] as [number, unknown][]) {
+      expect({ status, body, shown: await shown(html, answer(status, body)) }).toEqual({ status, body, shown: COULD_NOT });
+    }
+  });
+});
+
 describe("/status when /health fails or answers something unexpected", () => {
   const html = statusPage();
   const ok = { status: "ok", runner: "up", alerts: [], checked_at: "2026-11-12T09:30:00.000Z" };
