@@ -357,6 +357,7 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
   if (p.exp > now.getTime() + cap || (typeof p.i === "number" && p.exp - p.i > cap)) throw new AuthError(401, "bad session");
   // And a session without a row is a test company's or the demo guest's only: a person's own session is always listed
   // (./sessions.ts), so it can be ended on its own and sits idle no longer than its role allows.
+  if (p.m !== undefined && p.m !== "oidc") throw new AuthError(401, "bad session");
   if (p.s === undefined && !ROWLESS_SESSIONS(String(p.t))) throw new AuthError(401, "this sign-in is no longer valid");
   // A person erased, given another role or signed out since the token was issued, or a closed company: access ends at once.
   const user = await sql.first<{ role: Role; erased_at: string | null; session_gen: number; closed_at: string | null; deactivated_at: string | null }>(

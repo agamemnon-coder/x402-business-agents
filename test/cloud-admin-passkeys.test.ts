@@ -232,6 +232,7 @@ describe("signing in with the admin's passkey alone", () => {
   });
 
   it("is stateless (21 Dec): 600 sign-in challenges in a row are all answered and none is stored, so nobody can fill them and lock the admin out", async () => {
+    expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
     const before = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM platform_admin_challenges"))?.n ?? 0;
     for (let i = 0; i < 600; i++) expect((await c.req("POST", "/v1/admin/signin/challenge", {})).status).toBe(200);
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM platform_admin_challenges"))?.n ?? 0).toBe(before);
