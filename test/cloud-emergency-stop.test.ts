@@ -262,7 +262,8 @@ describe("the rail asks the stop once more, immediately before every create", ()
     const sim = bank(""), awx = bank("AWX-");
     const routes = new Map<string, { bank: "airwallex" | "simulated"; twin: string | null }>();
     const spent: string[] = [], released: string[] = [];
-    const guard: ActGuard = { blocked: async () => null, spend: async (a) => { spent.push(a.key); }, release: async (k) => { released.push(k); } };
+    // As the Cloud's guard (cloud/src/engine/awxGuard.ts): true when this call newly spoke for the key (review C2).
+    const guard: ActGuard = { blocked: async () => null, spend: async (a) => { const fresh = !spent.includes(a.key); spent.push(a.key); return fresh; }, release: async (k) => { released.push(k); } };
     const rail = new RoutedRail(awx.rail, sim.rail, { get: (k) => routes.get(k) ?? null, set: (k, v) => { routes.set(k, v); } }, guard, undefined, () => undefined, railStop(db));
     const held = () => (db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'transfer.held_before_create'").all() as { subject: string; payload_json: string }[]).map((r) => ({ subject: r.subject, ...JSON.parse(r.payload_json) as object }));
     return { db, sim, awx, rail, spent, released, held, stopNow: () => setSetting(db, "human", "freeze", "on") };
