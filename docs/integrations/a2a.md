@@ -80,9 +80,9 @@ The answer is an A2A Task:
 
 ```json
 { "kind": "task", "id": "tsk_…", "contextId": "ctx_…",
-  "status": { "state": "working", "timestamp": "…", "message": { "role": "agent", "parts": [{ "kind": "text", "text": "Checked and ready to pay; … Nothing sent over A2A approves, proposes or pays. …" }] } },
+  "status": { "state": "working", "timestamp": "…", "message": { "role": "agent", "parts": [{ "kind": "text", "text": "The company has the invoice. … Nothing sent over A2A approves, proposes or pays. …" }] } },
   "artifacts": [{ "artifactId": "inv_…", "name": "invoice", "parts": [{ "kind": "data", "data": {
-    "invoice_id": "AP-0001", "invoice_no": "INV-2026-0042", "supplier": "Stockline Data GmbH", "amount_cents": 89000,
+    "task_id": "tsk_…", "invoice_no": "INV-2026-0042", "supplier": "Stockline Data GmbH", "amount_cents": 89000,
     "currency": "EUR", "due_date": "2026-12-02", "status": "processing", "status_words": "…", "approval": "…" } }] }],
   "metadata": { "skill": "invoice_submit", "message_id": "inv-2026-0042-v1", "test_money": true, "approves_payments": false } }
 ```
@@ -93,8 +93,16 @@ a new messageId. The task row is written before the engine is called, so two cop
 task's document carries the task's own key, so the engine holds at most one document per task.
 
 After a lost answer or a crash, send the same message again (the same messageId), or ask with `tasks/get`: the invoice
-the engine filed is found and adopted. A task reads `submitted` while Purser cannot tell whether it was filed, and
-`failed` only when nothing was certainly filed; then the same message again tries once more under the same task.
+the engine filed is found and adopted. The task row keeps the SHA-256 of the document the engine files for it (the bytes
+are the same every time, and only this task's document carries its key), and an invoice is adopted only when it was read
+from exactly that document, never by its number or the supplier's name. A task still filing is looked for before any
+quota or pilot check, so a full quota or an ended pilot never turns a filed invoice into `failed`; such a refusal on a
+later try leaves it `submitted`. A document filed but not yet read (the engine stopped in between) is read on the next
+try, never answered as rejected. A task reads `submitted` while Purser cannot tell whether it was filed, and `failed`
+only when its first try was refused before the engine was asked; the same message again then tries once more under the
+same task, reserved again against today's and this period's caps. Every change of a task's state is made only from the
+state it was read in, so one answer never overwrites another. The answer names the task (`task_id`), never the company's
+own invoice number.
 
 ### Caps, and what a refusal says
 
@@ -154,6 +162,12 @@ one message; the endpoint keeps no task, so `tasks/get` there is `-32001`. In de
 | 4. One company never sees another's data | every query through the tenant-scoped data layer; a task is found only under its key's supplier |
 | 6. Untrusted text is data | the JSON-RPC envelope, the message and the invoice parsed with zod; invoice text never echoed |
 | 7. No secret in what is sent | the key is shown once and kept as a hash; answers carry no secret, no fraud finding and no check's outcome |
+
+Known limit, the company's monthly quota count after an interruption (the invoices themselves are exact: one per task):
+when the engine filed the invoice but its answer was lost, the slot is given back and the adopted invoice is not counted
+again (one too low); when the process stops after the engine filed it, before anything is given back, the count is right;
+when it stops after the slot was taken and before the engine had the invoice, the slot is never given back (one too
+many). The supplier's own caps count every task either way.
 
 Not built yet: a PDF file part (`kind: file`) as an invoice, OAuth client credentials for a supplier's agent, and the
 console page that makes and lists the keys (the API does).
