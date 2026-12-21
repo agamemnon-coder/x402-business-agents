@@ -1,0 +1,321 @@
+{
+  "run_at": "2026-12-21T13:08:38.754Z",
+  "axe": "4.14.1",
+  "tags": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa",
+    "wcag22aa",
+    "best-practice"
+  ],
+  "fails_on": [
+    "serious",
+    "critical"
+  ],
+  "browser": "chromium",
+  "views": [
+    "390px light",
+    "1440px dark"
+  ],
+  "pages_checked": 42,
+  "pages_skipped": [],
+  "serious_or_critical": 0,
+  "moderate_or_minor": 0,
+  "results": [
+    {
+      "server": "judge",
+      "path": "/",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/home",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/tasks",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/proof",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/runs",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/airwallex",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/alta",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/visa",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/claude",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/books",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/security",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/docs",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/status",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/business",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/verify",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/month",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/lab",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/trace",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/privacy",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/home",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/tasks",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/proof",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/runs",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/airwallex",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/alta",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/visa",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/claude",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/books",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/security",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/docs",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/status",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/business",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/verify",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/month",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/lab",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/trace",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "judge",
+      "path": "/privacy",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "relay",
+      "path": "/",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "relay",
+      "path": "/try",
+      "view": "390px light",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "relay",
+      "path": "/",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    },
+    {
+      "server": "relay",
+      "path": "/try",
+      "view": "1440px dark",
+      "status": 200,
+      "violations": []
+    }
+  ]
+}

@@ -34,9 +34,9 @@ Only fields this repository evidences are filled, each from [third-parties.json]
 
 | Field | Code | Value |
 |---|---|---|
-| Identification code of ICT third-party service provider | B_05.01.0010 | TODO(owner): there is no legal entity yet, so no LEI |
+| Identification code of ICT third-party service provider | B_05.01.0010 | TODO(owner): Purser is an eenmanszaak (KvK 99470160) with no LEI yet; obtain one (after converting to a BV, or for the eenmanszaak where the issuer accepts a sole trader) |
 | Type of code to identify the ICT third-party service provider | B_05.01.0020 | TODO(owner) |
-| Legal name of the ICT third-party service provider | B_05.01.0050 | TODO(owner): no company yet (Purser Cloud's operator is unnamed) |
+| Legal name of the ICT third-party service provider | B_05.01.0050 | TODO(owner): the eenmanszaak's name as registered with the KvK (99470160), or the BV's once converted |
 | Type of person of the ICT third-party service provider | B_05.01.0070 | TODO(owner) |
 | Country of the ICT third-party service provider's headquarters | B_05.01.0080 | TODO(owner) |
 | Total annual expense or estimated cost of the ICT third-party service provider | B_05.01.0100 | TODO(owner) |

@@ -136,6 +136,11 @@ flowchart LR
 | [iso27001-soa.md](iso27001-soa.md) | The ISO/IEC 27001:2022 Statement of Applicability: all 93 Annex A controls, applicable or not and why, evidence, status | Readiness, 4 December 2026 |
 | [dora-register-of-information.md](dora-register-of-information.md) | The register of information in the templates of ITS 2024/2956, generated from [third-parties.json](third-parties.json); TODO(owner) where the repository has no fact | DORA Art. 28(3), in part |
 | [dora-incident-classification.md](dora-incident-classification.md) | The major-incident criteria and thresholds of RTS 2024/1772 against Purser's events, and the time limits of RTS 2025/301 | DORA Arts. 18 and 19, in part |
+| [regulatory-perimeter.md](regulatory-perimeter.md) | Every rule that could reach Purser on 21 December 2026: applies now or on which trigger, what Purser does, the gap, the owner's action with its deadline, and fourteen counsel points | The regulatory perimeter (21 December 2026) |
+| [financial-regulation.md](financial-regulation.md) | PSD2 (payment initiation, account information, the technical-service-provider exclusion), PSD3 and the PSR, e-money, DNB licence triggers, the Wwft and the AMLR, sanctions, MiCA and x402 | Not legal advice; counsel open |
+| [cra.md](cra.md), [cra-vulnerability-reporting.md](cra-vulnerability-reporting.md) | The Cyber Resilience Act per product (SBOM, updates, class), Annex I Part II against the repository, and the 24 h / 72 h / 14 days reporting runbook | CRA Arts. 13, 14 (readiness; no conformity assessment) |
+| [nis2.md](nis2.md) | Why the Cyberbeveiligingswet (in force 15 August 2026) does not reach Purser yet, and when it would | NIS2 scope |
+| [marketing-outreach.md](marketing-outreach.md) | The rules for the owner's hand-sent e-mail, LinkedIn and calls, with a do and don't list | Telecommunicatiewet Art. 11.7, GDPR Art. 21 |
 | [controls.json](controls.json) | The pack's machine-readable source; `npx tsx scripts/compliance-map.ts --check` holds every path, quoted phrase and generated page to it | |
 | [transfers.md](transfers.md) | Where personal data goes, per provider, and which Chapter V mechanism it would need | GDPR Art. 44 stays a gap: no mechanism in place |
 | [../legal/eidas-qes.md](../legal/eidas-qes.md) | The passkey as an electronic signature, the JAdES export, RFC 3161 time-stamps and the QES adapter (tested against mocks) | eIDAS (new, mapped) |
@@ -148,8 +153,8 @@ the anomaly hold; `npm run retention -- --check` (PC-31).
 
 ## DORA and ISO/IEC 27001 readiness
 
-Partners and banks ask for DORA and ISO/IEC 27001. Purser is not a financial entity, has no company yet and moves test
-money only; it would be an ICT third-party service provider to a financial entity. The pack says, from the
+Partners and banks ask for DORA and ISO/IEC 27001. Purser is not a financial entity, is an eenmanszaak (KvK 99470160) with no legal
+personality of its own yet, and moves test money only; it would be an ICT third-party service provider to a financial entity. The pack says, from the
 repository, what is in place, what is missing and who has to act. It is a readiness reading by the maintainer, not an
 audit.
 
@@ -184,8 +189,8 @@ As of 2026-12-04, Purser's own reading:
 
 In this order, because the later ones depend on the earlier:
 
-1. **A company.** Incorporate the operator of Purser Cloud and obtain an LEI: nothing can be signed, registered or
-   audited without one.
+1. **A company.** Purser is an eenmanszaak (KvK 99470160): convert it to a BV and obtain an LEI before a financial
+   entity signs; a contract signed now binds the owner personally ([regulatory-perimeter.md](regulatory-perimeter.md#entity-and-insurance)).
 2. **An incident notification time for financial-entity customers**, shorter than their 24-hour limit and staffed
    ([dora-incident-classification.md](dora-incident-classification.md#what-purser-hands-the-entity)).
 3. **A second person**: a deputy for the incident and security roles, a second holder of the platform admin key, a

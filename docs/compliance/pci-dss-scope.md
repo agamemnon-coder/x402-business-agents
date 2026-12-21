@@ -10,5 +10,10 @@ provider.** Re-assess before any change to the card rail.
 | Card display to the cardholder | Airwallex's own hosted/secure display, not Purser's page | Airwallex Issuing |
 | Which SAQ, if any? | None for Purser while the above holds. A company issuing cards is Airwallex's customer; Airwallex carries PCI DSS Level 1 for issuing | Airwallex's attestation (partner's) |
 | Today | Sandbox only: test cards, no real card numbers | — |
+| Visa | The cards are Visa cards issued by Airwallex; Purser has no contract with Visa or an acquirer, so no card-scheme rule binds Purser directly | [regulatory-perimeter.md](regulatory-perimeter.md#the-perimeter), row 19 |
+
+PCI DSS is a contractual standard of the card schemes, not a law: it binds a party through its contract with a scheme,
+an acquirer or an issuer. Last checked 21 December 2026, against `src/airi/` and the card pages; Purser's own reading,
+not a qualified security assessor's.
 
 Triggers for a new assessment: showing a full card number, accepting card payments in, or storing card data in any log.
