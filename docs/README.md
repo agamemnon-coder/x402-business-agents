@@ -17,7 +17,7 @@
 | **15,726 tests passing**, 0 failed, in the last full run of the suite, on commit `1e5e7c80` (coverage is a separate run: [evidence/coverage.md](evidence/coverage.md)) | [assets/test-summary.json](assets/test-summary.json) |
 | **40 live runs**, the last on 26 Nov 2026 | [runs/README.md](runs/README.md) |
 | **262 checks passed**, 3 could not run here, 0 failed | [evidence/verification-2026-11-20.md](evidence/verification-2026-11-20.md) |
-| **48 of 48** red-team attacks stopped, 0 caught afterwards (full re-run of 20 Nov, a test world, not held out) | [redteam/rerun-2026-11-20.md](redteam/rerun-2026-11-20.md) |
+| **53 of 53** red-team attacks stopped, 0 caught afterwards (full re-run of 21 Dec, a test world, not held out) | [redteam/rerun-2026-12-21.md](redteam/rerun-2026-12-21.md) |
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/architecture-wide-dark.svg"><img src="assets/architecture-wide-light.svg" alt="AI agents propose; three layers that do not trust each other can each stop a payment: Purser's checks in code, the CFO's Face ID over the exact terms above a limit, the rail's own controls; then the ledger. Sandbox and testnet runs, test money." width="100%"></picture>
 
@@ -86,7 +86,7 @@ Or read only the path for who you are. Test money throughout: the Airwallex sand
 test count from [assets/test-summary.json](assets/test-summary.json) (written by `npm run test-count`), the live runs
 from [runs/README.md](runs/README.md), the checks from the newest verification report,
 [evidence/verification-2026-11-20.md](evidence/verification-2026-11-20.md), and the red team from its newest full re-run,
-[redteam/rerun-2026-11-20.md](redteam/rerun-2026-11-20.md) (the first run, of 30 Oct, is
+[redteam/rerun-2026-12-21.md](redteam/rerun-2026-12-21.md) (the first run, of 30 Oct, is
 [redteam/report.json](redteam/report.json)). Every other headline figure is on the evidence wall,
 [evidence/evidence-wall.json](evidence/evidence-wall.json) (written by `npm run evidence:wall`, shown on
 [/proof](https://kit11.max-31b.workers.dev/proof#evidence)), and every claim with its source is in [claims.md](claims.md).

@@ -10,6 +10,7 @@
 // `npm run readme:visuals` writes docs/assets/readme/v2/; test/readme-visuals.test.ts holds the files to what it draws,
 // every figure to its record and every card's link to a document that is there.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { liveRunCount } from "../src/redesign/runs.js";
 import { tw } from "./readme-demo-svg.js";
 
@@ -204,14 +205,14 @@ export interface Tile { slug: string; big: string; label: string; sub: string; h
 /** The four headline figures, each read from its committed record. */
 export function tiles(): Tile[] {
   const t = json<{ passed: number; commit: string; date?: string }>("docs/assets/test-summary.json");
-  const z = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number }>("docs/zero-trust/report.json");
+  const r = redTeamRun();
   const m = json<{ totals: { tried: number; refused: number; accepted: number } }>("docs/evidence/tamper-matrix.json").totals;
   if (m.accepted !== 0) throw new Error("the tamper matrix accepted a forged copy: the tile would not be true");
   const day = t.date ? new Date(`${t.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : t.commit;
   return [
     { slug: "tests", big: fmt(t.passed), label: "tests passing", sub: `last full run, ${day}`, href: "docs/assets/test-summary.json", alt: `${fmt(t.passed)} tests passing in the last full run, ${day}` },
     { slug: "runs", big: String(liveRunCount()), label: "live runs", sub: "sandbox and testnet, each with its ids", href: "docs/runs/README.md", alt: `${liveRunCount()} live runs on the Airwallex sandbox, Alta testnet, Visa via Airi and the T:0 sandbox ledger, each with its ids` },
-    { slug: "attacks", big: `${z.attacks_stopped}/${z.attacks_run}`, label: "payment-path attacks stopped", sub: `money moved in ${z.attacks_where_money_moved}; our own harness`, href: "docs/zero-trust.md", alt: `${z.attacks_stopped} of ${z.attacks_run} attacks on the payment path stopped, money moved in ${z.attacks_where_money_moved} (our own zero-trust harness, a test world; not an independent penetration test)` },
+    { slug: "attacks", big: `${r.stopped}/${r.run}`, label: "attacks stopped", sub: "before money moved; our own red team", href: r.page, alt: `${r.stopped} of ${r.run} attacks stopped before money moved (our own red team, ${r.day}, a test world; not an independent penetration test)` },
     { slug: "tamper", big: `${m.refused}/${m.tried}`, label: "forged copies refused", sub: "each signed value changed, offline", href: "docs/evidence/tamper-matrix.md", alt: `${m.refused} of ${m.tried} forged copies of signed approvals refused (each value of the signed terms changed by the smallest step, offline)` },
   ];
 }

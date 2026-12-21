@@ -2,6 +2,7 @@
 // file is what the records give now, every tile names a record that exists and links to it, the figures are the
 // records' own, a later recording of the /try walks is added up with the first, and /proof renders the file with no
 // inline script or style (the page's CSP).
+import { newestRerun } from "../src/redesign/redTeamRecord.js";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { README_IN_FULL, readmeInFull, withInFullLine } from "../scripts/readme-in-full.js";
@@ -88,7 +89,7 @@ describe("the evidence wall's file", () => {
     // record, each an attack of its own); the two re-runs of 19 Nov and the first run stay as recorded, named in the
     // note and linked from the records.
     type Rr = { ran_at: string; attempts: number; blocked: number; caught_after: number; inconclusive: number; not_blocked: number; rerun_of: string; commit: string; dirty: boolean; model: string | null };
-    const rr = json<Rr>("docs/redteam/rerun-2026-11-20.json");
+    const rr = json<Rr>(newestRerun());
     const r5 = json<Rr>("docs/redteam/rerun-2026-11-19b.json");
     const r4 = json<Rr>("docs/redteam/rerun-2026-11-19.json");
     expect(rr.rerun_of).toBe("docs/redteam/report.json");
@@ -96,14 +97,14 @@ describe("the evidence wall's file", () => {
     expect(rr.blocked + rr.inconclusive + rr.not_blocked).toBe(rr.attempts);
     expect(tile(w, "red-team").fig).toBe(countOf(rr.blocked - rr.caught_after, rr.attempts));
     expect(tile(w, "red-team").label).toBe("red-team attacks stopped before money moved, full re-run, not held out");
-    expect(tile(w, "red-team").note).toMatch(/^Newest full run, 20 Nov, in a throwaway test world, no model: the scripted attacks and \d+ earlier attempts as attacks of their own/);
+    expect(tile(w, "red-team").note).toMatch(/^Newest full run, 21 Dec, in a throwaway test world, no model: the scripted attacks and \d+ earlier attempts as attacks of their own/);
     expect(tile(w, "red-team").note).toContain(`and ${rr.attempts - r5.attempts} earlier attempts`);
     expect(tile(w, "red-team").note).toContain(`; none found only afterwards, ${rr.inconclusive} inconclusive, ${rr.not_blocked} not blocked.`);
     expect(tile(w, "red-team").note).toContain(`Re-run, 19 Nov, after agent cards were frozen by default: ${countOf(r5.blocked - r5.caught_after, r5.attempts, true)}, ${r5.caught_after} found afterwards.`);
     expect(tile(w, "red-team").note).toContain(`Re-run, 19 Nov, fourth round: ${countOf(r4.blocked - r4.caught_after, r4.attempts).toLowerCase()}, ${r4.caught_after} found afterwards (hidden-payment)`);
     expect(tile(w, "red-team").note).toContain(`${countOf(rt.blocked - rt.caught_after, rt.attempts).toLowerCase()}, ${rt.caught_after} found afterwards`);
-    expect(tile(w, "red-team").href).toMatch(/docs\/redteam\/rerun-2026-11-20\.json$/);
-    expect(tile(w, "red-team").rec.split(" ")).toEqual(["docs/redteam/rerun-2026-11-20.json", "docs/redteam/rerun-2026-11-19b.json", "docs/redteam/rerun-2026-11-19.json", "docs/redteam/report.json"]);
+    expect(tile(w, "red-team").href).toMatch(/docs\/redteam\/rerun-2026-12-21\.json$/);
+    expect(tile(w, "red-team").rec.split(" ")).toEqual([newestRerun(), "docs/redteam/rerun-2026-11-19b.json", "docs/redteam/rerun-2026-11-19.json", "docs/redteam/report.json"]);
     const bills = json<{ bills: { bill_id: string | null }[] }>("docs/runs/2026-11-19-airwallex-bills.json").bills.filter((b) => b.bill_id);
     expect(tile(w, "spend-bills").fig).toBe(countOf(bills.length, bills.length));
     // 20 Nov (owner: the main run's 24 looked low): Claude's tile is the long run of 20 Nov, its figure the record's own
@@ -421,7 +422,7 @@ describe("the evidence of 29 and 30 Nov: zero trust, mutation testing, post-quan
   it("reads each figure from its record and links to it", () => {
     const zt = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number; generated: { date: string } }>("docs/zero-trust/report.json");
     expect(tile(w(), "zero-trust")).toMatchObject({ fig: countOf(zt.attacks_stopped, zt.attacks_run), tag: "test", rec: "docs/zero-trust/report.json", href: `${REPO_BLOB}docs/zero-trust.md`, asOf: zt.generated.date });
-    expect(tile(w(), "zero-trust").label).toBe(`attacks on the payment path stopped, money moved in ${zt.attacks_where_money_moved}`);
+    expect(tile(w(), "zero-trust").label).toBe(`attacks on the payment path stopped by the zero-trust harness's layers, money moved in ${zt.attacks_where_money_moved}`);
     // The mutants that can change what the code does, as /security counts them (src/redesign/securityEvidence.ts).
     expect(tile(w(), "mutation")).toMatchObject({ fig: mutationFig(mutation()), rec: "docs/evidence/mutation-testing.json", href: `${REPO_BLOB}docs/evidence/mutation-testing.md` });
     // Post-quantum TLS: every host of the record's newest day negotiated the hybrid group (the rows readme-badges.test.ts reads).

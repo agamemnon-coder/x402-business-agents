@@ -102,7 +102,7 @@ export function securityCategories(o: CategoryInputs): SecCategory[] {
     {
       id: "c-testing", icon: "flask-conical", nav: "Testing", title: "Testing and assurance",
       line: "Attacked, fuzzed, model-checked and proven on purpose; every change runs the checks in CI.",
-      items: [ev("e-zerotrust"), ev("e-redteam"), ev("e-chaos"), ev("e-fuzz"), fromWall("c-dafny", "formal-dafny", w), ev("e-mutation"), ev("e-scan"), ev("e-pinned")],
+      items: [ev("e-attacks"), ev("e-zerotrust"), ev("e-redteam"), ev("e-chaos"), ev("e-fuzz"), fromWall("c-dafny", "formal-dafny", w), ev("e-mutation"), ev("e-scan"), ev("e-pinned")],
       points: [],
       folds: [{ id: "ci-fold", summary: "Checked on every change", html: ciChecksHtml() }],
     },

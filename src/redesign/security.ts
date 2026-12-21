@@ -81,13 +81,13 @@ export function securityLead(groups: EvGroup[] = securityEvidence()): string {
     if (!it) throw new Error(`/security: no evidence item ${id}`);
     return it;
   };
-  const zt = by("e-zerotrust"), rt = by("e-redteam");
-  return `No single part of Purser is trusted to pay. We attacked it on purpose, in our own test world: ${zt.fig.toLowerCase()} attacks on the payment path were stopped, and ${rt.fig.toLowerCase()} on the public API.`;
+  const rt = by("e-attacks"), api = by("e-redteam");
+  return `No single part of Purser is trusted to pay. We attacked it on purpose, in our own test world: ${rt.fig.toLowerCase()} attacks were stopped before money moved, and ${api.fig.toLowerCase()} on the public API.`;
 }
 
 /** The four figures in the hero, each an evidence item of the page (its id), in this order. */
 export const HERO_ITEMS: readonly { id: string; label?: string }[] = [
-  { id: "e-zerotrust", label: "attacks on the payment path stopped" },
+  { id: "e-attacks", label: "attacks stopped before money moved" },
   { id: "c-try-cent", label: "one-cent changes refused after approval" },
   { id: "e-redteam", label: "attacks on the demo's API held" },
   { id: "c-dafny", label: "Dafny proof obligations verified, 0 errors" },

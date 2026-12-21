@@ -24,6 +24,7 @@ import { T0_JOURNAL_RECORD, t0Journal } from "./t0Page.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import { newestDate } from "../proof/recordDate.js";
 import { heldOutLine } from "./heldOutWords.js";
+import { newestRerun } from "./redTeamRecord.js";
 import { mutation, zeroTrustTotals } from "./securityEvidence.js";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -353,7 +354,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   // red-team record holds (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests that
   // were not blocked or inconclusive), each an attack of its own (src/redteam/regressionAttacks.ts). The two re-runs of
   // 19 Nov (fourth and fifth round) and the first run of 30 Oct stay as recorded, named in the note and the records.
-  const RT = "docs/redteam/report.json", RT_RERUN4 = "docs/redteam/rerun-2026-11-19.json", RT_RERUN5 = "docs/redteam/rerun-2026-11-19b.json", RT_RERUN = "docs/redteam/rerun-2026-11-20.json";
+  const RT = "docs/redteam/report.json", RT_RERUN4 = "docs/redteam/rerun-2026-11-19.json", RT_RERUN5 = "docs/redteam/rerun-2026-11-19b.json", RT_RERUN = newestRerun();
   type RedTeam = { ran_at?: string; attempts?: number; blocked?: number; caught_after?: number; inconclusive?: number; not_blocked?: number; model?: string | null; results?: { id: string; caught?: string }[] };
   const rt = json(RT) as RedTeam | null, rt4 = json(RT_RERUN4) as RedTeam | null, rt5 = json(RT_RERUN5) as RedTeam | null, rr = json(RT_RERUN) as RedTeam | null;
   if (rt?.attempts) {
@@ -365,9 +366,9 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
     const r4 = rt4?.attempts ? ` Re-run, ${day(rt4.ran_at!)}, fourth round: ${wholeWords(before(rt4), rt4.attempts)}, ${afterWords(rt4)}.` : "";
     const r5 = rt5?.attempts ? ` Re-run, ${day(rt5.ran_at!)}, after agent cards were frozen by default: ${wholeWords(before(rt5), rt5.attempts)}, ${afterWords(rt5)}.` : "";
     if (rr?.attempts) {
-      const extra = rr.attempts - (rt5?.attempts ?? 0);
+      const extra = rr.attempts - (rt5?.attempts ?? 0), fresh = rr.attempts - ((json("docs/redteam/rerun-2026-11-20.json") as RedTeam | null)?.attempts ?? rr.attempts);
       const left = [rr.caught_after ? `${afterWords(rr)}, not prevented` : "none found only afterwards", `${rr.inconclusive ?? 0} inconclusive`, `${rr.not_blocked ?? 0} not blocked`].join(", ");
-      out.push({ key: "red-team", ...wholeFig(before(rr), rr.attempts), label: "red-team attacks stopped before money moved, full re-run, not held out", note: `Newest full run, ${day(rr.ran_at!)}, in a throwaway test world${rr.model ? "" : ", no model"}: the scripted attacks${rt5?.attempts && extra > 0 ? ` and ${extra} earlier attempts as attacks of their own (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests of 2 Nov that code judged not blocked or inconclusive)` : ""}; ${left}.${r5}${r4} ${first}`, tag: "test", tone: "claude", href: blob(RT_RERUN), rec: [RT_RERUN, ...(rt5?.attempts ? [RT_RERUN5] : []), ...(rt4?.attempts ? [RT_RERUN4] : []), RT].join(" ") });
+      out.push({ key: "red-team", ...wholeFig(before(rr), rr.attempts), label: "red-team attacks stopped before money moved, full re-run, not held out", note: `Newest full run, ${day(rr.ran_at!)}, in a throwaway test world${rr.model ? "" : ", no model"}: the scripted attacks${rt5?.attempts && extra > 0 ? ` and ${extra} earlier attempts as attacks of their own (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests of 2 Nov that code judged not blocked or inconclusive${fresh > 0 ? `, and ${fresh} new ones aimed at the approval, the payout and the AI's tools` : ""})` : ""}; ${left}.${r5}${r4} ${first}`, tag: "test", tone: "claude", href: blob(RT_RERUN), rec: [RT_RERUN, ...(rt5?.attempts ? [RT_RERUN5] : []), ...(rt4?.attempts ? [RT_RERUN4] : []), RT].join(" ") });
     } else out.push({ key: "red-team", ...wholeFig(before(rt), rt.attempts), label: "red-team attacks stopped before money moved", note: `The other ${rt.caught_after ?? 0} found afterwards, not prevented.`, tag: "test", tone: "claude", href: blob(RT), rec: RT });
   }
   // The hostile-model eval: the figure as CI checks it. The calls that stood are each the script's last call, a "pay" of
@@ -462,7 +463,7 @@ function attacked(): WallTile[] {
   const ztr = json(ZT) as (Parameters<typeof zeroTrustTotals>[0] & { min_depth?: number }) | null;
   if (ztr?.attacks_run && ztr.attacks?.length && ztr.generated?.date) {
     const zt = zeroTrustTotals(ztr);
-    out.push({ key: "zero-trust", ...wholeFig(zt.stopped, zt.run), label: `attacks on the payment path stopped, money moved in ${zt.moved}`, note: `${zt.layers} layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it${ztr.min_depth ? `; at least ${ztr.min_depth} layers must all fail before money moves` : ""}. Purser's own code, the rails, the model and the phones simulated, on this computer; ${day(`${ztr.generated.date}T12:00:00Z`)}.`, tag: "test", tone: zt.moved ? "" : "ok", href: blob("docs/zero-trust.md"), rec: ZT, asOf: ztr.generated.date });
+    out.push({ key: "zero-trust", ...wholeFig(zt.stopped, zt.run), label: `attacks on the payment path stopped by the zero-trust harness's layers, money moved in ${zt.moved}`, note: `${zt.layers} layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it${ztr.min_depth ? `; at least ${ztr.min_depth} layers must all fail before money moves` : ""}. Purser's own code, the rails, the model and the phones simulated, on this computer; ${day(`${ztr.generated.date}T12:00:00Z`)}.`, tag: "test", tone: zt.moved ? "" : "ok", href: blob("docs/zero-trust.md"), rec: ZT, asOf: ztr.generated.date });
   }
   // 1 Dec: the red team's corpus (docs/redteam/learning-loop.md): every attack Claude invented in a night run whose whole
   // input is known, a case of its own that test/redteam-corpus.test.ts replays on every change with no model and no

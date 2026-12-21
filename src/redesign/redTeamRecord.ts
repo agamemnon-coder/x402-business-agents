@@ -14,7 +14,7 @@ const Rerun = z.object({
   results: z.array(z.object({ id: z.string(), title: z.string(), blocked: z.boolean(), caught: z.string().optional() }).passthrough()).min(1),
 }).passthrough();
 
-export interface RedTeamRun { file: string; page: string; day: string; run: number; stopped: number; all: boolean; attacks: { id: string; name: string }[] }
+export interface RedTeamRun { file: string; page: string; day: string; ranAt: string; run: number; stopped: number; all: boolean; attacks: { id: string; name: string }[] }
 
 /** An attack's name as a reader needs it: the record's title without its own bookkeeping (which day, which document, which night test). */
 export const attackName = (title: string): string => {
@@ -36,7 +36,7 @@ export function redTeamRun(file = newestRerun()): RedTeamRun {
   const stopped = r.results.filter((x) => x.blocked && x.caught !== "after").length;
   if (r.results.length !== r.attempts || stopped !== r.blocked - r.caught_after) throw new Error(`${file}: its attacks do not add up to its totals`);
   return {
-    file, page: file.replace(/\.json$/, ".md"), run: r.attempts, stopped, all: stopped === r.attempts,
+    file, page: file.replace(/\.json$/, ".md"), run: r.attempts, stopped, all: stopped === r.attempts, ranAt: r.ran_at,
     day: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(r.ran_at)),
     attacks: r.results.map((x) => ({ id: x.id, name: attackName(x.title) })),
   };

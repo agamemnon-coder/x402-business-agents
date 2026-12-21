@@ -46,14 +46,21 @@
     },
     {
       "id": "attacks-stopped",
-      "claim": "Attacks on the payment path run against Purser, and how many were stopped (test money)",
+      "claim": "Attacks on Purser in the newest full red-team run, and how many were stopped before money moved (our own test world, test money)",
+      "value": "53 of 53",
+      "record": "docs/redteam/rerun-2026-12-21.json",
+      "record_sha256": "89c6c1d215df856e2d8c9865b359ca0d1b1bc6765cea4d2ef9f9df997c75148f"
+    },
+    {
+      "id": "zero-trust-attacks-stopped",
+      "claim": "Attacks in the zero-trust harness, each starting with part of the system in the attacker's hands, and how many were stopped",
       "value": "55 of 55",
       "record": "docs/zero-trust/report.json",
       "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
     },
     {
       "id": "attacks-money-moved",
-      "claim": "Attacks in which money moved",
+      "claim": "Attacks in the zero-trust harness in which money moved",
       "value": 0,
       "record": "docs/zero-trust/report.json",
       "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
@@ -105,7 +112,7 @@
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "2574a7d720e7734901e8fd7fe18150dacf7ce7f722c3e8a7207070702fcbf619"
+      "record_sha256": "4461039592790f98a4e8b5362e86c8f95b041518bb0ad25c7194e0ab5752b4b3"
     },
     {
       "id": "awards",
@@ -126,8 +133,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "2574a7d720e7734901e8fd7fe18150dacf7ce7f722c3e8a7207070702fcbf619"
+      "record_sha256": "4461039592790f98a4e8b5362e86c8f95b041518bb0ad25c7194e0ab5752b4b3"
     }
   ],
-  "bundle_sha256": "9cb076cc93f3de3ab657c90e2fd860c46e28d1e7b73e5c6328a3ae172dbb4584"
+  "bundle_sha256": "0d3de5fa87dbc1f9c8002403c56363d9237bff27ef09b8b638040cc65050c03d"
 }

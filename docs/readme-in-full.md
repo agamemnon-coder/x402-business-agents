@@ -28,7 +28,7 @@ Moved from the [README](../README.md) on 13 December 2026, when the front page b
 
 <div align="left">
 
-**Purser Security · new in [v1.8.0](releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 51 assets · 55 of 55 attacks on the payment path stopped (test money only)
+**Purser Security · new in [v1.8.0](releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 51 assets · 53 of 53 attacks stopped before money moved (test money only)
 - **Hybrid post-quantum passkeys (experimental):** an ML-DSA leg signs beside the passkey; once bound, both must verify ([pq-passkey.md](security/pq-passkey.md)).
 - **Post-quantum on every channel Purser owns:** audit checkpoints, TLS, notary links, runner sync, admin SSH, release signatures, the bank-key quorum ([post-quantum.md](security/post-quantum.md#post-quantum-what-holds-now-and-what-does-not)).
 - **AI defence:** Sentinel Guard only tightens, never approves; a model that read untrusted text never acts ([sentinel-guard.md](security/sentinel-guard.md), [agent-separation.md](security/agent-separation.md)).
@@ -82,7 +82,7 @@ Moved from the [README](../README.md) on 13 December 2026, when the front page b
 
 ## The proof
 
-<a href="https://purseragent.com/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/proof-strip-dark.svg"><img src="assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 15,726 tests passing (4 Dec); 262 checks passed, 0 failed (20 Nov); 55 attacks on the payment path stopped, money moved in 0 (zero-trust harness, 10 Dec, test world)." width="100%"></picture></a>
+<a href="https://purseragent.com/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/proof-strip-dark.svg"><img src="assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 15,726 tests passing (4 Dec); 262 checks passed, 0 failed (20 Nov); 53 attacks stopped before money moved (our own red team, 21 Dec, test world)." width="100%"></picture></a>
 
 **Evidence wall, from the records:** 60 soak payments read back · 132 /try payouts PAID · 894 forged copies refused · 71 Airwallex endpoints live · [every figure, with its record](https://purseragent.com/proof#evidence) · [the index of /proof's figures](evidence/proof-index.md)
 
@@ -362,7 +362,7 @@ Not validated with customers yet: 2 finance conversations (a CFO and a bank fina
 - **Why not an existing spend or AP tool?** They control a person with a card, or review an invoice after it is paid. Purser sits before the payment for an AI agent: code holds the agent's limit, and above it the CFO signs the exact terms, which the rail then carries.
 - **Why isn't this just Airwallex?** Purser runs on Airwallex and uses its own controls. It adds what sits on top for agents: one CFO policy across Airwallex and Alta, a passkey over the exact terms before the API call, and a hash-chained audit log.
 - **Are you ASVS Level 2 certified?** No: the document is a self-assessment, not a certification and not an audit. Claude wrote it for the maintainer from the code, and nobody independent has verified it.
-- **What does "55 attacks on the payment path stopped" mean?** The zero-trust harness, 10 Dec: our own attacks on Purser's real code, each with part of the system in the attacker's hands; rails, model and phones simulated. Each of the 55 was stopped; money moved in 0. An internal test, not an independent penetration test.
+- **What does "53 attacks. All stopped." mean?** Our own red team, 21 December 2026: every attack we know, run again on Purser's real code in a test world, with the banks, the model and the phones simulated. Each was stopped before money moved. An internal test, not an independent penetration test: no outside firm has tested Purser yet.
 - **What does the one-cent test prove, and what not?** It proves that an approval signed over one set of terms is refused for any other: the amount changed by one cent after the CFO signed, refused on the signed hash before any transfer was made (test money, on /try). It does not prove who holds the passkey, that it was Face ID, or anything about a route outside Purser.
 
 Also on [/security](https://purseragent.com/security#judge-questions).

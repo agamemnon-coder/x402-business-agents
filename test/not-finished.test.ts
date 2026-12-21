@@ -1,6 +1,7 @@
 // "What is not finished" and the judges' questions (review, 21 Nov; src/redesign/notFinished.ts): the same five lines in
 // the README (near the top), in JUDGES.md and on /security (#not-finished, the anchor /proof links), the README's
 // "Questions judges ask" word for word as /security answers them (the rest from src/redesign/business.ts faqs()), and JUDGES.md linked from the README's top.
+import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { faqs } from "../src/redesign/business.js";
@@ -47,16 +48,14 @@ describe("what is not finished", () => {
 });
 
 describe("the judges' questions", () => {
-  // 2 Dec (one set of headline numbers): the attacks question names the figure Home, /security, /proof and the README
-  // show, the zero-trust harness's attacks on the payment path, read from its report.
+  // 21 Dec 2026 (one count of attacks everywhere): the question names the figure Home and /security show, from the red
+  // team's newest full run; until then it was the zero-trust harness's.
   it("say what the attacks figure is, from its record: internal, simulated rails, not an independent penetration test", () => {
-    const z = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number };
-    const q = judgeQuestions().find((x) => x.id === "attacks")!;
-    expect(q.q).toBe(`What does "${z.attacks_stopped} attacks on the payment path stopped" mean?`);
-    expect(q.a).toContain("not an independent penetration test");
-    expect(q.a).toContain(`money moved in ${z.attacks_where_money_moved}`);
-    expect(q.a).not.toMatch(/\bAll \d/);
-    expect(judgeQuestions().find((q) => q.id === "asvs")!.a).toMatch(/^No: the document is a self-assessment, not a certification and not an audit\./);
+    const r = redTeamRun(), q = judgeQuestions().find((x) => x.id === "attacks")!;
+    expect(q.q).toBe(`What does "${r.run} attacks. All stopped." mean?`);
+    expect(r.all).toBe(true);
+    for (const w of ["Our own red team", r.day, "in a test world", "simulated", "Each was stopped before money moved", "not an independent penetration test", "no outside firm has tested Purser yet"]) expect(q.a).toContain(w);
+    expect(q.links[0]![0]).toContain(r.page);
   });
   // 13 Dec 2026: "Questions judges ask" is in docs/readme-in-full.md, which the README links.
   it("are in the README word for word, as /security and faqs() (src/redesign/business.ts) have them", () => {

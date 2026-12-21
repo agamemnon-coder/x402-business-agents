@@ -5,6 +5,7 @@
 // here from its record (a record that no longer says it is an error, never a guess). What ran where is said on each
 // item: a test world on this computer, CI, an outside programme, or a document.
 
+import { redTeamRun } from "./redTeamRecord.js";
 import { readdirSync } from "node:fs";
 import { committedWall, TAG_WORDS, type EvidenceWall, type WallTag, type WallTile } from "./evidenceWall.js";
 import { outLink, repoHref, repoText } from "./productPage.js";
@@ -234,7 +235,7 @@ export function zeroTrustTotals(r: { attacks_run: number; attacks_stopped: numbe
 
 /** The section's groups and items, in the page's order. */
 export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGroup[] {
-  const zt = zeroTrustTotals(), fm = formalModel(), mu = mutation(), vx = vex(), sc = supplyChain(), mp = mapping(), co = continuity(), ci = wallTile("ci", w);
+  const rt = redTeamRun(), zt = zeroTrustTotals(), fm = formalModel(), mu = mutation(), vx = vex(), sc = supplyChain(), mp = mapping(), co = continuity(), ci = wallTile("ci", w);
   if (!vx.notInProduct) throw new Error(`${VEX_REC}: a statement is not "not affected" (component or code not present); the page would need to say which (only statements about the Rust research builds may be otherwise)`);
   if (!mp.notCertified) throw new Error(`${MAPPING_REC} no longer says it is a map, not a certification`);
   if (co.inPlace + co.nothing !== co.parts) throw new Error(`${GOVERNANCE_REC}: a part of the continuity plan is not in place; the page would need to say which (only statements about the Rust research builds may be otherwise)`);
@@ -242,6 +243,8 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
     { id: "ev-attack", title: "Attacked and checked on purpose", items: [
       // 21 Nov (the owner: "a lot of old things on the new page"): the zero-trust harness and the hostile model, the
       // newest attack tests, here as items; their old charts and the red team's October rounds left the page.
+      // 21 Dec 2026 (the owner: one number for the attacks, everywhere): the newest full run of the red team, first.
+      { id: "e-attacks", fig: countOf(rt.stopped, rt.run), label: "attacks on Purser stopped before money moved", note: `Every attack we know, run again on ${rt.day} in our own test world. No outside firm has tested Purser yet.`, tag: "test", rec: rt.file },
       { id: "e-zerotrust", fig: countOf(zt.stopped, zt.run), label: "attacks on the payment path stopped (zero-trust harness)", note: `${zt.moved === 0 ? "None" : zt.moved} moved money; each one is mapped to the layer that stopped it. Simulated rails, on this computer.`, tag: "test", rec: ZERO_TRUST_REC },
       fromWall("e-hostile", "hostile-model", w),
       fromWall("e-redteam", "redteam-api", w, { label: "attacks on the /try API held (red team v2)" }),

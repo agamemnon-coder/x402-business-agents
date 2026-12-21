@@ -3,6 +3,7 @@
 // <img> (no script, nothing from outside, reduced motion, a label); Purser's colours only, never green, red only for the
 // refusal; every card links a document that is there; every figure is its record's; the README shows every one, dark
 // and light; the screenshots stay small.
+import { redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { svgRules } from "../scripts/page-kit.js";
@@ -53,8 +54,8 @@ describe("the README's pictures (scripts/readme-visuals.ts)", () => {
     const sum = JSON.parse(read("docs/assets/test-summary.json")) as { passed: number };
     expect(t!.big).toBe(sum.passed.toLocaleString("en-US"));
     expect(r!.big).toBe(String(liveRunCount()));
-    const zt = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number };
-    expect(z!.big).toBe(`${zt.attacks_stopped}/${zt.attacks_run}`);
+    const rt = redTeamRun(); // 21 Dec 2026: one count of attacks everywhere
+    expect(z!.big).toBe(`${rt.stopped}/${rt.run}`);
     const tm = (JSON.parse(read("docs/evidence/tamper-matrix.json")) as { totals: { tried: number; refused: number } }).totals;
     expect(m!.big).toBe(`${tm.refused}/${tm.tried}`);
     const dafny = (JSON.parse(read("docs/badges/dafny.json")) as { message: string }).message;
