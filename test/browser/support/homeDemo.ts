@@ -1,0 +1,77 @@
+// Home's live demo (src/redesign/homeDemo.ts) driven as a visitor, on any address that serves Home and the engine:
+// the page alone asks nothing; Sign, the passkey (Chromium's virtual authenticator: no person, no phone), the payment,
+// one changed cent refused. Twice: a device whose passkey can also unlock the ML-DSA-87 key (WebAuthn's PRF extension,
+// `hasPrf`), and one that cannot, where the page says that the passkey signs alone. The CFO's viewer key after "#" is
+// off the address before any request, and in none. Used by test/browser/judge-try.check.ts.
+import { join } from "node:path";
+import type { Browser, Page } from "playwright";
+import { VIEWER_KEY_SHAPE } from "./viewerKey.js";
+
+type Ok = (cond: unknown, what: string) => void;
+
+interface Seen { url: string; method: string; body: string; headers: string }
+
+async function visitor(browser: Browser, o: { prf: boolean; width: number; scheme: "light" | "dark" }) {
+  const ctx = await browser.newContext({ viewport: { width: o.width, height: o.width < 700 ? 844 : 900 }, colorScheme: o.scheme });
+  const page = await ctx.newPage();
+  const seen: Seen[] = [], errors: string[] = [];
+  page.on("request", (r) => seen.push({ url: r.url(), method: r.method(), body: r.postData() ?? "", headers: JSON.stringify(r.headers()) }));
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, ...(o.prf ? { hasPrf: true } : {}) } });
+  // A platform authenticator of today: ES256 only. Chromium's virtual one also makes ML-DSA passkeys, which would skip the
+  // second leg this drives (test/browser/pq-virtual.check.ts drives those).
+  await page.addInitScript(() => { const make = navigator.credentials.create.bind(navigator.credentials); navigator.credentials.create = (a) => { const k = a!.publicKey!; k.pubKeyCredParams = k.pubKeyCredParams.filter((x) => x.alg === -7); return make(a); }; });
+  return { ctx, page, seen, errors };
+}
+const engine = (seen: Seen[]) => seen.filter((r) => new URL(r.url).pathname.startsWith("/v1/"));
+const until = (page: Page, ...states: string[]) => page.waitForFunction((s) => [...s, "error"].includes((document.querySelector("#demo") as HTMLElement).dataset.state ?? ""), states, { timeout: 60_000 });
+const words = async (page: Page, sel: string) => (await page.locator(sel).innerText()).replace(/\s+/g, " ").trim();
+
+export async function driveHomeDemo(browser: Browser, base: string, ok: Ok, shots: string): Promise<void> {
+  for (const [prf, width, scheme] of [[true, 1440, "light"], [false, 390, "dark"]] as const) {
+    const tag = `Home, ${prf ? "with PRF" : "no PRF"}, ${width} ${scheme}`, v = await visitor(browser, { prf, width, scheme });
+    const { page, seen } = v, state = () => page.locator("#demo").getAttribute("data-state"), go = () => page.click("#d-go");
+    await page.goto(`${base}/home`, { waitUntil: "load" });
+    await page.waitForTimeout(800);
+    ok(engine(seen).length === 0 && !seen.some((r) => r.method === "POST" && /start/.test(r.url)), `${tag}: nothing is asked of the engine before the press`);
+    ok(seen.every((r) => new URL(r.url).origin === new URL(base).origin), `${tag}: every request stays on the site's own host`);
+    ok(/^Sign with /.test(await words(page, "#d-go")) && /asks to create a test passkey|Nothing starts until you press/.test(await words(page, "#d-note")), `${tag}: the button names the passkey (${await words(page, "#d-go")})`);
+    await go(); await until(page, "make");
+    ok(await state() === "make", `${tag}: the invoice is read, the passkey is asked for`);
+    await go(); await until(page, "sign");
+    ok(prf ? /Both signatures are given at once/.test(await words(page, "#d-note")) : /can't add the post-quantum signature yet, so your passkey signs alone/.test(await words(page, "#d-note")), `${tag}: ${prf ? "both signatures are announced" : "says plainly that the passkey signs alone"}`);
+    await go(); await until(page, "paid");
+    const paid = `${await words(page, "#d-say")} ${await words(page, "#d-note")}`;
+    ok(prf ? /and a post-quantum key/.test(paid) : /passkey alone/.test(paid) && !/and a post-quantum key/.test(paid), `${tag}: paid, and it says what signed (${paid.slice(0, 90)})`);
+    const approve = engine(seen).find((r) => /\/approve$/.test(new URL(r.url).pathname));
+    ok(!!approve && /"pq":\{/.test(approve.body) === prf, `${tag}: the approval ${prf ? "carries the ML-DSA leg" : "carries the passkey alone"}`);
+    // The key that opens the ML-DSA seed (the PRF output) and the seed stay in the page's worker.
+    ok(!engine(seen).some((r) => /"prf"|"seed"/.test(r.body)), `${tag}: no request carries the PRF output or the seed`);
+    await page.waitForTimeout(1_200);
+    await page.screenshot({ path: join(shots, `home-paid-${width}-${scheme}.png`) });
+    await go(); await until(page, "refused");
+    const last = engine(seen).filter((r) => r.method === "POST" && /\/pay$/.test(new URL(r.url).pathname)).at(-1);
+    ok(await state() === "refused" && /1,850\.01|1850\.01/.test(`${await words(page, "#d-am")} ${last?.body ?? ""}`), `${tag}: one changed cent, with the same signature, is refused by the engine`);
+    await page.waitForTimeout(1_200);
+    await page.screenshot({ path: join(shots, `home-refused-${width}-${scheme}.png`) });
+    ok(v.errors.length === 0, `${tag}: no console or page error${v.errors.length ? `: ${v.errors.join(" | ")}` : ""}`);
+    await v.ctx.close();
+  }
+
+  // The CFO's own link: "/#view=<key>" opens the dashboard. Its key is off Home's address before any request, and no
+  // request (its address, its body, its headers, the referrer among them) carries it. On /home nothing takes it either.
+  for (const path of ["/", "/home"]) {
+    const v = await visitor(browser, { prf: true, width: 1440, scheme: "light" });
+    await v.page.goto(`${base}${path}#view=${VIEWER_KEY_SHAPE}`, { waitUntil: "load" });
+    await v.page.waitForTimeout(1_000);
+    ok(!v.seen.some((r) => `${r.url} ${r.body} ${r.headers}`.includes(VIEWER_KEY_SHAPE)), `${path}#view=…: the viewer key is in none of the page's ${v.seen.length} requests`);
+    if (path === "/home") {
+      await v.page.click("#d-go"); await until(v.page, "make");
+      ok(engine(v.seen).length > 0 && !v.seen.some((r) => `${r.url} ${r.body} ${r.headers}`.includes(VIEWER_KEY_SHAPE)), "/home#view=…: nor in any the demo makes");
+    }
+    await v.ctx.close();
+  }
+}

@@ -206,7 +206,7 @@ function moduleChecks(g: Geo, tag: string) {
     ]);
     await route.fulfill({ response: res, json: { ...j, items: [...items, ...add].sort((a, b) => a.seq - b.seq) } });
   });
-  await gotoLoaded(page, `${ORIGIN}/try`);
+  await gotoLoaded(page, `${ORIGIN}/try/full`);
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Start the live demo|Launch the live transfer demo/ }).click();
   await page.locator(".samples button[aria-pressed]").first().waitFor({ timeout: 30_000 });
@@ -257,7 +257,7 @@ function moduleChecks(g: Geo, tag: string) {
     const add = items.filter((e) => e.event === "ap.received" && e.fields?.amount === "1850.00").map((e) => ({ ...e, seq: e.seq - 0.5, event: "claude.read", fields: { source: "claude", model: "claude-haiku-5-5", request_id: "req_0123456789abcdef", cost_usd_micros: 1234, latency_ms: 900 } }));
     await route.fulfill({ response: res, json: { ...j, items: [...items, ...add].sort((a, b) => a.seq - b.seq) } });
   });
-  await gotoLoaded(page, `${ORIGIN}/try`);
+  await gotoLoaded(page, `${ORIGIN}/try/full`);
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Start the live demo|Launch the live transfer demo/ }).click();
   await page.locator(".samples button[aria-pressed]").first().waitFor({ timeout: 30_000 });

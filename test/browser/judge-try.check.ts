@@ -17,6 +17,7 @@ import { startJudge } from "../../src/cli/judge.js";
 import { OFFLINE_TRY_NOTE } from "../../src/cli/judgeTry.js";
 import { FINISH_LINKS } from "../../cloud/src/tryCopy.js";
 import { gotoLoaded, launchBrowser } from "./support/browser.js";
+import { driveHomeDemo } from "./support/homeDemo.js";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--at");
@@ -33,6 +34,8 @@ const browser = await launchBrowser();
 const errors: string[] = [];
 const outside: string[] = [];
 try {
+  // 21 Dec 2026: the live demo is Home's first screen; the full demo below has its own address, /try/full.
+  await driveHomeDemo(browser, base, ok, shots);
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", acceptDownloads: true });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
@@ -48,7 +51,7 @@ try {
     await b.click();
   };
 
-  await gotoLoaded(page, `${base}/try`);
+  await gotoLoaded(page, `${base}/try/full`);
   if (!live) {
     // 13 Dec 2026: no banner at the top; the start's fine line under the two choices says what this copy is.
     ok(await page.locator(".judge-offline").count() === 0, "no offline banner at the top of the page");
@@ -184,7 +187,7 @@ try {
     p2.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     p2.on("request", (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && (live ? u.hostname !== home : u.hostname !== "localhost" && u.hostname !== "127.0.0.1")) outside.push(r.url()); });
     const press = async (name: string | RegExp) => { const b = p2.getByRole("button", { name }).first(); await b.waitFor({ timeout: 60_000 }); await b.click(); };
-    await gotoLoaded(p2, `${base}/try`);
+    await gotoLoaded(p2, `${base}/try/full`);
     await press(/Start the live demo|Launch the live transfer demo/);
     await press(/Inside the limit — but cash says wait/);
     ok(/480\.00/.test(await p2.locator(".samples button[aria-pressed=true]").first().innerText()), "cash sample: the EUR 480.00 invoice is picked");

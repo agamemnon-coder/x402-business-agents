@@ -121,7 +121,7 @@ export function statusFile(site = SITE_URL) {
     ...base("status", site, ["src/ui/more.ts (PURSER_CLOUD_URL)", "src/redesign/status.ts (/status and /status.json)"]),
     live: [
       { what: "This site", url: site },
-      { what: "Purser Cloud's test-money deployment and the hands-on demo", url: `${site}/try` },
+      { what: "The live demo at the top of the home page, on Purser Cloud's test-money deployment; it needs a person with a passkey", url: `${site}/home` },
       { what: "The read-only MCP server (demo company)", url: `${site}/.well-known/mcp.json` },
     ],
     built_not_live: ["Purser Cloud's production deployment (configured, not live)", "a live bank rail with real money"],

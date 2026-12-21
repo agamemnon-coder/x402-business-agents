@@ -49,11 +49,18 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const GLOBE_COPY = { lead: "Purser knows how each one gets paid. So far with test money only.", pause: "Pause", play: "Play", all: "All the countries" } as const;
 
 /** The section. The changing name is for the eye; the whole list stands below it as text. */
+/** The list under the globe: each way of paying once, with the countries it reaches. */
+function byRail(places: GlobePlace[]): string {
+  const by = new Map<string, string[]>();
+  for (const p of places) by.set(p.how, [...(by.get(p.how) ?? []), p.name]);
+  return `<dl>${[...by].sort((a, b) => b[1].length - a[1].length).map(([how, names]) => `<dt>${esc(how)}</dt><dd>${names.map(esc).join(", ")}</dd>`).join("")}</dl>`;
+}
+
 export function globeHtml(places: GlobePlace[] = globePlaces()): string {
   const n = places.length, first = places.find((p) => p.code === GLOBE_TOUR[0])!;
   return `<section class="globe" id="countries" aria-labelledby="h-globe"><div class="g-pic" id="g-pic"><canvas id="g-gl" aria-hidden="true"></canvas><canvas id="g-ov" role="img" aria-label="A globe with a line from Amsterdam to each of the ${n} countries Purser has payment rules for"></canvas></div>
 <div class="wrap g-wrap"><div class="g-t"><h2 id="h-globe">${n} countries. <br>One pen.</h2><p class="lead">${esc(GLOBE_COPY.lead)}</p><p class="g-now" id="g-now" aria-hidden="true"><b>${esc(first.name)}</b><span>${esc(first.how)}</span></p><button type="button" class="g-stop" id="g-stop" hidden>${esc(GLOBE_COPY.pause)}</button>
-<details class="g-all"><summary>${esc(GLOBE_COPY.all)}</summary><ul>${places.map((p) => `<li>${esc(p.name)}: ${esc(p.how.charAt(0).toLowerCase() === "u" ? p.how : p.how.charAt(0).toLowerCase() + p.how.slice(1))}</li>`).join("")}</ul></details></div></div></section>`;
+<details class="g-all"><summary>${esc(GLOBE_COPY.all)}</summary>${byRail(places)}</details></div></div></section>`;
 }
 
 export const GLOBE_CSS = `
@@ -64,7 +71,7 @@ export const GLOBE_CSS = `
 .g-now { width: 340px; max-width: 100%; margin: 44px 0 0; padding-top: 20px; border-top: 2px solid var(--text); } .g-now b { display: block; font-size: 24px; letter-spacing: -.02em; line-height: 1.3; font-weight: 680 !important; } .g-now span { color: var(--muted); }
 .g-stop, .g-all summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin-right: 24px; border: 0; background: none; color: var(--text); font: 560 16px/1.4 var(--font); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; list-style: none; } .g-stop[hidden] { display: none; }
 .g-stop { margin-top: 10px; } .g-all { margin-top: 0; } .g-all summary::-webkit-details-marker { display: none; }
-.g-all ul { columns: 2; column-gap: 24px; list-style: none; margin: 8px 0 0; padding: 16px; font-size: 15px; line-height: 1.7; color: var(--muted); background: var(--bg); border-radius: 12px; }
+.g-all dl { margin: 8px 0 0; padding: 18px 20px 6px; font-size: 16px; line-height: 1.5; color: var(--muted); background: var(--bg); border-radius: 12px; }
 @media (max-width: 900px) { .g-pic img { object-position: 98% 50%; } .g-pic { position: relative; inset: auto; height: 400px; margin-top: 12px; } .globe { display: flex; flex-direction: column-reverse; padding-top: 76px; margin-top: 0; } .g-wrap { min-height: 0; width: 100%; } .g-t { width: auto; padding: 0; } .g-now { margin-top: 28px; } .g-all ul { padding: 8px 0; } }
 `;
 

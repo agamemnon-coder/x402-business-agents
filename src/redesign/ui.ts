@@ -263,7 +263,7 @@ export const setBuiltOn = (f: () => string) => { builtOnDefault = f; };
 /** The footer's "Contact" (30 Nov, the owner): the pilot's form on /business, in place of a personal e-mail address. */
 export const CONTACT_PATH = "/business#pilot";
 /** The footer's one row; every other page is under "All pages" (src/ui/footerNav.ts). */
-const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/privacy", "Privacy"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
+const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/for-agents", "For AI agents"], ["/privacy", "Privacy"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
 /** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
 export const FOOTER_COMMIT = COMMIT_SLOT;
 export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? ""): string {

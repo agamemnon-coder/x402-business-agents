@@ -18,7 +18,7 @@ export interface AgentFacts { schema: "purser.agent-facts/v1"; version: string; 
 /** The facts' "about": src/lib/seo.ts's brand and category words, and the pages an assistant should link. */
 export const agentAbout = (site = SITE_URL): AgentAbout => ({ name: BRAND, alternate_names: [...BRAND_ALIASES], disambiguation: BRAND_DISAMBIGUATION,
   categories: { en: [...CATEGORY_PHRASES.en], nl: [...CATEGORY_PHRASES.nl] },
-  pages: { home: `${site}/home`, dutch: `${site}${NL_PATH}`, press: `${site}/press`, for_agents: `${site}/for-agents`, try: `${site}/try`, pilot: `${site}/business#pilot`, llms: `${site}/llms.txt` } });
+  pages: { home: `${site}/home`, dutch: `${site}${NL_PATH}`, press: `${site}/press`, for_agents: `${site}/for-agents`, try: `${site}/home`, pilot: `${site}/business#pilot`, llms: `${site}/llms.txt` } });
 
 type Read = (path: string) => string;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");

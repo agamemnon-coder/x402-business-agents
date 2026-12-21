@@ -90,7 +90,7 @@ export const DEMO_COPY = {
   goneSay: ["Your test company", "was deleted."], gone: "Test companies last 24 hours. Start again for a new one.",
   failedSay: ["That didn't", "go through."],
   seal: { waiting: "The seal of this payment, faint: it is not signed yet.", signed: "The seal of this payment, printed: it is signed.", refused: "The seal in two halves that do not meet: what you signed on the left, what was asked on the right." },
-  noscript: "The live demo needs JavaScript.",
+  noscript: "The live demo needs JavaScript, and a person with a passkey: Face ID, a fingerprint or a security key.",
 } as const;
 
 /** The window's words: the limit, who decides, and why a held invoice is held. */

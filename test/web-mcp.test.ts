@@ -94,7 +94,7 @@ describe("WebMCP: which pages register what, and only where the browser has the 
     expect(legacy.isError).toBe(false);
   });
 
-  it("is part of each page's one script, under the page's own hash; Home and /verify still call no server", async () => {
+  it("is part of each page's one script, under the page's own hash; /verify calls no server, Home only its own", async () => {
     const pages = buildPages() as Pages;
     for (const [path, js] of [["/", HOME_WEBMCP_JS], ["/for-agents", FOR_AGENTS_WEBMCP_JS], ["/business", BUSINESS_WEBMCP_JS], ["/verify", VERIFY_WEBMCP_JS]] as const) {
       const res = pageResponse(new Request(`https://x.test${path}`), pages)!;
@@ -104,13 +104,31 @@ describe("WebMCP: which pages register what, and only where the browser has the 
       const body = scriptBody(runs[0]!);
       expect({ path, has: body.includes(js) }).toEqual({ path, has: true });
       expect({ path, hashed: csp.includes(`script-src 'sha256-${createHash("sha256").update(body, "utf8").digest("base64")}'`) }).toEqual({ path, hashed: true });
-      if (path === "/" || path === "/verify") expect({ path, csp }).toEqual({ path, csp: expect.stringContaining("connect-src 'none'") });
+      // 21 Dec 2026: Home holds the live demo, which calls this site's own engine (/v1/...) and nothing else: exactly
+      // 'self', where it was 'none' while the demo had its own page (/try). /verify still reaches nothing.
+      if (path === "/" || path === "/verify") expect({ path, connect: /(?:^|; )connect-src ([^;]*)/.exec(csp)?.[1] }).toEqual({ path, connect: path === "/" ? "'self'" : "'none'" });
     }
     // No tool reaches the network, runs a string or writes markup.
     for (const js of [HOME_WEBMCP_JS, FOR_AGENTS_WEBMCP_JS, BUSINESS_WEBMCP_JS, VERIFY_WEBMCP_JS]) {
       expect(js).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|setTimeout\(\s*["'`]|localStorage|sessionStorage|indexedDB|cookie|\.submit\(|requestSubmit|\.click\(/);
       expect(js).not.toContain("</script");
     }
+  });
+
+  it("no WebMCP tool on Home calls the engine or can press Sign: both tools run with the page's demo and network in reach, and touch neither", async () => {
+    const touched: string[] = [];
+    const spy = (name: string): unknown => new Proxy(function () { /* called or read: noted */ }, { get: (_t, k) => { if (k === Symbol.toPrimitive || k === "then") return undefined; touched.push(`${name}.${String(k)}`); return spy(`${name}.${String(k)}`); }, apply: () => { touched.push(`${name}()`); return spy(`${name}()`); } });
+    const got: Registered[] = [];
+    // The page's document has the Sign button (#d-go) and its own fetch and credentials: every reach for them is noted.
+    const document = new Proxy({ modelContext: { registerTool: (t: Registered) => got.push(t) } } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : spy(`document.${String(k)}`)) });
+    const g: Record<string, unknown> = { document, window: { fetch: spy("fetch") }, navigator: { credentials: spy("navigator.credentials"), sendBeacon: spy("sendBeacon") }, fetch: spy("fetch"), XMLHttpRequest: spy("XMLHttpRequest"), location: spy("location"), dispatchEvent: spy("dispatchEvent"), TextEncoder, AbortController };
+    runInNewContext(HOME_WEBMCP_JS, g);
+    expect(got.map((t) => t.name)).toEqual(["get_facts", "simulate_policy"]);
+    touched.length = 0;
+    for (const t of got) for (const input of [{}, { amount_eur: "1850.00", payee: "known" }, { amount_eur: "1850.00", payee: "known", sign: "yes" }, { id: "version" }]) await t.execute(input);
+    expect(touched).toEqual([]);
+    // And none of them names what the demo signs with.
+    expect(HOME_WEBMCP_JS).not.toMatch(/d-go|navigator\.credentials|\/v1\/|\.click\(/);
   });
 
   it("lists the tools on /for-agents, in their own words, and says what none of them does", () => {

@@ -136,7 +136,7 @@ export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
 <details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li>${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
 }
 const builtHtml = (rows = builtOnRows()) => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}. ${esc(HOME_COPY.built.lead)}</p>
-<div class="rail">${rows.map((x) => `<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${esc(x.name)}</b><span><strong>${esc(x.what)}</strong> ${esc(x.proof)}</span><em>${esc(x.award)}</em></a>`).join("")}</div></div></section>`;
+<ul class="rail">${rows.map((x) => `<li><a href="${x.href}" data-rec="${esc(x.rec)}"><b>${esc(x.name)}</b><span><strong>${esc(x.what)}</strong> ${esc(x.proof)}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
 
 export const HOME_CSS = `
 .hero { position: relative; overflow-x: clip; }
@@ -171,7 +171,7 @@ export const HOME_CSS = `
 .att-all { position: relative; margin-top: -58px; } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
 .att-all ol { columns: 3; column-gap: 48px; margin: 40px 0 0; padding: 0 0 0 1.9em; font-size: 16px; line-height: 1.45; color: var(--night-soft); } .att-all li { break-inside: avoid; padding: 0 0 14px 4px; } .att-all a { color: var(--on-night); }
 .night :focus-visible { outline-color: var(--on-night); }
-.rail { margin-top: 56px; border-top: 2px solid var(--text); }
+.rail { list-style: none; margin: 56px 0 0; padding: 0; border-top: 2px solid var(--text); }
 .rail a { display: grid; grid-template-columns: 3fr 6fr 2.4fr; gap: 32px; align-items: baseline; padding: 30px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
 .rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .rail span { color: var(--muted); font-size: 18px; line-height: 1.45; max-width: 33em; } .rail strong { color: var(--text); } .rail em { font-style: normal; font-weight: 640; text-align: right; }

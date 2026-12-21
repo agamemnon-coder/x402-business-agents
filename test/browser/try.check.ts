@@ -264,7 +264,7 @@ const server = createServer(async (req, res) => {
     // The records as a PDF (14 Nov), built by the engine's own renderer from the same batches.
     const db = dbOf.get(session);
     if (!db) return send(res, 404, { error: "no company" });
-    const pdf = await recordsPdf({ format: "purser.cloud-sync/v1", company: "Try check company (test)", made_at: new Date().toISOString(), batches: batchesFor(db, { audit: { seq: 0, hash: null }, ledger: { entry_id: 0, hash: null }, documents: [] }) }, `${ORIGIN}/try?v=1`);
+    const pdf = await recordsPdf({ format: "purser.cloud-sync/v1", company: "Try check company (test)", made_at: new Date().toISOString(), batches: batchesFor(db, { audit: { seq: 0, hash: null }, ledger: { entry_id: 0, hash: null }, documents: [] }) }, `${ORIGIN}/try/full?v=1`);
     res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'attachment; filename="purser-test-company-records.pdf"' });
     return res.end(pdf);
   }
@@ -338,7 +338,7 @@ async function passkeyContext(width: number, scheme: "light" | "dark"): Promise<
 // numbers from the evidence wall, each a link to its proof; the tiny line; no partners' cards; nothing wider than the
 // screen, the feather mark, the silk light behind, no console or CSP error.
 // Screenshots (the viewport) when a directory is given: try-start-<width>-<scheme>.png.
-for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [390, 844, "dark", "/try"], [1440, 900, "light", "/try"], [1440, 900, "dark", "/try?v=1"], [2560, 1440, "dark", "/try"], [3840, 2160, "light", "/try"]] as const) {
+for (const [width, height, scheme, path] of [[390, 844, "light", "/try/full?v=1"], [390, 844, "dark", "/try/full"], [1440, 900, "light", "/try/full"], [1440, 900, "dark", "/try/full?v=1"], [2560, 1440, "dark", "/try/full"], [3840, 2160, "light", "/try/full"]] as const) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: shots && width < 2000 ? 2 : 1 });
   const page = await ctx.newPage();
   const errors: string[] = [];
@@ -385,7 +385,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   // With reduced motion the start stands still, each preview on its last frame: the refusal and the ask in sight.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const page = await ctx.newPage();
-  await page.goto(`${ORIGIN}/try`);
+  await page.goto(`${ORIGIN}/try/full`);
   await page.waitForSelector(".start .dm-cfo");
   await page.waitForTimeout(700);
   const ph0 = await page.locator(".start .pv").evaluateAll((vs) => vs.map((v) => (v as HTMLElement).dataset.ph));
@@ -410,7 +410,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   const order: string[] = [];
   page.on("request", (r) => { const u = new URL(r.url()); if (r.method() === "POST" && u.pathname.startsWith("/v1/engine/samples/")) { filed.push(u.pathname); order.push("file"); } });
   page.on("response", (r) => { if (new URL(r.url()).pathname === "/v1/engine/samples") order.push("samples"); });
-  await page.goto(`${ORIGIN}/try?v=1`);
+  await page.goto(`${ORIGIN}/try/full?v=1`);
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   stand.samplesDelay = 800;
   const t0 = Date.now();
@@ -433,7 +433,7 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   // the tab's sessionStorage is cleared for good.
   await page.goto(`${ORIGIN}/favicon.ico`);
   await page.evaluate(() => sessionStorage.clear());
-  await page.goto(`${ORIGIN}/try?v=1`);
+  await page.goto(`${ORIGIN}/try/full?v=1`);
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   await page.click(`text=${START.button}`);
   await page.getByRole("heading", { level: 1, name: INVOICE.heading, exact: true }).waitFor();
@@ -473,7 +473,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     await page.screenshot({ path: join(shots, `try-${n}-${width}-${scheme}.png`) });
     if (o.full) await page.screenshot({ path: join(shots, `try-${n}-${width}-${scheme}-full.png`), fullPage: true });
   };
-  await page.goto(`${ORIGIN}/try?v=1#j=jury-token-123`);
+  await page.goto(`${ORIGIN}/try/full?v=1#j=jury-token-123`);
   await page.getByRole("heading", { level: 1, name: START.heading, exact: true }).waitFor();
   ok(new URL(page.url()).hash === "", `${tag}: the token is gone from the address bar`);
   ok(await page.evaluate(() => document.activeElement?.tagName) === "H1", `${tag}: focus is on the heading`);
@@ -977,7 +977,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await page.click(".score .btn.share");
   await page.waitForSelector(`.score .shared:text-is("${RUN.copied}")`);
   const clip = await page.evaluate(() => navigator.clipboard.readText());
-  ok(clip.endsWith(`${ORIGIN}/try`) && clip.includes(RUN.shareCent), `${tag}: Share copies the text and the link (${clip})`);
+  ok(clip.endsWith(`${ORIGIN}/try/full`) && clip.includes(RUN.shareCent), `${tag}: Share copies the text and the link (${clip})`);
   await design("6-company", { full: true });
   // 14 Nov (owner): the finish: the result from the run's own record, one way on, three quiet links, no form.
   const done6 = (await page.locator("p.done").textContent()) ?? "";
@@ -1032,7 +1032,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   stand.realStart = true;
   const I = NEG_COPY.inline;
   const toReady = async (page: Page, tag: string) => {
-    await page.goto(`${ORIGIN}/try?v=1`);
+    await page.goto(`${ORIGIN}/try/full?v=1`);
     await page.click(`text=${START.button}`);
     await page.waitForSelector(".samples .btn", { timeout: 20_000 });
     await page.click(`text=${INVOICE.send}`);
@@ -1160,7 +1160,7 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(`${ORIGIN}/try?tour=1`);
+  await page.goto(`${ORIGIN}/try/full?tour=1`);
   await page.waitForSelector(".guide .gt");
   ok((await page.textContent(".guide .gt")) === GUIDE.tips.start && await page.locator("#main .btn.primary.tour-hl").count() === 1, "tour: the start's tip, its button lit");
   const seen: string[] = [];
@@ -1226,7 +1226,7 @@ Object.defineProperty(Document.prototype,'visibilityState',{configurable:true,ge
     if (o) return fulfil(route, o.status, o.body);
     return fulfil(route, 404, { error: "no such stub" });
   });
-  await page.goto(`${ORIGIN}/try?v=1`);
+  await page.goto(`${ORIGIN}/try/full?v=1`);
   // The clock stands still from here: only run() moves it.
   await page.clock.pauseAt(T0 + 1000);
   await page.click(`text=${START.button}`);

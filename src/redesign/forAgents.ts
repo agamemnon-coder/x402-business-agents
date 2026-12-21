@@ -173,7 +173,7 @@ ${codeHtml("MCP: connect Claude Code to the demo company (read-only)", `$ claude
  */
 export function webMcpNoteHtml(): string {
   const where = (pages: string[]) => pages.map((p) => `<a href="${esc(p)}"><code>${esc(p)}</code></a>`).join(" ");
-  return `<section class="sk-sec" id="webmcp" aria-labelledby="webmcp-h">${headHtml("WebMCP tools on these pages", "An agent working in a person's browser can call these through WebMCP (navigator.modelContext, document.modelContext or window.toolManager, where the browser has one); without it the pages are unchanged.", "webmcp-h")}
+  return `<section class="sk-sec" id="webmcp" aria-labelledby="webmcp-h">${headHtml("For AI agents in your browser", "An agent working in a person's browser can call these through WebMCP (navigator.modelContext, document.modelContext or window.toolManager, where the browser has one); without it the pages are unchanged.", "webmcp-h")}
 <ul class="fa-ep fa-wm card">${WEBMCP_TOOL_NAMES.map((n) => { const t = WEBMCP_TOOLS[n]; return `<li><span class="fa-k"><code>${esc(n)}</code></span><span class="fa-u"><b>${esc(t.title)}</b><small>${esc(t.description)}</small><small>On ${where(t.pages)}${t.annotations.readOnlyHint ? " · reads only" : ""}</small></span></li>`; }).join("")}</ul>
 <p class="fa-note">None of them approves, pays or signs, nor signs anyone up, and none sends anything to a server: the facts and the dry run's rules are in the page, a proof is checked with WebCrypto in the browser, and the pilot form is sent only when the person presses its button. Test money only.</p></section>`;
 }
