@@ -1,13 +1,13 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 218,
+  "network": 220,
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
   "time-literal": 53,
   "opaque-blob": 0,
-  "credential": 8
+  "credential": 9
  },
  "files": {
   "src/accounting/syncAdapters.ts": {
@@ -764,11 +764,17 @@
   "src/keylog/head.ts": {
    "process": 1
   },
+  "src/lib/aiChain.ts": {
+   "network": 1
+  },
   "src/lib/cloudTokens.ts": {
    "network": 2
   },
   "src/lib/codeCommit.ts": {
    "process": 2
+  },
+  "src/lib/indexNow.ts": {
+   "network": 1
   },
   "src/lib/pqTls.ts": {
    "network": 1
@@ -1140,6 +1146,9 @@
   },
   "worker/src/trySign.ts": {
    "network": 1
+  },
+  "worker/src/webBotAuth.ts": {
+   "credential": 1
   },
   "worker/src/x402.ts": {
    "network": 1
