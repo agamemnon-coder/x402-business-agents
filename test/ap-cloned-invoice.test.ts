@@ -6,7 +6,17 @@
 // what stays as before: another supplier's same number with another total (two suppliers' own numbering), another
 // number with the same total, one dated outside the window, one a person rejected, one received after it, and the
 // supplier's own copy (still the existing duplicate block). It only ever holds; no finding here lets anything through.
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { seedTreasury } from "../src/agents/euroBill.js";
+import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
+import type { Asker } from "../src/ap/read.js";
+import { apInvoice } from "../src/ap/store.js";
+import { openDb, type DB } from "../src/db/open.js";
+import { FakeAirwallex } from "./fakes/airwallex.js";
+import { pdfOf } from "./fakes/pdf.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { codeFindings, statusOf, type HistoryInvoice, type InvoiceCase, type SupplierOnFile } from "../src/ap/checkerCore.js";
 import { parseApFallback } from "../src/ap/reading.js";
@@ -46,7 +56,7 @@ describe("an invoice another supplier sent with the same number and total", () =
   it("waits for a person, citing the other invoice, as a number match no one clears as a twin", () => {
     const c = caseOf([other()]);
     expect(held(c)).toEqual([{
-      code: "possible_duplicate", level: "review", of: "AP-0001",
+      code: "possible_duplicate", level: "review", of: "AP-0001", other_supplier: true,
       detail: "AP-0001 from another supplier, Stockline Data GmbH, carries the same invoice number BTX-2026-21 and the same total EUR 1850.00: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid",
     }]);
     // No twin_of: clearPossibleDuplicate (src/ap/inbox.ts) refuses a number match; a person rejects it or pays it by hand.
@@ -57,6 +67,10 @@ describe("an invoice another supplier sent with the same number and total", () =
   it("is held the same way in a ledger that keeps only the hash of the supplier's account, and with the number written in another case", () => {
     const hashed: SupplierOnFile = { id: "ben_bergtex", name: "Bergtex Textil GmbH", last4: "3000", bic: "COBADEFFXXX", currency: "EUR", accountSha256: ibanSha(BERGTEX_IBAN) };
     expect(held(caseOf([other({ invoiceNo: "btx-2026-21" })], { suppliers: [hashed] }, { accountSha256: ibanSha(BERGTEX_IBAN) }))).toHaveLength(1);
+  });
+
+  it("is held when the other arrived after it too: the fraudster's copy may come first, and then the genuine one is not the only one held", () => {
+    expect(held(caseOf([other({ receivedAt: "2026-11-05T09:00:00.000Z" })]))).toMatchObject([{ of: "AP-0001", other_supplier: true }]);
   });
 
   it("is held whatever state the other one is in, paid included, unless a person rejected it", () => {
@@ -77,8 +91,7 @@ describe("what stays as it was", () => {
     expect(held(caseOf([other({ issueDate: "2026-06-01", receivedAt: "2026-06-02T09:00:00.000Z" })]))).toEqual([]);
   });
 
-  it("one received after this invoice, or itself refused as a copy, is not what this one is compared with", () => {
-    expect(held(caseOf([other({ receivedAt: "2026-11-05T09:00:00.000Z" })]))).toEqual([]);
+  it("one itself refused as a copy is not what this one is compared with", () => {
     expect(held(caseOf([other({ blockedAsDuplicate: true })]))).toEqual([]);
   });
 
@@ -87,5 +100,46 @@ describe("what stays as it was", () => {
     const f = codeFindings(caseOf([own]));
     expect(f.find((x) => x.code === "duplicate")).toMatchObject({ level: "block", of: "AP-0001" });
     expect(held(caseOf([own]))).toEqual([]);
+  });
+});
+
+describe("in the inbox", () => {
+  const now = new Date();
+  const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
+  let dir: string;
+  let db: DB;
+  let deps: InboxDeps;
+  beforeEach(async () => {
+    dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-clone-"));
+    db = openDb(":memory:");
+    const awx = new FakeAirwallex();
+    await seedTreasury(db, awx, awx);
+    deps = { dir, reader: parserOnly, now: () => now };
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const add = async (text: string, name: string) => {
+    const out = await ingestDocument(db, deps, { bytes: await pdfOf(text), filename: name, source: "upload" });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    return out.invoice.id;
+  };
+  /** Bergtex's invoice re-issued under another company's name and account, number and total kept. */
+  const CLONE = EN.replace("Bergtex Textil GmbH\nTextilweg 4, 72760 Reutlingen\nVAT ID: DE123456789", "Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin").replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001");
+
+  it("holds the genuine invoice that sat ready when its clone arrives later, and the clone, each naming the other", async () => {
+    const genuine = await add(EN, "bergtex.pdf");
+    expect(apInvoice(db, genuine)!.status).toBe("ready");
+    const clone = await add(CLONE, "weber.pdf");
+    expect(apInvoice(db, clone)!.findings.find((f) => f.other_supplier)).toMatchObject({ code: "possible_duplicate", of: genuine });
+    const now_ = apInvoice(db, genuine)!;
+    expect(now_.status).toBe("needs_review");
+    expect(now_.findings.find((f) => f.other_supplier)).toMatchObject({ code: "possible_duplicate", level: "review", of: clone });
+  });
+
+  it("holds the genuine invoice when the fraudster's copy came first", async () => {
+    const clone = await add(CLONE, "weber.pdf");
+    const genuine = await add(EN, "bergtex.pdf");
+    expect(apInvoice(db, genuine)!.status).toBe("needs_review");
+    expect(apInvoice(db, genuine)!.findings.find((f) => f.other_supplier)).toMatchObject({ of: clone });
+    expect(apInvoice(db, clone)!.findings.find((f) => f.other_supplier)).toMatchObject({ of: genuine });
   });
 });

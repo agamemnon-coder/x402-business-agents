@@ -392,7 +392,15 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   await book(db, { ...deps, ...(early && inv.id === earlyId ? { early } : {}) }, inv, checkText);
   // An early run is waited for either way, so its calls are counted within this action.
   if (early) await early;
-  return { kind: "invoice", invoice: inv };
+  // Round 7: the same number and total as another supplier's invoice (an invoice clone, src/ap/checkerCore.ts). That
+  // other one is checked again now, so it is held too while it is not yet paid or filed (recheck takes ready, held and
+  // waiting-for-supplier invoices only): the fraudster's copy may be the one that came first.
+  const clones = [...new Set(findings.filter((x) => x.other_supplier && x.of).map((x) => x.of!))];
+  if (clones.length) {
+    audit(db, "system", "ap.clone_matched", id, { invoice_id: id, others: clones }, now);
+    await recheck(db, deps, clones);
+  }
+  return { kind: "invoice", invoice: apInvoice(db, id) ?? inv };
 }
 
 /** Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. */
