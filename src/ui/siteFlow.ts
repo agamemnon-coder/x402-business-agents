@@ -1,22 +1,21 @@
-// The trial's invitation (/pilot, on the visitor's own invoices): the last part of a page (21 Dec 2026, the owner's new design), one flat card with one line and
-// one button. The light behind the page, the accent words and the sections' fades that lived here are gone.
+// The way on, at the end of a page (21 Dec 2026, the owner's banknote design): one night band across the page, one line
+// and one button, to the trial on the visitor's own invoices. On Home a detail of the demo payment's seal lies in it.
 import { PILOT_LABEL, PILOT_PATH } from "./more.js";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export const PILOT_HREF = PILOT_PATH;
-export const PILOT_HEAD = "See it on three of your own invoices";
-export const PILOT_LINE = "Sign in, drop the PDFs, and read what Purser would have paid, held and asked you about.";
+export const PILOT_HEAD = "Try it on an invoice you got this week.";
 export const PILOT_BUTTON = PILOT_LABEL;
 
-export function pilotInviteHtml(href = PILOT_HREF): string {
-  return `<section class="invite" aria-labelledby="h-invite"><div class="card go"><div><h2 id="h-invite">${esc(PILOT_HEAD)}</h2><p>${esc(PILOT_LINE)}</p></div><a class="btn big primary" href="${esc(href)}">${esc(PILOT_BUTTON)}</a></div></section>`;
+export function pilotInviteHtml(href = PILOT_HREF, /** Home: the canvas its script draws the seal's detail in. */ seal = false): string {
+  return `<section class="end" aria-labelledby="h-end">${seal ? '<canvas id="end-band" aria-hidden="true"></canvas>' : ""}<div class="wrap"><h2 id="h-end">${esc(PILOT_HEAD)}</h2><a class="btn" href="${esc(href)}">${esc(PILOT_BUTTON)}</a></div></section>`;
 }
 
-export const INVITE_CSS = `main > section.invite { max-width: 1200px; margin: 0 auto; padding: 0 var(--gut) 88px; }
-main.plain > section.invite { padding-left: 0; padding-right: 0; }
-main .wrap > section.invite { padding: 56px 0 72px; }
-.invite .go { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 36px 40px; }
-.invite .go h2 { margin: 0 0 6px; } .invite .go p { margin: 0; color: var(--muted); }
-.invite .go .btn { flex: none; }
-@media (max-width: 760px) { main > section.invite { padding-bottom: 64px; } .invite .go { flex-direction: column; align-items: flex-start; padding: 24px; } }`;
+export const INVITE_CSS = `.end { position: relative; overflow: hidden; background: var(--end); color: var(--on-night); }
+.end canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .2; }
+.end .wrap { position: relative; display: flex; align-items: end; justify-content: space-between; gap: 40px; padding-top: 112px; padding-bottom: 112px; }
+.end h2 { font-size: 84px; line-height: .96; max-width: 8.4em; }
+.end .btn { flex: none; height: 62px; padding: 0 32px; font-size: 19px; background: var(--on-night); color: var(--end); box-shadow: none; }
+@media (max-width: 1080px) { .end h2 { font-size: 64px; } }
+@media (max-width: 820px) { .end .wrap { flex-direction: column; align-items: flex-start; gap: 30px; padding-top: 72px; padding-bottom: 72px; } .end h2 { font-size: 52px; } }`;

@@ -80,11 +80,11 @@ export const GUARANTEES_CSS = `/* What Purser guarantees, as cards (Max, 14 Nov:
 @media (max-width: 1000px) { .gtee ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .gtee ul { grid-template-columns: minmax(0, 1fr); } }
 .gtee li { counter-increment: g; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 16px 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); min-width: 0; }
-.gtee li::before { content: counter(g); position: absolute; right: 14px; top: 12px; font: 600 14px/1.5 Inter, system-ui, sans-serif; color: var(--faint); font-variant-numeric: tabular-nums; }
+.gtee li::before { content: counter(g); position: absolute; right: 14px; top: 12px; font: 600 14px/1.5 var(--font); color: var(--faint); font-variant-numeric: tabular-nums; }
 .gtee .gi { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); }
 .gtee li[data-by="airwallex"] .gi { color: var(--awx); } .gtee li[data-by="metal"] .gi { color: var(--metal); }
 .gtee li b { font-size: 16px; line-height: 1.45; font-weight: 600; color: var(--text); }
-.gtee .by { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--sunken); font: 600 14px/1.5 Inter, system-ui, sans-serif; color: var(--muted); }
+.gtee .by { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--sunken); font: 600 14px/1.5 var(--font); color: var(--muted); }
 .gtee .by::before { content: "Enforced by "; font-weight: 400; }
 .gtee .ev { font-size: 14px; line-height: 1.45; margin-top: auto; }
 .gtee a { color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }

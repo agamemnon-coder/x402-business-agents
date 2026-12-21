@@ -676,7 +676,7 @@ export const PRODUCTS_CSS = `.awflag { margin: 18px 0 8px; color: var(--muted); 
 .awt .i a { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; color: var(--text); text-decoration: none; } .awt time { white-space: nowrap; }
 .awt code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 ol.aws { list-style: none; padding: 2px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-ol.aws li { display: inline-flex; align-items: center; gap: 6px; font: 600 14px/1.35 Inter, system-ui, sans-serif; color: var(--faint); }
+ol.aws li { display: inline-flex; align-items: center; gap: 6px; font: 600 14px/1.35 var(--font); color: var(--faint); }
 ol.aws li + li::before { content: "→"; }
 ol.aws b { font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
 ol.aws li.ok b { background: var(--ok-soft); color: var(--ok); } ol.aws li.bad b { background: var(--bad-soft); color: var(--bad); }

@@ -1,7 +1,7 @@
 // The visuals' colours: read from the site's design tokens (src/redesign/ui.ts, TOKENS), light and dark, never typed
 // here. A token renamed or removed there fails the visuals' test, so the diagrams keep the site's look.
 
-import { TOKENS } from "../redesign/ui.js";
+import { CONSOLE_TOKENS as TOKENS } from "../ui/premium.js";
 
 /** The tokens the visuals use. */
 export const VISUAL_TOKENS = [

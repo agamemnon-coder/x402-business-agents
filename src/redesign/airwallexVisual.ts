@@ -211,9 +211,9 @@ export const VISUAL_CSS = `
 .awv svg { display: block; width: 100%; height: auto; }
 .awtl.narrow { display: none; } @media (max-width: 699px) { .awtl.wide { display: none; } .awtl.narrow { display: block; } }
 .awtl .g { stroke: var(--border); stroke-width: 1; } .awtl .rr { stroke: var(--sunken); stroke-width: 1; }
-.awtl .rl { fill: var(--text); font: 400 14px Inter, system-ui, sans-serif; } .awtl .rl.n { font-size: 14px; }
-.awtl .ax { fill: var(--muted); font: 600 14px Inter, system-ui, sans-serif; }
-.awtl .dt { fill: var(--muted); font: 600 14px Inter, system-ui, sans-serif; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.awtl .rl { fill: var(--text); font: 400 14px var(--font); } .awtl .rl.n { font-size: 14px; }
+.awtl .ax { fill: var(--muted); font: 600 14px var(--font); }
+.awtl .dt { fill: var(--muted); font: 600 14px var(--font); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 .awtl circle.on { fill: var(--awx); } .awtl circle.off { fill: var(--surface); stroke: var(--awx); }
 .awtl line { shape-rendering: crispEdges; }
 .awpay .free { fill: color-mix(in srgb, var(--awx) 35%, var(--surface)); } .awpay .fx { fill: var(--awx); }

@@ -224,7 +224,7 @@ export const WHATS_REAL = {
   ],
 } as const;
 
-const CSS = `.testband { background: var(--text); color: var(--bg); text-align: center; font: 600 14px/16px Inter, system-ui, sans-serif; padding: 3px 10px; }
+const CSS = `.testband { background: var(--text); color: var(--bg); text-align: center; font: 600 14px/16px var(--font); padding: 3px 10px; }
 .testband .i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 5px; }
 .testband .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 10px; }
 .testband .tl { white-space: nowrap; }
@@ -232,7 +232,7 @@ const CSS = `.testband { background: var(--text); color: var(--bg); text-align: 
 .testband details.wr > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 24px; margin: -4px 0; color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 650; }
 .testband details.wr > summary::-webkit-details-marker { display: none; }
 .testband details.wr[open] { flex-basis: 100%; }
-.wr-body { display: grid; gap: 10px; padding: 14px 16px; margin: 8px auto 4px; max-width: 760px; font: 400 16px/1.5 Inter, system-ui, sans-serif; text-align: left; color: var(--text); }
+.wr-body { display: grid; gap: 10px; padding: 14px 16px; margin: 8px auto 4px; max-width: 760px; font: 400 16px/1.5 var(--font); text-align: left; color: var(--text); }
 .wr-body h3 { font-size: 16px; margin: 0; } .wr-body ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 /* The site's header is opaque here: cards scroll under it. */
 header.top { background: var(--bg); }
@@ -243,7 +243,7 @@ ol.dots { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
 ol.dots li { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
 ol.dots li.done { background: var(--ok); } ol.dots li.on { background: var(--accent); }
 ol.dots li .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.prog .count { margin: 0; font: 600 14px/1.3 Inter, system-ui, sans-serif; color: var(--muted); }
+.prog .count { margin: 0; font: 600 14px/1.3 var(--font); color: var(--muted); }
 .prog { flex-wrap: wrap; }
 /* The story: one screen at a time, one card; from 1024 px the diagram beside it. */
 .story { display: grid; gap: 20px; align-items: start; }
@@ -260,7 +260,7 @@ ol.dots li .t { position: absolute; width: 1px; height: 1px; overflow: hidden; c
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
 .btn[hidden] { display: none; }
 /* A text link: the second action, never a second button. */
-.tlink { background: none; border: 0; padding: 0; font: 600 16px/1.4 Inter, system-ui, sans-serif; color: var(--accent); text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.tlink { background: none; border: 0; padding: 0; font: 600 16px/1.4 var(--font); color: var(--accent); text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
 .tlink:hover { text-decoration: underline; }
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
 details.fold > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-weight: 600; font-size: 16px; color: var(--accent); }
@@ -332,7 +332,7 @@ dl.world dt { color: var(--muted); } dl.world dd { margin: 0; font-weight: 600; 
 .hash .exp { flex: 1 1 12ch; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--text); }
 .hash code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
 .hash code b { color: var(--accent); }
-.hash .copy { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 14px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+.hash .copy { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 14px/1 var(--font); cursor: pointer; }
 .hash .copy.ok { color: var(--ok); }
 .hash code, pre.terms { overflow-wrap: anywhere; word-break: break-all; }
 pre.terms { margin: 0; white-space: pre-wrap; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 10px; padding: 10px; }
@@ -366,7 +366,7 @@ pre.terms { margin: 0; white-space: pre-wrap; font: 14px/1.5 ui-monospace, SFMon
 .receipt code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
 /* Screens 3 and 4: choices as chips. */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { min-height: 46px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); font: 600 16px/1 Inter, system-ui, sans-serif; cursor: pointer; font-variant-numeric: tabular-nums; }
+.chip { min-height: 46px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); font: 600 16px/1 var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .chip[disabled] { opacity: .5; cursor: not-allowed; }
 .chip .now { display: inline-flex; vertical-align: -3px; margin-left: 6px; color: var(--ok); }
@@ -374,7 +374,7 @@ pre.terms { margin: 0; white-space: pre-wrap; font: 14px/1.5 ui-monospace, SFMon
 .refused { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--bad-soft); }
 .refused[hidden] { display: none; }
 .refused > * { min-width: 0; margin: 0; }
-.refused .tagr { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--bad); color: var(--on-bad, var(--text)); font: 600 14px/1.3 Inter, system-ui, sans-serif; }
+.refused .tagr { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--bad); color: var(--on-bad, var(--text)); font: 600 14px/1.3 var(--font); }
 .refused .rh { display: flex; align-items: center; gap: 8px; color: var(--bad); font-weight: 600; font-size: 16px; }
 .refused .outcome { order: -1; }
 table.diff { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
@@ -415,7 +415,7 @@ ul.locks1 { list-style: none; padding: 0; display: grid; gap: 6px; }
 ul.locks1 li { display: flex; align-items: flex-start; gap: 8px; font-size: 16px; line-height: 1.4; }
 ul.locks1 li .i { color: var(--ok); flex: none; margin-top: 2px; }
 /* Each lock's channel, in front of its line (Max's review). */
-ul.locks1 li .ch, .lock .ch, .lkh .ch { flex: none; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); font: 600 14px/1.5 Inter, system-ui, sans-serif; white-space: nowrap; }
+ul.locks1 li .ch, .lock .ch, .lkh .ch { flex: none; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); font: 600 14px/1.5 var(--font); white-space: nowrap; }
 ul.locks1 li .ch { min-width: 76px; justify-content: center; }
 /* The worst case, and right under it why a looser rule needs a signature. */
 .argue { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--accent); border-radius: 10px; background: var(--sunken); }
@@ -459,7 +459,7 @@ nav.end .btn { justify-content: center; min-height: 56px; font-size: 16px; }
 .pform label.ck { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text); min-height: 32px; }
 .pform input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
 .ptop select, .pform input:not([type="checkbox"]) { font: 600 16px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 46px; padding: 8px 10px; width: 100%; max-width: 100%; }
-.ptop select { font-family: Inter, system-ui, sans-serif; width: auto; }
+.ptop select { font-family: var(--font); width: auto; }
 .pform .chg input:not([type="checkbox"]), .pform fieldset.chg { border-color: var(--accent); }
 .pacts { display: flex; flex-wrap: wrap; gap: 8px; }
 .prefused { display: grid; gap: 10px; border-radius: 14px; padding: 12px 14px; background: var(--bad-soft); }
@@ -468,7 +468,7 @@ nav.end .btn { justify-content: center; min-height: 56px; font-size: 16px; }
 .lk { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; align-content: start; background: var(--surface); }
 .lk-awx { border-top: 3px solid var(--awx); } .lk-metal { border-top: 3px solid var(--metal); } .lk-purser { border-top: 3px solid var(--accent); }
 .lkh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .lkh b { font-size: 16px; }
-.lkh .n { width: 24px; height: 24px; border-radius: 50%; background: var(--sunken); display: grid; place-items: center; font: 600 14px/1 Inter, system-ui, sans-serif; flex: none; }
+.lkh .n { width: 24px; height: 24px; border-radius: 50%; background: var(--sunken); display: grid; place-items: center; font: 600 14px/1 var(--font); flex: none; }
 .lk .state { white-space: normal; } .lk .state.proposed { background: var(--bad-soft); color: var(--bad); }
 .lk .ns { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .lk .unit { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); background: var(--sunken); border-radius: 8px; padding: 6px 10px; }
@@ -1849,7 +1849,7 @@ ul.locks1.lit li:nth-child(2) { animation-delay: .1s; } ul.locks1.lit li:nth-chi
 ol.flow { list-style: none; margin: 4px 0 2px; padding: 0; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 ol.flow::before, ol.flow::after { content: ""; position: absolute; top: 13px; left: 16.6%; right: 16.6%; height: 3px; border-radius: 3px; background: var(--border); }
 ol.flow::after { background: var(--ok); transform-origin: left; transform: scaleX(0); }
-ol.flow li { position: relative; z-index: 1; display: grid; justify-items: center; gap: 4px; text-align: center; font: 600 14px/1.3 Inter, system-ui, sans-serif; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+ol.flow li { position: relative; z-index: 1; display: grid; justify-items: center; gap: 4px; text-align: center; font: 600 14px/1.3 var(--font); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 ol.flow .fd { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--border); color: var(--muted); }
 ol.flow .fd .i { width: 14px; height: 14px; }
 ol.flow[data-state="alone"]::after, ol.flow[data-state="signed"]::after { transform: none; animation: fill .4s ease-in-out both; }
@@ -1904,7 +1904,7 @@ ol.dots li.done { background: var(--ok); }
 /* Refused: the card shakes (above) and the tag is stamped on, rotated, red. */
 .story .refused { background: var(--card); border: 1px solid rgba(255,107,112,.35); }
 .story .refused .tagr { padding: 6px 14px; border-radius: 10px; border: 2px solid var(--bad); background: rgba(255,107,112,.12); color: var(--bad);
-  font: 600 14px/1.2 Inter, system-ui, sans-serif; transform: rotate(-4deg); animation: stamp .3s cubic-bezier(.2,1.4,.4,1) both; }
+  font: 600 14px/1.2 var(--font); transform: rotate(-4deg); animation: stamp .3s cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes stamp { from { opacity: 0; transform: rotate(-4deg) scale(1.6); } to { opacity: 1; transform: rotate(-4deg) scale(1); } }
 /* The money line: Agent → Purser → Airwallex lit, a pulse running along it as the payment goes through. */
 .story ol.flow::before { background: rgba(255,255,255,.08); }

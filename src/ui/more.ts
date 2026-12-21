@@ -29,15 +29,15 @@ export const PURSER_CLOUD_MCP = `${PURSER_CLOUD_URL}mcp`;
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
 
 /**
- * Every page the navigation knows, in its order. The header shows four (`tab`): For companies, Security, Proof, Docs, then
- * the one button, Start a pilot (21 Dec 2026, the owner's new design). The rest is one tap away: in the phone's menu and
+ * Every page the navigation knows, in its order. The header shows three (`tab`): For companies, Security, Docs, then Log in
+ * and the one button, Try your invoices (21 Dec 2026, the owner's second design). The rest is one tap away: in the phone's menu and
  * in the footer. Partner names as text, never a logo.
  */
 export const MORE_LINKS: readonly MoreLink[] = [
   { key: "business", label: "For companies", href: "business", group: "product", tab: true },
   { key: "security", label: "Security", href: "security", group: "product", tab: true },
-  { key: "proof", label: "Proof", href: "proof", group: "product", tab: true },
   { key: "docs", label: "Docs", href: "docs", group: "product", tab: true },
+  { key: "proof", label: "Proof", href: "proof", group: "product" },
   { key: "cloud", label: "Purser Cloud", href: PURSER_CLOUD_URL, group: "product" },
   { key: "agents", label: "For AI agents", href: "for-agents", group: "product" },
   { key: "books", label: "Books", href: "books", group: "product" },
@@ -73,15 +73,15 @@ export const LOGIN_LABEL = "Log in";
  */
 export function menuHtml(current: string | null = null, /** A link's address on another origin (src/redesign/ui.ts HeaderLinks); its own href without. */ hrefOf: (key: string, href: string) => string = (_k, h) => h): string {
   const a = (key: string, href: string, label: string) => `<a href="${hrefOf(key, href)}"${key === current ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<details class="pmore"><summary aria-label="${MENU_LABEL}"><svg class="i" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></summary><div class="pmenu">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}</div></details>`;
+  return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("pilot", PILOT_PATH, PILOT_LABEL)}</div></details>`;
 }
 
 /** The menu's style, shared by both navigations; drawn on phones and narrow tablets only (the row has everything else). */
 export const MENU_CSS = `.pmore { display: none; position: relative; flex: none; margin: 0; }
-.pmore > summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; background: var(--raise, rgba(127,127,127,.12)); color: var(--text, #17181b); cursor: pointer; }
+.pmore > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; height: 46px; padding: 0 20px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px currentColor; color: var(--text, #17181b); font: 640 16px/1 var(--font, system-ui, sans-serif); cursor: pointer; }
 .pmore > summary::-webkit-details-marker { display: none; }
-.pmenu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: min(320px, calc(100vw - 36px)); max-height: calc(100vh - 90px); overflow: auto; padding: 8px; border-radius: 18px; background: var(--card, var(--surface, #fff)); border: 1px solid var(--line, var(--border, rgba(127,127,127,.25))); }
-.pmenu a { display: flex !important; align-items: center; min-height: 44px; padding: 0 14px !important; border-radius: 12px !important; text-decoration: none !important; font: 400 16px/1.3 Inter, system-ui, sans-serif !important; color: var(--text, #17181b) !important; background: none; }
+.pmenu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: min(320px, calc(100vw - 40px)); max-height: calc(100vh - 90px); overflow: auto; padding: 10px; border-radius: 16px; background: var(--card, var(--surface, #fff)); border: 1.5px solid var(--text, #17181b); }
+.pmenu a { display: flex !important; align-items: center; min-height: 46px; padding: 0 14px !important; border-radius: 10px !important; text-decoration: none !important; font: 560 17px/1.3 var(--font, system-ui, sans-serif) !important; color: var(--text, #17181b) !important; background: none; }
 .pmenu a:hover, .pmenu a[aria-current="page"] { background: var(--raise, rgba(127,127,127,.12)); }
 .pmenu hr { width: auto; height: 0; margin: 8px 14px; border: 0; border-top: 1px solid var(--line, var(--border, rgba(127,127,127,.25))); }
 @media (max-width: 860px) { .pmore { display: block; } }`;

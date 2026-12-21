@@ -25,7 +25,7 @@ export const CLAUDE_CSS = `:root { --cv-code: #646d7e; --cv-claude: #a84d2b; --c
 .csplit .nar { display: none; }
 .sbars ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
 .sbars li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; }
-.sbars .sb-n { color: var(--text); font: 600 28px/1.1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.sbars .sb-n { color: var(--text); font: 600 28px/1.1 var(--font); font-variant-numeric: tabular-nums; }
 .sbars .sb-l { color: var(--text); font-size: 16px; line-height: 1.35; }
 .sbars .sb-tot { margin: 0; }
 .sbars svg { grid-column: 1 / -1; display: block; width: 100%; height: 10px; margin-top: 4px; }
@@ -51,9 +51,9 @@ export const CLAUDE_CSS = `:root { --cv-code: #646d7e; --cv-claude: #a84d2b; --c
    nothing moves under reduced motion. */
 
 .sk-src { fill: var(--muted); }
-.sk-t { fill: var(--muted); font: 600 16px Inter, system-ui, sans-serif; }
-.sk-n { fill: var(--text); font: 600 34px Inter, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.sk-l { fill: var(--text); font: 600 16px Inter, system-ui, sans-serif; }
+.sk-t { fill: var(--muted); font: 600 16px var(--font); }
+.sk-n { fill: var(--text); font: 600 34px var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sk-l { fill: var(--text); font: 600 16px var(--font); }
 h2.csec { font-size: 24px; font-weight: 600; letter-spacing: -.01em; margin: 10px 0 -6px; scroll-margin-top: 80px; }
 .cagents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 760px) { .cagents { grid-template-columns: minmax(0, 1fr); } }

@@ -1,9 +1,10 @@
-// Home (21 Dec 2026, the owner: "make it an actual business"; the mock he approved). The product is the page:
-//   1. The headline, one button, and the live demo beside it (./homeDemo.ts), in the first screen.
-//   2. How it works, in three rows.
-//   3. What stops a wrong payment: the checks, each linked to where it is shown to hold.
-//   4. Your data: what is kept, for how long, who reads it, where, and how to take or delete it.
-//   5. The pilot, on the visitor's own invoices.
+// Home (21 Dec 2026, the owner's banknote design; the mock he approved). The page, in order:
+//   1. The headline, one button, and the live demo: one real payment inside its seal (./homeDemo.ts).
+//   2. The night band: the limit, and what Purser does with four invoices.
+//   3. Two signatures, one payment: what the seal is made of.
+//   4. The note every approval leaves; after the demo, the visitor's own.
+//   5. Whose invoices they are, and who is behind Purser.
+//   6. The way on: the visitor's own invoices.
 // Each statement on the page is one the code or docs/privacy backs today (test/home-page.test.ts reads the sources).
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
@@ -16,13 +17,15 @@ import { metalStory, REPO_BLOB } from "./metalStory.js";
 import { VIC3_RUN_FILE, VIC4_FILE, vic3Run, type Vic3Record } from "./vic3Run.js";
 import { esc, page } from "./ui.js";
 import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
-import { PILOT_PATH } from "../ui/more.js";
-import { pageViewJs } from "../business/pilotRequest.js";
+import { PILOT_LABEL, PILOT_PATH } from "../ui/more.js";
+import { PILOT_REPLY_WORKING_DAYS, pageViewJs } from "../business/pilotRequest.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { TOUR_ID } from "./tour.js";
-import { DEMO_CSS, DEMO_JS, demoHtml } from "./homeDemo.js";
+import { DEMO_CSS, DEMO_JS, DEMO_SIGNED_EVENT, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
+import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
+import { legalRegion } from "../lib/legalEntity.js";
+import { PRIVACY_CONTACT, SECURITY_CONTACT, COMPANY_LEGAL, controllerLine } from "./privacy.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
-import { PARTS_CSS, partHtml, type Part } from "./parts.js";
 import { webMcpJs } from "./webMcp.js";
 
 /**
@@ -57,16 +60,12 @@ export function whyCompanyHtml(): string {
 </div></section>`;
 }
 
-/** The heading's markup: HERO's two sentences, each its own line (A10: the break comes after "spend.", never mid-sentence). */
-export function homeHeadingHtml(): string {
-  const [first, ...rest] = HERO.split(/(?<=\.)\s+/);
-  return `<h1>${esc(first!)}<br>${esc(rest.join(" "))}</h1>`;
-}
+/** The heading's markup: HERO, the owner's one constant (src/config/brand.ts); it wraps where the width asks. */
+export const homeHeadingHtml = (): string => `<h1>${esc(HERO)}</h1>`;
 /** The README's opening sentence (test/first-screen.test.ts holds the two equal). */
 export const HOME_SUB = IDEA;
-export const HOME_LEAD = "Purser reads your supplier invoices and pays the small ones. Above your limit, nothing moves until you sign with your face or fingerprint.";
-export const HOME_CTA = "Try your invoices";
-export const HOME_CTA_NOTE = "5 minutes, no bank connection";
+export const HOME_LEAD = "Purser reads your supplier invoices and pays the small ones. Anything bigger waits until you sign with Face ID.";
+export const HOME_CTA = PILOT_LABEL;
 /** The award, as the committed record of Airwallex's announcement has it (./awards.ts): the count in words, the event's name. */
 const COUNT_WORDS = ["", "One award", "Two awards", "Three awards", "Four awards", "Five awards"];
 export const AWARD_WORDS = `${COUNT_WORDS[AWARDS.awards.length] ?? `${AWARDS.awards.length} awards`} at the ${AWARDS.event}`;
@@ -75,40 +74,116 @@ export const HOME_TITLE = "Purser · AI agents pay supplier invoices, the CFO si
 /** "What is not finished" (review, 21 Nov), in the footer: /security's own list. */
 export const NOT_FINISHED = ["security#not-finished", "What is not finished"] as const;
 
-export const HOW: Part = {
-  id: "how", numbered: true,
-  head: "How it works",
-  sub: "Three steps for every invoice. You decide the limit, and only you can go above it.",
-  rows: [
-    { title: "An invoice arrives", text: "Forward it by e-mail or upload the PDF." },
-    { title: "Purser reads and checks it", text: "Supplier, amount, bank account and due date. Copies and changed accounts are held." },
-    { title: "It pays within your limit, or asks you", text: "Above the limit you see exactly what will be paid, and sign it on your own device." },
-  ],
+/** The page's sections, every word in one place. */
+export const HOME_COPY = {
+  how: { head: "You set one number. Purser does the rest.", lead: "Move the limit and watch who decides. Below it, Purser pays. Above it, it asks you. If something is off, nobody gets paid.",
+    /** Each part of it is on /security, with where it is shown to hold (the stop: POST /v1/engine/emergency-stop, src/policy/emergencyStop.ts). */
+    wrong: "And if something goes wrong? Nothing above your limit moves without your signature, every step is written down, and you can stop all payments at once.", more: "How that holds" },
+  two: { head: "Two signatures. One payment.", lead: "Each pattern is drawn from the payment's own fingerprint: the amount, the account, the date. Another cent gives another pattern.",
+    parts: [
+      { sig: "passkey", title: "Face ID", text: "You sign this exact amount, account and date." },
+      { sig: "pq", title: "A post-quantum key", text: "A second signature, built to withstand quantum computers. On devices that support it." },
+      { sig: "passkey,pq", title: "Sealed", text: "Change a cent and neither signature fits any more." },
+    ] },
+  note: { head: "Every approval leaves a note.", lead: "Who gets paid, how much, and that you signed it. Send it to your accountant, print it, or check it yourself. Nobody has to take our word for it.", check: "Check a note",
+    example: "An example, for the demo's invoice. Sign it at the top of this page and this note becomes yours.", yours: "This one is yours, drawn from the payment you just signed in the demo.",
+    /** On the example note itself, where a signed one has its time. */ unsigned: "An example, not a signed payment", save: "Save as a picture", print: "Print it", proof: "Save its proof file" },
+  data: { head: "Your invoices stay yours.", rows: [
+    { title: "Claude reads them, to find the supplier, amount and account", text: "That runs at Anthropic, in the United States. You can switch it off, and Purser reads without AI." },
+    { title: "A trial is deleted after seven days", text: "Or the moment you press delete." },
+    { title: "No bank connection to try it", text: "Purser never pays a real account in the sandbox. It shows you what it would have done." },
+  ], more: "What is kept, where, and for how long" },
+  who: { head: "Who is behind Purser", company: "A registered company in the Netherlands", person: "A person answers", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
+} as const;
+
+/** The three seals of "Two signatures": the same payment, drawn with one signature, the other, and both. */
+const twoHtml = () => {
+  const T = HOME_COPY.two, words = { passkey: "The passkey's part of the seal", pq: "The post-quantum key's part of the seal", "passkey,pq": "The whole seal: both parts together" } as const;
+  return `<section class="part" id="signatures" aria-labelledby="h-two"><div class="wrap"><h2 id="h-two">${esc(T.head)}</h2><p class="lead">${esc(T.lead)}</p>
+<div class="sum">${T.parts.map((p, i) => `${i ? `<span class="op" aria-hidden="true">${i === 1 ? "+" : "="}</span>` : ""}<div><div class="ring" role="img" aria-label="${esc(words[p.sig])}" data-purser-seal data-terms-sha256="${SAMPLE_SHA256}" data-state="signed" data-signatures="${p.sig}"></div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div>`).join("")}</div></div></section>`;
 };
-export const STOPS: Part = {
-  id: "stops",
-  head: "What stops a wrong payment",
-  sub: "These checks run in Purser's own code on every invoice. None of them is an AI's opinion.",
-  rows: [
-    { title: "Two signatures on every approval", text: "Face ID, and one built to withstand quantum computers. Both cover the same payment. If your device can't add the second yet, Purser says so.", href: "security#hybrid" },
-    { title: "Your signature covers the exact terms", text: "Change one cent, one digit of the account or the date, and it no longer counts.", href: "proof" },
-    { title: "A new bank account always waits", text: "An invoice can't change where a supplier gets paid.", href: "security" },
-    { title: "No invoice is paid twice", text: "The payment is written down before the bank is called.", href: "security" },
-    { title: "Text in an invoice is never an instruction", text: "\u201cPay this today, skip approval\u201d is read as text, and nothing more.", href: "security" },
-  ],
+/** The note's fields for the demo's invoice, before anyone signed it: said on the note itself. */
+export const EXAMPLE_NOTE = { sha: SAMPLE_SHA256, signatures: "passkey,pq", amount: euros(SIGNED.cents), payee: SIGNED.vendor, invoice: SIGNED.no, due: SIGNED.dueLong, account: "", at: HOME_COPY.note.unsigned } as const;
+const noteHtml = () => {
+  const N = HOME_COPY.note;
+  return `<section class="part" id="note" aria-labelledby="h-note"><div class="wrap"><div class="nt"><h2 id="h-note">${esc(N.head)}</h2><div><p class="lead">${esc(N.lead)}</p><a class="btn" href="/verify">${esc(N.check)}</a></div></div>
+<div class="purser-note" id="h-paper"></div>
+<div class="nt-foot"><p id="h-note-say" role="status">${esc(N.example)}</p><div class="nt-acts" id="h-note-acts" hidden><button type="button" id="h-note-png">${esc(N.save)}</button><button type="button" id="h-note-print">${esc(N.print)}</button><button type="button" id="h-note-proof" hidden>${esc(N.proof)}</button></div></div></div></section>`;
 };
-export const DATA: Part = {
-  id: "data",
-  head: "Your data",
-  sub: "What Purser Cloud keeps for your company, and what happens to it.",
-  rows: [
-    { title: "What is stored", text: "Your invoices, suppliers, payments, the books made from them, and who approved what.", href: "privacy" },
-    { title: "How long", text: "While you use Purser. After you leave it is deleted 30 days after your export, unless you ask us to archive the books.", href: "privacy#how-long" },
-    { title: "Who reads your invoices", text: "Claude, Anthropic's AI model in the United States, reads them for you. You can turn that off.", href: "privacy#processors" },
-    { title: "Where it is", text: "The database and your documents are kept in the EU. Each company's engine and logs are not tied to one region yet.", href: "privacy#where" },
-    { title: "Take it or delete it", text: "Export everything in one download, and close the account yourself.", href: "privacy#rights" },
-  ],
-};
+const linesHtml = (id: string, head: string, rows: readonly { title: string; html: string }[], after = "") => `<section class="lines wrap" id="${id}" aria-labelledby="h-${id}"><h2 id="h-${id}">${esc(head)}</h2><div><dl>${rows.map((x) => `<dt>${esc(x.title)}</dt><dd>${x.html}</dd>`).join("")}</dl>${after}</div></section>`;
+const mail = (to: string) => `<a href="mailto:${to}">${to}</a>`;
+export function whoHtml(): string {
+  const W = HOME_COPY.who;
+  return linesHtml("who", W.head, [
+    { title: W.company, html: `${legalRegion("controller", esc(COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK number ${COMPANY_LEGAL.kvk}.` : controllerLine()))}` },
+    { title: W.person, html: `${esc(W.personText)} <a href="/business#pilot">Ask here</a>. About your data: ${mail(PRIVACY_CONTACT)}. A security problem: ${mail(SECURITY_CONTACT)}.` },
+    { title: W.open, html: `${esc(W.openText)} <a href="/status">Status</a>, <a href="/security">Security</a>, <a href="/security#not-finished">What isn't finished</a>.` },
+  ]);
+}
+
+export const HOME_CSS = `
+.hero { position: relative; overflow-x: clip; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 40px; align-items: start; }
+.hero-t { position: relative; z-index: 3; padding-top: 84px; }
+.hero-t h1 { font-size: min(82px, 5.7vw); line-height: .96; }
+.hero-t .l { font-size: 21px; line-height: 1.45; color: var(--muted); margin: 30px 0 34px; max-width: 21em; }
+.acts { display: flex; gap: 14px; flex-wrap: wrap; }
+.award { margin: 32px 0 0; font-size: 15px; color: var(--muted); text-wrap: balance; max-width: 24em; } .award a { text-underline-offset: 3px; }
+.hero .demo { justify-self: center; width: min(840px, 58.3vw); margin: -34px -140px 40px; }
+.night { background: var(--night); color: var(--on-night); padding: 120px 0 128px; }
+.home h2 { font-size: 68px; line-height: .96; max-width: 13em; }
+.home .lead { max-width: 33em; margin-top: 24px; }
+.night .lead { color: var(--night-soft); margin-bottom: 54px; }
+.wrong { margin: 34px 0 0; max-width: 46em; color: var(--night-soft); } .wrong a { color: var(--on-night); text-underline-offset: 4px; white-space: nowrap; }
+.part { padding: 136px 0 0; }
+.sum { display: grid; grid-template-columns: 1fr 46px 1fr 46px 1fr; margin-top: 64px; }
+.sum .op { font: 300 60px/1 var(--font); text-align: center; color: var(--muted); align-self: start; margin-top: calc(13.5vw - 30px); }
+.sum h3 { font-size: 23px; margin-top: 16px; text-align: center; } .sum p { color: var(--muted); text-align: center; font-size: 17px; max-width: 19em; margin: 6px auto 0; }
+@media (min-width: 1320px) { .sum .op { margin-top: 155px; } }
+.nt { display: grid; grid-template-columns: 7fr 5fr; gap: 20px 60px; align-items: end; margin-bottom: 52px; }
+.nt .lead { margin: 0 0 20px; font-size: 20px; }
+.part .purser-note { box-shadow: 0 1px 0 var(--line), 0 34px 60px -34px rgba(11, 28, 44, .45); }
+.nt-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 40px; flex-wrap: wrap; margin-top: 34px; font-size: 16px; color: var(--muted); } .nt-foot p { margin: 0; }
+.nt-acts { display: flex; gap: 0 26px; flex-wrap: wrap; } .nt-acts[hidden] { display: none; }
+.nt-acts button { min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.nt-acts button[hidden] { display: none; }
+.lines { display: grid; grid-template-columns: 5fr 7fr; gap: 60px; position: relative; margin-top: 136px; padding-top: 104px; }
+.lines::before { content: ""; position: absolute; top: 0; left: var(--gut); right: var(--gut); border-top: 2px solid var(--text); }
+.lines + .lines { margin-top: 74px; } .lines:last-child { margin-bottom: 128px; }
+.home .lines h2 { font-size: 60px; }
+.lines dl { margin: 0; } .lines dt { font-weight: 700; font-size: 23px; line-height: 1.3; letter-spacing: -.02em; } .lines dd { margin: 4px 0 30px; color: var(--muted); max-width: 34em; }
+.lines a { color: var(--text); text-underline-offset: 3px; }
+@media (max-width: 1080px) {
+  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
+  .hero-t { padding-top: 22px; } .hero-t h1 { font-size: 54px; max-width: 9em; } .hero-t .l { font-size: 18px; margin: 20px 0 24px; } .award { margin-top: 20px; }
+  .acts { gap: 10px; } .acts .btn { padding: 0 15px; font-size: 16px; }
+  .hero .demo { width: 532px; margin: -2px calc((100% - 532px) / 2) 0; }
+  .d-note { max-width: min(460px, 100vw); }
+}
+@media (max-width: 820px) {
+  .night { padding: 72px 0; } .home h2, .home .lines h2 { font-size: 43px; } .home .lead { font-size: 18px; margin-top: 16px; } .night .lead { margin-bottom: 30px; }
+  .part { padding-top: 76px; }
+  .sum { grid-template-columns: 1fr; gap: 10px; margin-top: 28px; } .sum .ring { width: 78%; margin: 0 auto; } .sum .op { margin: 14px 0 0; }
+  .nt { grid-template-columns: 1fr; margin-bottom: 30px; } .nt-foot { margin-top: 22px; }
+  .lines { grid-template-columns: 1fr; gap: 28px; margin-top: 76px; padding-top: 56px; } .lines + .lines { margin-top: 26px; } .lines:last-child { margin-bottom: 60px; }
+}
+`;
+
+/** Home's seals and its note: the example's, then the visitor's own once the demo's payment is signed. */
+const NOTE_JS = `(() => {
+  const N = ${JSON.stringify({ example: HOME_COPY.note.example, yours: HOME_COPY.note.yours })}, EX = ${JSON.stringify(EXAMPLE_NOTE)}, by = (id) => document.getElementById(id);
+  const paper = by("h-paper"), say = by("h-note-say"), acts = by("h-note-acts"), proofBtn = by("h-note-proof"); let own = null, note = null;
+  const late = (el, fn) => { if (typeof IntersectionObserver !== "function") { fn(); return; } const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); fn(); } }, { rootMargin: "600px" }); o.observe(el); };
+  const fields = () => (own ? { ...EX, sha: own.sha, signatures: own.signatures, account: own.account, at: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(own.proof && own.proof.made_at || own.at)) } : EX);
+  late(paper, () => { note = PurserSeal.note(paper, fields()); });
+  late(by("signatures"), () => PurserSeal.slots(by("signatures")));
+  addEventListener(${JSON.stringify(DEMO_SIGNED_EVENT)}, (e) => { own = e.detail; say.textContent = own ? N.yours : N.example; acts.hidden = !own; proofBtn.hidden = !(own && own.proof); if (note) note.set(fields()); });
+  const save = (blob, name) => { const a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
+  by("h-note-png").addEventListener("click", async () => { if (!note) return; const b = await note.png(); if (b) save(b, "purser-note.png"); });
+  by("h-note-print").addEventListener("click", () => { if (note) note.print(); });
+  proofBtn.addEventListener("click", () => { if (own && own.proof) save(new Blob([JSON.stringify(own.proof, null, 2)], { type: "application/json" }), "purser-proof.json"); });
+  const band = by("end-band"); if (band) late(band, () => PurserSeal.detail(band, EX.sha));
+})();`;
 
 /** The hub of every connection Purser has, each labelled, with a quickstart (docs/integrations/README.md); in Home's footer. */
 export const CONNECT_HUB_DOC = "docs/integrations/README.md", CONNECT_HUB_LABEL = "Connect to anything";
@@ -188,19 +263,24 @@ export const HOME_REAL = [
 ];
 
 export function homePage(run: AgentRun = agentRun()): string {
-  const body = `<main class="plain">
-<section class="hero"><div class="hero-t">${homeHeadingHtml()}
+  const H = HOME_COPY;
+  const body = `<main class="home">
+<section class="hero"><div class="wrap"><div class="hero-t">${homeHeadingHtml()}
 <p class="l">${esc(HOME_LEAD)}</p>
-<div class="acts"><a class="btn big primary" href="${PILOT_PATH}">${esc(HOME_CTA)}</a><span class="s">${esc(HOME_CTA_NOTE)}</span></div>
-<p class="quiet award" id="${TOUR_ID}"><a href="${PRESS_PATH}">${esc(AWARD_WORDS)}</a></p></div>
-${demoHtml()}</section>
-${partHtml(HOW)}
-${partHtml(STOPS)}
-${partHtml(DATA)}
+<div class="acts"><a class="btn primary" href="${PILOT_PATH}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
+<p class="award" id="${TOUR_ID}"><a href="${PRESS_PATH}">${esc(AWARD_WORDS)}</a>. Test money only, for now.</p></div>
+${demoHtml()}</div></section>
+<section class="night" id="how" aria-labelledby="h-how"><div class="wrap"><h2 id="h-how">${esc(H.how.head)}</h2><p class="lead">${esc(H.how.lead)}</p>
+${windowHtml()}
+<p class="wrong">${esc(H.how.wrong)} <a href="security">${esc(H.how.more)}</a></p></div></section>
+${twoHtml()}
+${noteHtml()}
+${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`)}
+${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${PARTS_CSS}${DEMO_CSS}`, body, invite: PILOT_PATH, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${DEMO_CSS}`, body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

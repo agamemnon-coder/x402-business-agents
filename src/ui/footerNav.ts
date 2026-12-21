@@ -34,24 +34,24 @@ export function footerNavHtml(): string {
   return `<nav class="fnav" aria-label="Footer">${FOOTER_COLUMNS.map((c) => `<div class="fcol"><h2 class="fh" id="f-${c.id}">${esc(c.title)}</h2><ul aria-labelledby="f-${c.id}">${c.links.map(a).join("")}${c.id === "legal" ? legalRegion("footlegal") : ""}</ul></div>`).join("")}</nav>`;
 }
 
-/** The footer's style: small neutral type, two columns on a phone, the page's own colour tokens in both themes. */
-export const FOOTER_NAV_CSS = `footer.foot { border-top: 1px solid var(--line); padding: 40px 0; color: var(--muted); font-size: 14px; }
-footer.foot .wrap { display: grid; gap: 28px; }
+/** The footer's style: one quiet row, the full list of pages and "What's real?" folded, the page's own tokens in both themes. */
+export const FOOTER_NAV_CSS = `footer.foot { padding: 34px 0 46px; color: var(--muted); font-size: 15px; }
+footer.foot .wrap { display: grid; gap: 4px; }
 footer.foot a { color: inherit; text-decoration: none; }
-footer.foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
-footer.foot .fnav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 28px 24px; }
+footer.foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+footer.foot .frow, footer.foot .fbottom { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 26px; }
+footer.foot .frow > :first-child { margin-right: auto; }
+footer.foot .frow > *, footer.foot .fbottom > * { display: inline-flex; align-items: center; min-height: 44px; }
+footer.foot .fnav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 28px 24px; padding: 12px 0 24px; }
 footer.foot .fcol { min-width: 0; }
-footer.foot .fh { margin: 0 0 4px; font-size: 14px; line-height: 1.5; letter-spacing: 0; color: var(--text); }
+:root footer.foot .fh { margin: 0 0 4px; font-size: 15px; line-height: 1.5; letter-spacing: 0; font-stretch: 100%; color: var(--text); }
 footer.foot .fnav ul { list-style: none; margin: 0; padding: 0; display: grid; }
-footer.foot .fnav a.flink { display: inline-flex; align-items: center; min-height: 32px; overflow-wrap: anywhere; }
-footer.foot .fbottom { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
-footer.foot .fbottom > :first-child { margin-right: auto; }
-footer.foot .fbottom > * { display: inline-flex; align-items: center; min-height: 44px; }
+footer.foot .fnav a.flink { display: inline-flex; align-items: center; min-height: 34px; overflow-wrap: anywhere; }
 footer.foot code { font-size: 14px; margin-left: .35em; }
 details.real > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; color: var(--text); }
 details.real > summary::-webkit-details-marker { display: none; }
 details.real > summary::after { content: ""; width: 7px; height: 7px; margin-left: 4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 details.real[open] > summary::after { transform: translateY(2px) rotate(225deg); }
-details.real .pop { margin: 4px 0 0; max-width: 72ch; }
+details.real .pop { margin: 4px 0 16px; max-width: 72ch; }
 details.real .pop ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
-@media (max-width: 760px) { footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } footer.foot .fnav a.flink { min-height: 44px; } }`;
+@media (max-width: 820px) { footer.foot .frow > :first-child { flex-basis: 100%; } footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } footer.foot .fnav a.flink { min-height: 44px; } }`;

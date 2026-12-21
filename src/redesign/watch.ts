@@ -23,7 +23,7 @@ const CSS = `/* The way on from the replay: try it yourself. */
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .ibtn { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); display: grid; place-items: center; cursor: pointer; flex: none; }
 .seg { display: inline-flex; background: var(--sunken); border-radius: 999px; padding: 4px; }
-.seg button { border: 0; background: none; font: 600 16px/1 Inter, system-ui, sans-serif; color: var(--muted); padding: 11px 14px; border-radius: 999px; cursor: pointer; min-width: 44px; }
+.seg button { border: 0; background: none; font: 600 16px/1 var(--font); color: var(--muted); padding: 11px 14px; border-radius: 999px; cursor: pointer; min-width: 44px; }
 .seg button.on { background: var(--surface); color: var(--text); }
 .progress { position: relative; height: 6px; border-radius: 6px; background: var(--sunken); margin-top: 14px; }
 .progress i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--muted); width: 0; transition: width .4s; }
@@ -48,8 +48,8 @@ ol.log .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; fo
 ol.log .meta b { color: var(--text); font-size: 16px; }
 ol.log p { margin: 4px 0 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 ol.log p.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-ol.log button.more { border: 0; background: none; padding: 2px 0; font: 600 14px/1.4 Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; }
-ol.log .res { display: inline-flex; font: 600 14px/1.35 Inter, system-ui, sans-serif; border-radius: 999px; padding: 3px 10px; }
+ol.log button.more { border: 0; background: none; padding: 2px 0; font: 600 14px/1.4 var(--font); color: var(--text); cursor: pointer; }
+ol.log .res { display: inline-flex; font: 600 14px/1.35 var(--font); border-radius: 999px; padding: 3px 10px; }
 ol.log .res.ok { background: var(--ok-soft); color: var(--ok); } ol.log .res.bad { background: var(--bad-soft); color: var(--bad); } ol.log .res.face { background: var(--accent-soft); color: var(--text); }
 ol.log .pf { font-size: 14px; font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 ol.log span.pf { color: var(--muted); }
@@ -64,7 +64,7 @@ ol.log .call { margin-top: 6px; }
 #back .i { transform: rotate(180deg); }
 .seg.speed button { padding: 11px 10px; }
 .chapters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.chapters button { border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 600 14px/1 Inter, system-ui, sans-serif; padding: 8px 12px; border-radius: 999px; cursor: pointer; }
+.chapters button { border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 600 14px/1 var(--font); padding: 8px 12px; border-radius: 999px; cursor: pointer; }
 .chapters button.on { border-color: var(--track); color: var(--text); background: var(--accent-soft); }
 ol.log p { font-size: 16px; }`;
 

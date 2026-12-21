@@ -114,7 +114,7 @@ export const VIC_FLOW_CSS = `.vicflow { padding: 16px 18px; display: grid; gap: 
 .vicflow .vf-label { margin: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
 ol.vf { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; counter-reset: vf; }
 ol.vf > li { counter-increment: vf; position: relative; display: grid; gap: 3px; align-content: start; padding: 10px 12px 10px 44px; border-radius: 14px; background: var(--sunken); border-left: 1px solid var(--line); min-width: 0; --vf-c: var(--muted); }
-ol.vf > li::before { content: counter(vf); position: absolute; left: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 14px/1 Inter, system-ui, sans-serif; color: var(--surface); background: var(--vf-c); }
+ol.vf > li::before { content: counter(vf); position: absolute; left: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 14px/1 var(--font); color: var(--surface); background: var(--vf-c); }
 ol.vf > li:not(:last-child)::after { content: ""; position: absolute; left: 18px; bottom: -14px; width: 8px; height: 8px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg); }
 ol.vf > li.vf-purser { --vf-c: var(--muted); } ol.vf > li.vf-airi { --vf-c: var(--text); } ol.vf > li.vf-airwallex { --vf-c: var(--awx); }
 ol.vf .vf-who { font-size: 14px; font-weight: 600; color: var(--vf-c); }

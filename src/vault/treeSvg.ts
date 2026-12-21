@@ -5,7 +5,7 @@
 // test/vault-tree.test.ts fails when a committed file differs from what the code draws, or a folder name from layout.ts.
 
 import { readFileSync } from "node:fs";
-import { TOKENS } from "../redesign/ui.js";
+import { CONSOLE_TOKENS as TOKENS } from "../ui/premium.js";
 import { invoicePath, monthReportPath, paymentPath, vatPath, yearReportPath } from "./layout.js";
 
 export const VAULT_TREE_RECORD = "docs/runs/2026-11-07-awx-1.md";

@@ -361,7 +361,7 @@ p.pr-who { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font
 form.bzf-g { margin: 16px 0 0; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .bzf-g label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
 .bzf-g label > span { font-weight: 600; } .bzf-g label small, details.pr-more small { font-weight: 400; font-size: 14px; color: var(--muted); }
-.bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]), .bzf-g textarea { width: 100%; min-height: 48px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 400 16px/1.5 Inter, system-ui, sans-serif; }
+.bzf-g input:not([type="hidden"]):not([type="checkbox"]):not([type="file"]), .bzf-g textarea { width: 100%; min-height: 48px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); }
 .bzf-g textarea { min-height: 88px; resize: vertical; }
 .bzf-g ::placeholder { color: var(--muted); opacity: 1; }
 .bzf-g.tried :invalid, .bzf-g :user-invalid { border-color: var(--warn); }

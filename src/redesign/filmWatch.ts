@@ -39,18 +39,18 @@ button.poster, a.poster { cursor: pointer; }
 .pb .i { width: 40%; height: 40%; margin-left: 6%; }
 .pb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(238,241,246,.6); }
 
-.len { font: 600 16px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 999px; background: rgba(10,12,17,.6); white-space: nowrap; }
+.len { font: 600 16px/1 var(--font); font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 999px; background: rgba(10,12,17,.6); white-space: nowrap; }
 ul.labels { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; }
-ul.labels li { font: 600 14px/1 Inter, system-ui, sans-serif; color: #c3c9d6; padding: 8px 12px; border-radius: 999px; border: 1px solid #2c3242; background: rgba(18,21,29,.7); }
+ul.labels li { font: 600 14px/1 var(--font); color: #c3c9d6; padding: 8px 12px; border-radius: 999px; border: 1px solid #2c3242; background: rgba(18,21,29,.7); }
 /* The runs behind it, each with its record. */
 ul.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 ul.runs a { display: grid; gap: 6px; height: 100%; padding: 16px 16px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color .2s ease, transform .2s ease; }
 ul.runs a:hover, ul.runs a:focus-visible { border-color: var(--track); }
-ul.runs .rl { display: flex; align-items: center; gap: 8px; font: 600 14px/1 Inter, system-ui, sans-serif; }
+ul.runs .rl { display: flex; align-items: center; gap: 8px; font: 600 14px/1 var(--font); }
 ul.runs .rl .i { color: var(--ok); }
 ul.runs .rl time { margin-left: auto; font-weight: 600; color: var(--faint); font-size: 14px; }
 ul.runs span.tx { font-size: 16px; color: var(--muted); line-height: 1.45; }
-ul.runs span.go { font: 600 14px/1 Inter, system-ui, sans-serif; color: var(--text); margin-top: auto; padding-top: 4px; }
+ul.runs span.go { font: 600 14px/1 var(--font); color: var(--text); margin-top: auto; padding-top: 4px; }
 .sec { margin-top: 30px; }
 .sec h2 { font-size: 16px; font-weight: 600; color: var(--faint); margin: 0 0 12px; }
 .hero .about { color: #c3c9d6; font-size: 16px; line-height: 1.5; margin: 14px 0 0; max-width: 60em; }

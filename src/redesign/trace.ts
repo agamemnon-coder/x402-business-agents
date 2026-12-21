@@ -197,7 +197,7 @@ const CSS = `.tracep { padding-top: 26px; padding-bottom: 40px; }
 .picker { display: grid; gap: 12px; margin: 0 0 22px; }
 .picker h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips a { font: 600 14px/1 Inter, system-ui, sans-serif; padding: 9px 10px; min-width: 40px; text-align: center; border-radius: 10px; background: var(--sunken); color: var(--text); text-decoration: none; border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.chips a { font: 600 14px/1 var(--font); padding: 9px 10px; min-width: 40px; text-align: center; border-radius: 10px; background: var(--sunken); color: var(--text); text-decoration: none; border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .chips a:hover, .chips a:focus-visible { border-color: var(--track); color: var(--text); }
 .pay { display: none; padding: 18px 20px; scroll-margin-top: 80px; }
 .pay:target, .pays:not(:has(.pay:target)) .pay.first { display: block; }

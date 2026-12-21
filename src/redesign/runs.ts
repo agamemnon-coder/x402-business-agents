@@ -890,7 +890,7 @@ const CSS = `.runsp h1 { margin: 24px 0 6px; }
 .runsp .fa { display: block; height: 0; scroll-margin-top: 72px; } .runsp.js .fa { display: none; }
 .runsp nav.flt { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 6px; }
 .runsp .fltn { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
-.runsp nav.flt a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 600 14px/1 Inter, system-ui, sans-serif; text-decoration: none; white-space: nowrap; }
+.runsp nav.flt a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 600 14px/1 var(--font); text-decoration: none; white-space: nowrap; }
 .runsp nav.flt a b { font-weight: 600; opacity: .75; font-variant-numeric: tabular-nums; }
 ${FILTER_CSS}
 .runsp ol.tl { list-style: none; margin: 0; padding: 0 0 0 20px; position: relative; }
@@ -904,17 +904,17 @@ ${FILTER_CSS}
 .runsp .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; min-height: 22px; }
 .runsp article.fd .meta { padding-right: 104px; }
 .runsp time { font-size: 14px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.runsp .kd, .runsp .mk { font: 600 14px/1.3 Inter, system-ui, sans-serif; padding: 2px 9px; border-radius: 999px; white-space: nowrap; background: var(--sunken); color: var(--muted); }
+.runsp .kd, .runsp .mk { font: 600 14px/1.3 var(--font); padding: 2px 9px; border-radius: 999px; white-space: nowrap; background: var(--sunken); color: var(--muted); }
 .runsp .kd.sandbox, .runsp .kd.testnet, .runsp .kd.both { background: var(--ok-soft); color: var(--ok); }
 .runsp .mk.prod { background: var(--muted); color: var(--bg); }
 .runsp h2 { font-size: 16px; font-weight: 600; line-height: 1.3; margin: 3px 0 0; letter-spacing: -.01em; }
 .runsp .ln { margin: 3px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .runsp a.f { display: inline-block; padding: 12px 0; margin: -12px 2px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .runsp .ch { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 5px 0 0; }
-.runsp .rl { display: inline-flex; align-items: center; gap: 4px; font: 600 14px/1.3 Inter, system-ui, sans-serif; padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
+.runsp .rl { display: inline-flex; align-items: center; gap: 4px; font: 600 14px/1.3 var(--font); padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
 .runsp .rl.awx { background: var(--awx-soft); color: var(--awx); } .runsp .rl.metal { background: var(--metal-soft); color: var(--metal); }
 .runsp .rl.claude { background: var(--claude-soft); color: var(--claude); } .runsp .rl.visa { background: var(--accent-soft); color: var(--text); }
-.runsp .rt { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; font: 600 14px/1.3 Inter, system-ui, sans-serif; color: var(--muted); white-space: nowrap; }
+.runsp .rt { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; font: 600 14px/1.3 var(--font); color: var(--muted); white-space: nowrap; }
 .runsp .rt.ok { color: var(--ok); }
 .runsp .idc { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 44px; font-size: 14px; }
 .runsp .idc .k { color: var(--muted); font-weight: 600; white-space: nowrap; }
@@ -928,7 +928,7 @@ ${FILTER_CSS}
 .runsp summary { list-style: none; cursor: pointer; } .runsp summary::-webkit-details-marker { display: none; }
 .runsp summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .runsp summary .i { flex: none; transition: transform .15s; } .runsp details[open] > summary .i { transform: rotate(180deg); }
-.runsp details.more > summary { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 2px; min-height: 44px; padding-left: 10px; color: var(--muted); font: 600 14px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; }
+.runsp details.more > summary { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 2px; min-height: 44px; padding-left: 10px; color: var(--muted); font: 600 14px/1.2 var(--font); white-space: nowrap; }
 .runsp .fold { font-size: 14px; line-height: 1.5; padding: 0 0 10px; }
 .runsp .fold p { margin: 4px 0; } .runsp .q { color: var(--muted); font-size: 14px; }
 .runsp .fold .ids { display: grid; justify-items: start; }
@@ -1041,7 +1041,7 @@ export function runsStrip(live: RunRow[]): string {
 }
 const STRIP_CSS = `.runsp .rstrip { display: block; width: 100%; max-width: 760px; height: auto; margin: 6px 0 10px; }
 .runsp .rstrip line { stroke: var(--border); stroke-width: 3; stroke-linecap: round; }
-.runsp .rstrip text { fill: var(--muted); font: 600 22px Inter, system-ui, sans-serif; }
+.runsp .rstrip text { fill: var(--muted); font: 600 22px var(--font); }
 .runsp .rstrip .rd { fill: var(--muted); stroke: var(--surface); stroke-width: 3; }
 .runsp .rstrip .rd.k-testnet { fill: var(--metal); } .runsp .rstrip .rd.k-sandbox { fill: var(--awx); } .runsp .rstrip .rd.k-nothing { fill: var(--muted); }
 `;

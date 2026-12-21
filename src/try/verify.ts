@@ -182,7 +182,7 @@ details.more { font-size: 14px; color: var(--muted); }
 details.more > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; color: var(--accent); }
 details.more > p, details.more > ul { margin: 4px 0 0; }
 .flip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.flip select { font: 600 16px/1.3 Inter, system-ui, sans-serif; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 6px 10px; }
+.flip select { font: 600 16px/1.3 var(--font); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 6px 10px; }
 .btn[aria-pressed="true"] { background: var(--bad); border-color: var(--bad); color: var(--on-bad); }
 .status { margin: 0; font-size: 16px; color: var(--muted); } .status.bad { color: var(--bad); font-weight: 600; } .status:empty { display: none; }
 code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }

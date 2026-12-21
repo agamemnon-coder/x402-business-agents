@@ -137,7 +137,7 @@ export const READBACK_CSS = `.awrb { display: grid; gap: 12px; }
 .awh { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--sunken); min-width: 0; }
 .awh b { font-size: 14px; color: var(--muted); font-weight: 600; }
 .awh code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; word-break: break-all; }
-.awm { display: inline-flex; align-items: center; gap: 6px; font: 600 16px/1.3 Inter, system-ui, sans-serif; padding: 4px 12px; border-radius: 999px; justify-self: start; }
+.awm { display: inline-flex; align-items: center; gap: 6px; font: 600 16px/1.3 var(--font); padding: 4px 12px; border-radius: 999px; justify-self: start; }
 .awm.ok { background: var(--ok-soft); color: var(--ok); } .awm.bad { background: var(--bad-soft); color: var(--bad); }
 ul.awc { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 ul.awc li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--line); padding-left: 11px; overflow-wrap: anywhere; }

@@ -52,7 +52,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 const CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 400 18px/1.45 Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 18px/1.45 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 .band { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 72px; border-bottom: 1px solid var(--border); }
 .brand { font-weight: 750; font-size: 24px; letter-spacing: -.02em; }
 .brand span { color: var(--muted); font-weight: 500; }

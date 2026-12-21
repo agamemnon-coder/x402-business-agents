@@ -4,7 +4,7 @@
 // drawn here in the same style.
 
 import { ALTERNATE_LINKS, withContactPoints } from "./agentDiscovery.js";
-import { PREMIUM_BASE_CSS, PREMIUM_CSS, PREMIUM_TOKENS } from "../ui/premium.js";
+import { SITE_BASE_CSS, SITE_LAST_CSS, SITE_TOKENS, siteFontFace } from "../ui/siteLook.js";
 import { formerlyMetal } from "../ui/formerly.js";
 import { MOTION_CSS } from "../ui/motion.js";
 import { ICONS, type Icon } from "../ui/icons.js";
@@ -16,7 +16,6 @@ import { TAGLINE_LINE, previewTags } from "../ui/meta.js";
 import { LOGIN_LABEL, LOGIN_URL, MENU_CSS, PILOT_LABEL, PILOT_PATH, menuHtml, menuItemOf, tabLinks, type PageKey } from "../ui/more.js";
 import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
-import { versioned } from "../ui/assetVersions.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
 import { AGENT_ICON } from "../ui/agentMark.js";
 import { INVITE_CSS, pilotInviteHtml } from "../ui/siteFlow.js";
@@ -80,41 +79,40 @@ export const TRY_URL = "/home#demo";
 export const TRY_FULL_URL = TRY_FULL_PATH;
 
 /** The design tokens, light and dark: the same on every page. */
-export const TOKENS = `@font-face { font-family: Inter; src: url(assets/${versioned("inter.woff2")}) format("woff2"); font-weight: 100 900; font-display: swap; }
-${PREMIUM_TOKENS}`;
+export const TOKENS = `${siteFontFace()}
+${SITE_TOKENS}`;
 
 /**
  * The header's style: part of CSS below, byte for byte, and exported on its own (12 Nov) so Purser Cloud's pages
  * (cloud/src/siteHeader.ts) draw the very same header. It leans on the page for `.wrap`, `.i`, `a` and --gut;
  * siteHeader.ts gives those to the header alone.
  */
-export const HEADER_CSS = `/* Header: the brand, four pages, Log in, Start a pilot; on a phone the brand, Start a pilot and a menu. */
+export const HEADER_CSS = `/* Header: the brand, three pages, Log in, Try your invoices; on a phone the brand and a menu that holds the rest. */
 /* "Skip to content" (30 Nov audit): the first focusable element, out of sight until the keyboard reaches it. */
-a.skip { position: absolute; left: 12px; top: 14px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 22px; background: var(--text); color: var(--bg); font-weight: 600; font-size: 16px; text-decoration: none; }
+a.skip { position: absolute; left: 12px; top: 14px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 640; font-size: 16px; text-decoration: none; }
 a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-header.top { position: relative; z-index: 40; background: var(--bg); }
-header.top .wrap { display: flex; align-items: center; gap: 28px; height: 72px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-weight: 600; font-size: 18px; text-decoration: none; }
-.brand .mk { width: 30px; height: 30px; border-radius: 9px; background: var(--mk-bg, var(--text)); color: var(--mk-ink, var(--bg)); display: grid; place-items: center; }
+header.top { position: relative; z-index: 40; background: none; border: 0; }
+header.top .wrap { display: flex; align-items: center; gap: 30px; height: 88px; }
+.brand { display: inline-flex; align-items: center; gap: 11px; min-height: 44px; margin-right: auto; font-weight: 740; font-stretch: 112%; font-size: 21px; letter-spacing: -.03em; text-decoration: none; }
+.brand .mk { width: 34px; height: 34px; border-radius: 10px; background: var(--mk-bg, var(--text)); color: var(--mk-ink, var(--bg)); display: grid; place-items: center; }
 .brand .nm { color: var(--mk-wm, var(--text)); }
-nav.tabs { display: flex; align-items: center; gap: 28px; }
-nav.tabs > a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; line-height: 1.2; color: var(--muted); text-decoration: none; white-space: nowrap; }
-nav.tabs > a:hover, nav.tabs > a.on, nav.tabs > a.login { color: var(--text); }
-nav.tabs > a.login { margin-left: 8px; }
-a.hdr-pilot { display: inline-flex; align-items: center; flex: none; height: 44px; padding: 0 18px; border-radius: 22px; background: var(--raise); color: var(--text); font-weight: 600; font-size: 16px; text-decoration: none; white-space: nowrap; }
+nav.tabs { display: flex; align-items: center; gap: 30px; }
+nav.tabs > a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; line-height: 1.2; font-weight: 560; color: var(--text); text-decoration: none; white-space: nowrap; }
+nav.tabs > a:hover, nav.tabs > a.on { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
+a.hdr-pilot { display: inline-flex; align-items: center; flex: none; height: 46px; padding: 0 20px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 640; font-size: 16px; text-decoration: none; white-space: nowrap; }
 ${MENU_CSS}
-@media (max-width: 860px) { header.top .wrap { height: 64px; gap: 12px; } nav.tabs { display: none; } }`;
+@media (max-width: 860px) { header.top .wrap { height: 72px; gap: 10px; } nav.tabs, a.hdr-pilot { display: none; } }`;
 
 export const CSS = `${TOKENS}
-@media (min-width: 760px) { :root { --gut: 32px; } }
+@media (min-width: 821px) { :root { --gut: 40px; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-${PREMIUM_BASE_CSS}
+${SITE_BASE_CSS}
 a { color: inherit; }
 /* Words for screen readers and search engines only (a link's full name, a section's heading), not shown. */
 .vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .i { flex: none; vertical-align: -3px; }
-.wrap { max-width: 1200px; margin: 0 auto; padding: 0 var(--gut); }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 var(--gut); }
 ${HEADER_CSS}
 .pill.run { white-space: normal; }
 /* Agent avatar. */
@@ -158,7 +156,7 @@ ${HEADER_CSS}
 .track { position: relative; height: 40px; border-radius: 999px; background: var(--sunken); }
 .track::before { content: ""; position: absolute; left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; background-image: var(--line); background-size: 10px 2px; }
 .lane.metal .track { background: var(--metal-soft); } .lane.awx .track { background: var(--awx-soft); }
-.coin { position: absolute; top: 6px; left: 6px; height: 28px; min-width: 28px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font: 600 14px/1 Inter, system-ui, sans-serif; color: var(--text); white-space: nowrap; }
+.coin { position: absolute; top: 6px; left: 6px; height: 28px; min-width: 28px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font: 600 14px/1 var(--font); color: var(--text); white-space: nowrap; }
 .lane.metal .coin { background: var(--metal); } .lane.awx .coin { background: var(--awx); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lane .coin { color: #06121a; } }
 :root[data-theme="dark"] .lane .coin { color: #06121a; }
@@ -168,11 +166,11 @@ ${HEADER_CSS}
 .wall { position: absolute; top: -5px; bottom: -5px; left: 58%; width: 5px; border-radius: 4px; background: var(--bad); opacity: 0; transition: opacity .2s; }
 .wall.on { opacity: 1; }
 /* One pill style everywhere: rounded, 14 px, a soft ground and its own colour. */
-.pill, .model, .tool, .verdict, .tag, .sig { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1.35 Inter, system-ui, sans-serif; padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
+.pill, .model, .tool, .verdict, .tag, .sig { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1.35 var(--font); padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
 .model { color: var(--claude); background: var(--claude-soft); }
 .tool { background: var(--surface); border: 1px solid var(--border); padding: 2px 9px; }
 /* D2: the Claude call behind a decision, from its trace. */
-.call { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1.35 Inter, system-ui, sans-serif; color: var(--claude); background: var(--claude-soft); border-radius: 8px; padding: 3px 9px; white-space: normal; font-variant-numeric: tabular-nums; }
+.call { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1.35 var(--font); color: var(--claude); background: var(--claude-soft); border-radius: 8px; padding: 3px 9px; white-space: normal; font-variant-numeric: tabular-nums; }
 .tag { text-transform: none; color: var(--faint); }
 .verdict.ok { background: var(--ok-soft); color: var(--ok); } .verdict.bad { background: var(--bad-soft); color: var(--bad); } .verdict.next { background: var(--surface); color: var(--faint); }
 a.verdict:hover { text-decoration: underline; }
@@ -264,15 +262,18 @@ let builtOnDefault: (() => string) | null = null;
 export const setBuiltOn = (f: () => string) => { builtOnDefault = f; };
 /** The footer's "Contact" (30 Nov, the owner): the pilot's form on /business, in place of a personal e-mail address. */
 export const CONTACT_PATH = "/business#pilot";
+/** The footer's one row; every other page is under "All pages" (src/ui/footerNav.ts). */
+const FOOT_LINKS: readonly (readonly [string, string])[] = [["/security#not-finished", "What isn't finished"], ["/proof", "Proof"], ["/privacy", "Privacy"], ["/legal", "Legal"], ["/status", "Status"], [CONTACT_PATH, "Contact"]];
 /** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
 export const FOOTER_COMMIT = COMMIT_SLOT;
 export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? ""): string {
-  return `<footer class="foot"><div class="wrap">${footerNavHtml()}
+  return `<footer class="foot"><div class="wrap"><div class="frow"><span>Purser. Sandbox and test money only.</span>${legalRegion("footer")}${FOOT_LINKS.map(([href, label]) => `<a class="flink" href="${href}">${label}</a>`).join("")}</div>
+<details class="real" id="all-pages"><summary>All pages</summary>${footerNavHtml()}</details>
 <details class="real" id="real"><summary>What's real?</summary><div class="pop"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
 <li>${esc(MARKS_NOTE)}</li>
 <li>${esc(source)}</li></ul>${links.length ? `<p>${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join(" ")}</p>` : ""}${builtOn}</div></details>
-<p class="fbottom"><span>Purser. Sandbox and test money only.</span>${legalRegion("footer")}<span>© ${YEAR_SLOT}Purser</span><a href="${CONTACT_PATH}">Contact</a>${FOOTER_COMMIT}</p></div></footer>`;
+<p class="fbottom"><span>© ${YEAR_SLOT}Purser</span>${FOOTER_COMMIT}</p></div></footer>`;
 }
 
 /** Each agent's avatar: an icon for its job (Sourcing buys, Support answers, Treasury holds the money). */
@@ -507,18 +508,13 @@ export function webPageLd(o: { title: string; description: string; url?: string 
       url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"], subjectOf: [`${SITE_URL}/llms.txt`, `${SITE_URL}/for-agents`] },
     publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
 }
-/** The pilot's invitation as the last part of a page's <main>. */
-function withInvite(body: string, href: string): string {
-  const end = body.lastIndexOf("</main>");
-  return end < 0 ? body : `${body.slice(0, end)}${pilotInviteHtml(href)}\n${body.slice(end)}`;
-}
 /** The JSON-LD block: a data block (not a script: no CSP hash), "<" escaped so nothing in it closes the tag. */
 export const jsonLdBlock = (ld: JsonLd) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
 export function page(o: { title: string; description: string; /** The page's one canonical address (Home, served at / and /home). */ canonical?: string;
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
-  /** The pilot's invitation as the page's last part (src/ui/siteFlow.ts): its link. */ invite?: string;
+  /** The way on as the band between the page and its footer (src/ui/siteFlow.ts): its link; Home's with the seal's detail in it. */ invite?: string; inviteSeal?: boolean;
   /** The exact same-origin paths the page's script may start as a worker (Trusted Types, src/ui/trustedTypes.ts). */ workers?: readonly string[];
   /** The page's language (21 Dec 2026: /nl is Dutch); default English. */ lang?: "en" | "nl" }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
@@ -526,7 +522,6 @@ export function page(o: { title: string; description: string; /** The page's one
   // shows only while a tour runs; a page that had no script gets one with the bar's alone (no stage).
   const tour = !!o.tab && TOUR_PAGES.has(o.tab);
   const js = tour ? `${o.js ?? ""}\n${tourJs()}` : o.js;
-  const body = o.invite ? withInvite(o.body, o.invite) : o.body;
   const stage = o.js === undefined ? false : o.stage;
   const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs(o.workers ?? [])}${stage === false ? "" : STAGE_JS}
@@ -537,8 +532,8 @@ ${js}</script>`;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${esc(o.description)}">
-${url ? `<link rel="canonical" href="${esc(url)}">\n` : ""}<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6f7">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181a">
+${url ? `<link rel="canonical" href="${esc(url)}">\n` : ""}<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3f4">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07121d">
 ${previewTags({ title: o.og?.title ?? pageTitle(o.title), description: o.og?.description ?? o.description, ...(url ? { url } : {}) }).join("\n")}
 ${jsonLdBlock(withContactPoints(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) })))}
 ${ALTERNATE_LINKS}
@@ -549,12 +544,12 @@ ${ALTERNATE_LINKS}
 ${FOOTER_NAV_CSS}
 ${MOTION_CSS}
 ${o.css}${tour ? TOUR_CSS : ""}
-${PREMIUM_CSS}${o.invite ? INVITE_CSS : ""}</style>
+${SITE_LAST_CSS}${o.invite ? INVITE_CSS : ""}</style>
 </head>
 <body>
 ${header(o.tab)}
-${withMainId(body)}
-${o.footer ?? footer(o.source, o.real, o.links, o.builtOn)}
+${withMainId(o.body)}
+${o.invite ? `${pilotInviteHtml(o.invite, o.inviteSeal)}\n` : ""}${o.footer ?? footer(o.source, o.real, o.links, o.builtOn)}
 ${script}
 </body>
 </html>`);

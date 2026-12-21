@@ -93,7 +93,7 @@ const CSS = `.agentp h1 { margin: 0; }
 .agentp .gauge .bar { display: block; width: 100%; height: 10px; }
 .agentp .gauge .bar .bg { fill: var(--sunken); } .agentp .gauge .bar .fg { fill: var(--awx); }
 .agentp .gauge .gl { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.agentp .chip { display: inline-flex; font: 600 14px/1.3 Inter, system-ui, sans-serif; padding: 3px 9px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
+.agentp .chip { display: inline-flex; font: 600 14px/1.3 var(--font); padding: 3px 9px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
 .agentp .src { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
 .agentp ol.tl { list-style: none; margin: 0; padding: 0 0 0 18px; position: relative; }
 .agentp ol.tl::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 2px; background: var(--border); }

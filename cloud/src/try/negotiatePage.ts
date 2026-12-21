@@ -87,7 +87,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 // the colour system of ./negotiateKit.ts. A card's first heading sits at the card's own padding (15 Nov, Max, 1440 px).
 const CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
 *{box-sizing: border-box;}[hidden]{display: none!important;}html{-webkit-text-size-adjust: 100%;scroll-padding-top: 84px;}
-body{margin: 0;color: var(--text);font: 400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing: antialiased;overflow-x: hidden;background: var(--card);}
+body{margin: 0;color: var(--text);font: 400 16px/1.5 var(--font);-webkit-font-smoothing: antialiased;overflow-x: hidden;background: var(--card);}
 main{max-width: 1200px;margin: 0 auto;padding: 0 var(--gut,16px) 64px;overflow-x: clip;}
 .hero{max-width: 820px;padding: 30px 0 6px;}
 h1{font-size: clamp(31px,4.4vw,50px);line-height: 1.05;letter-spacing: -.035em;font-weight: 600;margin: 16px 0 14px;text-wrap: balance;}
@@ -103,7 +103,7 @@ dl.inv{display: grid;grid-template-columns: max-content 1fr;gap: 5px 16px;margin
 .rails{list-style: none;margin: 0;padding: 0;display: grid;gap: 6px;}.rails li{display: flex;gap: 9px;align-items: baseline;font-size: 14px;}
 .rails li::before{content: "";flex: none;width: 8px;height: 8px;border-radius: 2px;background: var(--c,var(--n-bad));}.rails.pol li{--c: var(--accent);}
 @media (min-width:560px){.lims{grid-template-columns: 1fr 1fr;}}@media (min-width:860px){.setup{grid-template-columns: minmax(0,5fr) minmax(0,8fr);}}
-.btn{display: inline-flex;align-items: center;justify-content: center;gap: 7px;min-height: 46px;padding: 0 20px;border-radius: 99px;font: 600 16px/1.2 Inter,system-ui,sans-serif;text-decoration: none;border: 1px solid var(--glass-line,var(--border));background: var(--glass,var(--surface));color: var(--text);cursor: pointer;}
+.btn{display: inline-flex;align-items: center;justify-content: center;gap: 7px;min-height: 46px;padding: 0 20px;border-radius: 99px;font: 600 16px/1.2 var(--font);text-decoration: none;border: 1px solid var(--glass-line,var(--border));background: var(--glass,var(--surface));color: var(--text);cursor: pointer;}
 .btn.primary{background: var(--btn-bg,var(--accent));color: var(--text);border-color: transparent;}
 .btn:disabled{opacity: .55;cursor: progress;}.btn:focus-visible,a:focus-visible,summary:focus-visible{outline: 3px solid var(--accent);outline-offset: 2px;}
 .row{display: flex;flex-wrap: wrap;gap: 10px;align-items: center;margin: 14px 0;}#talk:not(:empty){margin-top: 22px;}

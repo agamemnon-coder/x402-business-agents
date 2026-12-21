@@ -125,7 +125,7 @@ export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid;
 .as-h { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
 .as-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: center; }
 @media (max-width: 760px) { .as-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; } .as-fig { order: -1; } }
-.as-rise line { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 4; } .as-rise text { fill: var(--muted); font: 600 13px Inter, system-ui, sans-serif; }
+.as-rise line { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 4; } .as-rise text { fill: var(--muted); font: 600 13px var(--font); }
 .as-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .as-s { display: grid; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--sunken); border-left: 1px solid var(--line); min-width: 0; }
 .as-s.s1 { border-left-color: var(--metal); } .as-s.s2 { border-left-color: var(--faint); } .as-s.s3 { border-left-color: var(--bad); background: var(--bad-soft); }
@@ -142,10 +142,10 @@ export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid;
 .as-chart { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; overflow: visible; }
 .as-base { stroke: var(--border); stroke-width: 2; }
 .as-cap { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 6 5; }
-.as-capl { fill: var(--bad); font: 600 14px Inter, system-ui, sans-serif; }
+.as-capl { fill: var(--bad); font: 600 14px var(--font); }
 .as-b.ok .as-bar { fill: var(--ok); } .as-b.no .as-bar { fill: var(--bad); }
-.as-v { fill: var(--text); font: 600 16px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.as-r { fill: var(--muted); font: 600 14px Inter, system-ui, sans-serif; }
+.as-v { fill: var(--text); font: 600 16px var(--font); font-variant-numeric: tabular-nums; }
+.as-r { fill: var(--muted); font: 600 14px var(--font); }
 .as-tick, .as-x { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .as-then { margin: 0; font-size: 16px; color: var(--muted); }
 .as-note { margin: 0; font-size: 14px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 10px; }

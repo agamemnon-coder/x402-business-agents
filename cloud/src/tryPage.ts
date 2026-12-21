@@ -73,7 +73,7 @@ export const VERIFY_URL = new URL("/verify", RUNS_URL).href;
 const CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; } /* 14 Nov: a focus that scrolls keeps its control clear of the sticky nav */
-body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.5 Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 main { max-width: 560px; margin: 0 auto; padding: 0 var(--gut); }
 /* 12 Nov: the page's own brand line gave way to the site's header (cloud/src/siteHeader.ts, its style after this one). */
 main { padding-bottom: 56px; overflow-x: clip; }
@@ -87,7 +87,7 @@ p { margin: 0 0 12px; }
 .band .mode { color: var(--text); font-weight: 600; }
 .band .mode.live { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; } /* 14 Nov, jury: a neutral pill with an accent dot; the warm colour under "test money" read as an error */
 .band .mode.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 600 16px/1.2 Inter, system-ui, sans-serif; text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 600 16px/1.2 var(--font); text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
 .btn.primary { background: var(--muted); color: var(--btn-ink, var(--text)); border-color: var(--track); } /* 30 Nov audit: dark ink on the light dark-mode accent, as Home's primary button (src/ui/premium.ts --btn-ink); white on #98bfff was 1.86:1 */
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 16px; margin-top: 8px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: progress; }
@@ -96,7 +96,7 @@ p { margin: 0 0 12px; }
 .link { background: none; border: 0; padding: 0; font: inherit; color: var(--text); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 a { color: var(--text); }
 main .tabs { display: flex; gap: 4px; padding: 4px; margin: 4px 0 16px; background: var(--sunken); border-radius: 999px; }
-main .tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 16px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
+main .tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 16px/1.2 var(--font); cursor: pointer; }
 main .tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); }
 .samples { display: grid; gap: 8px; }
 .samples .btn { justify-content: flex-start; text-align: left; border-radius: 14px; padding: 12px 16px; font-weight: 600; }
@@ -125,7 +125,7 @@ form { display: grid; gap: 12px; }
 .amtrow input { flex: 1; }
 .writeh { margin-top: 10px; }
 .trick { font-size: 14px; }
-input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 400 16px/1.2 Inter, system-ui, sans-serif; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 400 16px/1.2 var(--font); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .hint { font-size: 14px; color: var(--muted); margin: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; }
@@ -333,7 +333,7 @@ pre.terms { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var
 .layer { margin: 0 0 6px; font-size: 16px; }
 .why .hashes { margin: 0 0 12px; display: grid; gap: 2px; }
 .hash { margin: 0; font-size: 14px; line-height: 1.6; color: var(--faint); overflow-wrap: anywhere; }
-.hash .hl { display: inline-block; min-width: 52px; color: var(--muted); font-family: Inter, system-ui, sans-serif; font-weight: 600; }
+.hash .hl { display: inline-block; min-width: 52px; color: var(--muted); font-family: var(--font); font-weight: 600; }
 .hash mark { background: none; color: var(--text); font-weight: 600; }
 .verdict { margin: 12px 0 8px; font-weight: 600; }
 .proof { margin: 0; font-size: 14px; color: var(--muted); }
@@ -567,7 +567,7 @@ body.present p.ids, body.present .acts.pdfl, body.present .xfer { display: none;
    stop, the cards and the new features rise in; all of it still, at once, under prefers-reduced-motion. */
 .jn { margin: 22px 0; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); }
 .jn-eb { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
-.jn h2 { margin: 6px 0 18px; font: 600 24px/1.2 Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.jn h2 { margin: 6px 0 18px; font: 600 24px/1.2 var(--font); letter-spacing: -.02em; }
 .jn-stops { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0 0 20px; padding: 0; }
 .jn-stops::before { content: ""; position: absolute; top: 21px; left: 16%; right: 16%; height: 2px; background: var(--border); }
 .jn-stops::after { content: ""; position: absolute; top: 21px; left: 16%; height: 2px; width: 0; background: var(--muted); transition: width 1.6s cubic-bezier(.4, 0, .2, 1) .2s; }

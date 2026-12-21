@@ -80,10 +80,10 @@ export const HOME_BADGE = "Kit 11 · Metal Award and Visa Award · built on Airw
 /** D3, in one sentence: who decides what. */
 export const SPLIT_LINE = "Claude decides the exceptions; routine buying and selling per query is code.";
 /**
- * Home's heading (Max, 5 Nov: as the film and the social preview say it). No absolute claim: the core sentence under it
- * says who holds which limit, and that the CFO approves anything beyond them.
+ * Home's heading, in this one constant (the owner, 21 Dec 2026; before it "AI agents spend. You sign off.", which the
+ * film and the submission's records keep). No absolute claim: the lead under it says what waits for the signature.
  */
-export const HERO = "AI agents spend. You sign off.";
+export const HERO = "AI pays your invoices. You hold the pen.";
 /**
  * The core sentence (jury review, 4 Nov), word for word, wherever the story is told in one line: who holds which
  * limit. Never "enforce every limit": the refund, FX and other thresholds are held by Purser's own code.

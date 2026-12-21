@@ -110,7 +110,7 @@ h2.sec { font-size: 24px; font-weight: 600; margin: 24px 0 10px; }
 .pcard > details.fold[open] { border-top: 1px solid var(--border); margin-top: 6px; padding-bottom: 2px; }
 .pcard > details.fold > :not(summary) { margin: 10px 0 0; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; }
-.fact { font: 600 14px/1.35 Inter, system-ui, sans-serif; padding: 4px 10px; border-radius: 999px; background: var(--sunken); color: var(--text); }
+.fact { font: 600 14px/1.35 var(--font); padding: 4px 10px; border-radius: 999px; background: var(--sunken); color: var(--text); }
 .fact b { font-variant-numeric: tabular-nums; }
 .logo { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 10px; background: #fff; border: 1px solid var(--border); flex: none; }
 .logo.dark { background: #191919; border-color: #191919; } .logo img { display: block; height: 15px; width: auto; }
