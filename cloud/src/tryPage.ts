@@ -2364,17 +2364,17 @@ const NOSCRIPT_CSS = `.nojs { max-width: 640px; margin: 32px auto; padding: 0 16
 
 /**
  * The last word on the full demo's look (21 Dec 2026): the site's tokens, one quiet column, the solid button for the way
- * on. The engine's side rail (the live calls and their cost) is drawn in recording mode only (?present=1).
+ * on. The engine's rail (who decided, the live calls and their cost) is a closed drawer under the step, at every width;
+ * beside the step in recording mode only (?present=1), which keeps its own sizes, so that a step fits 1080p.
  */
 const TRY_RUN_CSS = `
 :root body { background: var(--bg) !important; }
-:root body main#main { max-width: 760px !important; margin: 0 auto !important; padding: 24px 18px 64px !important; text-align: left; background: none; border: 0; }
+:root body:not(.present) main#main { max-width: 760px !important; margin: 0 auto !important; padding: 24px 18px 64px !important; text-align: left; background: none; border: 0; }
 :root body:has(.screen.ag2s) main#main { max-width: 1120px !important; }
-:root body.present main#main { max-width: 860px !important; }
-:root body main#main > h1 { margin: 24px 0 16px !important; max-width: none; font-size: 28px; line-height: 1.2; letter-spacing: -.02em; }
+:root body:not(.present) main#main > h1 { margin: 24px 0 16px !important; max-width: none; font-size: 28px; line-height: 1.2; letter-spacing: -.02em; }
 :root body:has(.screen.start) main#main > h1 { margin: 0 !important; font-size: 40px; line-height: 1.06; letter-spacing: -.03em; }
-@media (min-width: 760px) { :root body main#main { padding-top: 40px !important; } :root body:has(.screen.start) main#main > h1 { font-size: 60px; } }
-body:not(.present) .pv-rail { display: none !important; }
+@media (min-width: 760px) { :root body:not(.present) main#main { padding-top: 40px !important; } :root body:has(.screen.start) main#main > h1 { font-size: 60px; } }
+body:not(.present) .pv-rail { margin: 0 0 16px; }
 :root .btn { border-radius: 22px; border: 0; background: var(--raise); color: var(--text); }
 :root .btn.primary { background: var(--text); color: var(--bg); }
 :root .btn.primary:disabled { opacity: .6; }

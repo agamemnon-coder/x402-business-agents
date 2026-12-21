@@ -49,7 +49,8 @@ export async function driveHomeDemo(browser: Browser, base: string, ok: Ok, shot
     const approve = engine(seen).find((r) => /\/approve$/.test(new URL(r.url).pathname));
     ok(!!approve && /"pq":\{/.test(approve.body) === prf, `${tag}: the approval ${prf ? "carries the ML-DSA leg" : "carries the passkey alone"}`);
     // The key that opens the ML-DSA seed (the PRF output) and the seed stay in the page's worker.
-    ok(!engine(seen).some((r) => /"prf"|"seed"/.test(r.body)), `${tag}: no request carries the PRF output or the seed`);
+    // (WebAuthn's own answer says only that PRF is there: "prf":{"enabled":true}.)
+    ok(!engine(seen).some((r) => /"seed"|"results"|"prf"(?!:\{"enabled":(?:true|false)\})/.test(r.body)), `${tag}: no request carries the PRF output or the seed`);
     await page.waitForTimeout(1_200);
     await page.screenshot({ path: join(shots, `home-paid-${width}-${scheme}.png`) });
     await go(); await until(page, "refused");
@@ -61,13 +62,16 @@ export async function driveHomeDemo(browser: Browser, base: string, ok: Ok, shot
     await v.ctx.close();
   }
 
-  // The CFO's own link: "/#view=<key>" opens the dashboard. Its key is off Home's address before any request, and no
-  // request (its address, its body, its headers, the referrer among them) carries it. On /home nothing takes it either.
+  // The CFO's own link: "/#view=<key>" opens the dashboard. Its key is off Home's address before any request, and in no
+  // address, body or referrer; the dashboard alone sends it, in its own header, to its own API on this host
+  // (x-kit11-view, src/dashboard/page.html). On /home nothing takes it, and no request carries it.
   for (const path of ["/", "/home"]) {
     const v = await visitor(browser, { prf: true, width: 1440, scheme: "light" });
     await v.page.goto(`${base}${path}#view=${VIEWER_KEY_SHAPE}`, { waitUntil: "load" });
     await v.page.waitForTimeout(1_000);
-    ok(!v.seen.some((r) => `${r.url} ${r.body} ${r.headers}`.includes(VIEWER_KEY_SHAPE)), `${path}#view=…: the viewer key is in none of the page's ${v.seen.length} requests`);
+    const own = (r: Seen) => path === "/" && new URL(r.url).origin === new URL(base).origin && /^\/api\//.test(new URL(r.url).pathname);
+    const without = (r: Seen) => (own(r) ? r.headers.replace(`"x-kit11-view":"${VIEWER_KEY_SHAPE}"`, "") : r.headers);
+    ok(!v.seen.some((r) => `${r.url} ${r.body} ${without(r)}`.includes(VIEWER_KEY_SHAPE)), `${path}#view=…: the viewer key is in none of the page's ${v.seen.length} requests${path === "/" ? ", the dashboard's own API header apart" : ""}`);
     if (path === "/home") {
       await v.page.click("#d-go"); await until(v.page, "make");
       ok(engine(v.seen).length > 0 && !v.seen.some((r) => `${r.url} ${r.body} ${r.headers}`.includes(VIEWER_KEY_SHAPE)), "/home#view=…: nor in any the demo makes");

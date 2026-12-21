@@ -54,5 +54,3 @@ export function moneyFlowFacts(paid: Bundle = readBundle(MONEY_FLOW_RECORDS[0]),
   };
 }
 
-/** The four steps' titles, a few words each (the explainer's own words; test/home-story.test.ts holds them). */
-export const MONEY_FLOW_STEPS = ["An agent proposes a payment", "Purser's code checks the limits", "The CFO signs the exact terms", "Paid on the rail"] as const;

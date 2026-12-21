@@ -20,7 +20,7 @@ export interface MoreLink {
   built?: false;
 }
 
-export const MORE_LABEL = "More";
+
 
 /** Purser Cloud's test-money deployment (12 Nov), its MCP address for Claude, and the demo company's public, read-only
  * connector token (cloud/src/auth.ts DEMO_CONNECTOR_TOKEN; test/cloud-claude.test.ts keeps the two the same). */

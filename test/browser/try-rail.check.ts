@@ -105,8 +105,14 @@ function moduleChecks(g: Geo, tag: string) {
   await page.getByRole("button", { name: /File this invoice|Give it to the AI agent/ }).click();
   await page.getByRole("button", { name: "See the agent pay it" }).waitFor({ timeout: 60_000 });
   await page.waitForTimeout(800);
+  // 21 Dec 2026 (the owner's quieter design): the rail is a closed drawer under the step at this width too; beside the step
+  // in recording mode only (below). Opened, it holds everything it held.
   let g = await geo(page);
-  sideChecks(g, "/try 1280 (checks done)"); moduleChecks(g, "/try 1280 (checks done)");
+  ok(g.rail?.shown && !g.rail.side && !g.rail.open && g.sw <= g.iw, "/try 1280 (checks done): the rail is a closed drawer in the page");
+  await page.locator(".pv-rail-h").click();
+  await page.waitForTimeout(300);
+  g = await geo(page);
+  moduleChecks(g, "/try 1280 (checks done)");
   ok(/Auto-pay ≤ EUR 500\.00/.test(g.text), `/try 1280: the mandate reads "Auto-pay ≤ EUR 500.00"`);
   ok(/amount <= agent_limit/.test(g.text) && /120\.00/.test(g.text), "/try 1280: the code window shows amount <= agent_limit with 120.00");
   ok(await page.getByText("Checks passed. Approved by your policy.").isVisible(), "/try 1280: the heading says the policy approved it");
@@ -122,7 +128,7 @@ function moduleChecks(g: Geo, tag: string) {
   await page.waitForFunction(() => /within_limit/.test(document.querySelector(".pv-rail")?.textContent ?? ""), null, { timeout: 60_000 }).catch(() => {});
   await page.waitForTimeout(800);
   g = await geo(page);
-  sideChecks(g, "/try 1280 (paid)");
+  ok(g.rail?.open && g.sw <= g.iw, "/try 1280 (paid): the drawer stays open on the next step");
   ok(/within_limit/.test(g.text), "/try 1280 (paid): the code window shows the within_limit audit entry");
   ok(/Auto-pay ≤ EUR 500\.00/.test(g.text), "/try 1280 (paid): the mandate stays auto-pay");
   await page.screenshot({ path: join(shots, "desktop-1280-paid.png") });
@@ -217,6 +223,7 @@ function moduleChecks(g: Geo, tag: string) {
   // polls once a second; until then the rail says what the start's mode said. Wait on that state, not on a fixed time
   // (21 Nov: a 1.2 s wait failed now and then in the judge job): the rail naming Purser's code as the reader, in its
   // header and its code window. If it never does, the checks below fail as before.
+  await page.locator(".pv-rail-h").click();
   await page.waitForFunction(() => { const t = document.querySelector<HTMLElement>(".pv-rail")?.innerText ?? ""; return /Purser’s code read the invoice in this run/.test(t) && /what Purser’s code read/.test(t); }, undefined, { timeout: 20_000 }).catch(() => undefined);
   const g = await geo(page);
   const body = await page.evaluate(() => document.body.innerText);
@@ -265,6 +272,8 @@ function moduleChecks(g: Geo, tag: string) {
   await page.getByRole("button", { name: /File this invoice|Give it to the AI agent/ }).click();
   await page.getByRole("button", { name: /Send to CFO for approval/ }).waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1200);
+  await page.locator(".pv-rail-h").click();
+  await page.waitForTimeout(300);
   const g = await geo(page);
   ok(/1 Claude call this run/.test(g.text) && /Reader agent/.test(g.text) && /Claude reads the PDF/.test(g.text), `live 1280: one Claude call counted and the live words kept (${g.text.replace(/\s+/g, " ").slice(0, 120)})`);
   ok(await page.locator(".pv-paused").count() === 0, "live 1280: no \"paused\" notice when Claude read the invoice");

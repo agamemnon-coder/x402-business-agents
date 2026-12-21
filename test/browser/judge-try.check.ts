@@ -116,6 +116,8 @@ try {
   await page.waitForFunction(() => (document.querySelector("#p-amt") as HTMLInputElement | null)?.value === "1850.01", null, { timeout: 20_000 });
   await page.waitForTimeout(800);
   // 19 Nov 2026 (live review): "0 extra calls · blocked locally by SHA-256" only once the change was tried, not before.
+  // 21 Dec 2026: the rail is a closed drawer under the step; opened here to be read.
+  if (!(await page.locator(".pv-rail.open").count())) await page.locator(".pv-rail-h").click();
   ok(!/extra calls/.test(await page.locator(".pv-rail").innerText()), "the tamper step, before trying: no \"extra calls\" line yet");
   await click("Try to pay with my earlier approval");
   await page.waitForSelector(".why .head", { timeout: 30_000 });

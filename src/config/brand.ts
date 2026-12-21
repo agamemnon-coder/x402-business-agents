@@ -19,8 +19,6 @@ export const CONTACT_LINE = "Pilot or partnership?";
 export const DESIGN_PARTNER_URL = `${SITE_URL}/business#pilot`;
 // 21 Nov (Max): the 30-Day Founding Partner Pilot; its CTA says so everywhere (/business, Home's pilot step, /try/sign, README).
 export const DESIGN_PARTNER_LABEL = "Become a Founding Partner";
-/** Home's Founding Partner link (30 Nov, buyer review): the pilot's form on /business, like Home's other calls to action. */
-export const HOME_PARTNER_HREF = "business#pilot";
 /** /try/sign's (30 Nov): the same form by its path from the site's root (the page is at /try/sign; nothing off-site). */
 export const SIGN_PARTNER_HREF = "/business#pilot";
 /** The design-partner link as HTML (an https: or mailto: URL, or a page of this site), or "" while there is none. */

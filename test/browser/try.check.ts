@@ -682,8 +682,9 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await paidRes;
   const tPaid = Date.now();
   await page.waitForSelector(".paidstamp .ring");
+  // 21 Dec 2026: the stamp stands still (it had its own bounce); the screen is not drawn in again under it.
   const stamp = await page.evaluate(() => [getComputedStyle(document.querySelector(".paidstamp .ring")!).animationName, getComputedStyle(document.querySelector(".screen")!).animationName]);
-  ok(Date.now() - tPaid < 500 && stamp[0] === "stampin" && stamp[1] === "none", `${tag}: paid: the stamp lands as soon as the answer is in (${Date.now() - tPaid} ms; ${stamp.join(", ")})`);
+  ok(Date.now() - tPaid < 500 && stamp[1] === "none", `${tag}: paid: the stamp lands as soon as the answer is in (${Date.now() - tPaid} ms; ${stamp.join(", ")})`);
   stand.payDelay = 0;
   const signedLabels = await labels();
   ok(inOrder(signedLabels, [`${APPROVE.waiting} [ring]`, `${APPROVE.approving} [ring]`, `${PAY.paying} [ring]`]), `${tag}: the labels per step: the prompt, approving, then paying (${signedLabels.join(" > ")})`);
