@@ -121,6 +121,9 @@ workerd takes the committed list and refuses a changed one (`test/cloud-engine-w
 
 ### Owner steps, weekly
 
+`.github/workflows/sanctions-age.yml` looks at the committed list every morning and turns red from day 5, two days before
+payments above the limit are held.
+
 After `npm run sanctions:update` and committing its two files, deploy that commit, then upload the list to each
 deployment (Purser Cloud, and the hands-on demo's purser-try), from the repository root, with an admin key that has
 every scope (and, where admin passkeys are required, its step-up header):

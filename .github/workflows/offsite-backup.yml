@@ -1,11 +1,14 @@
-# Nightly sealed off-site backup of Purser Cloud's D1 (5 December; control B3): purser-try's database (the test-money
-# deployment; purser-cloud has no production deployment yet) exported with wrangler, checked (integrity, every table's
+# Nightly sealed off-site backup of Purser Cloud's D1 (5 December; control B3): purser-cloud's database (production, since
+# 16 December) and purser-try's (the public demo), one job each, exported with wrangler, checked (integrity, every table's
 # rows, each company's audit and ledger hash chains), sealed with X-Wing (ML-KEM-768 + X25519) to the owner's recipient
 # key and pushed to the second location the owner set, then read back and compared (src/ops/offsiteBackup.ts). The SQL
 # in the clear lives only in the runner's temp directory for the minute it takes and is deleted. The owner's secret key,
 # which opens a backup, is never here: a restore drill runs where the owner keeps it (docs/ops/backup-and-restore.md).
 #
-# Owner's secrets: CLOUDFLARE_API_TOKEN (D1 access on the account), CLOUDFLARE_ACCOUNT_ID, PURSER_BACKUP_RECIPIENT (the
+# The companies' engines (Durable Objects) and the documents in R2 are not in it (docs/ops/backup-and-restore.md).
+#
+# Owner's secrets, in the environment "backup" (21 December 2026: not repository-wide, so no other workflow can read
+# them; limit the environment to the main branch): CLOUDFLARE_API_TOKEN (D1 access on the account), CLOUDFLARE_ACCOUNT_ID, PURSER_BACKUP_RECIPIENT (the
 # recipient .pub file's text: public, but set as a secret so no one changes where backups are sealed to by a pull
 # request), PURSER_BACKUP_DEST (an https base URL that takes PUT and GET) and PURSER_BACKUP_DEST_TOKEN (its bearer token,
 # optional) and PURSER_BACKUP_SIGNING_KEY (the owner's backup-signing seed: a restore refuses a backup it did not sign).
@@ -22,8 +25,18 @@ concurrency:
   cancel-in-progress: false
 jobs:
   d1:
+    name: d1 (${{ matrix.database }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    environment: backup
+    strategy:
+      fail-fast: false # one database's failure never stops the other's backup
+      matrix:
+        include:
+          - database: purser-cloud
+            config: cloud/wrangler.jsonc
+          - database: purser-try
+            config: cloud/wrangler.try.jsonc
     permissions:
       contents: read # check out the backup code
     steps:
@@ -57,13 +70,15 @@ jobs:
           PURSER_BACKUP_DEST: ${{ secrets.PURSER_BACKUP_DEST }}
           PURSER_BACKUP_DEST_TOKEN: ${{ secrets.PURSER_BACKUP_DEST_TOKEN }}
           PURSER_BACKUP_SIGNING_KEY: ${{ secrets.PURSER_BACKUP_SIGNING_KEY }}
+          DATABASE: ${{ matrix.database }}
+          CONFIG: ${{ matrix.config }}
         run: |
           missing=""
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PURSER_BACKUP_RECIPIENT PURSER_BACKUP_DEST PURSER_BACKUP_SIGNING_KEY; do
             [ -n "${!v}" ] || missing="$missing $v"
           done
           if [ -n "$missing" ]; then echo "::error title=offsite backup not set up::unset secrets:$missing"; exit 1; fi
-          sql="$RUNNER_TEMP/purser-try.sql"
+          sql="$RUNNER_TEMP/$DATABASE.sql"
           trap 'rm -f "$sql"' EXIT
-          worker/node_modules/.bin/wrangler d1 export purser-try --remote --output "$sql" -c cloud/wrangler.try.jsonc
-          npx tsx src/cli/offsiteBackup.ts d1 --sql "$sql" --database purser-try | tee -a "$GITHUB_STEP_SUMMARY"
+          worker/node_modules/.bin/wrangler d1 export "$DATABASE" --remote --output "$sql" -c "$CONFIG"
+          npx tsx src/cli/offsiteBackup.ts d1 --sql "$sql" --database "$DATABASE" | tee -a "$GITHUB_STEP_SUMMARY"

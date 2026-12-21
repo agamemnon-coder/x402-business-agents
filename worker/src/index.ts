@@ -108,6 +108,8 @@ export interface Env extends GatewayEnv {
   PILOT_TELEGRAM_BOT_TOKEN?: string;
   /** The owner's inbox key for /inbox (worker/src/pilotDesk.ts inboxKey): a Worker secret, at least 32 characters. */
   PILOT_INBOX_KEY?: string;
+  /** Who may open /inbox through Cloudflare Access (./inboxSession.ts ownerEmail), comma-separated: a secret, as it names people. */
+  PILOT_OWNER_EMAILS?: string;
   /** /inbox opened by the owner's Cloudflare Access login (./inboxSession.ts): the team domain and the app's audience tag. */
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
