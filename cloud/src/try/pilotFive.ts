@@ -286,7 +286,7 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
   const standins: PilotFiveStandin[] = [];
   // Both signatures are counted only where the company requires them (the engine then refuses a payment without the
   // post-quantum key's): a leg sent to a company that has none in force proves nothing, so it says Face ID alone.
-  const hybrid = links.length ? !!(await engine.status()).require_hybrid?.enforced : false;
+  const hybrid = links.length ? !!((await engine.status()) as { require_hybrid?: { enforced?: boolean } }).require_hybrid?.enforced : false;
   for (const l of links) {
     const s = byId.get(l.standin_id);
     if (!s) continue;

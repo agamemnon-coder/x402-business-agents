@@ -7,7 +7,9 @@
 // of its own (counted at the upload, company_modes.invoice_quota; the engine holds room for a test copy of each), PDFs only; Claude reads at most PILOT_FIVE_READS of them (then
 // Purser's parser and checks read on: ../pilotReads.ts); it lives PILOT_FIVE_DAYS, then the sweep erases it (./sweep.ts).
 import type { Sql } from "../store.js";
-import { TRIAL_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
+// Types only from the engine's policy (the Worker's start must not load engine code: test/cloud-engine-bundle.test.ts);
+// the engines hand in the trial's defaults (src/policy/companyDefaults.ts TRIAL_DEFAULTS).
+import type { CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 
 export const PILOT_FIVE_DAYS = 7;
 export const PILOT_FIVE_DOCUMENTS = 10;
@@ -42,9 +44,9 @@ export const centsToAmount = (cents: number): string => `${Math.floor(cents / 10
  * CFO signs with the passkey, as in every company. Any other company: nothing. A row that cannot be read: the try
  * company's own options stand (its limit is the demo's EUR 500.00).
  */
-export async function pilotFiveEngineOptions(sql: Sql, tenantId: string): Promise<{ maxDocuments: number; seedPaid: false; aloneLimit: { currency: "EUR"; amount: string }; companyDefaults: CompanyDefaults; demoCompany: false } | Record<string, never>> {
+export async function pilotFiveEngineOptions(sql: Sql, tenantId: string, trialDefaults: CompanyDefaults): Promise<{ maxDocuments: number; seedPaid: false; aloneLimit: { currency: "EUR"; amount: string }; companyDefaults: CompanyDefaults; demoCompany: false } | Record<string, never>> {
   const row = await pilotFiveOf(sql, tenantId).catch(() => null);
   // Not the public demo's ledger: its first passkey turns "require Face ID and a post-quantum key" on, as a real
   // company's does (src/passkey/pqLegGuard.ts markNewCompanyHybrid), in force from its first post-quantum leg.
-  return row ? { maxDocuments: PILOT_FIVE_DOCUMENTS * 2, seedPaid: false, aloneLimit: { currency: "EUR", amount: centsToAmount(row.limit_cents) }, companyDefaults: TRIAL_DEFAULTS, demoCompany: false } : {};
+  return row ? { maxDocuments: PILOT_FIVE_DOCUMENTS * 2, seedPaid: false, aloneLimit: { currency: "EUR", amount: centsToAmount(row.limit_cents) }, companyDefaults: trialDefaults, demoCompany: false } : {};
 }
