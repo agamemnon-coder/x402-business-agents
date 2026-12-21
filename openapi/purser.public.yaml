@@ -8098,7 +8098,7 @@ paths:
       operationId: createSupplierAgentKey
       tags:
         - Agent passports (A2A)
-      summary: "A supplier's agent key, for one supplier's agent to speak A2A with this company at POST /v1/a2a: { supplier_name (the name its invoices carry; it makes the key's supplier ref), expires_in_days? (at most 90) }. An owner or the CFO, signed in with a fresh passkey assertion (a key is refused, 403); a sandbox or pilot company only (403 not_sandbox). The key files that supplier's invoices and reads how they stand, nothing else; it never proposes, approves or pays. Shown once; only its hash is kept; revoked with DELETE /v1/keys/{id}."
+      summary: "A supplier's agent key, for one supplier's agent to speak A2A with this company at POST /v1/a2a: { supplier_name (the name its invoices carry; it makes the key's supplier ref), expires_in_days? (at most 90) }. An owner, signed in with a fresh passkey assertion (a key, the CFO or another role is refused, 403); a sandbox or pilot company only (403 not_sandbox). The key files that supplier's invoices and reads how they stand, nothing else; it never proposes, approves or pays. Shown once; only its hash is kept; revoked with DELETE /v1/keys/{id}."
       requestBody:
         required: true
         content:

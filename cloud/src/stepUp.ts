@@ -57,7 +57,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
   "POST /v1/claude/connectors", "DELETE /v1/claude/connectors/{id}",
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
-  // A supplier's agent key for A2A (./a2aCounterparty.ts, 21 Dec 2026): an owner's or the CFO's, with a fresh assertion.
+  // A supplier's agent key for A2A (./a2aCounterparty.ts, 21 Dec 2026): an owner's, with a fresh assertion.
   "POST /v1/a2a/counterparties",
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
@@ -121,7 +121,7 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/security/posture-keys",
   // An external auditor key (./auth.ts AUDITOR_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/auditor-keys",
-  // A supplier's agent key for A2A (./a2aCounterparty.ts): an owner's or the CFO's, with a fresh assertion.
+  // A supplier's agent key for A2A (./a2aCounterparty.ts): an owner's, with a fresh assertion.
   "POST /v1/a2a/counterparties",
   // A laptop's device-attest key (./auth.ts DEVICE_ATTEST_PREFIX): an owner's, with a fresh assertion.
   "POST /v1/security/device-attest-keys",

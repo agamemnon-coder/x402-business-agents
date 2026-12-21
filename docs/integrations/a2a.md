@@ -35,7 +35,7 @@ key's end). `test/a2a-counterparty.test.ts` holds this page, the card and the co
 
 ### 1. The key
 
-The paying company makes it, never the supplier: an owner or the CFO, signed in with a passkey, with a fresh passkey
+The paying company makes it, never the supplier: an owner, signed in with a passkey, with a fresh passkey
 assertion, in Purser Cloud:
 
 ```

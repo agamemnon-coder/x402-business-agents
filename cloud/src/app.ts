@@ -1959,7 +1959,7 @@ export const ROUTES: Route[] = [
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).
   ...agentPassRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
   // A2A for a company's counterparties (cloud/src/a2aCounterparty.ts, 21 Dec 2026): a supplier's agent, with the key an
-  // owner or the CFO made for that one supplier, files its own invoices and reads how they stand; nothing approves.
+  // owner made for that one supplier, files its own invoices and reads how they stand; nothing approves.
   ...counterpartyRoutes<Ctx>({ json, body, stopped: (c, tenantId) => companyStop(c, tenantId) }),
   // The hands-on demo's agent to agent (cloud/src/try/agentsDemo.ts): the same passport functions, in a visitor's own
   // test company only, with the demo's agent and shop run on the server and the visitor's own passkeys.
@@ -2240,7 +2240,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // else, and that route takes no other caller: refused here, before the route's own check.
       const supplierKey = caller.purpose?.startsWith(A2A_SUPPLIER_PREFIX) === true;
       if (supplierKey && !A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a supplier's agent key speaks A2A at POST /v1/a2a only: it files its own invoices and reads how they stand; it never reads the books, proposes, approves or pays");
-      if (!supplierKey && A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "POST /v1/a2a takes a supplier's agent key only (made in Purser Cloud by an owner or the CFO); the public A2A skills are at POST /v1/agents/a2a");
+      if (!supplierKey && A2A_SUPPLIER_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "POST /v1/a2a takes a supplier's agent key only (made in Purser Cloud by an owner); the public A2A skills are at POST /v1/agents/a2a");
       need(caller, hit.r.need);
       // A sandbox company (./pilot.ts) never binds a live account or key, nor takes a runner's own payments: refused here.
       await refuseLiveForSandbox(env.sql, caller.tenantId, `${req.method} ${hit.r.path}`);

@@ -79,7 +79,7 @@ export const deviceOfAttestKey = (purpose: string | null | undefined): string | 
  * /v1/a2a and nothing else (A2A_SUPPLIER_ROUTES; cloud/src/app.ts refuses it every other route before the route's own
  * check), and that route takes no other caller. It files that supplier's own invoices into the company's inbox (test
  * IBANs, a sandbox or pilot company) and reads how those stand, never another supplier's; it never proposes, approves or
- * pays. Made only by a signed-in owner or CFO after a fresh passkey assertion; revoked like any key (DELETE /v1/keys/{id}).
+ * pays. Made only by a signed-in owner after a fresh passkey assertion; revoked like any key (DELETE /v1/keys/{id}).
  */
 export const A2A_SUPPLIER_PREFIX = "a2a-supplier:";
 export type A2aSupplierPurpose = `a2a-supplier:${string}`;
@@ -194,8 +194,8 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
   if (a.purpose === AUDITOR_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > AUDITOR_KEY_MAX_DAYS)) throw new AuthError(403, "an auditor key has the read scope only, lives at most 30 days, and only a signed-in owner makes one");
   // A device-attest key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(DEVICE_ATTEST_PREFIX) && (deviceOfAttestKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_ATTEST_KEY_MAX_DAYS)) throw new AuthError(403, "a device-attest key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
-  // A supplier's agent key: one supplier, the read scope, a signed-in owner's or CFO's (never a key, never a key's key).
-  if (a.purpose?.startsWith(A2A_SUPPLIER_PREFIX) && (supplierOfA2aKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || (a.caller.role !== "owner" && a.caller.role !== "cfo") || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > A2A_SUPPLIER_KEY_MAX_DAYS)) throw new AuthError(403, "a supplier's agent key is bound to one supplier, has the read scope only, lives at most 90 days, and only a signed-in owner or CFO makes one");
+  // A supplier's agent key: one supplier, the read scope, a signed-in owner's (never a key, never a key's key).
+  if (a.purpose?.startsWith(A2A_SUPPLIER_PREFIX) && (supplierOfA2aKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > A2A_SUPPLIER_KEY_MAX_DAYS)) throw new AuthError(403, "a supplier's agent key is bound to one supplier, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
   let expires_at = new Date(a.now.getTime() + days * 86_400_000).toISOString();
   let parent: string | null = null;

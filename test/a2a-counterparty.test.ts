@@ -1,5 +1,5 @@
 // A2A for a company's counterparties (21 Dec 2026; cloud/src/a2aCounterparty.ts, docs/integrations/a2a.md): a supplier's
-// agent, with the supplier agent key an owner or the CFO made for that one supplier, files its own invoices into the
+// agent, with the supplier agent key an owner made for that one supplier, files its own invoices into the
 // company's inbox and asks how they stand, over A2A 0.3 (JSON-RPC 2.0) at POST /v1/a2a. The refusals first-class: a
 // key cannot make one; another company's or another supplier's task is not found; an invoice in another supplier's name,
 // a replayed messageId with other content, injected text, a field that would approve or set a status, a real IBAN and
@@ -57,7 +57,7 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 describe("a supplier's agent key", () => {
-  it("is made by a signed-in owner or CFO with a fresh passkey assertion, in a sandbox or pilot company only; never by a key", async () => {
+  it("is made by a signed-in owner with a fresh passkey assertion, in a sandbox or pilot company only; never by a key", async () => {
     // A key is refused (the route is session-only: a stolen key cannot hand a supplier a door).
     expect((await c.req("POST", "/v1/a2a/counterparties", { key: A.key, body: { supplier_name: "Stockline Data GmbH" } })).status).toBe(403);
     // A session without a fresh assertion is refused too.

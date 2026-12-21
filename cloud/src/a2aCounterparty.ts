@@ -9,7 +9,7 @@
 //     tasks/get                       one of its own tasks, its state read from the company's record now
 //     tasks/cancel                    refused (-32002): a filed invoice is the company's record, not the sender's
 //     agent/getAuthenticatedExtendedCard  the card, with which company and supplier this key speaks for
-//   POST /v1/a2a/counterparties       an owner or the CFO, signed in, with a fresh passkey assertion: a supplier's
+//   POST /v1/a2a/counterparties       an owner, signed in, with a fresh passkey assertion: a supplier's
 //                                     agent key, bound to one supplier, shown once
 //   GET  /v1/a2a/counterparties       the company's supplier agent keys and how many tasks each supplier started
 //
@@ -272,7 +272,7 @@ export async function counterpartyA2a(c: CounterpartyCtx, b: z.infer<typeof Coun
 
 // --- The routes -----------------------------------------------------------------------------------------------------
 
-/** What an owner or the CFO sends to make a supplier's agent key. */
+/** What an owner sends to make a supplier's agent key. */
 export const CounterpartyKeyBody = z.object({
   supplier_name: z.string().trim().min(2).max(80),
   expires_in_days: z.number().int().min(1).max(A2A_SUPPLIER_KEY_MAX_DAYS).optional(),
@@ -283,9 +283,9 @@ export function counterpartyRoutes<C extends CounterpartyCtx>(kit: CounterpartyK
     { method: "POST", path: "/v1/a2a", summary: `A supplier's agent, over A2A (Agent2Agent 0.3, JSON-RPC 2.0), with its supplier's agent key as Authorization: Bearer and no other caller. message/send with one data part naming a skill: invoice_submit { invoice: { supplier: { name (the key's supplier), iban (a test IBAN), ... }, invoice_no, issue_date, due_date, lines, ... } } files the supplier's own invoice into the company's inbox (a sandbox or pilot company; untrusted data, parsed strictly, the same checks as an e-mailed invoice; once per messageId) and answers an A2A Task; invoice_status { task_id }, or tasks/get { id }, answers how that invoice stands now (received, in_review, awaiting_cfo, ready_to_pay, paid, rejected; amounts in integer cents from the company's record), only for the key's own supplier: another supplier's or company's task is -32001. Any public skill of POST /v1/agents/a2a is answered too. tasks/cancel is -32002; agent/getAuthenticatedExtendedCard answers the card and whom the key speaks for. ${NO_APPROVAL} At most ${COUNTERPARTY_PER_MINUTE} requests a minute per key.`, need: "read", run: async (c) => {
       return kit.json(200, await counterpartyA2a(c, await kit.body(c, CounterpartyBody, 40_000), (t) => kit.stopped(c, t)));
     } },
-    { method: "POST", path: "/v1/a2a/counterparties", summary: `A supplier's agent key, for one supplier's agent to speak A2A with this company at POST /v1/a2a: { supplier_name (the name its invoices carry; it makes the key's supplier ref), expires_in_days? (at most ${A2A_SUPPLIER_KEY_MAX_DAYS}) }. An owner or the CFO, signed in with a fresh passkey assertion (a key is refused, 403); a sandbox or pilot company only (403 not_sandbox). The key files that supplier's invoices and reads how they stand, nothing else; it never proposes, approves or pays. Shown once; only its hash is kept; revoked with DELETE /v1/keys/{id}.`, need: "admin", run: async (c) => {
+    { method: "POST", path: "/v1/a2a/counterparties", summary: `A supplier's agent key, for one supplier's agent to speak A2A with this company at POST /v1/a2a: { supplier_name (the name its invoices carry; it makes the key's supplier ref), expires_in_days? (at most ${A2A_SUPPLIER_KEY_MAX_DAYS}) }. An owner, signed in with a fresh passkey assertion (a key, the CFO or another role is refused, 403); a sandbox or pilot company only (403 not_sandbox). The key files that supplier's invoices and reads how they stand, nothing else; it never proposes, approves or pays. Shown once; only its hash is kept; revoked with DELETE /v1/keys/{id}.`, need: "admin", run: async (c) => {
       const who = c.caller!;
-      if (who.kind !== "session" || !who.user || (who.role !== "owner" && who.role !== "cfo") || who.via) return kit.json(403, { error: "a supplier's agent key is made by an owner or the CFO, signed in with a passkey; a key cannot make one", code: "session_only" });
+      if (who.kind !== "session" || !who.user || who.role !== "owner" || who.via) return kit.json(403, { error: "a supplier's agent key is made by an owner, signed in with a passkey; a key cannot make one", code: "session_only" });
       if (!(await companyMode(c.env.sql, who.tenantId))?.sandbox) return kit.json(403, { error: "a supplier's agent files test invoices into a sandbox or pilot company only (test money)", code: "not_sandbox" });
       const b = await kit.body(c, CounterpartyKeyBody, 2_000);
       const ref = supplierRef(b.supplier_name);

@@ -167,7 +167,7 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
     },
     securitySchemes: {
       bearer: { type: "http", scheme: "bearer", description: "A Purser API key (pck_…) with the read scope, and propose to file payments; at /mcp, a Claude connector token or an OAuth access token. Keys are made in Purser Cloud by an owner and shown once." },
-      supplierAgentKey: { type: "http", scheme: "bearer", description: "A supplier's agent key (pck_…) for POST /v1/a2a: made by the paying company's owner or CFO for one supplier, shown once, at most 90 days. It files that supplier's own invoices and reads how they stand; nothing else, never an approval or a payment." },
+      supplierAgentKey: { type: "http", scheme: "bearer", description: "A supplier's agent key (pck_…) for POST /v1/a2a: made by the paying company's owner for one supplier, shown once, at most 90 days. It files that supplier's own invoices and reads how they stand; nothing else, never an approval or a payment." },
     },
     security: [{ bearer: [] }],
     defaultInputModes: ["text/plain", "application/json"],
