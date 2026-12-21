@@ -23,6 +23,8 @@ const MATH_RANDOM_ALLOWED: Record<string, { uses: number; why: string }> = {
   "src/seller/standIns.ts": { uses: 2, why: "Scenario Lab stand-ins: a made-up order nonce and transaction hash for a lab sale that reaches no chain; only distinct, never checked as secret" },
   "cloud/src/try/stage.ts": { uses: 1, why: "samples about 1% of requests to sweep old /try stage rows; housekeeping, not access" },
   "cloud/src/try/metrics.ts": { uses: 1, why: "samples a few requests to sweep old /try metric rows; housekeeping, not access" },
+  "src/lib/aiChain.ts": { uses: 1, why: "full jitter between retries of a Claude call after a 429, 5xx or 529 (the default when no random is injected); spreads the retries, guards nothing" },
+  "cloud/src/store.ts": { uses: 1, why: "jitter before the one retry of a plain SELECT after a transient D1 error (the default when no random is injected); spreads the retry, guards nothing" },
 };
 
 function sources(dir: string): string[] {
