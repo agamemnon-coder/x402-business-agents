@@ -250,7 +250,7 @@ export interface PilotFiveInvoice {
  * signatures: what the signed payment carried, "passkey_and_pq" (Face ID and a post-quantum key, ML-DSA-87) or
  * "passkey" (Face ID alone: this device's passkey gives no PRF, so no post-quantum key could be bound); null unsigned.
  */
-export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean; signatures: "passkey_and_pq" | "passkey" | null }
+export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean; signatures: "passkey_and_pq" | "passkey" | null; account_ending: string | null }
 export interface PilotFiveState {
   company: string; created_at: string; expires_at: string; limit: { currency: "EUR"; amount: string; cents: number };
   reader: { mode: "claude" | "parser"; used: number; allowance: number };
@@ -292,7 +292,7 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
     if (!s) continue;
     const pid = s.proposal?.id ?? null;
     const t = pid ? await engine.terms(pid) : null;
-    standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved,
+    standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved, account_ending: s.account_ending ?? null,
       one_cent: events.find((e) => e.proposal_id === pid && e.kind === "one_cent") ?? null, paid: events.find((e) => e.proposal_id === pid && e.kind === "paid") ?? null,
       alone: s.status === "paid" && !events.some((e) => e.proposal_id === pid && e.kind === "paid"),
       signatures: ((p) => (p ? (p.pq && hybrid ? "passkey_and_pq" : "passkey") : null))(events.find((e) => e.proposal_id === pid && e.kind === "paid")) });
@@ -383,7 +383,7 @@ export const ReportBody = z.strictObject({
   reader: z.enum(["claude", "parser"]),
   invoices: z.array(z.strictObject({ label: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), due_date: z.string().max(10).nullable(), verdict: z.enum(["would_pay", "needs_you", "held", "signed", "paid_sandbox"]), why: z.string().max(300) })).max(PILOT_FIVE_DOCUMENTS),
   totals: z.strictObject({ would_pay: z.number().int().nonnegative(), needs_you: z.number().int().nonnegative(), held: z.number().int().nonnegative() }),
-  signed: z.strictObject({ of: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), terms_sha256: z.string().regex(/^[0-9a-f]{64}$/), asked_sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(), one_cent_refused: z.boolean(), paid_sandbox: z.boolean(), signatures: z.enum(["passkey_and_pq", "passkey"]).nullable() }).nullable(),
+  signed: z.strictObject({ of: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), terms_sha256: z.string().regex(/^[0-9a-f]{64}$/), asked_sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(), account_ending: z.string().regex(/^[A-Z0-9]{4}$/).nullable(), signed_at: z.string().max(40).nullable(), one_cent_refused: z.boolean(), paid_sandbox: z.boolean(), signatures: z.enum(["passkey_and_pq", "passkey"]).nullable() }).nullable(),
 });
 export type ReportBody = z.infer<typeof ReportBody>;
 
@@ -396,7 +396,7 @@ export function reportOf(st: PilotFiveState, now: Date): ReportBody {
     v: 1, company: st.company, made_at: now.toISOString(), limit: st.limit.amount, reader: st.reader.mode,
     invoices: st.invoices.map((i) => ({ label: i.label, currency: i.currency, total: i.total, due_date: i.due_date, verdict: i.verdict, why: i.code === null && i.verdict !== "signed" ? i.why : i.verdict === "signed" ? i.why : verdictWhyForReport(i) })),
     totals: { would_pay: st.totals.would_pay.cents, needs_you: st.totals.needs_you.cents, held: st.totals.held.cents },
-    signed: signedSt && orig && fp && /^[0-9a-f]{64}$/.test(fp) ? { of: orig.label, currency: signedSt.currency, total: signedSt.total, terms_sha256: fp, asked_sha256: signedSt.one_cent?.sent_sha256 && /^[0-9a-f]{64}$/.test(signedSt.one_cent.sent_sha256) ? signedSt.one_cent.sent_sha256 : null, one_cent_refused: signedSt.one_cent?.outcome === "refused", paid_sandbox: !!signedSt.paid, signatures: signedSt.signatures } : null,
+    signed: signedSt && orig && fp && /^[0-9a-f]{64}$/.test(fp) ? { of: orig.label, currency: signedSt.currency, total: signedSt.total, terms_sha256: fp, asked_sha256: signedSt.one_cent?.sent_sha256 && /^[0-9a-f]{64}$/.test(signedSt.one_cent.sent_sha256) ? signedSt.one_cent.sent_sha256 : null, account_ending: signedSt.account_ending && /^[A-Z0-9]{4}$/.test(signedSt.account_ending) ? signedSt.account_ending : null, signed_at: signedSt.paid?.at ?? null, one_cent_refused: signedSt.one_cent?.outcome === "refused", paid_sandbox: !!signedSt.paid, signatures: signedSt.signatures } : null,
   };
 }
 /** The why of a held or flagged invoice for the report: the code's words only (the state's words may name the limit). */
