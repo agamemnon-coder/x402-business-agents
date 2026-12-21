@@ -52,6 +52,7 @@ export interface NoteFields {
   /** In words, e.g. "8 January 2027". */ due?: string;
   /** The account's last four digits, no more. */ account?: string;
   /** When the proof file was made, in words. */ at: string;
+  /** How the reader checks the note, where that is not the site's /verify (the portal's payment page); default NOTE_CHECK. */ check?: string;
 }
 
 /** A canvas's longest side, in device pixels. */
@@ -147,7 +148,7 @@ const PurserSeal = (() => {
       { t: "Purser", x: 58, y: 72, s: 25, w: 740, c: "ink" }, { t: h, x: 602, y: 72, s: 19, w: 720, c: "serial", end: true, sp: 1.8 },
       { t: f.amount, x: 52, y: 206, s: fits(f.amount, 112, 600), w: 760, c: "ink", sp: -3.8 }, { t: "to " + f.payee, x: 58, y: 264, s: fits("to " + f.payee, 29, 540), w: 660, c: "ink" },
       { t: line, x: 58, y: 300, s: fits(line, 18, 560), w: 500, c: "soft" }, { t: SIGNED[f.signatures] || SIGNED.passkey, x: 58, y: 400, s: 20, w: 680, c: "ink" }, { t: f.at, x: 58, y: 428, s: 18, w: 500, c: "soft" },
-      { t: SANDBOX, x: 58, y: 470, s: 16, w: 620, c: "ink" }, { t: CHECK, x: 58, y: 494, s: 16, w: 500, c: "soft" },
+      { t: SANDBOX, x: 58, y: 470, s: 16, w: 620, c: "ink" }, { t: f.check || CHECK, x: 58, y: 494, s: 16, w: 500, c: "soft" },
     ];
   };
   const noteFamilies = (f) => families(f.signatures === "pq-passkey" ? "passkey" : f.signatures);
