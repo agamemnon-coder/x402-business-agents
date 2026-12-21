@@ -8,8 +8,9 @@ import { tryScopes } from "../try/start.js";
 import type { Sql } from "../store.js";
 import { claudeAccess, readerModels } from "./claudeAccess.js";
 import { isPilot, pilotSwitches, withPilotAllowance } from "../pilotReads.js";
+import { anthropicBaseUrl } from "../../../src/lib/anthropicBase.js";
 
-export interface TryClaudeEnv { ENGINE_CLAUDE?: string; KIT11_ANTHROPIC_API_KEY?: string }
+export interface TryClaudeEnv { ENGINE_CLAUDE?: string; KIT11_ANTHROPIC_API_KEY?: string; ANTHROPIC_GATEWAY_URL?: string }
 
 /**
  * 12 Dec (the pilot programme, ../pilotReads.ts): a pilot company reads under its own pool ("pilot") and caps, so its
@@ -22,7 +23,7 @@ export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): 
   let known = false;
   const pilot = async () => (known = await isPilot(sql, tenantId).catch(() => false));
   const access = claudeAccess({
-    engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, sql, tenantId,
+    engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, baseUrl: anthropicBaseUrl(env), sql, tenantId,
     models: () => readerModels(known),
     switches: async (s) => {
       let sw: Record<string, unknown>;

@@ -503,6 +503,28 @@ Then commit the answer as `docs/evidence/pq-tls-workers-<date>.json` and update 
 subrequest between two Cloudflare-fronted zones may never leave Cloudflare's network, so the `kex=` there describes a
 hop Cloudflare chooses. Tests: `test/cloud-tls-probe.test.ts`.
 
+### The Claude calls through Cloudflare AI Gateway (21 December 2026)
+
+Optional, off unless the owner sets the plain (not secret) var `ANTHROPIC_GATEWAY_URL` to the account's gateway,
+`https://gateway.ai.cloudflare.com/v1/<account id>/purser-anthropic/anthropic` (`src/lib/anthropicBase.ts`). Then the
+runner's reader (`src/claude/reader.ts`), the engine's client in Purser Cloud and the Workers' fetch calls (Ask Purser,
+/try's models, the negotiation and the agent line) send the same Messages API request, headers and key to that URL
+instead of `api.anthropic.com`; Cloudflare, already a sub-processor, relays it to Anthropic. The gateway has logging off
+(no prompt or answer stored), its cache off and a rate limit of 60 requests a minute. A value that is not exactly that
+form is not used: the calls go direct, and one event word (`anthropic_gateway_url_refused`) is logged, never the value.
+
+What this changes for the rows above, said plainly:
+
+- **The hop Purser makes is to Cloudflare, not to Anthropic.** `ensurePqTls()` on the runner offers X25519MLKEM768
+  first on the TLS to `gateway.ai.cloudflare.com`; the 4 December measurement of `api.anthropic.com` describes the
+  direct path only. The hop from Cloudflare to Anthropic is made by Cloudflare's client and is **not measured and not
+  claimed** here.
+- **Not measured yet.** `gateway.ai.cloudflare.com` is in the partner check (`scripts/pq-tls-check.ts` PARTNERS, marked
+  `since: 2026-12-21`, so it is not read as part of the 4 December record), in the Crypto Steward's partner hosts (from
+  21 December on it reports it as unmeasured until a line for it is committed; earlier days' records stay as they were) and in the Worker probe's list (`cloud/src/tlsProbe.ts`;
+  being on Cloudflare, it serves a trace). Run `npm run pq-tls-partners -- --json` and the probe to record it.
+- Unset, nothing changes: every call goes to `api.anthropic.com` as before.
+
 ### The ICC exchange: RSA-OAEP inside hybrid TLS
 
 Visa's Intelligent Commerce Connect requires Message-Level Encryption: a request is a compact JWE whose content key is

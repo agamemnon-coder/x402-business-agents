@@ -30,6 +30,7 @@ import { sweepTry } from "./try/sweep.js";
 import { dropOldSalts } from "./try/start.js";
 import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
 import { claudeAskModel } from "./ask/model.js";
+import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { expireStale } from "./engine/spend.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
@@ -115,6 +116,11 @@ export interface Bindings {
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
   KIT11_ANTHROPIC_API_KEY?: string;
+  /**
+   * Optional, not a secret: the owner's Cloudflare AI Gateway for Claude, https://gateway.ai.cloudflare.com/v1/<account
+   * id>/<gateway>/anthropic (../../src/lib/anthropicBase.ts). Unset or malformed: Claude is called at api.anthropic.com.
+   */
+  ANTHROPIC_GATEWAY_URL?: string;
   /** The security log's sink (../../src/ops/logShip.ts): a Logpush-compatible HTTPS endpoint and its bearer token,
    *  secrets the owner sets with wrangler secret put. Unset: nothing is shipped and every run logs log_shipping.off. */
   LOG_SINK_URL?: string;
@@ -311,10 +317,10 @@ function envOf(b: Bindings): CloudEnv {
       return assets ? assets.fetch(new Request(new URL(path, b.ORIGIN))) : new Response("not found", { status: 404 });
     } } : {}),
     ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}) } } : {}) } : {}),
-    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY) } : {}),
+    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY, undefined, anthropicBaseUrl(b)) } : {}),
     // Ask Purser (cloud/src/ask/): Claude with the demo's capped key where the engine may call Claude; its switches and
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
-    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) } : {}),
+    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, undefined, anthropicBaseUrl(b)) } : {}),
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : [])],
@@ -371,7 +377,7 @@ export default {
     // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
     const guard = async () => {
       try {
-        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) : null, modelSetting: env.guard?.model }, new Date());
+        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, undefined, anthropicBaseUrl(b)) : null, modelSetting: env.guard?.model }, new Date());
         logEvent(r.drift.length ? "error" : "info", "guard_pass", { tenants: r.tenants, acted: r.report.tenants.reduce((n, t) => n + t.done.length, 0), proposals: r.report.tenants.reduce((n, t) => n + t.proposals.length, 0), canary: r.canary ? r.canary.detected : null, drift: r.drift.length, note: r.report.note });
       } catch (e) { logEvent("error", "guard_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };

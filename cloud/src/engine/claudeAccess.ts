@@ -55,11 +55,13 @@ export function claudeAccess(o: {
   scopes?: (sql: Sql, tenantId: string) => Promise<{ pool: string; address: string | null }>;
   /** The Anthropic client from the key (the visitor's client; tests hand in one on a stand-in fetch). */
   client?: (key: string) => Anthropic;
+  /** Where the default client calls Claude: Anthropic's API (unset), or the owner's AI Gateway (src/lib/anthropicBase.ts). */
+  baseUrl?: string;
   /** The reader's models, asked when a reader is made (after the action's reservation); absent: the demo's fast pair. */
   models?: () => { act: string; review: string };
 }): ClaudeAccess | undefined {
   if (o.engineClaude !== "on") return undefined;
-  const client = o.key ? (o.client ?? tryClaudeClient)(o.key) : null;
+  const client = o.key ? (o.client ?? ((k: string) => tryClaudeClient(k, o.baseUrl)))(o.key) : null;
   const spend = async () => d1Spend(o.sql, await (o.switches ?? noSwitches)(o.sql), { tenantId: o.tenantId, ...(await (o.scopes ?? smokePool)(o.sql, o.tenantId)) });
   return {
     reserve: async (opts) => (client ? (await spend()).reserve(opts) : { ok: false, reason: "no_key" }),

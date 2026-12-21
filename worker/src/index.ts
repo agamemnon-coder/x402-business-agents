@@ -17,6 +17,7 @@ import type { CardsAnswer, CardsAsk } from "../../src/airwallex/cardGate.js";
 import { AwxPayoutDesk, SandboxPayouts, type PayoutAnswer, type PayoutAsk, type SimulateAnswer } from "./awxPayout.js";
 import { invoiceReaderSource, treasuryAdvisorSource } from "./agentLine.js";
 import { talkSource } from "./talkRound.js";
+import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { PAGES } from "./pages.gen.js";
 import { X402Desk, isX402Path } from "./x402.js";
 import { agentCommerceResponse } from "./agentCommerce.js";
@@ -61,6 +62,8 @@ export interface Env extends GatewayEnv {
    *  Max sets himself; no script in this repo sets it (test/try-fx.test.ts). Without it the pages read by code alone,
    *  show a recorded output or fixed text, labelled. */
   ANTHROPIC_API_KEY?: string;
+  /** Optional, not a secret: the owner's Cloudflare AI Gateway for Claude (../../src/lib/anthropicBase.ts); unset: api.anthropic.com. */
+  ANTHROPIC_GATEWAY_URL?: string;
   /** /try/sign's emergency switch for every live agent call (Sonnet and Opus): "off" (any case, trimmed) stops them;
    *  any other value, or none, leaves them on. Max sets it himself when needed (dashboard or wrangler); no script or
    *  config here does. */
@@ -339,7 +342,7 @@ export class RelayObject extends DurableObject<Env> {
     // The reconciliation badge on /proof and Home (./awxBooks.ts): the same instance's reads, kept 5 minutes.
     // Its own instance ("awx-books"): it can only ask the gateway's instance for the financial view, and answers counts.
     if (isAwxBooksPath(path)) return awxBooksResponse(req, (this.awxBooks ??= booksCache(async () => (await this.env.RELAY.get(this.env.RELAY.idFromName("awx-read")).fetch(`https://relay.internal${AWX_READ_PATH}?view=financial`)).json())));
-    if (path === "/api/try") return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY })).fetch(req);
+    if (path === "/api/try") return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY, anthropicBase: anthropicBaseUrl(this.env) })).fetch(req);
     const vapid = vapidFromEnv(this.env);
     return (this.relay ??= new Relay(this.ctx.storage.sql, {
       // The private key goes into the sender only; the relay holds the public key.

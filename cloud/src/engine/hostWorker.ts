@@ -84,6 +84,8 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key, a secret of the Worker (wrangler secret put); never in a file or a log. */
   KIT11_ANTHROPIC_API_KEY?: string;
+  /** Optional, not a secret: the owner's AI Gateway for Claude (src/lib/anthropicBase.ts); unset: api.anthropic.com. */
+  ANTHROPIC_GATEWAY_URL?: string;
   /**
    * /try's live FX quote (./liveFx.ts): a service binding to the kit11 Worker's AwxFx entrypoint, which holds the
    * Airwallex sandbox key (cloud/wrangler.try.jsonc). purser-try only; never the product's deployment.
@@ -369,6 +371,6 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
 function withClaude(env: HostEnv, sql: ReturnType<typeof d1Sql>, tenantId: string) {
   // The demo's own switches and the company's pool (./tryClaude.ts), the ones the start answer's mode is read from.
-  const claude = tryClaudeAccess({ ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY }, sql, tenantId);
+  const claude = tryClaudeAccess({ ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY, ANTHROPIC_GATEWAY_URL: env.ANTHROPIC_GATEWAY_URL ?? process.env.ANTHROPIC_GATEWAY_URL }, sql, tenantId);
   return claude ? { claude } : {};
 }

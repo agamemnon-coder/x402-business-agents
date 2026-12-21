@@ -47,7 +47,7 @@ describe("the partner check", () => {
   const refused = hs({ handshake: "refused", verified: false, issuer: null, protocol: null, error: "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE ssl/tls alert handshake failure" });
 
   it("measures the hosts the runner's code calls, and nothing else", () => {
-    expect(PARTNERS.map((p) => p.host)).toEqual(["api.sandbox.airwallex.com", "files.sandbox.airwallex.com", "api.anthropic.com", "x402-testnet.metalntwx.com", "testnet.metalntwx.com", "rekor.sigstore.dev", "rpc-testnet.metalntwx.com"]);
+    expect(PARTNERS.map((p) => p.host)).toEqual(["api.sandbox.airwallex.com", "files.sandbox.airwallex.com", "api.anthropic.com", "x402-testnet.metalntwx.com", "testnet.metalntwx.com", "rekor.sigstore.dev", "rpc-testnet.metalntwx.com", "gateway.ai.cloudflare.com"]);
     // Every partner host the Crypto Steward watches is one this check measures, so it never reports one as unmeasured.
     for (const h of TLS_RULES.partnerHosts) expect(PARTNERS.map((p) => p.host)).toContain(h.host);
     expect(CLASSICAL_GROUPS).not.toContain("MLKEM");
@@ -172,7 +172,10 @@ describe("server authentication (4 Dec): the CA's signature on each certificate,
       expect(l.trace.ip).toBeUndefined();
     }
     const partners = JSON.parse(readFileSync(new URL("../docs/evidence/pq-tls-partners-2026-12-04-auth.json", import.meta.url), "utf8")) as { results: { host: string; auth: { result: string } }[] };
-    expect(partners.results.map((r) => r.host).sort()).toEqual(PARTNERS.map((p) => p.host).sort());
+    // Every partner host there was on 4 Dec; a host added later (its `since`) is not in that measurement and is not claimed.
+    const measuredThen = PARTNERS.filter((p) => !("since" in p) || p.since <= "2026-12-04");
+    expect(PARTNERS.filter((p) => "since" in p).map((p) => p.host)).toEqual(["gateway.ai.cloudflare.com"]);
+    expect(partners.results.map((r) => r.host).sort()).toEqual(measuredThen.map((p) => p.host).sort());
     expect(partners.results.every((r) => r.auth.result === "classical")).toBe(true);
   });
 });

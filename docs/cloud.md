@@ -728,6 +728,11 @@ From the repository root, after `npm ci` and `npm ci --prefix worker`, with wran
    worker/node_modules/.bin/wrangler secret put ADMIN_TOKEN_SHA256 -c cloud/wrangler.try.jsonc
    ```
    Later, for Claude in the engine: `KIT11_ANTHROPIC_API_KEY`, the demo's own capped key, set by Max by hand the same way.
+   Optional, a plain var (not a secret): `ANTHROPIC_GATEWAY_URL`, the owner's Cloudflare AI Gateway in front of Claude,
+   `https://gateway.ai.cloudflare.com/v1/<account id>/purser-anthropic/anthropic` (logging off, cache off). Set on a
+   Worker (purser-cloud, purser-try, kit11), its Claude calls go there and Cloudflare relays them to Anthropic, the same
+   request and key; unset or malformed, they go to `api.anthropic.com` (`src/lib/anthropicBase.ts`; what it changes for
+   the post-quantum TLS rows: [post-quantum.md](security/post-quantum.md#the-claude-calls-through-cloudflare-ai-gateway-21-december-2026)).
 3. **Deploy:** `npm run cloud:pdfjs`, a dry run, then the deploy:
    ```bash
    worker/node_modules/.bin/wrangler deploy --dry-run --outdir /tmp/purser-try -c cloud/wrangler.try.jsonc

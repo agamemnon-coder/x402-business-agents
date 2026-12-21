@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { isStandIn, markStandIn } from "../claude/models.js";
 import type { Asker } from "../ap/read.js";
 import { PRICES } from "../claude/pricing.js";
+import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
 import type { DB } from "../db/open.js";
 
 /** What an action may still spend on Claude, in micro-USD. */
@@ -70,10 +71,12 @@ export function worstCaseMicros(model: string, maxTokens: number, promptChars: n
 
 /**
  * The Anthropic client of a visitor's company (the engine in the cloud): a call that takes more than 30 seconds is a
- * labelled fallback, and the SDK retries nothing (a retry would be a second call outside the action's budget).
+ * labelled fallback, and the SDK retries nothing (a retry would be a second call outside the action's budget). `baseURL`:
+ * Anthropic's API, or the owner's AI Gateway in front of it (../lib/anthropicBase.ts); always stated, so the SDK never
+ * takes one from the environment.
  */
-export function tryClaudeClient(apiKey: string): Anthropic {
-  return new Anthropic({ apiKey, timeout: 30_000, maxRetries: 0 });
+export function tryClaudeClient(apiKey: string, baseURL: string = ANTHROPIC_DIRECT): Anthropic {
+  return new Anthropic({ apiKey, baseURL, timeout: 30_000, maxRetries: 0 });
 }
 
 /** The most an agent's answer may hold in a visitor's company (task A6). */

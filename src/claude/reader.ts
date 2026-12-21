@@ -8,6 +8,7 @@
 
 import { untagged } from "../lib/untagged.js";
 import { ensurePqTls } from "../lib/pqTls.js";
+import { anthropicBaseUrl } from "../lib/anthropicBase.js";
 import Anthropic, { type Middleware } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
@@ -44,8 +45,10 @@ export function claudeClient(env = process.env): Anthropic | null {
   const apiKey = env.KIT11_ANTHROPIC_API_KEY;
   // Bounded: a call that takes longer falls back to the deterministic parser, like any other failure.
   if (!apiKey) return null;
-  ensurePqTls(); // X25519MLKEM768 offered first on the TLS to api.anthropic.com (src/lib/pqTls.ts)
-  return new Anthropic({ apiKey, timeout: 180_000, maxRetries: 2 });
+  // X25519MLKEM768 offered first on the TLS of the hop Purser makes (src/lib/pqTls.ts): to api.anthropic.com, or, with
+  // ANTHROPIC_GATEWAY_URL set, to Cloudflare's AI Gateway, which relays to Anthropic (src/lib/anthropicBase.ts).
+  ensurePqTls();
+  return new Anthropic({ apiKey, baseURL: anthropicBaseUrl(env), timeout: 180_000, maxRetries: 2 });
 }
 
 /**

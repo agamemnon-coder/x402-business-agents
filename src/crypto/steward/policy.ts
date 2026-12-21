@@ -197,6 +197,10 @@ export const TLS_RULES = {
   partnerHosts: [
     { host: "api.sandbox.airwallex.com", partner: "Airwallex (sandbox)" },
     { host: "api.anthropic.com", partner: "Anthropic" },
+    // 21 Dec 2026: the first hop of the Claude calls when ANTHROPIC_GATEWAY_URL is set; Cloudflare (already a sub-processor)
+    // relays them to Anthropic, its logging off (src/lib/anthropicBase.ts). Watched from `since` on, so a record of an
+    // earlier day stays what that day gave (findings.ts tlsFindings).
+    { host: "gateway.ai.cloudflare.com", partner: "Cloudflare AI Gateway, relaying to Anthropic", since: "2026-12-21" },
     { host: "testnet.metalntwx.com", partner: "Alta (testnet)" },
     { host: "rekor.sigstore.dev", partner: "Sigstore Rekor" },
   ],

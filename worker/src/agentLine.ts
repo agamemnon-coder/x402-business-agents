@@ -18,6 +18,7 @@
 
 import { claudeAgentAsk, claudeReadInvoice, type InvoiceReadSource } from "../../src/try/claude.js";
 import type { AgentAsk } from "../../src/try/world.js";
+import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { adviceBounds, licenceNumbers, plainReason, type TimingFacts } from "../../src/agents/timingCore.js";
 import { dayForms, moneyForPeople, strayIn, timeForms, type Given } from "../../src/ap/lineFacts.js";
 
@@ -51,7 +52,7 @@ export function liveLabel(model: string, role: "reader" | "advice"): string {
 export const agentsSwitchedOff = (env: { TRY_SIGN_AGENTS?: string; TRY_SIGN_HAIKU?: string }) =>
   [env.TRY_SIGN_AGENTS, env.TRY_SIGN_HAIKU].some((v) => (v ?? "").trim().toLowerCase() === "off");
 
-type AgentEnv = { ANTHROPIC_API_KEY?: string; TRY_SIGN_AGENTS?: string; TRY_SIGN_HAIKU?: string };
+type AgentEnv = { ANTHROPIC_API_KEY?: string; ANTHROPIC_GATEWAY_URL?: string; TRY_SIGN_AGENTS?: string; TRY_SIGN_HAIKU?: string };
 
 /**
  * The live invoice reader (section 6), from the Worker's env: Sonnet through the runner's reader when the Worker has its
@@ -59,13 +60,13 @@ type AgentEnv = { ANTHROPIC_API_KEY?: string; TRY_SIGN_AGENTS?: string; TRY_SIGN
  */
 export function invoiceReaderSource(env: AgentEnv, fetcher: typeof fetch = fetch): InvoiceReadSource | "off" | null {
   if (agentsSwitchedOff(env)) return "off";
-  return env.ANTHROPIC_API_KEY ? claudeReadInvoice(env.ANTHROPIC_API_KEY, fetcher, AGENT_LINE_TIMEOUT_MS) : null;
+  return env.ANTHROPIC_API_KEY ? claudeReadInvoice(env.ANTHROPIC_API_KEY, fetcher, AGENT_LINE_TIMEOUT_MS, anthropicBaseUrl(env)) : null;
 }
 
 /** The Treasury agent's advice (Opus, one Messages API call with tools per turn), from the Worker's env the same way. */
 export function treasuryAdvisorSource(env: AgentEnv, fetcher: typeof fetch = fetch): AgentAsk | "off" | null {
   if (agentsSwitchedOff(env)) return "off";
-  return env.ANTHROPIC_API_KEY ? claudeAgentAsk(env.ANTHROPIC_API_KEY, fetcher, AGENT_LINE_TIMEOUT_MS) : null;
+  return env.ANTHROPIC_API_KEY ? claudeAgentAsk(env.ANTHROPIC_API_KEY, fetcher, AGENT_LINE_TIMEOUT_MS, anthropicBaseUrl(env)) : null;
 }
 
 // Money as the page writes it, the forms of a day and a time, and what is left of a sentence once code's numbers are

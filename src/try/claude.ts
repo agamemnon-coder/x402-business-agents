@@ -10,6 +10,7 @@ import { apiInputSchema } from "../agents/toolSchema.js";
 import type { Intent, Reading, TryModels } from "./engine.js";
 import type { AgentAsk, AgentReply } from "./world.js";
 import { minimiseModelBody } from "../lib/modelMinimise.js";
+import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
 
 /** The Haiku model id this repo uses (Try Purser sorts with it). */
 export const HAIKU = "claude-haiku-5-5";
@@ -20,13 +21,14 @@ const SYSTEM = "You help Purser, a spending control for a company's AI agents, u
 
 interface ApiResult { stop_reason?: string; content: { type: string; text?: string }[]; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } }
 
-export function claudeModels(apiKey: string, fetcher: typeof fetch = fetch, timeoutMs = 15_000): TryModels {
+/** `base` (here and below): Anthropic's API, or the owner's AI Gateway in front of it (../lib/anthropicBase.ts). */
+export function claudeModels(apiKey: string, fetcher: typeof fetch = fetch, timeoutMs = 15_000, base: string = ANTHROPIC_DIRECT): TryModels {
   async function call<T>(model: string, schema: object, prompt: string): Promise<{ value: T; ms: number; costUsd: number }> {
     const started = Date.now();
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
-      const res = await fetcher("https://api.anthropic.com/v1/messages", {
+      const res = await fetcher(`${base}/v1/messages`, {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify(minimiseModelBody({ model, max_tokens: 600, system: SYSTEM, output_config: { effort: "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: prompt }] })),
@@ -89,13 +91,13 @@ export function claudeModels(apiKey: string, fetcher: typeof fetch = fetch, time
  * D21: one Messages API call with tools, as the autonomy runtime makes it (strict tools, the system prompt cached,
  * effort medium), over fetch so the relay Worker can run it. Only text and tool calls come back to the engine.
  */
-export function claudeAgentAsk(apiKey: string, fetcher: typeof fetch = fetch, timeoutMs = 20_000): AgentAsk {
+export function claudeAgentAsk(apiKey: string, fetcher: typeof fetch = fetch, timeoutMs = 20_000, base: string = ANTHROPIC_DIRECT): AgentAsk {
   return async (req) => {
     const started = Date.now();
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
-      const res = await fetcher("https://api.anthropic.com/v1/messages", {
+      const res = await fetcher(`${base}/v1/messages`, {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify(minimiseModelBody({
@@ -136,13 +138,13 @@ export type InvoiceReadSource = (document: string) => Promise<InvoiceReadingLive
 /** The invoice schema as the API takes it (no "$schema" key). */
 const READING_SCHEMA = (({ $schema: _drop, ...rest }) => rest)(apiInputSchema(InvoiceSchema));
 
-export function claudeReadInvoice(apiKey: string, fetcher: typeof fetch = fetch, timeoutMs = 8_000): InvoiceReadSource {
+export function claudeReadInvoice(apiKey: string, fetcher: typeof fetch = fetch, timeoutMs = 8_000, base: string = ANTHROPIC_DIRECT): InvoiceReadSource {
   return async (document) => {
     const started = Date.now();
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
-      const res = await fetcher("https://api.anthropic.com/v1/messages", {
+      const res = await fetcher(`${base}/v1/messages`, {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         // The printed account is what this reader reads (its task): kept; the rest of the rule holds (X-591-019).
