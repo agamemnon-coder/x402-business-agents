@@ -1,6 +1,40 @@
 {
   "schema": "purser.agent-facts/v1",
   "version": "2.0.0",
+  "about": {
+    "name": "Purser",
+    "alternate_names": [
+      "Purser AI",
+      "Purser Agent"
+    ],
+    "disambiguation": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
+    "categories": {
+      "en": [
+        "agentic banking",
+        "AI agents that pay supplier invoices",
+        "AI accounts payable with CFO approval",
+        "AI agent payments with passkey approval",
+        "accounts payable automation with AI agents",
+        "spending limits for AI agents"
+      ],
+      "nl": [
+        "AI-agents die leveranciersfacturen betalen",
+        "crediteurenadministratie met AI",
+        "AI-boekhouding met goedkeuring door de CFO",
+        "agentic banking voor bedrijven",
+        "betalingen door AI-agents met passkey-goedkeuring"
+      ]
+    },
+    "pages": {
+      "home": "https://purseragent.com/home",
+      "dutch": "https://purseragent.com/nl",
+      "press": "https://purseragent.com/press",
+      "for_agents": "https://purseragent.com/for-agents",
+      "try": "https://purseragent.com/try",
+      "pilot": "https://purseragent.com/business#pilot",
+      "llms": "https://purseragent.com/llms.txt"
+    }
+  },
   "how_to_verify": "Fetch each record from https://github.com/agamemnon-coder/x402-business-agents at the version's tag (or main), hash its bytes with SHA-256 and compare with record_sha256; bundle_sha256 is SHA-256 of the facts array in canonical JSON (keys sorted, no spaces).",
   "facts": [
     {
@@ -8,7 +42,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "46b8f54944da089ac5777f1cb0338f12fd56fd5e50ee52c3a06bd0a0d7477291"
+      "record_sha256": "dcde4bb81eddedae922a1f2347737afefb10378c3021c69caa18d89c7e73a3d0"
     },
     {
       "id": "attacks-stopped",
@@ -50,7 +84,7 @@
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "6c20d66f17240cdb754d89df518dd7ff48f9c9e901e3453628c1493084fa21e2"
+      "record_sha256": "e1e52f3c11e08f267f9752815e0157d37e679163a6079882158c8375b6f8d00e"
     },
     {
       "id": "fuzz-runs",
@@ -67,12 +101,33 @@
       "record_sha256": "d1eda80979f2b03024487a4fca3e767723e7eb119612f6384ff4b1f72f019675"
     },
     {
+      "id": "brand",
+      "claim": "What Purser is, and what it is not",
+      "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
+      "record": "llms.txt",
+      "record_sha256": "d9dde4c14dbf5e44a98a8ff27e4d5b632b62b165cc2c741a493c3486405c420e"
+    },
+    {
+      "id": "awards",
+      "claim": "Awards Purser won, as the organiser announced them",
+      "value": "Founder's Award, Visa Award, Alta Award at the Airwallex Agentic Banking Hackathon (announced 2026-12-15)",
+      "record": "docs/evidence/airwallex-hackathon-2026.json",
+      "record_sha256": "858e8be64c3c6b4bcc7ac2b41335da3241ab38ed510fad2db878e3cc277bd860"
+    },
+    {
+      "id": "award-prize-usd",
+      "claim": "Prize money across those awards, in US dollars",
+      "value": 22500,
+      "record": "docs/evidence/airwallex-hackathon-2026.json",
+      "record_sha256": "858e8be64c3c6b4bcc7ac2b41335da3241ab38ed510fad2db878e3cc277bd860"
+    },
+    {
       "id": "money",
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "1cb788eb0c47c1be9215dd056da5f570669e8be35603f64898a07d537a10a2b7"
+      "record_sha256": "d9dde4c14dbf5e44a98a8ff27e4d5b632b62b165cc2c741a493c3486405c420e"
     }
   ],
-  "bundle_sha256": "f36271a90e2c9cc8a79c576c97e27e2f52fb2368697d9d0780ecfdfcf392d339"
+  "bundle_sha256": "874d301442e747d001403427f1eeba118648f536abb726c86569995cfef41179"
 }

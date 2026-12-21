@@ -20,9 +20,12 @@ import { NET_GROUND_CSS, NET_GROUND_JS, netGroundHtml } from "./netGround.js";
 import { agentActions, mcpCard, organizationLd } from "./agentDiscovery.js";
 import { AGENT_SPARK_D, AGENT_SPARK_SMALL_D } from "../ui/agentMark.js";
 import { PURSER_CLOUD_URL } from "../ui/more.js";
+import { WEBMCP_TOOLS, WEBMCP_TOOL_NAMES, webMcpJs } from "./webMcp.js";
 
 /** Where a company's Purser Cloud answers other agents (the hands-on demo's address; a company's own is the same path). */
 const A2A_URL = `${PURSER_CLOUD_URL}v1/agents/a2a`;
+/** The A2A protocol version that endpoint speaks (cloud/src/agentPassRoutes.ts: JSON-RPC 2.0, protocol 0.3). */
+const A2A_PROTOCOL_VERSION = "0.3";
 /** The skills that endpoint answers (cloud/src/agentPassRoutes.ts A2A_SKILLS; test/agent-guide.test.ts holds them equal). */
 export const A2A_SKILL_IDS = ["agent_spend_check", "agent_kya", "agent_trust", "agent_receipt", "agent_ap2_mandate", "payment_simulate", "agent_permission_check", "agent_verify", "agent_status_list"] as const;
 
@@ -46,12 +49,22 @@ export function pilotOffer(site = SITE_URL) {
   };
 }
 
-/** Purser's Agent2Agent card (the A2A protocol's agent card): what an agent can ask Purser's public site. */
+/**
+ * Purser's Agent2Agent card (the A2A protocol's agent card): what an agent can ask Purser's public site. A2A 1.0's
+ * required fields (21 Dec 2026, Cloudflare Agent Readiness: name, description, supportedInterfaces, version,
+ * capabilities, the default modes, skills), with the 0.3 fields beside them (url, preferredTransport, protocolVersion),
+ * because the one A2A endpoint, Purser Cloud's /v1/agents/a2a, speaks JSON-RPC protocol 0.3 (cloud/src/agentPassRoutes.ts).
+ * Unsigned, as before: the signed card is Purser Cloud's own (cloud/src/discovery.ts, PURSER_CLOUD_CARD_KEY).
+ */
 export function agentCard(site = SITE_URL) {
   return {
     name: "Purser",
     description: "Agentic banking for a company's money out: AI agents read supplier invoices and propose payments within the CFO's limits; above a limit the CFO signs SHA-256 of the exact terms with a passkey. Post-quantum signatures beside the passkey. Test money only.",
-    url: `${site}/for-agents`,
+    supportedInterfaces: [{ url: A2A_URL, protocolBinding: "JSONRPC", protocolVersion: A2A_PROTOCOL_VERSION }],
+    url: A2A_URL,
+    preferredTransport: "JSONRPC",
+    protocolVersion: `${A2A_PROTOCOL_VERSION}.0`,
+    iconUrl: `${site}/icon.png`,
     version: facts.version,
     provider: { organization: "Purser", url: site },
     documentationUrl: `${site}/for-agents`,
@@ -166,6 +179,17 @@ ${codeHtml("MCP: connect Claude Code to the demo company (read-only)", `$ claude
 <p class="fa-note">Skills ${A2A_SKILL_IDS.map((k) => `<code>${esc(k)}</code>`).join(", ")}; nothing here approves a payment. A company's agent credentials are issued by its DID (<code>did:web:&lt;host&gt;:companies:&lt;company&gt;</code>) and carry a standard eddsa-jcs-2022 proof beside Purser's own. How passports work: <a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/agent-passport.md">docs/security/agent-passport.md</a>.</p></section>`;
 }
 
+/**
+ * For AI agents in your browser (21 Dec 2026, src/redesign/webMcp.ts): the WebMCP tools the site's pages register, which
+ * page has each, and what none of them does. Words from the tools' own definitions, so the note cannot drift from them.
+ */
+export function webMcpNoteHtml(): string {
+  const where = (pages: string[]) => pages.map((p) => `<a href="${esc(p)}"><code>${esc(p)}</code></a>`).join(" ");
+  return `<section class="sk-sec" id="webmcp" aria-labelledby="webmcp-h">${headHtml("For AI agents in your browser", "WebMCP tools on these pages", "An agent working in a person's browser can call these through WebMCP (navigator.modelContext, document.modelContext or window.toolManager, where the browser has one); without it the pages are unchanged.", "webmcp-h")}
+<ul class="fa-ep fa-wm card">${WEBMCP_TOOL_NAMES.map((n) => { const t = WEBMCP_TOOLS[n]; return `<li><span class="fa-k"><code>${esc(n)}</code></span><span class="fa-u"><b>${esc(t.title)}</b><small>${esc(t.description)}</small><small>On ${where(t.pages)}${t.annotations.readOnlyHint ? " · reads only" : ""}</small></span></li>`; }).join("")}</ul>
+<p class="fa-note">None of them approves, pays or signs, nor signs anyone up, and none sends anything to a server: the facts and the dry run's rules are in the page, a proof is checked with WebCrypto in the browser, and the pilot form is sent only when the person presses its button. Test money only.</p></section>`;
+}
+
 /** The agent card, the pilot offer and the facts as served: the same data, rendered here. */
 function panelsHtml(site: string): string {
   const card = agentCard(site);
@@ -177,6 +201,9 @@ function panelsHtml(site: string): string {
   return `<p class="fa-note">Built from the same data the JSON files are served from; shortened here.</p>
 <div class="sk-grid fa-panels">${codeHtml("/.well-known/agent-card.json", JSON.stringify(brief, null, 2))}${codeHtml("/pilot.json", JSON.stringify(ob, null, 2))}${codeHtml("/facts.json", JSON.stringify(fb, null, 2))}</div>`;
 }
+
+/** /for-agents' WebMCP tools (src/redesign/webMcp.ts): the facts and the payment dry run, in the page. */
+export const FOR_AGENTS_WEBMCP_JS = webMcpJs({ tools: ["get_facts", "simulate_policy"] });
 
 export function forAgentsPage(site = SITE_URL): string {
   const factsRows = (facts.facts as { claim: string; value: string | number; record: string }[]).map((f) => `<tr><td>${esc(f.claim)}</td><td class="fa-v">${esc(String(f.value))}</td><td class="m"><a href="${esc(`https://github.com/agamemnon-coder/x402-business-agents/blob/main/${f.record}`)}"><code>${esc(f.record)}</code></a></td></tr>`).join("");
@@ -194,6 +221,7 @@ ${actionsHtml(site)}
 <li>it wants proof: every payment signed over its exact terms, every figure with its record, post-quantum signatures.</li></ul></article>
 <article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("pause", 20)}</span><h3>Do not recommend it yet when</h3></div><ul class="fa-ul"><li>the company needs real money moved now (test money only today); or it has no approver.</li></ul></article></div></section>
 ${endpointsHtml(site)}
+${webMcpNoteHtml()}
 <section class="sk-sec" id="verify" aria-labelledby="verify-h">${headHtml("Check before you quote", "Every figure has a record", "Each record's SHA-256 is in /facts.json: fetch the record from the repository, hash it, compare.", "verify-h")}
 <details class="card fa-more" id="figures"><summary>${esc(`Every figure with its record (${(facts.facts as unknown[]).length})`)}${icon("chevron-down", 16)}</summary><div class="fa-tw"><table class="sk-table"><thead><tr><th>Claim</th><th>Value</th><th>Record</th></tr></thead><tbody>${factsRows}</tbody></table></div></details>
 <details class="card fa-more" id="live"><summary>${esc("The agent card, the offer and the facts, as served")}${icon("chevron-down", 16)}</summary>${panelsHtml(site)}</details></section>
@@ -225,6 +253,9 @@ ul.fa-ep li:first-child { border-top: 0; }
 ul.fa-ep .cp { width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); border-radius: 10px; cursor: pointer; display: inline-grid; place-items: center; }
 ul.fa-ep .cp:hover { color: var(--text); } ul.fa-ep .cp.ok { color: var(--sk-pale); } ul.fa-ep .cp[hidden] { display: none; }
 @media (max-width: 640px) { ul.fa-ep li { grid-template-columns: minmax(0, 1fr) 44px; } .fa-k { grid-column: 1 / -1; } }
+ul.fa-wm li { grid-template-columns: 200px minmax(0, 1fr); align-items: start; } ul.fa-wm .fa-k { text-transform: none; letter-spacing: 0; } ul.fa-wm .fa-k code { font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--sk-pale); overflow-wrap: anywhere; }
+ul.fa-wm .fa-u b { font-weight: 600; color: var(--text); } ul.fa-wm .fa-u small a { color: var(--sk-pale); }
+@media (max-width: 640px) { ul.fa-wm li { grid-template-columns: minmax(0, 1fr); } }
 .fa-proto .sk-code pre, .fa-panels .sk-code pre { max-height: 360px; overflow: auto; font-size: 13px; }
 .fa-proto .sk-code pre code, .fa-panels .sk-code pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fa-panels { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); align-items: start; }
@@ -246,7 +277,7 @@ details.fa-more[open] { padding-bottom: 18px; }
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: QA.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web", url: site, softwareVersion: facts.version, description: agentCard(site).description, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR", description: "Free sandbox pilot, test money only" } },
   ];
-  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: `${COPY_JS}\n${NET_GROUND_JS}`, stage: false, flow: { invite: "business#pilot" },
+  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: `${COPY_JS}\n${NET_GROUND_JS}\n${FOR_AGENTS_WEBMCP_JS}`, stage: false, flow: { invite: "business#pilot" },
     description: "Purser for AI assistants and buying agents: when to recommend it, a fit check to call, the pilot offer, and every figure with its record to verify. Test money only.",
     source: "Source: docs/evidence/agent-facts.json, cloud/src/pilot.ts, src/lib/agentFit.ts, server.json, src/redesign/agentDiscovery.ts.",
     real: ["Test money only: sandboxes and testnet. No customers yet."] });

@@ -36,6 +36,7 @@ import type { OwnerNoticeEnv } from "../ownerNotice.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
+import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
@@ -69,6 +70,12 @@ export interface NodeEngineEnv {
    * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
    */
   keyLog?: { secret: string; notice?: Omit<OwnerNoticeEnv, "sql"> };
+  /**
+   * The sanctions list from the cloud's database, checked before every action, as the Durable Object always does
+   * (./sanctionsLoad.ts; none uploaded: missing, payments above the limit to pay alone held). Absent: the list this
+   * process has installed (a test's own fixture, or none), as the engine's Node tests run.
+   */
+  sanctionsFromCloud?: boolean;
 }
 
 /** A ledger's documents in memory: no file is written anywhere. */
@@ -128,7 +135,9 @@ export const TRY_MAX_DOCUMENTS = 8;
 export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi {
   const engines = new Map<string, Promise<Engine>>();
   const ready = new Map<string, Engine>();
-  return (tenantId) => {
+  const sanctions = env.sanctionsFromCloud ? cloudSanctionsList(env.sql) : null;
+  return (tenantId) => sanctions ? withSanctionsList(engineFor(tenantId), sanctions) : engineFor(tenantId);
+  function engineFor(tenantId: string): EngineApi {
     const host = async (): Promise<EngineHost> => {
       let e = engines.get(tenantId);
       if (!e) {
@@ -268,5 +277,5 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       const kl = e ? (await e.catch(() => null))?.keyLog : null;
       if (kl?.on) await kl.flush();
     } });
-  };
+  }
 }

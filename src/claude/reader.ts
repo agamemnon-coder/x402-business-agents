@@ -8,6 +8,8 @@
 
 import { untagged } from "../lib/untagged.js";
 import { ensurePqTls } from "../lib/pqTls.js";
+import { anthropicBaseUrl } from "../lib/anthropicBase.js";
+import { aiFetch, aiUnavailable } from "../lib/aiChain.js";
 import Anthropic, { type Middleware } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
@@ -37,6 +39,15 @@ export interface Read<T> {
   source: "claude" | "fallback";
   model: string | null;
   note?: string;
+  /**
+   * 21 Dec 2026 (src/lib/aiChain.ts): why a key-holding reader's call gave no usable answer, where it was asked and the
+   * parser stands in for a weaker reading than the one asked for: "unavailable" (down, slow, rate-limited, overloaded,
+   * every configured hop failed), "refused" (the model declined the document) or "malformed" (no reading, the wrong
+   * shape, or a model other than the one asked). Unset for no key, a spent budget or cap, or a model refused before the
+   * call: those read with the parser as before. An invoice read under any of the three is held for a person
+   * (src/ap/read.ts), so nothing is proposed or paid on the parser's reading alone.
+   */
+  held?: "unavailable" | "refused" | "malformed";
 }
 
 export function claudeClient(env = process.env): Anthropic | null {
@@ -44,8 +55,13 @@ export function claudeClient(env = process.env): Anthropic | null {
   const apiKey = env.KIT11_ANTHROPIC_API_KEY;
   // Bounded: a call that takes longer falls back to the deterministic parser, like any other failure.
   if (!apiKey) return null;
-  ensurePqTls(); // X25519MLKEM768 offered first on the TLS to api.anthropic.com (src/lib/pqTls.ts)
-  return new Anthropic({ apiKey, timeout: 180_000, maxRetries: 2 });
+  // X25519MLKEM768 offered first on the TLS of the hop Purser makes (src/lib/pqTls.ts): to api.anthropic.com, or, with
+  // ANTHROPIC_GATEWAY_URL set, to Cloudflare's AI Gateway, which relays to Anthropic (src/lib/anthropicBase.ts).
+  ensurePqTls();
+  // 21 Dec 2026: the fallback chain (src/lib/aiChain.ts) does the retrying (bounded, with jitter, on 429/5xx/529 only)
+  // and, where the owner configured it, tries Claude on Bedrock next; the SDK retries nothing on top. The runner has no
+  // action budget, so a hop that timed out after 60 s may fall through to the next one (its hourly cap still counts).
+  return new Anthropic({ apiKey, baseURL: anthropicBaseUrl(env), timeout: 180_000, maxRetries: 0, fetch: aiFetch(env, { unsure: "next", hopTimeoutMs: 60_000 }) });
 }
 
 /**
@@ -175,10 +191,10 @@ export class ClaudeReader {
     const inputSha = sha256Hex(a.document);
     // 21 Nov 2026: a call Claude answered whose answer was not used (a refusal, no reading, the wrong shape) is billed
     // all the same: its request id, usage and cost go in the fallback's row, so the /try meter counts it.
-    const useFallback = (note: string, billed?: Billed): Read<z.infer<S>> => {
+    const useFallback = (note: string, billed?: Billed, held?: Read<unknown>["held"]): Read<z.infer<S>> => {
       const value = fallback();
-      audit(this.db, a.actor, "claude.fallback", a.task, { model, input_sha256: inputSha, note, output: value as never, ...(billed ?? {}) });
-      return { value, source: "fallback", model: null, note };
+      audit(this.db, a.actor, "claude.fallback", a.task, { model, input_sha256: inputSha, note, output: value as never, ...(billed ?? {}), ...(held ? { held } : {}) });
+      return { value, source: "fallback", model: null, note, ...(held ? { held } : {}) };
     };
     if (!this.client) return useFallback("no KIT11_ANTHROPIC_API_KEY");
     const refusedModel = this.refused(a, model);
@@ -210,10 +226,10 @@ export class ClaudeReader {
       const latencyMs = this.clock() - started;
       const requestId = rid.id(res);
       const billed = billedOf(res, requestId);
-      const unused = (note: string) => { this.opts.budget?.spend(billed.cost_usd_micros); return useFallback(note, billed); };
+      const unused = (note: string, held: "refused" | "malformed" = "malformed") => { this.opts.budget?.spend(billed.cost_usd_micros); return useFallback(note, billed, held); };
       const unexpected = this.unexpected(a, model, billed);
       if (unexpected) return unused(unexpected);
-      if (res.stop_reason === "refusal") return unused(`refused (${res.stop_details?.category ?? "no category"})`);
+      if (res.stop_reason === "refusal") return unused(`refused (${res.stop_details?.category ?? "no category"})`, "refused");
       if (res.parsed_output == null) return unused(`no parsed output (stop_reason ${res.stop_reason})`);
       // Checked again here, not only by the SDK: a reading of the wrong shape is never used.
       const fits = a.schema.safeParse(res.parsed_output);
@@ -233,7 +249,9 @@ export class ClaudeReader {
       // Sent and failed: it may have been billed, so the action counts its worst case.
       this.opts.budget?.spend(go.worst);
       const message = err instanceof Anthropic.APIError ? `API ${err.status ?? ""} ${err.name}` : (err as Error).message;
-      return useFallback(`call failed: ${message.slice(0, 200)}`);
+      // Down, slow, rate-limited or every configured hop failed (src/lib/aiChain.ts): "unavailable"; any other failure
+      // of a sent call (a 4xx, a body that would not parse) is a reading that did not come back right: "malformed".
+      return useFallback(`call failed: ${message.slice(0, 200)}`, undefined, aiUnavailable(err) ? "unavailable" : "malformed");
     }
   }
 
@@ -250,10 +268,10 @@ export class ClaudeReader {
     const inputSha = sha256Hex(Buffer.from(a.pdf).toString("base64"));
     // 21 Nov 2026: a call Claude answered whose answer was not used (a refusal, no reading, the wrong shape) is billed
     // all the same: its request id, usage and cost go in the fallback's row, so the /try meter counts it.
-    const useFallback = (note: string, billed?: Billed): Read<z.infer<S>> => {
+    const useFallback = (note: string, billed?: Billed, held?: Read<unknown>["held"]): Read<z.infer<S>> => {
       const value = fallback();
-      audit(this.db, a.actor, "claude.fallback", a.task, { model, input_sha256: inputSha, note, output: value as never, ...(billed ?? {}) });
-      return { value, source: "fallback", model: null, note };
+      audit(this.db, a.actor, "claude.fallback", a.task, { model, input_sha256: inputSha, note, output: value as never, ...(billed ?? {}), ...(held ? { held } : {}) });
+      return { value, source: "fallback", model: null, note, ...(held ? { held } : {}) };
     };
     if (!this.client) return useFallback("no KIT11_ANTHROPIC_API_KEY");
     const refusedModel = this.refused(a, model);
@@ -284,10 +302,10 @@ export class ClaudeReader {
       const latencyMs = this.clock() - started;
       const requestId = rid.id(res);
       const billed = billedOf(res, requestId);
-      const unused = (note: string) => { this.opts.budget?.spend(billed.cost_usd_micros); return useFallback(note, billed); };
+      const unused = (note: string, held: "refused" | "malformed" = "malformed") => { this.opts.budget?.spend(billed.cost_usd_micros); return useFallback(note, billed, held); };
       const unexpected = this.unexpected(a, model, billed);
       if (unexpected) return unused(unexpected);
-      if (res.stop_reason === "refusal") return unused(`refused (${res.stop_details?.category ?? "no category"})`);
+      if (res.stop_reason === "refusal") return unused(`refused (${res.stop_details?.category ?? "no category"})`, "refused");
       if (res.parsed_output == null) return unused(`no parsed output (stop_reason ${res.stop_reason})`);
       const fits = a.schema.safeParse(res.parsed_output);
       if (!fits.success) return unused(`the reading does not fit its schema (${fits.error.issues[0]?.path.join(".") || "root"})`);
@@ -305,7 +323,9 @@ export class ClaudeReader {
       // Sent and failed: it may have been billed, so the action counts its worst case.
       this.opts.budget?.spend(go.worst);
       const message = err instanceof Anthropic.APIError ? `API ${err.status ?? ""} ${err.name}` : (err as Error).message;
-      return useFallback(`call failed: ${message.slice(0, 200)}`);
+      // Down, slow, rate-limited or every configured hop failed (src/lib/aiChain.ts): "unavailable"; any other failure
+      // of a sent call (a 4xx, a body that would not parse) is a reading that did not come back right: "malformed".
+      return useFallback(`call failed: ${message.slice(0, 200)}`, undefined, aiUnavailable(err) ? "unavailable" : "malformed");
     }
   }
 }

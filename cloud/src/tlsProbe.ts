@@ -12,9 +12,13 @@
 import { z } from "zod";
 import type { Outbound } from "./monitor.js";
 
-/** The partner hosts the runner's partners table measures (docs/evidence/pq-tls-partners-*.json), and a control. */
+/**
+ * The partner hosts the runner's partners table measures (docs/evidence/pq-tls-partners-*.json), and a control. Since
+ * 21 Dec 2026 also gateway.ai.cloudflare.com: with ANTHROPIC_GATEWAY_URL set, the Workers' Claude calls go there first
+ * and Cloudflare relays them to api.anthropic.com (../../src/lib/anthropicBase.ts); its trace describes that first hop.
+ */
 export const PROBE_HOSTS = [
-  "api.sandbox.airwallex.com", "files.sandbox.airwallex.com", "api.anthropic.com", "x402-testnet.metalntwx.com",
+  "api.sandbox.airwallex.com", "files.sandbox.airwallex.com", "api.anthropic.com", "gateway.ai.cloudflare.com", "x402-testnet.metalntwx.com",
   "testnet.metalntwx.com", "rpc-testnet.metalntwx.com", "rekor.sigstore.dev", "www.cloudflare.com",
 ] as const;
 export const PQ_GROUPS = ["X25519MLKEM768", "X25519Kyber768Draft00"] as const;

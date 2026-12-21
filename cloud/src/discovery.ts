@@ -10,7 +10,7 @@
 // the REST API, which are what an agent calls.
 
 import { randomToken } from "./crypto.js";
-import { CARD_SIGNATURE_HEADER, cardSignatureWords, cardSigner, signAgentCard, type CardSigner } from "./cardSignature.js";
+import { CARD_SIGNATURE_HEADER, cardSignatureWords, cardSigner, loadCardPq, signAgentCard, type CardSigner } from "./cardSignature.js";
 import { TAG_DESCRIPTIONS } from "./apiSpec.js";
 
 /** agentCardKey: the Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A card (./cardSignature.ts); absent: unsigned. */
@@ -132,6 +132,8 @@ export function agentCard(origin: string, version = "dev", signer: CardSigner | 
     description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI). A2A task messaging (JSON-RPC message/send, additionalInterfaces) answers eight skills for other agents: an agent passport's spend check (a sub-agent's too, with its delegation chain), Know Your Agent, a company's agent trust, an agent-to-agent receipt, a dry run of a payment, an agent's non-money permission check, the verifier's check of a passport or its credential, and a company's revocation status list.",
     url: `${origin}/mcp`,
     additionalInterfaces: [{ url: `${origin}/v1/agents/a2a`, transport: "JSONRPC" }],
+    // A2A 1.0's name for the same thing (21 Dec 2026): where A2A task messaging answers, its binding and protocol version.
+    supportedInterfaces: [{ url: `${origin}/v1/agents/a2a`, protocolBinding: "JSONRPC", protocolVersion: "0.3" }],
     version,
     provider: { organization: "Purser (open source, MIT)", url: REPO },
     documentationUrl: `${origin}/api`,
@@ -211,6 +213,8 @@ const pageHeaders = (nonce: string) => ({
 
 export function discoveryRoutes<C extends DiscoveryCtx>(kit: DiscoveryKit): DiscoveryRoute<C>[] {
   const card = async (c: C) => {
+    // The ML-DSA-65 half (./cardSignature.ts), loaded only when a key would sign: without it the Ed25519 JWS alone, as before.
+    if (c.env.agentCardKey) await loadCardPq();
     const signer = cardSigner(c.env.agentCardKey);
     const r = kit.json(200, agentCard(c.env.origin, c.env.version ?? "dev", signer));
     // v1.7.0: whether this card is signed (A2A 0.3 signatures; ./cardSignature.ts).

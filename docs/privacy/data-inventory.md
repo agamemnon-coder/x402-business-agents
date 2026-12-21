@@ -101,6 +101,7 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | `agent_passports`, `agent_spend_nonces`, `agent_spend_days`, `agent_spend_months`, `agent_spend_asks` | An agent's passport (the CFO's spending limits for one agent: the CFO's name and passkey id, public keys, signatures; who issued it, an id) and Purser's spend counter for it (amounts in integer cents, when) (12 Dec) | Financial; personal (the CFO's name) | Contract (b) | Until the purge | In the export; not restored into another company; deleted at the purge |
 | `pilot_program`, `pilot_releases`, `claude_reads`, `sandbox_generated`, `company_claude`, `pilot_window` | The pilot programme (12 Dec): its pace and who started it (an id), whether the company turned Claude off and who did (17 Dec), each practice invoice released (made-up suppliers and amounts), Claude's reads per document hash and their time, the invoices the sandbox tools generated | Technical; an id | Contract (b) | Until the purge | In the export; not restored into another company (a pilot's practice record does not carry over); deleted at the purge, the demo's reset and the hands-on sweep |
 | `engine_companies`, `autopilot_runs` | Which companies run the nightly autopilot; its digests | Financial summary | Contract (b) | 90 days; a purged company's at once | `pruneAutopilot` |
+| `sanctions_list`, `sanctions_list_parts` | The official sanctions list (21 Dec): the names, list ids, types and countries the EU (and the UN and OFAC) publish of the persons and entities they list, exactly as committed in the repository; who uploaded it (a platform admin's id). One list for the deployment, no company's data | Public data published by the authorities (personal data of the listed persons) | Legal obligation (c): screening payees against the sanctions in force (Sanctiewet 1977, the EU sanctions regulations) | Until the next upload replaces it | Replaced in full by the next `POST /v1/admin/sanctions` |
 
 ### Hands-on demo (`/try`)
 
@@ -138,8 +139,22 @@ redirect), and a staged export's link for a browser carries its signature as `?s
 `x-purser-export-link` header instead). Each of those is single use and short-lived (a code minutes, an export link 15
 minutes), but none of them belongs in a log. `test/workers-observability.test.ts` holds both configurations to it, and
 holds the Worker's own request line to the route, never the query. Invocation logs kept before the change stay until
-the plan's period ends them. The relay Worker (`worker/wrangler.jsonc`) still keeps invocation logs; it is outside
-Purser Cloud and outside this change.
+the plan's period ends them.
+
+Since 21 December 2026 the site's Worker (`worker/wrangler.jsonc`, kit11: the public pages, the pilot form and its
+sign-in, the relay) has invocation logs off too. Each of its invocation logs recorded the full URL (the pilot form's
+sign-in callback carries the provider's one-time `code` in the query), the request's headers and Cloudflare's location
+fields for the visitor (`request.cf`: country, city, postal code, latitude and longitude, the network's AS number), none
+of which running the site needs. Its own request line ([worker/src/requestLine.ts](../../worker/src/requestLine.ts))
+holds the method, the path without its query, the status and the time taken: no network address, no user agent, no
+location, no header. Its security events (`security.*`, [worker/src/core.ts](../../worker/src/core.ts)) keep the
+network address they need (R6). `head_sampling_rate` stays 1: every request keeps its line, and a security event is
+never sampled away. `test/workers-observability.test.ts` holds the three configurations and the line's fields. It takes
+effect at the Worker's next deploy; what Cloudflare already holds goes when its period ends. Workers Logs keep log lines
+at most 7 days (Cloudflare's documented maximum, read 21 December 2026); the owner confirms the plan's own period in
+the dashboard. What Cloudflare attaches to a log line of the Worker's own (its ids, the script, the time) is
+Cloudflare's metadata; after the deploy the owner checks in the dashboard that no `request.cf` field appears on it
+([owner-checklist.md](owner-checklist.md)).
 
 ### Swept daily for personal data and secrets
 
@@ -216,9 +231,25 @@ Sending to the owner's own verified address, `PILOT_EMAIL_TO`, with Reply-To the
 it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
 Since 15 December the person also gets one confirmation e-mail at the address they gave, through Cloudflare's Email
 Sending: fixed words, the reference the only part that varies, nothing they typed, Reply-To `pilot@purseragent.com`
-(worker/src/pilotMail.ts `pilotConfirm`). No model reads a pilot request (an AI guess of its kind ran on 15 December and was removed the same
-day, with every guess it had stored). A person may ask for their request to be deleted before the 12 months at the privacy contact on
-[/privacy](../../src/redesign/privacy.ts).
+(worker/src/pilotMail.ts `pilotConfirm`). No model reads a pilot request (an AI guess of its kind, by Cloudflare Workers AI, ran on 15 December and was
+removed the same day, with its table and every guess it had stored: `DROP TABLE pilot_ai` in the desk,
+`test/pilot-no-ai.test.ts`).
+
+Since 20 December a person may sign in with GitHub, Google or Microsoft to fill in the form
+([worker/src/pilotSignin.ts](../../worker/src/pilotSignin.ts)), and since 21 December signing in sends the request at
+once (the line under the buttons says so before the click). The provider sends the account's name and verified e-mail
+address (GitHub: the primary verified address, `read:user user:email`; Google and Microsoft: `openid email profile`,
+the id_token checked); nothing else of the account is read, and no token is stored, logged or sent to the page. Two
+cookies carry the flow, each signed, `__Host-`, HttpOnly, Secure, SameSite=Lax and ten minutes long: `__Host-pilot_oauth`
+(state, PKCE verifier and nonce, from the click to the provider's answer) and `__Host-pilot_id` (the name and e-mail,
+read once by the form). The desk keeps only the provider's name (`pilot_signin`).
+
+A person's rights over their request (21 December 2026): the owner exports everything held for one e-mail address or
+reference, or erases it with every row beside it, through `POST /api/pilot-requests/subject` behind the inbox key
+(`{ "action": "export" | "erase", "email" | "reference" }`; [worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts),
+`test/pilot-subject-rights.test.ts`). The address travels in the body, never a URL; the log line names the action and
+the count only. Copies outside the desk (the notices in the owner's channels and mailbox, the confirmation e-mail) are
+deleted by hand; the answer lists them. How a request is answered: [data-subject-requests.md](data-subject-requests.md).
 
 ## Page views (Cloudflare Web Analytics, the site's Worker)
 
@@ -282,11 +313,21 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 | **Google**, **Microsoft**, **Apple** (sign-in) | A sign-in request; Purser receives the account's subject and e-mail | Opt-in (a person links an account) | [cloud/src/oidc.ts](../../cloud/src/oidc.ts) | The provider's |
 | **Google Workspace**, **Microsoft 365** (Gmail, Drive, Sheets, Outlook, OneDrive) | The runner reads invoices from the company's mailbox or folder | Opt-in, runner only | [src/workplace/](../../src/workplace/), [src/vault/onedrive.ts](../../src/vault/onedrive.ts) | The provider's |
 
-Not subprocessors of company data: ElevenLabs (used only by scripts that voice the demo film), GitHub (the code),
-Sigstore (a release's evidence digest and signature; no company or personal data).
+For what Purser itself decides (its own activities, not a company's data; 21 December 2026):
+
+| Service | What it receives | When | Where in the code | Location |
+|---|---|---|---|---|
+| **ntfy**, **Telegram**, **CallMeBot** (WhatsApp), **Discord** | A pilot request's notice to Purser's owner: the reference, the name and the work e-mail address, and the phone number, place and comment when given (R10) | Only the channels the owner set as Worker secrets | [worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts) | The provider's |
+| **GitHub**, **Google**, **Microsoft** (pilot form sign-in) | The person's own sign-in at the provider they chose; Purser's Worker exchanges the one-time code and reads back the account's name and verified e-mail address, then drops the token. The provider is the source of that data (Art. 14), not a recipient of the request | Opt-in: the person clicks Continue with … | [worker/src/pilotSignin.ts](../../worker/src/pilotSignin.ts) | The provider's |
+| **GitHub** (security reports) | A private vulnerability report and the reporter's account (R16) | When someone reports one there ([SECURITY.md](../../SECURITY.md)) | outside the product | not documented in this repository |
+| **Cloudflare** (Email Routing), **Microsoft** (Outlook.com) | A message to `privacy@purseragent.com` or `security@purseragent.com`, routed to the owner's mailbox (R13, R16) | When someone writes | outside the product | The provider's |
+
+Not subprocessors of company data: ElevenLabs (used only by scripts that voice the demo film), GitHub (the code; and
+the reports above), Sigstore (a release's evidence digest and signature; no company or personal data), Google Cloud KMS
+for Purser's own anchor key (it signs hashes; no personal data reaches it).
 
 The public [/privacy](../../src/redesign/privacy.ts) page lists the same services: every recipient of the record of
-processing ([docs/compliance/gdpr.md](../compliance/gdpr.md)), 17 since 30 November, read from the
+processing ([docs/compliance/gdpr.md](../compliance/gdpr.md)), 22 since 21 December 2026, read from the
 [third-party register](../compliance/third-parties.json) where the page is built, with what each receives and where
 (`test/privacy-page.test.ts` holds the page to the register).
 

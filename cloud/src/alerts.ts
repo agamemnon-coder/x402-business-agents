@@ -22,6 +22,7 @@ import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { egressAllowed } from "./egress.js";
 import { dlpText } from "../../src/lib/dlp.js";
+import { reviewIsAi } from "../../src/lib/aiMark.js";
 import { hookUrl, MonitorRefused, notify, type Outbound } from "./monitor.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
@@ -357,16 +358,22 @@ export function webhookNotifier(sql: Sql, tenantId: string, data: Record<string,
 export type DeliveryStatus = "sent" | "failed" | "capped" | "no_provider" | "duplicate";
 export interface Delivery { channel: AlertChannel; target: string; status: DeliveryStatus; attempts: number; providerRef?: string }
 
+/** Said before a reason taken from a review note a model wrote: the alert tells the person it is AI text, and advice. */
+export const AI_REVIEW_PREFIX = "AI review (advice only): ";
+
 /** The alert for an invoice that now waits for the CFO, from the company's own rows (the payee is the invoice's supplier). */
 export async function approvalAlertOf(db: TenantDb, data: Record<string, string>, origin: string, testMoney: boolean): Promise<ApprovalAlert | null> {
   const inv = await db.one<{ vendor: string; updated_at: string; body_json: string }>("invoices", { id: data.invoice_id ?? "" });
   if (!inv) return null;
-  const body = JSON.parse(inv.body_json) as { review_note?: unknown; approval_reason?: unknown };
+  const body = JSON.parse(inv.body_json) as { review_note?: unknown; review_by?: unknown; approval_reason?: unknown };
   // Why it waits: the runner's own reason when it sends one, else the second sentence of its review note (what the
   // checks found), else the rule itself.
   const note = typeof body.review_note === "string" ? body.review_note : "";
   const fromNote = note.includes(". ") ? note.slice(note.indexOf(". ") + 2).trim() : "";
-  const why = typeof body.approval_reason === "string" && body.approval_reason.trim() ? body.approval_reason.trim() : fromNote || "Purser holds this payment until the CFO approves it with Face ID.";
+  // EU AI Act Art. 50 (21 Dec 2026): a review note a model wrote (review_by a model's name, src/lib/aiMark.ts) reaches
+  // the CFO's phone or inbox as AI text, so the sentence taken from it says so before it is read: AI_REVIEW_PREFIX.
+  const noteWhy = fromNote && reviewIsAi(body.review_by) ? `${AI_REVIEW_PREFIX}${fromNote}` : fromNote;
+  const why = typeof body.approval_reason === "string" && body.approval_reason.trim() ? body.approval_reason.trim() : noteWhy || "Purser holds this payment until the CFO approves it with Face ID.";
   return {
     key: `approval.needed|${data.invoice_id}|${data.proposal_id ?? ""}|${inv.updated_at}`,
     invoice_id: data.invoice_id!, proposal_id: data.proposal_id ?? null, amount: data.amount ?? "", currency: data.currency ?? "", payee: inv.vendor || "the supplier",

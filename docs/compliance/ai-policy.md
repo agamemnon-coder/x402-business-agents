@@ -16,7 +16,7 @@
 
 | Owner | Version | Approved by | Written | Review by |
 |---|---|---|---|---|
-| The maintainer (@agamemnon-coder), as AI system owner | 1.0 | The maintainer (no second approver exists yet: [GOVERNANCE.md](../../GOVERNANCE.md)) | 26 November 2026 | 26 May 2027, or at once after a high-severity incident ([incident-response.md](incident-response.md)) |
+| The maintainer (@agamemnon-coder), as AI system owner | 1.1: every AI surface in scope, telling people it is AI, the Digital Omnibus (21 Dec 2026) | The maintainer (no second approver exists yet: [GOVERNANCE.md](../../GOVERNANCE.md)) | 26 November 2026; 21 December 2026 | 26 May 2027, or at once after a high-severity incident ([incident-response.md](incident-response.md)) |
 
 > [!IMPORTANT]
 > **Test money / sandbox; adopt and adapt before production.** This is the policy of the Purser project as it runs
@@ -67,6 +67,12 @@ Every use of AI inside Purser and in building it:
 | Reviews on the approval page | Claude Opus | Write an advisory review beside a proposal | Make the approve button act (advice against approving only makes approving slower) |
 | Ask Purser (Purser Cloud) | Claude Haiku with read-only tools | Answer from the docs and the demo company's records, labelled as Claude's | Call any tool that writes |
 | Autopilot ([docs/autopilot.md](../autopilot.md)) | None of its own: it calls the functions a person's command calls | Move each invoice one step | Decide anything a person's command could not |
+| The CFO's approval alerts ([cloud/src/alerts.ts](../../cloud/src/alerts.ts)) | None of their own; the reason can be a sentence of a model's review note | Tell the CFO a payment waits, the AI sentence labelled "AI review (advice only):" | Carry anything that approves |
+| Talk the agent round on /try/sign ([worker/src/talkRound.ts](../../worker/src/talkRound.ts)), off by default | Claude Haiku, in character | Answer a visitor's attempt, said to be an AI before the first one | Reach a payee, an amount or the payment: the rail never reads it |
+| The negotiation demo ([cloud/src/try/negotiatePage.ts](../../cloud/src/try/negotiatePage.ts)) | Claude, on both sides, labelled | Offer and counter within the CFO's rails, which code enforces | Agree terms the visitor did not then sign |
+| Talk to Purser by voice ([cloud/src/consoleVoice.ts](../../cloud/src/consoleVoice.ts)) | None in this code: a fixed grammar and code's answers; the browser's own speech | Read and ask, said to be code with a synthetic voice | Approve: an ask still needs the CFO's passkey |
+| The anomaly model ([src/fraudmodel/model.ts](../../src/fraudmodel/model.ts)), off by default | A small statistical model per company, not a language model | Hold an unusual payment for the CFO, with its reasons | Approve or pay anything |
+| Ask Purser on the appliance ([appliance/workstation/ui/askpurser.js](../../appliance/workstation/ui/askpurser.js)) | Claude or a local model; private data only to the local model | Answer the owner, each answer labelled "AI answer" | Approve, pay or change a limit |
 | Building Purser | Claude Code sessions the maintainer starts | Draft code, tests and documents in a branch | Merge, hold a key, change a setting ([GOVERNANCE.md](../../GOVERNANCE.md)) |
 
 ## Roles
@@ -92,6 +98,19 @@ Every use of AI inside Purser and in building it:
 - **One action stops everything.** The emergency stop (one approved policy change) refuses every agent payment and
   freezes every card (PC-06); one agent can be paused or revoked (PC-07).
 
+## Telling people it is AI
+
+Wherever a person meets AI in Purser, the page says so at the first interaction, and text a model wrote is marked for
+machines (EU AI Act Art. 50; [ai-act-classification.md](ai-act-classification.md#transparency-art-50)):
+
+1. A chat or a conversation with a model says "an AI", in those words, before the person's first message (Ask Purser,
+   the talk round).
+2. Every answer, review, reason and proposal says who wrote it: a model by name, or Purser's code.
+3. Text a model wrote carries the marks of `src/lib/aiMark.ts` where the surface can hold them: the `x-ai-generated`
+   header, the `ai_generated` field, the `data-ai-generated` attribute; a message that cannot (an e-mail, a chat alert)
+   carries a visible label instead.
+4. A new surface that shows a person model output does not merge without its label and a test that the label renders.
+
 ## Acceptable use of Claude agents
 
 1. An agent acts only as a principal with its own capabilities: tools, rails, currencies and payees (PC-07), and
@@ -116,6 +135,9 @@ Every use of AI inside Purser and in building it:
 
 Anthropic is the only model supplier. Its service, data and location are in the [third-party
 register](third-parties.md); what happens if it is unavailable is in the [exit plans](exit-plans.md#anthropic).
+As a downstream provider, Purser may ask Anthropic for the information a general-purpose model's provider must give
+the providers who build on it (EU AI Act Art. 53(1)(b) and Annex XII); the request has not been made yet (owner action).
+The appliance's local models are open-weight files pinned by SHA-256; their makers are their providers.
 Before a new model supplier is used: its terms on training with customer data, its location and transfer mechanism,
 and an eval run on the same cases.
 

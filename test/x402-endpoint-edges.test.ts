@@ -69,3 +69,43 @@ describe("the x402 endpoint's edges", () => {
     expect(db.prepare("SELECT payer, status FROM x402_payments").get()).toEqual({ payer: "0x00000000000000000000000000000000000000b1", status: "refused" });
   });
 });
+
+// Surface review (21 Dec 2026): one nonce table for /x402/proof and /api, and the nonce kept as one value.
+describe("the x402 nonce table: a replay in another case, or through the other path, is refused", () => {
+  const hex = "0x" + "ab".repeat(32);
+  it("a signed payment's nonce in upper case after the lower-case one is a replay (409), and the facilitator is asked once", async () => {
+    const db = new Database(":memory:");
+    let verified = 0;
+    const d = new X402Desk(sqlOver(db), { settle: "on", facilitator: async () => ({ verify: async () => { verified++; return { isValid: true }; }, settle: async () => ({ success: true, transaction: "0xtx", network: NETWORK }) }) });
+    expect((await get(d, signed(hex))).status).toBe(200);
+    const again = await get(d, signed(hex.toUpperCase().replace("0X", "0x")));
+    expect(again.status).toBe(409);
+    expect(verified).toBe(1);
+    // Through /api: the same table.
+    const api = await d.fetch(new Request("https://kit11.example/api", { headers: { "payment-signature": signed(hex.replace("0x", "0X")) } }));
+    expect(api.status).toBe(409);
+    expect(db.prepare("SELECT nonce FROM x402_payments").all()).toEqual([{ nonce: hex }]);
+  });
+
+  it("a stand-in may not take a nonce with a signed payment's shape (it could spend a real payment's nonce first)", async () => {
+    const d = new X402Desk(sqlOver(new Database(":memory:")));
+    const r = await get(d, header({ x402Version: 2, accepted: requirements, payload: { standIn: STAND_IN_LABEL, nonce: hex } }));
+    expect(r.status).toBe(402);
+    expect(await errorOf(r)).toMatch(/may not have the shape of a signed payment's/);
+    expect((await get(d, header({ x402Version: 2, accepted: requirements, payload: { standIn: STAND_IN_LABEL, nonce: "nonce-plain-0001" } }))).status).toBe(200);
+  });
+
+  it("every answer carries the Worker's baseline headers and any-origin CORS without credentials", async () => {
+    const d = new X402Desk(sqlOver(new Database(":memory:")));
+    for (const r of [await get(d), await d.fetch(new Request(URL0, { method: "OPTIONS" })), await d.fetch(new Request(URL0, { method: "POST", body: "{}" }))]) {
+      expect(r.headers.get("strict-transport-security")).toMatch(/^max-age=31536000/);
+      expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(r.headers.get("x-frame-options")).toBe("DENY");
+      expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(r.headers.get("content-security-policy")).toMatch(/default-src 'none'.*frame-ancestors 'none'/);
+      expect(r.headers.get("cache-control")).toBe("no-store");
+      expect(r.headers.get("access-control-allow-origin")).toBe("*");
+      expect(r.headers.get("access-control-allow-credentials")).toBeNull();
+    }
+  });
+});

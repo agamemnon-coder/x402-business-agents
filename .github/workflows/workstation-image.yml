@@ -6,7 +6,8 @@
 # Hardening as the repository's other workflows: permissions {} at the top, each job asks for what it uses; every
 # action pinned by its full commit SHA; Harden-Runner blocking all egress but the listed hosts (Fedora's master mirror,
 # not the mirror list, so the hosts are known; quay.io for the base image; GitHub for the checkout, Node and
-# Firecracker's release; ghcr.io only in the publish job).
+# Firecracker's release; ghcr.io and Sigstore only in the publish job). Every build writes the image's SBOM from its own
+# rpm database (appliance/workstation/scripts/sbom.ts); a publish attests it to the pushed image's digest.
 #
 # Publishing needs: the repository secret WORKSTATION_SIGNING_KEY (a sigstore private key, made by the owner:
 # appliance/INSTALL.md, "Purser OS Workstation", W1) and its passphrase WORKSTATION_SIGNING_PASSPHRASE, and the public
@@ -121,6 +122,22 @@ jobs:
             test -f /usr/share/gnome-shell/extensions/purser@purser.os/schemas/gschemas.compiled
             getenforce 2>/dev/null || true
             bootc container lint'
+      # The image's SBOM (CycloneDX 1.6; ROADMAP #766, CRA Annex I Part II (1), docs/compliance/cra.md): every RPM read
+      # from the built image's own rpm database, the base by its pinned digest, Firecracker, Claude Code and Purser's own
+      # layer at this commit (appliance/workstation/scripts/sbom.ts, offline). Kept with every build; the publish job
+      # attests it to the pushed image's digest.
+      - name: SBOM of the image (from its own rpm database)
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('45.{0}', github.run_number) }}
+        run: |
+          qf=$(npx tsx appliance/workstation/scripts/sbom.ts --query)
+          podman run --rm --network none --entrypoint rpm localhost/purser-os-workstation:ci -qa --qf "$qf" > "$RUNNER_TEMP/rpms.tsv"
+          npx tsx appliance/workstation/scripts/sbom.ts --rpm-list "$RUNNER_TEMP/rpms.tsv" --version "$VERSION" --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/purser-os-workstation.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: purser-os-workstation-sbom
+          path: ${{ runner.temp }}/purser-os-workstation.cdx.json
+          retention-days: 30
       - name: Save the image for the publish job
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         run: podman save --format oci-archive -o "$RUNNER_TEMP/purser-os-workstation.tar" localhost/purser-os-workstation:ci
@@ -138,7 +155,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: write # push the image to this repository's package
+      packages: write # push the image (and the SBOM attestation) to this repository's package
+      id-token: write # sign the SBOM attestation (Sigstore, through this workflow's OIDC token)
+      attestations: write # store the SBOM attestation on this repository
     steps:
       - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -151,6 +170,12 @@ jobs:
             ghcr.io:443
             pkg-containers.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
+            pipelines.actions.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            timestamp.sigstore.dev:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -165,7 +190,12 @@ jobs:
         with:
           name: purser-os-workstation-oci
           path: ${{ runner.temp }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: purser-os-workstation-sbom
+          path: ${{ runner.temp }}
       - name: Sign with the owner's sigstore key and push (podman, sigstore attachments)
+        id: push
         env:
           KEY: ${{ secrets.WORKSTATION_SIGNING_KEY }}
           PASS: ${{ secrets.WORKSTATION_SIGNING_PASSPHRASE }}
@@ -175,9 +205,24 @@ jobs:
           umask 077
           printf '%s' "$KEY" > "$RUNNER_TEMP/k"; printf '%s' "$PASS" > "$RUNNER_TEMP/p"
           trap 'rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/p"' EXIT
+          # One login file for podman and for the attestation's push below (it reads Docker's).
+          mkdir -p "$HOME/.docker"; export REGISTRY_AUTH_FILE="$HOME/.docker/config.json"
           printf '%s' "$TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           mkdir -p "$HOME/.config/containers/registries.d"
           printf 'docker:\n  ghcr.io/agamemnon-coder/purser-os-workstation:\n    use-sigstore-attachments: true\n' > "$HOME/.config/containers/registries.d/purser.yaml"
           podman load -i "$RUNNER_TEMP/purser-os-workstation.tar"
           podman push --sign-by-sigstore-private-key "$RUNNER_TEMP/k" --sign-passphrase-file "$RUNNER_TEMP/p" \
+            --digestfile "$RUNNER_TEMP/digest" \
             localhost/purser-os-workstation:ci "docker://ghcr.io/agamemnon-coder/purser-os-workstation:$TAG"
+          digest=$(cat "$RUNNER_TEMP/digest")
+          printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}' || { echo "::error::podman gave no digest for the pushed image"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # The SBOM, attested to exactly the pushed digest (Sigstore, stored on this repository and beside the image):
+      # gh attestation verify oci://ghcr.io/agamemnon-coder/purser-os-workstation:<tag> --owner agamemnon-coder
+      - name: Attest the SBOM to the pushed image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/agamemnon-coder/purser-os-workstation
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/purser-os-workstation.cdx.json
+          push-to-registry: true

@@ -41,19 +41,46 @@ export interface R2Like {
  */
 const wrappers = new WeakMap<D1Like, Sql>();
 
-export function d1Sql(db: D1Like): Sql {
+export function d1Sql(db: D1Like, retry: ReadRetry = {}): Sql {
   const had = wrappers.get(db);
   if (had) return had;
-  const made = makeD1Sql(db);
+  const made = makeD1Sql(db, retry);
   wrappers.set(db, made);
   return made;
 }
 
-function makeD1Sql(db: D1Like): Sql {
+/**
+ * D1's transient failures (21 Dec 2026: one "D1_ERROR: Network connection lost" in purser-cloud's logs in a day):
+ * Cloudflare's own list of errors a query may be retried after. The query may or may not have reached the database.
+ */
+export const isTransientD1Error = (e: unknown): boolean => /Network connection lost|storage caused object to be reset|reset because its code was updated/i.test(e instanceof Error ? e.message : String(e));
+/**
+ * A statement that only reads: one plain SELECT. Only these are retried. A write is never retried here, not even one
+ * that returns rows (INSERT ... RETURNING through first or all): it may have landed before the connection was lost,
+ * and a money row (a payout written SUBMITTING before the bank is called) must be written once or not at all.
+ */
+export const isReadOnlySelect = (sql: string): boolean => /^\s*SELECT\b/i.test(sql) && !/\b(?:INSERT|UPDATE|DELETE|REPLACE|RETURNING)\b/i.test(sql) && !sql.replace(/;\s*$/, "").includes(";");
+/** How a read is retried: once, after a short random wait (jitter); the clock and the dice are injectable for tests. */
+export interface ReadRetry { sleep?: (ms: number) => Promise<void>; random?: () => number }
+const READ_RETRY_MIN_MS = 25;
+const READ_RETRY_SPREAD_MS = 100;
+
+/** One read with at most one retry, only for a plain SELECT and only after a transient D1 error. */
+async function readOnce<T>(sql: string, run: () => Promise<T>, o: ReadRetry): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (!isReadOnlySelect(sql) || !isTransientD1Error(e)) throw e;
+    await (o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(READ_RETRY_MIN_MS + Math.floor((o.random ?? Math.random)() * READ_RETRY_SPREAD_MS));
+    return run();
+  }
+}
+
+function makeD1Sql(db: D1Like, retry: ReadRetry = {}): Sql {
   const stmt = (sql: string, params: SqlValue[] = []) => db.prepare(sql).bind(...params);
   return {
-    all: async <T>(sql: string, params?: SqlValue[]) => (await stmt(sql, params).all<T>()).results,
-    first: <T>(sql: string, params?: SqlValue[]) => stmt(sql, params).first<T>(),
+    all: async <T>(sql: string, params?: SqlValue[]) => readOnce(sql, async () => (await stmt(sql, params).all<T>()).results, retry),
+    first: <T>(sql: string, params?: SqlValue[]) => readOnce(sql, () => stmt(sql, params).first<T>(), retry),
     run: async (sql, params) => ({ changes: (await stmt(sql, params).run()).meta.changes }),
     batch: async (s) => { await db.batch(s.map((x) => stmt(x.sql, x.params))); },
     exec: async (script) => { for (const part of splitScript(script)) await db.prepare(part).run(); },

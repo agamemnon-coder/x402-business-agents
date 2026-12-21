@@ -3,8 +3,8 @@
   "@id": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/vex/purser.openvex.json",
   "author": "Purser maintainers",
   "role": "Document creator",
-  "timestamp": "2026-12-10T12:00:00Z",
-  "version": 6,
+  "timestamp": "2026-12-21T13:00:00Z",
+  "version": 8,
   "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19 and 2026-12-05); statements generated from its JSON output, then read one by one; 2026-12-10: cargo tree (features and reverse dependencies) on each Rust lockfile and the api.osv.dev advisories for serde_json, ruint, crypto-bigint and minimatch",
   "statements": [
     {
@@ -1040,8 +1040,8 @@
         }
       ],
       "status": "affected",
-      "action_statement": "pkg:cargo/crypto-bigint (operations meant to be constant-time that can branch on secret data: subtraction, zero counting, division, Montgomery multiplication; fixed in 0.7.6, 0.7.6 to 0.7.8 were yanked, so 0.7.9 or later). Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock. Open, read again on 2026-12-10, two copies. (1) 0.5.5 in mpctls/Cargo.lock, through elliptic-curve 0.13.8 under p256 0.13.2, k256 0.13.4, ecdsa 0.16.9 and primeorder 0.13.6, which TLSNotary's pinned tlsn crates (rev 40a06956, v0.1.0-beta.1) require. Those crates' scalar arithmetic does call crypto-bigint's add_mod, sub_mod, neg_mod, sbb and ct_lt/ct_gt (p256-0.13.2 and k256-0.13.4, src/arithmetic/scalar.rs; elliptic-curve-0.13.8, src/scalar/primitive.rs), on the MPC-TLS prover's and the notary's secret scalars in the research demo; the shipped WebAssembly verifier only checks public presentations and holds no secret, but it links the same code. crypto-bigint 0.5.5 is the last 0.5; elliptic-curve, p256 and k256 0.14 (on crypto-bigint 0.7) exist, but tlsn's main branch (Cargo.toml read on 2026-12-10) still asks for k256 and p256 0.13, so no release of the parent takes a fixed copy. (2) 0.2.5 in hardware/purser-key/firmware/Cargo.lock, through elliptic-curve 0.10.4 and der 0.4.5 under p256 0.9.0 and ecdsa 0.12.4 under p256-cortex-m4 0.1.0-alpha.6 (its newest release, December 2021, requires p256 ^0.9) under trussed 0.2.1 (the newest release; Purser's emulator also pins p256 =0.9.0 to cross-check the ES256 leg). There the crate is a U256 carrier: p256 0.9 does its own scalar and field arithmetic on [u64; 4] limbs, and what elliptic-curve 0.10.4 and der 0.4.5 call on crypto-bigint 0.2.5 is encoding, decoding, constants and one range check (ct_lt on a scalar candidate: a branch-free borrow chain in that version, src/uint/cmp.rs), none of the zero counting, division or Montgomery multiplication the advisory names; the firmware's own ML-DSA (libcrux) never touches it. Both are research builds off the payment path. Not ignored in either lockfile: for (1) the named operations run on secrets in the research demo, and for (2) the advisory's range starts at 0.0.0 and the reading above is the only evidence, not a measurement. Move when TLSNotary moves to elliptic-curve 0.14, or when Trussed or p256-cortex-m4 does.",
-      "timestamp": "2026-12-10T12:00:00Z"
+      "action_statement": "pkg:cargo/crypto-bigint (operations meant to be constant-time that can branch on secret data: subtraction, zero counting, division, Montgomery multiplication; fixed in 0.7.6, 0.7.6 to 0.7.8 were yanked, so 0.7.9 or later). Fixed on 2026-12-05 for 0.7.5 -> 0.7.11 in mpctls/Cargo.lock. Open, read again on 2026-12-10 and 2026-12-21 (tlsn's main branch still asks for k256 and p256 0.13; trussed 0.2.1 and p256-cortex-m4 0.1.0-alpha.6 are still the newest releases), two copies. (1) 0.5.5 in mpctls/Cargo.lock, through elliptic-curve 0.13.8 under p256 0.13.2, k256 0.13.4, ecdsa 0.16.9 and primeorder 0.13.6, which TLSNotary's pinned tlsn crates (rev 40a06956, v0.1.0-beta.1) require. Those crates' scalar arithmetic does call crypto-bigint's add_mod, sub_mod, neg_mod, sbb and ct_lt/ct_gt (p256-0.13.2 and k256-0.13.4, src/arithmetic/scalar.rs; elliptic-curve-0.13.8, src/scalar/primitive.rs), on the MPC-TLS prover's and the notary's secret scalars in the research demo; the shipped WebAssembly verifier only checks public presentations and holds no secret, but it links the same code. crypto-bigint 0.5.5 is the last 0.5; elliptic-curve, p256 and k256 0.14 (on crypto-bigint 0.7) exist, but tlsn's main branch (Cargo.toml read on 2026-12-10) still asks for k256 and p256 0.13, so no release of the parent takes a fixed copy. (2) 0.2.5 in hardware/purser-key/firmware/Cargo.lock, through elliptic-curve 0.10.4 and der 0.4.5 under p256 0.9.0 and ecdsa 0.12.4 under p256-cortex-m4 0.1.0-alpha.6 (its newest release, December 2021, requires p256 ^0.9) under trussed 0.2.1 (the newest release; Purser's emulator also pins p256 =0.9.0 to cross-check the ES256 leg). There the crate is a U256 carrier: p256 0.9 does its own scalar and field arithmetic on [u64; 4] limbs, and what elliptic-curve 0.10.4 and der 0.4.5 call on crypto-bigint 0.2.5 is encoding, decoding, constants and one range check (ct_lt on a scalar candidate: a branch-free borrow chain in that version, src/uint/cmp.rs), none of the zero counting, division or Montgomery multiplication the advisory names; the firmware's own ML-DSA (libcrux) never touches it. Both are research builds off the payment path. Not ignored in either lockfile: for (1) the named operations run on secrets in the research demo, and for (2) the advisory's range starts at 0.0.0 and the reading above is the only evidence, not a measurement. Move when TLSNotary moves to elliptic-curve 0.14, or when Trussed or p256-cortex-m4 does.",
+      "timestamp": "2026-12-21T12:00:00Z"
     },
     {
       "vulnerability": {
@@ -1111,6 +1111,58 @@
       "status": "fixed",
       "status_notes": "Fixed on 10 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: minimatch 11.0.9 -> 11.0.10 (the dev-only copy under nodemon, forced to 11 by an override; the interop job installs with --omit=dev, so it was never installed there). The advisory (a proto key bypasses the key weighting of the shared matcher cache) covers 11.0.6 to 11.0.9.",
       "timestamp": "2026-12-10T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0664"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 21 Dec 2026: ark-crypto-primitives 0.5.0 -> 0.5.1 (cargo update -p ark-crypto-primitives --precise 0.5.1) in verified/zk/verify-wasm/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/host/Cargo.lock. The advisory (MultiPath::verify used a cached inner-node hash without comparing it with the one derived from the current leaf, so every opening after the first in a Merkle multi-proof was accepted) covers 0.5.0-alpha.0 to 0.5.0 and 0.6.0. The crate arrives through risc0-zkvm 3.1.0 (ark-groth16 for the Groth16 receipt's verifier); RISC Zero's own Merkle proofs are its own code, and no crate of Purser's calls ark_crypto_primitives::merkle_tree, so the function was not on a path Purser runs. The verifier's WebAssembly was rebuilt from the new lockfile with the pinned toolchain (scripts/zk-verify-wasm.sh): SHA-256 bf0ab82e... instead of a0ebc1ca... (the old lockfile rebuilds the old file byte for byte), and it still verifies the committed receipts (test/zk-guard.test.ts). The guest's and host's lockfiles also took sha2 0.11.3, which verified/guard-core already requires (Dependabot, 51e4d905); the guest's image id is re-recorded by verified/zk/record.sh.",
+      "timestamp": "2026-12-21T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-h586-79f8-86p4"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 21 Dec 2026: ark-crypto-primitives 0.5.0 -> 0.5.1 (cargo update -p ark-crypto-primitives --precise 0.5.1) in verified/zk/verify-wasm/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/host/Cargo.lock. The advisory (MultiPath::verify used a cached inner-node hash without comparing it with the one derived from the current leaf, so every opening after the first in a Merkle multi-proof was accepted) covers 0.5.0-alpha.0 to 0.5.0 and 0.6.0. The crate arrives through risc0-zkvm 3.1.0 (ark-groth16 for the Groth16 receipt's verifier); RISC Zero's own Merkle proofs are its own code, and no crate of Purser's calls ark_crypto_primitives::merkle_tree, so the function was not on a path Purser runs. The verifier's WebAssembly was rebuilt from the new lockfile with the pinned toolchain (scripts/zk-verify-wasm.sh): SHA-256 bf0ab82e... instead of a0ebc1ca... (the old lockfile rebuilds the old file byte for byte), and it still verifies the committed receipts (test/zk-guard.test.ts). The guest's and host's lockfiles also took sha2 0.11.3, which verified/guard-core already requires (Dependabot, 51e4d905); the guest's image id is re-recorded by verified/zk/record.sh.",
+      "timestamp": "2026-12-21T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-rfgr-cjwv-66j6"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 21 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: semver 7.8.5 -> 7.8.6 (ReDoS in range parsing; 7.0.0 to 7.8.5 affected). The only copy is dev-only, under nodemon (range ^7.5.3, which 7.8.6 satisfies, so no override is needed); the tap-interop job installs with --omit=dev, so it was never installed there. Integrity checked against the registry's tarball.",
+      "timestamp": "2026-12-21T13:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137201"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 21 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: semver 7.8.5 -> 7.8.6 (ReDoS in range parsing; 7.0.0 to 7.8.5 affected). The only copy is dev-only, under nodemon (range ^7.5.3, which 7.8.6 satisfies, so no override is needed); the tap-interop job installs with --omit=dev, so it was never installed there. Integrity checked against the registry's tarball.",
+      "timestamp": "2026-12-21T13:00:00Z"
     }
   ]
 }

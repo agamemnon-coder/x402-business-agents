@@ -87,4 +87,6 @@ export const MODEL_CALL_SITES: Readonly<Record<string, string>> = {
   "appliance/workstation/src/live.ts": "calls through ./claude.ts (minimised there); it names the Messages API only in its egress description",
   "src/e2e/setup.ts": "names the Messages API only to take a request from the end-to-end run's budget; sends no prompt",
   "scripts/codemode-tokens.ts": "counts the tokens of Purser's own fixed tool definitions (count_tokens): no company data, no person",
+  // 21 Dec 2026: the base URL's helper names the Messages API's paths in its comments; it sends nothing itself.
+  "src/lib/anthropicBase.ts": "gives the base URL (Anthropic's API or the owner's AI Gateway) and names the Messages API's paths only in its comments; sends no prompt",
 };

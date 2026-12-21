@@ -225,3 +225,20 @@ Test money only; every term fictional (the emulator's sample terms). Each step s
    timing), and that the host does not time out (keepalives continue).
 10. **Power cycle**: unplug, replug: the credentials, the PIN retries and the counter persist; the counter never
     goes back.
+11. **Purser end to end: enrol, bind, approve** (not shown on 19 December: the binding through `finishPqLeg` and an
+    approval through Purser's own code). On a Linux machine the key is plugged into (Node 22 or later, this repository
+    with `npm ci`), with read and write access to the key's hidraw node (a udev rule for `1209:beee`, or `run0` on
+    Purser OS, where only the trusted prompt's group may open a security key):
+    ```sh
+    npm run purser-key:pilot -- --out purser-key-pilot.json        # finds the key by its USB id, or --device /dev/hidrawN
+    #   getInfo: AAGUID b7e32be4-..., algorithms -49, -7 (the post-quantum leg will be ML-DSA-65)
+    #   PIN: reads the tries first (no try spent); asks once; below 4 tries it does not ask; a wrong PIN stops the run
+    #   touch 1: the ES256 approval credential (enrolled as the CFO's passkey)
+    #   touch 2: the ML-DSA-65 credential; touch 3: the binding of the two (finishPqLeg must accept it)
+    #   no touch: one cent changed after the hash -> the key refuses 0xF1, nothing signed; Purser refuses it too
+    #   touch 4, at least 1.5 s after the request: EUR 1,850.00 to Demo Supplier GmbH (fictional), both legs
+    #   -> approved; the execution guard re-checks both signatures (nothing is paid)
+    ```
+    Against Purser's code on an in-memory ledger, never Purser Cloud or a bank; it never sets, changes or blocks the
+    PIN; the JSON holds no PIN and only fingerprints of the credential ids. Commit it with the run record. Checked over
+    the same HID framing against the emulator (`test/purser-key-hid.test.ts`).

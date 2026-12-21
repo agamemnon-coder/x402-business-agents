@@ -17,6 +17,7 @@ import { hybridWrapDeks, useDekClassicalRefused, useDekPqKey } from "./tenantDek
 import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
+import { pruneKyb } from "./pilotKyb.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
 import { sqlBlobs } from "./blobsSql.js";
@@ -30,6 +31,9 @@ import { sweepTry } from "./try/sweep.js";
 import { dropOldSalts } from "./try/start.js";
 import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
 import { claudeAskModel } from "./ask/model.js";
+import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
+import { aiFetch, aiStatus } from "../../src/lib/aiChain.js";
+import { askWithFallback, workersAiAskModel, workersAiFrom, type WorkersAi } from "./ask/fallback.js";
 import { expireStale } from "./engine/spend.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
@@ -115,6 +119,26 @@ export interface Bindings {
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
   KIT11_ANTHROPIC_API_KEY?: string;
+  /**
+   * Optional, not a secret: the owner's Cloudflare AI Gateway for Claude, https://gateway.ai.cloudflare.com/v1/<account
+   * id>/<gateway>/anthropic (../../src/lib/anthropicBase.ts). Unset or malformed: Claude is called at api.anthropic.com.
+   */
+  ANTHROPIC_GATEWAY_URL?: string;
+  /**
+   * 21 Dec 2026, optional, off unless configured (../../src/lib/aiChain.ts): Claude through Amazon Bedrock when Anthropic's
+   * API is down, slow or rate-limited. Plain vars AI_BEDROCK_REGION (e.g. eu-central-1) and AI_BEDROCK_MODELS (JSON:
+   * Purser's model id to the Bedrock model or inference profile id), and one secret, AWS_BEARER_TOKEN_BEDROCK (a Bedrock
+   * API key, wrangler secret put). All three or none: a partial or malformed set leaves the hop off and logs one word.
+   */
+  AI_BEDROCK_REGION?: string;
+  AI_BEDROCK_MODELS?: string;
+  AWS_BEARER_TOKEN_BEDROCK?: string;
+  /**
+   * Optional, off unless configured (./ask/fallback.ts): Ask Purser's fallback model on Workers AI, for the chat only,
+   * labelled "Fallback model". The binding (wrangler: "ai": { "binding": "AI" }) and the plain var with its model id.
+   */
+  AI?: WorkersAi;
+  AI_FALLBACK_WORKERS_AI_MODEL?: string;
   /** The security log's sink (../../src/ops/logShip.ts): a Logpush-compatible HTTPS endpoint and its bearer token,
    *  secrets the owner sets with wrangler secret put. Unset: nothing is shipped and every run logs log_shipping.off. */
   LOG_SINK_URL?: string;
@@ -285,6 +309,15 @@ async function cloudPqLibs(b: Bindings): Promise<void> {
   if (b.PURSER_DEK_PQ_KEY) await loadXwing();
 }
 
+/**
+ * Ask Purser's model: Claude through the fallback chain (Anthropic, then Bedrock where configured), then, only for this
+ * chat and only where the owner set it, a Workers AI model, labelled. Sentinel Guard's triage never gets the latter.
+ */
+function askModelOf(b: Bindings, key: string) {
+  const w = workersAiFrom(b);
+  return askWithFallback(claudeAskModel(key, aiFetch(b), anthropicBaseUrl(b)), w ? workersAiAskModel(w.ai, w.model) : null);
+}
+
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
@@ -311,13 +344,18 @@ function envOf(b: Bindings): CloudEnv {
       return assets ? assets.fetch(new Request(new URL(path, b.ORIGIN))) : new Response("not found", { status: 404 });
     } } : {}),
     ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}) } } : {}) } : {}),
-    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY) } : {}),
+    // 21 Dec 2026: every Claude call through the fallback chain (../../src/lib/aiChain.ts): bounded retries on 429/5xx/529,
+    // a breaker a hop, and Claude on Bedrock next where the owner configured it. The negotiation keeps its own deterministic
+    // fallback (the recorded negotiation, labelled); it gets no other model.
+    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY, aiFetch(b), anthropicBaseUrl(b)) } : {}),
     // Ask Purser (cloud/src/ask/): Claude with the demo's capped key where the engine may call Claude; its switches and
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
-    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) } : {}),
+    // With Claude unreachable, a Workers AI model may answer the chat, labelled (./ask/fallback.ts), where the owner set it.
+    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY) } : {}),
+    ai: () => aiStatus(b, { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
-    askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : [])],
+    askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : []), ...(b.AWS_BEARER_TOKEN_BEDROCK ? [b.AWS_BEARER_TOKEN_BEDROCK] : [])],
     guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off" },
     edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
 }
@@ -371,7 +409,7 @@ export default {
     // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
     const guard = async () => {
       try {
-        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) : null, modelSetting: env.guard?.model }, new Date());
+        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, aiFetch(b), anthropicBaseUrl(b)) : null, modelSetting: env.guard?.model }, new Date());
         logEvent(r.drift.length ? "error" : "info", "guard_pass", { tenants: r.tenants, acted: r.report.tenants.reduce((n, t) => n + t.done.length, 0), proposals: r.report.tenants.reduce((n, t) => n + t.proposals.length, 0), canary: r.canary ? r.canary.detected : null, drift: r.drift.length, note: r.report.note });
       } catch (e) { logEvent("error", "guard_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
@@ -471,6 +509,8 @@ export default {
     // Owner recovery requests: expired unapproved ones a day on, approved ones after a year (./recovery.ts;
     // docs/privacy/retention.md). Spent export links go with the export sweep above.
     await edge("recovery_prune_failed", () => pruneRecoveryRequests(env.sql, new Date()));
+    // Pilot customers' business identity checks past 31 December of their seventh year (./pilotKyb.ts; docs/privacy/retention.md).
+    await edge("kyb_prune_failed", () => pruneKyb(env.sql, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.

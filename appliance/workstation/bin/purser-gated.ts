@@ -20,6 +20,7 @@ import { LOCKDOWN_FILE, lockdownOff, lockdownOn, readLockdown, wifiInUse } from 
 import { AGENT_CONTROL_FILE, lift, loadControl } from "../src/agentControl.js";
 import { CONNECTOR_STATE_FILE, loadConnectors, markOn } from "../src/agentConnectors.js";
 import { TURNSTONE_STOP_MARK } from "../src/turnstone.js";
+import { FILTERED_DNS_OFF_UNIT, FILTERED_DNS_STATE, FILTERED_DNS_UNIT } from "../src/filteredDns.js";
 
 const ETC = "/etc/purser/workstation", VAR = "/var/lib/purser-gate";
 if (process.argv.includes("--new-audit-key")) { process.stdout.write(JSON.stringify(newHybridKeys())); process.exit(0); }
@@ -113,6 +114,10 @@ const gated = createGated({
       case "connectors.enable": writeAtomic(CONNECTOR_STATE_FILE, JSON.stringify(markOn(loadConnectors(CONNECTOR_STATE_FILE), a.connector, new Date())), 0o644); return { summary: `${a.connector} connector on (read only)` };
       // The owner confirmed on this screen: the gate removes Lockdown Mode's (or root's) stop mark (turnstone.ts).
       case "turnstone.resume": rmSync(TURNSTONE_STOP_MARK, { force: true }); return { summary: "Turnstone may start again (in its sandbox)" };
+      // The owner confirmed on this screen: the checked hostname for the root unit (it checks it again and writes the
+      // resolved drop-in), or off: the gate's record goes first, then the root unit removes the drop-in (filteredDns.ts).
+      case "dns.filter": writeAtomic(FILTERED_DNS_STATE, JSON.stringify({ host: a.host }), 0o640); sys(["restart", FILTERED_DNS_UNIT]); return { summary: "filtered DNS on (Cloudflare Gateway, DNS over TLS)" };
+      case "dns.unfilter": rmSync(FILTERED_DNS_STATE, { force: true }); sys(["start", FILTERED_DNS_OFF_UNIT]); return { summary: "filtered DNS off (the image's default resolver)" };
       case "vps.power": return { summary: `confirmed; purser-desk asks Contabo to ${a.action} server ${a.instance}` };
       case "vps.snapshot": return { summary: `confirmed; purser-desk asks Contabo for a snapshot of server ${a.instance}` };
       case "radio.on": {

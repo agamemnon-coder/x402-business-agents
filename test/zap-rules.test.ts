@@ -15,7 +15,8 @@ const rows = lines.map((l) => l.split("\t"));
 const outOfScope = (rule: string) => rows.filter((r) => r[0] === rule && r[1] === "OUTOFSCOPE").map((r) => r[2]!);
 /** As ZAP's alert filter matches a URL regex: the whole URL. */
 const filtered = (rule: string, url: string) => outOfScope(rule).some((p) => new RegExp(`^(?:${p})$`).test(url));
-const KIT11 = "https://kit11.max-31b.workers.dev";
+// The kit11 Worker as the nightly scan reads it: on its public address (its workers.dev address answers 301 since 21 Dec 2026).
+const KIT11 = "https://purseragent.com";
 
 describe("the nightly ZAP rules file", () => {
   it("has a rule id, a level and a description or URL regex on every line, tab-separated", () => {
@@ -55,14 +56,14 @@ describe("the nightly ZAP rules file", () => {
     expect(rows.find((r) => r[0] === "10098")?.[1]).toBe("IGNORE");
     const pages = buildPages();
     const acao = (p: string) => pageResponse(new Request(`${KIT11}${p}`), pages)?.headers.get("access-control-allow-origin") ?? null;
-    for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate"]) expect(acao(p), p).toBe("*");
+    for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate", "/.well-known/api-catalog", "/auth.md", "/.well-known/ai-catalog.json"]) expect(acao(p), p).toBe("*");
     for (const p of ["/", "/business", "/for-agents", "/proof", "/policy", "/proof.json", "/receipt-sample.json", "/llms.txt", "/llms-full.txt", "/assets/approve.js"]) expect(acao(p), p).toBeNull();
-    // Only two files in the Worker set the header, and none sends credentials with it (so no cookie rides a cross-origin read).
+    // Only three files in the Worker set the header (agentCommerce.ts: the public x402 discovery files), and none sends credentials with it (so no cookie rides a cross-origin read).
     const worker = readdirSync("worker/src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
     const setters = worker.filter((f) => /access-control-allow-origin/i.test(readFileSync(join("worker/src", f), "utf8"))).sort();
-    expect(setters).toEqual(["core.ts", "x402.ts"]);
+    expect(setters).toEqual(["agentCommerce.ts", "core.ts", "x402.ts"]);
     for (const f of worker) expect(readFileSync(join("worker/src", f), "utf8"), f).not.toMatch(/access-control-allow-credentials/i);
-    // In core.ts the header sits in json() alone, inside the agent-guide block.
+    // In core.ts the header is in ANY_ORIGIN alone: the agent guide's json() (the AI Catalog too), the API catalog and /auth.md spread it.
     expect(readFileSync("worker/src/core.ts", "utf8").match(/access-control-allow-origin/gi)).toHaveLength(1);
   });
 

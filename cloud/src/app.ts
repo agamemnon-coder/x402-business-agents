@@ -31,7 +31,7 @@ import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused, PRIVACY_NOTICE } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
@@ -71,6 +71,7 @@ import { askRoutes } from "./ask/routes.js";
 import { askLive } from "./ask/limits.js";
 import { demoWaiting } from "./ask/tools.js";
 import { ASK_BUTTON_PATH, ASK_PATH, askButtonResponse, askPageResponse } from "./ask/page.js";
+import type { AiStatus } from "../../src/lib/aiChain.js";
 import type { AskModel } from "./ask/model.js";
 import { tryError, tryRoutes } from "./try/routes.js";
 import { DEAD_SESSIONS_PER_MINUTE, isTryTenant, noteTryFail, TryRefused, type TryConfig } from "./try/start.js";
@@ -115,6 +116,8 @@ import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow } from "./pilotWindow.js";
+import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
+import { cloudScreen, sanctionsHealth, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
@@ -240,6 +243,12 @@ export interface CloudEnv {
    */
   askModel?: AskModel;
   askSecrets?: readonly string[];
+  /**
+   * 21 Dec 2026 (src/lib/aiChain.ts): which AI hop answers now, per task, for GET /v1/health: anthropic (direct or through
+   * the gateway), bedrock, workers_ai (Ask Purser only, labelled) or parser (Purser's code; an invoice is held for a
+   * person). Never a key, a region or a model id. Absent (tests, local runs): not known.
+   */
+  ai?: () => AiStatus;
   /**
    * Sentinel Guard (./guard.ts): the model the owner set for its triage (GUARD_MODEL; the pinned default otherwise) and
    * whether the triage may run (a key and GUARD_TRIAGE not "off"). The guard itself runs from the cron either way.
@@ -424,6 +433,15 @@ export function withoutSecret(r: Record<string, unknown>): Record<string, unknow
   delete copy.secret_sha256;
   return copy;
 }
+/** The sanctions list Purser Cloud holds, for the KYB check's own screening (./sanctionsList.ts); null: none uploaded. */
+async function kybScreen(sql: Sql): Promise<CloudScreen | null> {
+  try {
+    return await cloudScreen(sql);
+  } catch (e) {
+    throw new KybRefused("kyb_screening", `the sanctions list Purser Cloud holds could not be read (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); nothing was recorded`);
+  }
+}
+
 /** The platform's configuration, or 404: the cloud does not offer Airwallex accounts through Purser. */
 function platformOf(c: Ctx): AwxPlatformEnv {
   if (!c.env.awxPlatform) throw new PlatformRefused(404, "opening an Airwallex account through Purser is not switched on");
@@ -760,7 +778,12 @@ export const ROUTES: Route[] = [
     // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
     // Posture review (4 Dec): whether every integrity key is set where the engine runs, as one boolean (null: not known
     // here); which one is unset only in GET /v1/status, for the company's owners.
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null } });
+    // 21 Dec 2026: which AI hop answers now (src/lib/aiChain.ts aiStatus): names and states only, never a value. A hop
+    // that is down does not make the health 503: Purser keeps working on the next hop, or on its parser with a hold.
+    // 21 Dec 2026: the official sanctions list the engines screen against (./sanctionsList.ts): ok: false while it is
+    // missing (never uploaded) or stale; then payments above the limit to pay alone are held. A warning, not a 503.
+    const sanctions = await sanctionsHealth(c.env.sql, c.now);
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.() ?? null, sanctions });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
@@ -1050,9 +1073,12 @@ export const ROUTES: Route[] = [
     if (!c.env.outbound) return json(502, { error: "no outbound fetch in this deployment", code: "upstream" });
     return json(200, await probeWorkerTls(c.env.outbound));
   } },
-  { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps). A sandbox company stays one.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps), only with kyb: its completed business identity check (docs/pilot/kyb.md), checked before anything is made. A sandbox company stays one.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict(),
-      sandbox: z.boolean().optional(), pilot: z.boolean().optional() }).strict());
+      sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional() }).strict(), 16_000);
+    // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
+    if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
+    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql)) : null;
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
     const iso = c.now.toISOString();
@@ -1065,6 +1091,7 @@ export const ROUTES: Route[] = [
     }
     // Where its engine will live, recorded before it has one: the EU unless the deployment says otherwise (./engine/placement.ts).
     await placeNewEngine(c.env.sql, id, c.env.engineJurisdiction ?? DEFAULT_PLACEMENT, c.now);
+    if (kyb) await recordKyb(c.env.sql, id, kyb);
     // The pilot sandbox (./pilot.ts): set here, before the company has a key, and never by the company itself.
     const mode = b.sandbox || b.pilot ? await setCompanyMode(c.env.sql, id, { sandbox: true, pilot: !!b.pilot }, `platform:${c.audit.admin ?? "legacy"}`, c.now) : null;
     const t = new TenantDb(c.env.sql, id);
@@ -1121,6 +1148,31 @@ export const ROUTES: Route[] = [
     return json(200, { mode });
   } },
 
+  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, after each deploy (and weekly, after npm run sanctions:update and a deploy): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
+    const text = await rawJson(c, SANCTIONS_UPLOAD_MAX_BYTES);
+    const by = `platform:${c.audit.admin ?? "legacy"}`;
+    const stored = await storeSanctionsList(c.env.sql, text, by, c.now);
+    c.audit.detail = { sanctions_sha256: stored.sha256.slice(0, 16), entries: stored.entries };
+    logEvent("info", "sanctions_list_uploaded", { version: stored.version, sha256: stored.sha256.slice(0, 16), entries: stored.entries, by }, c.now);
+    return json(200, { sanctions: { sha256: stored.sha256, version: stored.version, built_at: stored.built_at, entries: stored.entries, parts: stored.parts, uploaded_at: stored.uploaded_at } });
+  } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/kyb", summary: "For the platform owner, before a company becomes a pilot: its business identity check (docs/pilot/kyb.md): { company_name, registration_number (KvK or its country's register, as given), country (ISO alpha-2), signatory_name, signatory_email (only its domain is kept), company_domain, screening (npm run sanctions:screen: the company and the signatory against the official sanctions list), potential_hit_review?, domain_mismatch_reason?, confirmed: true }. Refused for a company in RU or BY, an exact sanctions hit, a potential hit without the review, a screening of other names, another list or older than 24 hours, or a signatory off the company's domain without a reason. Answers { kyb }.", need: "platform", run: async (c) => {
+    const b = await body(c, KybBody, 12_000);
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
+    const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
+    if (!tenant || tenant.closed_at) return notFound("company");
+    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql));
+    await recordKyb(c.env.sql, tenantId, row);
+    logEvent("info", "pilot_kyb_recorded", { tenant: tenantId, result: row.screening.result, domain_match: row.domain_match }, c.now);
+    return json(201, { kyb: row });
+  } },
+  { method: "GET", path: "/v1/admin/tenants/{id}/kyb", summary: "For the platform owner: a company's business identity check as recorded (docs/pilot/kyb.md), or 404.", need: "platform", run: async (c) => {
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) return notFound("company");
+    const row = await kybOf(c.env.sql, tenantId);
+    return row ? json(200, { kyb: row }) : notFound("business identity check");
+  } },
   { method: "POST", path: "/v1/admin/tenants/{id}/mail-route", summary: "For the platform owner: makes (or confirms) a company's mail address, <slug>@<MAIL_DOMAIN> routed to this Worker by a literal Cloudflare Email Routing rule; it is made when the company is made, and this asks again. Answers { mail: { address, routed, created } or { address, routed: false, why } }. It only adds a rule for this address; it never changes or deletes one.", need: "platform", run: async (c) => {
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
@@ -1446,6 +1498,22 @@ export const ROUTES: Route[] = [
     if (isDemoTenant(c.caller!.tenantId)) return json(200, { language: b.language });
     await c.env.sql.run("UPDATE users SET language = ? WHERE tenant_id = ? AND id = ?", [b.language, c.caller!.tenantId, c.caller!.user]);
     return json(200, { language: b.language });
+  } },
+  // 21 Dec 2026 (GDPR Arts. 15, 16 and 20; docs/privacy/data-subject-requests.md): a person's own copy of what the cloud
+  // holds about them, and the correction of their own name, without asking an owner. This company's rows only.
+  { method: "GET", path: "/v1/me/data", summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only.", need: "read", run: async (c) => {
+    if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person reads their own data");
+    const res = json(200, await personalDataOf(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now));
+    res.headers.set("content-disposition", 'attachment; filename="purser-my-data.json"');
+    res.headers.set("cache-control", "no-store");
+    return res;
+  } },
+  { method: "POST", path: "/v1/me/name", summary: "Correct the signed-in person's own display name (GDPR Art. 16): { display_name }. Never an erased person, never under a legal hold. Sessions only.", need: "read", run: async (c) => {
+    if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person corrects their own name");
+    const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120) }).strict());
+    const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.caller!.user, { display_name: b.display_name });
+    c.audit.detail = { ...(c.audit.detail ?? {}), rectified: out.changed.join(",") || "nothing" };
+    return json(200, out);
   } },
 
   { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => json(200, await listInvoices(db(c), c.url.searchParams)) },
@@ -1867,6 +1935,14 @@ export const ROUTES: Route[] = [
     await t.apply([t.insert("users", { id, display_name: b.display_name, email: b.email ?? null, role: b.role, created_at: c.now.toISOString() })]);
     return json(201, { id, role: b.role });
   } },
+  { method: "POST", path: "/v1/users/{id}/profile", summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner whose passkey was checked in the last five minutes, never a key (the e-mail address is where security notices go; every owner is told): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure).", need: "admin", run: async (c) => {
+    const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120).optional(), email: z.string().trim().email().max(200).nullable().optional() }).strict().refine((x) => x.display_name !== undefined || x.email !== undefined, "send a display_name or an email"));
+    const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.params[0]!, { ...(b.display_name !== undefined ? { display_name: b.display_name } : {}), ...(b.email !== undefined ? { email: b.email } : {}) });
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: c.params[0]!, rectified: out.changed.join(",") || "nothing" };
+    // The e-mail address is where security notices go (./ownerNotice.ts): every owner is told of a correction.
+    if (out.changed.length) await tellOwners(c, "person.contact_corrected", { person: c.params[0]!, fields: out.changed.join(",") });
+    return json(200, out);
+  } },
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (bookkeeping records are kept for 7 years).", need: "admin", run: async (c) => {
     const id = c.params[0]!;
     // A repeat erase finishes what an earlier one could not (the engine's part); the cloud's part is done only once.
@@ -2094,10 +2170,11 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // The page says plainly whether Claude answers here now (its model set, the switches claude and ask on).
     if ((req.method === "GET" || req.method === "HEAD") && (url.pathname === ASK_PATH || url.pathname === ASK_BUTTON_PATH)) return url.pathname === ASK_PATH ? askPageResponse(url, await askLive(env), url.searchParams.get("embed") === "1" ? null : await demoWaiting({ sql: env.sql, ...(env.blobs ? { blobs: env.blobs } : {}), origin: env.origin ?? "" })) : askButtonResponse();
     // An agent's card on a phone, by its signed link (./agentPhoneCard.ts): read only, no script.
-    if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/card/")) return phoneCardResponse(url, env, now);
+    // Awaited here (as every answer below is), so a failure inside lands in this function's catch, never escapes it.
+    if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/card/")) return await phoneCardResponse(url, env, now);
     // The console (cloud/src/console.ts): the browser pages, everything outside /v1.
     // A company's did:web document (./agentPassRoutes.ts) is a route too, outside /v1 where did:web resolves it.
-    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname) && !isCompanyDidPath(url.pathname)) return consoleResponse(req, url, env);
+    if (!url.pathname.startsWith("/v1/") && !isClaudePath(url.pathname) && !isDiscoveryPath(url.pathname) && !isCompanyDidPath(url.pathname)) return await consoleResponse(req, url, env);
     // A browser request that changes something must come from the console's own origin: a page elsewhere cannot make a
     // signed-in browser post here (the console keeps its session in the tab and sends it as a bearer token, so there is
     // no cookie to ride on either). The runner and other programs send no Origin.
@@ -2307,8 +2384,13 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       return err(e.status, e.message);
     }
     if (e instanceof BadRequest) return err(400, e.message);
+    // An address that is not valid percent-encoding, wherever it was decoded (21 Dec 2026: scanners' paths): the
+    // caller's mistake, 400, never a 500. URIError comes only from decodeURI/decodeURIComponent on what was sent.
+    if (e instanceof URIError) return err(400, "the address is not valid percent-encoding");
     if (e instanceof UnsupportedMediaType) return err(415, e.message);
     if (e instanceof QuotaExceeded) return err(413, e.message);
+    if (e instanceof SanctionsUploadRefused) return json(e.code === "sanctions_list_mismatch" ? 409 : e.code === "sanctions_list_too_large" ? 413 : 400, { error: e.message, code: e.code });
+    if (e instanceof KybRefused) return json(e.code === "kyb_sanctions_hit" || e.code === "kyb_country" ? 403 : 409, { error: e.message, code: e.code });
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof PrivacyRefused) return err(409, e.message);
     if (e instanceof PersonRefused) return e.code ? json(e.status, { error: e.message, code: e.code }) : err(e.status, e.message);

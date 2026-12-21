@@ -440,6 +440,9 @@ export const WHY = {
     hidden_text: { head: "Held: the PDF holds text a person does not see on the page.", rule: "Text in the page's own colour, without opacity, in invisible mode, too small to read or under a shape is not read as part of the invoice, and a person checks why it is there." },
     unusual_for_supplier: { head: "Flagged: not numbered the way this supplier numbers its invoices.", rule: "When a supplier's earlier invoices all share one form of number and a new one is numbered another way, the agent does not pay it alone: the CFO checks it is the supplier's own." },
     text_not_checked: { head: "Flagged: the page could not be checked for hidden words.", rule: "Its text was read, but a drawing the check does not follow kept Purser from proving a person sees it. The agent never pays it alone: the CFO compares the terms with the page." },
+    // 21 Dec 2026 (src/lib/aiChain.ts): Claude gave no usable reading (unreachable, declined, the wrong shape): held.
+    ai_unavailable: { head: "Held: AI unavailable, held for review.", rule: "Claude could not be reached on any configured route, so Purser's parser read the invoice; a person checks it before anything is proposed or paid." },
+    ai_reading_refused: { head: "Held: the AI reading was not used.", rule: "The model declined the document or gave no reading that fits, so Purser's parser read it; a person checks it before anything is proposed or paid." },
     text_under_picture: { head: "Flagged: the page is a picture with its text in a layer under it.", rule: "What was read is the layer; what a person sees is the picture. The agent never pays it alone: the CFO compares the terms with the page." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.

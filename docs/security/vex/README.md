@@ -80,6 +80,18 @@ lockfiles) and `GHSA-3924-r96c-gp9w` (minimatch, the TAP proxy's lockfile). What
   tap-interop job's `npm pkg set overrides.minimatch` (`.github/workflows/tap-interop.yml`) reads `11.0.10` with it, as `npm ci`
   refuses the lockfile otherwise.
 
+## The alerts of 21 December 2026
+
+- **`RUSTSEC-2026-0664` / `GHSA-h586-79f8-86p4` (ark-crypto-primitives 0.5.0 -> 0.5.1)** in the zk verifier's, guest's and host's
+  lockfiles, `fixed`: `MultiPath::verify` accepted a Merkle multi-proof in which only the first opening was valid. No crate of
+  Purser's calls it (it arrives under risc0-zkvm's Groth16 verifier). The verifier's WebAssembly was rebuilt (SHA-256 `bf0ab82e…`,
+  pinned in `src/verified/zkGuard.ts` and `docs/security/binary-blobs.json`; `.github/workflows/binary-artifacts.yml` is raised by a
+  person with them) and still verifies the committed receipts.
+- **`RUSTSEC-2026-0387` (crypto-bigint) stays `affected`**, read again: `tlsn` main still asks for `p256`/`k256` 0.13, and Trussed
+  0.2.1 and `p256-cortex-m4` 0.1.0-alpha.6 are still the newest releases, so no fixed copy can be chosen. Not ignored.
+- **`GHSA-rfgr-cjwv-66j6` / `CVE-2026-137201` (semver 7.8.5 -> 7.8.6)** in `test/interop/tap-ref-cdn-proxy.package-lock.json`, `fixed`:
+  the dev-only copy under nodemon (`^7.5.3`), never installed by the tap-interop job (`--omit=dev`).
+
 ## The process
 
 1. CI runs OSV-Scanner daily, on every pull request that changes a lockfile, and on demand (`.github/workflows/osv-scanner.yml`). Results go to code scanning (categories `osv-product` and `osv-tooling`).

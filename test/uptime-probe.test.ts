@@ -133,7 +133,7 @@ describe("the workflow", () => {
     // The owner's extra channel hosts, from a repository variable (never a secret), and otherwise fixed hosts only.
     expect(raw.trim().endsWith("${{ vars.UPTIME_ALERT_EGRESS }}")).toBe(true);
     const listed = raw.replace("${{ vars.UPTIME_ALERT_EGRESS }}", "").trim().split(/\s+/);
-    for (const host of ["kit11.max-31b.workers.dev:443", "purser-try.max-31b.workers.dev:443", "api.github.com:443", "registry.npmjs.org:443"]) expect(listed).toContain(host);
+    for (const host of ["purseragent.com:443", "kit11.max-31b.workers.dev:443", "purser-try.max-31b.workers.dev:443", "api.github.com:443", "registry.npmjs.org:443"]) expect(listed).toContain(host);
     for (const e of listed) expect(e).toMatch(/^[a-z0-9.-]+\.[a-z]+:443$/);
     expect(text).not.toMatch(/allowed-endpoints: \|/);
     for (const s of rest.filter((x) => x.uses)) expect(s.uses).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
@@ -170,7 +170,7 @@ describe("the nightly DAST into the alerting", () => {
 
   it("scans both hosts, and its report job (issues: write only, egress blocked) runs after it whatever its result", () => {
     const wf = parseYaml(readFileSync(new URL("../.github/workflows/dast-zap-nightly.yml", import.meta.url), "utf8")) as { jobs: { baseline: { strategy: { matrix: { include: { url: string }[] } } }; report: { needs: string[]; if: string; permissions: Record<string, string>; steps: { uses?: string; run?: string; with?: Record<string, string> }[] } } };
-    expect(wf.jobs.baseline.strategy.matrix.include.map((m) => m.url).sort()).toEqual(["https://kit11.max-31b.workers.dev", "https://purser-try.max-31b.workers.dev"]);
+    expect(wf.jobs.baseline.strategy.matrix.include.map((m) => m.url).sort()).toEqual(["https://purser-try.max-31b.workers.dev", "https://purseragent.com"]);
     const r = wf.jobs.report;
     expect(r.needs).toEqual(["baseline"]);
     expect(r.if).toBe("${{ always() }}");

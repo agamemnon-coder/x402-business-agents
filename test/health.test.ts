@@ -8,7 +8,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { health, prometheus } from "../src/ops/health.js";
 import { recordDecision } from "../src/agents/disputeDecision.js";
 import { escalateDispute } from "../src/agents/disputeSource.js";
-import { LIVE_RUN_EXPECTED_MS, publicHealth, publicStatus, RECORDED_DEMO_WORDS } from "../src/ops/publicHealth.js";
+import { LIVE_RUN_EXPECTED_MS, publicHealth, publicStatus, RECORDED_DEMO_WORDS, retiredHealth, RUNNER_RETIRED_WORDS } from "../src/ops/publicHealth.js";
 import { reserveSpend } from "../src/policy/holds.js";
 import { buildRelayState, stateHash } from "../src/relay/state.js";
 import { Relay, type Sql } from "../worker/src/core.js";
@@ -186,5 +186,76 @@ describe("an approved payment whose stored terms were changed after the passkey 
     expect(a).toHaveLength(1);
     expect(a[0]!.severity).toBe("critical");
     expect(a[0]!.words).toMatch(/^P-0002 was approved/);
+  });
+});
+
+// 21 Dec 2026: the demo runner that synced to the hosted relay stopped on 14 Nov and is retired, yet /health/live kept
+// answering 503 runner_down, so every uptime probe alarmed for nothing. The runner is now an optional component: the
+// Worker's RUNNER_EXPECTED (off by default) says whether one is expected. Off, its silence is no alarm and security.ok
+// decides; on (or LIVE_RUN on), today's behaviour, runner_down included.
+describe("/health with no runner expected (RUNNER_EXPECTED off: the demo runner retired)", () => {
+  const relayAt = (opts: { liveRun?: boolean; runnerExpected?: boolean; securityAlarms?: string } = {}) => {
+    const mem = new Database(":memory:");
+    const sql: Sql = { exec(q, ...b) { const st = mem.prepare(q); const rows = st.reader ? st.all(...b) : (st.run(...b), []); return { toArray: () => rows }; } };
+    const clock = { at: now };
+    const relay = new Relay(sql, { relayToken: "t".repeat(64), now: () => clock.at, ...opts });
+    const sync = async (db: DB) => {
+      const state = buildRelayState(db, { rpId: "kit11.example", relayToken: "t".repeat(64) }, clock.at);
+      await relay.fetch(new Request("https://kit11.example/api/runner/sync", { method: "POST", headers: { authorization: `Bearer ${"t".repeat(64)}`, "content-type": "application/json" }, body: JSON.stringify({ state_hash: stateHash(state), state, acks: [] }) }));
+    };
+    const get = async (path: string) => { const r = await relay.fetch(new Request(`https://kit11.example${path}`)); return { status: r.status, body: await r.json() as Record<string, unknown> }; };
+    /** Failed viewer keys from several addresses: enough to raise the auth_failures alarm at a threshold of 3. */
+    const probe = async () => { for (let i = 0; i < 5; i++) await relay.fetch(new Request("https://kit11.example/api/snapshot", { headers: { "x-kit11-view": "x", "cf-connecting-ip": `192.0.2.${i}` } })); };
+    return { relay, clock, sync, get, probe };
+  };
+  const build = { sha: null, built_at: null };
+
+  it("retiredHealth: 200 ok while no security alarm stands, 503 security_alarm when one does; the last sync's codes decide nothing", () => {
+    expect(RUNNER_RETIRED_WORDS).toBe("Demo runner retired 14 Nov 2026 · the hosted pages replay its recorded runs");
+    expect(retiredHealth(null, true, null)).toEqual({ status: 200, body: { status: "ok", runner: "retired", words: RUNNER_RETIRED_WORDS, alerts: [], alerts_at_last_sync: [], checked_at: null, last_sync: null } });
+    expect(retiredHealth(null, false, null)).toEqual({ status: 503, body: { status: "alert", runner: "retired", words: RUNNER_RETIRED_WORDS, alerts: ["security_alarm"], alerts_at_last_sync: [], checked_at: null, last_sync: null } });
+    const db = openDb(":memory:");
+    set(db, "freeze", "on");
+    expect(retiredHealth(health(db, now), true, now.toISOString())).toMatchObject({ status: 200, body: { status: "ok", alerts: [], alerts_at_last_sync: ["emergency_stop"], checked_at: now.toISOString(), last_sync: now.toISOString() } });
+  });
+
+  it("on the relay: a runner silent for weeks is no alarm on /health or /health/live, never runner_down", async () => {
+    const r = relayAt({ runnerExpected: false });
+    // Never synced.
+    for (const path of ["/health", "/health/live"]) expect(await r.get(path)).toEqual({ status: 200, body: { status: "ok", runner: "retired", words: RUNNER_RETIRED_WORDS, alerts: [], alerts_at_last_sync: [], checked_at: null, last_sync: null, build, security: { ok: true } } });
+    // Its last sync on 14 Nov, read five weeks later (the production state of 21 Dec 2026).
+    r.clock.at = new Date("2026-11-14T12:00:00Z");
+    await r.sync(openDb(":memory:"));
+    r.clock.at = new Date("2026-12-21T09:00:00Z");
+    for (const path of ["/health", "/health/live"]) {
+      const h = await r.get(path);
+      expect(h).toEqual({ status: 200, body: { status: "ok", runner: "retired", words: RUNNER_RETIRED_WORDS, alerts: [], alerts_at_last_sync: [], checked_at: "2026-11-14T12:00:00.000Z", last_sync: "2026-11-14T12:00:00.000Z", build, security: { ok: true } } });
+      expect(JSON.stringify(h.body)).not.toMatch(/runner_down/);
+    }
+  });
+
+  it("refuses to call it ok while a security alarm stands: 503 security_alarm on both, security.ok false", async () => {
+    const r = relayAt({ runnerExpected: false, securityAlarms: "auth_failures=3" });
+    expect((await r.get("/health/live")).status).toBe(200);
+    await r.probe();
+    for (const path of ["/health", "/health/live"]) expect(await r.get(path)).toMatchObject({ status: 503, body: { status: "alert", runner: "retired", alerts: ["security_alarm"], security: { ok: false } } });
+    // 24 hours on, the alarm has aged out: ok again.
+    r.clock.at = min(24 * 60 + 1);
+    expect(await r.get("/health/live")).toMatchObject({ status: 200, body: { status: "ok", alerts: [], security: { ok: true } } });
+  });
+
+  it("with RUNNER_EXPECTED on, or a live run declared, today's alarm: runner_down after two minutes without a sync", async () => {
+    for (const opts of [{ runnerExpected: true }, { runnerExpected: false, liveRun: true }, {}]) {
+      const r = relayAt(opts);
+      await r.sync(openDb(":memory:"));
+      expect(await r.get("/health/live"), JSON.stringify(opts)).toMatchObject({ status: 200, body: { status: "ok", runner: "up" } });
+      r.clock.at = min(3);
+      expect(await r.get("/health/live"), JSON.stringify(opts)).toMatchObject({ status: 503, body: { status: "alert", runner: "down", alerts: ["runner_down"] } });
+    }
+    // Expected, with a security alarm but a syncing runner: the alarm codes are the runner's, security.ok still says it.
+    const r = relayAt({ runnerExpected: true, securityAlarms: "auth_failures=3" });
+    await r.sync(openDb(":memory:"));
+    await r.probe();
+    expect(await r.get("/health/live")).toMatchObject({ status: 200, body: { runner: "up", security: { ok: false } } });
   });
 });

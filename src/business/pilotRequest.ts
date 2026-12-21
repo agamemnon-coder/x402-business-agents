@@ -13,6 +13,7 @@
 // is checked here (a phone's characters, one line for the place, a bounded comment) and kept only when given.
 
 import { z } from "zod";
+import { TERMS_FIELD } from "../lib/legalEntity.js";
 
 /** Where the form posts (same origin; /business's CSP allows it: connect-src 'self', form-action 'self'). */
 export const PILOT_REQUEST_PATH = "/api/pilot-request";
@@ -22,6 +23,12 @@ export const PILOT_REQUESTS_ADMIN_PATH = "/api/pilot-requests";
 export const PILOT_TEST_NOTICE_PATH = "/api/pilot-requests/test";
 /** The owner's download of a request's sample invoice (GET ?ref=, behind the inbox key, as the list is). */
 export const PILOT_INVOICE_PATH = "/api/pilot-requests/invoice";
+/**
+ * A person's rights over their pilot request (21 Dec 2026, GDPR Arts. 15, 17 and 20): the owner, behind the inbox key,
+ * exports everything held for one e-mail address or one reference, or erases it, when that person asks
+ * (docs/privacy/data-subject-requests.md). POST, a JSON body: the address never travels in a URL.
+ */
+export const PILOT_SUBJECT_PATH = "/api/pilot-requests/subject";
 /**
  * The pilot form's own counter (15 Dec 2026, the owner: "a pilot funnel counter"): the page says when the form is opened
  * and when a person starts filling it in, once per page load each; the Worker counts them per UTC day, with nothing of
@@ -52,6 +59,17 @@ export const PILOT_STATUSES = ["new", "replied", "done", "spam"] as const;
 export type PilotStatus = (typeof PILOT_STATUSES)[number];
 /** The owner's status change (POST /api/pilot-requests, behind the inbox key): zod, strict; a reference as newReference makes. */
 export const PilotStatusBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), status: z.enum(PILOT_STATUSES) }).strict();
+/** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
+export const PILOT_SUBJECT_ACTIONS = ["export", "erase"] as const;
+/**
+ * The owner's request for one person (PILOT_SUBJECT_PATH): by the e-mail address on the request (compared without case)
+ * or by its reference, exactly one of the two.
+ */
+export const PilotSubjectBody = z.strictObject({
+  action: z.enum(PILOT_SUBJECT_ACTIONS),
+  email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
+  reference: z.string().regex(/^PR-[A-Z0-9]{10}$/).optional(),
+}).refine((b) => (b.email === undefined) !== (b.reference === undefined), "send an email or a reference, exactly one");
 /** How soon the team answers, in working days (the owner may change it here: every surface reads this one). */
 export const PILOT_REPLY_WORKING_DAYS = 3;
 /** How long a request is kept: 12 months, then deleted by the hourly job (worker/src/index.ts scheduled). */
@@ -152,7 +170,17 @@ export const PilotRequestBody = z.strictObject({
   pow: z.string().max(300).optional(),
   // The sign-in's ticket (worker/src/pilotSignin.ts): checked by the desk, never kept; only the provider's name is.
   signin: z.string().max(2000).optional(),
+  // The terms' acceptance (21 Dec 2026, src/lib/legalEntity.ts TERMS_FIELD): the SHA-256 of the accepted set, sent only
+  // once the terms are live; the desk checks it against the set it publishes and keeps it with the version and the time.
+  [TERMS_FIELD]: z.string().max(128).optional(),
 });
+
+/**
+ * The terms' acceptance (21 Dec 2026, Art. 6:234 BW): once the site's Worker has PURSER_LEGAL_ENTITY, a request is
+ * stored only with the box ticked for exactly the terms it publishes; while it has not, nothing here changes.
+ */
+export const PILOT_TERMS_REQUIRED = "please accept the terms of service and the acceptable use policy (tick the box) before you send the request";
+export const PILOT_TERMS_CHANGED = "the terms changed since this page was opened; please reload the page, read them and accept them again";
 
 /** Checks a request as it came; the first fault per field. Anything but a plain object is checked as an empty one. */
 export function checkPilotRequest(raw: unknown): PilotCheck {

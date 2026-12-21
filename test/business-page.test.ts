@@ -21,7 +21,7 @@ import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN, CHAIN_CSS, PILOT_START } from "../src/redesign/businessVisuals.js";
-import { GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
+import { BUSINESS_WEBMCP_JS, GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { START_STEPS } from "../src/redesign/home.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
@@ -158,7 +158,11 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_SIGNIN_PATH)}, { credentials: "same-origin" })`);
     expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_CHALLENGE_PATH)}, { credentials: "same-origin" })`);
     expect(PILOT_JS).toContain(`fetch(${JSON.stringify(PILOT_FUNNEL_PATH)}, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) })`);
-    expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
+    expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
+    // One sessionStorage key since 21 Dec 2026 (surface review): which sign-in button this tab pressed, and when, read
+    // once; listed on /privacy (BROWSER_STORAGE). Nothing else of the form or the person is kept in the browser.
+    expect([...PILOT_JS.matchAll(/sessionStorage\.(\w+)\(([^,)]*)/g)].map((m) => `${m[1]}(${m[2]})`)).toEqual(["setItem(MARK)", "getItem(MARK)", "removeItem(MARK)"]);
+    expect(PILOT_JS).toContain('var MARK = "purser.pilot-signin";');
     // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
     expect(PILOT_JS).not.toMatch(/mailto:|@[a-z0-9-]+\./i);
     expect(PILOT_JS).not.toContain(PRIVACY_CONTACT);
@@ -242,7 +246,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).not.toMatch(/bz-sky|planet|--g[0-2]:|--sky:/);
     expect(BUSINESS_PAGE).toContain('<canvas class="silk" aria-hidden="true">');
     expect(m).not.toMatch(/<canvas\b|<figure\b|<img\b|<video\b|<iframe\b/);
-    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(SITE_FLOW_JS, "").trim()).toBe(PILOT_JS); // and the site's flow (src/ui/siteFlow.ts)
+    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(SITE_FLOW_JS, "").replace(BUSINESS_WEBMCP_JS, "").trim()).toBe(PILOT_JS); // the site's flow (src/ui/siteFlow.ts) and the WebMCP tools (src/redesign/webMcp.ts)
     expect(m).toMatch(/^<main id="main" class="bzp">\n<section class="bz-hero" aria-labelledby="bzh-h">/); // id: the header's skip link (30 Nov)
     // The chain: the four agents of src/ap/ in their order, then Purser's code at the limit and the CFO's Face ID.
     expect(CHAIN.map((c) => c.name)).toEqual(["Reader", "Checker", "Coder", "Payer"]);
@@ -274,7 +278,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).not.toMatch(/#38bdf8|#818cf8|#2dd4bf|#ffb547|var\(--amb\)|var\(--sky\)|var\(--g[0-2]\)/);
     expect(BUSINESS_PAGE).toContain(`<footer class="bzfoot"><div class="wrap"><p><span>${BUSINESS_HONEST}</span>`);
     // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
-    expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><!--purser:commit--></p></div></footer>`);
+    expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><a href="legal">Legal</a><!--purser:legal:footer--><!--/purser:legal:footer--><!--purser:commit--></p></div></footer>`);
     expect(CONTACT_HREF).toBe("business#pilot");
     expect(BUSINESS_PAGE).not.toContain(PRIVACY_CONTACT); // 30 Nov, the owner: the personal address only on /privacy
     expect(BUSINESS_PAGE).not.toMatch(/What's real\?|class="flink"/);

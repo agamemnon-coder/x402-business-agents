@@ -39,7 +39,7 @@ export interface NegotiateClaude {
  * the switch `claude`, cap_action_micros and the company's, address's, pool's and all-time caps (./switches.ts). A
  * switch table that cannot be read keeps Claude off (fail closed), as a missing row does.
  */
-export function negotiateClaudeOf(sql: Sql, engineClaude: string | undefined, key: string | undefined, fetcher?: typeof fetch): ((tenantId: string) => NegotiateClaude | undefined) | undefined {
+export function negotiateClaudeOf(sql: Sql, engineClaude: string | undefined, key: string | undefined, fetcher?: typeof fetch, base?: string): ((tenantId: string) => NegotiateClaude | undefined) | undefined {
   if (engineClaude !== "on" || !key) return undefined;
   return (tenantId) => ({
     reserve: async () => {
@@ -47,7 +47,7 @@ export function negotiateClaudeOf(sql: Sql, engineClaude: string | undefined, ke
       const scope = await tryScopes(sql, tenantId).catch(() => null);
       return d1Spend(sql, switches, { tenantId, pool: scope?.pool ?? "smoke", address: scope?.addr ?? null }).reserve();
     },
-    speak: (budget) => claudeSpeak(key, budget, fetcher),
+    speak: (budget) => claudeSpeak(key, budget, fetcher, undefined, base),
   });
 }
 

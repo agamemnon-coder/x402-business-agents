@@ -98,6 +98,7 @@ import { deskProcess, readServices, resourcesOf } from "./observe/system.js";
 import { lockView } from "./lockView.js";
 import { systemCalls } from "./systemSettings.js";
 import { turnstoneCalls } from "./turnstone.js";
+import { DROPIN_PATH, filteredDnsCalls } from "./filteredDns.js";
 import { SigninRemoveBody } from "./signin.js";
 import { cockpitSignal, cockpitView, rememberCockpit, type CockpitView, type Fetched } from "./cockpit.js";
 
@@ -674,6 +675,9 @@ export function liveBackend(o: { warm?: boolean } = {}): DeskBackend {
       ...systemCalls({ run, user: process.env.USER ?? "", exists: existsSync, readText: (f) => { try { return readFileSync(f, "utf8").slice(0, 256 * 1024); } catch { return null; } } }, (cmd, args) => { try { const c = spawn(cmd, args, { detached: true, stdio: "ignore" }); c.on("error", () => undefined); c.unref(); return true; } catch { return false; } }),
       /* Turnstone's sandbox (./turnstone.ts): its status, stop at once (no key), and resume after the guard's stop (the gate). */
       ...turnstoneCalls({ run, user: process.env.USER ?? "", readText: (f) => { try { return readFileSync(f, "utf8").slice(0, 64 * 1024); } catch { return null; } }, resume: async () => { const g = await gated({ kind: "turnstone.resume" }); if (!g.ok || !g.grant) return { ok: false, code: g.code ?? "gate", reason: g.reason ?? "refused" }; const r = await askSocket(P.gate, { op: "execute", action: { kind: "turnstone.resume" }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? { ok: true } : { ok: false, code: "refused", reason: r.reason ?? "the gate refused" }; } }),
+      // Filtered DNS (filteredDns.ts): the drop-in is world-readable; on and off are asked of the gate (PIN and key), which
+      // writes its own record and starts the root unit; the hostname was checked here and is checked again by both.
+      ...filteredDnsCalls({ readDropIn: () => { try { return readFileSync(DROPIN_PATH, "utf8").slice(0, 4096); } catch { return null; } }, gate: async (a) => { const g = await gated(a); if (!g.ok || !g.grant) return { ok: false, code: g.code ?? "gate", reason: g.reason ?? "refused" }; const r = await askSocket(P.gate, { op: "execute", action: a, grant: g.grant }, 60_000) as { ok: boolean; reason?: string }; return r.ok ? { ok: true } : { ok: false, code: "refused", reason: r.reason ?? "the gate refused" }; } }),
       "update.check": async () => upd(updates.check()),
       "update.stage": async () => upd(updates.stage()),
       "update.rollback": async (b) => upd(await updates.rollback(z.object({ to: z.string().regex(/^sha256:[0-9a-f]{64}$/).optional() }).nullable().parse(b ?? null)?.to)),

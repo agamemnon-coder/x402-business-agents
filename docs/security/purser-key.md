@@ -216,6 +216,25 @@ protect against fault injection or side channels on the ESP32-S3 itself (publish
 encryption key from earlier ESP32 parts), against a compromised signing key, or the way a secure element would (no
 PIN counter in hardware, no attestation key). Until then, a Cardputer is a development kit for test money.
 
+### The pilot ceremony on a real key
+
+`npm run purser-key:pilot` ([scripts/purser-key/pilot.ts](../../scripts/purser-key/pilot.ts)) runs what a pilot CFO
+does with a Purser Key against Purser's own approval code, on the key itself over USB (CTAPHID vendor command `0x50`,
+[hid.ts](../../scripts/purser-key/hid.ts)): enrol the ES256 credential as the passkey, make the ML-DSA credential and
+bind it (`finishPqLeg`; the company's signed policy change that accepts a PIN-verified leg first), see one cent
+changed refused by the key (`0xF1`) and by Purser, approve the exact terms and run the execution guard. The PIN's
+tries are read first and the run never asks below four, asks once and stops at a wrong PIN, so it cannot block the
+owner's key. `npm run purser-key:emulate` runs the same ceremony ([ceremony.ts](../../scripts/purser-key/ceremony.ts))
+on the emulator; `test/purser-key-hid.test.ts` runs it over the HID framing against the firmware (the emulator behind
+a fake HID device) and checks every refusal. The owner's step on the Solo 2 Hacker is checklist item 11 in
+[targets/solo2](../../hardware/purser-key/firmware/targets/solo2/README.md).
+
+What a pilot CFO needs beyond that, in Purser Cloud's browser: a host for the Purser extension that reaches the key
+over HID and returns both legs from one touch (the native messaging protocol `purser.pq-key-host/v1` returns the
+post-quantum leg only; a browser's own WebAuthn cannot reach an approval credential, which refuses to sign without
+terms, `0xF6`), and a firmware image built with Purser Cloud's RP and origin (`PURSER_RP_ID`, `PURSER_ORIGIN`) instead
+of `purser.localhost`. Without a screen the Solo 2 stays a development key (above).
+
 ## Toward the first hardware prototype (M5Stack Cardputer)
 
 The owner's M5Stack Cardputer (ESP32-S3, 240 × 135 TFT, keyboard, USB-C) is the first real-hardware target after

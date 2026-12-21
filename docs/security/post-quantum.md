@@ -47,6 +47,8 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Each company's data keys at rest (Purser Cloud) | AES-256-GCM under the Worker's key, **and** inside it AES-256-GCM under a key from a fresh X-Wing encapsulation (X25519 + ML-KEM-768, FIPS 203) to `PURSER_DEK_PQ_KEY`: both secrets needed | Since 12 Dec 2026 once the key is set ([below](#purser-clouds-own-records)): new data keys hybrid at once, old ones on use and by the daily job; no downgrade once the owner sets `PURSER_DEK_CLASSICAL_REFUSED` (the database's per-company mark is defence in depth only). No key set in a deployment yet |
 | Purser Cloud's staged exports (the company's archive), security-event checkpoints | Ed25519 **and** ML-DSA-65, both must verify, by the company's own key | Since 12 Dec 2026 ([below](#purser-clouds-own-records)); `npm run verify-cloud-export` refuses a manifest with either signature stripped; earlier exports unsigned, labelled |
 | Purser Cloud's outbound webhooks | HMAC-SHA256 under the customer's secret, **and** ML-DSA-65 by the company's webhook key (`x-purser-signature-pq`, key at `GET /v1/pq/keys`) | Since 12 Dec 2026: the customer can check either; without the signing secret the HMAC alone, never a weaker header |
+| Purser Cloud's A2A Agent Card (`/.well-known/agent-card.json`) | JWS EdDSA (Ed25519) **and** JWS ML-DSA-65 (FIPS 204, in JOSE as RFC 9964 puts it) over the same canonical card, both in its `signatures`; keys derived from `PURSER_CLOUD_CARD_KEY` | **Post-quantum hybrid** since 21 Dec 2026 once the secret is set ([below](#the-a2a-agent-card-21-december-2026)); `verifyAgentCardHybrid` requires both; the TLS that delivers it is classical-authenticated, so pin the two key ids |
+| The site's Web Bot Auth key directory and the status checks it signs (`kit11`) | Ed25519 (RFC 9421, `draft-ietf-webbotauth-httpsig-protocol`) | **Classical**: the HTTP Message Signatures algorithm registry has no ML-DSA entry yet, so a post-quantum key there would be one no verifier reads ([below](#the-a2a-agent-card-21-december-2026)) |
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
 | Hybrid post-quantum approval (the default: a post-quantum leg for a passkey with PRF) | The passkey's ES256 **and** an ML-DSA-87 leg (FIPS 204, category 5) over the same challenge, the leg a software key wrapped under the passkey's PRF output | **Post-quantum hybrid** for every key whose passkey gives a PRF output, since 4 Dec 2026; one without stays "classical (no post-quantum leg)", labelled; a new company requires hybrid approvals ([below](#hybrid-post-quantum-approval-passkey--ml-dsa-87-today)) |
@@ -503,6 +505,28 @@ Then commit the answer as `docs/evidence/pq-tls-workers-<date>.json` and update 
 subrequest between two Cloudflare-fronted zones may never leave Cloudflare's network, so the `kex=` there describes a
 hop Cloudflare chooses. Tests: `test/cloud-tls-probe.test.ts`.
 
+### The Claude calls through Cloudflare AI Gateway (21 December 2026)
+
+Optional, off unless the owner sets the plain (not secret) var `ANTHROPIC_GATEWAY_URL` to the account's gateway,
+`https://gateway.ai.cloudflare.com/v1/<account id>/purser-anthropic/anthropic` (`src/lib/anthropicBase.ts`). Then the
+runner's reader (`src/claude/reader.ts`), the engine's client in Purser Cloud and the Workers' fetch calls (Ask Purser,
+/try's models, the negotiation and the agent line) send the same Messages API request, headers and key to that URL
+instead of `api.anthropic.com`; Cloudflare, already a sub-processor, relays it to Anthropic. The gateway has logging off
+(no prompt or answer stored), its cache off and a rate limit of 60 requests a minute. A value that is not exactly that
+form is not used: the calls go direct, and one event word (`anthropic_gateway_url_refused`) is logged, never the value.
+
+What this changes for the rows above, said plainly:
+
+- **The hop Purser makes is to Cloudflare, not to Anthropic.** `ensurePqTls()` on the runner offers X25519MLKEM768
+  first on the TLS to `gateway.ai.cloudflare.com`; the 4 December measurement of `api.anthropic.com` describes the
+  direct path only. The hop from Cloudflare to Anthropic is made by Cloudflare's client and is **not measured and not
+  claimed** here.
+- **Not measured yet.** `gateway.ai.cloudflare.com` is in the partner check (`scripts/pq-tls-check.ts` PARTNERS, marked
+  `since: 2026-12-21`, so it is not read as part of the 4 December record), in the Crypto Steward's partner hosts (from
+  21 December on it reports it as unmeasured until a line for it is committed; earlier days' records stay as they were) and in the Worker probe's list (`cloud/src/tlsProbe.ts`;
+  being on Cloudflare, it serves a trace). Run `npm run pq-tls-partners -- --json` and the probe to record it.
+- Unset, nothing changes: every call goes to `api.anthropic.com` as before.
+
 ### The ICC exchange: RSA-OAEP inside hybrid TLS
 
 Visa's Intelligent Commerce Connect requires Message-Level Encryption: a request is a compact JWE whose content key is
@@ -737,6 +761,41 @@ What Purser Cloud keeps and sends for a company, beside the engine's ledger:
   X-Wing here is `src/crypto/xwingLean.ts` (ML-KEM-768 and X25519 combined exactly as the draft writes it, so the
   Worker's bundle carries no other hybrid), held to the draft's own vectors (draft-11, key generation, encapsulation
   and decapsulation) and byte for byte to the X-Wing of `src/crypto/pqenc/kems.ts`, a changed ciphertext included.
+
+### The A2A Agent Card (21 December 2026)
+
+*Code: `cloud/src/cardSignature.ts`, `cloud/src/discovery.ts`; tests: `test/a2a-card-pq.test.ts` (refusals, a vector, and
+the signature checked by OpenSSL through `node:crypto` as a second implementation), `test/a2a-card-signature.test.ts`.*
+
+The card Purser Cloud serves for agent discovery was signed with Ed25519 alone (A2A 0.3 `AgentCard.signatures`, a
+JWS over the card in RFC 8785 form). It now carries a second JWS in the same array: alg `ML-DSA-65`, its public key a
+JWK of kty `AKP` with the raw key in `pub` (RFC 9964), over the same signing input, with the empty context as RFC 9964
+asks of JWS. The ML-DSA-65 key is derived from the same Worker secret under its own HKDF info (`agent-card/ml-dsa-65`),
+then ML-DSA-65 key generation from that 32-byte seed: no new secret, never the Ed25519 key. Signing is deterministic,
+so a card signs to the same bytes (the isolate keeps the last few signatures; about 3.3 KB of signature and 2.6 KB of
+key more per card). `verifyAgentCardHybrid` counts the card only when both signatures verify under the two pinned key
+ids; a card with either one stripped, the two swapped, one byte changed, or signed by another secret is refused, and so
+is any card while ML-DSA-65 cannot be loaded (never "verified" by one half).
+
+Where it stops, said plainly: a generic A2A client checks the signature whose algorithm it knows (the Ed25519 one stays
+first, as before), so the hybrid guarantee is for a verifier that checks both. The card reaches a reader over TLS whose
+certificate is ECDSA or RSA: a reader who takes the keys from the card on first contact trusts that classical channel,
+so pin the two key ids (the card's extension names both) instead. Without `PURSER_CLOUD_CARD_KEY` the card is unsigned
+and says so, as before.
+
+Not done, and why (the same review):
+
+- **Web Bot Auth with an ML-DSA key beside Ed25519.** The directory (`worker/src/webBotAuth.ts`) is a JWK Set, and an
+  `AKP` key could be listed, but RFC 9421's HTTP Signature Algorithms registry has no ML-DSA entry and the webbotauth
+  drafts name Ed25519: a post-quantum key there would be one no verifier reads, and a signature with an unregistered
+  `alg` value is not standards-honest. It waits for the registry.
+- **TLS of purseragent.com itself.** The site moved to the zone on 21 December; its key exchange is not measured yet
+  (`scripts/pq-tls-check.ts` HOSTS are the two workers.dev hosts of the 4 December record). The script takes hosts as
+  arguments: `npm run pq-tls-check -- purseragent.com --json`, run from a machine without an intercepting proxy, then commit
+  the line under `docs/evidence/` and add the host. Until then this page claims nothing for it.
+- **The site Worker's data at rest.** The pilot requests in the "pilot" Durable Object are stored under Cloudflare's
+  own at-rest encryption (AES-256, which no known quantum attack breaks); the sign-in's cookies and the rate limits'
+  address keys are HMAC-SHA256 (symmetric). No public-key wrapping to replace there.
 
 The console's **Post-quantum** page (Settings, `GET /v1/pq`) shows, for the signed-in company and from its records,
 which of these is hybrid, partly hybrid, classical or not set up, beside the sign-in passkeys (classical), the approval

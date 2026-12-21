@@ -15,11 +15,13 @@ describe("final jury: small fixes", () => {
     expect(TRY_DESCRIPTION).toMatch(/test money/i);
   });
 
-  it("/ and /home point their canonical link at /home; other pages have none", () => {
+  // 21 Dec 2026 (search, src/redesign/seoHead.ts): every public page names its own canonical address in its head too,
+  // as the Worker's Link header already did; Home's is /home.
+  it("/ and /home point their canonical link at /home; every other public page at its own address", () => {
     const pages = buildPages({} as NodeJS.ProcessEnv);
     const canon = (h: string) => /<link rel="canonical" href="([^"]+)">/.exec(h)?.[1] ?? null;
     expect(canon(pages.home!)).toBe(`${SITE_URL}/home`);
-    expect(canon(pages.proof!)).toBeNull();
+    expect(canon(pages.proof!)).toBe(`${SITE_URL}/proof`);
   });
 
   // /security's L1 row (13 Nov) went with the layers diagram on 21 Nov (the owner: "a lot of old things on the new page").

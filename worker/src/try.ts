@@ -37,7 +37,7 @@ const answer = (status: number, body: unknown) => new Response(JSON.stringify(bo
 export class TryDesk {
   private readonly now: () => Date;
 
-  constructor(private readonly sql: Sql, private readonly opts: { anthropicKey?: string; budgetUsd?: number; fetcher?: typeof fetch; now?: () => Date }) {
+  constructor(private readonly sql: Sql, private readonly opts: { anthropicKey?: string; anthropicBase?: string; budgetUsd?: number; fetcher?: typeof fetch; now?: () => Date }) {
     this.now = opts.now ?? (() => new Date());
     this.sql.exec("CREATE TABLE IF NOT EXISTS try_hits (ip TEXT NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS try_spend (day TEXT PRIMARY KEY, usd REAL NOT NULL, tries INTEGER NOT NULL)");
@@ -98,7 +98,7 @@ export class TryDesk {
       // A wake makes several calls: each one's cost is recorded as it comes back, the budget is checked again before
       // the next, and no call starts after the deadline (review, 1 Nov).
       addSpend(0, 1);
-      const base = useModels ? claudeAgentAsk(this.opts.anthropicKey!, this.opts.fetcher) : null;
+      const base = useModels ? claudeAgentAsk(this.opts.anthropicKey!, this.opts.fetcher, undefined, this.opts.anthropicBase) : null;
       const guarded: AgentAsk | null = base && (async (req) => {
         if (this.now().getTime() - nowMs > TRY_WORLD_DEADLINE_MS) throw new Error("the agent took longer than 30 seconds");
         // Its own hold is not spending: the day's budget is checked without it.
@@ -115,7 +115,7 @@ export class TryDesk {
     }
     let result: Awaited<ReturnType<typeof tryPurserSafely>>;
     try {
-      result = await tryPurserSafely(text, useModels ? claudeModels(this.opts.anthropicKey!, this.opts.fetcher) : null, this.now(), why);
+      result = await tryPurserSafely(text, useModels ? claudeModels(this.opts.anthropicKey!, this.opts.fetcher, undefined, this.opts.anthropicBase) : null, this.now(), why);
     } finally {
       if (held) addSpend(-held, 0);
     }

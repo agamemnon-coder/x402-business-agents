@@ -193,10 +193,14 @@ describe("the site after v4", () => {
       // The partner pages follow the product pages after one divider; nothing else is in the dropdown.
       const product = MORE_LINKS.filter((l) => l.group === "product" && served.includes(l.label));
       expect({ name, rest: (more?.[2] ?? "").replace(/<a [^>]*>[^<]+<\/a>/g, "") }).toEqual({ name, rest: product.length ? "<hr>" : "" });
-      // The footer repeats the product pages' links (not the partner pages), in the same order; Try, an older page, has
-      // no footer; /business (26 Nov, Max: "far too full") has one line of its own (test/business-page.test.ts).
+      // The footer carries every product page's link (not only those: since 21 Dec 2026 it is the site's full footer
+      // navigation, src/ui/footerNav.ts, in its own columns and order); Try, an older page, has no footer; /business
+      // (26 Nov, Max: "far too full") has one line of its own (test/business-page.test.ts).
       const foot = /<footer class="foot">[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
-      if (name !== "try" && name !== "business") expect({ name, footer: [...foot.matchAll(/<a class="flink" href="\/?([a-z]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]).filter(([href]) => MORE_LINKS.some((l) => l.href === href && l.group === "product")) }).toEqual({ name, footer: MORE_LINKS.filter((l) => l.group === "product" && (l.tab || served.includes(l.label)) && !/^https:/.test(l.href)).map((l) => [l.href, l.label]) });
+      if (name !== "try" && name !== "business") {
+        const inFoot = new Set([...foot.matchAll(/<a class="flink" href="\/?([a-z]+)">([^<]+)<\/a>/g)].map((m) => m[1]));
+        for (const l of MORE_LINKS.filter((x) => x.group === "product" && (x.tab || served.includes(x.label)) && !/^https:/.test(x.href))) expect({ name, href: l.href, inFooter: inFoot.has(l.href) }).toEqual({ name, href: l.href, inFooter: true });
+      }
     }
   });
 

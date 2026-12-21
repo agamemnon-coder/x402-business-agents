@@ -16,12 +16,14 @@
 
 | Owner | Version | Written | Review by |
 |---|---|---|---|
-| The maintainer, as AI system owner | 1.0 | 26 November 2026 | 26 May 2027, and with every release that changes an agent, a model or the approval page |
+| The maintainer, as AI system owner | 1.1: Art. 4 as replaced in 2026, how to tell AI text from code's, a self-check (21 Dec 2026) | 26 November 2026; 21 December 2026 | 26 May 2027, and with every release that changes an agent, a model or the approval page |
 
 > [!IMPORTANT]
-> **Test money / sandbox; adopt and adapt before production.** EU AI Act Art. 4 asks providers and deployers to take
-> measures, to their best extent, for a sufficient level of AI literacy of the people who operate and use their AI
-> systems. This note is Purser's measure: short material for each role. It is **not a training programme**, nobody's
+> **Test money / sandbox; adopt and adapt before production.** EU AI Act Art. 4, as replaced by Regulation (EU)
+> 2026/1744 from 27 July 2026, asks providers and deployers to take measures to support the development of AI literacy
+> of their staff and of others who operate or use their AI systems on their behalf, taking into account their knowledge,
+> experience and the context; it does not ask for any particular level in any one person (the 2024 wording, in force
+> from 2 February 2025, asked for "a sufficient level"). This note is Purser's measure: short material for each role. It is **not a training programme**, nobody's
 > reading of it is recorded yet, and a business that deploys Purser adds its own training and keeps its own record
 > ([below](#who-has-read-it)). The longer version for a deployer is the [instructions for use](instructions-for-use.md).
 
@@ -48,6 +50,14 @@ flowchart LR
   class Y you
   class P done
 ```
+
+## How to tell the AI's words from code's
+
+Purser always says who wrote a line. A model's text is labelled with the model's name ("Answered by Claude (Haiku)",
+"Opus's review", "Read by" a model), an alert's AI sentence opens with "AI review (advice only):", and Ask Purser says
+"You are chatting with an AI" before your first question. Code's words say "Purser's code". Anything a model wrote is
+advice or a reading; only code within your signed limit, or your passkey, decides. The full list of places:
+[instructions-for-use.md](instructions-for-use.md#9-the-ai-you-and-your-people-will-meet).
 
 ## What it gets wrong
 

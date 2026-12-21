@@ -25,7 +25,7 @@
    },
    {
     "name": "purser:lockfile-sha256",
-    "value": "a8c679bab12632f6d7259a380e5306aeb6b4f53e4f8dee9e136dfeb6f19dad83"
+    "value": "434c81b1d80d088363e819459d8e9cb5c58f04e0095facb8f637b235ba49a140"
    }
   ]
  },
@@ -108,14 +108,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/ark-crypto-primitives@0.5.0",
+   "bom-ref": "pkg:cargo/ark-crypto-primitives@0.5.1",
    "name": "ark-crypto-primitives",
-   "version": "0.5.0",
-   "purl": "pkg:cargo/ark-crypto-primitives@0.5.0",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/ark-crypto-primitives@0.5.1",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "1e0c292754729c8a190e50414fd1a37093c786c709899f29c9f7daccecfa855e"
+     "content": "5fbaeff96386f38fbee45bddc45fac97dcecba26a2b900304d3f1ab9e03728c7"
     }
    ],
    "externalReferences": [
@@ -526,6 +526,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/block-buffer@0.12.3",
+   "name": "block-buffer",
+   "version": "0.12.3",
+   "purl": "pkg:cargo/block-buffer@0.12.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/borsh@1.8.1",
    "name": "borsh",
    "version": "1.8.1",
@@ -868,6 +887,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/crypto-common@0.2.2",
+   "name": "crypto-common",
+   "version": "0.2.2",
+   "purl": "pkg:cargo/crypto-common@0.2.2",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/derivative@2.2.0",
    "name": "derivative",
    "version": "2.2.0",
@@ -933,6 +971,25 @@
     {
      "alg": "SHA-256",
      "content": "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/digest@0.11.3",
+   "name": "digest",
+   "version": "0.11.3",
+   "purl": "pkg:cargo/digest@0.11.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
     }
    ],
    "externalReferences": [
@@ -1332,6 +1389,25 @@
     {
      "alg": "SHA-256",
      "content": "6fe2267d4ed49bc07b63801559be28c718ea06c4738b7a03c94df7386d2cde46"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:cargo/hybrid-array@0.4.16",
+   "name": "hybrid-array",
+   "version": "0.4.16",
+   "purl": "pkg:cargo/hybrid-array@0.4.16",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
     }
    ],
    "externalReferences": [
@@ -2573,6 +2649,25 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:cargo/sha2@0.11.3",
+   "name": "sha2",
+   "version": "0.11.3",
+   "purl": "pkg:cargo/sha2@0.11.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/rust-lang/crates.io-index"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:cargo/spin@0.9.9",
    "name": "spin",
    "version": "0.9.9",
@@ -3228,7 +3323,7 @@
    ]
   },
   {
-   "ref": "pkg:cargo/ark-crypto-primitives@0.5.0",
+   "ref": "pkg:cargo/ark-crypto-primitives@0.5.1",
    "dependsOn": [
     "pkg:cargo/ahash@0.8.15",
     "pkg:cargo/ark-crypto-primitives-macros@0.5.0",
@@ -3309,7 +3404,7 @@
   {
    "ref": "pkg:cargo/ark-groth16@0.5.0",
    "dependsOn": [
-    "pkg:cargo/ark-crypto-primitives@0.5.0",
+    "pkg:cargo/ark-crypto-primitives@0.5.1",
     "pkg:cargo/ark-ec@0.5.0",
     "pkg:cargo/ark-ff@0.5.0",
     "pkg:cargo/ark-poly@0.5.0",
@@ -3424,6 +3519,12 @@
    ]
   },
   {
+   "ref": "pkg:cargo/block-buffer@0.12.3",
+   "dependsOn": [
+    "pkg:cargo/hybrid-array@0.4.16"
+   ]
+  },
+  {
    "ref": "pkg:cargo/borsh@1.8.1",
    "dependsOn": [
     "pkg:cargo/borsh-derive@1.8.1",
@@ -3531,6 +3632,12 @@
    ]
   },
   {
+   "ref": "pkg:cargo/crypto-common@0.2.2",
+   "dependsOn": [
+    "pkg:cargo/hybrid-array@0.4.16"
+   ]
+  },
+  {
    "ref": "pkg:cargo/derivative@2.2.0",
    "dependsOn": [
     "pkg:cargo/proc-macro2@1.0.107",
@@ -3561,6 +3668,13 @@
     "pkg:cargo/const-oid@0.9.6",
     "pkg:cargo/crypto-common@0.1.7",
     "pkg:cargo/subtle@2.6.1"
+   ]
+  },
+  {
+   "ref": "pkg:cargo/digest@0.11.3",
+   "dependsOn": [
+    "pkg:cargo/block-buffer@0.12.3",
+    "pkg:cargo/crypto-common@0.2.2"
    ]
   },
   {
@@ -3684,6 +3798,12 @@
   {
    "ref": "pkg:cargo/hex-literal@0.4.1",
    "dependsOn": []
+  },
+  {
+   "ref": "pkg:cargo/hybrid-array@0.4.16",
+   "dependsOn": [
+    "pkg:cargo/typenum@1.20.1"
+   ]
   },
   {
    "ref": "pkg:cargo/include_bytes_aligned@0.1.4",
@@ -3867,7 +3987,7 @@
   {
    "ref": "pkg:cargo/purser-guard-core@0.1.0",
    "dependsOn": [
-    "pkg:cargo/sha2@0.10.9"
+    "pkg:cargo/sha2@0.11.3"
    ]
   },
   {
@@ -4189,6 +4309,14 @@
    ]
   },
   {
+   "ref": "pkg:cargo/sha2@0.11.3",
+   "dependsOn": [
+    "pkg:cargo/cfg-if@1.0.5",
+    "pkg:cargo/cpufeatures@0.3.1",
+    "pkg:cargo/digest@0.11.3"
+   ]
+  },
+  {
    "ref": "pkg:cargo/spin@0.9.9",
    "dependsOn": []
   },
@@ -4397,5 +4525,5 @@
    ]
   }
  ],
- "serialNumber": "urn:uuid:fa4ed34b-252b-8014-a50c-33f3452f9e39"
+ "serialNumber": "urn:uuid:44996099-b8f5-8e97-9c61-520145a580dc"
 }

@@ -898,10 +898,10 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 760. **Pin a deployment.** Keep a known-good deployment pinned until unpinned.
 761. **Firmware updates staged too.** fwupd updates applied at the next restart with the image. ([fwupd](https://fwupd.org/))
 762. **Flatpak updates by themselves.** Flatpaks update in the background with a summary.
-763. **Re-pin the base by robot.** quay.io prunes old digests; a weekly job opens a pull request with the new digest of `fedora-silverblue:45` and its package diff.
+763. **Re-pin the base by robot.** Exists, improve: `scripts/repin-base.ts` finds today's digest of `fedora-silverblue:45`, checks every byte against its digest, refuses an older or same-version image, rewrites the Containerfile, records the pin in `base-pin.json` and writes the pull request's body with the package diff (`test/purser-os-repin.test.ts`). Next: the weekly workflow that runs it and opens the pull request ([purser-os-support.md](../../docs/security/purser-os-support.md#the-weekly-re-pin)).
 764. **Rebuild often.** Rebuild and sign the image on a schedule to pick up Fedora's security updates, as Universal Blue builds its images. ([Universal Blue](https://universal-blue.org/))
 765. **Security advisories per image.** List the security fixes each new image brings.
-766. **An SBOM per image.** A software bill of materials published with each image.
+766. **An SBOM per image.** Exists, improve: every build writes a CycloneDX 1.6 bill from the image's own rpm database (`scripts/sbom.ts`), and a publish attests it to the pushed digest (`workstation-image.yml`, `test/purser-os-image-sbom.test.ts`). Next: show it in Updates.
 767. **Build provenance.** A signed provenance statement for each image, checked before switching.
 768. **An update window.** Choose a time of day for staging and a day for restarting.
 769. **Gentle restart reminders.** A reminder after a few days, never more than once a day.
@@ -914,7 +914,7 @@ Nothing here approves money. Above the CFO's limit only the CFO's passkey signat
 
 ### Image build and supply chain
 
-776. **Base by digest, refreshed.** Exists, improve: the base is pinned by digest; automate the refresh (above) and record each pin's date.
+776. **Base by digest, refreshed.** Exists, improve: the base is pinned by digest and each pin's date, version, kernel and packages are recorded in `base-pin.json` by `scripts/repin-base.ts`; the weekly run that calls it is the owner's step (above).
 777. **A modular Containerfile.** Split the Containerfile into named steps (packages, removals, branding, services), in the spirit of BlueBuild's modules. ([BlueBuild](https://blue-build.org/))
 778. **Reproducibility checks.** Build twice and compare the Purser layer's files.
 779. **Signed images.** Exists, improve: the image is signed with the owner's sigstore key; consider keyless signing with a transparency log later. ([sigstore](https://docs.sigstore.dev/))

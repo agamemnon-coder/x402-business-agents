@@ -13,8 +13,13 @@
 import { decodePaymentSignatureHeader, encodePaymentRequiredHeader, encodePaymentResponseHeader } from "@x402/core/http";
 import receipt from "../../docs/runs/2026-11-07-awx-1/receipt-P-0002.json" with { type: "json" };
 import { CHAIN_ID, FACILITATOR_URL, USDZ } from "../../src/metal/network.js";
+import { COMMON_HEADERS } from "./core.js";
 
 export const X402_PATH = "/x402/proof";
+/** The same paid receipt at /api, where an agent-readiness scan looks for an x402 answer. */
+export const X402_API_PATH = "/api";
+export const X402_PATHS: readonly string[] = [X402_PATH, X402_API_PATH];
+export const isX402Path = (path: string): boolean => X402_PATHS.includes(path);
 export const NETWORK = `eip155:${CHAIN_ID}`;
 /** 0.01 test *USDZ, in base units (18 decimals). */
 export const PRICE_BASE_UNITS = "10000000000000000";
@@ -49,7 +54,16 @@ export interface X402Options {
   now?: () => Date;
 }
 
-const HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff", "access-control-allow-origin": "*", "access-control-expose-headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE" };
+// The Worker's baseline on every answer (./core.ts COMMON_HEADERS: HSTS, nosniff, no referrer, no framing, a CSP that
+// loads nothing, no store), then what x402 needs: any origin may call it (no credentials), and read its two headers.
+const HEADERS = { ...COMMON_HEADERS, "access-control-allow-origin": "*", "access-control-expose-headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE" };
+
+/** An EIP-3009 nonce as hex (0x and up to 32 bytes), any case: one value, so a case variant is the same nonce. */
+const HEX_NONCE = /^0x[0-9a-f]{1,64}$/i;
+/** A nonce as the table keeps it: hex in lower case (the same bytes32 in another case is a replay); anything else as sent. */
+export const canonicalNonce = (nonce: string): string => (HEX_NONCE.test(nonce) ? nonce.toLowerCase() : nonce);
+/** A stand-in's nonce may not have the shape of a signed payment's (0x and 32 bytes of hex): it could take a real one first. */
+const SIGNED_NONCE_SHAPE = /^0x[0-9a-f]{64}$/i;
 const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 1), { status, headers: { ...HEADERS, "content-type": "application/json; charset=utf-8", ...extra } });
 
@@ -93,10 +107,10 @@ export class X402Desk {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname !== X402_PATH) return json(404, { error: "not found" });
+    if (!isX402Path(url.pathname)) return json(404, { error: "not found" });
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...HEADERS, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": "PAYMENT-SIGNATURE" } });
     if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "method not allowed: GET" });
-    const resourceUrl = `${url.origin}${X402_PATH}`;
+    const resourceUrl = `${url.origin}${url.pathname}`;
     const header = req.headers.get("payment-signature");
     if (!header) return this.ask(resourceUrl, 402);
     if (header.length > 8192) return this.ask(resourceUrl, 402, "the payment header is too long");
@@ -114,8 +128,12 @@ export class X402Desk {
 
     const standIn = p.payload.standIn === STAND_IN_LABEL;
     const auth = p.payload.authorization as { nonce?: unknown; value?: unknown; to?: unknown; from?: unknown } | undefined;
-    const nonce = standIn ? p.payload.nonce : auth?.nonce;
-    if (typeof nonce !== "string" || nonce.length < 8 || nonce.length > 100) return this.ask(resourceUrl, 402, "the payment carries no nonce of 8 to 100 characters");
+    const sent = standIn ? p.payload.nonce : auth?.nonce;
+    if (typeof sent !== "string" || sent.length < 8 || sent.length > 100) return this.ask(resourceUrl, 402, "the payment carries no nonce of 8 to 100 characters");
+    if (standIn && SIGNED_NONCE_SHAPE.test(sent)) return this.ask(resourceUrl, 402, "a stand-in payment's nonce may not have the shape of a signed payment's (0x and 64 hex digits)");
+    // Surface review, 21 Dec 2026: "0xAB…" and "0xab…" are one bytes32; kept as one value, a case variant of a spent
+    // nonce is a replay (409) before the facilitator is asked anything.
+    const nonce = canonicalNonce(sent);
     if (this.sql.exec("SELECT 1 FROM x402_payments WHERE nonce = ?", nonce).toArray().length) return json(409, { error: "this payment was used already: a replay is refused", money: MONEY_LABEL });
     const at = this.now();
     const day = at.toISOString().slice(0, 10);

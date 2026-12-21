@@ -70,6 +70,7 @@ import { SAMPLE_OFFICE } from "./sampleOffice.js";
 import { actionsFor } from "../src/actions.js";
 import { systemCalls } from "../src/systemSettings.js";
 import { renderTurnstoneEgressConf, TURNSTONE_ALLOW_DEFAULT, turnstoneCalls } from "../src/turnstone.js";
+import { filteredDnsCalls } from "../src/filteredDns.js";
 import { sampleSystem } from "./sampleSystem.js";
 import { planSigninRemoval, SIGNIN_PATHS, SigninRemoveBody } from "../src/signin.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
@@ -345,6 +346,8 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       ...((sys) => ({ ...sys, "system.set": async (b: unknown) => (b && typeof b === "object" && "control" in b ? sys["system.set"](b) : ok(null, "Sample machine: choose a setting on its page")) }))(systemCalls(sampleSys, () => true)),
       // Turnstone's sandbox on the sample machine (../src/turnstone.ts): not running, the default allowlist, no stop to lift.
       ...turnstoneCalls({ run: (_c, a) => ({ status: a[0] === "stop" ? 0 : 3, stdout: "", stderr: "" }), user: "owner", readText: (f) => (f === TURNSTONE_ALLOW_DEFAULT ? renderTurnstoneEgressConf() : null), resume: async () => ({ ok: false, code: "gate", reason: "the operator's PIN and key are needed on the secure screen (sample: there is none)" }) }),
+      // Filtered DNS on the sample machine (../src/filteredDns.ts): off, and the gate has no operator to ask.
+      ...filteredDnsCalls({ readDropIn: () => null, gate: async () => ({ ok: false, code: "gate", reason: "the operator's PIN and key are needed on the secure screen (sample: there is none)" }) }),
       // Sign-in removals: the real plan (signin.ts), then the sample's stand-in for the gate's root helper. Bare: nothing removed.
       "signin.remove": async (b) => {
         if (!b || typeof b !== "object" || !("kind" in b)) return ok(null, "Sample machine: choose what to remove on the Sign-in page");

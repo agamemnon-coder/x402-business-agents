@@ -9,6 +9,7 @@
 // prices are restated here and held equal to src/claude by test/cloud-ask.test.ts. Tests and the browser check hand in a
 // scripted model instead.
 import { minimiseModelBody } from "../../../src/lib/modelMinimise.js";
+import { ANTHROPIC_DIRECT } from "../../../src/lib/anthropicBase.js";
 
 export const ASK_MODEL = "claude-haiku-5-5";
 /** One round's output at most (adaptive thinking counts against it). */
@@ -51,6 +52,8 @@ export interface AskTurnEnd {
   stop: string | null;
   /** What Claude wrote this round, block by block, to send back unchanged in the next (thinking included). */
   content?: Block[];
+  /** 21 Dec 2026 (./fallback.ts): set when a fallback model (not Claude) wrote this round: its name, shown with the answer. */
+  fallback?: string;
 }
 /** What the model said, in pieces as they come, then its cost and its blocks; a model that fails throws (with what it may have cost). */
 export interface AskStream { text: AsyncIterable<string>; done(): Promise<AskTurnEnd> }
@@ -73,8 +76,12 @@ export function askBody(req: AskRequest, stream: boolean): Record<string, unknow
   };
 }
 
-/** Claude over the Messages API, streamed (server-sent events), with the demo's capped key (a Worker secret; never logged or shown). */
-export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init) => fetch(i, init)): AskModel {
+/**
+ * Claude over the Messages API, streamed (server-sent events), with the demo's capped key (a Worker secret; never logged
+ * or shown). `base`: Anthropic's API, or the owner's Cloudflare AI Gateway in front of it (../../../src/lib/anthropicBase.ts
+ * anthropicBaseUrl); the path, headers and body are the same either way.
+ */
+export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init) => fetch(i, init), base: string = ANTHROPIC_DIRECT): AskModel {
   const model: AskModel = (req) => {
     const usage: AskUsage = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
     let stop: string | null = null;
@@ -87,8 +94,9 @@ export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init)
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), ASK_TIMEOUT_MS);
       try {
-        const res = await fetcher("https://api.anthropic.com/v1/messages", { method: "POST", signal: ctl.signal, headers: { ...HEADERS(apiKey), accept: "text/event-stream" }, body: JSON.stringify(askBody(req, true)) });
-        if (!res.ok || !res.body) throw new Error(`the model answered HTTP ${res.status}`);
+        const res = await fetcher(`${base}/v1/messages`, { method: "POST", signal: ctl.signal, headers: { ...HEADERS(apiKey), accept: "text/event-stream" }, body: JSON.stringify(askBody(req, true)) });
+        // The status rides on the error (never the body's words), so a fallback can tell "not now" from a refusal.
+        if (!res.ok || !res.body) throw Object.assign(new Error(`the model answered HTTP ${res.status}`), { status: res.status, unavailable: res.headers.get("x-purser-ai") === "unavailable" });
         const rd = res.body.getReader();
         const dec = new TextDecoder();
         let buf = "";
@@ -129,7 +137,7 @@ export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init)
               }
             } else if (ev.type === "message_delta") {
               usage.output = ev.usage?.output_tokens ?? usage.output; stop = ev.delta?.stop_reason ?? null;
-            } else if (ev.type === "error") throw new Error(`the model stopped: ${ev.error?.type ?? "error"}`);
+            } else if (ev.type === "error") throw Object.assign(new Error(`the model stopped: ${ev.error?.type ?? "error"}`), ev.error?.type === "overloaded_error" ? { status: 529 } : {});
           }
         }
         if (stop === "refusal") throw new Error("the model declined");
@@ -151,7 +159,7 @@ export function claudeAskModel(apiKey: string, fetcher: typeof fetch = (i, init)
   };
   model.countTokens = async (req) => {
     const { model: m, system, messages, tools } = askBody(req, false) as { model: string; system: string; messages: unknown; tools?: unknown };
-    const res = await fetcher("https://api.anthropic.com/v1/messages/count_tokens", { method: "POST", headers: HEADERS(apiKey), body: JSON.stringify(minimiseModelBody({ model: m, ...(system ? { system } : {}), messages, ...(tools ? { tools } : {}) })), signal: AbortSignal.timeout(10_000) });
+    const res = await fetcher(`${base}/v1/messages/count_tokens`, { method: "POST", headers: HEADERS(apiKey), body: JSON.stringify(minimiseModelBody({ model: m, ...(system ? { system } : {}), messages, ...(tools ? { tools } : {}) })), signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`count_tokens answered HTTP ${res.status}`);
     const n = ((await res.json()) as { input_tokens?: unknown }).input_tokens;
     if (typeof n !== "number" || !Number.isFinite(n)) throw new Error("count_tokens gave no count");

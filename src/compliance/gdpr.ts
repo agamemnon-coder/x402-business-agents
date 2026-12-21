@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { chapterV, loadRegister, type ChapterV, type Provider, type Register } from "./thirdParties.js";
-import { PILOT_BASIS, PILOT_PURPOSE, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
+import { PILOT_BASIS, PILOT_INVOICE_KEEP_DAYS, PILOT_PURPOSE, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 
 export const CLASSIFICATION = "docs/security/data-classification.md";
 
@@ -41,6 +41,11 @@ export interface Activity {
   rows: string[];
   /** Provider ids of the third-party register that receive this data. */
   recipients: string[];
+  /**
+   * Where the data comes from when not only from the person (Art. 14(2)(f)), for an activity Purser controls (21 Dec
+   * 2026): the pilot form's sign-in, where the provider the person chose sends their name and e-mail address.
+   */
+  sources?: string;
   retention: string;
 }
 
@@ -134,9 +139,13 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: PILOT_BASIS, subjects: "People who ask for a pilot for their company",
     // 10 Dec (the owner): only the name and the work e-mail address, and one notice of each to the owner's own channel.
     // 15 Dec (the owner): a phone number, where the person is based and a comment, each optional; and the owner's e-mail.
-    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based and a comment when given, and the name of the provider (GitHub, Google or Microsoft) when the person signed in to fill in the form (never a token); for ten minutes a key per request against duplicates and the network address against abuse (R6); the request and its reference sent once to each of the owner's own channels that is set (ntfy, Telegram, WhatsApp, Discord, or e-mail to the owner's own address through Cloudflare)",
-    rows: ["pilot_requests"], recipients: ["cloudflare"],
-    retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
+    // 21 Dec 2026 (GDPR review): the sample invoice (15 Dec) and the sign-in's profile (20 Dec) named; the owner's
+    // notice channels (worker/src/pilotDesk.ts pilotMessengers) are recipients when set. No model reads a request: the
+    // Workers AI guess of 15 Dec was removed the same day with its table (test/pilot-no-ai.test.ts).
+    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based, a comment and a sample invoice (one PDF, up to 2 MB, which may show a supplier's and the company's details) when given; when the person signs in to fill in the form, the name of the provider (GitHub, Google or Microsoft), never a token, and the account's name and verified e-mail address the provider sends, which fill in the form and send the request at once; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request and its reference sent once to each of the owner's own channels that is set (ntfy, Telegram, WhatsApp through CallMeBot, Discord, or e-mail to the owner's own address through Cloudflare) and a confirmation e-mail to the person; no AI model reads a request",
+    rows: ["pilot_requests"], recipients: ["cloudflare", "ntfy", "telegram", "callmebot", "discord"],
+    sources: "The person, through the form; or, when they choose to sign in to fill it in, GitHub, Google or Microsoft (the provider they pick), which sends the account's name and verified e-mail address (GitHub: the primary verified address); nothing else of the account is read",
+    retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job; a sample invoice ${PILOT_INVOICE_KEEP_DAYS} days at most; erased sooner on request ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
   },
   {
     // 30 Nov (compliance review): the public demo's Ask Purser (cloud/src/ask/) sends the visitor's question, and a file
@@ -149,24 +158,27 @@ export const ACTIVITIES: readonly Activity[] = [
     retention: "not stored by Purser (the file only in the request that asks); Anthropic keeps API inputs as its terms say",
   },
   {
-    // 30 Nov (compliance review item 1): the public site itself. Its Worker (worker/wrangler.jsonc) keeps Cloudflare's
-    // invocation logs; the pages set no cookie (test/privacy-page.test.ts). 20 Dec 2026 (the owner): when
+    // 30 Nov (compliance review item 1): the public site itself; the pages set no cookie (test/privacy-page.test.ts). 20 Dec 2026 (the owner): when
     // WEB_ANALYTICS_TOKEN is set, Cloudflare Web Analytics counts the public pages' views, cookieless
     // (worker/src/webAnalytics.ts, test/web-analytics.test.ts); Purser keeps nothing of it.
     id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages, keep the request logs needed to run and fix it, and, when switched on, count the public pages' views",
     basis: "Art. 6(1)(f) running the website", interests: "Delivering the pages a visitor asks for, finding faults and abuse in the logs of those requests, and knowing how many people read the public pages", subjects: "Visitors of the website",
-    data: "Each request's URL and method and the request metadata Cloudflare's Workers Logs record (which can include the network address and its country); when Web Analytics is switched on, each public page view's address and referrer without query or fragment, the browser's user agent and load timings; no cookie, no browser storage, no advertising or cross-site tracking",
+    // 21 Dec 2026 (GDPR review): every Worker's Cloudflare invocation logs are off (worker/wrangler.jsonc, as Purser
+    // Cloud's since 30 Nov): no full URL, header or request.cf location of a visitor is logged; the site Worker's own
+    // request line (worker/src/requestLine.ts) holds the method, the path, the status and the time.
+    data: "One log line per request: the method, the path without its query, the status and the time taken (Cloudflare's invocation logs, which held the full URL, the headers and the visitor's approximate location, are off in every Worker's configuration since 21 December 2026, in effect from each Worker's next deploy); when Web Analytics is switched on, each public page view's address and referrer without query or fragment, the browser's user agent and load timings, and Cloudflare sees the network address the request comes from; no cookie, no browser storage, no advertising or cross-site tracking",
     rows: [], recipients: ["cloudflare"],
-    retention: "Cloudflare's Workers Logs period on the account's plan, not checked yet ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
+    retention: "Workers Logs at most 7 days (Cloudflare's documented maximum, read 21 December 2026; the plan's own period to be confirmed by the owner); Web Analytics on Cloudflare's terms, Purser keeps none of it ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
   },
   {
-    // 30 Nov (compliance review item 1): a question or a data-subject request sent to the contact /privacy publishes,
-    // an e-mail address with Microsoft's Outlook.com. No period was set before; the one below is a proposal.
+    // 30 Nov (compliance review item 1): a question or a data-subject request sent to the contact /privacy publishes.
+    // 21 Dec 2026: that contact is privacy@purseragent.com, routed by Cloudflare Email Routing to the owner's mailbox
+    // (Microsoft Outlook.com). No period was set before; the one below is a proposal.
     id: "R13", controller: "purser", name: "Privacy questions and data-subject requests", purpose: "Answer a person's question or request about their data, and show it was answered",
     basis: "Art. 6(1)(c) answering a request under Arts. 12 to 22", subjects: "People who write to the privacy contact",
-    data: "The sender's e-mail address and name, the message and what was done about it",
-    rows: [], recipients: ["microsoft"],
-    retention: "proposed: until answered and a year after, to show it was answered (the owner to confirm)",
+    data: "The sender's e-mail address and name, the message, how their identity was checked (against what Purser already holds, never an ID document) and what was done about it",
+    rows: [], recipients: ["cloudflare", "microsoft"],
+    retention: "proposed: until answered and a year after, to show it was answered (the owner to confirm); the log of requests in docs/privacy/data-subject-requests.md holds no more than the date, the right asked, the answer and its date",
   },
   {
     // 11 Dec (X-591-074): a pilot user's feedback button in Purser Cloud (POST /v1/feedback).
@@ -184,6 +196,26 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Which company is held, the reason (the order or request, never personal data), who set it and when; the held records themselves stay where they are",
     rows: ["legal_holds"], recipients: ["cloudflare"],
     retention: "Until the hold is released; then the company's ordinary retention applies again",
+  },
+  {
+    // 21 Dec 2026 (GDPR review): the security contact (security@purseragent.com in security.txt, routed by Cloudflare
+    // Email Routing to the owner's mailbox) and GitHub's private vulnerability reports (SECURITY.md).
+    id: "R16", controller: "purser", name: "Security reports", purpose: "Receive, check and fix the vulnerabilities people report, and tell them what was done",
+    basis: "Art. 6(1)(f) security of the service (Recital 49)", interests: "Hearing about a weakness from the person who found it, fixing it, and crediting or answering them, so that Purser and the companies' books stay safe",
+    subjects: "People who report a vulnerability",
+    data: "The reporter's e-mail address or GitHub account, the name they give, the report and what was done about it",
+    rows: [], recipients: ["cloudflare", "microsoft", "github"],
+    retention: "proposed: while the report is open and a year after it is closed, then only the advisory as published (the owner to confirm)",
+  },
+  {
+    // 21 Dec 2026 (pilot KYB-lite, docs/pilot/kyb.md): the platform owner's business identity check of a company before
+    // it becomes a pilot, with the sanctions screening of the company and its signatory (cloud/src/pilotKyb.ts).
+    id: "R17", controller: "purser", name: "Pilot customer checks", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot",
+    basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for (the identity check); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
+    subjects: "The person who signs for a company that asks for a pilot, and anyone the sanctions list names in a hit",
+    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher",
+    rows: ["pilot_kyb"], recipients: ["cloudflare"],
+    retention: "Until 31 December of the seventh year after the check, with the pilot agreement, then deleted by the daily job ([retention](../privacy/retention.md))",
   },
 ];
 
@@ -235,8 +267,8 @@ export function ropaMarkdown(r: Register = loadRegister()): string {
   return L.join("\n");
 }
 
-/** Purser itself, as controller: who it is, as /privacy says it (src/redesign/privacy.ts controllerLine), without the address. */
-export const PURSER_CONTROLLER = "Purser's maintainer, a private person in the Netherlands (no company is registered yet); contact: the privacy address published on /privacy";
+/** Purser itself, as controller: who it is, as /privacy says it (src/redesign/privacy.ts controllerLine), without the address (21 Dec 2026: the eenmanszaak, KvK 99470160). */
+export const PURSER_CONTROLLER = "Purser, a sole proprietorship (eenmanszaak) in the Netherlands registered with the Chamber of Commerce (KvK 99470160); an eenmanszaak has no separate legal personality, so its owner is the controller in person; contact: the privacy address published on /privacy";
 
 /**
  * Purser as controller (Art. 30(1); the facts Art. 13 asks for), for docs/compliance/gdpr.md: per activity Purser
@@ -246,10 +278,10 @@ export const PURSER_CONTROLLER = "Purser's maintainer, a private person in the N
 export function controllerRecordMarkdown(r: Register = loadRegister()): string {
   const name = (id: string) => r.providers.find((p) => p.id === id)?.name ?? id;
   const L: string[] = ["<!-- controller-record:start: generated by npm run compliance:controls from src/compliance/gdpr.ts; do not edit by hand -->", ""];
-  L.push(`Controller: ${PURSER_CONTROLLER}. No data protection officer is appointed (Art. 37 does not require one for this processing; to be confirmed with the adviser). The supervisory authority is the Autoriteit Persoonsgegevens.`, "");
-  L.push("| Id | Activity | Purpose | Legal basis | Legitimate interests (Art. 6(1)(f)) | Data subjects | Personal data | Recipients | Transfers and safeguards | Kept |", "|---|---|---|---|---|---|---|---|---|---|");
+  L.push(`Controller: ${PURSER_CONTROLLER}. No data protection officer is appointed: Art. 37(1) does not require one for this processing ([the assessment](gdpr.md#data-protection-officer-art-37); Counsel: open). The supervisory authority is the Autoriteit Persoonsgegevens.`, "");
+  L.push("| Id | Activity | Purpose | Legal basis | Legitimate interests (Art. 6(1)(f)) | Data subjects | Personal data | Source (Art. 14) | Recipients | Transfers and safeguards | Kept |", "|---|---|---|---|---|---|---|---|---|---|---|");
   for (const a of CONTROLLER_ACTIVITIES) {
-    L.push(`| ${a.id} | **${cell(a.name)}** | ${cell(a.purpose)} | ${cell(a.basis)} | ${a.interests ? `${cell(a.interests)} ([assessment](legitimate-interest.md#${a.id.toLowerCase()}))` : "not on (f)"} | ${cell(a.subjects)} | ${cell(a.data)} | ${cell(a.recipients.map(name).join(", "))} | ${cell(activityTransfers(a, r))} | ${a.retention} |`);
+    L.push(`| ${a.id} | **${cell(a.name)}** | ${cell(a.purpose)} | ${cell(a.basis)} | ${a.interests ? `${cell(a.interests)} ([assessment](legitimate-interest.md#${a.id.toLowerCase()}))` : "not on (f)"} | ${cell(a.subjects)} | ${cell(a.data)} | ${cell(a.sources ?? "the person")} | ${cell(a.recipients.map(name).join(", "))} | ${cell(activityTransfers(a, r))} | ${a.retention} |`);
   }
   L.push("", "<!-- controller-record:end -->");
   return L.join("\n");

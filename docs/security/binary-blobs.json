@@ -93,7 +93,7 @@
   },
   {
    "path": "verified/zk/verify-wasm/purser_zk_verify.wasm",
-   "sha256": "a0ebc1ca2ace74caad2d10c49ee17636d3700cf5e96aa25b7ca8f964e4ec70c6",
+   "sha256": "bf0ab82ece8b34790815ce38ce642735bf3340a06a9f4af79ccb3950c2beacb6",
    "what": "The zero-knowledge receipt verifier, built from verified/zk/",
    "documented_in": "docs/security/zk-engine.md"
   }

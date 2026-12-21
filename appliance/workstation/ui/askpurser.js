@@ -48,7 +48,9 @@
       stay.appendChild(h("i", { cls: "ak-dot" })); stay.appendChild(document.createTextNode(stayLocal ? "Stays on this machine" : "May use Claude when nothing is private"));
       stay.title = "Alt+L. On: every question is answered by Local AI or not at all.";
     }
-    function badge(eng, isPrivate) { return h("span", { cls: "ak-badge " + (eng === "local" ? "here" : "out"), text: eng === "local" ? "on this machine" + (isPrivate ? " · private" : "") : "sent to Claude" }); }
+    // EU AI Act Art. 50 (21 Dec 2026): each answer says, to the person, that an AI wrote it ("AI answer"), and, for machines,
+    // carries data-ai-generated="true" on its element (finishTurn), as Purser's other pages do (src/lib/aiMark.ts).
+    function badge(eng, isPrivate) { return h("span", { cls: "ak-badge " + (eng === "local" ? "here" : "out"), text: "AI answer · " + (eng === "local" ? "on this machine" + (isPrivate ? " · private" : "") : "sent to Claude") }); }
 
     function turnView(t) {
       var a = h("div", { cls: "ak-a" }), body = h("div", { cls: "ak-text", text: t.a || "" }), meta = h("div", { cls: "ak-meta" });
@@ -58,7 +60,7 @@
       return { el: el, body: body, meta: meta, a: a };
     }
     function finishTurn(v, ans, why, isPrivate) {
-      v.body.textContent = ans.text; v.meta.textContent = "";
+      v.body.textContent = ans.text; v.meta.textContent = ""; v.a.setAttribute("data-ai-generated", "true");
       v.meta.appendChild(badge(ans.engine, isPrivate)); v.meta.appendChild(h("span", { cls: "faint", text: ans.model + (ans.perSecond ? " · " + Number(ans.perSecond).toFixed(1) + " tokens/s" : "") + (why ? " · " + why : "") }));
       var say = localVoice(); v.meta.appendChild(ui("pick", "Read aloud", function () { speak(ans.text); }, { cls: "ak-ghost", disabled: !say, title: say ? "With " + say.name + ", on this machine" : "No local voice on this machine; nothing is sent to read it aloud." }));
       if (ans.citations && ans.citations.length) v.a.appendChild(h("div", { cls: "ak-cites" }, h("span", { cls: "faint", text: "From your notes:" }), ans.citations.map(function (c) { return ui("cite", [icon("kb"), c.replace(/\.md$/, "")], function () { go("kb", encodeURIComponent(c)); }, { cls: "cite", title: "Open " + c }); })));

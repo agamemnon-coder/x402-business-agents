@@ -91,7 +91,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 
 | Endpoint | Needs | What it does |
 |---|---|---|
-| `GET /v1/health` | anyone | For an uptime monitor: `{ ok, version, d1, r2, mail_queued }`; 503 when the database or the document store does not answer. No company's data. |
+| `GET /v1/health` | anyone | For an uptime monitor: `{ ok, version, d1, r2, mail_queued }`; 503 when the database or the document store does not answer. No company's data. Also `ai` (21 Dec 2026): which AI hop answers now, `{ invoice_reading, ask, hops: [{ hop, configured, state }], scope }` (anthropic, bedrock, workers_ai, parser; never a key, region or model id); a hop being down never makes it 503 ([AI availability](security/ai-availability.md)). Also `sanctions` (21 Dec 2026): the official sanctions list the engines screen against, `{ ok, status, version, updated_at, age_days, deployed, words }`: `status` is `fresh`, `stale` (older than 7 days) or `missing` (never uploaded); `ok: false` while missing or stale, when payments above the limit to pay alone are held; `deployed: false` when the list held is not the one committed with this deployment (upload it). A warning, never a 503 ([sanctions screening](security/sanctions-screening.md#in-purser-cloud)). |
 | `GET /v1/status` | admin | The company's status for its owners: last runner push, mail queue (queued, refused, done), today's mail quota use, the runner's alert codes, the webhook's delivery state. |
 | `POST /v1/health/report` | sync | The runner reports its health: alert codes and severities only (any words are dropped). Alerts raised or cleared since the last report are sent to the webhook. |
 | `GET /v1/integrations` | admin | Where the accounting link (Moneybird) stands: not_connected, connected or attention; last sync, sent, failed, waiting for a person, the newest failure. From the runner's ERP sync results in the audit log; never a token (docs/moneybird.md). |
@@ -151,6 +151,9 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/admin/tenants` | platform admin | Create a company and its first owner; returns the starter key once (a week, the first owner's passkey only). `sandbox: true` makes it a sandbox company, `pilot: true` a pilot company (a sandbox with the pilot's quota and caps); see [Sandbox mode](#sandbox-mode-the-pilot-sandbox). |
 | `POST /v1/admin/tenants/{id}/pilot` | platform admin | The platform owner's settings of a sandbox company: `{ sandbox?: true, pilot?, invoice_quota?, invoice_max_eur?, day_eur?, month_eur?, budget_eur? }`: its quota and caps. The sandbox itself is set only when the company is made: an existing company is never turned into one here (409 `not_sandbox`), and a sandbox is never taken out of it. Every owner is told. |
 | `POST /v1/admin/tenants/{id}/pilot/window` | platform admin | Extends a pilot company's window after it asked to go on: `{ days, invoices }`. A pilot runs 30 days and 100 of its own invoices (practice invoices not counted) from its first use; after that it stays readable and nothing new is taken in, released or paid (403 `pilot_ended`) until extended. Every owner is told. |
+| `POST /v1/admin/sanctions` | platform admin | The platform owner only (an admin key with every scope): The official sanctions list the engines screen every payee against, after each deploy and weekly ([owner steps](security/sanctions-screening.md#owner-steps-weekly)). The body is `docs/evidence/sanctions/sanctions-list.json` exactly as committed (`Content-Type: application/json`, send it with `--data-binary`; at most 8,000,000 bytes). Its SHA-256 must be the dataset hash of the deployed `docs/evidence/sanctions/record.json`: a tampered, older or other list is refused (409 `sanctions_list_mismatch`) and nothing is written; a list the schema refuses is 400 `sanctions_list_invalid`. Answers `{ sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }`; every company's engine uses it within five minutes. One list for the deployment, kept in D1 in parts (`sanctions_list`, `sanctions_list_parts`), no company's data. |
+| `POST /v1/admin/tenants/{id}/kyb` | platform admin | Records a company's business identity check before it becomes a pilot ([docs/pilot/kyb.md](pilot/kyb.md)): `{ company_name, registration_number, country, signatory_name, signatory_email, company_domain, screening, potential_hit_review?, domain_mismatch_reason?, confirmed: true }`. Of the signatory's e-mail only its domain is kept; `screening` is the output of `npm run sanctions:screen` for the company and the signatory. The company and the signatory are screened again against the list Purser Cloud holds: refused with no list uploaded, another list than the screening's, or a stated result that says less than this screening finds (409 `kyb_screening`; an exact hit 403 `kyb_sanctions_hit`). Refused for a company in RU or BY (403 `kyb_country`), an exact sanctions hit (403 `kyb_sanctions_hit`), a potential hit without its review, a screening of other names, another list or older than 24 hours, or a signatory off the company's domain without a reason (409). Answers 201 `{ kyb }`. |
+| `GET /v1/admin/tenants/{id}/kyb` | platform admin | A company's business identity check as recorded, or 404. |
 | `POST /v1/admin/tenants/{id}/mail-route` | platform admin | Makes (or confirms) a company's mail address `<slug>@<MAIL_DOMAIN>`, routed to this Worker by a literal Cloudflare Email Routing rule; made when the company is made (with the secret `MAIL_ROUTE_TOKEN`), and this asks again. It only adds a rule for this address; it never changes or deletes one. |
 | `GET /v1/sandbox` | read | Whether the company is a sandbox or a pilot: the test IBANs it may use, the routes refused to it, this month's invoices against the quota, and the pilot's test money (caps, what moved, its balance). An ordinary company answers `{ sandbox: false, pilot: false }`. |
 | `POST /v1/sandbox/invoices` | ap | A sandbox company only, the console's manual form: an invoice typed in (`{ supplier: { name, iban, ... }, invoice_no, issue_date, due_date, currency?, lines: [{ description, quantity, unit_price }], vat_rate?, vat_case?, credit_note?, note? }`), parsed strictly as untrusted data, its IBAN a test IBAN only (400 `sandbox_real_iban`), rendered to a watermarked PDF and filed through the same inbox; counts against the quota. One's own PDF goes to `POST /v1/engine/documents`. |
@@ -193,6 +196,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/me/identities/{provider}/finish` | read | Finish linking `{ code, state, browser_secret }`, for the person who started it. |
 | `DELETE /v1/me/identities/{provider}` | read | Unlink your own sign-in account. |
 | `POST /v1/me/language` | read | The signed-in person's own language for the pages: `{ "language": "nl" \| "en" \| null }` (null follows the company's). Sessions only. |
+| `GET /v1/me/data` | read | The signed-in person's own data (GDPR Arts. 15 and 20, 21 Dec 2026, `cloud/src/privacy.ts` `personalDataOf`): their account, access, linked sign-in accounts, passkeys (ids and dates, never a key), sessions and the security events their own actions wrote (the newest 500), as a JSON download. The company's books are the company's (an owner's `GET /v1/export`). Sessions only; this company's rows only. |
+| `POST /v1/me/name` | read | Correct the signed-in person's own display name (GDPR Art. 16): `{ "display_name": "…" }`. Never an erased person, never under a legal hold. Sessions only. |
 | `GET /v1/invoices` | read | Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor). |
 | `GET /v1/invoices/{id}` | read | One invoice, with its earlier versions. |
 | `GET /v1/invoices/{id}/document` | read | The invoice's document, as received. |
@@ -333,6 +338,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `DELETE /v1/users/{id}/passkeys/{credential}` | admin | Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 `last_cfo`: erase them, or add another CFO who signs in first; checked again at commit). |
 | `POST /v1/users/{id}/enrolment` | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). |
 | `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer, clerk); they then enrol a passkey with an enrolment an owner starts. |
+| `POST /v1/users/{id}/profile` | admin | Correct a person's display name or e-mail address (GDPR Art. 16, 21 Dec 2026): `{ display_name?, email? }` (`email: null` clears it); answers which fields changed. A signed-in owner whose passkey was checked in the last five minutes, never a key: the e-mail address is where security notices go, and every owner is told (`person.contact_corrected`). Never an erased person, never under a legal hold. A supplier's bank details only by the payee-change procedure. |
 | `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (bookkeeping records are kept for 7 years). |
 | `GET /v1/export/csv/{format}/{kind}` | read | Supplier invoices (`bills`: `xero`, `quickbooks`, `exact`) or ledger journals (`journals`: `xero`, `exact`) as CSV in that product's import columns; `from` and `to` narrow it. A format export, not a live integration ([connections.md](connections.md)). |
 | `GET /v1/export` | admin | Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read. |
@@ -657,6 +663,11 @@ at once all read the final total and every one was refused; it now counts and re
   target that is their own address, and its record counts both. A staged export still open holds the person's data as it was, so the erasure ends it in the same
   write (its links stop working, its parts leave the store, and the owners see `export.ended_by_erasure`); an export
   being built at that moment is not kept. Every part fetched through a signed link is recorded (`export.part_downloaded`). The bookkeeping records stay: Dutch law keeps them for seven years (Article 52 AWR).
+- **A person's own copy and corrections** (21 Dec 2026, GDPR Arts. 15, 16 and 20): `GET /v1/me/data` gives the
+  signed-in person their own data as a JSON download, from this company only; `POST /v1/me/name` corrects their own name;
+  an owner corrects a person's name or e-mail with `POST /v1/users/{id}/profile`. None of them touches an erased person
+  or a company under a legal hold. How a request is answered: [privacy/data-subject-requests.md](privacy/data-subject-requests.md).
+  Tests: `test/cloud-subject-rights.test.ts`.
 - **Closing:** `POST /v1/close` ends access at once and sets the purge day to the end of a 30-day grace period (30
   November, compliance review; it was seven full years after the year of the last record, on Purser's own authority).
   The daily job (`scheduled`) removes a closed company's rows and documents after that day, leaving a tombstone.
@@ -728,6 +739,18 @@ From the repository root, after `npm ci` and `npm ci --prefix worker`, with wran
    worker/node_modules/.bin/wrangler secret put ADMIN_TOKEN_SHA256 -c cloud/wrangler.try.jsonc
    ```
    Later, for Claude in the engine: `KIT11_ANTHROPIC_API_KEY`, the demo's own capped key, set by Max by hand the same way.
+   Optional, a plain var (not a secret): `ANTHROPIC_GATEWAY_URL`, the owner's Cloudflare AI Gateway in front of Claude,
+   `https://gateway.ai.cloudflare.com/v1/<account id>/purser-anthropic/anthropic` (logging off, cache off). Set on a
+   Worker (purser-cloud, purser-try, kit11), its Claude calls go there and Cloudflare relays them to Anthropic, the same
+   request and key; unset or malformed, they go to `api.anthropic.com` (`src/lib/anthropicBase.ts`; what it changes for
+   the post-quantum TLS rows: [post-quantum.md](security/post-quantum.md#the-claude-calls-through-cloudflare-ai-gateway-21-december-2026)).
+   Optional, off unless configured (21 Dec 2026, [AI availability and fallback](security/ai-availability.md)): when
+   Claude at Anthropic is down, slow or rate-limited, the same Claude models through Amazon Bedrock, with the plain vars
+   `AI_BEDROCK_REGION` and `AI_BEDROCK_MODELS` (JSON: Purser's model id to the Bedrock id) and the secret
+   `AWS_BEARER_TOKEN_BEDROCK` (all three, or the hop stays off); and for Ask Purser's chat only, a Workers AI model,
+   labelled "Fallback model", with the binding `"ai": { "binding": "AI" }` and the plain var
+   `AI_FALLBACK_WORKERS_AI_MODEL`. With every hop down, an invoice is read by the parser and held for a person ("AI
+   unavailable, held for review"); `GET /v1/health` says which hop answers (`ai`).
 3. **Deploy:** `npm run cloud:pdfjs`, a dry run, then the deploy:
    ```bash
    worker/node_modules/.bin/wrangler deploy --dry-run --outdir /tmp/purser-try -c cloud/wrangler.try.jsonc

@@ -40,6 +40,39 @@ id_token's issuer, audience, expiry and nonce. For GitHub it takes the primary e
 verified it. A Google email must be verified too. Tests: [test/pilot-signin.test.ts](../test/pilot-signin.test.ts),
 with the providers faked.
 
+## Who runs Purser: the imprint, /terms and /dpa
+
+Who runs Purser is not in the repository. The Worker reads it from one variable, `PURSER_LEGAL_ENTITY`, a JSON object
+([src/lib/legalEntity.ts](../src/lib/legalEntity.ts), parsed with zod). Not a secret, but never committed. While it
+parses, every page's footer shows the imprint line (legal name · KvK number), `/legal` shows the imprint (legal name,
+trade name, legal form, KvK number, contact e-mail), and the contract set is served, indexed, in the sitemap and linked
+from the footer's Legal column and `/legal`, with Purser's details filled in: `/terms`, `/dpa`, `/pilot-agreement`,
+`/service-levels` and their Dutch texts `/nl/voorwaarden`, `/nl/verwerkersovereenkomst`, `/nl/pilotovereenkomst`,
+`/nl/serviceniveau` (src/lib/legalEntity.ts `LEGAL_ROUTES`). The pilot form on `/business` then shows an unticked box
+that accepts the terms and the acceptable use policy, and the pilot desk refuses a request without it, storing the
+terms' version, the SHA-256 of the accepted set and the time with each request. Unset, empty or not exactly this shape:
+none of that, those addresses answer 404, and the form asks for nothing. The policies (`/acceptable-use`,
+`/responsible-disclosure`, `/cookies`, `/subprocessor-changes` and the Dutch ones) are public either way.
+
+```json
+{"legal_name":"<legal name>","trade_name":"Purser","legal_form":"eenmanszaak","kvk":"<8 digits>","email":"privacy@purseragent.com"}
+```
+
+- `trade_name` may be left out. `kvk` is exactly eight digits. `email` is the contact for the terms and the DPA: the
+  role address `privacy@purseragent.com`, never a personal one. No markup or control characters in any value.
+- `address` (`{"street", "postal_code", "city", "country"}`) is accepted but **never shown** on any page (the owner's
+  choice, 21 Dec 2026). BW 3:15d asks for a geographic address: an open item in
+  [docs/compliance/README.md](../docs/compliance/README.md#open-items).
+- Set it from `worker/` with `npx wrangler secret put PURSER_LEGAL_ENTITY` (paste the JSON on one line), or in the
+  dashboard as type **Secret**, for the same reason as `WEB_ANALYTICS_TOKEN` below: a deploy removes plain Text
+  variables. It takes effect at once.
+- Before you set it: the terms, the DPA and the pilot agreement are templates that counsel has not reviewed
+  ([docs/compliance/templates/README.md](../docs/compliance/templates/README.md)). Setting the variable publishes them
+  as Purser's terms and makes every new pilot request accept them.
+- Check: `curl -s https://purseragent.com/legal | grep -c fimprint` prints `1`; `curl -sI https://purseragent.com/terms`
+  answers 200. Tests: [test/legal-pages.test.ts](../test/legal-pages.test.ts) and
+  [test/legal-contracts.test.ts](../test/legal-contracts.test.ts).
+
 ## Cloudflare Web Analytics
 
 How many people read the public pages, without cookies ([src/webAnalytics.ts](src/webAnalytics.ts)). Cloudflare's
@@ -82,3 +115,33 @@ To switch it on (the owner, once):
 
 To switch it off, delete the variable (`npx wrangler secret delete WEB_ANALYTICS_TOKEN`): the next request is served
 without the beacon and with the CSP as before. Tests: [test/web-analytics.test.ts](../test/web-analytics.test.ts).
+
+## Web Bot Auth (signed status checks and the key directory)
+
+The site's hourly status checks can sign their requests with HTTP Message Signatures (RFC 9421, the IETF webbotauth
+drafts), and the site publishes the public key at `/.well-known/http-message-signatures-directory`
+([src/webBotAuth.ts](src/webBotAuth.ts)). Nothing else is signed: no Airwallex, Alta or passkey request. Until the
+secret is set the directory answers 404 and no request is signed. To switch it on (the owner, once, from the repo root):
+
+```sh
+npx tsx scripts/web-bot-auth-key.ts | (cd worker && npx wrangler secret put WEB_BOT_AUTH_KEY)
+curl -sI https://purseragent.com/.well-known/http-message-signatures-directory   # 200, the directory's media type, Signature
+```
+
+The script prints the private key only into the pipe and the key's id (its JWK thumbprint) on the terminal. To rotate,
+put a new key in `WEB_BOT_AUTH_KEY_NEXT` (both are published), wait a day, move it to `WEB_BOT_AUTH_KEY`, delete the
+`_NEXT` secret. Policy: [docs/security/key-management.md](../docs/security/key-management.md). Tests:
+[test/agent-readiness.test.ts](../test/agent-readiness.test.ts).
+
+## Rate limits per network address
+
+Defence in depth behind the zone's one rate rule ([src/edgeLimit.ts](src/edgeLimit.ts)): the pilot form (20 a minute
+per address: the request, its counter and the bot check's challenge together), the sign-in (30), x402 (60) and the
+Markdown twin (120). Past its bucket an address gets 429 before the route runs. Two counters, the stricter wins:
+Cloudflare's rate limiting bindings `EDGE_LIMIT_PILOT`, `EDGE_LIMIT_SIGNIN`, `EDGE_LIMIT_X402` and
+`EDGE_LIMIT_MARKDOWN` ([wrangler.jsonc](wrangler.jsonc), namespaces 4406 to 4409; nothing to set, they come with the
+deploy) and a token bucket in the isolate's memory, which holds alone when a binding is missing or errors.
+
+No network address is kept: each counter's key is HMAC-SHA256 of the address (an IPv6 address by its /64) under a key
+that rotates every UTC day, derived from `RELAY_TOKEN` (no new secret). The pilot form's own ten-minute window receives
+that key in place of the address. Tests: [test/edge-rate-limit.test.ts](../test/edge-rate-limit.test.ts).

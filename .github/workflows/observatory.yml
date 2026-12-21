@@ -1,5 +1,6 @@
 # Website security grade (30 November): Mozilla HTTP Observatory (its public v2 API) scans our two public test sites
-# nightly and on demand: the relay Worker (kit11.max-31b.workers.dev) and the hosted /try
+# nightly and on demand: the relay Worker on its public address (purseragent.com; since 21 Dec 2026 its workers.dev
+# address answers 301 for every public page, worker/src/canonicalHost.ts) and the hosted /try
 # (purser-try.max-31b.workers.dev). The scan is Mozilla's: it fetches each site's front page and grades its HTTP
 # headers (CSP, HSTS, cookies, framing, MIME sniffing, referrer, redirects, CORS, SRI). The job fails when a site
 # grades below A or fails any test. Read-only: nothing is sent but the host name. The README's badge is shields.io's
@@ -22,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [kit11.max-31b.workers.dev, purser-try.max-31b.workers.dev]
+        host: [purseragent.com, purser-try.max-31b.workers.dev]
     env:
       HOST: ${{ matrix.host }}
     steps:

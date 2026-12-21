@@ -68,10 +68,14 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/users": "access.change",
   "POST /v1/users/{id}/enrolment": "access.change",
   "POST /v1/users/{id}/erase": "access.change",
+  // 21 Dec 2026 (GDPR Art. 16): an owner's correction of a person's name or e-mail is a change to who is reached.
+  "POST /v1/users/{id}/profile": "access.change",
   "POST /v1/users/{id}/deactivate": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
   "GET /v1/access-review.csv": "data.export",
+  // 21 Dec 2026 (GDPR Arts. 15, 20): a person downloading their own data.
+  "GET /v1/me/data": "data.export",
   "POST /v1/connect/{provider}/finish": "access.change",
   "DELETE /v1/connect/{provider}": "access.change",
   "POST /v1/close": "access.change",

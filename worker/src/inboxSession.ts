@@ -8,7 +8,7 @@
 // has ACCESS_TEAM_DOMAIN and ACCESS_AUD (neither is a secret: the Access app's audience tag and team domain); the
 // typed inbox key keeps working either way.
 import { z } from "zod";
-import { PILOT_INVOICE_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH } from "../../src/business/pilotRequest.js";
+import { PILOT_INVOICE_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_SUBJECT_PATH, PILOT_TEST_NOTICE_PATH } from "../../src/business/pilotRequest.js";
 
 export const INBOX_SESSION_COOKIE = "__Host-purser-inbox";
 /** Eight hours: shorter than the Access session (24 h); a new visit to /inbox makes a new one. */
@@ -122,7 +122,7 @@ export async function sessionValid(cookieHeader: string | null, secret: string, 
   }
 }
 
-const OWNER_PATHS = new Set([PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH, PILOT_INVOICE_PATH]);
+const OWNER_PATHS = new Set([PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH, PILOT_INVOICE_PATH, PILOT_SUBJECT_PATH]);
 
 /** An owner-path call with a valid session gets the inbox key added here; any other request goes on as it came. */
 export async function inboxSessionRequest(req: Request, env: Env, now: number): Promise<Request> {

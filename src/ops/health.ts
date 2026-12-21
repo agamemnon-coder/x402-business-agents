@@ -21,6 +21,11 @@ import { lastMoneySliMiss, MONEY_SLI_ALERT } from "./moneySli.js";
 import { agentDrifts } from "./agentBaseline.js";
 import { configDriftAlert } from "./configDrift.js";
 import { unownedExceptions } from "../finance/exceptions.js";
+import { listState } from "../compliance/sanctions/screen.js";
+import { sanctionsSettings } from "../compliance/sanctions/gate.js";
+
+/** /health's alert for a stale or missing official sanctions list (src/compliance/sanctions/gate.ts). */
+export const SANCTIONS_LIST_ALERT = "sanctions_list_stale";
 
 /** /health's alert for a canary account found (src/policy/canary.ts). */
 export const CANARY_ALERT = "canary_tripped";
@@ -109,6 +114,10 @@ export function health(db: DB, now = new Date()): Health {
   const rec = lastReconciliation(db);
   if (rec && rec.differences > 0) alerts.push({ code: "reconciliation_difference", severity: "critical", since: rec.at, words: `The last reconciliation found ${rec.differences} difference(s) between the ledger and the outside services.` });
   if (rec && now.getTime() - Date.parse(rec.at) > RECONCILE_STALE_AFTER_MS) alerts.push({ code: "reconciliation_stale", severity: "warning", since: rec.at, words: "The reconciliation has not run for over three hours." });
+  // 21 Dec 2026: the official sanctions list, when this process screens against one, older than the CFO policy allows
+  // (sanctions.max_age_days) or not loadable: payments above the limit to pay alone wait until it is updated.
+  const sanctions = has(db, "settings") ? listState(sanctionsSettings(db).maxAgeDays, now) : null;
+  if (sanctions && (sanctions.status === "stale" || sanctions.status === "missing")) alerts.push({ code: SANCTIONS_LIST_ALERT, severity: "warning", since: sanctions.updated_at, words: `Sanctions screening: ${sanctions.words}. Until then, payments above the limit to pay alone wait (sanctions.stale_hold).` });
 
   const stuck = db.prepare("SELECT p.proposal_id, MAX(a.ts) AS since FROM proposals p JOIN audit_log a ON a.subject = p.proposal_id AND a.event IN ('proposal.executing', 'proposal.resumed') WHERE p.status = 'EXECUTING' GROUP BY p.proposal_id").all() as { proposal_id: string; since: string }[];
   for (const s of stuck.filter((x) => now.getTime() - Date.parse(x.since) > STUCK_AFTER_MS)) {

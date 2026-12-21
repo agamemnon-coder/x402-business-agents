@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by |
 |---|---|---|---|---|
-| The maintainer, as AI system owner ([ai-policy.md](ai-policy.md#roles)) | 1.0, for Purser 1.5 | 26 November 2026 | 26 May 2027, and with every release that changes an agent, a model or a guardrail | Nobody else: no counsel, no notified body, no deployer |
+| The maintainer, as AI system owner ([ai-policy.md](ai-policy.md#roles)) | 1.1, for Purser 1.5: the talk round's model, the transparency surfaces, the monitoring plan (21 Dec 2026) | 26 November 2026; 21 December 2026 | 26 May 2027, and with every release that changes an agent, a model or a guardrail | Nobody else: no counsel, no notified body, no deployer |
 
 > [!IMPORTANT]
 > **Test money / sandbox; not legal advice.** Art. 11 and Annex IV bind the provider of a **high-risk** AI system.
@@ -32,7 +32,7 @@
 | Annex IV 1 | Purser |
 |---|---|
 | (a) Intended purpose, provider, version | Lets AI agents pay a business's suppliers, refund its customers and keep its balances above their floors, within limits the CFO sets; above a limit, the CFO signs the exact terms with a passkey. Intended users: a business's finance team (CFO, a second approver, a controller). Provider: the open-source project `agamemnon-coder/x402-business-agents`, maintained by @agamemnon-coder. Version: 1.5, in [package.json](../../package.json) and the [changelog](../../CHANGELOG.md) |
-| (b) Interaction with other hardware, software and AI systems | Anthropic's Claude models through the Claude API; Airwallex (payouts, cards, Airi), Alta testnet (agent payments, the log's anchor), Cloudflare (the approval relay, Purser Cloud); other agents through the [agent API](../agent-api.md) and the [MCP server](../mcp.md). Every outside service is in the [third-party register](third-parties.md) |
+| (b) Interaction with other hardware, software and AI systems | Anthropic's Claude models through the Claude API; Airwallex (payouts, cards, Airi), Alta testnet (agent payments, the log's anchor), Cloudflare (the approval relay, Purser Cloud); other agents through the [agent API](../agent-api.md) and the [MCP server](../mcp.md). Every outside service is in the [third-party register](third-parties.md). No Cloudflare Workers AI or AI Gateway is used at this version (the pilot desk's Workers AI read was removed on 15 Dec 2026) |
 | (c) Software versions, update requirements | Node 22.20 or later (or 24.5 or later); dependencies pinned in `package-lock.json` and listed in the SBOM ([sbom.cdx.json](../security/sbom.cdx.json)); updates come as releases signed with Sigstore provenance ([releasing.md](../releasing.md)) |
 | (d) Forms in which it is made available | The source repository and its signed releases (MIT licence); Purser Cloud as a public test preview with made-up companies, and a private console preview; no customer uses it |
 | (e) Hardware it runs on | The runner on the owner's machine; the relay and Purser Cloud on Cloudflare Workers; a phone with a passkey (Face ID) for approvals |
@@ -56,6 +56,7 @@ every output with code before use. The model per role, as the code sets it:
 | Sourcing agent (autonomy runs) | `claude-haiku-5-5` | `src/autonomy/sourcingCore.ts` (`SOURCING_MODEL`) |
 | Negotiation | `claude-haiku-5-5` | `src/negotiate/claude.ts` (`NEGOTIATE_MODEL`) |
 | Ask Purser (Purser Cloud) | `claude-haiku-5-5` | `cloud/src/ask/model.ts` (`ASK_MODEL`) |
+| Talk the agent round on /try/sign (off by default) | `claude-haiku-5-5` | `src/try/claude.ts` (`HAIKU`), used by `worker/src/talkRound.ts` |
 
 The Kit 11 agents' models are in [agents.md](../agents.md); the payables Checker, Coder and Payer were measured on
 three models ([agent-evals.md](../agent-evals.md)). A model's answer is structured output checked against a schema,
@@ -176,13 +177,22 @@ None drawn up: the EU declaration Art. 47 describes is for high-risk systems, an
 
 ## 9. Post-market monitoring
 
-No post-market monitoring plan in the sense of Art. 72 exists. What watches the system in use today:
+No plan in the form of the Commission's Art. 72(3) template exists. A plan proportionate to the project, with what
+reaches a person by itself and what is read on a fixed day, and the AI incident path, is in
+[qms.md](qms.md#h-post-market-monitoring). Its pieces:
 
 - each model reading is an audit row with the model, request id, input hash and token use (PC-16);
 - every refusal and hold is recorded with its reason (PC-11), and the ledger is reconciled with the rails every hour (PC-15);
+- the AI incident monitors on the health page (`src/dashboard/health.ts`), read monthly; none pushes to a phone yet;
 - the controller reads the compliance evidence each month, the automation-bias signal included ([README.md](README.md#run-it));
-- incidents are classified and handled as in [incident-response.md](incident-response.md);
-- the AI policy, this document and the impact assessment are reviewed together ([qms.md](qms.md#h-post-market-monitoring)).
+- incidents are classified and handled as in [incident-response.md](incident-response.md) and [qms.md](qms.md#i-ai-incidents-and-serious-malfunctions);
+- the AI policy, this document and the impact assessment are reviewed together.
+
+## 10. Transparency to the people who meet it (Art. 50)
+
+Not part of Annex IV; recorded here so the documentation covers it. Where a person meets AI, the page says so at the
+first interaction, and AI-written text carries the marks of `src/lib/aiMark.ts`. The list of surfaces and their tests:
+[ai-act-classification.md](ai-act-classification.md#transparency-art-50).
 
 ## See also
 

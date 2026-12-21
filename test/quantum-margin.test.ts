@@ -6,6 +6,7 @@
 // ChaCha20-Poly1305, a GCM tag under 128 bits, an HMAC tag truncated under 128 bits, and randomBytes /
 // getRandomValues of fewer than 16 bytes. Each legitimate use is allowlisted below by file and line text, with the
 // reason; an allowlist entry that no longer matches anything fails too, so the list cannot go stale.
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -140,11 +141,24 @@ const ALLOWED: Allowed[] = [
   { file: "src/redteam/night.ts", rule: "short-random", line: /nonce: `nonce-\$\{randomBytes\(8\)/, reason: "the red team's TAP test message nonce (replay id in a test harness against a sandbox), not a key" },
   { file: "src/visa/tapLiveRun.ts", rule: "short-random", line: /cardSuffix \?\? `tap-/, reason: "a sandbox card label" },
   { file: "src/visa/tapLiveRun.ts", rule: "short-random", line: /keyId: `purser-sourcing-live-\$\{randomBytes\(6\)/, reason: "a key's public id, not key material" },
+  { file: "scripts/purser-key/hid.ts", rule: "short-random", line: /export async function openChannel\(.*randomBytes\(8\)/, reason: "the CTAPHID INIT nonce, 8 bytes as CTAP 2.1 fixes it for CTAPHID_INIT: it only pairs the key's INIT answer with this request on the broadcast channel; the PIN, the assertion and every signature are what protect the ceremony" },
 ];
+
+/**
+ * The files git does not ignore (21 Dec 2026): an ignored file is a local build's output, not code Purser ships or runs
+ * from the repository (fuzz/.out/, the fuzz harness's bundle of a dependency, written by a local `npm run fuzz`). Without
+ * git, nothing counts as ignored.
+ */
+function tracked(paths: string[]): string[] {
+  const rels = paths.map((f) => f.slice(root.length));
+  const r = spawnSync("git", ["check-ignore", "--stdin"], { cwd: root, input: rels.join("\n"), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const ignored = new Set(r.status === 0 ? r.stdout.split("\n").filter(Boolean) : []);
+  return paths.filter((_, i) => !ignored.has(rels[i]!));
+}
 
 const found: { file: string; n: number; rule: Rule; text: string }[] = [];
 for (const dir of ROOTS) {
-  for (const f of files(join(root, dir))) {
+  for (const f of tracked(files(join(root, dir)))) {
     const rel = f.slice(root.length);
     readFileSync(f, "utf8").split("\n").forEach((line, i) => {
       for (const rule of hits(stripComment(line))) found.push({ file: rel, n: i + 1, rule, text: line.trim() });

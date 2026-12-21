@@ -101,6 +101,21 @@ flowchart LR
 - **Keep and move.** Every clone is a full copy of the repository; the CI workflows are YAML that another CI can run.
   The release signatures (Sigstore) stay verifiable.
 
+## EU sanctions list
+
+**Important** for sanctions screening, not for the payment itself.
+
+- **The day it is gone.** Nothing changes at once: payments are screened against the dataset committed under
+  `docs/evidence/sanctions/` (its SHA-256 checked against its record at the runner's start), never against the
+  publisher. Once that dataset is older than the CFO policy's `sanctions.max_age_days` (7 by default), the runner warns
+  and holds every payment above the limit to pay alone until the list is updated (`sanctions.stale_hold`,
+  `src/compliance/sanctions/gate.ts`); a missing or unverifiable dataset holds the same way: fail closed.
+- **Keep.** The committed dataset and its record (when, from where, each file's SHA-256) as they were.
+- **Move.** The same list from the EU open data portal, fed in with `npm run sanctions:update -- --from <dir>`, which
+  runs every check a download does; or a commercial screening provider behind the same screening functions
+  (`src/compliance/sanctions/screen.ts`), with its own tests of the refusal.
+- **Time.** Not measured; it has not been done.
+
 ## Contracts: what a production contract must include
 
 **No contract yet: test accounts.** Every provider in the register is used on its standard sandbox, testnet or

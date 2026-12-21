@@ -79,20 +79,56 @@
       "open_questions": [
         { "topic": "data retention and zero data retention (ZDR)", "status": "to confirm by owner", "question": "For the organization and API key Purser uses, how long does Anthropic retain the inputs and outputs of Messages API requests (invoice text, the agents' prompts, structured outputs), is zero data retention (ZDR) in force for that organization, and does it cover every feature Purser uses (structured outputs and PDF documents on the Messages API)?", "why": "Invoices carry supplier names, bank details and amounts (Restricted); the DPIA, the record of processing and the transfer assessment need the retention period. The repository records no agreement on it: a developer API key on Anthropic's standard terms." }
       ],
-      "code": ["src/claude/", "cloud/src/ask/model.ts"]
+      "code": ["src/claude/", "cloud/src/ask/model.ts", "src/lib/anthropicBase.ts"]
+    },
+    {
+      "id": "aws-bedrock",
+      "name": "Amazon Web Services (Bedrock, Claude fallback)",
+      "service": "Optional, off unless configured: the same Claude models through Amazon Bedrock, used only when Anthropic's API is down, slow or rate-limited (src/lib/aiChain.ts, docs/security/ai-availability.md)",
+      "functions": ["Answers a Claude call Anthropic's API could not, for the models the owner mapped (AI_BEDROCK_MODELS); every answer is checked by code as Claude's is", "Never approves, pays or holds a payment key"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "bedrock-runtime.<AI_BEDROCK_REGION>.amazonaws.com, only when AI_BEDROCK_REGION, AI_BEDROCK_MODELS and the secret AWS_BEARER_TOKEN_BEDROCK are all set",
+      "data_shared": [
+        { "level": "Restricted", "what": "Only when configured and Anthropic's API failed: what that Claude call carries (invoice text to read, an agent's prompt, a person's question to Ask Purser)" }
+      ],
+      "location": "The AWS region the owner sets (AI_BEDROCK_REGION); configured on no deployment as of 21 Dec 2026",
+      "contract": "none: off unless the owner configures it, on AWS's standard terms",
+      "substitutes": "Leave it off: Anthropic's API alone, then Purser's parser with the invoice held for a person",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/lib/aiChain.ts"]
+    },
+    {
+      "id": "cloudflare-workers-ai",
+      "name": "Cloudflare Workers AI (Ask Purser's fallback model)",
+      "service": "Optional, off unless configured: a Workers AI model answers Ask Purser's chat, labelled \"Fallback model\", when Claude cannot be reached (cloud/src/ask/fallback.ts); never an invoice, a triage or a payment",
+      "functions": ["Ask Purser's fallback answer, read-only, through the same sentence checks as Claude's"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "the Worker's Workers AI binding (AI) with AI_FALLBACK_WORKERS_AI_MODEL set; no outside host",
+      "reached_through": "cloudflare",
+      "data_shared": [
+        { "level": "Restricted", "what": "Only when configured and Claude could not be reached: a person's question to Ask Purser, the docs passages and the read-only tool answers of that question" }
+      ],
+      "location": "Cloudflare's network (docs/privacy/data-inventory.md); configured on no deployment as of 21 Dec 2026",
+      "contract": "none: off unless the owner configures it, on Cloudflare's standard terms",
+      "substitutes": "Leave it off: Ask Purser then answers from the docs alone, labelled, when Claude cannot be reached",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/src/ask/fallback.ts"]
     },
     {
       "id": "cloudflare",
       "name": "Cloudflare",
       "service": "Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud",
-      "functions": ["Serves the phone's approval pages and relays signed approvals to the runner", "Hosts Purser Cloud and its data", "E-mails Purser's owner each stored pilot request (opt-in, PILOT_EMAIL_TO, a verified destination address)", "Counts the public site's page views with Web Analytics, only when the owner sets WEB_ANALYTICS_TOKEN: no cookie, nothing kept by Purser (worker/src/webAnalytics.ts)"],
+      "functions": ["Serves the phone's approval pages and relays signed approvals to the runner", "Hosts Purser Cloud and its data", "E-mails Purser's owner each stored pilot request (opt-in, PILOT_EMAIL_TO, a verified destination address)", "Counts the public site's page views with Web Analytics, only when the owner sets WEB_ANALYTICS_TOKEN: no cookie, nothing kept by Purser (worker/src/webAnalytics.ts)", "Relays Purser's Claude API calls to Anthropic through the owner's AI Gateway (purser-anthropic: logging off, cache off, 60 requests a minute), only when the owner sets ANTHROPIC_GATEWAY_URL (src/lib/anthropicBase.ts); unset, Claude is called at api.anthropic.com"],
       "criticality": "critical",
-      "hosts": ["api.cloudflare.com", "challenges.cloudflare.com", "cloudflare-dns.com", "static.cloudflareinsights.com", "cloudflareinsights.com"],
+      "hosts": ["api.cloudflare.com", "challenges.cloudflare.com", "cloudflare-dns.com", "static.cloudflareinsights.com", "cloudflareinsights.com", "gateway.ai.cloudflare.com"],
       "data_shared": [
         { "level": "Restricted", "what": "Everything Purser Cloud stores and every request it serves (the books, documents, people, security logs)" },
         { "level": "Secret", "what": "Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear)" },
         { "level": "Public", "what": "The DNS names the domain check looks up (Purser's own domains), over DNS over HTTPS (cloudflare-dns.com)" },
-        { "level": "Internal", "what": "Only when WEB_ANALYTICS_TOKEN is set: each view of a counted public page, sent by the visitor's browser (the page's address and the referrer without query or fragment, the browser's user agent and load timings, and the network address the request comes from, as with every request Cloudflare serves); no cookie, no browser storage, nothing kept by Purser" }
+        { "level": "Internal", "what": "Only when WEB_ANALYTICS_TOKEN is set: each view of a counted public page, sent by the visitor's browser (the page's address and the referrer without query or fragment, the browser's user agent and load timings, and the network address the request comes from, as with every request Cloudflare serves); no cookie, no browser storage, nothing kept by Purser" },
+        { "level": "Restricted", "what": "Only when ANTHROPIC_GATEWAY_URL is set: the Claude API requests and answers pass through AI Gateway on their way to and from Anthropic (what the Anthropic row lists); the gateway's logging is off, so no prompt or answer is stored at Cloudflare" }
       ],
       "location": "D1 placed in western Europe (--location weur); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned (docs/privacy/data-inventory.md)",
       "contract": "none negotiated: the maintainer's account on Cloudflare's standard terms",
@@ -462,6 +498,63 @@
       "substitutes": "Another registry or a git dependency; the check itself is optional",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/ops/ownerAccounts.ts"]
+    },
+    {
+      "id": "indexnow",
+      "name": "IndexNow (api.indexnow.org)",
+      "service": "A shared endpoint of search engines (Bing, Yandex, Seznam, Naver and others): a site tells them which of its public pages changed",
+      "functions": ["Receives the public site's sitemap URLs when the owner runs npm run indexnow (scripts/indexnow.ts), so the engines fetch the changed pages"],
+      "criticality": "optional",
+      "hosts": ["api.indexnow.org"],
+      "data_shared": [{ "level": "Public", "what": "The public site's own page addresses and its IndexNow key, which is public by design; no company or personal data" }],
+      "location": "The search engines' shared public endpoint",
+      "contract": "none: a public protocol, used without an account",
+      "substitutes": "Submitting the sitemap in each engine's webmaster tools, or waiting for their crawlers; the submission itself is optional",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/lib/indexNow.ts", "scripts/indexnow.ts"]
+    },
+    {
+      "id": "eu-sanctions-list",
+      "name": "European Commission (EU consolidated financial sanctions list)",
+      "service": "The official consolidated list of persons, groups and entities subject to EU financial sanctions, published as a public file",
+      "functions": ["Supplies the list Purser screens every payee and pilot company against: the owner downloads it with npm run sanctions:update (scripts/sanctions-update.ts) and commits the checked dataset under docs/evidence/sanctions/; payments read the committed dataset, never the publisher"],
+      "criticality": "important",
+      "hosts": ["webgate.ec.europa.eu"],
+      "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; names are screened locally, no company or personal data is sent" }],
+      "location": "The European Commission's public file service",
+      "contract": "none: a public file, downloaded without an account",
+      "substitutes": "The same list from the EU open data portal (data.europa.eu), or a commercial screening provider; the UN and OFAC lists add to it but do not replace it",
+      "exit_plan": "exit-plans.md#eu-sanctions-list",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
+    },
+    {
+      "id": "un-sanctions-list",
+      "name": "United Nations Security Council (consolidated sanctions list)",
+      "service": "The Security Council's consolidated sanctions list, published as a public XML file",
+      "functions": ["Adds the UN list to the screening dataset when the owner runs npm run sanctions:update -- --un (or --all)"],
+      "criticality": "optional",
+      "hosts": ["scsanctions.un.org"],
+      "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; no company or personal data is sent" }],
+      "location": "The United Nations' public file service",
+      "contract": "none: a public file, downloaded without an account",
+      "substitutes": "The EU list, which carries the UN's designations into EU law, or a commercial screening provider",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
+    },
+    {
+      "id": "ofac-sdn-list",
+      "name": "US Treasury OFAC (SDN list)",
+      "service": "The Office of Foreign Assets Control's Specially Designated Nationals list, published as a public CSV file",
+      "functions": ["Adds the SDN list (and its EVM addresses) to the screening dataset when the owner runs npm run sanctions:update -- --ofac (or --all)"],
+      "criticality": "optional",
+      "hosts": ["sanctionslistservice.ofac.treas.gov"],
+      "data_shared": [{ "level": "Public", "what": "Nothing of Purser's: a plain download of the public list; no company or personal data is sent" }],
+      "location": "The US Treasury's public sanctions list service",
+      "contract": "none: a public file, downloaded without an account",
+      "substitutes": "A commercial screening provider; the EU list is the one Purser must apply",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/compliance/sanctions/list.ts", "scripts/sanctions-update.ts"]
     }
   ]
 }

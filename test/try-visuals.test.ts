@@ -11,7 +11,7 @@ describe("the /try visual layer", () => {
   it("is on the page: its style in the page's one style tag, its code a block at the end of the page's one script", () => {
     const html = tryPage("N0NCE", { origin: "https://x.test", rpId: "x.test" });
     expect(html).toContain(VIS_CSS);
-    expect(html.match(/<script\b[^>]*>/gi)).toEqual(['<script type="module" nonce="N0NCE">']);
+    expect(html.match(/<script\b(?! type="application\/ld\+json")[^>]*>/gi)).toEqual(['<script type="module" nonce="N0NCE">']); // (21 Dec 2026: the JSON-LD block is data, never run)
     expect(html).toContain(`\n${js}</script>`);
     expect(js.startsWith("{\n") && js.endsWith("}\n")).toBe(true);
   });

@@ -9,6 +9,8 @@ import { ensurePqTls, mlkemAvailable } from "../lib/pqTls.js";
 import { instrumentFetch } from "../lib/tlsFailures.js";
 import { enforceOutboundPolicy } from "../lib/outboundPolicy.js";
 import { watchConfigDrift } from "./configDrift.js";
+import { installCommittedSanctionsList } from "../compliance/sanctions/committed.js";
+import { listState } from "../compliance/sanctions/screen.js";
 
 const root = resolve(import.meta.dirname, "../..");
 // X25519MLKEM768 offered first on every outbound TLS connection of this process, before anything connects
@@ -28,3 +30,9 @@ instrumentFetch((event, f) => console.error(JSON.stringify({ ts: new Date().toIS
 enforceOutboundPolicy((event, f) => console.error(JSON.stringify({ ts: new Date().toISOString(), level: "warn", event, ...f })));
 // P20-008: the security configuration held to the committed manifest, now and every ten minutes (an alert, not a stop).
 watchConfigDrift(root, (problems) => console.error(JSON.stringify({ ts: new Date().toISOString(), level: "warn", event: "runner.config_drift", files: problems.slice(0, 20) })));
+// 21 Dec 2026 (regulatory perimeter row 5): the official sanctions list every payee is screened against
+// (src/compliance/sanctions/gate.ts), the dataset npm run sanctions:update commits. Not loadable: it counts as missing,
+// and payments above the limit to pay alone wait (fail closed); stale: the same, and /health says so.
+installCommittedSanctionsList(root);
+const sanctions = listState(7);
+if (sanctions.status !== "fresh") console.warn(`warning: ${sanctions.words}`);

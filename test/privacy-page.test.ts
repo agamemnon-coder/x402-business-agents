@@ -1,12 +1,15 @@
 // /privacy (20 Nov; outside audit, finding 3.4): a short public page, under "More" and in the footer, that says what is
 // kept, for how long and who processes it, links the engineering inventory and its subprocessor list, gives the contact
 // the owner asked to publish, says it is not legal advice, carries no founder bio, and stays within its word budget.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
-import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, WEB_ANALYTICS_LINE, privacyPage } from "../src/redesign/privacy.js";
+import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, COOKIES, controllerLine, DUTCH_SUMMARY, INVENTORY_DOC, LOGS_LINE, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PILOT_SIGNIN_LINES, PRIVACY_CONTACT, RELAY_COOKIE, TRY_MARK_COOKIE, RETENTION_DOC, SECURITY_CONTACT, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, WEB_ANALYTICS_LINE, privacyPage } from "../src/redesign/privacy.js";
+import { FLOW_COOKIE, IDENTITY_COOKIE, PROVIDERS, pilotSigninResponse } from "../worker/src/pilotSignin.js";
+import { INBOX_SESSION_COOKIE } from "../worker/src/inboxSession.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { PRIVACY_PAGE } from "../src/servers/dashboard.js";
@@ -30,7 +33,7 @@ function grepFiles(dir: string, re: RegExp, out: string[] = []): string[] {
 
 describe("/privacy", () => {
   it("is served by the site, listed under More and in the footer, and built once", () => {
-    expect(PRIVACY_PAGE).toBe(html);
+    expect(PRIVACY_PAGE).toBe(withSeo(html, "/privacy")); // 21 Dec 2026: the served page carries its search head (src/redesign/seoHead.ts)
     const pages = buildPages() as unknown as Pages;
     const res = pageResponse(new Request("https://x.test/privacy"), pages);
     expect(res?.status).toBe(200);
@@ -58,7 +61,9 @@ describe("/privacy", () => {
     const register = loadRegister();
     const recipients = new Set(ACTIVITIES.flatMap((a) => a.recipients));
     expect(SUBPROCESSORS.map((s) => s.id).sort()).toEqual([...recipients].sort());
-    expect(SUBPROCESSORS.length).toBe(18);
+    // 22 since 21 Dec 2026: the owner's own notice channels for a pilot request (Telegram, CallMeBot, Discord; R10) and
+    // GitHub for security reports (R16).
+    expect(SUBPROCESSORS.length).toBe(22);
     for (const s of SUBPROCESSORS) {
       const p = register.providers.find((x) => x.id === s.id)!;
       expect(p, s.id).toBeDefined();
@@ -74,7 +79,9 @@ describe("/privacy", () => {
 
   it("gives the published contact, says it is not legal advice, and holds no founder bio", () => {
     expect(html).toContain(`href="mailto:${PRIVACY_CONTACT}"`);
-    expect(PRIVACY_CONTACT).toBe("max.geurtsen@outlook.com");
+    // 21 Dec 2026: a role address on Purser's own domain, no longer the owner's personal one.
+    expect(PRIVACY_CONTACT).toBe("privacy@purseragent.com");
+    expect(html).not.toMatch(/outlook\.com/i);
     expect(text).toContain(`${NOT_LEGAL_ADVICE}.`);
     for (const doc of [INVENTORY_DOC, RETENTION_DOC]) expect(read(doc)).toContain(`**${NOT_LEGAL_ADVICE}.**`);
     expect(text).not.toMatch(/founder|biography|\bbio\b|Geurtsen is|about me/i);
@@ -87,11 +94,14 @@ describe("/privacy", () => {
   // recipients (357 as built).
   // 30 Nov, review: no company is registered yet. The page claimed "Registered with the KvK" and "A company registered in
   // the Netherlands (KvK)"; it now names the controller as it is, and shows a company only once COMPANY_LEGAL is set.
-  it("claims no KvK registration while no company is registered, and names the controller truthfully", () => {
-    expect(COMPANY_LEGAL).toBeNull();
-    expect(html).not.toMatch(/KvK [0-9]|registered with the KvK|registered in the Netherlands|Chamber of Commerce/i);
-    expect(text).toContain("Purser: Run by its maintainer, a private person in the Netherlands (EU). No company is registered yet; its name, address and KvK number will appear here once it is.");
+  // 21 Dec 2026: Purser is an eenmanszaak registered with the KvK (99470160); the page names it, with no address it does
+  // not have to show, and says the owner is the controller in person.
+  it("names the eenmanszaak and its KvK number, and nothing it is not", () => {
+    expect(COMPANY_LEGAL).toEqual({ name: "Purser, an eenmanszaak (sole proprietorship)", address: null, kvk: "99470160" });
+    expect(text).toContain("Purser: Purser, an eenmanszaak (sole proprietorship), KvK 99470160, the Netherlands (EU).");
+    expect(html).not.toMatch(/B\.V\.|Chamber of Commerce registration pending|No company is registered yet/);
     expect(controllerLine({ name: "Purser B.V.", address: "Example 1, Amsterdam", kvk: "12345678" })).toBe("Purser: Purser B.V., Example 1, Amsterdam, KvK 12345678, the Netherlands (EU).");
+    expect(controllerLine(null)).toContain("No company is registered yet");
     // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser, and /privacy says so.
     expect(text).toContain("United States: Claude on for the public demo's Ask Purser; for your company only when switched on");
   });
@@ -106,7 +116,8 @@ describe("/privacy", () => {
     expect(visibleWords(html)).toBeLessThanOrEqual(540);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
-    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(7);
+    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary.
+    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(9);
     expect(html).not.toMatch(/<details class="fold" open/);
   });
 });
@@ -172,5 +183,72 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
     expect(found.size).toBeGreaterThan(15);
     expect(notKeys.filter((k) => /^(purser\.(cloud|ask|try|tour|stage|negotiate|filed|read|present|calls|card-design|awl)|kit11\.(view|runner|seq)|purser-try-)/.test(k)), "storage keys /privacy does not list").toEqual([]);
     expect(said).toContain("approval page's keys");
+  });
+});
+
+// 21 Dec 2026 (GDPR review; Telecommunicatiewet Art. 11.7a): every cookie any code sets is listed, with when, why and how
+// long; each is set only after the visitor's own action, for what it asked; the public pages set none; signing in to the
+// pilot form sets only its own two, and only when started. The notice says what the sign-in provider shares, that the
+// sign-in sends the request, that no model reads it, what the servers log, and a Dutch summary.
+describe("/privacy: cookies, the pilot sign-in, logs and the Dutch summary (21 Dec 2026)", () => {
+  const all = (html.match(/<section class="card pv-sec" id="controller"[\s\S]*?<\/section>/) ?? [""])[0];
+  const said = all.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+
+  it("lists every __Host- cookie the code sets, each from the constant that names it, and the page names each", () => {
+    for (const c of COOKIES) {
+      expect(read(c.source), c.name).toContain(`${c.constant} = "${c.name}"`);
+      expect(said, c.name).toContain(`A cookie, ${c.name}, only when ${c.when}`);
+      expect(c.lasts, c.name).toMatch(/minutes|hours/);
+    }
+    expect(FLOW_COOKIE).toBe("__Host-pilot_oauth");
+    expect(IDENTITY_COOKIE).toBe("__Host-pilot_id");
+    expect(INBOX_SESSION_COOKIE).toBe("__Host-purser-inbox");
+    // Every cookie name the Workers' code can set: each a __Host- name, each in COOKIES.
+    const names = new Set<string>();
+    for (const f of [...grepFiles("worker/src", /set-cookie/i), ...grepFiles("cloud/src", /set-cookie/i)]) for (const m of read(f).matchAll(/"(__(?:Host|Secure)-[A-Za-z0-9_-]+)"/g)) names.add(m[1]!);
+    expect([...names].sort()).toEqual(COOKIES.map((c) => c.name).sort());
+    expect(said).toContain("No other cookie: none for analytics, advertising or tracking");
+  });
+
+  it("sets no cookie on a public page, and the pilot sign-in only its own flow cookie, only once started", async () => {
+    const env = { RELAY_TOKEN: "relay-token-for-tests-0123456789", OAUTH_GITHUB_CLIENT_ID: "Iv1.testclientid", OAUTH_GITHUB_CLIENT_SECRET: "test-secret-not-real" };
+    const deps = { secret: env.RELAY_TOKEN, fetch: async () => new Response("{}", { status: 500 }) };
+    // Which providers are set: no cookie.
+    const list = await pilotSigninResponse(new Request("https://purseragent.com/api/pilot-signin"), env, deps);
+    expect(list!.headers.get("set-cookie")).toBeNull();
+    // A sign-in started by the visitor's click: the signed flow cookie, HttpOnly, Secure, SameSite=Lax, ten minutes.
+    const start = await pilotSigninResponse(new Request("https://purseragent.com/auth/pilot/github/start"), env, deps);
+    const cookie = start!.headers.get("set-cookie") ?? "";
+    expect(cookie.startsWith(`${FLOW_COOKIE}=`)).toBe(true);
+    expect(cookie).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+    expect(cookie).toMatch(/Max-Age=600\b/);
+    expect(start!.headers.get("location")).toContain(PROVIDERS.github.authorize);
+    // GitHub is asked for the profile and the e-mail addresses only.
+    expect(PROVIDERS.github.scope).toBe("read:user user:email");
+    for (const p of ["google", "microsoft"] as const) expect(PROVIDERS[p].scope).toBe("openid email profile");
+  });
+
+  it("says what the sign-in provider shares, that signing in sends the request, and that no model reads it", () => {
+    const words = PILOT_SIGNIN_LINES.join(" ");
+    for (const w of ["optional", "name and verified e-mail address", "Signing in sends your request at once", "never a token", "No AI model reads your request", "within one month"]) expect(words, w).toContain(w);
+    const collected = ((html.match(/<section class="card pv-sec" id="collected"[\s\S]*?<\/section>/) ?? [""])[0]).replace(/&#39;/g, "'");
+    for (const l of PILOT_SIGNIN_LINES) expect(collected, l).toContain(esc(l).replace(/&#39;/g, "'"));
+  });
+
+  it("says what the servers log, and the logs config keeps it true", () => {
+    expect(said).toContain(LOGS_LINE);
+    expect(LOGS_LINE).toMatch(/no network address, no browser, no location/);
+    expect(read("worker/wrangler.jsonc")).toMatch(/"invocation_logs": false/);
+  });
+
+  it("gives the rights' process: a month, an identity check without ID documents, Purser Cloud's own routes, the security contact", () => {
+    for (const w of ["within one month", "never with an ID document", "GET /v1/me/data", "POST /v1/me/name", "Portability (Art. 20)", SECURITY_CONTACT]) expect(said, w).toContain(w);
+  });
+
+  it("has a Dutch summary with the controller, the bases, the periods, the rights and the authority", () => {
+    const nl = (html.match(/<section class="card pv-sec" id="nederlands" lang="nl"[\s\S]*?<\/section>/) ?? [""])[0].replace(/&#39;/g, "'");
+    expect(nl).not.toBe("");
+    for (const w of ["KvK 99470160", "art. 6 lid 1 sub b", "12 maanden", "90 dagen", "Geen trackingcookies", "binnen een maand", "Autoriteit Persoonsgegevens", PRIVACY_CONTACT]) expect(DUTCH_SUMMARY.join(" "), w).toContain(w);
+    for (const l of DUTCH_SUMMARY) expect(nl).toContain(esc(l).replace(/&#39;/g, "'"));
   });
 });

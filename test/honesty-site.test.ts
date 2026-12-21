@@ -19,6 +19,8 @@ import { PAGE, TRY_PAGE, TRY_PAGE_OFFLINE, recordedLabel } from "../src/servers/
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
 import { trySignPage } from "../src/try/sign.js";
+/** Where the Visa Award is a fact read from the record of Airwallex's announcement (src/redesign/awards.ts): /press, /nl (21 Dec 2026) and llms.txt's "Awards:" line. */
+const AWARD_FACT_PAGES = ["press", "nl", "llms"];
 
 const { record } = loadRecord();
 /** The words as a person reads them: tags gone, entities decoded, white space single. */
@@ -270,7 +272,7 @@ describe("6. TAP's status (Visa, 5 Nov: not eligible Visa tooling), said once, o
     // 15 Dec 2026: Airwallex announced the winners and Purser won the Visa Award. /press says so, read from the committed
     // record of that announcement (docs/evidence/airwallex-hackathon-2026.json; test/press-page.test.ts holds each word to
     // it), so there the award's name is a fact, not a claim; TAP is still never counted as Visa tooling, there or anywhere.
-    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, entered: /\+ Visa Award|TAP counts as Visa tooling/i.test(body) || (name !== "press" && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, entered: false });
+    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, entered: /\+ Visa Award|TAP counts as Visa tooling/i.test(body) || (!AWARD_FACT_PAGES.includes(name) && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, entered: false });
   });
 });
 

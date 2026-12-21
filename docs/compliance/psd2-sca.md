@@ -32,8 +32,10 @@
   relies on it.
 - **Purser is not licensed** as a payment service provider and holds no client money: the money stays in the
   business's own Airwallex and Alta accounts, moved with the business's own keys. Whether running Purser Cloud for other
-  companies would be a payment initiation service has **not been assessed**; it would need a lawyer before Purser Cloud
-  moves real money for anyone but its operator.
+  companies would be a payment initiation service (or, for the balances it shows, an account information service) now
+  has an engineering reading, not a legal one: close to payment initiation when hosted, and outside PSD2 when a business
+  runs the runner itself ([financial-regulation.md](financial-regulation.md#is-purser-cloud-a-payment-service),
+  Counsel: open). It needs a lawyer before Purser Cloud moves real money for anyone but its operator.
 
 ## Two elements (RTS Art. 4)
 

@@ -272,7 +272,8 @@ function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
   }
   const hosts = [
     ...TLS_RULES.ownHosts.map((host) => ({ host, partner: null as string | null })),
-    ...TLS_RULES.partnerHosts.map((p) => ({ host: p.host, partner: p.partner as string | null })),
+    // A partner host added later is watched from its `since` day on: an earlier day's record stays what that day gave.
+    ...TLS_RULES.partnerHosts.filter((p) => !("since" in p) || p.since <= now.toISOString().slice(0, 10)).map((p) => ({ host: p.host, partner: p.partner as string | null })),
   ];
   for (const { host, partner } of hosts) {
     const t = latest.get(host);

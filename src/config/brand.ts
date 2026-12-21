@@ -6,7 +6,7 @@ import { SITE_URL } from "../ui/siteUrl.js";
 
 /**
  * The footer's line before its Contact link (the pilot's form, src/redesign/ui.ts footer). 30 Nov, the owner: the
- * personal address only on /privacy (src/redesign/privacy.ts PRIVACY_CONTACT, the controller's contact); no other page,
+ * controller's contact only on /privacy (src/redesign/privacy.ts PRIVACY_CONTACT; a role address since 21 Dec 2026); no other page,
  * README, llms.txt or generated pack carries it, so there is no contact address here any more.
  */
 export const CONTACT_LINE = "Pilot or partnership?";

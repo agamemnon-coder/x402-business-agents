@@ -526,6 +526,8 @@ export const CONTROLS: readonly Control[] = [
   { id: "privacy.lockdown_off", page: "privacy", action: "call.lockdown.off", loosens: true, does: "Lockdown Mode off" },
   { id: "privacy.turnstone_stop", page: "privacy", action: "call.turnstone.stop", loosens: false, does: "Stop Turnstone's sandbox now (no key)" },
   { id: "privacy.turnstone_resume", page: "privacy", action: "call.turnstone.resume", loosens: true, does: "Let Turnstone start again after Lockdown Mode (or root) stopped it (PIN and key)" },
+  { id: "privacy.dns_filter_on", page: "privacy", action: "call.dns.filter", loosens: false, does: "Filtered DNS on: every lookup over TLS to your Cloudflare Gateway location (PIN and key)" },
+  { id: "privacy.dns_filter_off", page: "privacy", action: "call.dns.filter", loosens: false, does: "Filtered DNS off: back to the image's default resolver (PIN and key)" },
   { id: "privacy.panel", page: "privacy", action: "call.system.panel", loosens: false, does: "Location, recent files, trash and temporary files" },
   { id: "updates.check", page: "updates", action: "call.update.check", loosens: false, does: "Check for a newer signed image" },
   { id: "updates.stage", page: "updates", action: "call.update.stage", loosens: false, does: "Stage the signed image" },

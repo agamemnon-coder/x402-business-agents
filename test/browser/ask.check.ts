@@ -278,16 +278,41 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   await ctx.close();
 }
 
-// 2b. The dialog on a phone: full screen.
+// 2b. The dialog on a phone: a sheet across the foot of the screen while it is empty, the full screen once asked.
+// Issue 675 (nightly 16 to 19 Dec): the panel was measured straight after the click, racing the frame's own "small"
+// message (13 Dec: the empty panel is small, cloud/src/ask/extras.ts PANEL_FRAME_CSS) and the height's transition, so
+// it read 844, 733, 344 or 200 px by luck. Now each state is measured once the frame has said it and the height settled.
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light", isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   watch(page, "console 390");
   await page.goto(`${ORIGIN}/`);
   await page.locator("#pask-fab").click();
-  const box = await page.locator("#pask-panel").boundingBox();
-  ok(box !== null && box.width >= 389 && box.height >= 840, `on a phone the dialog fills the screen (${box?.width}x${box?.height})`);
-  await page.frameLocator("#pask-panel iframe").getByRole("heading", { name: C.title, level: 1 }).waitFor();
+  const panel = page.locator("#pask-panel");
+  const phoneFrame = page.frameLocator("#pask-panel iframe");
+  /** The panel's box once its height has stopped moving (the transition is .35 s; at most 3 s). */
+  const settled = async () => {
+    let last = Number.NaN;
+    for (let i = 0; i < 60; i++) {
+      const b = await panel.boundingBox();
+      if (b && Math.abs(b.height - last) < 0.5) return b;
+      last = b?.height ?? Number.NaN;
+      await page.waitForTimeout(50);
+    }
+    return panel.boundingBox();
+  };
+  const phoneAsk = phoneFrame.getByLabel(C.label, { exact: true });
+  await phoneAsk.waitFor({ timeout: 10_000 });
+  await page.locator("#pask-panel.small").waitFor({ timeout: 5_000 });
+  const sheet = await settled();
+  ok(sheet !== null && sheet.width >= 389 && sheet.height >= 150 && sheet.height <= 260 && Math.abs(sheet.y + sheet.height - 844) <= 1, `empty, on a phone the dialog is a sheet across the foot of the screen (${sheet?.width}x${sheet?.height} at y ${sheet?.y})`);
+  await phoneAsk.fill("Is this test money?");
+  await phoneAsk.press("Enter");
+  await phoneFrame.locator(".msg.bot:not([aria-busy]) .meta").waitFor({ timeout: 15_000 });
+  await page.locator("#pask-panel:not(.small)").waitFor({ timeout: 5_000 });
+  const box = await settled();
+  ok(box !== null && box.width >= 389 && box.height >= 840, `asked, on a phone the dialog fills the screen (${box?.width}x${box?.height})`);
+  await phoneFrame.getByRole("heading", { name: C.title, level: 1 }).waitFor();
   await shot(page, "6-console-390-dialog");
   await page.frameLocator("#pask-panel iframe").getByRole("button", { name: C.close }).click();
   await page.waitForTimeout(200);

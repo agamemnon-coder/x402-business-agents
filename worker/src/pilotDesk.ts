@@ -29,7 +29,9 @@
 import { pilotMail, type MailFile, type PilotConfirmSend } from "./pilotMail.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
-import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest } from "../../src/business/pilotRequest.js";
+import { TERMS_FIELD, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
+import { PILOT_TERMS_CHANGED, PILOT_TERMS_REQUIRED } from "../../src/business/pilotRequest.js";
+import { IDEMPOTENCY_KEY, isHoneypotFilled, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, PILOT_TEST_NOTICE_PATH, PilotStatusBody, checkPilotRequest, newReference, pilotNoticeWords, receivedLine, type PilotRequest, PILOT_SUBJECT_PATH, PilotSubjectBody } from "../../src/business/pilotRequest.js";
 import { alertingFrom, deliver, type Alerting, type Channel, type ChannelKind, type Delivery, type Notice } from "../../src/ops/uptime.js";
 import type { FetchLike } from "../../src/ops/syntheticChecks.js";
 import type { PilotStatus, SigninProvider } from "../../src/business/pilotRequest.js";
@@ -120,10 +122,10 @@ const MAX_BODY_BYTES = 3_000_000;
 export const INVOICE_DAY_CAP = 20;
 const DAY_MS = 86_400_000;
 
-export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH;
+export const isPilotPath = (path: string): boolean => path === PILOT_REQUEST_PATH || path === PILOT_REQUESTS_ADMIN_PATH || path === PILOT_TEST_NOTICE_PATH || path === PILOT_FUNNEL_PATH || path === PILOT_CHALLENGE_PATH || path === PILOT_INVOICE_PATH || path === PILOT_SUBJECT_PATH;
 
 /** A stored request as the owner reads it; `company` and `message` only on a request stored before 10 December. */
-export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string }
+export interface PilotRow { reference: string; name: string; email: string; signed_in_with?: SigninProvider; phone?: string; residence?: string; comments?: string; invoice?: { name: string; size: number }; company?: string; message?: string; received_at: string; status: PilotStatus; status_at?: string; terms_accepted?: { version: string; sha256: string; at: string } }
 export interface PilotOptions {
   adminToken: string;
   /**
@@ -150,6 +152,13 @@ export interface PilotOptions {
    * e-mail sent, or null. Only the provider's name is kept (pilot_signin), never the ticket; missing: none is read.
    */
   signin?: (ticket: unknown, email: string, now: number) => Promise<SigninProvider | null>;
+  /**
+   * The terms a request must accept (21 Dec 2026, Art. 6:234 BW): set by the Worker only while PURSER_LEGAL_ENTITY parses
+   * (worker/src/index.ts), from the bundle's stamp (src/redesign/legal.ts legalTermsStamp). Then a request is refused
+   * unless its TERMS_FIELD is exactly the stamp's SHA-256, and stored with the version, that hash and the time
+   * (pilot_terms); nothing else of the person. Missing or null, as before: no acceptance asked, none stored.
+   */
+  terms?: LegalTermsStamp | null;
   /** Where the desk's one log line per stored request goes (the reference and whether the owner was told; no personal data). */
   log?: (line: Record<string, unknown>) => void;
 }
@@ -198,6 +207,9 @@ export class PilotDesk {
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
     // Sign-in to fill in the form (20 Dec 2026, ./pilotSignin.ts): which provider gave the e-mail, by its name only.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_signin (ref TEXT PRIMARY KEY, provider TEXT NOT NULL)");
+    // The terms accepted with a request (21 Dec 2026): their version, the SHA-256 of the accepted set and the time; a row
+    // only while the terms are live, deleted with its request.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_terms (ref TEXT PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, at INTEGER NOT NULL)");
   }
 
   /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
@@ -208,6 +220,7 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_signin WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
+    this.sql.exec("DELETE FROM pilot_terms WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
     this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
@@ -225,6 +238,7 @@ export class PilotDesk {
     }
     if (url.pathname === PILOT_INVOICE_PATH) return req.method === "GET" ? this.invoice(req, url) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_TEST_NOTICE_PATH) return req.method === "POST" ? this.testNotice(req) : json(405, { error: "method not allowed: POST" });
+    if (url.pathname === PILOT_SUBJECT_PATH) return req.method === "POST" ? this.subject(req) : json(405, { error: "method not allowed: POST" });
     if (url.pathname === PILOT_CHALLENGE_PATH) return req.method === "GET" ? this.challenge(req) : json(405, { error: "method not allowed: GET" });
     if (url.pathname === PILOT_FUNNEL_PATH) return req.method === "POST" ? this.funnel(req, url) : json(405, { error: "method not allowed: POST" });
     if (url.pathname !== PILOT_REQUEST_PATH) return json(404, { error: "not found" });
@@ -273,6 +287,13 @@ export class PilotDesk {
     if (this.count(ip) >= RATE_MAX) return refuse(429, "too many requests from this address; wait ten minutes");
     this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", ip, at);
     if (!checked.ok) return refuse(400, `please check: ${Object.entries(checked.errors).map(([f, e]) => `${f} (${e})`).join(", ")}`, { fields: checked.errors });
+    // The terms, once live: the box ticked for exactly the set this Worker publishes, or nothing is stored (Art. 6:234 BW).
+    const terms = this.o.terms ?? null;
+    if (terms) {
+      const accepted = body[TERMS_FIELD];
+      if (typeof accepted !== "string" || accepted === "") return refuse(400, PILOT_TERMS_REQUIRED, { code: "terms", fields: { terms: "required" } });
+      if (accepted !== terms.sha256) return refuse(409, PILOT_TERMS_CHANGED, { code: "terms_changed" });
+    }
     const v: PilotRequest = checked.value;
     const today = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n;
     if (today >= DAY_CAP) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
@@ -296,6 +317,7 @@ export class PilotDesk {
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
     const fileSha = v.invoice ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", v.invoice.bytes))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
     this.store(ref, v, at, fileSha);
+    if (terms) this.sql.exec("INSERT OR REPLACE INTO pilot_terms (ref, version, sha256, at) VALUES (?, ?, ?, ?)", ref, terms.version, terms.sha256, at);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
@@ -408,10 +430,11 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.name AS file_name, f.size AS file_size FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref ORDER BY r.at DESC").toArray() as { file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
+    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.name AS file_name, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[])
       .map((r): PilotRow => ({
         reference: r.ref, name: r.name, email: r.email, ...(r.provider ? { signed_in_with: r.provider } : {}), ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
         ...(r.file_name && r.file_size ? { invoice: { name: r.file_name, size: r.file_size } } : {}),
+        ...(r.terms_version && r.terms_sha256 && r.terms_at ? { terms_accepted: { version: r.terms_version, sha256: r.terms_sha256, at: new Date(r.terms_at).toISOString() } } : {}),
         ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
         status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
       }));
@@ -448,6 +471,67 @@ export class PilotDesk {
     this.sql.exec("INSERT OR REPLACE INTO pilot_status (ref, status, at) VALUES (?, ?, ?)", reference, status, at);
     (this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l))))({ level: "info", event: "pilot_request_status", reference, status });
     return json(200, { reference, status, status_at: new Date(at).toISOString() });
+  }
+
+  /**
+   * A person's rights over their pilot request (21 Dec 2026, GDPR Arts. 15, 17 and 20; docs/privacy/data-subject-requests.md):
+   * the owner, with the inbox key, asks for everything held for one e-mail address (compared without case) or one
+   * reference, as a copy (`export`, JSON: the person's portable copy) or to be erased (`erase`: the request, its status,
+   * its optional fields, its sign-in provider, its sample invoice and its key against duplicates, in one go, before the
+   * 12 months). Nothing of another person is read or touched. The log line names the action and how many requests,
+   * never the address. Copies outside this desk (the notices already sent to the owner's own channels and mailbox) are
+   * listed in the answer for the owner to delete by hand.
+   */
+  private async subject(req: Request): Promise<Response> {
+    const refused = await this.refuseUnlessOwner(req);
+    if (refused) return refused;
+    if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
+    const text = await req.text();
+    if (text.length > 1024) return json(413, { error: "too large" });
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
+    const parsed = PilotSubjectBody.safeParse(raw);
+    if (!parsed.success) return json(400, { error: "send {action: export or erase, and email or reference (exactly one)}" });
+    const ask = parsed.data;
+    const refs = (ask.email !== undefined
+      ? this.sql.exec("SELECT ref FROM pilot_requests WHERE lower(email) = lower(?) ORDER BY at", ask.email).toArray()
+      : this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ask.reference!).toArray()) as { ref: string }[];
+    const at = this.now().toISOString();
+    const elsewhere = "Copies outside this desk: each notice already sent to the owner's own channels (ntfy, Telegram, WhatsApp, Discord) and the owner's e-mail copy and the confirmation e-mail; delete those by hand in each place.";
+    const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
+    if (ask.action === "export") {
+      const requests = refs.map(({ ref }) => {
+        const r = this.sql.exec("SELECT ref, name, company, email, message, at FROM pilot_requests WHERE ref = ?", ref).toArray()[0] as { ref: string; name: string; company: string; email: string; message: string; at: number };
+        const st = this.sql.exec("SELECT status, at FROM pilot_status WHERE ref = ?", ref).toArray()[0] as { status: string; at: number } | undefined;
+        const x = this.sql.exec("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?", ref).toArray()[0] as { phone: string | null; residence: string | null; comments: string | null } | undefined;
+        const g = this.sql.exec("SELECT provider FROM pilot_signin WHERE ref = ?", ref).toArray()[0] as { provider: string } | undefined;
+        const f = this.sql.exec("SELECT name, size, sha256, at FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; size: number; sha256: string; at: number } | undefined;
+        const tm = this.sql.exec("SELECT version, sha256, at FROM pilot_terms WHERE ref = ?", ref).toArray()[0] as { version: string; sha256: string; at: number } | undefined;
+        return {
+          reference: r.ref, name: r.name, email: r.email, received_at: new Date(r.at).toISOString(),
+          ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}),
+          phone: x?.phone ?? null, residence: x?.residence ?? null, comments: x?.comments ?? null, signed_in_with: g?.provider ?? null,
+          status: st?.status ?? "new", status_at: st ? new Date(st.at).toISOString() : null,
+          terms_accepted: tm ? { version: tm.version, sha256: tm.sha256, at: new Date(tm.at).toISOString() } : null,
+          invoice: f ? { name: f.name, size: f.size, sha256: f.sha256, received_at: new Date(f.at).toISOString(), download: `${PILOT_INVOICE_PATH}?ref=${r.ref}` } : null,
+          deleted_after: new Date(r.at + PILOT_RETENTION_DAYS * DAY_MS).toISOString(),
+        };
+      });
+      log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
+      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, elsewhere });
+    }
+    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0 };
+    // Counted, then deleted, table by table: the Sql interface answers rows, not how many a statement changed.
+    const n = (q: string, ref: string) => (this.sql.exec(`SELECT COUNT(*) AS n FROM ${q} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
+    const TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_requests", "requests"]] as const;
+    for (const { ref } of refs) {
+      for (const [table, key] of TABLES) {
+        counts[key] += n(table, ref);
+        this.sql.exec(`DELETE FROM ${table} WHERE ref = ?`, ref);
+      }
+    }
+    log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
+    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, elsewhere });
   }
 
   /** One test notice to every channel set (no person's data in it), and what each answered; TEST_MAX a window. */

@@ -22,6 +22,7 @@ import { aloneGate } from "./aloneGate.js";
 import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";
 import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY } from "./payeeCheckRule.js";
 import { FRAUD_INTEL_CHOICES, FRAUD_INTEL_DEFAULT, FRAUD_INTEL_KEY } from "../fraudintel/rule.js";
+import { SANCTIONS_MAX_AGE_CHOICES, SANCTIONS_MAX_AGE_DEFAULT, SANCTIONS_MAX_AGE_KEY, SANCTIONS_STALE_HOLD_CHOICES, SANCTIONS_STALE_HOLD_DEFAULT, SANCTIONS_STALE_HOLD_KEY, SANCTIONS_THRESHOLD_CHOICES, SANCTIONS_THRESHOLD_DEFAULT, SANCTIONS_THRESHOLD_KEY } from "../compliance/sanctions/rule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
 import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
@@ -45,7 +46,8 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
   | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
   | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY | typeof ALARM_PAUSE_KEY
-  | typeof PAYOUT_COUNTRIES_KEY | typeof PAYOUT_CURRENCIES_KEY | typeof PAYOUT_METHODS_KEY;
+  | typeof PAYOUT_COUNTRIES_KEY | typeof PAYOUT_CURRENCIES_KEY | typeof PAYOUT_METHODS_KEY
+  | typeof SANCTIONS_THRESHOLD_KEY | typeof SANCTIONS_MAX_AGE_KEY | typeof SANCTIONS_STALE_HOLD_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -99,6 +101,12 @@ const STATIC: Rule[] = [
   // Shared fraud intelligence (src/fraudintel/, 4 Dec): on, a payment code would pay alone is checked first, and a reported
   // payee, or no completed check, goes to the CFO. Off by default for every company.
   { key: FRAUD_INTEL_KEY, label: "Check payees against shared fraud intelligence before code pays alone (a reported payee goes to the CFO)", unit: "", kind: "choice", choices: [...FRAUD_INTEL_CHOICES], fallback: FRAUD_INTEL_DEFAULT },
+  // Sanctions screening against the official lists (src/compliance/sanctions/gate.ts, 21 Dec 2026): every payee on every
+  // rail, at filing and again before execution. An exact hit is refused; a close one waits for a person. How close, how
+  // old the list may be, and what a stale list holds, the CFO sets; each looser value is signed with the passkey.
+  { key: SANCTIONS_THRESHOLD_KEY, label: "Sanctions screening: a payee name this close to a listed name (0 to 1) waits for a person", unit: "", kind: "choice", choices: [...SANCTIONS_THRESHOLD_CHOICES], fallback: SANCTIONS_THRESHOLD_DEFAULT },
+  { key: SANCTIONS_MAX_AGE_KEY, label: "Sanctions screening: the list is stale after this many days without an update", unit: "", kind: "choice", choices: [...SANCTIONS_MAX_AGE_CHOICES], fallback: SANCTIONS_MAX_AGE_DEFAULT },
+  { key: SANCTIONS_STALE_HOLD_KEY, label: "Sanctions screening: with a stale list, hold every payment (all), those above the limit to pay alone (above_limit), or only warn (off)", unit: "", kind: "choice", choices: [...SANCTIONS_STALE_HOLD_CHOICES], fallback: SANCTIONS_STALE_HOLD_DEFAULT },
   // High-risk payments need Face ID and a security key (src/policy/secondKey.ts); every trigger is off until set.
   { key: "approval.second_key_eur", label: "High-risk payments need Face ID and a security key: at or above this amount", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: "approval.second_key_new_payee", label: "High-risk payments need Face ID and a security key: a payee first paid less than 30 days ago", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },

@@ -1,3 +1,5 @@
+import { withSeo } from "../src/redesign/seoHead.js";
+import { SEO_PAGES } from "../src/lib/seo.js";
 import { altaLabel } from "../src/ui/formerly.js";
 // /runs and /agents/<id> (competitor gap list, 10 Nov): every live run in one list with its ids, checks and records,
 // and one page per Kit 11 agent, every figure read from the records. docs/runs/README.md is the same list, generated.
@@ -633,8 +635,10 @@ describe("/runs as a timeline", () => {
     }
   });
 
-  it("starts its title with Purser, once", () => {
-    expect(html).toContain("<title>Purser · Every live run</title>");
+  it("says its title once, and the site's served copy leads with the category (21 Dec 2026, src/lib/seo.ts)", () => {
+    expect(runsPage()).toContain("<title>Purser · Every live run</title>");
+    expect(html).toContain(`<title>${SEO_PAGES["/runs"]!.title}</title>`);
+    expect(html).toBe(withSeo(html, "/runs"));
     // The link preview: 30 Nov (the owner: each page its own og:title, src/ui/meta.ts previewTags) says the page's own title;
     // before, the site's one title (13 Nov: OG_TITLE).
     expect(html).toContain('<meta property="og:title" content="Purser · Every live run">');

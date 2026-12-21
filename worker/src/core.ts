@@ -5,8 +5,11 @@
 
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
-import { stampCommit } from "../../src/ui/buildStamp.js";
-import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/lib/siteIndex.js";
+import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
+import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
+import { fillLegal, legalRouteFor, parseLegalEntity, type LegalEntity, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
+import { AI_CATALOG_PATH, AI_CATALOG_TYPE } from "../../src/lib/aiCatalog.js";
+import { AGENT_LINKS, API_CATALOG_JSON, API_CATALOG_PATH, API_CATALOG_SELF_LINK, API_CATALOG_TYPE, AUTH_MD, AUTH_MD_PATH, AUTH_MD_TYPE } from "../../src/lib/agentReadiness.js";
 import { fitFromQuery } from "../../src/lib/agentFit.js";
 import { simulateFromQuery } from "../../src/lib/policySimulator.js";
 import { SITE_URL } from "../../src/ui/siteUrl.js";
@@ -17,7 +20,7 @@ import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
 import { normalizeCode } from "../../src/passkey/code.js";
 import { AI_GENERATED_HEADER } from "../../src/lib/aiMark.js";
 import { approvalChallengeOf, signInChallengeOf } from "../../src/lib/challengeDomain.js";
-import { publicHealth, publicStatus, type Health } from "../../src/ops/publicHealth.js";
+import { publicHealth, publicStatus, retiredHealth, type Health } from "../../src/ops/publicHealth.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
 import type { MetalRecorded } from "./metalInspector.js";
 import type { AltaTxTarget } from "./altaTx.js";
@@ -28,6 +31,7 @@ import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
+import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
 /** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
 export type SqlValue = string | number | null | ArrayBuffer;
@@ -72,7 +76,7 @@ export interface Pages {
   /** /proof.json: the runs, guarantees and agents' limits as data (src/redesign/agentData.ts); absent in older bundles. */
   proofJson?: string;
   /** For AI assistants and buying agents (12 Dec 2026; src/redesign/forAgents.ts). */
-  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string; /** /.well-known/mcp.json (13 Dec 2026, src/redesign/agentDiscovery.ts mcpCard). */ mcp?: string; /** /agents/<name>.json (13 Dec 2026, site v2: src/redesign/agentFiles.ts), each built from a record. */ files?: Record<string, string> };
+  agentGuide?: { page: string; csp: string; card: string; pilot: string; facts: string; llmsFull?: string; /** /.well-known/mcp.json (13 Dec 2026, src/redesign/agentDiscovery.ts mcpCard). */ mcp?: string; /** /agents/<name>.json (13 Dec 2026, site v2: src/redesign/agentFiles.ts), each built from a record. */ files?: Record<string, string>; /** /.well-known/mcp/server-card.json (21 Dec 2026, SEP-2127; src/redesign/agentDiscovery.ts serverCard). */ serverCard?: string; /** /.well-known/agent-skills/ (21 Dec 2026, src/redesign/agentSkills.ts): the index and each SKILL.md by name. */ skills?: { index: string; files: Record<string, string> }; /** /.well-known/ai-catalog.json (21 Dec 2026, src/lib/aiCatalog.ts): every surface above in one AI Catalog (ARD). */ aiCatalog?: string };
   /** /receipt-sample.json: one signed receipt, byte for byte, to verify offline; absent in older bundles. */
   receiptSample?: string;
   /** /t0-readback.json: T:0's read-back of Purser's journal entries, byte for byte (docs/runs/2026-11-14-t0-readback.json); absent in older bundles. */
@@ -96,6 +100,25 @@ export interface Pages {
   press?: string;
   /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
   trust?: string;
+  /**
+   * The legal pages (src/redesign/legal.ts, 21 Dec 2026), each with its own CSP, by their key in LEGAL_ROUTES
+   * (src/lib/legalEntity.ts). The binding agreements (/terms, /dpa, /pilot-agreement, /service-levels and their Dutch
+   * texts) are bundled always but served only while PURSER_LEGAL_ENTITY parses; absent in older bundles.
+   */
+  legal?: Record<string, { page: string; csp: string }>;
+  /** What the pilot form accepts while the terms are live (src/redesign/legal.ts legalTermsStamp); absent in older bundles. */
+  legalTerms?: LegalTermsStamp;
+  /** /nl, Purser in Dutch, Home's hreflang pair (src/redesign/nl.ts); absent in older bundles. */
+  nl?: string;
+  /** The IndexNow key (src/lib/indexNow.ts; public by design, not a secret), served at /<key>.txt; absent in older bundles. */
+  indexNowKey?: string;
+  /**
+   * Each public page as Markdown, by its canonical path (/home, /proof, …; src/lib/htmlMarkdown.ts, built with the
+   * bundle): answered at <path>.md, and at the page's own address to an Accept header that prefers text/markdown.
+   */
+  markdown?: Record<string, string>;
+  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, each other key the slug at /answers/<slug>; absent in older bundles. */
+  answers?: Record<string, { page: string; csp: string }>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -150,7 +173,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; pilotScope?: string; press?: string; trust?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -268,17 +291,52 @@ const ROOT_ICONS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/i
  * "Running commit <sha>" with it, and nothing without it (src/ui/buildStamp.ts; 30 Nov, the owner).
  * `build.webAnalyticsToken`: the WEB_ANALYTICS_TOKEN var; with a token's shape, each counted public page carries
  * Cloudflare's Web Analytics beacon and its CSP names the beacon's hosts (./webAnalytics.ts); otherwise nothing changes.
+ * `build.legalEntity`: the PURSER_LEGAL_ENTITY var (src/lib/legalEntity.ts). Parsed, each page's legal regions are filled
+ * (the footer's imprint line, /legal's imprint, the agreements' party) and /terms and /dpa are served, indexed and in
+ * the sitemap; unset or malformed, every page is sent as built and /terms and /dpa answer 404.
+ * `build.now`: the Worker's clock, for the footer's year (src/ui/buildStamp.ts stampYear); without it, no year.
  */
-export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; webAnalyticsToken?: string | null } = {}): Response | null {
-  const res = routePage(req, pages, build.sha ?? null, webAnalyticsToken(build.webAnalyticsToken));
+export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; webAnalyticsToken?: string | null; legalEntity?: string | null; now?: Date | null } = {}): Response | null {
+  const entity = parseLegalEntity(build.legalEntity);
+  const md = markdownResponse(req, pages);
+  if (md) return md;
+  const res = routePage(req, pages, build.sha ?? null, webAnalyticsToken(build.webAnalyticsToken), entity, build.now ?? null);
   const url = new URL(req.url);
-  if (!res || res.status !== 200 || !isIndexable(url.pathname, url.search) || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
+  const indexable = isIndexable(url.pathname, url.search) || (!!entity && LEGAL_GATED_PATHS.includes(url.pathname) && !url.search);
+  if (!res || res.status !== 200 || !indexable || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
   res.headers.delete("x-robots-tag");
-  res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical"`);
+  // Its canonical address, then where an agent goes next (RFC 8288; src/lib/agentReadiness.ts AGENT_LINKS).
+  // The same address answers Markdown to an agent that asks for it (markdownResponse): caches keep the two apart, and
+  // the Link header names the Markdown twin at <path>.md.
+  const mdKey = new URL(canonicalUrl(url.pathname)).pathname;
+  const hasMd = !!pages.markdown && Object.hasOwn(pages.markdown, mdKey);
+  const mdLink = hasMd ? `, <${mdKey === "/" ? "/index" : mdKey}.md>; rel="alternate"; type="text/markdown"` : "";
+  res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical"${mdLink}, ${AGENT_LINKS}`);
+  if (hasMd) res.headers.set("vary", "Accept");
   return res;
 }
 
-function routePage(req: Request, pages: Pages, sha: string | null, analyticsToken: string | null): Response | null {
+/** Markdown has no script, style or image: a policy that allows nothing. */
+const MARKDOWN_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/**
+ * Markdown for agents (21 Dec 2026; Cloudflare offers it on the Pro plan, the site is on Free): a public page's content
+ * as Markdown (Pages.markdown, built with the bundle), at <canonical path>.md, or at the page's own address when the
+ * Accept header prefers text/markdown to text/html (src/lib/acceptMarkdown.ts; a browser keeps the HTML). The page's
+ * security headers, Vary: Accept, and the HTML page as the canonical address; never indexed itself (the HTML is).
+ * Called first by pageResponse, and by the Worker's entry before /try goes to purser-try (worker/src/index.ts).
+ */
+export function markdownResponse(req: Request, pages: Pages): Response | null {
+  if ((req.method !== "GET" && req.method !== "HEAD") || !pages.markdown) return null;
+  const url = new URL(req.url), path = url.pathname;
+  let key: string | null = null;
+  if (path.endsWith(".md")) key = path.slice(0, -3);
+  else if (!url.search && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))) key = new URL(canonicalUrl(path)).pathname;
+  if (!key || !Object.hasOwn(pages.markdown, key)) return null;
+  return new Response(pages.markdown[key]!, { headers: { ...PAGE_HEADERS, "content-type": "text/markdown; charset=utf-8", "content-security-policy": MARKDOWN_CSP, vary: "Accept", link: `<${canonicalUrl(key)}>; rel="canonical"` } });
+}
+
+function routePage(req: Request, pages: Pages, sha: string | null, analyticsToken: string | null, entity: LegalEntity | null, now: Date | null): Response | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const url = new URL(req.url);
   const path = url.pathname;
@@ -286,7 +344,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // dashboard, the phone pages, /inbox, the owner's tools, the test worlds or any answer that is not a page.
   const counted = analyticsToken && countsPageView(path, url.search) ? analyticsToken : null;
   const page = (body: string, csp: string) => {
-    const html = stampCommit(body, sha), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
+    const html = stampYear(fillLegal(stampCommit(body, sha), entity, pages.legalTerms ?? null), now), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
     return new Response(beacon?.html ?? html, { headers: { ...PAGE_HEADERS, "content-security-policy": beacon?.csp ?? csp } });
   };
   // A static file asked for with its content version (?v=, src/ui/assetVersions.ts; Pages.versions, from the bytes at
@@ -299,7 +357,11 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/.well-known/security.txt") return new Response(SECURITY_TXT, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // What crawlers may read, and the public pages' canonical addresses (src/lib/siteIndex.ts; the owner, 20 Nov).
   if (path === "/robots.txt") return new Response(ROBOTS_TXT, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
-  if (path === "/sitemap.xml") return new Response(SITEMAP_XML, { headers: { ...COMMON_HEADERS, "content-type": "application/xml; charset=utf-8" } });
+  if (path === "/sitemap.xml") return new Response(sitemapXml(!!entity), { headers: { ...COMMON_HEADERS, "content-type": "application/xml; charset=utf-8" } });
+  // For agents (src/lib/agentReadiness.ts): the API catalog (RFC 9727; its own Link header, which RFC 9727 asks for on
+  // HEAD) and how an agent authenticates (/auth.md). Anyone may read both, from any origin.
+  if (path === API_CATALOG_PATH) return new Response(API_CATALOG_JSON, { headers: { ...COMMON_HEADERS, "content-type": API_CATALOG_TYPE, ...ANY_ORIGIN, link: API_CATALOG_SELF_LINK } });
+  if (path === AUTH_MD_PATH) return new Response(AUTH_MD, { headers: { ...COMMON_HEADERS, "content-type": AUTH_MD_TYPE, ...ANY_ORIGIN } });
   // "/" is Home itself, so a reader without script (a link preview, a fetch) sees it too. With a query (?recorded,
   // ?autonomy, ?signin, ?dashboard…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
   // which never reaches a server: Home's script hands a device with a key to ?dashboard (src/redesign/home.ts).
@@ -351,6 +413,17 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
+  // The legal pages (src/redesign/legal.ts, src/lib/legalEntity.ts LEGAL_ROUTES): the agreements only with a legal
+  // entity; without one, not ours (404).
+  const legalRoute = pages.legal ? legalRouteFor(path, !!entity) : null;
+  const legalEntry = legalRoute && pages.legal && Object.hasOwn(pages.legal, legalRoute.key) ? pages.legal[legalRoute.key] : undefined;
+  if (legalEntry) return page(legalEntry.page, legalEntry.csp);
+  if (path === "/nl" && pages.nl && pages.csp.nl) return page(pages.nl, pages.csp.nl);
+  // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
+  if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
+  // The answer pages (src/redesign/answers.ts): only the slugs the build carries.
+  const answer = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]{1,80})$/.exec(path)?.[1];
+  if (answer && pages.answers && Object.hasOwn(pages.answers, answer)) return page(pages.answers[answer]!.page, pages.answers[answer]!.csp);
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
   if (path === "/books" && pages.books && pages.csp.books) return page(pages.books, pages.csp.books);
@@ -364,10 +437,18 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // llms-full.txt, and the fit check (fixed rules on the query, parsed with zod; nothing stored).
   const ag = pages.agentGuide;
   if (ag) {
-    const json = (b: string, status = 200) => new Response(b, { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" } });
+    // Public files any origin may read (no credentials): JSON by default; the server card and the SKILL.md files name their own type.
+    const json = (b: string, status = 200, type = "application/json; charset=utf-8") => new Response(b, { status, headers: { ...COMMON_HEADERS, "content-type": type, ...ANY_ORIGIN } });
     if (path === "/for-agents") return page(ag.page, ag.csp);
     if (path === "/.well-known/agent-card.json" || path === "/.well-known/agent.json") return json(ag.card);
     if (path === "/.well-known/mcp.json" && ag.mcp) return json(ag.mcp);
+    // 21 Dec 2026 (Cloudflare Agent Readiness): the MCP Server Card (SEP-2127) and the Agent Skills index (v0.2.0) with its SKILL.md files.
+    if (path === "/.well-known/mcp/server-card.json" && ag.serverCard) return json(ag.serverCard, 200, "application/mcp-server-card+json");
+    if (path === "/.well-known/agent-skills/index.json" && ag.skills) return json(ag.skills.index);
+    // The AI Catalog (ARD 1.0, AI Catalog 0.9; src/lib/aiCatalog.ts): the cards, the skills, the API catalog, /auth.md and x402's OpenAPI in one list.
+    if (path === AI_CATALOG_PATH && ag.aiCatalog) return json(ag.aiCatalog, 200, AI_CATALOG_TYPE);
+    const skill = /^\/\.well-known\/agent-skills\/([a-z0-9-]{1,64})\/SKILL\.md$/.exec(path)?.[1];
+    if (skill && ag.skills && Object.hasOwn(ag.skills.files, skill)) return json(ag.skills.files[skill]!, 200, "text/markdown; charset=utf-8");
     if (path === "/pilot.json") return json(ag.pilot);
     if (path === "/facts.json") return json(ag.facts);
     if (path === "/llms-full.txt" && ag.llmsFull) return new Response(ag.llmsFull, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
@@ -415,13 +496,19 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   return null;
 }
 
+/**
+ * The one place core.ts allows any origin (test/zap-rules.test.ts pins it): the public files for AI agents, the same for
+ * every visitor, no session, never with credentials allowed. The agent guide's JSON (the AI Catalog too), the API catalog, /auth.md.
+ */
+const ANY_ORIGIN = { "access-control-allow-origin": "*" } as const;
+
 /** Paths someone may try on this site for Purser Cloud's MCP server or its connect page, and where they go. */
 export const CONNECT_PATHS: ReadonlySet<string> = new Set(["/mcp", "/connect"]);
 export const CONNECT_DOCS = "/docs#connect-ai";
 
 /** Any other address: the clean 404 page when the bundle has one, else plain text. */
-export function notFoundResponse(pages: Pages, build: { sha?: string | null } = {}): Response {
-  if (pages.notFound && pages.csp.notFound) return new Response(stampCommit(pages.notFound, build.sha ?? null), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": pages.csp.notFound } });
+export function notFoundResponse(pages: Pages, build: { sha?: string | null; legalEntity?: string | null; now?: Date | null } = {}): Response {
+  if (pages.notFound && pages.csp.notFound) return new Response(stampYear(fillLegal(stampCommit(pages.notFound, build.sha ?? null), parseLegalEntity(build.legalEntity)), build.now ?? null), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": pages.csp.notFound } });
   return new Response("not found", { status: 404, headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
 }
 
@@ -576,6 +663,12 @@ export class Relay {
 
   /** liveRun: a live run is declared (the Worker's LIVE_RUN variable), so /health keeps the alarm however long the runner is silent. */
   /**
+   * runnerExpected: whether a runner is expected to sync at all (the Worker's RUNNER_EXPECTED variable, off there by
+   * default since the demo runner retired on 14 Nov 2026). Absent here it is true, the relay's behaviour before. False,
+   * and no live run declared: /health and /health/live answer retiredHealth (src/ops/publicHealth.ts), where the
+   * runner's silence is no alarm and security.ok decides.
+   */
+  /**
    * liveAgents: /try/sign's spend on live agents today, read from its own instance ("try-sign", worker/src/index.ts),
    * where its table is; absent, /health says nothing about it.
    */
@@ -588,7 +681,7 @@ export class Relay {
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
    * that holds the private key (the relay never does). Absent, the push routes answer 404 and nothing is sent.
    */
-  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
+  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
     this.now = opts.now ?? (() => new Date());
     this.alarmRules = alarmRules(opts.securityAlarms);
     this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
@@ -826,20 +919,26 @@ export class Relay {
     // /health/live is the alarm, for an uptime monitor and the CFO: 503 while anything is wrong or the runner has stopped
     // syncing. /health is what anyone sees: the same while a live run is expected (the runner synced in the last 30
     // minutes, or LIVE_RUN declares one); between live runs, 200 and "Recorded demo · the live runner runs during live runs".
+    // With no runner expected at all (RUNNER_EXPECTED off: the demo runner retired on 14 Nov 2026), both say so and
+    // answer 503 only on a security alarm (retiredHealth).
     if (route("GET", "/health") || route("GET", "/health/live")) {
       const state = this.state();
       const raw = state?.snapshot.health as Health | undefined;
       // A runner too old to send health is "unknown", never "ok".
       const ok = raw && typeof raw.at === "string" && Array.isArray(raw.alerts) ? raw : null;
       const info = state ? this.relayInfo(state) : null;
-      const h = path === "/health/live" ? publicHealth(ok, info?.age_ms ?? null) : publicStatus(ok, info?.age_ms ?? null, { liveRun: this.opts.liveRun, lastSync: info?.synced_at ?? null });
+      const securityOk = this.securityAlarms().alarms_24h === 0;
+      // No runner expected (RUNNER_EXPECTED off, no live run declared): its silence is no alarm, security.ok decides.
+      const h = this.opts.runnerExpected === false && this.opts.liveRun !== true
+        ? retiredHealth(ok, securityOk, info?.synced_at ?? null)
+        : path === "/health/live" ? publicHealth(ok, info?.age_ms ?? null) : publicStatus(ok, info?.age_ms ?? null, { liveRun: this.opts.liveRun, lastSync: info?.synced_at ?? null });
       // Section 6 (Max, 7 Nov): today's spend on /try/sign's live agents, against its daily budget, on /health.
       const live = path === "/health" ? await this.liveAgentsToday() : null;
       // Whether a security alarm was raised in the last 24 hours, as one boolean (v1.7.0): counts per rule told anyone
       // how near a threshold their own attempts were. The counts are behind the viewer key (/api/security).
       // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
       const build = { sha: this.opts.build?.sha ?? null, built_at: this.opts.build?.built_at ?? null };
-      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: { ok: this.securityAlarms().alarms_24h === 0 } });
+      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: { ok: securityOk } });
     }
     // The live Airwallex events feed: public, read-only, four fields of each verified webhook (./awxEvents.ts).
     if (path === AWX_EVENTS_PATH) {

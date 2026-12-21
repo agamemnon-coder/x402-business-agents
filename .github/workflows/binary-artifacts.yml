@@ -45,7 +45,7 @@ jobs:
           - name: zk-verify
             build: bash scripts/zk-verify-wasm.sh
             pins: |
-              a0ebc1ca2ace74caad2d10c49ee17636d3700cf5e96aa25b7ca8f964e4ec70c6  verified/zk/verify-wasm/purser_zk_verify.wasm
+              bf0ab82ece8b34790815ce38ce642735bf3340a06a9f4af79ccb3950c2beacb6  verified/zk/verify-wasm/purser_zk_verify.wasm
           - name: mpc-tls
             build: bash scripts/mpc-tls/wasm.sh
             pins: |
