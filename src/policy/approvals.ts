@@ -45,7 +45,7 @@ import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine
 import { BANK_KEY_REFUSED, bankKeyRefusal, bankKeyResumeRefusal } from "../bankkey/vault.js";
 import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
-import { VOP_HELD, vopHold } from "./vop.js";
+import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
@@ -752,6 +752,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // denial on its known contact stands.
         const callback = callbackRefusal(db, terms as unknown as Record<string, unknown>);
         if (callback) throw new Error(`${proposalId}: ${callback}`);
+        // Round 7 (docs/security/fraud-defense.md): with payee.vop on, an account whose latest Verification of Payee
+        // answer is a no match is paid nothing, signed or not (src/policy/vop.ts vopRefusal); a newer match lifts it.
+        const vop = vopRefusal(db, terms as unknown as Record<string, unknown>);
+        if (vop) throw new Error(`${proposalId}: ${vop}`);
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
         // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
         // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).

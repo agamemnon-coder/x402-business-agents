@@ -58,6 +58,8 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     out.device_revocations = [];
   }
+  // The company's records outside TenantDb (21 Dec 2026, privacy round): Guard, autopilot, cards, revoked keys, its KYB.
+  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t)).map((r) => dlpExportRow(t, { ...r }));
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
   return out;
@@ -348,6 +350,42 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   return { closed_at: iso, ...detail, kept_until_purge: STATUTORY_TABLES };
 }
 
+/**
+ * Tables beside TenantDb's that hold a company's rows, made by their own module or migration: purged with the company
+ * (each may not exist yet). Since 21 Dec 2026 (privacy round): before, the purge left them, so a purged company's
+ * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
+ * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
+ */
+export const EDGE_TENANT_TABLES = ["autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs"] as const;
+
+/** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
+export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
+
+/** Tables with a company's id that the purge leaves, and why: each one goes by its own rule. */
+export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
+  legal_holds: "a hold outlives nothing: while it is set the purge passes the company by; the platform releases it, and the row goes then",
+  pilot_kyb: "the business identity check has its own retention, to 31 December of the seventh year after the check (keep_until), deleted by the daily job (pruneKyb)",
+  security_log: "the platform's own security log, kept a year by a database trigger and pruned by the daily job (pruneSecurityLog), never per company",
+  try_companies: "the hands-on demo's made-up companies, wiped by their own sweep after 24 hours (sweepTry); never a real company",
+  try_resv: "the hands-on demo's reservations, counts only, swept with the demo (sweepTry); never a real company",
+};
+
+/**
+ * The company's own records outside TenantDb that its export carries too (GET /v1/export and the staged export), beside
+ * TENANT_TABLES: what Sentinel Guard did and found, the nightly autopilot's digests, the agents' cards and their
+ * approved actions, the revoked approval keys, and the business identity check (its signatory's name). Each may not
+ * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
+ */
+export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "pilot_kyb"] as const;
+
+/** One extra table's rows for the company's export, or none when the table was never made. */
+export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
+  try { return await sql.all<Record<string, unknown>>(`SELECT * FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
+    if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    return [];
+  }
+}
+
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
 export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated", "tenant_pq_policy", "security_checkpoints"] as const;
 
@@ -374,18 +412,12 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
     for (const key of await blobs.list(`exports/${t.id}/`)) await blobs.delete(key);
     await sql.batch([
       ...TENANT_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
-      { sql: "DELETE FROM api_keys WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM challenges WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM oauth_connections WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM oauth_states WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM books_connections WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM oidc_states WHERE tenant_id = ?", params: [t.id] },
-      // The company's data keys (./tenantDek.ts): with them goes anything still sealed under them.
-      { sql: "DELETE FROM tenant_deks WHERE tenant_id = ?", params: [t.id] },
+      // Its keys, challenges and connections, and its data keys (./tenantDek.ts): with them goes anything still sealed under them.
+      ...PURGE_ACCESS_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
       // The address stays taken (red team round 5): a purged company's inbox address is never given to someone else.
       { sql: "UPDATE tenants SET name = '[purged]' WHERE id = ?", params: [t.id] },
     ]);
-    for (const table of LAZY_TENANT_TABLES) {
+    for (const table of [...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES]) {
       try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [t.id]); } catch (e) {
         if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
       }

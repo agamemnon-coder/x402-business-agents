@@ -44,9 +44,10 @@ export const SUBMIT_MAX_CENTS = 100_000_000;
 
 /**
  * The typed invoice as the engine renders it. Refused (thrown) when its IBAN is not a test IBAN (400 sandbox_real_iban)
- * or its total passes SUBMIT_MAX_CENTS. `via`: manual or ai, in its key, so the document says where it came from.
+ * or its total passes SUBMIT_MAX_CENTS. `via`: manual, ai or a2a (a supplier's agent), in its key, so the document says where it came from.
+ * `key`: a key the caller derived (an A2A task's: a2a-<task id>, printed into its PDF, so the same task files one document).
  */
-export function submittedInvoice(b: SubmitInvoiceIn, via: "manual" | "ai"): SandboxInvoice {
+export function submittedInvoice(b: SubmitInvoiceIn, via: "manual" | "ai" | "a2a", key?: string): SandboxInvoice {
   const iban = requireTestIban(b.supplier.iban);
   const pct = b.vat_rate ?? (b.vat_case && b.vat_case !== "standard" && b.vat_case !== "reduced" ? 0 : 21);
   const vatCase: VatCase = b.vat_case ?? (pct === 0 ? "zero" : pct < 15 ? "reduced" : "standard");
@@ -55,10 +56,10 @@ export function submittedInvoice(b: SubmitInvoiceIn, via: "manual" | "ai"): Sand
   if (net + Math.round((net * pct) / 100) > SUBMIT_MAX_CENTS) throw new BadRequest("lines: a sandbox invoice is at most 1,000,000.00 in all");
   const lang = b.supplier.language ?? "en";
   return {
-    key: `${via}-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, scenario: "submitted", fraud: false,
+    key: key ?? `${via}-${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, scenario: "submitted", fraud: false,
     supplier: { name: b.supplier.name, street: b.supplier.street ?? "Address not given", city: b.supplier.city ?? "", country: b.supplier.country ?? iban.slice(0, 2), vatId: b.supplier.vat_id ?? "not given", iban, bic: b.supplier.bic ?? "not given", lang },
     doc: b.credit_note ? "credit_note" : "invoice", invoiceNo: b.invoice_no, issueDate: b.issue_date, dueDate: b.due_date, currency: b.currency ?? "EUR",
     lines, vat: { case: vatCase, pct }, printedTotalCents: null, note: b.note ? b.note : null, email: null,
-    expect: { held: false, why: `typed in ${via === "ai" ? "by the company's own AI" : "the console"}: Purser's checks decide, as for any invoice` },
+    expect: { held: false, why: `${via === "a2a" ? "sent by the supplier's own agent over A2A" : `typed in ${via === "ai" ? "by the company's own AI" : "the console"}`}: Purser's checks decide, as for any invoice` },
   };
 }

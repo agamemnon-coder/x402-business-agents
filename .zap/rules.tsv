@@ -40,7 +40,15 @@
 # these URLs removed every instance, yet zap-baseline.py still counted "WARN-NEW [10098] x 0" and failed the nightly.
 # Where * may appear is now pinned in code instead: test/zap-rules.test.ts fails if a page or /api answer carries it.
 10098	IGNORE	(Cross-Domain Misconfiguration)
-# Informational 10112 (13 Dec 2026, issue #655): "session token" in /agents/quickstart.json. False positive: the field
-# named token is the demo company's public read-only connector token, "purser-demo-read-only" (src/ui/more.ts
-# DEMO_CONNECTOR_TOKEN), published on purpose so an agent can read the demo books; it reads nothing else.
-10112	OUTOFSCOPE	^https://purseragent\.com/agents/quickstart\.json$
+# Informational 10112 (IGNORE since 21 Dec 2026: an OUTOFSCOPE filter that removes every instance still fails the baseline,
+# as for 10098): a session token or cookie identified. Two places, both by design: "token" in /agents/quickstart.json is
+# the demo company's public read-only connector token, "purser-demo-read-only" (src/ui/more.ts DEMO_CONNECTOR_TOKEN),
+# published so an agent can read the demo books; and /auth/pilot/<provider>/start sets the sign-in's own ten-minute
+# cookie (worker/src/pilotSignin.ts: __Host-, HttpOnly, Secure, SameSite=Lax). test/zap-rules.test.ts pins both.
+10112	IGNORE	(Session Management Response Identified)
+# Low 10017 and Medium 90003 (21 Dec 2026): one script from another host, Cloudflare Web Analytics' beacon, on public pages
+# (worker/src/webAnalytics.ts). It has no integrity hash because Cloudflare changes the file without a version; the
+# page's CSP allows that one host and no other. Accepted for pages that only inform. test/zap-rules.test.ts fails when a
+# page carries any other outside script.
+10017	IGNORE	(Cross-Domain JavaScript Source File Inclusion)
+90003	IGNORE	(Sub Resource Integrity Attribute Missing)

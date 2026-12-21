@@ -12,6 +12,8 @@
 // prices (./model.ts askCostMicros), so the caps hold as they do for Claude.
 import { z } from "zod";
 import { AI_EVENTS, aiUnavailable, breakerFailed, breakerState, breakerSucceeded, type AiLog } from "../../../src/lib/aiChain.js";
+import { minimiseForModel } from "../../../src/lib/modelMinimise.js";
+import { logEvent } from "../log.js";
 import { askCostMicros, type ApiMessage, type AskModel, type AskRequest, type AskStream, type AskTurnEnd, type Block } from "./model.js";
 
 /** The words every fallback answer starts with. */
@@ -27,7 +29,7 @@ export interface WorkersAi { run(model: string, input: Record<string, unknown>):
 const ModelId = z.string().trim().regex(/^@cf\/[a-z0-9-]{1,40}\/[a-z0-9._-]{1,100}$/);
 const Answer = z.object({ response: z.string().max(40_000), usage: z.object({ prompt_tokens: z.number().int().nonnegative().optional(), completion_tokens: z.number().int().nonnegative().optional() }).partial().optional() }).passthrough();
 
-const defaultLog: AiLog = (event, fields) => console.warn(JSON.stringify({ level: "warn", event, ...(fields ?? {}) }));
+const defaultLog: AiLog = (event, fields) => logEvent("warn", event, fields ?? {});
 
 /** The fallback model from the env, or null (off): the binding and a model id of the form @cf/<owner>/<model>. */
 export function workersAiFrom(env: { AI?: WorkersAi | undefined; AI_FALLBACK_WORKERS_AI_MODEL?: string | undefined }, log: AiLog = defaultLog): { ai: WorkersAi; model: string } | null {
@@ -38,14 +40,20 @@ export function workersAiFrom(env: { AI?: WorkersAi | undefined; AI_FALLBACK_WOR
   return { ai: env.AI, model: m.data };
 }
 
-/** A round's messages as plain text turns: text blocks, and what Purser's read-only tools answered; files and thinking are left out. */
+/**
+ * A round's messages as plain text turns: text blocks, and what Purser's read-only tools answered; files and thinking are
+ * left out. Each turn and the system prompt pass the same minimisation as Claude's request (X-591-019,
+ * ../../../src/lib/modelMinimise.ts; 21 Dec 2026): before, a tool's answer (a supplier's account, a person's address or
+ * phone number) reached the fallback model as it was (test/model-minimise.test.ts).
+ */
 function plain(system: string, messages: readonly ApiMessage[]): { role: "system" | "user" | "assistant"; content: string }[] {
+  system = minimiseForModel(system);
   const text = (b: Block): string => {
     if (b.type === "text" && typeof b.text === "string") return b.text;
     if (b.type === "tool_result") return `[Purser's read-only tool answered]\n${typeof b.content === "string" ? b.content : JSON.stringify(b.content ?? "")}`;
     return "";
   };
-  const turns = messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : m.content.map(text).filter(Boolean).join("\n") })).filter((t) => t.content);
+  const turns = messages.map((m) => ({ role: m.role, content: minimiseForModel(typeof m.content === "string" ? m.content : m.content.map(text).filter(Boolean).join("\n")) })).filter((t) => t.content);
   // The newest turns are kept when there is too much: the question is the last one.
   let room = PROMPT_CHARS - system.length;
   const kept: typeof turns = [];

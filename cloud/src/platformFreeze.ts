@@ -16,6 +16,7 @@
 //   - kit11's gateways (worker/src/index.ts AwxGateway, AwxFx, AwxCards) refuse everything but a read while their own
 //     PLATFORM_FREEZE is "on" (the script sets it), and this cloud's side of the gateway asks this switch before it sends.
 
+import { oncePerDb } from "./oncePerDb.js";
 import type { Sql } from "./store.js";
 
 export const FREEZE_SCHEMA = "CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)";
@@ -24,12 +25,7 @@ export const FROZEN_WORDS = "Purser Cloud is frozen by its operator for a platfo
 
 export interface FreezeState { on: boolean; since: string | null; by: string | null; reason: string | null; unreadable?: true }
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function table(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) { p = sql.run(FREEZE_SCHEMA).then(() => undefined).catch((e: unknown) => { ready.delete(sql); throw e; }); ready.set(sql, p); }
-  return p;
-}
+const table = oncePerDb([FREEZE_SCHEMA]);
 
 /** Whether the freeze stands. One that cannot be read stands (fail closed): writes and bank calls refuse, reads go on. */
 export async function freezeState(sql: Sql): Promise<FreezeState> {

@@ -15,6 +15,7 @@
 //
 // It holds no bank credential and no approval power: it imports no engine method, no rail and no executor.
 
+import { oncePerDb } from "./oncePerDb.js";
 import { canaryDue, canaryMissed, CANARY_TENANT, guardCanaryMissed, runCanary, type CanaryResult } from "../../src/guard/canary.js";
 import { securityEventEvent, securityLogEvent, auditRowEvent } from "../../src/guard/events.js";
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
@@ -50,15 +51,7 @@ export const GUARD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS guard_canaries (tenant_id TEXT NOT NULL, at TEXT NOT NULL, detected INTEGER NOT NULL, note TEXT NOT NULL, PRIMARY KEY (tenant_id, at))",
 ];
 
-const ready = new WeakMap<Sql, Promise<void>>();
-export function guardTables(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = (async () => { for (const s of GUARD_SCHEMA) await sql.run(s); })().catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+export const guardTables = oncePerDb(GUARD_SCHEMA);
 
 const GENESIS = "0".repeat(64);
 const newId = (p: string) => `${p}_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;

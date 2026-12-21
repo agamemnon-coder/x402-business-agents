@@ -16,10 +16,11 @@
 // secret still makes the export (the company's right to its data does not wait on a key), labelled unsigned: the
 // manifest names no signer, and the security event says sig_scheme "none".
 
+import { oncePerDb } from "./oncePerDb.js";
 import { signManifest } from "../../src/crypto/cloudExportManifest.js";
 import { hmacB64u, hmacValid, randomToken, sha256Hex } from "./crypto.js";
 import { companySigner } from "./pqSigning.js";
-import { SECRET_COLUMNS } from "./privacy.js";
+import { EXPORT_EXTRA_TABLES, SECRET_COLUMNS, exportExtraRows } from "./privacy.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
 import type { Blobs, Sql } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
@@ -99,12 +100,14 @@ export async function stageExport(sql: Sql, blobs: Blobs, tenantId: string, by: 
     await t.apply([t.update("exports", { id }, { status: "failed" })]);
     throw new ExportRefused(413, `the export is larger than ${maxBytes} bytes; nothing was kept`);
   };
-  // One table in memory at a time, written in parts; secrets stay out, as in GET /v1/export.
-  for (const table of TENANT_TABLES) {
+  // One table in memory at a time, written in parts; secrets stay out, as in GET /v1/export. Then the company's records
+  // outside TenantDb (./privacy.ts EXPORT_EXTRA_TABLES, 21 Dec 2026), each only when it was ever made.
+  for (const table of [...TENANT_TABLES, ...EXPORT_EXTRA_TABLES]) {
     const secret = SECRET_COLUMNS[table];
     // P15-011: no credential of a known form or card number in the free-text columns no hash covers (../../src/lib/dlp.ts
     // EXPORT_DLP_COLUMNS); every chained or book column leaves byte for byte, so the export restores (./restore.ts).
-    const rows = (await t.select<Record<string, unknown>>(table)).map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(table, copy); });
+    const raw = (TENANT_TABLES as readonly string[]).includes(table) ? await t.select<Record<string, unknown>>(table as (typeof TENANT_TABLES)[number]) : await exportExtraRows(sql, tenantId, table as (typeof EXPORT_EXTRA_TABLES)[number]);
+    const rows = raw.map((r) => { const copy = { ...r }; if (secret) delete copy[secret]; return dlpExportRow(table, copy); });
     for (let n = 0, i = 0; i < rows.length || n === 0; n++, i += partRows) {
       const slice = rows.slice(i, i + partRows);
       const bytes = enc.encode(JSON.stringify(slice));
@@ -140,12 +143,7 @@ export const EXPORT_LINK_HEADER = "x-purser-export-link";
 
 /** Spent links (their nonce), until they would have expired anyway: one row per download (cloud/migrations/0007_export_links.sql). */
 export const EXPORT_LINKS_SCHEMA = "CREATE TABLE IF NOT EXISTS export_links_used (nonce TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, used_at TEXT NOT NULL, expires_at TEXT NOT NULL)";
-const linksReady = new WeakMap<Sql, Promise<void>>();
-function linksTable(sql: Sql): Promise<void> {
-  let p = linksReady.get(sql);
-  if (!p) { p = sql.run(EXPORT_LINKS_SCHEMA).then(() => undefined).catch((e: unknown) => { linksReady.delete(sql); throw e; }); linksReady.set(sql, p); }
-  return p;
-}
+const linksTable = oncePerDb([EXPORT_LINKS_SCHEMA]);
 
 export interface SignedLink {
   /** For a browser: the bare URL with the signature in its query (good once, 15 minutes). */

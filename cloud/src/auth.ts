@@ -73,6 +73,29 @@ export const deviceOfAttestKey = (purpose: string | null | undefined): string | 
   const d = purpose.slice(DEVICE_ATTEST_PREFIX.length);
   return DEVICE_NAME.test(d) ? d : null;
 };
+/**
+ * A supplier's agent key (21 Dec 2026, A2A for pilots; cloud/src/a2aCounterparty.ts, docs/integrations/a2a.md): another
+ * company's agent, the supplier's, talks to this company's Purser over A2A. Bound to ONE supplier of ONE company (its
+ * purpose is "a2a-supplier:<binding>", the SHA-256 of the supplier's exact name in NFC), with the read scope, it calls POST
+ * /v1/a2a and nothing else (A2A_SUPPLIER_ROUTES; cloud/src/app.ts refuses it every other route before the route's own
+ * check), and that route takes no other caller. It files that supplier's own invoices into the company's inbox (test
+ * IBANs, a sandbox or pilot company) and reads how those stand, never another supplier's; it never proposes, approves or
+ * pays. Made only by a signed-in owner after a fresh passkey assertion; revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const A2A_SUPPLIER_PREFIX = "a2a-supplier:";
+export type A2aSupplierPurpose = `a2a-supplier:${string}`;
+/** The only routes a supplier's agent key may call ("METHOD path"). */
+export const A2A_SUPPLIER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/a2a"]);
+/** A supplier's agent key lives at most this long: the company makes the supplier a new one. */
+export const A2A_SUPPLIER_KEY_MAX_DAYS = 90;
+/** A supplier binding: SHA-256 (hex) of the supplier's exact name in NFC (a2aCounterparty.ts supplierBinding); never a lossy slug. */
+export const SUPPLIER_BINDING = /^[0-9a-f]{64}$/;
+/** The supplier a supplier's agent key is bound to, or null for any other caller. */
+export const supplierOfA2aKey = (purpose: string | null | undefined): string | null => {
+  if (!purpose?.startsWith(A2A_SUPPLIER_PREFIX)) return null;
+  const s = purpose.slice(A2A_SUPPLIER_PREFIX.length);
+  return SUPPLIER_BINDING.test(s) ? s : null;
+};
 export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-submit" || purpose === "claude-demo";
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
@@ -164,7 +187,7 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
@@ -172,6 +195,8 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
   if (a.purpose === AUDITOR_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > AUDITOR_KEY_MAX_DAYS)) throw new AuthError(403, "an auditor key has the read scope only, lives at most 30 days, and only a signed-in owner makes one");
   // A device-attest key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(DEVICE_ATTEST_PREFIX) && (deviceOfAttestKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_ATTEST_KEY_MAX_DAYS)) throw new AuthError(403, "a device-attest key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
+  // A supplier's agent key: one supplier, the read scope, a signed-in owner's (never a key, never a key's key).
+  if (a.purpose?.startsWith(A2A_SUPPLIER_PREFIX) && (supplierOfA2aKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > A2A_SUPPLIER_KEY_MAX_DAYS)) throw new AuthError(403, "a supplier's agent key is bound to one supplier, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
   let expires_at = new Date(a.now.getTime() + days * 86_400_000).toISOString();
   let parent: string | null = null;
