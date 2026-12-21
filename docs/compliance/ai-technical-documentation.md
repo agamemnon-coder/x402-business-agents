@@ -57,6 +57,7 @@ every output with code before use. The model per role, as the code sets it:
 | Negotiation | `claude-haiku-5-5` | `src/negotiate/claude.ts` (`NEGOTIATE_MODEL`) |
 | Ask Purser (Purser Cloud) | `claude-haiku-5-5` | `cloud/src/ask/model.ts` (`ASK_MODEL`) |
 | Talk the agent round on /try/sign (off by default) | `claude-haiku-5-5` | `src/try/claude.ts` (`HAIKU`), used by `worker/src/talkRound.ts` |
+| The Growth desk's Fit, Writer and Content agents (off by default) | `claude-sonnet-5-5` | `src/try/claude.ts` (`SONNET`), used by `src/growth/agents.ts` |
 
 The Kit 11 agents' models are in [agents.md](../agents.md); the payables Checker, Coder and Payer were measured on
 three models ([agent-evals.md](../agent-evals.md)). A model's answer is structured output checked against a schema,

@@ -41,12 +41,14 @@ import { pushSender, vapidFromEnv } from "./webPush.js";
 import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
+import { growthAgentSource, growthSender } from "./growthDesk.js";
+import { pageReader } from "../../src/growth/readPage.js";
 import { pilotSigninResponse, signinTicketCheck } from "./pilotSignin.js";
 import { canonicalHostResponse } from "./canonicalHost.js";
 import { cfErrorResponse } from "./cfErrors.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
-import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+import { fetchWithoutHostLog, instrumentFetch } from "../../src/lib/tlsFailures.js";
 import { withRequestLine } from "./requestLine.js";
 import { addressKey, edgeLimit, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
 import { directoryResponse, signedFetch } from "./webBotAuth.js";
@@ -109,6 +111,8 @@ export interface Env extends GatewayEnv {
   PILOT_TELEGRAM_BOT_TOKEN?: string;
   /** The owner's inbox key for /inbox (worker/src/pilotDesk.ts inboxKey): a Worker secret, at least 32 characters. */
   PILOT_INBOX_KEY?: string;
+  /** /inbox's Growth desk (./growthDesk.ts): "on" lets its agents ask Claude, within their own small daily budget; off when missing. */
+  GROWTH_AGENTS?: string;
   /** Who may open /inbox through Cloudflare Access (./inboxSession.ts ownerEmail), comma-separated: a secret, as it names people. */
   PILOT_OWNER_EMAILS?: string;
   /**
@@ -264,7 +268,9 @@ export class RelayObject extends DurableObject<Env> {
   private pilotDesk(): PilotDesk {
     // The terms (src/lib/legalEntity.ts): asked for only while PURSER_LEGAL_ENTITY parses, as /terms is served only then.
     const terms = parseLegalEntity(this.env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null;
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>),
+      // The Growth desk behind the same key. It reads a company's page with the fetch that logs no host: the host names the company.
+      growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] } }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number } }> {

@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 222,
+  "network": 225,
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
@@ -737,6 +737,9 @@
   "src/fuzz/untrustedParsers.ts": {
    "time-literal": 1
   },
+  "src/growth/readPage.ts": {
+   "network": 1
+  },
   "src/guard/records.ts": {
    "file-write": 1
   },
@@ -1129,6 +1132,9 @@
   "worker/src/fxQuote.ts": {
    "network": 1
   },
+  "worker/src/growthDesk.ts": {
+   "network": 1
+  },
   "worker/src/index.ts": {
    "network": 30
   },
@@ -1136,7 +1142,7 @@
    "network": 1
   },
   "worker/src/pilotDesk.ts": {
-   "network": 1
+   "network": 2
   },
   "worker/src/pilotSignin.ts": {
    "network": 3

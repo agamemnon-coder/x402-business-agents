@@ -139,6 +139,39 @@ describe("/business's pilot desk: every table keyed by a request is erased on re
   });
 });
 
+describe("the Growth desk: what it holds of a company or a person is sealed, erased and pruned", () => {
+  const src = readFileSync("worker/src/growthDesk.ts", "utf8");
+  const tables = [...src.matchAll(/CREATE TABLE IF NOT EXISTS (growth_[a-z]+) \((.+?)\)"\)/g)].map((m) => ({ name: m[1]!, columns: m[2]!.replace(/, PRIMARY KEY .*/, "").split(", ").map((c) => c.split(" ")[0]!) }));
+  /** What may stand in the clear beside the sealed column: random ids, where a conversation stands, dates. */
+  const CLEAR = new Set(["id", "lead_id", "kind", "rev", "state", "why", "at", "created_at", "last_at", "started_at", "finished_at"]);
+  /** Tables with nothing of a company or a person: the week's own posts, and what the agents cost a day. */
+  const NOTHING_PERSONAL = ["growth_weeks", "growth_spend"];
+
+  it("each table is sealed, or named as holding nothing personal and rated Internal", () => {
+    expect(tables.map((t) => t.name).sort()).toEqual(["growth_blocked", "growth_drafts", "growth_leads", "growth_sent", "growth_spend", "growth_weeks"]);
+    for (const t of tables) {
+      if (NOTHING_PERSONAL.includes(t.name)) { expect(level.get(t.name), t.name).toBe("Internal"); continue; }
+      expect(level.get(t.name), t.name).toBe("Restricted");
+      expect(t.columns, t.name).toContain("sealed");
+      expect(t.columns.filter((c) => c !== "sealed" && !CLEAR.has(c)), `${t.name}: a column in the clear`).toEqual([]);
+    }
+  });
+
+  it("each table of a company is erased with it and pruned; the do-not-contact list alone stays, and says why", () => {
+    const erase = /private eraseLead[\s\S]+?\n {2}\}/.exec(src)?.[0] ?? "", prune = /\n {2}prune\(\): void \{[\s\S]+?\n {2}\}/.exec(src)?.[0] ?? "";
+    for (const t of tables.filter((x) => x.name !== "growth_blocked")) {
+      if (!NOTHING_PERSONAL.includes(t.name)) expect(erase, `${t.name}: not erased`).toContain(`"${t.name}"`);
+      expect(prune, `${t.name}: not pruned`).toContain(`DELETE FROM ${t.name} WHERE`);
+    }
+    expect(prune).not.toContain("growth_blocked");
+    expect(readFileSync("docs/privacy/data-inventory.md", "utf8")).toMatch(/`growth_blocked` \|[^\n]+Not deleted: it is what remembers the stop/);
+    // The pilot desk's subject request reaches it.
+    const pilot = readFileSync("worker/src/pilotDesk.ts", "utf8");
+    expect(pilot).toContain("this.growth.exportFor(ask.email)");
+    expect(pilot).toContain("this.growth.eraseFor(ask.email)");
+  });
+});
+
 describe("the published retention page states the pilot desk's periods as the code keeps them", () => {
   it("12 months for a request, 90 days for its sample invoice", async () => {
     const { PILOT_INVOICE_KEEP_DAYS, PILOT_RETENTION_DAYS } = await import("../src/business/pilotRequest.js");

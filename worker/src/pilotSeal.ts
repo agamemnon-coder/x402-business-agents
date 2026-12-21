@@ -11,6 +11,8 @@
 // PILOT_SEAL_KEY later keeps every earlier value readable while the relay token stays the same. Rows stored before this
 // change (plain) are sealed in place by the desk's sweep (PilotDesk.sealPending), on each request and the hourly job.
 //
+// The Growth desk (./growthDesk.ts) seals its companies, contacts, drafts and messages the same way.
+//
 // Pure WebCrypto: no Node module, so the Worker and the tests share it. Never logs a value, a key or a secret.
 
 /** The shortest PILOT_SEAL_KEY used; a shorter one is ignored (the relay token's key is used, and the desk says so). */
@@ -24,15 +26,15 @@ export const SEALED_TEXT_PREFIX = "psl1:";
 export const KEY_ID = { relay: 0, seal: 1 } as const;
 type KeyId = (typeof KEY_ID)[keyof typeof KEY_ID];
 
-/** Where a value lives: its table, column and the request's reference; a file adds its SHA-256. */
-export interface SealPlace { table: "pilot_files" | "pilot_extra"; column: string; ref: string; sha256?: string }
+/** Where a value lives: its table, column and the row's reference (a pilot request's, or a Growth desk row's id); a file adds its SHA-256. */
+export interface SealPlace { table: "pilot_files" | "pilot_extra" | "growth_leads" | "growth_drafts" | "growth_sent" | "growth_blocked"; column: string; ref: string; sha256?: string }
 
 export class SealRefused extends Error {}
 
 const enc = new TextEncoder();
 /** A copy on its own ArrayBuffer, as WebCrypto's types ask. */
 const own = (b: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(b);
-const aad = (p: SealPlace): Uint8Array<ArrayBuffer> => enc.encode(`${LABEL}\n${p.table}\n${p.column}\n${p.ref}\n${p.sha256 ?? ""}`);
+const aad = (p: SealPlace): Uint8Array<ArrayBuffer> => own(enc.encode(`${LABEL}\n${p.table}\n${p.column}\n${p.ref}\n${p.sha256 ?? ""}`));
 
 /** The two secrets a desk may hold; `seal` only when it is long enough. */
 export interface SealSecrets { relay: string; seal?: string | undefined }
@@ -121,7 +123,7 @@ export class PilotSealer {
     if (!isSealedText(stored)) return stored;
     let body: Uint8Array;
     try { body = fromB64url(stored.slice(SEALED_TEXT_PREFIX.length)); } catch { throw new SealRefused(`the sealed ${p.table}.${p.column} of ${p.ref} is malformed`); }
-    return new TextDecoder("utf-8", { fatal: true }).decode(await this.openBytes(body, p));
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(await this.openBytes(body, p));
   }
 }
 

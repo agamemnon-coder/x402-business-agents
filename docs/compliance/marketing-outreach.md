@@ -22,6 +22,9 @@
 > **Test money / sandbox; not legal advice.** Purser's own reading for one person sending messages by hand to
 > businesses. Bulk or automated sending, buying lists or messaging consumers changes the answer: ask counsel first.
 
+Since 21 December 2026 the owner's Growth desk holds these rules as code ([docs/growth/growth-desk.md](../growth/growth-desk.md),
+[`src/growth/rules.ts`](../../src/growth/rules.ts)): it drafts, refuses what breaks one and names it, and never sends.
+
 ## The list
 
 **Do**
