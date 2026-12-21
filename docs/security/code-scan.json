@@ -1,8 +1,8 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 220,
-  "process": 147,
+  "network": 223,
+  "process": 144,
   "file-write": 475,
   "dynamic-code": 15,
   "time-literal": 53,
@@ -94,6 +94,9 @@
   },
   "src/autonomy/teamProfiles.ts": {
    "process": 2
+  },
+  "src/business/pilotRequest.ts": {
+   "network": 1
   },
   "src/chaos/money.ts": {
    "credential": 1
@@ -900,8 +903,8 @@
   "src/redesign/claudeEvidence.ts": {
    "dynamic-code": 1
   },
-  "src/redesign/evidenceMap.ts": {
-   "process": 2
+  "src/redesign/homeDemo.ts": {
+   "network": 1
   },
   "src/redesign/metalMandates.ts": {
    "network": 1
@@ -982,6 +985,9 @@
   },
   "src/ui/engineEvents.ts": {
    "dynamic-code": 1
+  },
+  "src/ui/engravedGlobe.ts": {
+   "network": 1
   },
   "src/ui/formerly.ts": {
    "file-write": 1
@@ -1092,9 +1098,6 @@
   },
   "cloud/src/try/visuals.ts": {
    "network": 1
-  },
-  "cloud/src/tryCopy.ts": {
-   "process": 1
   },
   "cloud/src/tryEvents.ts": {
    "dynamic-code": 1

@@ -5,12 +5,6 @@ import { PRICING_LABEL, PRICING_LINE } from "./pricing.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /**
- * The footer's line before its Contact link (the pilot's form, src/redesign/ui.ts footer). 30 Nov, the owner: the
- * controller's contact only on /privacy (src/redesign/privacy.ts PRIVACY_CONTACT; a role address since 21 Dec 2026); no other page,
- * README, llms.txt or generated pack carries it, so there is no contact address here any more.
- */
-export const CONTACT_LINE = "Pilot or partnership?";
-/**
  * Where a company that wants to use Purser goes (review 9 Nov: no call to action anywhere). Once set (an https: or
  * mailto: URL), the link shows on /try/sign's closing card and, by hand, in the README (its Links;
  * test/design-partner.test.ts keeps the README in step). Set on 20 Nov to a mailto; 30 Nov, the owner: the pilot's form
