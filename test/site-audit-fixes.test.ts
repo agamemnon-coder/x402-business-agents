@@ -3,6 +3,7 @@
 // frame and the phone's badge line inside a landmark (6.5), the /try logo chip's width and height, the Airwallex logo
 // served at its shown size, and a year's immutable cache only for versioned static files (6.6). Also the owner's
 // pilot and partnership address in the footer (20 Nov).
+import { legalRouteFor } from "../src/lib/legalEntity.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -162,7 +163,7 @@ describe("the pilot and partnership address (the owner, 20 Nov)", () => {
       const found = Object.entries(pages as unknown as Record<string, unknown>).filter(([k, v]) => k !== "privacy" && k !== "legal" && k !== "markdown" && JSON.stringify(v).includes(PRIVACY_CONTACT)).map(([k]) => k);
       expect(found).toEqual([]);
       // 21 Dec 2026: each page's Markdown (for agents) says what its page says: the address only in /privacy's.
-      expect(Object.entries(pages.markdown!).filter(([path, md]) => path !== "/privacy" && md.includes(PRIVACY_CONTACT)).map(([path]) => path)).toEqual([]);
+      expect(Object.entries(pages.markdown!).filter(([path, md]) => path !== "/privacy" && !legalRouteFor(path, false) && md.includes(PRIVACY_CONTACT)).map(([path]) => path)).toEqual([]);
       expect(pages.privacy!).toContain(PRIVACY_CONTACT);
     }
     for (const f of ["README.md", "llms.txt", "cloud/src/ask/pack.gen.ts"]) expect({ f, has: readFileSync(f, "utf8").includes(PRIVACY_CONTACT) }).toEqual({ f, has: false });

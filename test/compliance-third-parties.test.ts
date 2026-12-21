@@ -18,6 +18,12 @@ function files(dir: string, out: string[] = []): string[] {
 
 /** Hosts written in the code that it does not call, each with why. */
 const NOT_CALLED: Record<string, string> = {
+  // 21 Dec 2026 (agent readiness): spec and schema names in public agent files, never fetched by Purser.
+  "agenticresourcediscovery.org": "the AI Catalog spec named in /.well-known/ai-catalog.json, never fetched",
+  "contentsignals.org": "the Content Signals spec named in a robots.txt comment, never fetched",
+  "static.modelcontextprotocol.io": "the MCP server card's $schema URL, never fetched",
+  "schemas.agentskills.io": "the Agent Skills index's $schema URL, never fetched",
+  "webmachinelearning.github.io": "the WebMCP draft named in a comment and on /for-agents, never fetched",
   "github.com": "links to the repository and its records",
   "json.schemastore.org": "the SARIF schema's name in a written SARIF file ($schema), never fetched",
   // 30 Nov (the owner: JSON-LD on every page): the vocabulary's name in each page's structured data, never fetched.
