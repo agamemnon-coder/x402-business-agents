@@ -89,12 +89,13 @@ describe("every public page's Markdown", () => {
       expect({ path, h1: (md.match(/^# /gm) ?? []).length }).toEqual({ path, h1: 1 });
     }
     // The page's own content is there: Home's heading, /nl's Dutch, /press's awards.
-    expect(pages.markdown!["/home"]).toContain("## AI agents spend. You sign off.");
+    expect(pages.markdown!["/home"]).toContain("## AI pays your invoices. You hold the pen.");
     expect(pages.markdown!["/nl"]).toContain("Alleen testgeld");
     expect(pages.markdown!["/press"]).toContain("Founder's Award");
-    expect(pages.markdown!["/try"]).toContain("Test money only");
-    // Purser Cloud's /try (the page production serves) links the site's /try.md too.
-    expect(cloudTryPage("bm9uY2U=", { origin: "https://x.test", rpId: "x.test" })).toContain(`<link rel="alternate" type="text/markdown" href="${SITE_URL}/try.md" title="This page in Markdown">`);
+    expect(pages.markdown!["/home"]).toContain("Test money only");
+    // 21 Dec 2026: /try is Home's demo now, and /try.md leads to /home.md (worker/src/core.ts). The full demo's page, /try/full,
+    // is an app, not a text: it names no Markdown twin.
+    expect(cloudTryPage("bm9uY2U=", { origin: "https://x.test", rpId: "x.test" })).not.toContain("/try.md");
   });
 });
 

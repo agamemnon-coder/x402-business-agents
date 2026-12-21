@@ -2,8 +2,7 @@
 // and data matter most): the questions a buyer's privacy, security and procurement people ask first, each answered in
 // one or two lines with a link to where it is held: the /privacy and /security pages, the compliance records, the code.
 // It repeats nothing those pages hold in full; it routes to them. What is not done yet is said on the page, in the same
-// place as what is (CLAUDE.md: never claim a figure or a control no committed record shows). One script since 20 Dec
-// 2026: the network ground behind the header (./netGround.ts, src/ui/netGlobe.ts); the answers are links only.
+// place as what is (CLAUDE.md: never claim a figure or a control no committed record shows). The answers are links only.
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { LEAVE_GRACE_DAYS } from "./privacy.js";

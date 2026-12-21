@@ -2,10 +2,9 @@
 // lines; the pitch once, then one line of links, one badge row and "For reviewers in 30 seconds"; "Why this is a
 // company" within the first 60 lines; no run codes (a juror reads runs by their plain names; the codes stay in
 // docs/in-depth.md and the run logs); a five-row table of what ran live, one id per rail, each id read here from its
-// run record; the offline check of the real approval of 7 November is one npm script on the receipt Home's hero reads.
+// run record; the offline check of the real approval of 7 November is one npm script on its published receipt.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { HERO_RECEIPT_FILE } from "../src/redesign/heroReceipt.js";
 import { readmeInFull } from "../scripts/readme-in-full.js";
 import { readmeLine, type Summary } from "../scripts/test-count.js";
 import { liveRunCount } from "../src/redesign/runs.js";
@@ -39,16 +38,17 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
   it("says in Proof four figures, each its record's, each linking that record", () => {
     const at = lines.indexOf("## Proof"), body = lines.slice(at, lines.indexOf("## In the product")).join("\n");
     const tiles = [...body.matchAll(/<a href="([^"]+)"><picture><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/v2\/proof-[a-z]+-dark\.svg"><img src="[^"]+" alt="([^"]+)"/g)].map((m) => ({ href: m[1]!, alt: m[2]! }));
-    expect(tiles.map((t) => t.href)).toEqual(["docs/assets/test-summary.json", "docs/runs/README.md", "docs/zero-trust.md", "docs/evidence/tamper-matrix.md"]);
+    expect(tiles.map((t) => t.href)).toEqual(["docs/assets/test-summary.json", "docs/runs/README.md", "docs/redteam/rerun-2026-12-21.md", "docs/evidence/tamper-matrix.md"]);
     for (const t of tiles) expect({ h: t.href, there: existsSync(new URL(`../${t.href}`, import.meta.url)) }).toEqual({ h: t.href, there: true });
     const sum = json<Summary>("docs/assets/test-summary.json");
     expect(body).toContain(readmeLine(sum));
     expect(tiles[0]!.alt.startsWith(`${sum.passed.toLocaleString("en-US")} tests passing`)).toBe(true);
     expect(tiles[1]!.alt.startsWith(`${liveRunCount()} live runs`)).toBe(true);
     expect(read("docs/runs/README.md")).toContain(`**${liveRunCount()} live runs**`);
-    const z = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number }>("docs/zero-trust/report.json");
-    expect(tiles[2]!.alt).toContain(`${z.attacks_stopped} of ${z.attacks_run} attacks on the payment path stopped, money moved in ${z.attacks_where_money_moved} (our own zero-trust harness, a test world; not an independent penetration test)`);
-    expect(stripFigures().attacks.moved).toBe(0);
+    // 21 Dec 2026: one figure for attacks on every surface, the red team's own rerun (the zero-trust harness keeps its page).
+    const z = json<{ attempts: number; blocked: number; not_blocked: number; caught_after: number }>("docs/redteam/rerun-2026-12-21.json");
+    expect(tiles[2]!.alt).toContain(`${z.blocked} of ${z.attempts} attacks stopped before money moved (our own red team, 21 December 2026, a test world; not an independent penetration test)`);
+    expect(z.not_blocked + z.caught_after).toBe(0);
     const t = json<{ totals: { tried: number; refused: number; accepted: number } }>("docs/evidence/tamper-matrix.json").totals;
     expect(t.accepted).toBe(0);
     expect(tiles[3]!.alt).toContain(`${t.refused} of ${t.tried} forged copies of signed approvals refused`);
@@ -113,9 +113,9 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
     expect(row("x402")).toContain(`${sales.length} sales among the main run's ${trace.payments.filter((p) => p.rail === "metal").length} test-USD payments`);
   });
 
-  it("checks the real approval of 7 November offline with one script, on the receipt Home's hero reads", () => {
+  it("checks the real approval of 7 November offline with one script, on its published receipt", () => {
     const pkg = json<{ scripts: Record<string, string> }>("package.json");
-    expect(pkg.scripts["verify-approval"]).toBe(`tsx src/cli/verifyReceipt.ts ${HERO_RECEIPT_FILE}`);
+    expect(pkg.scripts["verify-approval"]).toBe(`tsx src/cli/verifyReceipt.ts docs/runs/2026-11-07-awx-1/receipt-P-0002.json`);
     expect(README).toMatch(/\nnpm run verify-approval +# /); // the third command of the quick start
     expect(readmeInFull()).toContain("`npm run verify-approval`");
   });

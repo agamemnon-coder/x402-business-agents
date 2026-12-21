@@ -3,17 +3,15 @@
 // a text budget per page; no forbidden words on any public page; one Face ID number from one source; the split between
 // Claude's decisions and code's routine payments, both counted from the record; the Claude call badge from each trace;
 // every internal link answers (old addresses redirect, anything else gets the clean 404).
-import { SITE_FLOW_JS } from "../src/ui/siteFlow.js";
 import { LIVE_CARDS_JS } from "../src/redesign/cardCent.js";
 import { WATCH_IN_MENU } from "../src/config/film.js";
-import { COUNT_JS } from "../src/redesign/stats.js";
 import { cardSceneData, VISA_CARD_SCENE_JS } from "../src/redesign/visaCardScene.js";
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { notFoundResponse, pageResponse, type Pages } from "../worker/src/core.js";
 import { agentRun, callBadge, faceIdDecisions, highlights, loadRecord, payments, split, tapRun } from "../src/redesign/run.js";
 import { OPEN_TARGET_JS } from "../src/redesign/ui.js";
-import { MORE_LABEL, MORE_LINKS, moreLinks, tabLabel, tabLinks } from "../src/ui/more.js";
+import { LOGIN_LABEL, MENU_LABEL, MORE_LINKS, moreLinks, PILOT_LABEL, tabLinks } from "../src/ui/more.js";
 import { tourJs } from "../src/redesign/tour.js";
 import { hostileClaimText } from "../src/redesign/partners.js";
 import { claudeEvidence } from "../src/redesign/claudeEvidence.js";
@@ -162,44 +160,26 @@ describe("the site after v4", () => {
     for (const [name, html] of all) for (const re of bad) expect({ name, found: re.exec(allText(html.split(pages.client).join(" ")).replace(hostile || "\u0000", " ").replace(tile, " "))?.[0] ?? null }).toEqual({ name, found: null });
   });
 
-  it("has five tabs and More in the menu (Home, Try, Proof, Business, Cloud), on every public page; under More the pages the site serves, in one order: Security, Docs, Books, Privacy, then Airwallex, Alta, Visa, Claude (T:0 on Books since 21 Nov)", () => {
-    // The whole list, in the menu's order (src/ui/more.ts): the product pages, then the partner pages.
-    // 13 Nov, evening (owner): the product tour and Pricing are out.
-    // 21 Nov (the owner's concept): "Business" is a tab of its own, before "Cloud" (expose Business prominently).
-    // 2 Dec (site audit): one name per page, the same in the tabs, the menu and the footer ("For companies", "Purser
-    // Cloud"), and Security promoted to the top row.
-    expect(tabLinks().map((l) => [l.key, tabLabel(l)])).toEqual([["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]]);
-    expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Purser Cloud", "https://purser-try.max-31b.workers.dev/"], ["Security", "security"], ["Docs", "docs"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"]]); // 13 Dec 2026: Claude out of the menu (the owner); /claude still answers
-    // The menu lists a page exactly when the site serves it, so "More" never opens onto a 404 (a page not built yet is
-    // left out until it is registered; then the menu must list it).
-    // 12 Nov: Purser Cloud is its own deployment (an absolute link), served there, not by this Worker.
-    // 21 Nov (Max: "simple and tight"): Purser Cloud is the "Cloud" tab, so the dropdown holds the rest (moreLinks).
-    const served = moreLinks().filter((l) => /^https:\/\//.test(l.href) || pageResponse(new Request(`https://x.test/${l.href}`), pages as Pages)?.status === 200).map((l) => l.label);
-    expect(served).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa"])); // 13 Dec 2026: Claude out of the menu // 2 Dec: Security a tab of its own
-    expect(served).toEqual(expect.arrayContaining(["Docs"]));
-    expect(served).not.toContain("Status"); // 12 Nov (owner): Status left the menu
+  // 21 Dec 2026 (the owner's second design): the header has three pages, Log in and one button; on a phone a Menu with every
+  // page. One list for both (src/ui/more.ts); the footer links every page too (src/ui/footerNav.ts).
+  it("has For companies, Security, Docs, Log in and Try your invoices in the header of every public page, and every page in the phone's menu", () => {
+    expect(tabLinks().map((l) => [l.key, l.label])).toEqual([["business", "For companies"], ["security", "Security"], ["docs", "Docs"]]);
+    expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Security", "security"], ["Docs", "docs"], ["Proof", "proof"], ["Purser Cloud", "https://purser-try.max-31b.workers.dev/"], ["For AI agents", "for-agents"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"]]);
+    // The menu lists a page exactly when the site serves it, so it never opens onto a 404.
+    for (const l of MORE_LINKS) expect({ l: l.label, ok: /^https:\/\//.test(l.href) || pageResponse(new Request(`https://x.test/${l.href}`), pages as Pages)?.status === 200 }).toEqual({ l: l.label, ok: true });
     for (const [name, html] of Object.entries(PUBLIC)) {
-      // A phone's sheet repeats the tabs, grouped, at the top of the dropdown (drawn only under 641 px); the rest is More's own.
-      const nav = (/<nav[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "").replace(/<div class="pm-m">[\s\S]*?<\/div>/, "");
-      // Five items, in this order: the four tabs as links, then "More", a <details> that needs no script.
-      const more = /<details class="pmore"><summary[^>]*>([^<]+)<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details>$/.exec(nav);
-      const tabs = [...nav.slice(0, more ? more.index : nav.length).matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
-      // 13 Nov (owner): Judge is out of the menu again (it was after Proof that morning).
-      // 2 Dec (site audit): Try is a button of its own after the menu, never a tab that looks like the current page.
-      expect({ name, items: [...tabs, more?.[1]] }).toEqual({ name, items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Proof"] : ["Home", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL] });
-      expect({ name, try: /<\/nav><a class="(?:hdr|pnav)-try" href="[^"]*\/try"[^>]*>Try it<\/a>/.test(html) }).toEqual({ name, try: true });
-      expect(MORE_LABEL).toBe("More");
-      expect({ name, more: [...(more?.[2] ?? "").matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]) }).toEqual({ name, more: served });
-      // The partner pages follow the product pages after one divider; nothing else is in the dropdown.
-      const product = MORE_LINKS.filter((l) => l.group === "product" && served.includes(l.label));
-      expect({ name, rest: (more?.[2] ?? "").replace(/<a [^>]*>[^<]+<\/a>/g, "") }).toEqual({ name, rest: product.length ? "<hr>" : "" });
-      // The footer carries every product page's link (not only those: since 21 Dec 2026 it is the site's full footer
-      // navigation, src/ui/footerNav.ts, in its own columns and order); Try, an older page, has no footer; /business
+      const head = /<header\b[\s\S]*?<\/header>/.exec(html)?.[0] ?? /<nav[^>]*aria-label="Main"[^>]*>[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
+      const at = head.indexOf('<details class="pmore">'), row = head.slice(0, at), menu = head.slice(at, head.indexOf("</details>", at));
+      const said = (s: string) => [...s.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]).filter((x) => x !== "Skip to content" && x !== "Purser");
+      expect({ name, row: said(row) }).toEqual({ name, row: [...tabLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL] });
+      expect({ name, summary: /<summary>([^<]+)<\/summary>/.exec(menu)?.[1] }).toEqual({ name, summary: MENU_LABEL });
+      expect({ name, menu: said(menu) }).toEqual({ name, menu: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL] });
+      // The footer links every one of this site's own product pages; Try, an older page, has no footer; /business
       // (26 Nov, Max: "far too full") has one line of its own (test/business-page.test.ts).
       const foot = /<footer class="foot">[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
       if (name !== "try" && name !== "business") {
-        const inFoot = new Set([...foot.matchAll(/<a class="flink" href="\/?([a-z]+)">([^<]+)<\/a>/g)].map((m) => m[1]));
-        for (const l of MORE_LINKS.filter((x) => x.group === "product" && (x.tab || served.includes(x.label)) && !/^https:/.test(x.href))) expect({ name, href: l.href, inFooter: inFoot.has(l.href) }).toEqual({ name, href: l.href, inFooter: true });
+        const inFoot = new Set([...foot.matchAll(/<a class="flink" href="\/?([a-z-]+)">([^<]+)<\/a>/g)].map((m) => m[1]));
+        for (const l of MORE_LINKS.filter((x) => x.group === "product" && !/^https:/.test(x.href))) expect({ name, href: l.href, inFooter: inFoot.has(l.href) }).toEqual({ name, href: l.href, inFooter: true });
       }
     }
   });
@@ -346,13 +326,10 @@ describe("the site after v4", () => {
       // No script, but /airwallex's one (src/redesign/ui.ts OPEN_TARGET_JS: a link into its cards' fold opens it; /visa's
       // too since the jury pass, 13 Nov: its cards link into the details fold) and
       // /metal's (src/redesign/metalMandates.ts METAL_INSPECT_JS: the spend read live from its own origin, 12 Nov).
-      // Since 12 Nov the partner pages' figures count up once in view (src/redesign/stats.ts COUNT_JS; nothing moves with
-      // reduced motion), so /airwallex, /metal and /visa add that script.
       // 21 Nov: /alta and /visa are stops of the judge tour (src/redesign/tour.ts): the bar's script follows the page's own.
-      // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): /airwallex, /visa and /claude carry the
-      // site's silk light (src/ui/siteFlow.ts) after their own script; /claude has no other.
-      if (name === "claude") { expect(scriptBlocks(html).length).toBe(1); expect(scriptBlocks(html)[0]).toContain(SITE_FLOW_JS); continue; }
-      expect(scriptBlocks(html)).toEqual(name === "airwallex" ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS}${COUNT_JS}${LIVE_CARDS_JS}\n${SITE_FLOW_JS}</script>`] /* 15 Nov: the agents' cards read live from its own origin */ : name === "metal" ? [`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS}${COUNT_JS}${OPEN_TARGET_JS}\n${tourJs()}</script>`] : name === "visa" ? [`<script type="application/json" id="run-data">${JSON.stringify(cardSceneData()).replace(/</g, "\\u003c")}</script>`, `<script>${ttDefaultJs()}\n${COUNT_JS}\n${OPEN_TARGET_JS}\n${VISA_CARD_SCENE_JS}\n${SITE_FLOW_JS}\n${tourJs()}</script>`] /* partner scan, 14 Nov: the live credential check, its data block and its script */ : []);
+      // 21 Dec 2026 (the owner's second design): the silk light and the count-up are gone; /claude has no script at all.
+      if (name === "claude") { expect(scriptBlocks(html)).toEqual([]); continue; }
+      expect(scriptBlocks(html)).toEqual(name === "airwallex" ? [`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS}${LIVE_CARDS_JS}</script>`] /* 15 Nov: the agents' cards read live from its own origin */ : name === "metal" ? [`<script>${ttDefaultJs()}\n${METAL_INSPECT_JS}${OPEN_TARGET_JS}\n${tourJs()}</script>`] : name === "visa" ? [`<script type="application/json" id="run-data">${JSON.stringify(cardSceneData()).replace(/</g, "\\u003c")}</script>`, `<script>${ttDefaultJs()}\n\n${OPEN_TARGET_JS}\n${VISA_CARD_SCENE_JS}\n${tourJs()}</script>`] /* partner scan, 14 Nov: the live credential check, its data block and its script */ : []);
       // Each page is labelled with the run it shows: the main run; on /visa that label sits inside the TAP fold, with
       // the main run's own TAP-signed card buy (the separate TAP run of 2 Nov is named there too, under its own label).
       // (/airwallex shows several runs, each dated on its own block: its label is true for all of them.)

@@ -6,7 +6,7 @@
 // record), its controls as chips and its depth folded; the limits of this build last ("Not yet" and "What is not
 // finished", ./notFinished.ts, #not-finished, which /proof links). "If the approver is unavailable" is the approval
 // category's fold (#unavailable). Nothing here is typed in: a doc that no longer says a quoted line is an error, never a
-// guess. One script since 11 Dec 2026: the network behind the hero (src/ui/netGlobe.ts).
+// guess.
 
 import { hybridHtml, invariantsHtml } from "./securityInvariants.js";
 import { KIT_CSS } from "./siteKit.js";

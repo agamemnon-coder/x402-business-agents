@@ -8,7 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import type { PackFacts } from "./facts.js";
-import { DIFFERENTIATORS, HERO, KIT11_RUN_LINE, NORTHWIND_LINE, PROOF_SENTENCES, TRY_IT, VISA_TAP_STATUS, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../config/brand.js";
+import { DIFFERENTIATORS, KIT11_RUN_LINE, NORTHWIND_LINE, PROOF_SENTENCES, SUBMITTED_TITLE, TRY_IT, VISA_TAP_STATUS, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../config/brand.js";
 import { cardControlRows, hashTravel } from "../redesign/airwallexProof.js";
 import { AIRI_RUN_LABEL, airiRun, airiRunSummary } from "../redesign/airiRun.js";
 import { agentRun, homeFilm, stopsLine } from "../redesign/run.js";
@@ -90,7 +90,7 @@ export function deckHtml(f: PackFacts, s: DeckShots, qrSvg: string): string {
     {
       kicker: "Purser · Starter Kit 11 · x402 Business Agents",
       // The one tagline (jury QA, 6 Nov, Q8): Home's heading and the film's line; then what Purser is (section D).
-      title: HERO,
+      title: SUBMITTED_TITLE,
       wide: true,
       extra: `<p class="lead what">${esc(WHAT_IT_IS)}</p>
         <p class="kitrun">${esc(KIT11_RUN_LINE)}</p>

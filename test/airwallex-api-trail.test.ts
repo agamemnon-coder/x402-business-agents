@@ -1,7 +1,6 @@
 // The Airwallex API trail (src/airwallex/apiTrail.ts, /airwallex/calls, npm run airwallex-trail): every figure computed
 // from the committed run records, every hash check holding, and no secret-looking string anywhere in its output.
 
-import { SITE_FLOW_JS } from "../src/ui/siteFlow.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { apiTrail, familyOf, redact, trailRuns } from "../src/airwallex/apiTrail.js";
@@ -115,7 +114,7 @@ describe("the Airwallex API trail", () => {
     // 13 Dec 2026: one script, the site's silk light (src/ui/siteFlow.ts); it asks no server.
     const run = [...html.matchAll(/<script(?![^>]*type="application\/ld\+json")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
     expect(run.length).toBe(1);
-    expect(run[0]).toContain(SITE_FLOW_JS);
+    expect(run[0]).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     expect(run[0]).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     expect(html).not.toMatch(/\son[a-z]+=/);
   });

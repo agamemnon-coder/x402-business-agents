@@ -113,13 +113,11 @@ export const METAL_RECORDED = (() => { try { return metalRecordedOf(JSON.parse(r
 
 /**
  * The site's one way through (Home, try it yourself, see the proof; the replay at /watch left the menu on 12 Nov). The
- * header's "Try" tab is the hands-on demo at /try in either bundle (owner, 12 Nov: "The demo must live on the main site
- * under the Try tab"; src/redesign/ui.ts TRY_URL); it no longer leads to /try/sign. Without /try/sign in the bundle, a
- * link to /try/sign leads to /try, so no page links to a 404.
+ * live demo is on Home in either bundle (src/redesign/ui.ts TRY_URL). Without /try/sign in the bundle, a link to
+ * /try/sign leads to /try, which leads to that demo, so no page links to a 404.
  */
 export function flowLinks(html: string, trySign: boolean): string {
-  if (!trySign) return html.replace(/href="(\/?)try\/sign"/g, 'href="$1try"');
-  return html.replace(/href="try" data-next="try"/g, 'href="try/sign" data-next="try"');
+  return trySign ? html : html.replace(/href="(\/?)try\/sign"/g, 'href="$1try"');
 }
 
 /** The phone's script as the relay serves it: TypeScript types stripped, its words (src/ui/i18n.ts, ph.*) in front. */

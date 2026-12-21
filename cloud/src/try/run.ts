@@ -68,7 +68,7 @@ const runKit=(()=>{
 })();
 `;
 
-/** The start screen (screen 0), in the page's script: its words from C.start, the logos from LOGOS. */
+/** The start screen (screen 0), in the page's script: its words from C.start. */
 export const START_JS = String.raw`
 // 0 Start: the choice between the two demos is drawn by cloud/src/try/entry.ts (13 Dec 2026), which starts the company
 // below on a card's click.

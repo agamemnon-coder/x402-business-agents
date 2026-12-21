@@ -16,7 +16,8 @@ import { WATCH_VIDEO, filmFacts, filmWatchCsp, filmWatchPage } from "../src/rede
 import { buildPages } from "../src/relay/assets.js";
 import { FILM_WATCH_CSP, FILM_WATCH_PAGE, WATCH_PAGE } from "../src/servers/dashboard.js";
 import { header } from "../src/redesign/ui.js";
-import { NAV_MAIN, navHtml } from "../src/ui/nav.js";
+import { navHtml } from "../src/ui/nav.js";
+import { MORE_LINKS } from "../src/ui/more.js";
 import { pageResponse } from "../worker/src/core.js";
 import { textOutsideTags, withoutBlocks } from "./support/scriptBlocks.js";
 
@@ -99,7 +100,7 @@ describe("/watch plays the published demo (30 Nov)", () => {
   it("keeps Watch out of every menu (one constant: the walkthrough film's id, still empty)", () => {
     expect(FILM_YOUTUBE_ID).toBe("");
     expect(WATCH_IN_MENU).toBe(false);
-    expect(NAV_MAIN.map(([k]) => k)).not.toContain("watch");
+    expect(MORE_LINKS.map((l): string => l.key)).not.toContain("watch");
     expect(navHtml(null)).not.toMatch(/Watch/);
     expect(header(null)).not.toMatch(/>Watch</);
     const pages = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv);

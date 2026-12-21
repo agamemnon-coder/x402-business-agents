@@ -9,12 +9,13 @@ import { describe, expect, it } from "vitest";
 import { CONTACT_LINE, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL } from "../src/config/brand.js";
 import { PRIVACY_CONTACT } from "../src/redesign/privacy.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
-import { HERO_FLOW_CSS } from "../src/redesign/heroFlow.js";
-import { REASSURE, SANDBOX_NOTE, homePage } from "../src/redesign/home.js";
-import { AWX_ROW_LABEL, TOKENS, header } from "../src/redesign/ui.js";
+import { homePage } from "../src/redesign/home.js";
+import { TOKENS, header } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
+import { GLOBE_STILLS, LAND_FILE } from "../src/ui/engravedGlobe.js";
+import { MOTION_FILE } from "../src/ui/sealMotion.js";
 import { ASSET_VERSIONS, DAY_CACHE, IMMUTABLE_CACHE } from "../src/ui/assetVersions.js";
-import { AIRWALLEX_LOGO_FILE, AIRWALLEX_LOGO_ORIGINAL, AIRWALLEX_LOGO_PATH, AIRWALLEX_LOGO_SIZE, AIRWALLEX_LOGO_SRC, builtOnBadge } from "../src/ui/builtOn.js";
+import { AIRWALLEX_LOGO_FILE, AIRWALLEX_LOGO_ORIGINAL, AIRWALLEX_LOGO_PATH, AIRWALLEX_LOGO_SIZE, AIRWALLEX_LOGO_SRC } from "../src/ui/builtOn.js";
 import { LOGOS as SITE_LOGOS } from "../src/servers/dashboard.js";
 import { AIRWALLEX_LOGO_DATA_URL } from "../cloud/src/awxLogo.gen.js";
 import { LOGOS as TRY_LOGOS, presentExtra } from "../cloud/src/try/presentMode.js";
@@ -27,53 +28,29 @@ const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const pngSize = (b: Buffer) => ({ width: b.readUInt32BE(16), height: b.readUInt32BE(20) });
 
 describe("6.3: a short sandbox disclosure beside the primary demo button", () => {
-  // Max, 21 Nov: "drop the line under the CTAs": the disclosure moved into the Workflow card beside the buttons.
-  it("Home: no Workflow card, no test money in the hero's line; the finalist line under the buttons, no sandbox line", () => {
-    expect(SANDBOX_NOTE).toBe("Sandbox demo: test money, no real settlement.");
-    for (const html of [homePage(), homePage(undefined, { trySign: true })]) {
-      const m = mainOf(html);
-      // 21 Nov: the hero's primary button starts the judge tour; the sandbox line, after its shield icon, is right under both.
-      // 21 Nov, later (owner: say what competitors advertise): the Workflow label says "Sandbox · no account needed".
-      expect(m).not.toContain(SANDBOX_NOTE);
-      // 30 Nov (the owner): the finalist line sits under the buttons; since 15 Dec 2026 the award line, linked to /press. 11 Dec 2026 (the owner: "take the example away"):
-      // the Workflow card is gone; the line also opens the "What's real?" fold, and the hero's own line says test money.
-      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist"><a href="\/press">3× winner · Airwallex Agentic Banking Hackathon<\/a> · <a href="security#not-finished">What is not finished<\/a> · <a href="#real" data-real>What's real\?<\/a><\/p>\s*<p class="pqline">[\s\S]*?<\/p>\s*<\/div>\s*<\/div><\/section>/);
-      expect(m).not.toContain('<div class="wf"');
-      // 11 Dec 2026, later (the owner): the hero's line no longer says test money; the cent's tile and the fold do.
-      expect(m).not.toMatch(/<p class="what">[^<]*[Tt]est money/);
-      expect(REASSURE).toEqual({ sign: SANDBOX_NOTE, world: SANDBOX_NOTE });
-    }
+  /** The words of Home's first screen. */
+  const hero = () => /<section class="hero">[\s\S]*?<\/section>/.exec(mainOf(homePage()))![0].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  // 21 Dec 2026: the demo itself is in the first screen, so the disclosure is there twice: under the buttons and under the demo.
+  it("Home: test money is said under the buttons and under the demo, before anything can be pressed", () => {
+    expect(hero()).toContain("Test money only, for now.");
+    expect(hero()).toContain("with test money. Nothing starts until you press the button.");
   });
 
   it("/try's first screen: its line says test money", () => {
     // 21 Nov (Max, mockup 175): one start for every /try. 13 Dec 2026 (the owner: "remove the sandbox tag below the
     // demo"): the tiny line under the card is gone; the line under the headline says test money.
-    expect(START.text).toMatch(/test money/);
+    expect(START.text).toMatch(/test money/i);
   });
 
   it("names no partner as endorsing, and says no banned word", () => {
-    for (const s of [SANDBOX_NOTE, START.text]) expect(s).not.toMatch(/endorse|certified|approved by|partner of|stand-in/i);
+    for (const s of [START.text, hero()]) expect(s).not.toMatch(/endorse|certified|approved by|partner of|stand-in/i);
   });
 });
 
 describe("6.5: accessibility", () => {
-  it("the hero's pieces are revealed by a wipe, never by opacity: their words are drawn at full contrast in every frame", () => {
-    const frames = [...HERO_FLOW_CSS.matchAll(/@keyframes hf-[^{]+\{([\s\S]*?)\}\s*\}/g)].map((m) => m[1]!);
-    expect(frames.length).toBeGreaterThan(10);
-    for (const f of frames) expect(f).not.toMatch(/opacity/);
-    expect(HERO_FLOW_CSS).toMatch(/@keyframes hf-hfreader \{[^\n]*clip-path: inset\(0 0 100% 0\)/);
-  });
-
-  it("with reduced motion nothing in the hero animates: the final frame stands", () => {
-    const motion = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/.exec(HERO_FLOW_CSS)![1]!;
-    const outside = HERO_FLOW_CSS.replace(motion, "");
-    expect(outside).not.toMatch(/^\s*\.hf [^{]*\{[^}]*animation:\s*hf-/m);
-    expect(motion).toMatch(/\.hf \.hf-reader \{ animation: hf-hfreader/);
-  });
-
+  // (21 Dec 2026: the old hero's wipe is gone; the seal keeps still under reduced motion, test/motion-seal.test.ts.)
   // 11 Dec 2026 (the owner: "take the Built on Airwallex away"): the phone's line left with the header's badge.
   it("the phone's \"Built on Airwallex\" line is gone from every page, with the header's badge", () => {
-    expect(AWX_ROW_LABEL).toBe("Built on Airwallex");
     expect(header("home")).not.toContain("awx-row");
     const pages = buildPages();
     for (const html of [pages.home!, pages.proof!, pages.verify!, pages.airwallex!]) expect(html).not.toContain('<aside class="awx-row"');
@@ -97,23 +74,24 @@ describe("6.6: images and caching", () => {
     expect(scaled.length).toBeLessThan(12_000);
     expect(SITE_LOGOS["logo-airwallex.png"]!.body.equals(scaled)).toBe(true);
     expect(AIRWALLEX_LOGO_DATA_URL).toBe(`data:image/png;base64,${scaled.toString("base64")}`);
-    // The badge shows it 87 x 12 CSS px (21 Nov, Max: smaller beside the brand), the file still sharp at 3.5x.
-    expect(builtOnBadge()).toContain(`<img src="${AIRWALLEX_LOGO_SRC}" alt="Airwallex" width="87" height="12">`);
   });
 
   it("each linked version is the content of the file served at that address", () => {
     const pages = buildPages();
     const files: Record<string, Buffer> = {
       "inter.woff2": readFileSync("src/ui/inter.woff2"),
+      "mona-sans.woff2": readFileSync("src/ui/mona-sans.woff2"), // the second design's typeface (21 Dec 2026)
       "logo-airwallex.png": readFileSync(AIRWALLEX_LOGO_FILE),
       "logo-claude-slate.svg": readFileSync("docs/assets/logos/claude-logo-slate.svg"),
     };
+    // 21 Dec 2026: Home's globe (its land and its two stills) and its motion, as the site serves them (test/engraved-globe.test.ts, test/motion-seal.test.ts).
+    for (const name of [LAND_FILE, ...Object.values(GLOBE_STILLS), MOTION_FILE]) files[name] = Buffer.from(SITE_LOGOS[name]!.body);
     for (const [name, v] of Object.entries(ASSET_VERSIONS)) {
       expect(sha(files[name]!).slice(0, 12), name).toBe(v);
       expect(pages.versions![`/assets/${name}`], name).toBe(v);
     }
     expect(AIRWALLEX_LOGO_SRC).toBe(`${AIRWALLEX_LOGO_PATH}?v=${ASSET_VERSIONS["logo-airwallex.png"]}`);
-    expect(TOKENS).toContain(`url(assets/inter.woff2?v=${ASSET_VERSIONS["inter.woff2"]})`);
+    expect(TOKENS).toContain(`url(assets/mona-sans.woff2?v=${ASSET_VERSIONS["mona-sans.woff2"]})`);
     // (13 Dec 2026: the integrations band, which showed Claude's mark, left Home; /docs keeps it.)
     expect(pages.docs).toContain(`src="assets/logo-claude-slate.svg?v=${ASSET_VERSIONS["logo-claude-slate.svg"]}"`);
     // 11 Dec 2026: no header shows the Airwallex badge any more; the file is still served at its versioned address.
@@ -136,21 +114,21 @@ describe("6.6: images and caching", () => {
 describe("the pilot and partnership address (the owner, 20 Nov)", () => {
   // 30 Nov (the owner): the footer of every page no longer shows the personal address; "Contact" opens the pilot's form
   // (/business#pilot), and the commit's slot follows it (filled by the Worker). /privacy keeps the controller's address.
-  it("is the last line of the footer on every page that shares it, as a Contact link to the pilot's form", () => {
-    expect(CONTACT_LINE).toBe("Pilot or partnership?");
+  it("is in the first row of every page's footer, as a Contact link to the pilot's form (21 Dec 2026: the owner's second design)", () => {
     const pages = buildPages();
     for (const html of [pages.home!, pages.proof!, pages.verify!, pages.airwallex!, pages.security!, pages.docs!, pages.privacy!]) {
       const foot = /<footer class="foot">[\s\S]*?<\/footer>/.exec(html)![0];
-      expect(foot).toMatch(/<p class="fcontact"><span>Pilot or partnership\? <a href="\/?business#pilot">Contact<\/a><\/span><!--purser:commit--><\/p><\/div><\/footer>$/);
+      expect(foot).toMatch(/<div class="frow">(?:(?!<\/div>)[\s\S])*<a class="flink" href="\/?business#pilot">Contact<\/a>/);
+      expect(foot).toContain("<!--purser:commit-->");
       expect(foot).not.toContain(PRIVACY_CONTACT);
     }
     expect(pages.privacy!).toContain(`href="mailto:${PRIVACY_CONTACT}"`);
   });
 
-  it("is the design-partner link (/try/sign, README) and Home's: the pilot's form on /business (30 Nov)", () => {
+  it("is the design-partner link (/try/sign, README): the pilot's form on /business (30 Nov); Home's way there is For companies, first in its header", () => {
     // 30 Nov, the owner: the personal address only on /privacy (was a mailto with it).
     expect(DESIGN_PARTNER_URL).toBe(`${SITE_URL}/business#pilot`);
-    expect(mainOf(homePage())).toContain(`<p class="partner"><a href="business#pilot">${DESIGN_PARTNER_LABEL} →</a></p>`);
+    expect(homePage()).toMatch(/<nav class="tabs"[^>]*><a href="business">For companies<\/a>/);
   });
 
   // 30 Nov, the owner: the personal address only on /privacy (its controller contact). 21 Dec 2026: /privacy's contact

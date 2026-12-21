@@ -6,9 +6,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUSINESS_CASE_LINK, BUSINESS_DOCS, DIFFERENTIATORS, KIT11_RUN_LINE, README_WHAT, FILM_URL, FIRST_SCREEN, FIRST_SCREEN_TEXT, HERO, PROMO_LINK, PROMO_URL, TRY_IT, TRY_SIGN_URL, UNDER_THE_HOOD_URL, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../src/config/brand.js";
-import { CLOUD_EYEBROW, FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, PILOT_CTA, REASSURE, START, WATCH_BUTTON, homePage } from "../src/redesign/home.js";
-import { heroStats } from "../src/redesign/heroWave.js";
-import { TOUR_START_HREF } from "../src/redesign/tour.js";
+import { AWARD_WORDS, HOME_CTA, HOME_LEAD, homePage } from "../src/redesign/home.js";
+import { DEMO_ID } from "../src/redesign/homeDemo.js";
 import { buildPages } from "../src/relay/assets.js";
 import { metalStory } from "../src/redesign/metalStory.js";
 import { loadRecord } from "../src/redesign/run.js";
@@ -30,7 +29,7 @@ const README = read("README.md");
 const HOME = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).home!;
 const PROOF = buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).proof!;
 const FORM = read("docs/submission/README.md");
-const hero = (html: string) => /<section class="e-hero">[\s\S]*?<\/section>/.exec(html)![0];
+const hero = (html: string) => /<section class="hero">[\s\S]*?<\/section>/.exec(html)![0];
 /** Every Markdown heading's GitHub anchor in a file. */
 const anchors = (md: string) => [...md.matchAll(/^#+ (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-"));
 /** Names of other spend and payment companies that must never appear in these lines (the partners are not competitors). */
@@ -74,7 +73,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(HERO_ALT).toBe(`Purser · ${HERO} ${README_WHAT}`);
     const ciRow = lineStarting(lines, "[![CI](");
     const buttons = lineStarting(lines, '<a href="https://purseragent.com/try"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/v2/btn-try-dark.svg">');
-    expect([...lines[buttons]!.matchAll(/<a href="([^"]+)">/g)].map((m) => m[1])).toEqual([`${SITE_URL}${TRY_URL}`, FILM_URL, DESIGN_PARTNER_URL]);
+    expect([...lines[buttons]!.matchAll(/<a href="([^"]+)">/g)].map((m) => m[1])).toEqual([`${SITE_URL}/try`, FILM_URL, DESIGN_PARTNER_URL]);
     expect(inOrder([top.start, hero, ciRow, buttons, top.end])).toBe(true);
     const known = new Set([hero, ciRow, buttons].map((i) => lines[i]!));
     expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
@@ -90,7 +89,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(README.split("npm run judge -- --check").length - 1).toBe(1);
     expect(README).toContain("\n\nNo endorsement implied.\n\n"); // under the partners table
     expect(README).not.toContain("Text names only");
-    expect(README_WHAT).toBe(HOME_SUB);
+    expect(README_WHAT).toBe("AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.");
     expect(TRY_IT).toBe("Try it in 2 minutes.");
     expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
     // The README links the file that holds the rest.
@@ -210,35 +209,20 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(FULL).not.toContain("Text names only"); // gone since the logos came back (14 Nov)
   });
 
-  it("opens Home under its heading with the idea, three figures, Try as the one primary button, Watch and Pilot, one sandbox line", () => {
-    const t = words(hero(HOME));
-    expect([START, WATCH_BUTTON, PILOT_CTA]).toEqual(["Try it", "Watch the demo", "Start a pilot"]);
-    // The owner's concept (21 Nov): three figures from the records under the idea, then Try (primary), Watch the demo and
-    // Start a pilot; the judge tour's button is under its map (test/home-story.test.ts).
-    // 30 Nov (the owner): the phone's one line under the idea (shown on phones only) and the finalist line under the buttons.
-    // 2 Dec (site audit): one sentence on every screen (the phone's), then the stats, the buttons, the finalist line and
-    // the link to what is not finished.
-    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished`)).toBe(true);
-    // Max, 21 Nov: no line under the buttons; the Workflow card beside them says sandbox and test money. The Purser
-    // Cloud 1.5 film (29 Nov) is linked from /proof and the README, not under these buttons.
-    expect(hero(HOME)).not.toContain(REASSURE.sign);
-    expect(heroStats()).toHaveLength(3);
-    expect(hero(HOME).match(/class="btn[^"]*"/g)).toEqual(['class="btn primary big start"', 'class="btn big ghost film"', 'class="btn big ghost pilot"']);
-    // 13 Dec 2026 (the owner: "remove the old stuff"): the judge tour's map left Home; one quiet link still starts it.
-    expect(HOME).toContain(`<a href="${TOUR_START_HREF}" data-tour-start>`);
-    // Every Try call to action opens the hands-on demo (TRY_URL), with /try/sign in the bundle or not.
-    expect(hero(HOME)).toContain('<a class="btn primary big start" href="/try">');
-    expect(HOME).not.toContain("Watch the agents");
-    // The three sentences stay in the README, the form and the deck; Home tells the first with its product card.
-    for (const d of DIFFERENTIATORS.slice(1)) expect(words(HOME)).not.toContain(d);
-    // Without /try/sign in the bundle the button leads to /try, never to a dead link, and the line under it says what /try is.
-    expect(homePage()).not.toContain('href="try/sign"');
-    expect(hero(homePage())).toContain('<a class="btn primary big start" href="/try">');
-    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished`); // the finalist line since 30 Nov (the owner); the Workflow card left the hero 11 Dec 2026
-    // No link to Pricing or /judge, both gone (13 Nov, evening).
-    expect(homePage()).not.toMatch(/href="\/?(tour|pricing)"/);
-    expect(homePage()).not.toMatch(/href="\/?judge"/);
-    expect(homePage()).not.toContain('>Judge</a>');
+  // 21 Dec 2026 (the owner's second design, "You hold the pen"): the line, what Purser does in two sentences, the trial as
+  // the one dark button, the awards with their record, and the live demo itself beside them. Until then: the idea, three
+  // figures, Try, Watch and Pilot.
+  it("opens Home with the line, what Purser does, one button, the awards with test money said, and the live demo", () => {
+    for (const html of [HOME, homePage()]) {
+      const h = hero(html), t = words(h);
+      expect(t.startsWith(`${HERO} ${HOME_LEAD} ${HOME_CTA} See how it works ${AWARD_WORDS}. Test money only, for now.`.replace(/\. Test/, " . Test"))).toBe(true);
+      expect(h).toContain('<div class="acts"><a class="btn primary" href="/pilot">');
+      expect(h).toContain(`id="${DEMO_ID}"`);
+      // The three sentences stay in the README, the form and the deck.
+      for (const d of DIFFERENTIATORS) expect(words(html)).not.toContain(d);
+      // No link to Pricing, /tour or /judge, all gone (13 Nov, evening), and never one to a page the bundle may lack.
+      expect(html).not.toMatch(/href="\/?(tour|pricing|judge|try\/sign)"/);
+    }
   });
 
   it("is the form's synopsis, word for word, within 500 characters", () => {

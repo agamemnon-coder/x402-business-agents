@@ -14,7 +14,7 @@ import { AWX_CONTROLS_ID, AWX_HASH_ID, awxCardId, cardControlRows, cardsReadback
 import { QUESTIONS } from "../src/redesign/proofQuestions.js";
 import { evalRounds } from "../src/redesign/proofCharts.js";
 import { FLOW_CSS, FLOW_JS, FLOW_STEPS, flowHtml, flowSteps, partial, recordHref, stageLinks, whole } from "../src/redesign/proofFlow.js";
-import { ARCH_NODES, HERO_STATS, PROOF_TOP_CSS, PROOF_WAVE_JS, archTiles } from "../src/redesign/proofArch.js";
+import { ARCH_NODES, HERO_STATS, PROOF_TOP_CSS, archTiles } from "../src/redesign/proofArch.js";
 import { committedWall } from "../src/redesign/evidenceWall.js";
 import { metalStory } from "../src/redesign/metalStory.js";
 import { proofLeads, reliabilityFix, RELIABILITY_CASE } from "../src/redesign/proofLead.js";
@@ -196,14 +196,13 @@ describe("/proof as served: each card shows its strongest claim as its one link 
     });
   }
 
-  it("gives the three main claims one visible link affordance: the accent colour and an accent underline (review 12 Nov, DC-7)", () => {
+  it("gives the three main claims one visible link affordance, an underline in the words' own ink (review 12 Nov, DC-7; 21 Dec 2026: ink, as every link of the second design)", () => {
     // Two of the three read as bold headings (body text colour, an underline in the border colour); the Alta claim alone
     // had an arrow. One rule, for the main claim of every card (the claims in the folds keep theirs), existing tokens only.
     const css = /<style>([\s\S]*?)<\/style>/.exec(html)![1]!;
-    const rule = /\.pcard > ul\.lead a\.c \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(rule).toMatch(/(^|;)\s*color: var\(--accent\)/);
-    expect(rule).toMatch(/text-decoration-color: color-mix\(in srgb, var\(--accent\) \d+%, transparent\)/);
-    expect(css.match(/\.pcard > ul\.lead a\.c \{/g)).toHaveLength(1);
+    const rule = /(?:^|\})\s*ul\.lead a\.c \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/text-decoration: underline; text-decoration-color: color-mix\(in srgb, currentColor (5[5-9]|[6-9]\d)%, transparent\)/);
+    expect(css.match(/\.pcard > ul\.lead a\.c \{ font-size: 16px; \}/g)).toHaveLength(1);
     for (const id of ["airwallex", "metal", "claude"]) expect(afterHeader(cardOf(html, id)).startsWith('<ul class="lead"><li><a class="c" href="'), id).toBe(true);
   });
 
@@ -276,7 +275,7 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
   it("has the head (heading, lead, film link, four figures), the stages, the architecture, the categories, then the sections", () => {
     // 12 Dec 2026 (the owner): the five lines for a CFO of 2 Dec are gone; the head opens the page, its pictogram beside the heading.
     expect(main).not.toContain('class="pcfo"');
-    expect(main.replace(/\s+/g, " ")).toMatch(/^<main id="main" class="proofp sk"> <section class="pxh" aria-labelledby="pxh-h"> <canvas class="px-wave" aria-hidden="true"><\/canvas> <div class="wrap"> <div class="pxh-top"><span class="pxh-ic" aria-hidden="true"><svg [\s\S]*?<\/svg><\/span><h1 id="pxh-h">Proof<\/h1><p class="pwatch">[\s\S]*?<\/p><\/div> <p class="plead">[^<]+<\/p> <ul class="pstats"[\s\S]*?<\/ul> <\/div> <\/section> <div class="wrap"> <section class="pstage" id="stages"[\s\S]*?<\/section> <section class="prisk card" id="auditors"[\s\S]*?<\/section> <figure class="parch" id="architecture"[\s\S]*?<\/figure> <nav class="pq-nav"[\s\S]*?<\/nav> <div class="pqs" id="evidence"> <section class="ewall pq" id="q-live"/);
+    expect(main.replace(/\s+/g, " ")).toMatch(/^<main id="main" class="proofp sk"> <section class="pxh" aria-labelledby="pxh-h"> <div class="wrap"> <div class="pxh-top"><span class="pxh-ic" aria-hidden="true"><svg [\s\S]*?<\/svg><\/span><h1 id="pxh-h">Proof<\/h1><p class="pwatch">[\s\S]*?<\/p><\/div> <p class="plead">[^<]+<\/p> <ul class="pstats"[\s\S]*?<\/ul> <\/div> <\/section> <div class="wrap"> <section class="pstage" id="stages"[\s\S]*?<\/section> <section class="prisk card" id="auditors"[\s\S]*?<\/section> <figure class="parch" id="architecture"[\s\S]*?<\/figure> <nav class="pq-nav"[\s\S]*?<\/nav> <div class="pqs" id="evidence"> <section class="ewall pq" id="q-live"/);
     expect(main).toContain(`<p class="plead">${PROOF_LEAD}</p>`);
     expect(PROOF_LEAD).toBe("What ran, when, and how to check it. Sandbox and testnet, test money.");
     expect(main).toContain(flowHtml().slice(0, 400));
@@ -355,8 +354,8 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
     expect(sec).not.toMatch(/href="[^"]*\/tree\/main\/docs\/runs"/);
     expect(sec).toContain('<a class="pf-nf" href="security#not-finished">What is not finished');
     // Motion only when allowed.
-    expect(FLOW_CSS).toContain("@media (prefers-reduced-motion: no-preference)");
     expect(FLOW_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ [^}]*animation: none/);
+    expect(FLOW_CSS).not.toContain("@keyframes"); // 21 Dec 2026: nothing on the stages moves by itself
     expect(FLOW_JS).toContain('matchMedia("(prefers-reduced-motion: reduce)")');
     expect(html).toContain(FLOW_JS.trim().slice(0, 60));
   });
@@ -378,11 +377,9 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
       expect(fig).toContain(`<li><a href="${href}">${name}</a></li>`);
       if (href.startsWith("#")) expect({ href, ids: html.split(` id="${href.slice(1)}"`).length - 1 }).toEqual({ href, ids: 1 });
     }
-    expect(PROOF_TOP_CSS).toContain("@media (prefers-reduced-motion: no-preference)");
     expect(PROOF_TOP_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ [^}]*animation: none/);
-    // The site's wave behind the heading (src/ui/wave.ts), in the page's one script.
-    expect(main).toContain('<canvas class="px-wave" aria-hidden="true"></canvas>');
-    expect(html).toContain(PROOF_WAVE_JS.trim().slice(0, 80));
+    // 21 Dec 2026 (the owner's second design): nothing moves behind the heading.
+    expect(main).not.toContain("<canvas");
   });
 
   it("keeps the main run's label beside its numbers, in the live section's history, and every fold before the utility links", () => {

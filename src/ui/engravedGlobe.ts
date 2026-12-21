@@ -58,7 +58,7 @@ function byRail(places: GlobePlace[]): string {
 
 export function globeHtml(places: GlobePlace[] = globePlaces()): string {
   const n = places.length, first = places.find((p) => p.code === GLOBE_TOUR[0])!;
-  return `<section class="globe" id="countries" aria-labelledby="h-globe"><div class="g-pic" id="g-pic"><canvas id="g-gl" aria-hidden="true"></canvas><canvas id="g-ov" role="img" aria-label="A globe with a line from Amsterdam to each of the ${n} countries Purser has payment rules for"></canvas></div>
+  return `<section class="globe" id="countries" aria-labelledby="h-globe" data-rec="src/payouts/routes.ts"><div class="g-pic" id="g-pic"><canvas id="g-gl" aria-hidden="true"></canvas><canvas id="g-ov" role="img" aria-label="A globe with a line from Amsterdam to each of the ${n} countries Purser has payment rules for"></canvas></div>
 <div class="wrap g-wrap"><div class="g-t"><h2 id="h-globe">${n} countries. <br>One pen.</h2><p class="lead">${esc(GLOBE_COPY.lead)}</p><p class="g-now" id="g-now" aria-hidden="true"><b>${esc(first.name)}</b><span>${esc(first.how)}</span></p><button type="button" class="g-stop" id="g-stop" hidden>${esc(GLOBE_COPY.pause)}</button>
 <details class="g-all"><summary>${esc(GLOBE_COPY.all)}</summary>${byRail(places)}</details></div></div></section>`;
 }

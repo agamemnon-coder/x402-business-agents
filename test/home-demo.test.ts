@@ -48,7 +48,7 @@ describe("the demo asks before it does anything", () => {
   });
   it("shows the engine's own samples, under the engine's own limit", () => {
     expect(DEMO_LIMIT.start).toBe(Number(TRY_ALONE_LIMIT.amount));
-    for (const i of DEMO_INVOICES) { const row = SAMPLES.find((s) => s.key === i.key)!.row; expect([i.vendor, i.no, i.cents]).toEqual([row.vendor, row.invoice_no, Math.round(Number(row.amount) * 100)]); }
+    for (const i of DEMO_INVOICES) { const row = SAMPLES.find((s) => s.key === i.key)!.row!; expect([i.vendor, i.no, i.cents]).toEqual([row.vendor, row.invoice_no, Math.round(Number(row.amount) * 100)]); }
     expect(SIGNED.cents).toBeGreaterThan(DEMO_LIMIT.start * 100);
   });
   it("says a payment is not signed until it is", () => { expect(DEMO_COPY.seal.waiting).toContain("not signed yet"); expect(home.html).toContain(`aria-label="${DEMO_COPY.seal.waiting}"`); });

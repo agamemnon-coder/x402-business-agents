@@ -1,17 +1,13 @@
 // The partner pages (/airwallex, /claude): every id, tx and figure on them comes from the recorded files, every
 // agent's model from code; each is short with its details folded; the nav keeps its tabs (Home, Try, Proof; Watch once
 // the film is set) and lists the partner pages under "More" (12 Nov).
-import { SITE_FLOW_JS } from "../src/ui/siteFlow.js";
 import { LIVE_CARDS_JS } from "../src/redesign/cardCent.js";
-import { COUNT_JS } from "../src/redesign/stats.js";
 import { readdirSync, readFileSync } from "node:fs";
-import { TRY_URL } from "../src/redesign/ui.js";
-import { WATCH_IN_MENU } from "../src/config/film.js";
 import { describe, expect, it } from "vitest";
 import { AGENT_MODELS, airwallexData, claudeData } from "../src/partners/data.js";
 import { AIRWALLEX_PAGE, CLAUDE_PAGE } from "../src/servers/dashboard.js";
-import { NAV_MAIN, navHtml } from "../src/ui/nav.js";
-import { MORE_LABEL, MORE_LINKS, moreLinks } from "../src/ui/more.js";
+import { navHtml } from "../src/ui/nav.js";
+import { LOGIN_URL, MORE_LINKS, moreLinks, PILOT_PATH, tabLinks } from "../src/ui/more.js";
 import { loadRecord } from "../src/redesign/run.js";
 import { OPEN_TARGET_JS } from "../src/redesign/ui.js";
 import { AWX_PAGE_LABEL, CONNECTED_KEY, PLATFORM_FACTS_FILE, PLATFORM_FOLD_ID, TWO_LOCKS_KEY, approvalsTile, twoLocksLogs, twoLocksOfRecord, twoLocksState } from "../src/redesign/airwallexProducts.js";
@@ -125,55 +121,32 @@ describe("the partner pages", () => {
       // The words a reader sees: scripts are code (the Trusted Types policy returns null by design).
       expect(page.split(/<\/script\s*>/i).map((part) => part.split(/<script\b/i)[0]).join(" ")).not.toMatch(/\b(null|undefined|NaN)\b/);
       // No script on /claude; /airwallex has one, the shared OPEN_TARGET_JS (a link into its cards' fold opens it).
-      // Since 12 Nov /airwallex's figures count up too (src/redesign/stats.ts COUNT_JS), in that same one script.
-      // 13 Dec 2026: the site's silk light (src/ui/siteFlow.ts) after the page's own script.
-      if (page === AIRWALLEX_PAGE) expect(scriptBlocks(page)).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS}\n${SITE_FLOW_JS}</script>`]); /* 15 Nov: the agents' cards, live from its own origin */
+      // (21 Dec 2026: the count-up left the site; the figures stand as they are.)
+      if (page === AIRWALLEX_PAGE) expect(scriptBlocks(page)).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + LIVE_CARDS_JS}</script>`]); /* 15 Nov: the agents' cards, live from its own origin */
     }
-    // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): /claude's one script is the site's silk light
-    // (src/ui/siteFlow.ts), nothing that asks a server.
-    expect(scriptBlocks(CLAUDE_PAGE).length).toBe(1);
-    expect(scriptBlocks(CLAUDE_PAGE)[0]).toContain(SITE_FLOW_JS);
-    expect(scriptBlocks(CLAUDE_PAGE)[0]).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
+    // /claude's one script asks no server.
+    expect(scriptBlocks(CLAUDE_PAGE).length).toBeLessThanOrEqual(1);
+    expect(scriptBlocks(CLAUDE_PAGE).join()).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     for (const f of airwallexData().features) for (const d of f.docs) expect(d.href.startsWith("https://www.airwallex.com/docs/")).toBe(true);
   });
 
-  it("are reached from Proof and from More, with the main nav four tabs and More, and served by the relay", () => {
-    // Watch is a tab once the film is on /watch (src/config/film.ts).
-    // 13 Nov (owner): Judge is out of the menu again; the product tour (/tour) is linked from Home's footer instead.
-    // 21 Nov (Max: "simple and tight"): Purser Cloud, the product, is the fourth tab ("Cloud"), out of More.
-    // 21 Nov (the owner's concept): "Business" (/business) a tab of its own, before "Cloud".
-    // 2 Dec (site audit): Try a button of its own after the menu; Security a tab.
-    expect(NAV_MAIN.map(([k]) => k)).toEqual(WATCH_IN_MENU ? ["home", "watch", "proof", "business", "cloud", "security"] : ["home", "proof", "business", "cloud", "security"]);
-    // The fifth item, "More" (12 Nov): the product pages, then the four partner pages, the same list in both navigations.
-    expect(MORE_LABEL).toBe("More");
-    // Purser Cloud first (the owner, 12 Nov): the hosted product, on its own address.
-    // /books (owner, 12 Nov) sits with the product pages.
-    // 13 Nov, evening (owner): the product tour and Pricing are out.
-    // 19 Nov (the owner: "we use T:0 too"): T:0 joined the partner pages; 21 Nov ("merge them"): it lives on /books.
-    expect(MORE_LINKS.map((l) => l.key)).toEqual(["business", "cloud", "security", "docs", "books", "privacy", "airwallex", "metal", "visa"]);
+  // 21 Dec 2026 (the owner's second design): the header is For companies, Security, Docs, then Log in and one button, Try
+  // your invoices; every other page, the partners' too, is in the footer and in the phone's menu, the same list everywhere.
+  it("are reached from Proof, the footer and the phone's menu; the header has three pages, Log in and the trial; served by the relay", () => {
+    expect(tabLinks().map((l) => l.key)).toEqual(["business", "security", "docs"]);
+    expect(moreLinks().map((l) => l.key)).toEqual(["proof", "cloud", "agents", "books", "privacy", "airwallex", "metal", "visa"]);
     expect(MORE_LINKS.filter((l) => l.group === "partner").map((l) => l.label)).toEqual(["Airwallex", "Alta", "Visa"]); // 13 Dec 2026: Claude out of the menu (the owner)
-    // The template pages' navigation (src/ui/nav.ts): the four tabs as links with their keys, then More, a <details>
-    // with the same links as the redesign's header (src/redesign/ui.ts), in the same order.
-    // 2 Dec (site audit): Try a button of its own after the menu (a.pnav-try); the tabs say For companies, Purser Cloud, Security.
-    const full = navHtml("try");
-    expect(full.endsWith('</nav><a class="pnav-try" href="/try" aria-current="page">Try it</a>')).toBe(true);
-    // The phone's sheet (.pm-m, the tabs again, drawn under 641 px only) is left out: More's own links follow it.
-    const nav = full.slice(0, full.indexOf("</nav>") + "</nav>".length).replace(/<div class="pm-m">[\s\S]*?<\/div>/, "");
-    expect(full).toMatch(/<div class="pmenu"><div class="pm-m"><p class="pm-h">Pages<\/p><a href="home" class="pm-t">Home<\/a><a href="\/try" class="pm-t" aria-current="page">Try it<\/a>/);
-    const more = /<details class="pmore"><summary[^>]*>([^<]+)<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details><\/nav>$/.exec(nav);
-    expect([...nav.slice(0, more?.index).matchAll(/<a href="[^"]+" data-nav="([a-z]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual(WATCH_IN_MENU ? [["home", "Home"], ["watch", "Watch"], ["proof", "Proof"], ["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]] : [["home", "Home"], ["proof", "Proof"], ["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]]);
-    expect(moreLinks().map((l) => l.key)).not.toContain("cloud");
-    expect(more?.[1]).toBe("More");
-    expect([...(more?.[2] ?? "").matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual(moreLinks().map((l) => [l.href, l.label]));
-    // Security is a tab since 2 Dec (site audit), out of More.
-    expect(moreLinks().map((l) => l.label)).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa", "Books"]));
-    expect(moreLinks().map((l) => l.label)).not.toContain("Security");
-    // The Try button opens the hands-on demo (TRY_URL, the owner, 12 Nov).
-    expect(full).toContain(`<a class="pnav-try" href="${TRY_URL}" aria-current="page">Try it</a>`);
+    const full = navHtml(null);
+    const row = [...full.slice(0, full.indexOf("<details")).matchAll(/<a href="([^"]+)" data-nav="([a-z]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[3]]);
+    expect(row).toEqual([["business", "For companies"], ["security", "Security"], ["docs", "Docs"], ["login", "Log in"]]);
+    expect(full).toContain(`href="${LOGIN_URL}"`);
+    expect(full).toContain(`href="${PILOT_PATH}"`);
+    const menu = /<details class="pmore"><summary>Menu<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details>/.exec(full)![1]!;
+    for (const l of MORE_LINKS) expect(menu).toContain(`href="${l.href}">${l.label}</a>`);
     const pages = buildPages();
     expect(pages.airwallex).toBe(AIRWALLEX_PAGE);
     expect(pages.claude).toBe(CLAUDE_PAGE);
-    expect(pages.csp.claude).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'/); // 13 Dec 2026: the silk light's script, hashed; no connect-src
+    expect(pages.csp.claude).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'/); // 21 Dec 2026: no script at all (the silk light left)
     // /airwallex: its one script, hashed like its style; since 15 Nov it reads the agents' cards from its own origin only.
     expect(pages.csp.airwallex).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
     // Live QA (7 Nov, Lighthouse): on the jury's pages no heading skips a level (/airwallex went h1 to h3), Proof's

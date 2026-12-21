@@ -82,7 +82,7 @@ export const NOT_FINISHED = ["security#not-finished", "What is not finished"] as
 
 /** The page's sections, every word in one place. */
 export const HOME_COPY = {
-  how: { head: "You set one number. Purser does the rest.", lead: "Move the limit and watch who decides. Below it, Purser pays. Above it, it asks you. If something is off, nobody gets paid.",
+  how: { head: "You set one number. Purser does the rest.", lead: "Move the limit and see who decides. Below it, Purser pays. Above it, it asks you. If something is off, nobody gets paid.",
     /** Each part of it is on /security, with where it is shown to hold (the stop: POST /v1/engine/emergency-stop, src/policy/emergencyStop.ts). */
     wrong: "And if something goes wrong? Nothing above your limit moves without your signature, every step is written down, and you can stop all payments at once.", more: "How that holds" },
   two: { head: "Two signatures. One payment.", lead: "Each pattern is drawn from the payment's own fingerprint: the amount, the account, the date. Another cent gives another pattern.",
@@ -119,14 +119,14 @@ const noteHtml = () => {
 <div class="purser-note" id="h-paper"></div>
 <div class="nt-foot"><p id="h-note-say" role="status">${esc(N.example)}</p><button type="button" class="nt-stop" id="h-note-stop" data-pause="${esc(GLOBE_COPY.pause)}" data-play="${esc(GLOBE_COPY.play)}" hidden>${esc(GLOBE_COPY.pause)}</button><div class="nt-acts" id="h-note-acts" hidden><button type="button" id="h-note-png">${esc(N.save)}</button><button type="button" id="h-note-print">${esc(N.print)}</button><button type="button" id="h-note-proof" hidden>${esc(N.proof)}</button></div></div></div></section>`;
 };
-const linesHtml = (id: string, head: string, rows: readonly { title: string; html: string }[], after = "") => `<section class="lines wrap" id="${id}" aria-labelledby="h-${id}"><h2 id="h-${id}">${esc(head)}</h2><div><dl>${rows.map((x) => `<dt>${esc(x.title)}</dt><dd>${x.html}</dd>`).join("")}</dl>${after}</div></section>`;
+const linesHtml = (id: string, head: string, rows: readonly { title: string; html: string }[], after = "", rec = "") => `<section class="lines wrap" id="${id}" aria-labelledby="h-${id}"${rec ? ` data-rec="${rec}"` : ""}><h2 id="h-${id}">${esc(head)}</h2><div><dl>${rows.map((x) => `<dt>${esc(x.title)}</dt><dd>${x.html}</dd>`).join("")}</dl>${after}</div></section>`;
 const mail = (to: string) => `<a href="mailto:${to}">${to}</a>`;
 export function whoHtml(): string {
   const W = HOME_COPY.who;
   return linesHtml("who", W.head, [
     { title: W.person, html: `${esc(W.personText)} <a href="/business#pilot">Ask here</a>. About your data: ${mail(PRIVACY_CONTACT)}. A security problem: ${mail(SECURITY_CONTACT)}.` },
     { title: W.open, html: `${esc(W.openText)} <a href="/status">Status</a>, <a href="/security">Security</a>, <a href="/security#not-finished">What isn't finished</a>.` },
-  ]);
+  ], "", "src/business/pilotRequest.ts");
 }
 
 /** The attacks: one broken seal each on the canvas; the same names stand as a list under it, open without a script too. */

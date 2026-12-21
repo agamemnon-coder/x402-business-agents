@@ -102,8 +102,7 @@ h2.sec { font-size: 24px; font-weight: 600; margin: 24px 0 10px; }
 .pcard .ph h3 { font-size: 18px; }
 .noend { display: block; font-size: 14px; color: var(--muted); margin: 6px 0 0; }
 /* The card's main claim reads as a link, the same on all three cards (review 12 Nov): the accent colour, an accent underline. */
-.pcard > ul.lead a.c { font-size: 16px; color: var(--text); text-decoration-color: var(--track); }
-.pcard > ul.lead a.c:hover { text-decoration-color: var(--track); }
+.pcard > ul.lead a.c { font-size: 16px; }
 .pcard .what { font-size: 16px; }
 .pcard > details.fold { border-top: 0; padding-top: 0; }
 .pcard > details.fold > summary { position: absolute; top: 6px; right: 14px; min-height: 44px; font-size: 16px; }

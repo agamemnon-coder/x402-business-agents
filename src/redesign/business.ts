@@ -19,6 +19,7 @@
 // The first target customer and the accounting-firm channel are hypotheses (docs/business/model.md) and say so. Built on
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
+import { AWARD_LINE, PRESS_PATH } from "./awards.js";
 import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { proofTiles, type ProofTile } from "./home.js";
@@ -489,7 +490,7 @@ export function businessPage(): string {
   const why = (label: string) => WHY_COMPANY.find((w) => w.label === label);
   const problem = why("The problem"), now = why("Why now");
   const body = `<main class="plain">
-${pageHead({ id: "bzh-h", h1: BUSINESS_HEAD, line: BUSINESS_RUN, seal: true, acts: `<button class="btn primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a><a href="${TRY_URL}">${esc(TRY_LABEL)}</a>` })}
+${pageHead({ id: "bzh-h", h1: BUSINESS_HEAD, line: BUSINESS_RUN, seal: true, acts: `<button class="btn primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a><a href="${TRY_URL}">${esc(TRY_LABEL)}</a>`, under: `<a href="${PRESS_PATH}">${esc(AWARD_LINE)}</a>` })}
 ${partHtml(PILOT_PART)}
 ${problem && now ? partHtml({ id: "why", head: "A limit in a prompt is not a control", sub: WHY_COMPANY_NOTE_LAST, rows: [problem, now].map((w) => ({ title: w.label, text: sentence(w.text), href: blobOf(w.page), external: true, rec: `docs/business/${w.page}` })) }) : ""}
 ${partHtml(TEAM)}

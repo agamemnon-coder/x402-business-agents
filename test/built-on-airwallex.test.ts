@@ -8,7 +8,7 @@ import { START_LOGOS } from "../cloud/src/try/run.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
-import { AIRWALLEX_LOGO_FILE, AIRWALLEX_LOGO_PATH, AIRWALLEX_LOGO_SRC, BUILT_ON_CSS, LOGO_HEIGHT, builtOnBadge } from "../src/ui/builtOn.js";
+import { AIRWALLEX_LOGO_FILE, AIRWALLEX_LOGO_PATH, AIRWALLEX_LOGO_SRC } from "../src/ui/builtOn.js";
 import { HEADER_CSS, header } from "../src/redesign/ui.js";
 import { tryPage } from "../cloud/src/tryPage.js";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
@@ -25,17 +25,6 @@ const cloudConsole = consolePage(n, { origin: "https://x.test", rpId: "x.test", 
 const badges = (html: string) => [...html.matchAll(/<a class="awx-badge[^"]*"[\s\S]*?<\/a>/g)].map((m) => m[0]);
 
 describe("the Built on Airwallex badge", () => {
-  it("is one component: the words, the official logo at a fixed height below Purser's 30 px mark, no endorsement words", () => {
-    const b = builtOnBadge({ href: "airwallex" });
-    expect(b).toBe(`<a class="awx-badge" href="airwallex" title="Built on Airwallex"><span class="awx-l">Built on</span><img src="${AIRWALLEX_LOGO_SRC}" alt="Airwallex" width="87" height="12"></a>`);
-    expect(LOGO_HEIGHT).toBeLessThan(30);
-    expect(b).not.toMatch(/partner|endorse|certified|official|approved|powered/i);
-    // The same look in light and dark: a white pill (the file is a dark wordmark with no light version), never a filter.
-    expect(BUILT_ON_CSS).toContain("background: #ffffff");
-    expect(BUILT_ON_CSS).not.toMatch(/filter|opacity|invert|mix-blend/);
-    expect(HEADER_CSS).toContain(BUILT_ON_CSS);
-  });
-
   // 11 Dec 2026 (the owner: "take the Built on Airwallex away"): no page's header carries the badge any more; the
   // footer's "Built on" list and the link preview still say it.
   it("is in no page's header (Home, /proof, /docs, /try, Purser Cloud) and not in the console's app bar", () => {
@@ -64,15 +53,13 @@ describe("the Built on Airwallex badge", () => {
   });
 
   it("leaves the others on the \"Works with\" line: Airwallex is the platform", () => {
-    // /try's start (cloud/src/try/run.ts): "Works with", then Alta's and Claude's logos, Visa in text; no Airwallex logo.
-    expect(COPY.START.worksWith).toBe("Works with");
     expect(START_LOGOS.map((l) => l.alt)).toEqual(["Alta (formerly Metal)", "Claude"]);
     expect(t("en", "cs.trust_works").startsWith("Works with Alta")).toBe(true);
     expect(t("nl", "cs.trust_works").startsWith("Werkt met Alta")).toBe(true);
   });
 
   it("is in the link preview: the title, the description, the alt text and a new image address", () => {
-    expect(OG_TITLE).toBe("Purser · AI agents spend. You sign off. Built on Airwallex.");
+    expect(OG_TITLE).toBe("Purser · AI pays your invoices. You hold the pen. Built on Airwallex.");
     expect(OG_DESCRIPTION).toMatch(/Built on Airwallex\.$/);
     expect(OG_IMAGE).toMatch(/\/assets\/og-\d{4}\.png$/);
     const res = pageResponse(new Request(OG_IMAGE.replace(/^https:\/\/[^/]+/, "https://x.test")), pages as Pages);

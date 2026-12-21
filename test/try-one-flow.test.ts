@@ -10,10 +10,9 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("/try: one set of step names", () => {
-  it("the landing card's stepper, its rows and the run's rail say the same four steps", () => {
+  it("the start's steps and the run's rail are the same four (21 Dec 2026: the landing card left)", () => {
     const steps = ["Read and check", "Approve", "Pay", "Change one cent"];
     expect([...START.steps]).toEqual(steps);
-    expect(START.card.rows.map((r) => r.h)).toEqual(steps);
     expect([...PRESENT_STAGES]).toEqual(steps);
   });
 });
@@ -23,10 +22,10 @@ describe("/try: after Start, the landing card's sample is picked", () => {
   // guards); the screen opens with the landing card's sample (the first) picked, one tap from its reading.
   it("the start shows the invoice screen; the first sample is the one picked", () => {
     const run = read("cloud/src/try/run.ts");
-    // 12 Dec 2026: the start is startCompany() (shared by both demos); 13 Dec 2026: a card's click
-    // (cloud/src/try/entry.ts) starts it, then the CFO's card shows the invoice screen.
+    // 12 Dec 2026: the start is startCompany() (shared by both demos); 21 Dec 2026: a row's Start
+    // (cloud/src/try/entry.ts) starts it, then the CFO's run shows the invoice screen.
     expect(run).toContain("WARM.samples=api('GET','/v1/engine/samples');");
-    expect(read("cloud/src/try/entry.ts")).toContain("if(r.ok){show(d.key==='cfo'?'invoice':'agents');");
+    expect(read("cloud/src/try/entry.ts")).toContain("if(r.ok){show(key==='cfo'?'invoice':'agents');return}");
     const page = read("cloud/src/tryPage.ts");
     expect(page).toContain("let samplesIn=false,queued=false;");
     expect(page).toContain("list.append(b);if(!picked||");

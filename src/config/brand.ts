@@ -84,6 +84,8 @@ export const SPLIT_LINE = "Claude decides the exceptions; routine buying and sel
  * film and the submission's records keep). No absolute claim: the lead under it says what waits for the signature.
  */
 export const HERO = "AI pays your invoices. You hold the pen.";
+/** The title Purser was handed in under (November 2026): the submission's texts, its deck and the film keep it. */
+export const SUBMITTED_TITLE = "AI agents spend. You sign off.";
 /**
  * The core sentence (jury review, 4 Nov), word for word, wherever the story is told in one line: who holds which
  * limit. Never "enforce every limit": the refund, FX and other thresholds are held by Purser's own code.

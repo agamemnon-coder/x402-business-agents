@@ -1,8 +1,7 @@
 // /press (15 Dec 2026, the owner: "build the 3× winner line and /press"): everything a journalist needs on one page,
 // in the site kit's look. The award, its figures and the quotes come from the committed record of Airwallex's
 // announcement (./awards.ts, docs/evidence/airwallex-hackathon-2026.json); the honesty line says test money and no
-// customers, as the rest of the site does. One script since 20 Dec 2026: the network ground behind the header
-// (./netGround.ts, src/ui/netGlobe.ts); the rest of the page only links.
+// customers, as the rest of the site does. The page only links.
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { AWARDS, AWARDS_RECORD, LEAD_QUOTE, PRESS_PATH, prizeText } from "./awards.js";

@@ -8,7 +8,9 @@ import { TOUR_STOPS } from "../src/redesign/tour.js";
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
-import { NAV_MAIN, navHtml } from "../src/ui/nav.js";
+import { isTryEngineRequest } from "../worker/src/tryEngine.js";
+import { navHtml } from "../src/ui/nav.js";
+import { MORE_LINKS, tabLinks } from "../src/ui/more.js";
 import { header, STAGE_JS } from "../src/redesign/ui.js";
 import { agentRun, loadRecord } from "../src/redesign/run.js";
 import { inSight, replayHead, watchPage } from "../src/redesign/watch.js";
@@ -36,19 +38,18 @@ const toReplayIn = (nav: string) => [...nav.matchAll(/href="([^"]*)"/g)].map((m)
 /** The items of a menu as a visitor reads them: its links, and a fold's header for a fold. */
 const items = (nav: string) => [...nav.replace(/<details\b[\s\S]*?<\/details>/g, (d) => /<summary[^>]*>[\s\S]*?<\/summary>/.exec(d)?.[0] ?? "").matchAll(/<(a|summary)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => textOutsideTags(m[2]!).replace(/\s+/g, " ").trim());
 
-describe("the menu: Home, Proof, and no Watch (Try a button of its own since 2 Dec)", () => {
+describe("the menu: three pages and no Watch", () => {
   it("in both definitions: the redesign's header and the older pages' navigation", () => {
     for (const [name, nav] of [["src/redesign/ui.ts", navs(header(null))[0]!], ["src/ui/nav.ts", navs(navHtml(null))[0]!]] as const) {
-      // 2 Dec (site audit): Try left the tabs for a button of its own, after the menu.
-      expect({ name, first: items(nav).slice(0, 2) }).toEqual({ name, first: ["Home", "Proof"] });
-      // 21 Nov, redesign (owner): "Business" is a tab of its own before "Cloud": Home, Try, Proof, Business, Cloud, More.
+      // 21 Dec 2026 (the owner's second design): For companies, Security, Docs; the brand is the way Home.
+      expect({ name, first: items(nav).slice(0, 3) }).toEqual({ name, first: ["For companies", "Security", "Docs"] });
       expect({ name, max: items(nav).length <= 6 }).toEqual({ name, max: true });
       expect({ name, watch: /watch/i.test(nav) }).toEqual({ name, watch: false });
     }
-    expect(NAV_MAIN.map(([key]) => key).slice(0, 2)).toEqual(["home", "proof"]);
-    expect(JSON.stringify(NAV_MAIN)).not.toMatch(/watch/i);
-    // A page under the replay's old tab marks Proof now: the replay itself, and the two old addresses that lead to it.
-    for (const key of ["watch", "live", "demo"] as const) expect(navHtml(key)).toContain('<a href="proof" data-nav="proof" class="on" aria-current="page">Proof</a>');
+    expect(tabLinks().map((l) => l.key)).toEqual(["business", "security", "docs"]);
+    expect(JSON.stringify(MORE_LINKS)).not.toMatch(/watch/i);
+    // Proof is not in the row, so a page under it (the replay and its old addresses) marks nothing there.
+    for (const key of ["watch", "live", "demo"] as const) expect(navHtml(key).split("<details")[0]).not.toContain("aria-current");
   });
 
   it("in the navigation of every page the site serves, with and without /try/sign", () => {
@@ -59,7 +60,7 @@ describe("the menu: Home, Proof, and no Watch (Try a button of its own since 2 D
         for (const nav of navs(html)) expect({ build, name, watch: toReplayIn(nav) }).toEqual({ build, name, watch: null });
         const main = navs(html).find((n) => /aria-label="Main"/.test(n));
         if (!main) continue;
-        expect({ build, name, first: items(main).slice(0, 2) }).toEqual({ build, name, first: ["Home", "Proof"] });
+        expect({ build, name, first: items(main).slice(0, 3) }).toEqual({ build, name, first: ["For companies", "Security", "Docs"] }); // 21 Dec 2026: the owner's second design
         // 21 Nov, redesign (owner): six items with "Business".
         expect({ build, name, max: items(main).length <= 6 }).toEqual({ build, name, max: true });
       }
@@ -72,8 +73,8 @@ describe("the menu: Home, Proof, and no Watch (Try a button of its own since 2 D
     for (const [build, html] of [["with /try/sign", ON.home!], ["without", OFF.home!]] as const) {
       expect({ build, link: /href="\/?(watch|replay|live|demo)\b[^"]*"/.exec(html)?.[0] ?? null }).toEqual({ build, link: null });
       // 21 Nov, redesign: the hero's "Watch the demo" is the same film (FILM_URL) as the tour's first stop.
-      // The walkthrough on YouTube is not the replay: since 21 Nov the judge tour's first stop, "Watch the demo" (the film), is the only "Watch" Home says.
-      expect({ build, word: /\bWatch\b|\breplay/i.exec(text(noScript(html)).split(TOUR_STOPS[0]!.title).join(" "))?.[0] ?? null }).toEqual({ build, word: null });
+      // The walkthrough on YouTube is not the replay: since 21 Nov the judge tour's first stop, "Watch the demo" (the film), is the only "Watch" Home says; since 21 Dec 2026 also the demo's own "Watch the recording" (the film), for a browser without passkeys.
+      expect({ build, word: /\bWatch\b|\breplay/i.exec(text(noScript(html).replace(/<details class="att-all"[\s\S]*?<\/details>/, " ")).split(TOUR_STOPS[0]!.title).join(" ").replace("Watch the recording", " "))?.[0] ?? null }).toEqual({ build, word: null });
     }
   });
 
@@ -109,8 +110,8 @@ describe("/replay answers, as a replay under Proof (it was /watch until the film
         expect({ old, status: moved?.status, to: moved?.headers.get("location") }).toEqual({ old, status: 302, to: "/replay" });
       }
     }
-    expect(OFF.replay).toContain('href="/try" data-next="try"');
-    expect(html).toContain('href="/try" data-next="try"');
+    expect(OFF.replay).toContain('href="/home#demo" data-next="try"');
+    expect(html).toContain('href="/home#demo" data-next="try"');
   });
 
   it("says in its heading that it is a replay of the main run of 3 November, the day read from the record", () => {
@@ -132,14 +133,14 @@ describe("/replay answers, as a replay under Proof (it was /watch until the film
   it("marks the Proof tab, and nothing on it calls the replay live", () => {
     // 21 Nov, redesign: the phone's sheet (.pm-m) repeats the tabs and is left out.
     const main = navs(html).find((n) => /aria-label="Main"/.test(n))!.replace(/<div class="pm-m">[\s\S]*?<\/div>/g, "");
-    expect([...main.matchAll(/<a [^>]*aria-current="page"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual(["Proof"]);
+    expect([...main.matchAll(/<a [^>]*aria-current="page"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([]); // 21 Dec 2026: Proof is in the footer and the phone's menu, not in the row
     // The one "live" on the page is the world's own: Northwind sells live stock data. Nothing says the replay is live.
     const words = text(noScript(html)).replace(/live stock data/g, " ");
     expect(/\blive\b/i.exec(words)?.[0] ?? null).toBeNull();
     expect(words).not.toMatch(/Watch the agents/);
     // The numbered "step 2" of the old way through (watch, then try) is gone: the way on is a plain card.
     expect(html).not.toContain('<span class="fn">');
-    expect(html).toContain('<a class="nextstep card" href="/try" data-next="try"><span class="ft"><b>Now try it yourself</b>');
+    expect(html).toContain('<a class="nextstep card" href="/home#demo" data-next="try"><span class="ft"><b>Now try it yourself</b>');
   });
 
   // The run's own tool names, from the record: every tool any decision used.
@@ -214,7 +215,7 @@ describe("no served page links to a path the site does not serve", () => {
   /** The status a GET ends in, following redirects as a browser does; 404 for no page. */
   function served(url: string, pages: Pages): number {
     let r = pageResponse(new Request(url), pages);
-    for (let hops = 0; r && r.status === 302 && hops < 3; hops++) r = pageResponse(new Request(new URL(r.headers.get("location")!, url)), pages);
+    for (let hops = 0; r && (r.status === 302 || r.status === 301) && hops < 3; hops++) r = pageResponse(new Request(new URL(r.headers.get("location")!, url)), pages);
     return r?.status ?? 404;
   }
 
@@ -241,6 +242,8 @@ describe("no served page links to a path the site does not serve", () => {
           // 20 Dec 2026: the pilot form's "Continue with GitHub / Google / Microsoft" start a sign-in, answered by the Worker
           // before the page router (worker/src/pilotSignin.ts; test/pilot-signin.test.ts), and shown only when set.
           if (!href || /^(https?:|mailto:)/.test(href) || (name === "runs" && RUN_LOG.test(href)) || (name === "status" && /^(health(\/live)?|status\.json)$/.test(href)) || (name === "business" && /^\/auth\/pilot\/(github|google|microsoft)\/start$/.test(href))) continue;
+          // 21 Dec 2026: the full demo (/try/full, /try/negotiate, /try/stage) is the try engine's, answered before the page router (worker/src/tryEngine.ts).
+          if (isTryEngineRequest("GET", new URL(href, `${SITE}${at}`).pathname)) continue;
           links++;
           const url = new URL(href, `${SITE}${at}`);
           expect({ build, name, href, status: served(url.toString(), pages) }).toEqual({ build, name, href, status: 200 });

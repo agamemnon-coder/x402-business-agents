@@ -9,13 +9,13 @@
 import { describe, expect, it } from "vitest";
 import { distinctive, figures, gap, recExists, valueGap, type Figure } from "../src/proof/figureTrace.js";
 import { evidenceWallHtml } from "../src/redesign/evidenceWall.js";
-import { storyHtml } from "../src/redesign/homeStory.js";
+import { homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
 
 const PAGES: Record<string, string> = {
   "/proof": proofPage(),
-  // 13 Dec 2026: Home's story after the globe (src/redesign/homeStory.ts), in place of its proof row.
-  "Home's story": storyHtml(),
+  // 21 Dec 2026: Home itself (the owner's second design).
+  Home: homePage(),
   "the evidence wall": evidenceWallHtml(),
 };
 /** Every data-rec on a page, whether or not a figure sits under it. */

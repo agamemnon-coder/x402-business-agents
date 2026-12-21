@@ -51,6 +51,8 @@ export const DEMO_INVOICES: readonly DemoInvoice[] = (["within", "clean", "unkno
 });
 export const SIGNED = DEMO_INVOICES.find((i) => i.key === "clean")!;
 /** What the seal rests on before the engine has written any terms: the sample invoice's own row. */
+/** The engine's own sample invoices: the record behind every amount in the demo and in the window. */
+const SAMPLES_REC = "cloud/src/engine/samples.gen.ts";
 export const SAMPLE_SHA256 = createHash("sha256").update(JSON.stringify(SAMPLES.find((s) => s.key === "clean")!.row)).digest("hex");
 
 export const euros = (cents: number) => `€${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -104,7 +106,7 @@ const faceSvg = `<svg class="i" viewBox="0 0 24 24" width="20" height="20" fill=
 /** The demo as served: complete and readable before any script runs. */
 export function demoHtml(): string {
   const C = DEMO_COPY, idle = C.idle.map((l) => l.replace("{limit}", euro(DEMO_LIMIT.start)));
-  return `<div class="demo" id="${DEMO_ID}" data-state="idle"><h2 class="vh">Live demo</h2>
+  return `<div class="demo" id="${DEMO_ID}" data-state="idle" data-rec="${SAMPLES_REC}"><h2 class="vh">Live demo</h2>
 <div class="d-stage"><div class="d-seal" id="d-seal" role="img" aria-label="${esc(C.seal.waiting)}"></div>
 <div class="pay"><p class="who">${esc(SIGNED.vendor)}</p><p class="am" id="d-am">${esc(euros(SIGNED.cents))}</p><p class="d" id="d-say" role="status" aria-live="polite">${idle.map((l) => `<span>${esc(l)}</span>`).join(" ")}</p>
 <button class="btn accent" type="button" id="d-go">${faceSvg}<span>${esc(C.sign.other)}</span></button></div>
@@ -122,7 +124,7 @@ export function windowHtml(): string {
     const v = verdict(i, at), cells = `<span class="t"><b>${esc(i.vendor)}</b><small>${esc(i.held ? i.held.sub : `Invoice ${i.no}, due ${i.due}`)}</small></span><span class="n">${esc(euros(i.cents))}</span><span class="v ${v}" data-v>${esc(W[v])}</span>`;
     return i.held ? `<details class="w-row" data-inv="${esc(i.key)}"><summary>${cells}</summary><div class="w-why"><p><b>${esc(W.why)}</b> ${esc(i.held.why)}</p><p><b>${esc(W.next)}</b> ${esc(i.held.next)}</p></div></details>` : `<div class="w-row" data-inv="${esc(i.key)}">${cells}</div>`;
   };
-  return `<div class="win" id="window"><div class="w-lim"><label for="w-range">${esc(W.limit)}</label><output for="w-range" id="w-out">${esc(euro(at))}</output><input type="range" id="w-range" aria-valuetext="${esc(euro(at))}" min="${DEMO_LIMIT.min}" max="${DEMO_LIMIT.max}" step="${DEMO_LIMIT.step}" value="${at}"><p>${esc(W.raise)}</p></div><div class="w-rows">${DEMO_INVOICES.map(row).join("")}</div></div>`;
+  return `<div class="win" id="window" data-rec="${SAMPLES_REC}"><div class="w-lim"><label for="w-range">${esc(W.limit)}</label><output for="w-range" id="w-out">${esc(euro(at))}</output><input type="range" id="w-range" aria-valuetext="${esc(euro(at))}" min="${DEMO_LIMIT.min}" max="${DEMO_LIMIT.max}" step="${DEMO_LIMIT.step}" value="${at}"><p>${esc(W.raise)}</p></div><div class="w-rows">${DEMO_INVOICES.map(row).join("")}</div></div>`;
 }
 
 export const DEMO_CSS = `
