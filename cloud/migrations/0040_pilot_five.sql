@@ -2,12 +2,13 @@
 -- hands-on deployment (purser-try), its invoices read and checked, its report shareable. Each is a try company
 -- (try_companies, t_try_<16 hex>) and is swept with it after 7 days, or erased at once when the visitor deletes it.
 -- pilot_five: who it is for as a keyed hash of the verified e-mail (HMAC, the e-mail itself is never sent here), the
--- limit the visitor chose once at the start (cents, EUR), the company name as typed. Every query names the company.
+-- limit the visitor chose once at the start (cents, EUR), the company name as typed, and the terms the visitor ticked
+-- (their version and the SHA-256 of the set, while the site's terms are live). Every query names the company.
 -- pilot_five_standins: a sandbox stand-in (a supplier on file, a test IBAN) re-filed with one of the visitor's own
 -- invoices' terms. pilot_five_events: the one-cent change the visitor tried on a signed stand-in, and its outcome.
 -- pilot_five_reports: a report's snapshot for its share link (no PDF content, no IBAN, no supplier name, no e-mail),
 -- deleted after 30 days or with the company. The same tables are in 0001_init.sql for a new database.
-CREATE TABLE IF NOT EXISTS pilot_five (tenant_id TEXT NOT NULL PRIMARY KEY, identity_sha256 TEXT NOT NULL, company TEXT NOT NULL, limit_cents INTEGER NOT NULL CHECK (limit_cents > 0), created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pilot_five (tenant_id TEXT NOT NULL PRIMARY KEY, identity_sha256 TEXT NOT NULL, company TEXT NOT NULL, limit_cents INTEGER NOT NULL CHECK (limit_cents > 0), created_at TEXT NOT NULL, expires_at TEXT NOT NULL, terms_version TEXT, terms_sha256 TEXT);
 CREATE INDEX IF NOT EXISTS pilot_five_by_identity ON pilot_five (identity_sha256, expires_at);
 CREATE TABLE IF NOT EXISTS pilot_five_standins (tenant_id TEXT NOT NULL, original_id TEXT NOT NULL, standin_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, original_id));
 CREATE TABLE IF NOT EXISTS pilot_five_events (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL, signed_sha256 TEXT, sent_sha256 TEXT, changed TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, proposal_id, kind));

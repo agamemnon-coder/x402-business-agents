@@ -78,7 +78,7 @@ export const UPLOAD_ROUTE = "POST /v1/engine/documents";
  * The pilot in 5 minutes (21 Dec 2026, ./pilotFive.ts): a pilot company's own routes, and the upload of its own
  * invoices, for a pilot company's session only; any other test company is refused them (403 try_only).
  */
-export const PILOT_FIVE_ROUTES: readonly string[] = ["GET /v1/pilot/state", "POST /v1/pilot/standin", "POST /v1/pilot/share", "POST /v1/pilot/delete"];
+export const PILOT_FIVE_ROUTES: readonly string[] = ["GET /v1/pilot/state", "POST /v1/pilot/reader", "POST /v1/pilot/standin", "POST /v1/pilot/share", "POST /v1/pilot/delete"];
 
 /**
  * Whether a try company's session may call this route (its method and its pattern in the route table), and whether the

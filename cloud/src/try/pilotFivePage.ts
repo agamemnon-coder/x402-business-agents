@@ -1,0 +1,424 @@
+// The pilot in 5 minutes' pages (21 Dec 2026; ./pilotFive.ts): /pilot, five steps with a side list (on a phone "Step 3 of
+// 5: Your invoices"), and /pilot/r/<link>, a shared report, read-only and printable. The owner's design (21 Dec 2026):
+// flat neutral cards, a row is a label and a plain line left with its value right, Inter, one solid button a screen, the
+// accent only on what can be changed or signed, amber only for held or refused (always with an icon and words). The
+// tokens are the site's new ones, kept here until the shared layer has them.
+//
+// Words: a TRIAL (sandbox, test money, 7 days, erased; a real pilot runs under a written agreement: /business). "Would
+// pay" wherever nothing was paid; a real IBAN is never paid; the signed one is a "test copy". Before any upload the page
+// says who reads the invoices (Claude, by Anthropic in the United States, reads their text) and offers Purser's parser
+// alone instead. The page's script talks to this deployment's routes and to the site's sign-in (/api/pilot-signin,
+// /auth/pilot/<provider>/start?to=pilot) on the same host; it holds the trial's visitor token in sessionStorage only.
+import { ICON_LINKS } from "../brand.js";
+import { consoleCsp } from "../console.js";
+import { SITE_ORIGIN } from "../siteHeader.js";
+import { SIGN_JS } from "../tryPage.js";
+import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
+import { PILOT_FIVE_REPORT_DAYS, VERDICT_WORDS, type ReportBody } from "./pilotFive.js";
+
+export const PILOT_PATH = "/pilot";
+export const REPORT_PATH = /^\/pilot\/r\/([A-Za-z0-9_.-]{20,200})$/;
+export const STEPS = ["Sign in", "Your limit", "Your invoices", "Sign one", "Report"] as const;
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+/** The words the page says, in one place (the browser walk and the tests read them from here). */
+export const COPY = {
+  title: "Try Purser on your own invoices",
+  lede: `A ${PILOT_FIVE_DAYS}-day trial in a sandbox. Test money only: nothing is ever paid to a real account, and everything is deleted after ${PILOT_FIVE_DAYS} days.`,
+  whatIs: "What this is",
+  whatIsLine: `A trial, not a pilot: a sandbox company of your own, no bank connection, no contract. Deleted after ${PILOT_FIVE_DAYS} days, or now if you ask.`,
+  realPilot: "What a real pilot adds",
+  realPilotLine: "Your own bank account in Airwallex's sandbox, your team, 30 days with us, under a written agreement.",
+  signIn: "Sign in to start",
+  signInLine: "We use your sign-in only to keep one trial per person. Purser keeps a keyed hash of your e-mail, not the e-mail.",
+  signinFailed: "That sign-in didn't finish. Please try again.",
+  noProviders: "Sign-in isn't available here. Open purseragent.com/pilot.",
+  limitHead: "Your limit",
+  limitLine: "Purser's agents pay invoices up to this amount alone. Anything above waits for your Face ID.",
+  limitOnce: "You set it once. Raising it later needs your Face ID, as in every Purser company.",
+  company: "Company name",
+  companyHint: "Shown on your report. Nothing else about you is.",
+  readerHead: "Who reads your invoices",
+  readerClaude: "Read with Claude",
+  readerClaudeLine: `Claude, by Anthropic in the United States, reads each invoice's text to find the supplier, amount, due date and bank account. Up to ${PILOT_FIVE_READS} invoices.`,
+  readerParser: "Read without AI",
+  readerParserLine: "Purser's own parser reads the text. Nothing leaves Purser. It reads plain invoices well and holds what it can't read.",
+  create: "Create my sandbox",
+  exists: "You already have a trial running.",
+  resume: "Continue it",
+  invoicesHead: "Drop up to three invoices",
+  invoicesLine: `PDF, up to 15 MB each, ${PILOT_FIVE_DOCUMENTS} in all. They're deleted after ${PILOT_FIVE_DAYS} days.`,
+  choose: "Choose PDFs",
+  dropHere: "or drop them here",
+  reading: "Reading the invoice",
+  readingTime: "About 10 seconds",
+  readNow: "Read just now",
+  parserNote: "Read by Purser's parser: the checks ran as always. What the parser can't read, Purser holds for a person.",
+  next: "Next: sign one",
+  signHead: "Sign one with Face ID",
+  signLine: "A real bank account is never paid in the sandbox. So Purser makes a test copy: the same amount, currency, due date and reference, to a test supplier with a test account.",
+  pick: "Make a test copy",
+  noneAbove: "Everything you dropped is under your limit, so Purser would pay it alone. Drop one above your limit to sign it.",
+  setUp: "Set up Face ID",
+  sign: "Sign with Face ID",
+  signing: "Waiting for your Face ID",
+  signedLine: "You signed exactly these terms.",
+  cheat: "Now someone changes one cent",
+  refused: "Refused. Nothing was paid.",
+  paidLine: "Then your exact terms were paid on the simulated bank: test money.",
+  aloneLine: "This test copy is under your limit, so the agent paid it alone on the simulated bank: test money, no Face ID needed.",
+  toReport: "See your report",
+  reportHead: "What Purser would have done",
+  share: "Copy link for your CFO",
+  copied: "Link copied. It works for 30 days.",
+  print: "Print",
+  book: "Book a real pilot",
+  dataHead: "Your data",
+  deleteNow: "Delete now",
+  deleted: "Your trial is deleted. Thank you for trying Purser.",
+  deleteSure: "Delete everything now? Your PDFs, the results and the report link.",
+  sandbox: "Purser. Sandbox and test money only.",
+} as const;
+
+export const PILOT_CSS = `
+@font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--bg:#f6f6f7;--card:#fff;--raise:#f0f0f2;--line:#e3e3e7;--text:#17181b;--muted:#5d6068;--accent:#2469db;--on:#fff;--solid:#17181b;--solid-t:#fff;--warn:#8a5300;--track:#c9cad0;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#17181a;--card:#212225;--raise:#2b2c30;--line:#313237;--text:#f3f3f5;--muted:#a5a8b0;--accent:#62a8ff;--on:#0b1220;--solid:#f3f3f5;--solid-t:#17181b;--warn:#f0b35a;--track:#46484f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}h1,h2,h3,p{margin:0}h2{font-size:28px;line-height:1.2;letter-spacing:-.03em;font-weight:600}
+.m{color:var(--muted)}.s{font-size:14px}.w{max-width:1200px;margin:0 auto;padding:0 32px}
+header{height:72px;display:flex;align-items:center;gap:28px}header .logo{display:flex;gap:10px;align-items:center;font-weight:600;font-size:18px;text-decoration:none;margin-right:auto}header a.n{color:var(--muted);text-decoration:none;font-size:15px}
+.logo i{width:30px;height:30px;border-radius:9px;background:var(--solid);display:grid;place-items:center}.logo svg{width:20px;stroke:var(--solid-t);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.b{font:600 15px/1 Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:0;background:var(--raise);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}.b.p{background:var(--solid);color:var(--solid-t)}.b.a{background:var(--accent);color:var(--on)}.b.big{min-height:52px;border-radius:26px;padding:0 24px;font-size:16px}.b[disabled]{opacity:.55;cursor:default}
+.b:focus-visible,input:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px}.lab{color:var(--muted);font-size:14px;margin:24px 4px 8px;display:flex;justify-content:space-between;gap:12px}
+.row{display:flex;gap:20px;align-items:center;padding:18px 22px;min-height:76px}.row+.row,.row+.x,.x+.row,.x+.x{border-top:1px solid var(--line)}.row>div:first-child{flex:1;min-width:0}.row b{font-weight:600;display:block;overflow-wrap:anywhere}
+.amt,.sum b,.lim output{font-variant-numeric:tabular-nums}.amt{font-weight:600;font-size:17px;white-space:nowrap}.st{min-width:150px;display:flex;justify-content:flex-end;font-size:14px;color:var(--muted);white-space:nowrap;align-items:center;gap:7px}.st.w1{color:var(--warn)}
+.ic{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lim{display:grid;grid-template-columns:1fr auto;gap:4px 20px;padding:20px 22px}.lim output{font-size:24px;font-weight:600;letter-spacing:-.02em}.lim input{grid-column:1/-1;margin:14px 0 2px}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;background:none;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--f,10%),var(--track) var(--f,10%))}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:#fff;border:1px solid var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid var(--line)}
+input[type=text]{font:400 16px/1.4 Inter,system-ui,sans-serif;width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+label.opt{display:flex;gap:14px;align-items:flex-start;padding:18px 22px;cursor:pointer}label.opt+label.opt{border-top:1px solid var(--line)}label.opt input{margin:4px 0 0;width:18px;height:18px;accent-color:var(--accent);flex:none}label.opt b{font-weight:600;display:block}
+label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-size:14px;color:var(--muted)}label.tick input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent);flex:none}
+.x{padding:18px 22px;background:color-mix(in srgb,var(--raise) 45%,transparent);display:flex;gap:18px;align-items:center;justify-content:space-between}.x b{font-weight:600}.x.w1 b{color:var(--warn)}
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:14px;display:flex;gap:24px;flex-wrap:wrap}footer a{text-decoration:none}footer span{margin-right:auto}
+.pilot{display:grid;grid-template-columns:250px minmax(0,1fr);gap:56px;padding:36px 0 90px;min-height:70vh}
+.side button{display:flex;width:100%;gap:12px;align-items:center;height:48px;padding:0 14px;border-radius:12px;border:0;background:none;font:400 16px Inter,system-ui,sans-serif;color:var(--muted);text-align:left;cursor:default}.side button.on{background:var(--raise);color:var(--text);font-weight:600}.side button.done{color:var(--text);cursor:pointer}.side .n{width:20px;text-align:center;font-size:14px;display:inline-flex;justify-content:center}.side p{display:none}
+.pt{display:flex;justify-content:space-between;align-items:end;margin-bottom:22px;gap:20px}.pt p{margin-top:6px;max-width:38em}
+.sum{display:grid;grid-template-columns:repeat(3,1fr)}.sum div{padding:22px}.sum div+div{border-left:1px solid var(--line)}.sum b{display:block;font-size:26px;letter-spacing:-.02em;font-weight:600}
+.drop{border-style:dashed;padding:34px;text-align:center;position:relative}.drop.over{border-color:var(--accent)}.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px}.note{margin-top:12px;font-size:14px;color:var(--muted)}.note.w1{color:var(--warn)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.row{transition:background-color .18s}}
+@media(max-width:760px){.w{padding:0 18px}h2{font-size:24px}header{height:64px;gap:12px}header a.n{display:none}.pilot{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:12px}.side button{display:none}.side p{display:block;color:var(--muted);font-size:14px}
+.row{padding:16px;gap:8px 12px;flex-wrap:wrap}.row>div:first-child{flex:1 1 55%}.st{width:100%;justify-content:flex-start;min-width:0}.lim{padding:16px}.x{padding:16px;flex-direction:column;align-items:stretch}.x .b{justify-content:center}.sum b{font-size:19px}.sum div{padding:16px 12px}.pt{flex-direction:column;align-items:flex-start}.acts .b{flex:1 1 auto}}
+@media print{header,footer,.side,.acts,.noprint{display:none!important}.pilot{display:block;padding:0}body{background:#fff;color:#000}.card{border-color:#ccc}}
+`;
+
+const LOGO = `<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></svg></i>`;
+const site = (p: string) => `${SITE_ORIGIN}${p}`;
+const HEADER = `<header><a class="logo" href="${site("/")}">${LOGO}Purser</a><a class="n" href="${site("/business")}">For companies</a><a class="n" href="${site("/security")}">Security</a><a class="n" href="${site("/proof")}">Proof</a><a class="n" href="${site("/docs")}">Docs</a><a class="b" href="${site("/business#pilot")}">Start a pilot</a></header>`;
+const FOOTER = `<footer><span>${esc(COPY.sandbox)}</span><a href="${site("/privacy")}">Privacy</a><a href="${site("/terms")}">Terms</a><a href="${site("/status")}">Status</a><a href="${site("/privacy#contact")}">Contact</a></footer>`;
+
+const I = {
+  ok: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>',
+  hold: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.01"/><circle cx="12" cy="12" r="9"/></svg>',
+  face: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.7 1.3 4.3 1.3 6 0"/></svg>',
+};
+
+/** The page's script: the five steps, drawn from the routes' answers. Every answer's text goes in as text, never markup. */
+const SCRIPT = String.raw`
+__SIGN__
+const C=__COPY__,CFG=__CFG__,I=__ICONS__;
+const {fromB64u,registrationOf,signedOf}=signKit;
+const $=(s)=>document.querySelector(s);
+const el=(tag,cls,kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;for(const k of [].concat(kids==null?[]:kids)){if(k==null)continue;n.append(typeof k==='string'?document.createTextNode(k):k)}return n};
+const icon=(k)=>{const t=document.createElement('template');t.innerHTML=I[k];return t.content.firstChild};
+const btn=(cls,text,fn,ic)=>{const b=el('button','b '+cls,ic?[icon(ic),text]:text);b.type='button';if(fn)b.addEventListener('click',fn);return b};
+const money=(cur,amt)=>{const n=Number(amt);if(!isFinite(n))return cur+' '+amt;const s=n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return cur==='EUR'?'€'+s:cur==='USD'?'$'+s:cur+' '+s};
+const eur0=(c)=>'€'+(c/100).toLocaleString('en-US',{minimumFractionDigits:c%100?2:0});
+const day=(iso)=>{if(!iso)return '';const d=new Date(String(iso).length===10?iso+'T00:00:00Z':iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'})};
+const KEY='purser.trial',PKEY='purser.trial-profile';
+const read=(k)=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch(e){return null}};
+const write=(k,v)=>{try{v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let S=read(KEY)||{},P=read(PKEY),view=null,state=null,busy=false,providers=null,failed=/[?&]signin=failed(?:&|$)/.test(location.search);
+const main=$('#step'),side=$('#side'),say=$('#say');
+const tell=(t)=>{say.textContent=t};
+
+async function call(method,path,body){
+  const h={'accept':'application/json'};if(S.session)h.authorization='Bearer '+S.session;if(body!==undefined)h['content-type']='application/json';
+  let r;try{r=await fetch(path,{method,headers:h,credentials:'same-origin',body:body===undefined?undefined:JSON.stringify(body)})}catch(e){return {status:0,json:{message:'The network did not answer. Please try again.'}}}
+  let j={};try{j=await r.json()}catch(e){}return {status:r.status,json:j||{}};
+}
+async function api(method,path,body){
+  let r=await call(method,path,body);
+  if(r.status===401&&S.tenant&&S.visitor_token){const n=await call('POST','/v1/try/session',{tenant_id:S.tenant,visitor_token:S.visitor_token});
+    if(n.status===200){S.session=n.json.session;write(KEY,S);r=await call(method,path,body)}else if(n.status===410||n.status===401){gone();}}
+  if(r.status===410)gone();
+  return r;
+}
+const words=(j,fb)=>j&&typeof j.message==='string'&&j.message?j.message:j&&typeof j.error==='string'&&j.error?j.error:fb;
+function gone(){S={};write(KEY,null)}
+
+function drawSide(k){
+  side.replaceChildren(el('p','',${"`Step ${k+1} of 5: ${CFG.steps[k]}`"}));
+  CFG.steps.forEach((s,i)=>{const done=i<k&&i>=1&&!!S.tenant,b=el('button',i===k?'on':i<k?'done':'',[el('span','n',i<k?icon('ok'):String(i+1)),s]);b.type='button';
+    if(i===k)b.setAttribute('aria-current','step');
+    if(done||(i>2&&S.tenant&&state&&state.invoices.length)){b.className=i===k?'on':'done';b.addEventListener('click',()=>go(i))}else b.disabled=i!==k;
+    side.append(b)});
+}
+function head(h,p,extra){const d=el('div','pt',[el('div','',[el('h2','',h),p?el('p','m',p):null])]);if(extra)d.append(extra);return d}
+function note(t,warn){return el('p','note'+(warn?' w1':''),t)}
+
+async function go(k){view=k;drawSide(k);main.replaceChildren();
+  if(k>=2&&S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200)state=r.json;else if(!S.tenant){return go(0)}}
+  drawSide(k);
+  [step1,step2,step3,step4,step5][k]();
+  const h=main.querySelector('h2');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}
+}
+
+// 1. Sign in.
+function step1(){
+  main.append(head(C.title,C.lede));
+  const card=el('div','card',[el('div','row',[el('div','',[el('b','',C.whatIs),el('span','m s',C.whatIsLine)])]),el('div','row',[el('div','',[el('b','',C.realPilot),el('span','m s',C.realPilotLine)]),(()=>{const a=el('a','b',${"'For companies'"});a.href=CFG.site+'/business#pilot';return a})()])]);
+  main.append(card,el('div','lab',[el('span','',C.signIn)]));
+  const acts=el('div','acts');
+  if(providers&&providers.length){for(const p of providers){const a=el('a','b big'+(p===providers[0]?' p':''),'Continue with '+CFG.labels[p]);a.href='/auth/pilot/'+p+'/start?to=pilot';acts.append(a)}}
+  else acts.append(el('p','m',providers?C.noProviders:'…'));
+  main.append(acts,note(C.signInLine));
+  if(failed)main.append(note(C.signinFailed,true));
+}
+
+// 2. Your limit (and who reads), once.
+function step2(){
+  main.append(head(C.limitHead,C.limitLine));
+  const L=CFG.limit;let cents=L.def;
+  const out=el('output','',eur0(cents)),range=el('input');range.type='range';range.min=String(L.min/100);range.max=String(L.max/100);range.step=String(L.step/100);range.value=String(cents/100);range.setAttribute('aria-label','Limit in euro');
+  const fill=()=>{range.style.setProperty('--f',((cents-L.min)*100/(L.max-L.min))+'%');out.textContent=eur0(cents)};
+  range.addEventListener('input',()=>{cents=Math.round(Number(range.value))*100;fill()});fill();
+  main.append(el('div','card lim',[el('div','',[el('b','','Agents pay alone up to'),el('div','m s',C.limitOnce)]),out,range]));
+  const name=el('input');name.type='text';name.id='company';name.maxLength=60;name.autocomplete='organization';name.required=true;
+  main.append(el('div','lab',[el('label','',C.company)]),name,note(C.companyHint));
+  main.querySelector('.lab label').htmlFor='company';
+  const opt=(val,b,line,checked)=>{const i=el('input');i.type='radio';i.name='reader';i.value=val;i.checked=checked;return el('label','opt',[i,el('div','',[el('b','',b),el('span','m s',line)])])};
+  main.append(el('div','lab',[el('span','',C.readerHead)]),el('div','card',[opt('claude',C.readerClaude,C.readerClaudeLine,true),opt('parser',C.readerParser,C.readerParserLine,false)]));
+  let tick=null;
+  if(P&&P.terms){tick=el('input');tick.type='checkbox';const a=el('a','','terms of service');a.href=CFG.site+'/terms';a.target='_blank';a.rel='noopener';
+    main.append(el('label','tick',[tick,el('span','',['I accept Purser\'s ',a,' (version '+P.terms.version+') for this trial.'])]))}
+  if(P&&P.email)main.append(note('Signed in as '+P.email+'.'));
+  const msg=el('div','');const create=btn('p big',C.create,()=>start(false));
+  main.append(el('div','acts',[create]),msg);
+  async function start(resume){
+    if(busy)return;const company=name.value.trim();
+    if(!resume&&company.length<2){msg.replaceChildren(note('Type your company\'s name first.',true));name.focus();return}
+    if(tick&&!tick.checked){msg.replaceChildren(note('Please accept the terms first.',true));return}
+    if(!P||!P.ticket){msg.replaceChildren(note(C.signinFailed,true));return}
+    busy=true;create.disabled=true;
+    const r=await call('POST','/v1/pilot/start',{ticket:P.ticket,company:company||'x',limit_cents:cents,claude:main.querySelector('input[name=reader]:checked').value==='claude',...(tick?{terms_accepted:P.terms.sha256}:{}),...(resume?{resume:true}:{})});
+    busy=false;create.disabled=false;
+    if(r.status===201){S={tenant:r.json.tenant,session:r.json.session,visitor_token:r.json.visitor_token,expires_at:r.json.expires_at,company:r.json.company.name,limit:r.json.limit.cents};write(KEY,S);if(P.name||P.email)write('purser.pilot-prefill',{name:P.name||'',email:P.email||''});return go(2)}
+    if(r.json.code==='pilot_exists'){msg.replaceChildren(el('div','x',[el('div','',[el('b','',C.exists),el('div','m s',words(r.json,''))]),btn('',C.resume,()=>start(true))]));return}
+    if(r.json.code==='ticket'){P=null;write(PKEY,null);msg.replaceChildren(note(words(r.json,C.signinFailed),true),btn('',C.signIn,()=>go(0)));return}
+    msg.replaceChildren(note(words(r.json,'That didn\'t work. Please try again.'),true));
+  }
+}
+
+// 3. Your invoices.
+const verdictStatus=(v,wds)=>{const warn=v==='held';const s=el('span','st'+(warn?' w1':''),[v==='needs_you'?null:icon(warn?'hold':'ok'),wds]);return s};
+function invoiceRow(i,sub){return el('div','row',[el('div','',[el('b','',i.vendor||i.label),el('span','m s',sub)]),el('span','amt',money(i.currency,i.total)),verdictStatus(i.verdict,i.verdict_words)])}
+function step3(){
+  const st=state;main.append(head(C.invoicesHead,C.invoicesLine));
+  if(st){const parser=st.reader.mode==='parser';
+    const line=parser?C.readerParserLine:C.readerClaudeLine;
+    const row=el('div','row',[el('div','',[el('b','',parser?C.readerParser:C.readerClaude),el('span','m s',line)])]);
+    if(!st.invoices.length)row.append(btn('',parser?C.readerClaude:C.readerParser,async()=>{const r=await api('POST','/v1/pilot/reader',{claude:parser});if(r.status===200)go(2);else tell(words(r.json,''))}));
+    main.append(el('div','card',row),el('div','lab'))}
+  const input=el('input');input.type='file';input.accept='application/pdf,.pdf';input.multiple=true;input.setAttribute('aria-label',C.choose);
+  const drop=el('div','card drop',[input,el('span','b p',C.choose),el('p','m s',C.dropHere)]);drop.querySelector('p').style.marginTop='12px';
+  ['dragenter','dragover'].forEach((t)=>input.addEventListener(t,()=>drop.classList.add('over')));['dragleave','drop'].forEach((t)=>input.addEventListener(t,()=>drop.classList.remove('over')));
+  const msg=el('div','');
+  const list=el('div','card');const lab=el('div','lab',[el('span','',C.readNow),el('span','',st?st.documents.own+' of '+st.documents.max:'')]);
+  const draw=()=>{list.replaceChildren();for(const i of (state?state.invoices:[])){const sub=i.verdict==='would_pay'||i.verdict==='needs_you'?[i.due_date?'Due '+day(i.due_date):'',i.account_ending?'account ending '+i.account_ending:''].filter(Boolean).join(', '):i.why;
+      const r=invoiceRow(i,sub);list.append(r);if(i.verdict==='held'||i.verdict==='needs_you'){}}
+    lab.hidden=list.hidden=!list.children.length};
+  draw();
+  main.append(drop,msg,lab,list);
+  if(state&&state.invoices.some((i)=>i.read_by!=='claude'))main.append(note(C.parserNote));
+  const next=btn('p big',C.next,()=>go(3));next.hidden=!(state&&state.invoices.length);main.append(el('div','acts',[next]));
+  input.addEventListener('change',async()=>{
+    const files=[...input.files].slice(0,3);input.value='';msg.replaceChildren();
+    if(input.files&&input.files.length>3)msg.append(note('Three at a time. The first three were taken.',true));
+    for(const f of files){
+      const row=el('div','row',[el('div','',[el('b','',f.name.slice(0,80)),el('span','m s',C.reading)]),el('span','st',C.readingTime)]);list.hidden=lab.hidden=false;list.append(row);
+      const fail=(t)=>{row.replaceChildren(el('div','',[el('b','',f.name.slice(0,80)),el('span','m s',t)]),el('span','st w1',[icon('hold'),'Not read']))};
+      if(f.size>15*1024*1024){fail('Larger than 15 MB.');continue}
+      const buf=new Uint8Array(await f.arrayBuffer());
+      if(String.fromCharCode(...buf.subarray(0,5))!=='%PDF-'){fail('Not a PDF.');continue}
+      let s='';for(let i=0;i<buf.length;i+=32768)s+=String.fromCharCode(...buf.subarray(i,i+32768));
+      const r=await api('POST','/v1/engine/documents',{filename:f.name.slice(0,200),mime:'application/pdf',base64:btoa(s)});
+      if(r.status!==200){fail(words(r.json,'It couldn\'t be read.'));continue}
+      const sr=await api('GET','/v1/pilot/state');if(sr.status===200){state=sr.json}
+      const inv=r.json.invoice&&state?state.invoices.find((x)=>x.id===r.json.invoice.id):null;
+      if(inv){const sub=inv.verdict==='would_pay'||inv.verdict==='needs_you'?[inv.due_date?'Due '+day(inv.due_date):'',inv.account_ending?'account ending '+inv.account_ending:''].filter(Boolean).join(', '):inv.why;row.replaceWith(invoiceRow(inv,sub));tell(inv.vendor+': '+inv.verdict_words)}
+      else if(r.json.kind==='duplicate_document')fail('You dropped this one already.');else fail('No invoice found in it.');
+      lab.lastChild.textContent=state?state.documents.own+' of '+state.documents.max:'';
+      next.hidden=!(state&&state.invoices.length);
+    }
+  });
+}
+
+// 4. Sign one: a test copy, Face ID, one cent changed, the exact terms paid.
+function step4(){
+  const st=state;main.append(head(C.signHead,C.signLine));
+  if(!st||!st.invoices.length){main.append(note('Drop an invoice first.'));return}
+  const done=st.standins.find((s)=>s.paid||s.alone);
+  const box=el('div','');
+  const pickList=el('div','card');
+  for(const i of st.invoices){const r=invoiceRow(i,i.why);const b=btn(i.verdict==='needs_you'?'a':'',C.pick,()=>copy(i));r.append(b);pickList.append(r)}
+  if(!st.invoices.some((i)=>i.verdict==='needs_you'))main.append(note(C.noneAbove));
+  main.append(pickList,box);
+  if(done){const orig=st.invoices.find((i)=>i.id===done.original_id);showDone(done,orig)}
+  async function copy(i){
+    if(busy)return;busy=true;box.replaceChildren(note('Making the test copy…'));
+    const r=await api('POST','/v1/pilot/standin',{invoice_id:i.id});busy=false;
+    if(r.status!==200){box.replaceChildren(note(words(r.json,'The test copy couldn\'t be made.'),true));return}
+    const s=r.json.standin;
+    const row=el('div','row',[el('div','',[el('b','','Test copy of '+(i.vendor||i.label)),el('span','m s','To '+s.vendor+' (test supplier)'+(s.account_ending?', account ending '+s.account_ending:'')+(r.json.due_date_moved?', due date moved into the sandbox\'s 60 days':''))]),el('span','amt',money(s.currency,s.total))]);
+    const card=el('div','card',row);box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),card);
+    const p=await api('POST','/v1/engine/invoices/'+encodeURIComponent(s.id)+'/pay');
+    if(p.status!==200){card.append(el('div','x w1',[el('div','',[el('b','','Not proposed'),el('div','m s',words(p.json,''))])]));return}
+    if(p.json.alone){card.append(el('div','x',[el('div','',[el('b','','Paid by the agent'),el('div','m s',C.aloneLine)])]));return finish()}
+    const prop=p.json.proposal;
+    const eng=await api('GET','/v1/engine');let pk=eng.status===200&&eng.json.passkey?eng.json.passkey.credential_id:null;
+    const x=el('div','x',[el('div','',[el('b','',C.signedLine.replace('You signed','You sign')),el('div','m s',money(s.currency,s.total)+' to '+s.vendor+'. Your Face ID signs a fingerprint of exactly these terms.')])]);
+    const act=btn('a',pk?C.sign:C.setUp,null,'face');x.append(act);card.append(x);
+    act.addEventListener('click',async()=>{
+      if(busy)return;busy=true;act.disabled=true;
+      try{
+        if(!pk){const q=await api('POST','/v1/engine/passkey/start');
+          const made=await navigator.credentials.create({publicKey:{rp:{id:q.json.rp.id,name:q.json.rp.name},user:{id:new TextEncoder().encode(q.json.user.id),name:q.json.user.name,displayName:q.json.user.displayName},challenge:fromB64u(q.json.challenge),
+            pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(q.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}});
+          const f=await api('POST','/v1/engine/passkey/finish',{code:q.json.code,credential:registrationOf(made)});
+          if(f.status!==200)throw new Error(words(f.json,'Face ID couldn\'t be set up.'));
+          pk=f.json.credential_id;act.replaceChildren(icon('face'),C.sign);busy=false;act.disabled=false;tell('Face ID is set up. Now sign.');return}
+        tell(C.signing);
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(prop.challenge),rpId:CFG.rpId||location.hostname,allowCredentials:[{type:'public-key',id:fromB64u(pk)}],userVerification:'required',timeout:120000}});
+        const cred=signedOf(c);
+        const a=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/approve',{terms_sha256:prop.terms_sha256,credential:cred});
+        if(a.status!==200||a.json.status!=='approved')throw new Error(words(a.json,'The signature was refused.'));
+        x.replaceChildren(el('div','',[el('b','',C.signedLine),el('div','m s','Fingerprint '+prop.terms_sha256.slice(0,12)+'…')]),el('span','st',[icon('ok'),'Signed']));
+        const t=await api('GET','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/terms');
+        const signed=t.json.terms,changed=Object.assign({},signed,{amount:(Math.round(Number(signed.amount)*100)+1)/100+''});
+        changed.amount=Number(changed.amount).toFixed(2);
+        const one=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',{terms:changed,credential:cred});
+        const refused=one.status===200&&one.json.outcome==='refused';
+        card.append(el('div','x'+(refused?' w1':''),[el('div','',[el('b','',refused?C.refused:'Not refused: '+(one.json.outcome||one.status)),el('div','m s','You signed '+money(signed.currency,signed.amount)+'. Someone asked for '+money(changed.currency,changed.amount)+'.')]),el('span','st w1',[icon('hold'),'Refused'])]));
+        const paid=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',{terms:signed,credential:cred});
+        card.append(el('div','x',[el('div','',[el('b','',paid.json.outcome==='paid'?'Paid in sandbox':'Not paid: '+words(paid.json,paid.json.outcome||'')),el('div','m s',C.paidLine)])]));
+        tell(C.refused);finish();
+      }catch(e){act.disabled=false;tell(e&&e.message?e.message:'Face ID didn\'t finish.');box.append(note(e&&e.name==='NotAllowedError'?'Face ID was cancelled. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.',true))}
+      finally{busy=false}
+    });
+  }
+  function showDone(s,orig){box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),el('div','card',[el('div','row',[el('div','',[el('b','','Test copy of '+(orig?orig.vendor||orig.label:'your invoice')),el('span','m s',s.alone?C.aloneLine:(s.one_cent&&s.one_cent.outcome==='refused'?'You signed it. The one-cent change was refused. ':'')+(s.paid?C.paidLine:''))]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),s.alone?'Paid alone':'Signed'])])]));finish()}
+  function finish(){if(!main.querySelector('#toReport'))main.append(el('div','acts',[Object.assign(btn('p big',C.toReport,()=>go(4)),{id:'toReport'})]))}
+}
+
+// 5. Report.
+function step5(){
+  const st=state;if(!st){main.append(note('Nothing to report yet.'));return}
+  const share=btn('p',C.share,async()=>{const r=await api('POST','/v1/pilot/share');if(r.status!==200){msg.replaceChildren(note(words(r.json,'The link couldn\'t be made.'),true));return}
+    const url=location.origin+r.json.path;try{await navigator.clipboard.writeText(url);msg.replaceChildren(note(C.copied))}catch(e){const i=el('input');i.type='text';i.value=url;i.readOnly=true;msg.replaceChildren(note('Copy this link. It works for 30 days.'),i);i.select()}});
+  main.append(head(C.reportHead,(st.invoices.length===1?'One invoice':st.invoices.length+' invoices')+' from '+st.company+', '+day(new Date().toISOString()),share));
+  const msg=el('div','noprint');main.append(msg);
+  const T=st.totals;main.append(el('div','card sum',[el('div','',[el('span','m s','Would pay itself'),el('b','',eur0(T.would_pay.cents))]),el('div','',[el('span','m s','Needs your signature'),el('b','',eur0(T.needs_you.cents))]),el('div','',[el('span','m s','Held'),el('b','',eur0(T.held.cents))])]));
+  main.append(el('div','lab',[el('span','','Why')]));const why=el('div','card');for(const i of st.invoices)why.append(invoiceRow(i,i.why));main.append(why);
+  main.append(note('Nothing was paid to a real account. Amounts in euros; other currencies are listed but not added up. Your limit: '+eur0(st.limit.cents)+'.'));
+  main.append(el('div','lab',[el('span','',C.dataHead)]));
+  const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
+  main.append(el('div','card',el('div','row',[el('div','',[el('b','','Deleted on '+day(st.expires_at)),el('span','m s','PDFs, results and the report link')]),del])));
+  const book=el('a','b big p',C.book);book.href=CFG.site+'/business#pilot';
+  main.append(el('div','acts',[book,btn('',C.print,()=>print())]));
+}
+
+(async()=>{
+  try{const r=await fetch('/api/pilot-signin',{credentials:'same-origin'});const j=r.ok?await r.json():null;providers=j&&Array.isArray(j.providers)?j.providers.filter((p)=>CFG.labels[p]):[];
+    if(j&&j.profile&&typeof j.profile.pilot_ticket==='string'){P={ticket:j.profile.pilot_ticket,email:j.profile.email,name:j.profile.name,terms:j.profile.terms||null};write(PKEY,P)}}catch(e){providers=[]}
+  if(S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200){state=r.json;return go(state.standins.some((s)=>s.paid||s.alone)?4:state.invoices.length?2:2)}gone()}
+  go(P&&P.ticket?1:0);
+})();
+`;
+
+export interface PilotPageCfg { rpId: string }
+
+export function pilotPage(n: string, cfg: PilotPageCfg): string {
+  const config = { steps: STEPS, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
+  const script = SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__COPY__", () => json(COPY)).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I));
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
+<meta name="color-scheme" content="light dark"><meta name="description" content="${esc(COPY.lede)}"><meta name="robots" content="noindex">
+<title>Try Purser on your invoices</title>
+<style nonce="${n}">${PILOT_CSS}</style></head><body><div class="w">${HEADER}
+<main class="pilot" id="main"><nav class="side" id="side" aria-label="Trial steps"><p>Step 1 of 5: ${esc(STEPS[0])}</p></nav><section id="step" aria-live="polite"><div class="pt"><div><h2>${esc(COPY.title)}</h2><p class="m">${esc(COPY.lede)}</p></div></div><noscript><p class="m">This page needs JavaScript.</p></noscript></section></main>
+${FOOTER}</div><p class="sr" id="say" role="status" aria-live="polite"></p>
+<script type="module" nonce="${n}">${script}</script>
+</body></html>`;
+}
+
+const money = (cur: string, amt: string) => { const v = Number(amt); const s = Number.isFinite(v) ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : amt; return cur === "EUR" ? `€${s}` : cur === "USD" ? `$${s}` : `${cur} ${s}`; };
+const eur0 = (c: number) => `€${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
+const longDay = (iso: string) => { const d = new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); };
+
+/** The shared report: server-drawn, read-only, printable; its script only prints. */
+export function reportPage(n: string, r: { body: ReportBody; expires_at: string }): string {
+  const b = r.body;
+  const rows = b.invoices.map((i) => {
+    const warn = i.verdict === "held";
+    const st = `<span class="st${warn ? " w1" : ""}">${i.verdict === "needs_you" ? "" : warn ? I.hold : I.ok}${esc(VERDICT_WORDS[i.verdict])}</span>`;
+    return `<div class="row"><div><b>${esc(i.label)}</b><span class="m s">${esc(i.why)}</span></div><span class="amt">${esc(money(i.currency, i.total))}</span>${st}</div>`;
+  }).join("");
+  const signed = b.signed ? `<div class="lab"><span>The signature</span></div><div class="card"><div class="row"><div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.fingerprint)}…${b.signed.one_cent_refused ? ". One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
+<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>What Purser would have done</title>
+<style nonce="${n}">${PILOT_CSS}.pilot{grid-template-columns:minmax(0,1fr)}</style></head><body><div class="w">${HEADER}
+<main class="pilot" id="main"><section>
+<div class="pt"><div><h2>What Purser would have done</h2><p class="m">${b.invoices.length === 1 ? "One invoice" : `${b.invoices.length} invoices`} from ${esc(b.company)}, ${esc(longDay(b.made_at))}. A ${PILOT_FIVE_DAYS}-day trial in a sandbox: nothing was paid to a real account.</p></div><button class="b p" type="button" id="print">Print</button></div>
+<div class="card sum"><div><span class="m s">Would pay itself</span><b>${eur0(b.totals.would_pay)}</b></div><div><span class="m s">Needs your signature</span><b>${eur0(b.totals.needs_you)}</b></div><div><span class="m s">Held</span><b>${eur0(b.totals.held)}</b></div></div>
+<div class="lab"><span>Why</span><span>Limit to pay alone ${esc(eur0(Math.round(Number(b.limit) * 100)))}</span></div><div class="card">${rows}</div>
+${signed}
+<p class="note">Read by ${b.reader === "claude" ? "Claude (Anthropic) and Purser's checks" : "Purser's parser and checks, without AI"}. This page shows no supplier, invoice number, bank account or file. It works until ${esc(longDay(r.expires_at))}, or until the trial is deleted.</p>
+<div class="acts"><a class="b big p" href="${site("/business#pilot")}">Book a real pilot</a><a class="b big" href="${site("/pilot")}">Try it on your own invoices</a></div>
+</section></main>${FOOTER}</div>
+<script nonce="${n}">document.getElementById('print').addEventListener('click',function(){print()});</script>
+</body></html>`;
+}
+
+/** The report link that does not open: one plain page, no detail of why. */
+export function reportGonePage(): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Report not found</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:40em;margin:64px auto;padding:0 18px"><h1 style="font-size:24px">This report isn't available</h1><p>The link has expired, was changed, or its trial was deleted. Report links work for ${PILOT_FIVE_REPORT_DAYS} days.</p><p><a href="${site("/pilot")}">Try Purser on your own invoices</a></p></body></html>`;
+}
+
+const PAGE_HEADERS = {
+  "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+  "cross-origin-opener-policy": "same-origin", "permissions-policy": "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "strict-transport-security": "max-age=31536000; includeSubDomains", "x-frame-options": "DENY",
+};
+const nonce = (): string => { let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(18))) s += String.fromCharCode(x); return btoa(s); };
+
+/** GET /pilot and GET /pilot/r/<link> on the hands-on deployment; null for any other path. */
+export async function pilotFivePageResponse(url: URL, env: { rpId: string; tryIt?: { pilotShareKey?: string } | undefined; sql: import("../store.js").Sql }, now: Date, shared: (token: string) => Promise<{ body: ReportBody; expires_at: string } | null>): Promise<Response | null> {
+  if (!env.tryIt) return null;
+  const n = nonce();
+  if (url.pathname === PILOT_PATH) return new Response(pilotPage(n, { rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
+  const m = REPORT_PATH.exec(url.pathname);
+  if (!m) return null;
+  void now;
+  const r = await shared(m[1]!);
+  if (!r) return new Response(reportGonePage(), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
+  return new Response(reportPage(n, r), { status: 200, headers: { ...PAGE_HEADERS, "x-robots-tag": "noindex", "content-security-policy": consoleCsp(n) } });
+}

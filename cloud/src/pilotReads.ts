@@ -123,6 +123,10 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
       let allowance: ReadAllowance | null;
       try { allowance = await allowanceOf(); } catch { return { ok: false, reason: "switch_off" }; }
       if (!allowance) return access.reserve(opts);
+      // An invoice Purser wrote itself (the compose path: a practice invoice or the trial's test copy) is read by the
+      // parser: it never spends one of the company's reads, nor Claude's time (21 Dec 2026, the owner: practice never
+      // uses up the visitor's own reads).
+      if (/^engine\.compose:/.test(opts?.task ?? "")) return { ok: false, reason: "pilot_allowance" };
       const doc = UPLOAD_TASK.exec(opts?.task ?? "")?.[1] ?? null;
       // The company said no (companyClaudeOff): Claude is not asked for anything, and a new invoice is marked as the parser's.
       if (await companyClaudeOff(sql, tenantId)) {

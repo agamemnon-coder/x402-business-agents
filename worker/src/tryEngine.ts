@@ -51,7 +51,7 @@ export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], p
   [["GET", "HEAD"], /^\/pilot$/],
   [["GET", "HEAD"], /^\/pilot\/r\/[A-Za-z0-9_.-]{20,200}$/],
   [["GET"], /^\/v1\/pilot\/state$/],
-  [["POST"], /^\/v1\/pilot\/(start|standin|share|delete)$/],
+  [["POST"], /^\/v1\/pilot\/(start|reader|standin|share|delete)$/],
   [["POST"], /^\/v1\/engine\/documents$/],
 ];
 
