@@ -89,7 +89,8 @@ ships beside the Worker as a static file and is kept in the cloud's D1
 - **Taken by itself after a deploy** (21 December 2026). The first engine action, business identity check or daily job
   finds no list, or an older one, and stores the deployment's own file (`/assets/sanctions-list.json`, written by
   `npm run cloud:pdfjs`, not served to anyone) through the same checks as an upload. It never replaces a list that is as
-  new or newer. A file that fails a check changes nothing, so with no list payments stay held.
+  new or newer. A file that fails a check changes nothing, so with no list payments stay held. Two versions running at once cannot put the older list back: the row
+  changes only for a later one, in the same batch. Parts damaged in D1 are not repaired this way: upload the list.
 - **Upload** (`POST /v1/admin/sanctions`, the platform owner only: an admin key with every scope). The body is
   `docs/evidence/sanctions/sanctions-list.json` exactly as committed. Its SHA-256 must equal the dataset hash in
   `docs/evidence/sanctions/record.json`, which is bundled (a few hundred bytes): a tampered, older or other list is

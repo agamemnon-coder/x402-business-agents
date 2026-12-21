@@ -12,7 +12,7 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { NOT_UPLOADED, SANCTIONS_RECHECK_MS } from "../cloud/src/engine/sanctionsLoad.js";
-import { partsOf, sanctionsHealth, SANCTIONS_ASSET_PATH, seedSanctionsList, storedListMeta, SANCTIONS_PART_CHARS, SANCTIONS_UPLOAD_MAX_BYTES } from "../cloud/src/sanctionsList.js";
+import { partsOf, readStoredSanctionsList, sanctionsHealth, SANCTIONS_ASSET_PATH, seedSanctionsList, storedListMeta, SANCTIONS_PART_CHARS, SANCTIONS_UPLOAD_MAX_BYTES } from "../cloud/src/sanctionsList.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import type { SanctionsDataset } from "../src/compliance/sanctions/list.js";
 import { listState, useSanctionsList } from "../src/compliance/sanctions/screen.js";
@@ -359,6 +359,34 @@ describe("the deployment's own list, taken from its static files after a deploy"
     expect((await seedSanctionsList(older.sql, file(text), now))?.sha256).toBe(record.dataset_sha256);
   });
 
+  it("two versions at once: a newer list stored while the older file is being read stays in force, with all its parts", async () => {
+    const { sql } = world([]);
+    const newer = cleanSanctionsList(new Date(Date.parse(record.built_at) + 3_600_000).toISOString());
+    let kept = "";
+    const slow = async () => { kept = await seedFixtureSanctionsList(sql, newer); return new Response(text); };
+    expect((await seedSanctionsList(sql, slow, now))?.sha256).toBe(kept);
+    expect((await readStoredSanctionsList(sql))?.dataset.version).toBe(newer.version);
+    expect((await sql.all<{ sha256: string }>("SELECT DISTINCT sha256 FROM sanctions_list_parts")).map((r) => r.sha256)).toEqual([kept]);
+  });
+
+  it("a refused file leaves the older list in force; a list too old by its own date is stale the day it is stored", async () => {
+    const { sql } = world([]);
+    const old = await seedFixtureSanctionsList(sql, cleanSanctionsList(new Date(Date.parse(record.built_at) - 86_400_000).toISOString()));
+    await expect(seedSanctionsList(sql, file("<html>"), now)).rejects.toMatchObject({ code: "sanctions_list_mismatch" });
+    expect((await storedListMeta(sql))?.sha256).toBe(old);
+    const late = new Date(Date.parse(record.built_at) + 8 * 86_400_000);
+    await seedSanctionsList(sql, file(text), late);
+    expect(await sanctionsHealth(sql, late)).toMatchObject({ ok: false, status: "stale", deployed: true });
+  });
+
+  it("the file is for the Worker alone: a visitor asking for it gets 404", async () => {
+    const c = testCloud();
+    try {
+      c.env.asset = async () => new Response(text);
+      expect((await c.fetch(`${CLOUD_ORIGIN}${SANCTIONS_ASSET_PATH}`)).status).toBe(404);
+    } finally { c.close(); }
+  });
+
   it("no file, or an error page instead of it: nothing changes", async () => {
     const { sql } = world([]);
     expect(await seedSanctionsList(sql, undefined, now)).toBeNull();
@@ -382,7 +410,7 @@ describe("the deployment's own list, taken from its static files after a deploy"
     const p = await fileBig(held);
     if (!p.ok) throw new Error(p.reason);
     const before = bad.transfers(B);
-    expect((await approveAndPay(held, p.proposal)).pay).toMatchObject({ outcome: "refused" });
+    expect((await approveAndPay(held, p.proposal)).pay).toMatchObject({ outcome: "refused", layers: { executor: { said: expect.stringMatching(/sanctions_hold:/) } } });
     expect(bad.transfers(B)).toBe(before);
   });
 });

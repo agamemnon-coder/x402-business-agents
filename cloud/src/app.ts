@@ -437,6 +437,11 @@ export function withoutSecret(r: Record<string, unknown>): Record<string, unknow
 async function kybScreen(env: Pick<CloudEnv, "sql" | "asset">): Promise<CloudScreen | null> {
   try {
     await seedSanctionsList(env.sql, env.asset, new Date());
+  } catch (e) {
+    // The deployment's own file was refused or not stored: the list already here, if any, is still the one to screen by.
+    logEvent("error", "sanctions_list_seed_refused", { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
+  }
+  try {
     return await cloudScreen(env.sql);
   } catch (e) {
     throw new KybRefused("kyb_screening", `the sanctions list Purser Cloud holds could not be read (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); nothing was recorded`);
@@ -1149,7 +1154,7 @@ export const ROUTES: Route[] = [
     return json(200, { mode });
   } },
 
-  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, after each deploy (and weekly, after npm run sanctions:update and a deploy): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, when a deployment did not take its own list by itself (GET /v1/health says so): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
     const text = await rawJson(c, SANCTIONS_UPLOAD_MAX_BYTES);
     const by = `platform:${c.audit.admin ?? "legacy"}`;
     const stored = await storeSanctionsList(c.env.sql, text, by, c.now);

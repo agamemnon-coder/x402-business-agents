@@ -28,6 +28,7 @@ import { SanctionsDataset } from "../../src/compliance/sanctions/schema.js";
 import { SANCTIONS_MAX_AGE_DEFAULT } from "../../src/compliance/sanctions/rule.js";
 import { buildIndex, matchName, type NameIndex } from "../../src/compliance/sanctions/match.js";
 import { sha256Hex } from "./crypto.js";
+import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
 
 /** The record committed with this deployment: the one list an upload may be. */
@@ -75,7 +76,7 @@ export function partsOf(text: string): string[] {
  * The platform owner's upload: refused unless its SHA-256 is `expected` (this deployment's committed record) and it
  * passes the schema; then written, parts first and the row naming it last, in one batch. Returns what is in force.
  */
-export async function storeSanctionsList(sql: Sql, text: string, by: string, now: Date, expected: string = SANCTIONS_RECORD_DEPLOYED.dataset_sha256): Promise<StoredListMeta> {
+export async function storeSanctionsList(sql: Sql, text: string, by: string, now: Date, expected: string = SANCTIONS_RECORD_DEPLOYED.dataset_sha256, onlyIfNewer = false): Promise<StoredListMeta> {
   const bytes = new TextEncoder().encode(text).byteLength;
   if (bytes > SANCTIONS_UPLOAD_MAX_BYTES) throw new SanctionsUploadRefused("sanctions_list_too_large", `the list is ${bytes} bytes, more than ${SANCTIONS_UPLOAD_MAX_BYTES}; nothing was written`);
   const sha = await sha256Hex(text);
@@ -87,7 +88,7 @@ export async function storeSanctionsList(sql: Sql, text: string, by: string, now
   const r = SanctionsDataset.safeParse(parsed);
   if (!r.success) throw new SanctionsUploadRefused("sanctions_list_invalid", `the list does not pass the schema (${r.error.issues.slice(0, 2).map((i) => `${i.path.join(".") || "list"}: ${i.message}`).join("; ")}); nothing was written`);
   const meta: StoredListMeta = { sha256: sha, version: r.data.version, built_at: r.data.built_at, bytes, parts: 0, entries: r.data.entries.length, uploaded_at: now.toISOString(), uploaded_by: by.slice(0, 120) };
-  await writeSanctionsList(sql, text, meta);
+  await writeSanctionsList(sql, text, meta, onlyIfNewer);
   return { ...meta, parts: partsOf(text).length };
 }
 
@@ -104,12 +105,22 @@ export async function seedSanctionsList(sql: Sql, asset: AssetReader | undefined
   const meta = await storedListMeta(sql);
   if (!asset || (meta && (meta.sha256 === deployed.dataset_sha256 || Date.parse(meta.built_at) >= Date.parse(deployed.built_at)))) return meta;
   const res = await asset(SANCTIONS_ASSET_PATH);
-  if (!res?.ok) return meta;
-  return storeSanctionsList(sql, await res.text(), "platform:deploy", now, deployed.dataset_sha256);
+  if (!res?.ok) {
+    logEvent("warn", "sanctions_list_file_missing", { path: SANCTIONS_ASSET_PATH, status: res?.status ?? null, stored: meta?.version ?? null });
+    return meta;
+  }
+  await storeSanctionsList(sql, await res.text(), "platform:deploy", now, deployed.dataset_sha256, true);
+  // Read again: another version of the Worker may have stored a newer list meanwhile, and that one stays in force.
+  return storedListMeta(sql);
 }
 
-/** Writes a checked list: its parts, the row naming it, and the parts of any other list gone, in one batch. */
-export async function writeSanctionsList(sql: Sql, text: string, meta: StoredListMeta): Promise<void> {
+/**
+ * Writes a checked list: its parts, the row naming it, and the parts of any list not in force gone, in one batch.
+ * `onlyIfNewer` (the deployment's own file): inside that batch the row changes only when the stored list is older, so two
+ * versions of the Worker running at once can never put the older list back. The owner's upload always writes (the repair
+ * for damaged parts).
+ */
+export async function writeSanctionsList(sql: Sql, text: string, meta: StoredListMeta, onlyIfNewer = false): Promise<void> {
   await tables(sql);
   const parts = partsOf(text);
   await sql.batch([
@@ -118,10 +129,10 @@ export async function writeSanctionsList(sql: Sql, text: string, meta: StoredLis
     {
       sql: `INSERT INTO sanctions_list (id, sha256, version, built_at, bytes, parts, entries, uploaded_at, uploaded_by) VALUES ('current', ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET sha256 = excluded.sha256, version = excluded.version, built_at = excluded.built_at, bytes = excluded.bytes, parts = excluded.parts,
-          entries = excluded.entries, uploaded_at = excluded.uploaded_at, uploaded_by = excluded.uploaded_by`,
+          entries = excluded.entries, uploaded_at = excluded.uploaded_at, uploaded_by = excluded.uploaded_by${onlyIfNewer ? "\n        WHERE julianday(excluded.built_at) > julianday(sanctions_list.built_at)" : ""}`,
       params: [meta.sha256, meta.version, meta.built_at, meta.bytes, parts.length, meta.entries, meta.uploaded_at, meta.uploaded_by],
     },
-    { sql: "DELETE FROM sanctions_list_parts WHERE sha256 <> ?", params: [meta.sha256] },
+    { sql: "DELETE FROM sanctions_list_parts WHERE sha256 <> (SELECT sha256 FROM sanctions_list WHERE id = 'current')", params: [] },
   ]);
 }
 
