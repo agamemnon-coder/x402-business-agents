@@ -280,7 +280,7 @@
         },
         {
           "file": "src/policy/submitSeal.ts",
-          "last_commit": null,
+          "last_commit": "35be86cf287569d3c8e220cdc3aa6229cf934b49",
           "release": null
         },
         {
@@ -783,8 +783,8 @@
         },
         {
           "file": "src/guard/guard.ts",
-          "last_commit": "9f29259c724db6972dc3d64d4f387616b13f32e1",
-          "release": "v1.9.0"
+          "last_commit": "83a22d012140fc640b31c0884330c5bfca44ca8a",
+          "release": null
         },
         {
           "file": "src/guard/runner.ts",
