@@ -489,7 +489,8 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
     cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: env.AWX_CARDS_WRITE });
     const desk = cardsDesk;
     const body = await agentCardsLive((a) => desk.ask(a), { off: (env.AWX_READ ?? "").trim().toLowerCase() === "off" });
-    return Response.json(body, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    // The Worker's baseline on every answer (./core.ts COMMON_HEADERS); surface review, 21 Dec 2026: it had only two of them.
+    return Response.json(body, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   }
   // A public page as Markdown to an agent that asks for it (./core.ts markdownResponse), /try's included.
   const markdown = markdownResponse(req, PAGES);

@@ -8,10 +8,10 @@ import Database from "better-sqlite3";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
-import { FLOW_COOKIE, GITHUB_API, IDENTITY_COOKIE, PROVIDERS, SIGNIN_DONE, SIGNIN_FAILED, configuredProviders, pilotSigninResponse, signinTicketCheck, type SigninDeps } from "../worker/src/pilotSignin.js";
+import { FLOW_COOKIE, FLOW_TTL_MS, GITHUB_API, IDENTITY_COOKIE, PROVIDERS, SIGNIN_DONE, SIGNIN_FAILED, configuredProviders, pilotSigninResponse, signinTicketCheck, type SigninDeps } from "../worker/src/pilotSignin.js";
 import { PilotDesk } from "../worker/src/pilotDesk.js";
 import { PILOT_REQUESTS_ADMIN_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, SIGNIN_PROVIDERS, pilotNoticeWords, signinCallbackPath, signinStartPath, type SigninProvider } from "../src/business/pilotRequest.js";
-import { PILOT_JS, PILOT_LEAD, PILOT_SIGNIN_NOTE, PILOT_TITLE } from "../src/redesign/business.js";
+import { PILOT_JS, PILOT_LEAD, PILOT_SIGNIN_NOTE, PILOT_TITLE, SIGNIN_MARK_TTL_MS } from "../src/redesign/business.js";
 import { BUSINESS_PAGE } from "../src/servers/dashboard.js";
 
 const ORIGIN = "https://purseragent.com";
@@ -70,7 +70,8 @@ function world(o: Parameters<typeof providers>[0] = {}, env: Record<string, stri
   let now = T0;
   const deps: SigninDeps = { secret: SECRET, fetch, now: () => now, log: (l) => logs.push(l) };
   const ask = (path: string, cookie = "") => pilotSigninResponse(new Request(`${ORIGIN}${path}`, { headers: cookie ? { cookie } : {} }), env, deps);
-  return { f, logs, ask, later: (ms: number) => { now += ms; } };
+  const askWith = (path: string, headers: Record<string, string>) => pilotSigninResponse(new Request(`${ORIGIN}${path}`, { headers }), env, deps);
+  return { f, logs, ask, askWith, later: (ms: number) => { now += ms; } };
 }
 const cookieOf = (res: Response, name: string): string | null => {
   for (const c of res.headers.getSetCookie()) if (c.startsWith(`${name}=`)) return c.slice(name.length + 1).split(";")[0]!;
@@ -133,6 +134,59 @@ describe("starting a sign-in", () => {
     const [a, b] = [await start(w, "google"), await start(w, "google")];
     expect(a.state).not.toBe(b.state);
     expect(a.to.searchParams.get("code_challenge")).not.toBe(b.to.searchParams.get("code_challenge"));
+  });
+});
+
+describe("a sign-in only this site's page can start (Fetch Metadata)", () => {
+  const ask = (w: ReturnType<typeof world>, path: string, site: string | null, cookie = "") =>
+    w.askWith(path, { ...(site ? { "sec-fetch-site": site } : {}), ...(cookie ? { cookie } : {}) });
+
+  it("refuses a start another site opened (cross-site, same-site): back to the form, no flow cookie, no provider URL, one word in the log", async () => {
+    for (const site of ["cross-site", "same-site"]) {
+      const w = world();
+      const res = (await ask(w, signinStartPath("github"), site))!;
+      expect([res.status, res.headers.get("location")], site).toEqual([302, SIGNIN_FAILED]);
+      expect(cookieOf(res, FLOW_COOKIE), site).toBeNull();
+      expect(w.logs, site).toEqual([{ level: "warn", event: "pilot_signin", provider: "github", ok: false, fault: "cross-site" }]);
+      expect(w.f.calls, site).toEqual([]);
+    }
+  });
+
+  it("starts from this site's own page, a typed address, or a browser that sends no Fetch Metadata", async () => {
+    for (const site of ["same-origin", "none", null]) {
+      const res = (await ask(world(), signinStartPath("google"), site))!;
+      expect(new URL(res.headers.get("location")!).origin, String(site)).toBe("https://accounts.google.com");
+      expect(cookieOf(res, FLOW_COOKIE), String(site)).not.toBeNull();
+    }
+  });
+
+  it("hands the name, e-mail and ticket only to the page's own same-origin fetch: another site's request leaves the cookie unread", async () => {
+    const w = world();
+    const done = await signIn(w, "google");
+    const id = `${IDENTITY_COOKIE}=${cookieOf(done, IDENTITY_COOKIE)}`;
+    for (const site of ["cross-site", "same-site", "none"]) {
+      const r = (await ask(w, PILOT_SIGNIN_PATH, site, id))!;
+      expect(await r.json(), site).toEqual({ providers: SIGNIN_PROVIDERS, profile: null });
+      expect(r.headers.getSetCookie(), site).toEqual([]);
+    }
+    const mine = (await ask(w, PILOT_SIGNIN_PATH, "same-origin", id))!;
+    expect(((await mine.json()) as { profile: { email: string } }).profile.email).toBe("ada@northwind.example");
+  });
+
+  it("the callback comes from the provider (cross-site) and is checked by its state against this browser's flow cookie", async () => {
+    const w = world();
+    // Another browser's own sign-in, then this browser's (the fake provider keeps the last challenge, as for one flow).
+    const other = await start(w, "github");
+    const s = await start(w, "github");
+    const cb = `${signinCallbackPath("github")}?code=${encodeURIComponent("the-code/1")}&state=${encodeURIComponent(s.state)}`;
+    // Another browser (no flow cookie, or its own) with this code and state: refused before any exchange.
+    for (const cookie of ["", `${FLOW_COOKIE}=${other.flow}`]) {
+      const r = (await ask(w, cb, "cross-site", cookie))!;
+      expect(r.headers.get("location"), cookie).toBe(SIGNIN_FAILED);
+    }
+    expect(w.f.calls).toEqual([]);
+    const ok = (await ask(w, cb, "cross-site", `${FLOW_COOKIE}=${s.flow}`))!;
+    expect(ok.headers.get("location")).toBe(SIGNIN_DONE);
   });
 });
 
@@ -323,7 +377,8 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
   });
 
   /** The page's script over stand-in elements: what it shows for the Worker's answer to the sign-in path. */
-  async function run(answer: unknown, valid = true) {
+  /** `marker`: what this tab's sessionStorage holds for the sign-in (the click on a provider's button writes it); null: nothing. */
+  async function run(answer: unknown, valid = true, marker: string | null | "auto" = "auto") {
     const el = (o: Record<string, unknown> = {}) => ({ hidden: true, textContent: "", value: "", ...o });
     const els: Record<string, ReturnType<typeof el>> = { "pilot-sso": el(), "pilot-github": el(), "pilot-google": el(), "pilot-microsoft": el(), "pilot-who": el(), "pilot-who-t": el(), "pilot-status": el() };
     const fields: Record<string, ReturnType<typeof el>> = { name: el(), email: el(), signin: el(), idempotency_key: el() };
@@ -331,7 +386,13 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
     const form = { elements: { namedItem: (n: string) => fields[n] ?? null }, querySelector: () => ({ disabled: false }), classList: { add: () => undefined }, addEventListener: () => undefined,
       checkValidity: () => valid, requestSubmit: () => { sent.push(fields.email!.value); } };
     const asked: string[] = [];
+    const store = new Map<string, string>();
+    const provider = (answer as { profile?: { provider?: string } | null } | null)?.profile?.provider;
+    const m = marker === "auto" ? (provider ? `${provider} ${Date.now() - 1000}` : null) : marker;
+    if (m !== null) store.set("purser.pilot-signin", m);
     const sandbox: Record<string, unknown> = {
+      sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
+      Date, Number, isFinite,
       document: { getElementById: (id: string) => (id === "pilot-form" ? form : els[id] ?? null) },
       String, JSON, Array, Uint8Array, TextEncoder, setTimeout, location: { search: "" },
       crypto: { subtle: globalThis.crypto.subtle, getRandomValues: (a: Uint8Array) => a },
@@ -340,7 +401,7 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
     sandbox.globalThis = sandbox;
     runInNewContext(PILOT_JS, sandbox);
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
-    return { els, fields, asked, sent };
+    return { els, fields, asked, sent, store };
   }
 
   it("shows only the providers the Worker names; none named, the form is today's", async () => {
@@ -371,6 +432,22 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
     const bad = await run({ providers: ["github"], profile: { provider: "github", name: "", email: "ada@northwind.example", ticket: "t.k" } }, false);
     expect(bad.sent).toEqual([]);
     expect(bad.els["pilot-who"]!.hidden).toBe(false);
+  });
+
+  it("does not send by itself for a sign-in this tab did not start (another site opened it): the fields are filled, the person presses Send", async () => {
+    const answer = { providers: ["github"], profile: { provider: "github", name: "Ada", email: "ada@northwind.example", ticket: "t.k" } };
+    const none = await run(answer, true, null);
+    expect(none.sent).toEqual([]);
+    expect([none.fields.email!.value, none.fields.signin!.value, none.els["pilot-who"]!.hidden]).toEqual(["ada@northwind.example", "t.k", false]);
+    // Another provider's marker, one past the sign-in's ten minutes, one from the future, or a malformed one: not sent.
+    for (const mk of [`google ${Date.now() - 1000}`, `github ${Date.now() - SIGNIN_MARK_TTL_MS - 1}`, `github ${Date.now() + 60_000}`, "github", "github x", ""]) {
+      expect((await run(answer, true, mk)).sent, mk).toEqual([]);
+    }
+    // The marker is read once: the same tab's next load (the identity cookie is read once too) sends nothing again.
+    const once = await run(answer);
+    expect(once.sent).toEqual(["ada@northwind.example"]);
+    expect(once.store.size).toBe(0);
+    expect(SIGNIN_MARK_TTL_MS).toBe(FLOW_TTL_MS);
   });
 
   it("says before the buttons that signing in sends the request, name and e-mail only", () => {

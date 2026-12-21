@@ -4,10 +4,20 @@
 
 interface Range { type: string; sub: string; q: number }
 
+/**
+ * The longest Accept header read, and the most ranges (surface review, 21 Dec 2026). A browser's is under 300 characters
+ * and 10 ranges; a longer one is not a browser's and gets the HTML, so no header makes this parse work hard. Every
+ * pattern below is anchored with no nested quantifier (linear time), and the split is bounded by these two.
+ */
+export const ACCEPT_MAX_LENGTH = 1024;
+export const ACCEPT_MAX_RANGES = 32;
+
 /** The Accept header's media ranges with their q-values (RFC 9110 12.5.1); a malformed q counts as 0. */
 export function acceptRanges(accept: string | null | undefined): Range[] {
-  if (!accept) return [];
-  return accept.split(",").flatMap((part) => {
+  if (!accept || accept.length > ACCEPT_MAX_LENGTH) return [];
+  const parts = accept.split(",", ACCEPT_MAX_RANGES + 1);
+  if (parts.length > ACCEPT_MAX_RANGES) return [];
+  return parts.flatMap((part) => {
     const [range, ...params] = part.trim().split(";").map((s) => s.trim());
     const m = /^([a-z0-9!#$%&'*+.^_`|~-]+)\/([a-z0-9!#$%&'*+.^_`|~-]+)$/i.exec(range ?? "");
     if (!m) return [];

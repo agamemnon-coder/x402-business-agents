@@ -155,6 +155,8 @@ export const PILOT_MISSING = "Please fill in the fields marked in red.";
 export const PILOT_FAILED = "Not sent. Please try again, or use the contact on the privacy page (the link below).";
 export const PILOT_SIGNIN_FAILED = "Sign-in did not finish. Please fill in the form.";
 /** Said under the sign-in buttons (21 Dec 2026, the owner): a sign-in is the request, so the person knows before clicking. */
+/** How long the page's one-tab sign-in marker holds: the sign-in's own ten minutes (worker/src/pilotSignin.ts FLOW_TTL_MS). */
+export const SIGNIN_MARK_TTL_MS = 10 * 60_000;
 export const PILOT_SIGNIN_NOTE = "Signing in sends your request: your name and e-mail only.";
 /** Said after a sign-in while the terms are live and their box is not ticked yet (Art. 6:234 BW: accepted before it sends). */
 export const PILOT_TERMS_TICK = "Tick the box to accept the terms, then send your request.";
@@ -216,7 +218,20 @@ export const PILOT_JS = `(function () {
   // those buttons show) and, once after a sign-in, the name and email the provider gave, as text; its ticket goes with
   // the request so the desk can note the provider. Nothing else of the account reaches the page.
   var sso = document.getElementById("pilot-sso"), PROVIDERS = ${JSON.stringify(SIGNIN_PROVIDERS)}, LABELS = ${JSON.stringify(SIGNIN_LABEL)};
+  // The one-tab marker (surface review, 21 Dec 2026): a click on a provider's button in this tab notes the provider and
+  // the time in sessionStorage, which no other site and no other tab can write. The request is sent by itself only when
+  // the sign-in that comes back is the one this tab started, within the sign-in's ten minutes; read once. Without it
+  // (a sign-in another site opened, storage blocked) the fields are filled and the person presses Send.
+  var MARK = "purser.pilot-signin";
+  function mark(p) { try { sessionStorage.setItem(MARK, p + " " + Date.now()); } catch (x) {} }
+  function marked(p) {
+    var m = null;
+    try { m = sessionStorage.getItem(MARK); sessionStorage.removeItem(MARK); } catch (x) { return false; }
+    var parts = typeof m === "string" ? m.split(" ") : [], at = Number(parts[1]);
+    return parts.length === 2 && parts[0] === p && isFinite(at) && Date.now() - at >= 0 && Date.now() - at < ${SIGNIN_MARK_TTL_MS};
+  }
   if (sso) {
+    PROVIDERS.forEach(function (p) { var a = document.getElementById("pilot-" + p); if (a && a.addEventListener) a.addEventListener("click", function () { mark(p); }); });
     if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad");
     fetch(${JSON.stringify(PILOT_SIGNIN_PATH)}, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
       if (!b || !Array.isArray(b.providers)) return;
@@ -236,7 +251,8 @@ export const PILOT_JS = `(function () {
         // A sign-in is the request (21 Dec 2026, the owner; the note under the buttons says so): sent at once when the
         // fields pass the browser's own checks, through the same submit (bot check, one key, one request); otherwise the
         // person finishes the form as before.
-        if (form.checkValidity && form.requestSubmit && form.checkValidity()) { try { form.requestSubmit(); } catch (x) {} }
+        // Only for the sign-in this tab started (the marker above): one another site opened only fills the fields.
+        if (marked(me.provider) && form.checkValidity && form.requestSubmit && form.checkValidity()) { try { form.requestSubmit(); } catch (x) {} }
         else if (terms && !terms.checked) say(${JSON.stringify(PILOT_TERMS_TICK)}, "wait");
       }
       sso.hidden = !any;

@@ -165,7 +165,7 @@ const cleanName = (s: string) => [...[...s].map((c) => { const n = c.charCodeAt(
 const cleanEmail = (s: string): string | null => { const e = s.trim().toLowerCase(); return e.length <= PILOT_LIMITS.email && EMAIL_SHAPE.test(e) ? e : null; };
 
 /** Why a sign-in did not finish (in the log, never more than this word). */
-export type SigninFault = "state" | "denied" | "code" | "exchange" | "issuer" | "audience" | "expired" | "nonce" | "email" | "unverified" | "network";
+export type SigninFault = "cross-site" | "state" | "denied" | "code" | "exchange" | "issuer" | "audience" | "expired" | "nonce" | "email" | "unverified" | "network";
 type Who = { ok: true; name: string; email: string } | { ok: false; fault: SigninFault };
 
 /** The id_token's claims, checked: issuer, audience (and azp), expiry, issue time, nonce, and a verified e-mail. */
@@ -228,6 +228,19 @@ async function exchange(p: SigninProvider, client: { id: string; secret: string 
   return { ok: true, name: cleanName(user.data.name || user.data.login), email };
 }
 
+/**
+ * Whether a request was made by this site's own page or by the person (typed, bookmarked), not by another site: the
+ * browser's Sec-Fetch-Site (Fetch Metadata) is "same-origin" or "none". Another site's link, form or script gives
+ * "cross-site" (or "same-site" from a sibling host) and is refused. A browser too old to send the header (none current
+ * is) is let through: the flow's other locks (state, PKCE, the page's own one-tab marker before it sends) still hold.
+ * Surface review, 21 Dec 2026: without this, a page elsewhere could open /auth/pilot/github/start for a visitor who had
+ * authorised the GitHub app before (GitHub then asks nothing), and the pilot form would send a request in their name.
+ */
+export function startedHere(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  return site === null || site === "same-origin" || site === "none";
+}
+
 const PATH = /^\/auth\/pilot\/([a-z]+)\/(start|callback)$/;
 /** True for this module's paths. */
 export const isSigninPath = (path: string): boolean => path === PILOT_SIGNIN_PATH || PATH.test(path);
@@ -243,6 +256,9 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
 
   if (url.pathname === PILOT_SIGNIN_PATH) {
     const providers = configuredProviders(env);
+    // The name, e-mail and ticket go only to this site's own page (its fetch is same-origin): another site's request,
+    // even a top-level one that carries the Lax cookie, gets the providers and leaves the cookie where it is.
+    if (!startedHere(req) || req.headers.get("sec-fetch-site") === "none") return json(200, { providers, profile: null });
     const id = await unseal(key, Identity, cookies(req)[IDENTITY_COOKIE], now);
     if (!id) return json(200, { providers, profile: null });
     const ticket = await seal(key, { k: "ticket", p: id.p, email: id.email, exp: now + TICKET_TTL_MS });
@@ -258,6 +274,12 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   const redirectUri = `${url.origin}${signinCallbackPath(provider)}`;
 
   if (step === "start") {
+    // Only from this site's own page (or typed by the person): another site may not start a sign-in, which would send
+    // the pilot request in the visitor's name. Back to the form, nothing set, one word in the log.
+    if (!startedHere(req)) {
+      log({ level: "warn", event: "pilot_signin", provider, ok: false, fault: "cross-site" });
+      return redirect(SIGNIN_FAILED);
+    }
     const verifier = randomB64u(48), state = randomB64u(32), nonce = randomB64u(24);
     const challenge = b64u(await crypto.subtle.digest("SHA-256", enc.encode(verifier)));
     const flow = await seal(key, { k: "flow", p: provider, s: state, v: verifier, n: nonce, exp: now + FLOW_TTL_MS });

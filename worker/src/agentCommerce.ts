@@ -9,16 +9,20 @@
 
 import { CHAIN_ID, USDZ } from "../../src/metal/network.js";
 import { SITE_URL } from "../../src/ui/siteUrl.js";
+import { COMMON_HEADERS } from "./core.js";
 import { MONEY_LABEL, NETWORK, PRICE_BASE_UNITS, STAND_IN_LABEL, X402_API_PATH, X402_PATH } from "./x402.js";
 
 export const OPENAPI_PATH = "/openapi.json";
 export const X402_DISCOVERY_PATH = "/.well-known/x402";
 export const COMMERCE_PATHS: readonly string[] = [OPENAPI_PATH, X402_DISCOVERY_PATH];
 
+// The Worker's baseline (./core.ts COMMON_HEADERS: HSTS, nosniff, no referrer, no framing, a CSP that loads nothing),
+// then a public document's: the same for everyone, nothing personal, so kept five minutes and readable from any origin
+// (no credentials). Surface review, 21 Dec 2026: before, these two answers carried no HSTS, CSP or framing header.
 const HEADERS = {
+  ...COMMON_HEADERS,
   "content-type": "application/json; charset=utf-8",
   "cache-control": "public, max-age=300",
-  "x-content-type-options": "nosniff",
   "access-control-allow-origin": "*",
 };
 
