@@ -89,6 +89,8 @@ lockfiles) and `GHSA-3924-r96c-gp9w` (minimatch, the TAP proxy's lockfile). What
   person with them) and still verifies the committed receipts.
 - **`RUSTSEC-2026-0387` (crypto-bigint) stays `affected`**, read again: `tlsn` main still asks for `p256`/`k256` 0.13, and Trussed
   0.2.1 and `p256-cortex-m4` 0.1.0-alpha.6 are still the newest releases, so no fixed copy can be chosen. Not ignored.
+- **`GHSA-rfgr-cjwv-66j6` / `CVE-2026-137201` (semver 7.8.5 -> 7.8.6)** in `test/interop/tap-ref-cdn-proxy.package-lock.json`, `fixed`:
+  the dev-only copy under nodemon (`^7.5.3`), never installed by the tap-interop job (`--omit=dev`).
 
 ## The process
 

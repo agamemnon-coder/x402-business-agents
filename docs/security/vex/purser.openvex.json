@@ -3,8 +3,8 @@
   "@id": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/vex/purser.openvex.json",
   "author": "Purser maintainers",
   "role": "Document creator",
-  "timestamp": "2026-12-21T12:00:00Z",
-  "version": 7,
+  "timestamp": "2026-12-21T13:00:00Z",
+  "version": 8,
   "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19 and 2026-12-05); statements generated from its JSON output, then read one by one; 2026-12-10: cargo tree (features and reverse dependencies) on each Rust lockfile and the api.osv.dev advisories for serde_json, ruint, crypto-bigint and minimatch",
   "statements": [
     {
@@ -1137,6 +1137,32 @@
       "status": "fixed",
       "status_notes": "Fixed on 21 Dec 2026: ark-crypto-primitives 0.5.0 -> 0.5.1 (cargo update -p ark-crypto-primitives --precise 0.5.1) in verified/zk/verify-wasm/Cargo.lock, verified/zk/methods/guest/Cargo.lock and verified/zk/host/Cargo.lock. The advisory (MultiPath::verify used a cached inner-node hash without comparing it with the one derived from the current leaf, so every opening after the first in a Merkle multi-proof was accepted) covers 0.5.0-alpha.0 to 0.5.0 and 0.6.0. The crate arrives through risc0-zkvm 3.1.0 (ark-groth16 for the Groth16 receipt's verifier); RISC Zero's own Merkle proofs are its own code, and no crate of Purser's calls ark_crypto_primitives::merkle_tree, so the function was not on a path Purser runs. The verifier's WebAssembly was rebuilt from the new lockfile with the pinned toolchain (scripts/zk-verify-wasm.sh): SHA-256 bf0ab82e... instead of a0ebc1ca... (the old lockfile rebuilds the old file byte for byte), and it still verifies the committed receipts (test/zk-guard.test.ts). The guest's and host's lockfiles also took sha2 0.11.3, which verified/guard-core already requires (Dependabot, 51e4d905); the guest's image id is re-recorded by verified/zk/record.sh.",
       "timestamp": "2026-12-21T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-rfgr-cjwv-66j6"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 21 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: semver 7.8.5 -> 7.8.6 (ReDoS in range parsing; 7.0.0 to 7.8.5 affected). The only copy is dev-only, under nodemon (range ^7.5.3, which 7.8.6 satisfies, so no override is needed); the tap-interop job installs with --omit=dev, so it was never installed there. Integrity checked against the registry's tarball.",
+      "timestamp": "2026-12-21T13:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137201"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 21 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: semver 7.8.5 -> 7.8.6 (ReDoS in range parsing; 7.0.0 to 7.8.5 affected). The only copy is dev-only, under nodemon (range ^7.5.3, which 7.8.6 satisfies, so no override is needed); the tap-interop job installs with --omit=dev, so it was never installed there. Integrity checked against the registry's tarball.",
+      "timestamp": "2026-12-21T13:00:00Z"
     }
   ]
 }
