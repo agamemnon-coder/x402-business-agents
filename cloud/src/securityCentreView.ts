@@ -12,6 +12,7 @@
 //     and verified live), the drift alarms, the advisor's advice (advice only), and each security layer with its
 //     status as its evidence gives it, its weight, why it is not further along and the owner step that moves it;
 //   - above all of it, Sentinel Guard (./guardView.ts): its incidents, its actions and what waits for the owner.
+// 21 Dec 2026: ./consoleSecurity.ts stands above all of it: what needs attention, signing and watching, in plain rows.
 // Nothing on it approves, pays or changes anything. It builds elements only through el(), sets text as text (no HTML
 // from the API), uses the console's light and dark tokens, and lays out in one column on a phone.
 //
@@ -37,7 +38,7 @@ export const SECURITY_WORDS = {
     recent_h: "Newest signals", recent_none: "Nothing in this window.",
     download: "Download the signals", downloaded: "Saved. Run npm run purser-security -- --signals <file> to score them with the repository.",
     rule: "Score: {rule}. Status: critical on any critical finding; needs attention on a high one or under 70; watch on a medium one or under 90.",
-    record: "The record", only_owner: "Only a signed-in owner opens the security command centre.",
+    record: "The record", only_owner: "The layers, findings and signals behind this are for an owner who signed in with a passkey.",
     card_h: "Purser Security", card_lede: "The posture of every defence layer, open findings, the analyst's briefing and this company's runtime signals.", card_open: "Open the command centre",
     runs_h: "Research runs", runs_sub: "The scope monitor's verdict on each run in the research sandbox: its declared scope beside its transcript and egress log.",
     runs_none: "No research run recorded yet. The appliance's sandbox hands each run over; a critical flag recommends terminating it.",
@@ -72,7 +73,7 @@ export const SECURITY_WORDS = {
     recent_h: "Nieuwste signalen", recent_none: "Niets in deze periode.",
     download: "Download de signalen", downloaded: "Opgeslagen. Draai npm run purser-security -- --signals <bestand> om ze met de repository te scoren.",
     rule: "Score: {rule}. Stand: kritiek bij een kritieke bevinding; aandacht nodig bij een hoge of onder 70; opletten bij een middelste of onder 90.",
-    record: "De vastlegging", only_owner: "Alleen een aangemelde eigenaar opent het beveiligingscentrum.",
+    record: "De vastlegging", only_owner: "De lagen, bevindingen en signalen hierachter zijn voor een eigenaar die met een passkey is ingelogd.",
     card_h: "Purser Security", card_lede: "De stand van elke verdedigingslaag, open bevindingen, de briefing van de analist en de signalen van dit bedrijf.", card_open: "Open het beveiligingscentrum",
     runs_h: "Onderzoeksruns", runs_sub: "Het oordeel van de scopebewaker over elke run in de onderzoekssandbox: de opgegeven scope naast het transcript en het uitgaande verkeer.",
     runs_none: "Nog geen onderzoeksrun vastgelegd. De sandbox van het apparaat levert elke run aan; een kritieke markering adviseert de run te stoppen.",
@@ -276,14 +277,17 @@ function securityViewOf(p,el,h){
 }
 // The console's wiring: the page, and its card on an owner's Settings.
 async function securityView(){
-  title(scw('title'));const m=await me();
-  if(!securityShown(m)){view().replaceChildren(head(scw('title')),stateBox('info','shield-check',scw('only_owner'),'',[]));return}
-  const p=await api('/v1/security/posture');
+  title(scw('title'));const m=await me(),mine=securityShown(m);
+  const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
+  const [engine,area,health,home,guard0,p]=await Promise.all([engineStatus(),CFG.engine&&m.kind==='session'&&!m.demo?soft('/v1/engine/policy/security'):null,soft('/v1/health'),soft('/v1/home'),mine?soft('/v1/security/guard'):null,mine?soft('/v1/security/posture'):null]);
+  const top=securityTop(m,{engine,area,health,home,guard:guard0,posture:p});
+  if(!mine||!p){view().replaceChildren(...top,...(mine?[]:[el('p','m st-only',scw('only_owner'))]));return}
   const download=async()=>{const s=await api('/v1/security/signals');saveFile(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'purser-signals-'+String(s.generated_at).slice(0,10)+'.json')};
   // Sentinel Guard (./guardView.ts): first, since it may hold something that waits for this owner. Undo and confirm ask for the passkey.
-  let guard=null;try{const g=await api('/v1/security/guard');guard=guardViewOf(g,el,{stamp,btn,quiet:(e)=>e instanceof Expired,
-    undo:(id)=>api('/v1/security/guard/'+encodeURIComponent(id)+'/undo',{method:'POST'}),stop:()=>stopCard()})}catch(e){if(e instanceof Expired)throw e}
-  view().replaceChildren(head(scw('title'),scw('lede')),el('div','sc',[...(guard?[guard]:[]),...securityViewOf(p,el,{ic,stamp,day,btn,download,quiet:(e)=>e instanceof Expired})]));
+  const guard=guard0?guardViewOf(guard0,el,{stamp,btn,quiet:(e)=>e instanceof Expired,
+    undo:(id)=>api('/v1/security/guard/'+encodeURIComponent(id)+'/undo',{method:'POST'}),stop:()=>stopCard()}):null;
+  if(guard)guard.id='sc-guard';
+  view().replaceChildren(...top,el('details','td-rest st-rest',[el('summary','',st1('rest_h')),el('p','m',scw('lede')),el('div','sc',[...(guard?[guard]:[]),...securityViewOf(p,el,{ic,stamp,day,btn,download,quiet:(e)=>e instanceof Expired})])]));
 }
 function securityCentreCard(m){
   if(!securityShown(m))return null;

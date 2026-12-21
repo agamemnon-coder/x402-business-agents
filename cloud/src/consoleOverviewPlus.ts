@@ -192,7 +192,7 @@ async function overviewNext(){
   const ags=agentStrip(AG&&AG.agents);
   const agents=cardLink(el('section','card dcard rise ov-ag',[el('div','dh',[el('h2','',sw('ag_h')),el('p','',sw('ag_sub'))]),ags||chartEmpty(t('cs.agents.no_decisions'))]),'#/agents',sw('to_agents'));
   // The menu's count beside Invoices is the heading's own number (a mark in CSS: the menu's words stay the page names).
-  {const a=document.querySelector('#tabs a[data-tab=invoices]'),n=homeCount(m,items).n;if(a){if(n)a.dataset.n=String(n);else delete a.dataset.n}}
+  navCount(m,items);
   // A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard).
   const first=!items.length&&!m.demo&&typeof startCard==='function'?startCard(m):null;
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the

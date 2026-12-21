@@ -21,7 +21,7 @@ export const TODAY_WORDS = {
     n0: "Nothing waits for you.", stopped: "Payments are stopped.", sign1: "One payment waits for you.", signn: "{n} payments wait for you.", heldh1: "One invoice is held.", heldhn: "{n} invoices are held.", ready1: "One invoice is ready to sign off.", readyn: "{n} invoices are ready to sign off.",
     words: ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"], s_alone1: "Purser paid one invoice by itself this week.", s_alone: "Purser paid {n} invoices by itself this week.", s_held1: "One is held.", s_held: "{n} are held.", s_ready1: "One is ready to send for signing.", s_ready: "{n} are ready to send for signing.", s_stop: "Nothing leaves until an owner starts it again.", sub: "{company}, {day}.",
     ask_ph: "Ask, or find an invoice", find_ph: "Find an invoice, a supplier or a page", ask_b: "Ask", find_b: "Find",
-    need_h: "Needs you", open_h: "Waiting for someone", paid_h: "Just paid", more: "All {n}", all_inv: "All invoices", all_pay: "All payments", sign: "Sign", why: "See why", send: "Open", waits: "Waits for {who}", cfo: "the CFO", due: "due {day}", passed: "Every check passed",
+    need_h: "Needs you", open_h: "Waiting for someone", paid_h: "Just paid", all_inv: "All invoices", all_pay: "All payments", sign: "Sign", why: "See why", send: "Open", waits: "Waits for {who}", cfo: "the CFO", due: "due {day}", passed: "Every check passed",
     by_purser: "{day}, by Purser", by_signed: "{day}, signed with a passkey", by_signed_pq: "{day}, signed with a passkey and a post-quantum key", paid: "Paid", sent: "Sent, waiting for the bank",
     c_paid: "Paid in eight weeks", c_none: "Nothing was paid in the last eight weeks.", c_alone: "Purser alone", c_signed: "Signed by a person", c_other: "Payments in {cur} are not in this figure.", c_week: "Week", c_desc: "Paid each week, by Purser alone and signed by a person: {list}.", c_total: "Together",
     c_held: "Held before anything moved", c_held1: "1 invoice", c_heldn: "{n} invoices", c_held0: "No invoice was held in the last eight weeks.", c_wait: "{n} still wait for a person.", c_wait1: "One still waits for a person.", c_wait0: "Every one was looked at by a person.",
@@ -38,7 +38,7 @@ export const TODAY_WORDS = {
     n0: "Er wacht niets op jou.", stopped: "Betalingen staan stil.", sign1: "Eén betaling wacht op jou.", signn: "{n} betalingen wachten op jou.", heldh1: "Eén factuur wordt vastgehouden.", heldhn: "{n} facturen worden vastgehouden.", ready1: "Eén factuur is klaar om te laten tekenen.", readyn: "{n} facturen zijn klaar om te laten tekenen.",
     words: ["", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen"], s_alone1: "Purser betaalde deze week één factuur vanzelf.", s_alone: "Purser betaalde deze week {n} facturen vanzelf.", s_held1: "Eén wordt vastgehouden.", s_held: "{n} worden vastgehouden.", s_ready1: "Eén is klaar om te laten tekenen.", s_ready: "{n} zijn klaar om te laten tekenen.", s_stop: "Er gaat niets weg tot een eigenaar het weer aanzet.", sub: "{company}, {day}.",
     ask_ph: "Stel een vraag of zoek een factuur", find_ph: "Zoek een factuur, leverancier of pagina", ask_b: "Vraag", find_b: "Zoek",
-    need_h: "Voor jou", open_h: "Wacht op iemand", paid_h: "Net betaald", more: "Alle {n}", all_inv: "Alle facturen", all_pay: "Alle betalingen", sign: "Teken", why: "Bekijk waarom", send: "Open", waits: "Wacht op {who}", cfo: "de CFO", due: "vervalt {day}", passed: "Alle controles in orde",
+    need_h: "Voor jou", open_h: "Wacht op iemand", paid_h: "Net betaald", all_inv: "Alle facturen", all_pay: "Alle betalingen", sign: "Teken", why: "Bekijk waarom", send: "Open", waits: "Wacht op {who}", cfo: "de CFO", due: "vervalt {day}", passed: "Alle controles in orde",
     by_purser: "{day}, door Purser", by_signed: "{day}, getekend met een passkey", by_signed_pq: "{day}, getekend met een passkey en een post-quantumsleutel", paid: "Betaald", sent: "Verstuurd, wacht op de bank",
     c_paid: "Betaald in acht weken", c_none: "Er is de laatste acht weken niets betaald.", c_alone: "Purser alleen", c_signed: "Door iemand getekend", c_other: "Betalingen in {cur} zitten niet in dit bedrag.", c_week: "Week", c_desc: "Per week betaald, door Purser alleen en door iemand getekend: {list}.", c_total: "Samen",
     c_held: "Vastgehouden voordat er iets bewoog", c_held1: "1 factuur", c_heldn: "{n} facturen", c_held0: "Er is de laatste acht weken geen factuur vastgehouden.", c_wait: "{n} wachten nog op iemand.", c_wait1: "Eén wacht nog op iemand.", c_wait0: "Iemand heeft ze allemaal bekeken.",
@@ -84,6 +84,11 @@ function homeCount(m,items){const sc=m.scopes||[],may=!!m.approves||sc.includes(
   const sign=items.filter((i)=>i.status==='waiting_cfo'),held=items.filter((i)=>['needs_review','needs_vendor','blocked'].includes(i.status)),ready=items.filter((i)=>i.status==='ready');
   const work=sc.includes('admin')||sc.includes('ap');const k=may&&sign.length?'sign':work&&held.length?'held':work&&ready.length?'ready':null;
   return {may,sign,held,ready,k,n:k?({sign,held,ready})[k].length:0}}
+// That number beside Invoices in the menu, on whatever page this person opens first: read once for a sign-in, then again with Home.
+let NAV_N=null;
+function navCount(m,items){const a=document.querySelector('#tabs a[data-tab=invoices]');if(!a)return;NAV_N=S&&S.token;const n=homeCount(m,items).n;if(n)a.dataset.n=String(n);else delete a.dataset.n}
+async function navCountOnce(){if(!S||NAV_N===S.token)return;const tok=NAV_N=S.token;delete (document.querySelector('#tabs a[data-tab=invoices]')||{dataset:{}}).dataset.n;
+  try{const [m,l]=await Promise.all([me(),api('/v1/invoices?limit=200')]);if(S&&S.token===tok)navCount(m,l.items||[])}catch(e){}}
 /** The heading and its line, what needs this person, the figures and what was just paid. */
 function todayTop(m,items,H,o){
   const now=o.now,owner=(m.scopes||[]).includes('admin'),Q=homeCount(m,items),off=!!o.stopped;
@@ -107,7 +112,7 @@ function todayTop(m,items,H,o){
   const rows=[...Q.sign.slice(0,nSign).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:due(i),amt:ma(i.currency,i.total),mark:T[i.id]?tdSeal(T[i.id],'waiting'):tdMark('clock'),right:Q.may?link('sign','sign',i):el('span','st',td('waits',{who:td('cfo')}))})),
     ...Q.held.map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:ma(i.currency,i.total),mark:tdMark('triangle-alert','bad'),right:link('why','',i)})),
     ...Q.ready.map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+td('due',{day:dday(i.due_date)}):''),amt:ma(i.currency,i.total),mark:tdMark('circle-check'),right:link('send','',i)}))].slice(0,5);
-  if(rows.length){const all=Q.sign.length+Q.held.length+Q.ready.length;const c=el('div','card rows',rows);c.id='td-need';out.push(tdLab(td(Q.k?'need_h':'open_h'),all>rows.length?td('more',{n:all}):td('all_inv'),all>rows.length?'#/invoices?f=act':'#/invoices'),c)}
+  if(rows.length){const c=el('div','card rows',rows);c.id='td-need';out.push(tdLab(td(Q.k?'need_h':'open_h'),td('all_inv'),'#/invoices'),c)}
   if(o.pilot&&o.pilot.pilot)out.push(...pilotLines(o.pilot));
   if(H&&(H.totals.alone+H.totals.signed||H.held.total))out.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
   if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,
