@@ -3,7 +3,7 @@
  "files": {
   "cloud/wrangler.jsonc": "38da25cb9cb2470e3b7087717000a7380b4ee9c69ef86591886fd3c11dc45515",
   "cloud/wrangler.try.jsonc": "43c5a5e696039527fd7463d087e710740b54fdf141b86a1837f3f8a63963250e",
-  "worker/wrangler.jsonc": "9bb541138bd6f8034ebbaba861ef1de70d1cb5f4311233984af46c124fa2a2dc",
+  "worker/wrangler.jsonc": "d30987b6e412a9dba0412d9768b2aa36101f1fb46727869950d311300e24730d",
   "cloud/public/_headers": "ce01464a54ac39ed9add320d506bfb742359448fb85e059ed425f97c6c6aea1d",
   ".github/workflows/accessibility.yml": "2f66fdfff841ecd8929e936072ac534b3c8eda8624283ce4ae5b8ab91e7aa0dd",
   ".github/workflows/agents-nightly.yml": "5c88fc9c9625db8cd449c335e3a2fde123ced5d14fc071f725dd40e4f5700c08",
