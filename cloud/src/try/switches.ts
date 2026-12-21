@@ -40,10 +40,12 @@ export const NUMBERS: Record<string, { ceiling: number; fallback: number }> = {
   cap_day_micros_pilot: { ceiling: 100_000_000, fallback: 0 },
   cap_addr_micros: { ceiling: 3_000_000, fallback: 0 },
   // 21 Dec 2026 (money-path review, L3): the trials' own pool (./pilotFive.ts); unset (0), its defaults apply
-  // (../engine/tryClaude.ts TRIAL_CLAUDE_CAPS: USD 5 a company, USD 5 an address a day, USD 20 a UTC day across trials).
+  // (./pilotFiveCompany.ts TRIAL_CLAUDE_CAPS: USD 5 a company, USD 5 an address a day, USD 20 a UTC day across trials,
+  // USD 50 all time across trials, counted apart from cap_all_micros so trials never use up the demo's).
   cap_company_micros_trial: { ceiling: 10_000_000, fallback: 0 },
   cap_addr_micros_trial: { ceiling: 10_000_000, fallback: 0 },
   cap_day_micros_trial: { ceiling: 50_000_000, fallback: 0 },
+  cap_all_micros_trial: { ceiling: 100_000_000, fallback: 0 },
   cap_action_micros: { ceiling: 500_000, fallback: 0 },
   max_inflight: { ceiling: 20, fallback: 0 },
   // Ask Purser (cloud/src/ask/limits.ts, 20 Nov): Claude's day for the chat and one address's day, in micro-dollars (0:

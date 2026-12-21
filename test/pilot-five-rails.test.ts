@@ -1,5 +1,5 @@
 // The trial's money-path review, L3 and L6 (21 Dec 2026; cloud/src/try/pilotFive.ts): its tests of the refusal.
-//   L3  a trial reads with Claude in a pool of its own (cloud/src/engine/tryClaude.ts trialSwitches): the reservation
+//   L3  a trial reads with Claude in a pool of its own (cloud/src/try/pilotFiveCompany.ts trialSwitches): the reservation
 //       over its company's cap, over its address's day or over all trials' day is refused, and so is every reservation
 //       when the trial's row or the switches cannot be read (fail closed: the parser reads on).
 //   L6  a trial's payments never reach the Airwallex sandbox: paid alone within its limit, paid with the passkey above
@@ -12,8 +12,11 @@ import { afterAll, describe, expect, it } from "vitest";
 import { ensureSchema } from "../cloud/src/app.js";
 import type { PayoutAnswerIn, SimulateIn } from "../cloud/src/engine/livePayout.js";
 import { nodeEngines } from "../cloud/src/engine/node.js";
-import { TRIAL_CLAUDE_CAPS, tryClaudeAccess } from "../cloud/src/engine/tryClaude.js";
+import { tryClaudeAccess } from "../cloud/src/engine/tryClaude.js";
+import { TRIAL_CLAUDE_CAPS } from "../cloud/src/try/pilotFiveCompany.js";
 import { dirBlobs, sqliteSql } from "../cloud/src/node.js";
+import { cloudGuard } from "../cloud/src/engine/awxGuard.js";
+import { negotiateClaudeOf } from "../cloud/src/try/negotiateRoutes.js";
 import type { Sql } from "../cloud/src/store.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TEST_CLOUD_DEFAULTS } from "./support/cloud.js";
@@ -152,5 +155,53 @@ describe("L6: a trial's payments never reach the Airwallex sandbox", () => {
       else expect(s.asked.filter((x) => x.startsWith("payout"))).toEqual(["payout 321.00", "payout 1850.00"]);
       sql.close();
     }
+  });
+});
+
+describe("the re-review: Airwallex refused by name, the trials' all-time cap, the negotiation's pool and Read without AI", () => {
+  async function allOn(sql: Sql) {
+    for (const [k, v] of [["awx_act", "on"], ["awx_act_try", "on"], ["awx_act_company_cents_day", "100000"], ["awx_act_global_cents_day", "100000"]]) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, ?)", [k, v, NOW]);
+  }
+  it("the Airwallex guard refuses a trial by name with every switch on; a /try company beside it passes; unreadable refuses", async () => {
+    const sql = await db();
+    await allOn(sql);
+    const a = await trial(sql, "addr-g");
+    const g = cloudGuard({ sql, tenantId: a, gateway: true, cacheMs: 0 });
+    expect(await g.blocked()).toMatch(/trial of the pilot in 5 minutes sends nothing to Airwallex/);
+    await expect(g.spend({ key: "x", kind: "transfer", currency: "EUR", cents: 100 })).rejects.toThrow(/sends nothing to Airwallex/);
+    const demo = "t_try_00000000000000ee";
+    await sql.run("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, 'Demo BV', 'en', ?)", [demo, demo, NOW]);
+    expect(await cloudGuard({ sql, tenantId: demo, gateway: true, cacheMs: 0 }).blocked()).toBeNull();
+    const broken = { ...sql, first: async (q: string, p?: unknown[]) => { if (/FROM pilot_five WHERE/.test(q)) throw new Error("D1_ERROR: no answer"); return sql.first(q, p as never); } } as Sql;
+    expect(await cloudGuard({ sql: broken, tenantId: a, gateway: true, cacheMs: 0 }).blocked()).toMatch(/could not be read/);
+    sql.close();
+  });
+
+  it("trials count all time apart: at their own all-time cap they are refused while the demo's all-time cap is untouched", async () => {
+    const sql = await db();
+    await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES ('cap_all_micros_trial', '1000000', ?)", [NOW]);
+    const out: { ok: boolean; reason?: string }[] = [];
+    for (let i = 0; i < 3; i++) out.push(...(await spend(sql, await trial(sql, `addr-all-${i}`), 1)));
+    expect(out).toEqual([{ ok: true }, { ok: true }, { ok: false, reason: "all_time_cap" }]);
+    expect(await sql.first("SELECT micros FROM try_spend WHERE scope = 'all:trial'")).toEqual({ micros: 1_000_000 });
+    expect(await sql.first("SELECT micros FROM try_spend WHERE scope = 'all'")).toBeNull();
+    sql.close();
+  });
+
+  it("a trial's negotiation reserves in the trials' pool, and none at all after Read without AI (or an unreadable row)", async () => {
+    const sql = await db();
+    const a = await trial(sql, "addr-n");
+    const neg = negotiateClaudeOf(sql, "on", "test-key-not-a-secret")!;
+    const r = await neg(a)!.reserve();
+    expect(r.ok).toBe(true);
+    if (r.ok) await r.reservation.settle(r.reservation.micros);
+    const scopes = (await sql.all<{ scope: string }>("SELECT scope FROM try_spend")).map((x) => x.scope.replace(/\d{4}-\d{2}-\d{2}/, "D")).sort();
+    expect(scopes).toEqual(["addr:addr-n:D", "all:trial", `co:${a}`, "day:trial:D"]);
+    await sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'visitor', ?)", [a, NOW]);
+    expect(await neg(a)!.reserve()).toEqual({ ok: false, reason: "company_off" });
+    const b = await trial(sql, "addr-n2");
+    const broken = { ...sql, first: async (q: string, p?: unknown[]) => { if (/FROM pilot_five WHERE/.test(q)) throw new Error("D1_ERROR: no answer"); return sql.first(q, p as never); } } as Sql;
+    expect(await negotiateClaudeOf(broken, "on", "test-key-not-a-secret")!(b)!.reserve()).toEqual({ ok: false, reason: "company_off" });
+    sql.close();
   });
 });

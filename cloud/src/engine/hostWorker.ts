@@ -208,7 +208,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const payoutOn = !!env.AWX_FX && tenantId.startsWith("t_try_") && !("maxDocuments" in pilotFive);
   const payoutKit = {
     company: tenantId, source: env.AWX_FX ?? null, db,
-    allowed: async () => on(await readSwitches(sql), "awx_payout"),
+    // A trial is never allowed, whatever the switch says (re-review: by name, not only by payoutOn below).
+    allowed: async () => !("maxDocuments" in pilotFive) && on(await readSwitches(sql), "awx_payout"),
     // The company's emergency stop, asked last before the sandbox is asked (src/policy/emergencyStop.ts).
     stopped: () => halted(db),
     keep: {

@@ -24,6 +24,19 @@ import type { Sql } from "../store.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
 import { companyMode, overCap, pilotSpendSql, pilotUse, SPEND_TABLE, type PilotCaps } from "../pilot.js";
 import { endedWords, pilotWindow } from "../pilotWindow.js";
+import { isPilotFive } from "../try/pilotFiveCompany.js";
+
+/**
+ * A trial of the pilot in 5 minutes (../try/pilotFive.ts) sends nothing to Airwallex, whatever the switches say
+ * (re-review, 21 Dec 2026): refused here by name, not only by the routes a trial is given. A row that cannot be read
+ * refuses as well. The words, or null for any other company.
+ */
+async function trialRefusal(sql: Sql, tenantId: string): Promise<string | null> {
+  try {
+    return (await isPilotFive(sql, tenantId)) ? TRIAL_WORDS : null;
+  } catch { return "whether this company is a trial could not be read: nothing is sent to Airwallex"; }
+}
+const TRIAL_WORDS = "a trial of the pilot in 5 minutes sends nothing to Airwallex: its payments stand on the simulated bank";
 
 export { SPEND_TABLE };
 const ready = new WeakSet<Sql>();
@@ -67,6 +80,8 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
   return {
     async blocked() {
       if (!o.gateway) return "this deployment has no Airwallex gateway";
+      const trial = await trialRefusal(o.sql, o.tenantId);
+      if (trial) return trial;
       // The platform freeze (../platformFreeze.ts), before anything else is asked: nothing is sent while it stands.
       if ((await freezeState(o.sql)).on) return "the platform is frozen by its operator: nothing is sent to Airwallex until it is lifted";
       const s = await switches();
@@ -80,6 +95,8 @@ export function cloudGuard(o: GuardOpts): ActGuard & { caps(): Promise<{ company
 
     async spend(a: { key: string; kind: SpendKind; currency: string; cents: number }): Promise<boolean> {
       if (!Number.isSafeInteger(a.cents) || a.cents <= 0) throw new ActCapReached("an amount above zero is needed");
+      const trial = await trialRefusal(o.sql, o.tenantId);
+      if (trial) throw new ActCapReached(trial);
       const s = await switches();
       if (!s) throw new ActCapReached("the caps could not be read; nothing is sent");
       const c = capsOf(s);

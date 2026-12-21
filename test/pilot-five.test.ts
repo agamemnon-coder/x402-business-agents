@@ -672,3 +672,19 @@ describe("the re-review's M3: a request that passed the gate before Delete now a
     expect(await c.env.blobs.list(`t/${A.tenant}/`)).toEqual([]);
   });
 });
+
+describe("the re-review: Delete now during a platform freeze", () => {
+  it("goes through (it moves no money), while an upload in the same freeze is refused", async () => {
+    const { setFreeze } = await import("../cloud/src/platformFreeze.js");
+    const A = await trial("frozen-delete-account");
+    await setFreeze(c.env.sql, { on: true, by: "drill", reason: "incident drill", now: c.clock.now });
+    try {
+      const up = await upload(A.session, invoiceText({ no: "FRZ-2026-1", iban: ON_FILE, total: "120.00" }));
+      expect(up.status).toBe(503);
+      expect((await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } })).status).toBe(200);
+      expect(await c.env.sql.first("SELECT 1 AS x FROM pilot_five WHERE tenant_id = ?", [A.tenant])).toBeNull();
+    } finally {
+      await setFreeze(c.env.sql, { on: false, by: "drill", reason: "drill over", now: c.clock.now });
+    }
+  });
+});

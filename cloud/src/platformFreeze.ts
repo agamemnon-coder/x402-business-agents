@@ -38,7 +38,11 @@ export async function setFreeze(sql: Sql, a: { on: boolean; by: string; reason: 
   return freezeState(sql);
 }
 
-/** Whether a request passes a standing freeze: a read, the sign-in, or the platform admin's own routes. */
+/**
+ * Whether a request passes a standing freeze: a read, the sign-in, the platform admin's own routes, or a trial's
+ * "Delete now" (./try/pilotFive.ts; re-review, 21 Dec 2026): an erasure the visitor asked for moves no money and waits
+ * for no incident.
+ */
 export function passesFreeze(method: string, path: string): boolean {
-  return method === "GET" || method === "HEAD" || method === "OPTIONS" || path.startsWith("/v1/auth/") || path.startsWith("/v1/admin/");
+  return method === "GET" || method === "HEAD" || method === "OPTIONS" || path.startsWith("/v1/auth/") || path.startsWith("/v1/admin/") || (method === "POST" && path === "/v1/pilot/delete");
 }
