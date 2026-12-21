@@ -207,6 +207,16 @@ export const ACTIVITIES: readonly Activity[] = [
     rows: [], recipients: ["cloudflare", "microsoft", "github"],
     retention: "proposed: while the report is open and a year after it is closed, then only the advisory as published (the owner to confirm)",
   },
+  {
+    // 21 Dec 2026 (pilot KYB-lite, docs/pilot/kyb.md): the platform owner's business identity check of a company before
+    // it becomes a pilot, with the sanctions screening of the company and its signatory (cloud/src/pilotKyb.ts).
+    id: "R17", controller: "purser", name: "Pilot customer checks", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot",
+    basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for (the identity check); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
+    subjects: "The person who signs for a company that asks for a pilot, and anyone the sanctions list names in a hit",
+    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher",
+    rows: ["pilot_kyb"], recipients: ["cloudflare"],
+    retention: "Until 31 December of the seventh year after the check, with the pilot agreement, then deleted by the daily job ([retention](../privacy/retention.md))",
+  },
 ];
 
 /** The record's activities by who decides: the company using Purser (Purser its processor) or Purser itself. */
