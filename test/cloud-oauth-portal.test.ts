@@ -165,6 +165,33 @@ describe("who signed in is the provider's own id, never an e-mail address or a n
     }
   });
 
+  // Purser takes accounts of any Microsoft tenant, and a tenant's admin can write any address into a claim: the person is
+  // the token's issuer (which carries the tenant id, checked against `tid`) and its subject, nothing else.
+  it("Microsoft: another tenant's token that names the owner's address gets no session and makes no link", async () => {
+    const other = "99999999-8888-4777-a666-555555555555";
+    const claims = { iss: `https://login.microsoftonline.com/${other}/v2.0`, tid: other, oid: "00000000-0000-4000-8000-000000000001",
+      email: "owner@example.com", email_verified: true, xms_edov: true, preferred_username: "owner@example.com", upn: "owner@example.com" };
+    const links = () => c.env.sql.all("SELECT provider, issuer, subject, user_id, email FROM identity_links ORDER BY tenant_id, provider");
+    await linkOwner(a, "microsoft");
+    await linkOwner(a, "google");
+    const was = await links();
+    expect(was).toHaveLength(2);
+    const pending = await invite(a, "cfo", "Owner");
+    // Also with the very same subject: a subject is only one person's inside its own tenant. With and without a company named.
+    for (const sub of ["ms-attacker", SUB.microsoft]) for (const body of [{}, { tenant: "company-a" }]) {
+      const r = await signIn("microsoft", body, claims, { sub });
+      expect(r, `${sub} ${JSON.stringify(body)}`).toMatchObject({ status: 401, json: { code: "not_linked" } });
+      expect(r.json.session).toBeUndefined();
+      expect(JSON.stringify(r.json)).not.toContain("company-a");
+    }
+    // The address opens no invite either: without the invite's own secret there is nothing to finish.
+    expect((await c.req("POST", "/v1/auth/oidc/microsoft/start", { body: { invite: { enrolment_id: pending.enrolment_id, token: "x".repeat(43) }, privacy_notice: PRIVACY_NOTICE.version } })).status).toBe(401);
+    expect(await links(), "no link was made or changed").toEqual(was);
+    expect(await c.env.sql.first("SELECT used_at FROM enrolments WHERE id = ?", [pending.enrolment_id])).toEqual({ used_at: null });
+    // A token whose issuer names one tenant and whose tid names another is no token of either.
+    expect((await signIn("microsoft", {}, { ...claims, tid: "11111111-2222-4333-8444-555555555555" })).status).toBe(401);
+  });
+
   it("GitHub: a renamed login still signs its person in, and whoever takes the old name does not", async () => {
     await linkOwner(a, "github");
     expect((await signIn("github", {}, { login: "renamed" })).json.user_id).toBe(a.owner);
