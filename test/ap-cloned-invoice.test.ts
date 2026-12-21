@@ -346,6 +346,19 @@ describe("third review: who may end a hold, what a hold covers, and a clone that
     expect(awx.transfers).toHaveLength(0);
   });
 
+  it("P2: rejecting an invoice that another invoice's finding names (no hold) takes a person and the code too", async () => {
+    const genuine = await add(EN, "bergtex.pdf");
+    const clone = await add(CLONE, "weber.pdf");
+    expect(openCloneHolds(db, genuine)).toEqual([]);
+    expect(apInvoice(db, genuine)!.findings.find((f) => f.other_supplier)).toMatchObject({ of: clone });
+    await expect(rejectApInvoice(db, clone, "a copy", {}, now)).rejects.toThrow(/a person confirms it with the code shown in the terminal/);
+    await expect(rejectApInvoice(db, clone, "a copy", {}, now, { person: " ", stepUp: () => {} })).rejects.toThrow(/a person confirms it/);
+    expect(apInvoice(db, clone)!.status).not.toBe("rejected");
+    expect(apInvoice(db, genuine)!.status).toBe("needs_review");
+    await rejectApInvoice(db, clone, "a copy", {}, now, { person: "max", stepUp: () => {} });
+    expect(apInvoice(db, genuine)!.status).toBe("ready");
+  });
+
   it("F3: the payment expires, then the clone is rejected: the genuine invoice is ready again, not stuck", async () => {
     const genuine = await add(EN, "bergtex.pdf");
     const proposal = await file(genuine);

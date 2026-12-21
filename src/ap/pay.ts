@@ -456,6 +456,11 @@ const REJECTABLE = new Set(["blocked", "needs_review", "needs_vendor", "ready"])
  * the CFO is approved or rejected on the phone only; a paid one is never undone here. The accrual a sink already holds
  * is taken back there, as when the CFO rejects (the stored ledger reverses it on its next sync, src/ledger/feed.ts).
  */
+/** The invoices whose clone finding names this one (another supplier's invoice with the same number and total). */
+export function namingInvoices(db: DB, id: string): string[] {
+  return apInvoices(db, {}).filter((x) => x.id !== id && x.findings.some((f) => f.other_supplier && f.of === id)).map((x) => x.id);
+}
+
 export async function rejectApInvoice(db: DB, id: string, reason: string, deps: Pick<InboxDeps, "sink">, now = new Date(), by?: { person: string; stepUp: () => void }): Promise<ApInvoiceRow> {
   const inv = apInvoice(db, id);
   if (!inv) throw new Error(`no payables invoice ${id}`);
@@ -466,9 +471,11 @@ export async function rejectApInvoice(db: DB, id: string, reason: string, deps: 
   // Third review F2: a rejection that would end a hold on another supplier's invoice (held as a possible copy of this
   // one) loosens the execution guard, so it takes a named person and the code shown in the terminal that runs the
   // payables page (X-PLAN-001, as accepting a credit note does): a local process cannot do it on its own.
-  const ends = holdsNaming(db, id);
+  // Also when no hold stands but another invoice's finding names this one (P2): the rejection clears that finding on
+  // the next check, so it ends a hold just the same.
+  const ends = [...new Set([...holdsNaming(db, id).map((h) => h.invoice_id), ...namingInvoices(db, id)])];
   if (ends.length) {
-    if (!by || !by.person.trim()) throw new Error(`rejecting ${id} ends the hold on ${ends.map((h) => h.invoice_id).join(", ")}, held as a possible copy of it: a person confirms it with the code shown in the terminal that runs the payables page`);
+    if (!by || !by.person.trim()) throw new Error(`rejecting ${id} ends the hold on ${ends.join(", ")}, held as a possible copy of it: a person confirms it with the code shown in the terminal that runs the payables page`);
     by.stepUp();
   }
   const next = setStatus(db, id, "rejected", "human", { reason: `rejected on the payables page: ${why}` }, now);
