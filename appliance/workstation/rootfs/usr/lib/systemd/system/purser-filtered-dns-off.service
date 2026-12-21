@@ -1,0 +1,14 @@
+# Turns filtered DNS off (purser-gated, after the owner's PIN and key): removes Purser's resolved drop-in, so resolved
+# goes back to the image's default.
+[Unit]
+Description=Purser filtered DNS: off
+Conflicts=purser-filtered-dns.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-filtered-dns.mjs off
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=-/etc/systemd/resolved.conf.d
+CapabilityBoundingSet=

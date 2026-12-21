@@ -1,0 +1,17 @@
+# Filtered DNS through Cloudflare Gateway (bin/purser-filtered-dns.ts, src/filteredDns.ts): writes systemd-resolved's
+# drop-in for the hostname purser-gated wrote. Started only by purser-gated, after the owner's PIN and key. The drop-in
+# stays in /etc across reboots until it is turned off; nothing starts this unit at boot.
+[Unit]
+Description=Purser filtered DNS: Cloudflare Gateway over DNS over TLS
+ConditionPathExists=/var/lib/purser-gate/filtered-dns.json
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-filtered-dns.mjs on
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=-/etc/systemd/resolved.conf.d
+ConfigurationDirectory=systemd/resolved.conf.d
+ConfigurationDirectoryMode=0755
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH

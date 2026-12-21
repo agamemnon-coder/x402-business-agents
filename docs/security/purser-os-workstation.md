@@ -349,6 +349,48 @@ what their job needs (`config.ts`; the Settings app shows the table, read-only):
 `purser` takes nothing inbound. The monitor's two users are static names (sysusers) so nftables can name them; their
 units still set `DynamicUser=yes`, which then uses the static user and keeps DynamicUser's sandbox.
 
+### Filtered DNS through Cloudflare Gateway (opt-in, 21 December 2026)
+
+Off in the image: systemd-resolved uses the image's default, the network's resolver. Settings, Privacy, **Filtered DNS
+(Cloudflare Gateway)** turns on a DNS filter run from the owner's own Cloudflare Zero Trust account
+(`src/filteredDns.ts`):
+
+1. In Zero Trust, the owner makes a DNS location and the block rules they want (Purser's owner blocks malware,
+   phishing, command and control, cryptomining, DGA, DNS tunnelling, spam, spyware and scam domains), and sets
+   Gateway to log only blocked lookups, with personal data redacted.
+2. They paste the location's DNS over TLS hostname, `<subdomain>.cloudflare-gateway.com`, and press *Turn it on*.
+   The desk checks it (`^[a-z0-9]{6,32}\.cloudflare-gateway\.com$`, trimmed and lower-cased; anything else is refused
+   before it reaches anything), then asks the gate.
+3. The secure screen (purser-gated) shows the hostname and the two servers; the PIN and a touch confirm. The gate writes
+   `{ host }` to its own `/var/lib/purser-gate/filtered-dns.json` and starts `purser-filtered-dns.service`, whose root
+   helper checks the hostname again and writes one drop-in, `/etc/systemd/resolved.conf.d/90-purser-filtered-dns.conf`:
+
+   ```ini
+   [Resolve]
+   DNS=
+   DNS=162.159.36.5#<subdomain>.cloudflare-gateway.com 162.159.36.20#<subdomain>.cloudflare-gateway.com
+   DNSOverTLS=yes
+   Domains=
+   Domains=~.
+   ```
+
+   then reloads resolved. Every lookup goes to Cloudflare Gateway's anycast addresses over TLS, with the hostname as the
+   TLS server name (it picks the owner's location), strict (no fallback to plain DNS); `Domains=~.` makes them the
+   servers for every name.
+4. *Turn it off* asks the gate too (it takes a protection away): the gate removes its record and
+   `purser-filtered-dns-off.service` removes the drop-in, so resolved goes back to the image's default.
+
+No shell anywhere: a fixed argv for `systemctl`, the file written from the checked hostname only, and polkit lets only
+`purser-gate` start the two units. The hostname identifies the owner's account, so it is **never in the image or the
+repository** (a test walks the image's files for one); after the secure screen, Settings and the audit show it masked
+(`ab….cloudflare-gateway.com`).
+
+**Privacy.** With it on, Cloudflare (already one of Purser's providers) sees every name this machine looks up, as any
+resolver does, and gives a blocked answer for what the owner's rules block. What Gateway keeps is the
+owner's setting in their account: here, only blocked lookups, personal data redacted. Limits, said plainly: a network's
+own DHCP resolver stays known to resolved for its link; with DNS over TLS strict, it is used only if it speaks DNS over
+TLS. Purser's own programs' egress rules above are unchanged. Tests: `test/purser-os-ws-filtered-dns.test.ts`.
+
 ## The owner's uptime monitor
 
 Purser's own vantage point, on the owner's laptop, independent of any cloud-side monitor (a separate branch builds one
