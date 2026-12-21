@@ -23,6 +23,8 @@ export const BLOCKED_ALERT = "approved_blocked";
 export function blockedCheck(reason: string): string {
   const rules: [RegExp, string][] = [
     [/terms do not match the approved hash/, "terms_changed"],
+    // The notaries' refusals all name them (src/notary/guard.ts notaryRefusal); an approval signature's never do.
+    [/execution_refused_unsigned: .*notar/, "notary_unsigned"],
     [/execution_refused_unsigned/, "unsigned"],
     [/ledger_tampered/, "ledger_tampered"],
     [/EUR would now drop under its floor/, "eur_floor"],

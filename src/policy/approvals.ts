@@ -713,9 +713,12 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // refusal is recorded and committed, as a ledger-tamper refusal is, and nothing moves to EXECUTING.
         // 4 Dec: above the first tier of the company's notary policy, the co-signatures of enough distinct approval
         // notaries over exactly these terms too (src/notary/guard.ts; off unless the company adopted a notary policy).
-        const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now);
+        const sig = approvalSignatureRefusal(db, proposalId);
+        const unsigned = sig ?? notaryRefusal(db, proposalId, now);
         if (unsigned) {
-          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed }, now);
+          // Its check code says which (src/policy/blocked.ts): a missing or bad approval signature, or notaries that did not
+          // co-sign (an outage looks the same), so Sentinel Guard does not read a notary outage as tampering.
+          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : "notary_unsigned" }, now);
           return { unsigned };
         }
         // Again inside the write lock, so nothing can change between the gate and the transition.

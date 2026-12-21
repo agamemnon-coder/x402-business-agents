@@ -12,6 +12,7 @@ import { guardPass, type GuardPort } from "../src/guard/guard.js";
 import { playbook, proposeFor, stopWorthy } from "../src/guard/plan.js";
 import { toGuardEvent, type GuardEvent, type GuardEventIn } from "../src/guard/types.js";
 import { ALARM_PAUSE_TRIGGERS } from "../src/policy/alarmPause.js";
+import { blockedCheck } from "../src/policy/blocked.js";
 
 const NOW = new Date("2026-12-21T12:00:00Z");
 const A = "t_alpha_company", B = "t_bravo_company";
@@ -34,6 +35,21 @@ describe("signed-terms-tamper", () => {
     expect(kinds([ev({ kind: "execution.refused_unsigned", proposal: "P-1" })])).toContain(`${A}|signed-terms-tamper|high`);
     const three = [1, 2, 3].map((i) => ev({ kind: "execution.blocked", reason: "terms_changed", proposal: `P-${i}` }));
     expect(kinds(three)).toContain(`${A}|signed-terms-tamper|critical`);
+  });
+
+  it("counts payments, not log rows: one payment refused and retried many times stays high, never critical", () => {
+    const one = Array.from({ length: 8 }, (_, i) => ev({ kind: i % 2 ? "execution.blocked" : "execution.refused_unsigned", reason: "unsigned", proposal: "P-7", at: ago(30 - i) }));
+    const f = runDetectors(one, NOW).find((x) => x.kind === "signed-terms-tamper")!;
+    expect(f.severity).toBe("high");
+    expect(f.summary).toMatch(/^1 payment\(s\)/);
+    expect(runDetectors(one, NOW).some(stopWorthy)).toBe(false);
+  });
+
+  it("a notary outage is not tampering: notaries that did not co-sign give no finding, however many payments", () => {
+    expect(blockedCheck("execution_refused_unsigned: P-1: the notaries co-signed 0 of 2 needed; no money moves on it")).toBe("notary_unsigned");
+    expect(blockedCheck("execution_refused_unsigned: no passkey signature is stored for its terms; no money moves on it")).toBe("unsigned");
+    const down = [1, 2, 3, 4, 5].flatMap((i) => [ev({ kind: "execution.refused_unsigned", reason: "notary_unsigned", proposal: `P-${i}` }), ev({ kind: "execution.blocked", reason: "notary_unsigned", proposal: `P-${i}` })]);
+    expect(runDetectors(down, NOW).filter((x) => x.kind === "signed-terms-tamper")).toEqual([]);
   });
 
   it("supports holding the payments it names and a step-up; at critical it arms the alarm pause and proposes the stop, never pulls it", () => {

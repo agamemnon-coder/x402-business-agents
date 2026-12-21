@@ -83,9 +83,10 @@ export function hashFirst(db: DB, proposalId: string, now = new Date(), o: { not
     throw new Error(`${proposalId}: ${payee}`);
   }
   // 4 Dec: and, above the first tier of the company's notary policy, enough approval notaries' co-signatures (src/notary/guard.ts).
-  const unsigned = approvalSignatureRefusal(db, proposalId) ?? (o.notaries === false ? null : notaryRefusal(db, proposalId, now));
+  const sig = approvalSignatureRefusal(db, proposalId);
+  const unsigned = sig ?? (o.notaries === false ? null : notaryRefusal(db, proposalId, now));
   if (unsigned) {
-    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call" }); }).immediate();
+    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call", check: sig ? "unsigned" : "notary_unsigned" }); }).immediate();
     recordBlocked(db, proposalId, unsignedRefusal(unsigned));
     throw new Error(unsignedRefusal(unsigned));
   }

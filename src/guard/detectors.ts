@@ -225,13 +225,17 @@ const injection: Detector = (tenant, all) => {
 };
 
 /**
- * Refused because what was signed was changed (21 Dec): an execution refused for changed terms, a missing signature or a
- * rewritten ledger, or the submit seal at the create. One is already high (it never happens in honest use), three critical.
+ * Refused because what was signed was changed (21 Dec): an execution refused for changed terms, a missing approval
+ * signature or a rewritten ledger, or the submit seal at the create. Counted by PAYMENT (distinct proposals), never by log
+ * row: one refusal writes two rows and a retry adds more. Notaries that did not co-sign (check notary_unsigned, an outage
+ * looks the same) are not tampering and are not counted. One payment: high; three or more payments: critical.
  */
 const signedTermsTamper: Detector = (tenant, all) => {
-  const xs = all.filter((e) => has(SIGNALS.tamperedTerms, e.kind) || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create")));
-  const s = xs.length ? level(xs.length, THRESHOLDS.tamperedTerms) : null;
-  return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${xs.length} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
+  const xs = all.filter((e) => (has(SIGNALS.tamperedTerms, e.kind) && e.reason !== "notary_unsigned")
+    || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create")));
+  const payments = new Set(xs.map((e) => e.proposal ?? `event:${e.id}`));
+  const s = payments.size ? level(payments.size, THRESHOLDS.tamperedTerms) : null;
+  return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${payments.size} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
 };
 
 /** Two countries for one passkey within this long: no one travels that fast (a flight between neighbours is longer). */
