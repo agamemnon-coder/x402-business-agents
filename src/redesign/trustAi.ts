@@ -37,7 +37,7 @@ export const TRUST_AI_POINTS: readonly TrustAiPoint[] = [
     p: `On test cases, not production: the invoice-coding agent chose the right VAT code 68.6% of the time on Haiku and 91.4% on Sonnet, so a bookkeeper checks the coding. ${hostileClaimText()}`.trim(),
     links: [[doc("docs/agent-evals.md"), "The eval records"]] },
   { id: "ai-wrong", icon: "pause", h: "When it goes wrong",
-    p: "A model incident, such as an agent fooled by a planted invoice or an answer from a model Purser did not ask for, is raised from the ledger and handled like any incident: the agent is switched off and Purser's code decides alone until a fix lands with its eval run. Report a problem privately through security.txt.",
+    p: "A model incident, such as an agent fooled by a planted invoice or an answer from a model Purser did not ask for, is raised from the ledger and handled like any incident: the agent is switched off and Purser's code handles that work alone until a fix lands with its eval run. Report a problem privately through security.txt.",
     links: [[doc("docs/compliance/incident-response.md"), "Incident response"], ["/.well-known/security.txt", "security.txt"]] },
   { id: "ai-law", icon: "landmark", h: "Under the EU AI Act",
     p: "On our own reading, not reviewed by a lawyer: no prohibited practice, not high-risk, and the transparency duties of Art. 50 apply. The Act was amended by Regulation (EU) 2026/1744; its high-risk rules for Annex III systems apply from 2 December 2027.",
