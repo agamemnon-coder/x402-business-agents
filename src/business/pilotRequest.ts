@@ -13,6 +13,7 @@
 // is checked here (a phone's characters, one line for the place, a bounded comment) and kept only when given.
 
 import { z } from "zod";
+import { TERMS_FIELD } from "../lib/legalEntity.js";
 
 /** Where the form posts (same origin; /business's CSP allows it: connect-src 'self', form-action 'self'). */
 export const PILOT_REQUEST_PATH = "/api/pilot-request";
@@ -152,7 +153,17 @@ export const PilotRequestBody = z.strictObject({
   pow: z.string().max(300).optional(),
   // The sign-in's ticket (worker/src/pilotSignin.ts): checked by the desk, never kept; only the provider's name is.
   signin: z.string().max(2000).optional(),
+  // The terms' acceptance (21 Dec 2026, src/lib/legalEntity.ts TERMS_FIELD): the SHA-256 of the accepted set, sent only
+  // once the terms are live; the desk checks it against the set it publishes and keeps it with the version and the time.
+  [TERMS_FIELD]: z.string().max(128).optional(),
 });
+
+/**
+ * The terms' acceptance (21 Dec 2026, Art. 6:234 BW): once the site's Worker has PURSER_LEGAL_ENTITY, a request is
+ * stored only with the box ticked for exactly the terms it publishes; while it has not, nothing here changes.
+ */
+export const PILOT_TERMS_REQUIRED = "please accept the terms of service and the acceptable use policy (tick the box) before you send the request";
+export const PILOT_TERMS_CHANGED = "the terms changed since this page was opened; please reload the page, read them and accept them again";
 
 /** Checks a request as it came; the first fault per field. Anything but a plain object is checked as an empty one. */
 export function checkPilotRequest(raw: unknown): PilotCheck {

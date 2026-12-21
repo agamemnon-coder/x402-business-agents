@@ -39,7 +39,7 @@ describe("the footer navigation", () => {
   });
 
   it("is on the design system's pages, with the bottom row, and wraps to two columns on a 360 px phone", async () => {
-    for (const html of [pages.home!, pages.privacy!, pages.security!, pages.legal!.index.page, pages.trust!]) {
+    for (const html of [pages.home!, pages.privacy!, pages.security!, pages.legal!.index!.page, pages.trust!]) {
       expect(html).toContain(footerNavHtml());
       expect(html).toContain(`<p class="fbottom"><!--purser:legal:footer--><!--/purser:legal:footer--><span>Test money only</span><span>© <!--purser:year-->Purser</span></p>`);
       // The personal address stays on /privacy only (test/site-audit-fixes.test.ts): the footer names none.

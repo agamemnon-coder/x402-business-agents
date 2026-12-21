@@ -19,6 +19,7 @@ import { invoiceReaderSource, treasuryAdvisorSource } from "./agentLine.js";
 import { talkSource } from "./talkRound.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { PAGES } from "./pages.gen.js";
+import { parseLegalEntity } from "../../src/lib/legalEntity.js";
 import { X402Desk, isX402Path } from "./x402.js";
 import { agentCommerceResponse } from "./agentCommerce.js";
 import { METAL_INSPECTOR_PATH, MetalInspector, inspectorOff } from "./metalInspector.js";
@@ -231,7 +232,9 @@ export class RelayObject extends DurableObject<Env> {
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
   private pilotDesk(): PilotDesk {
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
+    // The terms (src/lib/legalEntity.ts): asked for only while PURSER_LEGAL_ENTITY parses, as /terms is served only then.
+    const terms = parseLegalEntity(this.env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null;
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
   async pilotPrune(): Promise<{ requests: number }> {

@@ -69,9 +69,9 @@ import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
 import { pressPage } from "../redesign/press.js";
 import { trustPage } from "../redesign/trust.js";
-import { dpaPage, incidentsPage, legalIndexPage, retentionPage, subprocessorsPage, termsPage } from "../redesign/legal.js";
+import { legalPages, legalTermsStamp } from "../redesign/legal.js";
+import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
 import { answerPages } from "../redesign/answers.js";
-import { fillLegal, parseLegalEntity } from "../lib/legalEntity.js";
 import { nlPage } from "../redesign/nl.js";
 import { withSeo } from "../redesign/seoHead.js";
 import { forAgentsPage } from "../redesign/forAgents.js";
@@ -385,10 +385,10 @@ export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRU
  * legal entity (PURSER_LEGAL_ENTITY, src/lib/legalEntity.ts): the site's Worker decides per request; here, at start.
  */
 const legalEntry = (html: string) => ({ page: html, csp: html.includes("<script>") ? styleAndScriptCsp(html) : styleOnlyCsp(html) });
-export const LEGAL_PAGES = {
-  index: legalEntry(withSeo(legalIndexPage(), "/legal")), subprocessors: legalEntry(withSeo(subprocessorsPage(), "/subprocessors")), retention: legalEntry(withSeo(retentionPage(), "/retention")),
-  incidents: legalEntry(withSeo(incidentsPage(), "/incidents")), terms: legalEntry(withSeo(termsPage(), "/terms")), dpa: legalEntry(withSeo(dpaPage(), "/dpa")),
-} as const;
+/** Every legal page by its key (src/lib/legalEntity.ts LEGAL_ROUTES): the records' pages, the policies and the contract set in EN and NL. */
+export const LEGAL_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(legalPages()).map(([k, v]) => [k, legalEntry(withSeo(v, LEGAL_ROUTES.find((r) => r.key === k)!.path))]));
+/** What the pilot form accepts while the terms are live: their version and the SHA-256 of the accepted set (src/redesign/legal.ts). */
+export const LEGAL_TERMS = legalTermsStamp();
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");
 export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
@@ -637,11 +637,11 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.type("html").send(TRUST_PAGE);
   });
   const entity = parseLegalEntity(process.env.PURSER_LEGAL_ENTITY);
-  const legalRoutes: [string, keyof typeof LEGAL_PAGES][] = [["/legal", "index"], ["/subprocessors", "subprocessors"], ["/retention", "retention"], ["/incidents", "incidents"], ...(entity ? [["/terms", "terms"], ["/dpa", "dpa"]] as [string, keyof typeof LEGAL_PAGES][] : [])];
-  for (const [path, key] of legalRoutes) {
+  for (const { path, key } of LEGAL_ROUTES.filter((r) => legalRouteFor(r.path, !!entity))) {
+    const entry = LEGAL_PAGES[key]!;
     app.get(path, (_req, res) => {
-      res.setHeader("Content-Security-Policy", LEGAL_PAGES[key].csp);
-      res.type("html").send(fillLegal(LEGAL_PAGES[key].page, entity));
+      res.setHeader("Content-Security-Policy", entry.csp);
+      res.type("html").send(fillLegal(entry.page, entity, LEGAL_TERMS));
     });
   }
   app.get("/nl", (_req, res) => {

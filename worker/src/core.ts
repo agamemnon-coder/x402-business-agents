@@ -7,7 +7,7 @@ import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
 import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
-import { fillLegal, parseLegalEntity, type LegalEntity } from "../../src/lib/legalEntity.js";
+import { fillLegal, legalRouteFor, parseLegalEntity, type LegalEntity, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { AI_CATALOG_PATH, AI_CATALOG_TYPE } from "../../src/lib/aiCatalog.js";
 import { AGENT_LINKS, API_CATALOG_JSON, API_CATALOG_PATH, API_CATALOG_SELF_LINK, API_CATALOG_TYPE, AUTH_MD, AUTH_MD_PATH, AUTH_MD_TYPE } from "../../src/lib/agentReadiness.js";
 import { fitFromQuery } from "../../src/lib/agentFit.js";
@@ -101,10 +101,13 @@ export interface Pages {
   /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
   trust?: string;
   /**
-   * The legal pages (src/redesign/legal.ts, 21 Dec 2026), each with its own CSP. /terms and /dpa are bundled always but
-   * served only while PURSER_LEGAL_ENTITY parses (src/lib/legalEntity.ts); absent in older bundles.
+   * The legal pages (src/redesign/legal.ts, 21 Dec 2026), each with its own CSP, by their key in LEGAL_ROUTES
+   * (src/lib/legalEntity.ts). The binding agreements (/terms, /dpa, /pilot-agreement, /service-levels and their Dutch
+   * texts) are bundled always but served only while PURSER_LEGAL_ENTITY parses; absent in older bundles.
    */
-  legal?: Record<"index" | "subprocessors" | "retention" | "incidents" | "terms" | "dpa", { page: string; csp: string }>;
+  legal?: Record<string, { page: string; csp: string }>;
+  /** What the pilot form accepts while the terms are live (src/redesign/legal.ts legalTermsStamp); absent in older bundles. */
+  legalTerms?: LegalTermsStamp;
   /** /nl, Purser in Dutch, Home's hreflang pair (src/redesign/nl.ts); absent in older bundles. */
   nl?: string;
   /** The IndexNow key (src/lib/indexNow.ts; public by design, not a secret), served at /<key>.txt; absent in older bundles. */
@@ -341,7 +344,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // dashboard, the phone pages, /inbox, the owner's tools, the test worlds or any answer that is not a page.
   const counted = analyticsToken && countsPageView(path, url.search) ? analyticsToken : null;
   const page = (body: string, csp: string) => {
-    const html = stampYear(fillLegal(stampCommit(body, sha), entity), now), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
+    const html = stampYear(fillLegal(stampCommit(body, sha), entity, pages.legalTerms ?? null), now), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
     return new Response(beacon?.html ?? html, { headers: { ...PAGE_HEADERS, "content-security-policy": beacon?.csp ?? csp } });
   };
   // A static file asked for with its content version (?v=, src/ui/assetVersions.ts; Pages.versions, from the bytes at
@@ -410,16 +413,11 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
-  // The legal pages (src/redesign/legal.ts): /terms and /dpa only with a legal entity; without one, not ours (404).
-  const legal = pages.legal;
-  if (legal) {
-    if (path === "/legal") return page(legal.index.page, legal.index.csp);
-    if (path === "/subprocessors") return page(legal.subprocessors.page, legal.subprocessors.csp);
-    if (path === "/retention") return page(legal.retention.page, legal.retention.csp);
-    if (path === "/incidents") return page(legal.incidents.page, legal.incidents.csp);
-    if (entity && path === "/terms") return page(legal.terms.page, legal.terms.csp);
-    if (entity && path === "/dpa") return page(legal.dpa.page, legal.dpa.csp);
-  }
+  // The legal pages (src/redesign/legal.ts, src/lib/legalEntity.ts LEGAL_ROUTES): the agreements only with a legal
+  // entity; without one, not ours (404).
+  const legalRoute = pages.legal ? legalRouteFor(path, !!entity) : null;
+  const legalEntry = legalRoute && pages.legal && Object.hasOwn(pages.legal, legalRoute.key) ? pages.legal[legalRoute.key] : undefined;
+  if (legalEntry) return page(legalEntry.page, legalEntry.csp);
   if (path === "/nl" && pages.nl && pages.csp.nl) return page(pages.nl, pages.csp.nl);
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });

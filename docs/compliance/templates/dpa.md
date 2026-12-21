@@ -16,20 +16,23 @@
 
 | Owner | Version | Written | Review by | Reviewed by counsel | Signed |
 |---|---|---|---|---|---|
-| The maintainer | 1.0 | 26 November 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
+| The maintainer | 1.1 | 21 December 2026 | 26 May 2027, and when a table, a provider or a route of Purser Cloud changes | No | With nobody |
 
 > [!IMPORTANT]
 > **Test money / sandbox. Template, not legal advice; not reviewed by counsel.** No company uses Purser Cloud with
 > real data: it runs a public test preview with made-up companies and a private console preview, and no customer
-> uses it ([runbook.md](../../runbook.md#purser-cloud-added-9-november)). There is no company behind Purser yet
-> ([instructions-for-use.md](../instructions-for-use.md#1-the-provider)), so the processor's name below is a blank. This
+> uses it ([runbook.md](../../runbook.md#purser-cloud-added-9-november)). The processor's details below are filled in
+> by the site from `PURSER_LEGAL_ENTITY` (legal name, trade name, legal form, KvK number; never an address). This
 > template is the agreement such a company and Purser Cloud's operator would start from, with counsel, before any
 > real data comes in ([data-inventory.md](../../privacy/data-inventory.md#roles)). Words in **[brackets]** are for the
 > parties to fill in. The roles are those of [gdpr.md](../gdpr.md#who-is-controller): the company is the controller of
 > its data; for its own security and abuse controls, Purser's operator may itself be a controller.
 > The site renders this template at `/dpa` only while its Worker has `PURSER_LEGAL_ENTITY`
 > ([worker/README.md](../../../worker/README.md#who-runs-purser-the-imprint-terms-and-dpa)), with the processor's details
-> filled in; until then that address answers 404.
+> filled in; until then that address answers 404. The Dutch text is [verwerkersovereenkomst.md](verwerkersovereenkomst.md)
+> (`/nl/verwerkersovereenkomst`); `{{placeholders}}` are the shared settings in [README.md](README.md#settings), and
+> *notes marked Counsel: open* are for the lawyer and are left out of the page. Version 1.1 (21 December 2026) fills
+> the notice periods, the audit terms and the parties' contacts that 1.0 left blank.
 
 ## The Art. 28(3) checklist
 
@@ -49,13 +52,12 @@
 
 ## 1. Parties
 
-- **Controller:** **[the company's legal name, registered address, registration number, contact for data protection]**,
-  the company that uses Purser Cloud.
-- **Processor:** **[Purser Cloud's operator: legal name, registered address, registration number, contact]**. Blank
-  today: there is no company behind Purser yet.
+- **Controller:** the business that uses Purser Cloud and accepted Purser's terms of service (the customer), as named
+  in its account: **[the customer's legal name, registration number and contact for data protection]**.
+- **Processor:** **[Purser Cloud's operator: legal name, trade name, legal form, KvK number, contact]**.
 
-This agreement is part of **[the Purser Cloud agreement between the parties, its date]**. Where they differ on personal
-data, this agreement prevails.
+This agreement is part of the agreement between the parties under Purser's terms of service ([terms-of-service.md](terms-of-service.md))
+and, for a pilot, the pilot agreement. Where they differ on personal data, this agreement prevails.
 
 ## 2. Subject matter and duration
 
@@ -70,26 +72,31 @@ as long as clause 9 needs.
    processing, unless that law forbids it.
 2. The instructions are this agreement, the Purser Cloud agreement, and what the controller sets in Purser Cloud: its
    people and roles, its CFO policy, the integrations and alert targets it switches on, its exports and erasures.
-   Further instructions are given in writing to **[the processor's contact]**.
+   Further instructions are given in writing to **privacy@purseragent.com**.
 3. The processor tells the controller at once if, in its opinion, an instruction would breach the GDPR or other data
    protection law.
 
 ## 4. Confidentiality
 
 The processor lets only people who need it for the service process the personal data, and only after they are bound to
-confidentiality by contract or by law. **[List of the processor's roles with access.]** Today one person, the
-maintainer, holds the platform admin token (only its SHA-256 is kept as a Worker secret).
+confidentiality by contract or by law. Today one person, the owner and maintainer, holds the platform admin token
+(only its SHA-256 is kept as a Worker secret); nobody else has access to the controller's data.
 
 ## 5. Security
 
 The processor takes the measures Art. 32 requires, at least those in [Annex II](#annex-ii-technical-and-organisational-measures),
-and keeps them in step with the risk. It does not reduce them without telling the controller **[n days]** in advance.
+and keeps them in step with the risk. It does not reduce them without telling the controller **{{change_notice}}** in
+advance.
 
 ## 6. Subprocessors
 
 1. The controller gives a general written authorisation for the subprocessors in [Annex III](#annex-iii-subprocessors).
-2. The processor tells the controller **[n days]** before adding or replacing one, so the controller can object;
-   **[what happens on an objection: termination, an alternative]**.
+2. The processor tells the controller by e-mail, and in the public [subprocessor change log](https://purseragent.com/subprocessor-changes),
+   **{{subprocessor_notice}}** before adding or replacing one, so the controller can object. The controller may object
+   in writing within that period on reasonable grounds of data protection; the parties then look for a solution in good
+   faith, and if there is none, the controller may end the service before the change applies, without cost. In an
+   emergency (a subprocessor fails or becomes unsafe) the processor may replace it sooner and tells the controller at
+   once.
 3. The processor puts the same data protection obligations on each subprocessor by contract, in particular sufficient
    technical and organisational measures, and remains fully liable to the controller for each subprocessor's
    performance.
@@ -108,7 +115,7 @@ routes of Purser Cloud ([gdpr.md](../gdpr.md#data-subjects-rights)):
 | Erasure, Art. 17 | `POST /v1/users/{id}/erase`: the name pseudonymised, e-mail, passkeys, linked accounts and keys removed at once; the books kept (Art. 17(3)(b)) |
 | Portability, Art. 20 | The company's export, JSON and CSV |
 
-A request that reaches the processor directly is passed to the controller within **[n working days]** and not
+A request that reaches the processor directly is passed to the controller within **{{dsr_forward}}** and not
 answered by the processor itself.
 
 ## 8. Breaches and impact assessments
@@ -119,8 +126,7 @@ answered by the processor itself.
    contact. What is not known yet follows in phases, without further undue delay (Art. 33(4)). The notice uses the
    [customer notification template](../incident-response.md#template-telling-an-affected-company). Notifying the
    supervisory authority (Art. 33) and the people affected (Art. 34) is the controller's; the processor gives it what
-   it needs for both. *Owner to confirm: 48 hours leaves the controller a day of its own 72; a one-person operator must
-   be able to keep it, around the clock ([incident-response.md](../incident-response.md#personal-data-breaches)).*
+   it needs for both. *Counsel: open. 48 hours leaves the controller a day of its own 72; a one-person operator must be able to keep it, around the clock.*
 2. The processor records every personal data breach, notified or not, in its [breach register](../breach-register.md).
 3. The processor helps with the controller's impact assessments and prior consultations (Arts. 35, 36), starting from
    the DPIA in [gdpr.md](../gdpr.md#dpia-for-the-agents-art-35) and the [DPIA for Purser Cloud](../dpia-purser-cloud.md).
@@ -144,15 +150,19 @@ review: before, the processor kept a departed company's books seven years on its
   [processor's record](../gdpr.md#purser-clouds-operator-as-processor-art-302)). Keeping its books is the controller's
   duty; the processor keeps them only as instructed.
 
-The processor confirms in writing when it is done. **[Any period EU or Member State law requires the processor itself to
-keep data: none known; to be confirmed with counsel.]**
+The processor confirms in writing when it is done. No period of EU or Member State law that requires the processor
+itself to keep the data is known. *Counsel: open. Confirm that none applies.*
 
 ## 10. Information and audits
 
 1. The processor makes available what the controller needs to see these obligations are met: this agreement's
    annexes, the [control map](../controls.md), and on request the records Purser keeps.
-2. The processor allows audits and inspections by the controller or an auditor it mandates, and contributes to them,
-   **[with notice of n days, at most once a year unless after a breach, at whose cost]**.
+2. The processor allows audits and inspections by the controller or an independent auditor it mandates, bound to
+   confidentiality, and contributes to them: with **{{audit_notice}}** written notice, during business hours, at most
+   once a year unless after a personal data breach or at a supervisory authority's request. The processor may first
+   answer with documentation (this agreement's annexes, the compliance records and a filled-in security questionnaire);
+   an inspection follows if that is not enough. Each party bears its own costs, unless the audit shows that the
+   processor materially breached this agreement.
 3. **Today:** nobody has audited Purser Cloud. The runner's signed compliance evidence and audit pack
    ([README.md](../README.md#run-it)) are made on the runner, not in Purser Cloud.
 
@@ -161,12 +171,17 @@ keep data: none known; to be confirmed with counsel.]**
 The processor transfers personal data outside the EEA only on the controller's instructions and only under Chapter V
 of the GDPR. Per subprocessor, where the data goes and which mechanism it would need is in
 [transfers.md](../transfers.md). **Today none is in place or recorded**; Anthropic, Resend and Twilio are in the United
-States. **[The mechanism per subprocessor, for example the Standard Contractual Clauses' module, attached.]**
+States. Before personal data goes to a subprocessor outside the EEA, the processor puts a mechanism in place (for
+example the EU-US Data Privacy Framework where the recipient takes part in it, or the Standard Contractual Clauses)
+and records it in [transfers.md](../transfers.md). *Counsel: open. Choose the mechanism per subprocessor and attach it.*
 
 ## 12. Liability, term, law
 
-**[Liability, term and termination, governing law and courts: as in the Purser Cloud agreement, or set here with
-counsel.]**
+1. This agreement runs as long as the processor processes personal data for the controller, including the period of
+   clause 9.
+2. Liability under this agreement follows the terms of service (clause 16), as far as Art. 82 GDPR and other mandatory
+   law allow. *Counsel: open. Decide whether data protection claims sit inside or outside the cap.*
+3. Dutch law applies; disputes go to **{{forum}}**.
 
 ## Annex I: the processing
 

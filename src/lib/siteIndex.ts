@@ -5,6 +5,7 @@
 // approval, enrolment and policy pages, /try/sign's test worlds, the installed app, every JSON, script, stylesheet,
 // font and image, the redirects and the 404. test/site-index.test.ts holds both lists.
 
+import { LEGAL_ROUTES } from "./legalEntity.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { HREFLANG_PAGES, HREFLANG_PATHS } from "./seo.js";
 import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
@@ -32,8 +33,9 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/partners/airwallex", "/pilot-scope", "/press",
   // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).
   "/trust",
-  // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record.
-  "/legal", "/subprocessors", "/retention", "/incidents",
+  // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record, and the public policies
+  // in English and Dutch (src/lib/legalEntity.ts LEGAL_ROUTES, those not gated).
+  ...LEGAL_ROUTES.filter((r) => !r.gated).map((r) => r.path),
   // 21 Dec 2026 (the owner: found in English and Dutch): the Dutch landing page (src/redesign/nl.ts), Home's hreflang pair.
   "/nl",
   // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
@@ -60,7 +62,7 @@ export function canonicalUrl(path: string): string {
  * The binding legal pages (src/redesign/legal.ts): public only while the site's Worker has PURSER_LEGAL_ENTITY
  * (src/lib/legalEntity.ts). Without it they answer 404 and are in no list; with it they are indexed and in the sitemap.
  */
-export const LEGAL_GATED_PATHS: readonly string[] = ["/terms", "/dpa"];
+export const LEGAL_GATED_PATHS: readonly string[] = LEGAL_ROUTES.filter((r) => r.gated).map((r) => r.path);
 
 /** The pages /sitemap.xml lists: each canonical address once (/ and /home are one page). */
 export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(canonicalUrl))];

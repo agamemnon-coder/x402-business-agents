@@ -66,6 +66,7 @@ describe("the site's header, byte for byte as before", () => {
     // cards' lit edge and the primary button's glow; header(), HEADER_CSS, NAV_CSS and MORE_CSS are byte for byte as before.
     // 21 Nov: header, More and pageSha256 renewed: "For companies" (/business) leads the More menu and the footer.
     // 20 Nov: pageSha256 renewed: "Privacy" joined the More menu and the footer (outside audit, finding 3.4).
+    // 21 Dec 2026: pageSha256 renewed: the footer's Legal column links the acceptable use policy, responsible disclosure and cookies.
     // 15 Dec 2026: pageSha256 renewed: the site's address is purseragent.com (src/ui/siteUrl.ts); with it put back, the old hash.
     // 15 Nov: pageSha256 renewed: "Agents negotiate" left the More menu (Max; /try/negotiate has a card on Home).
     // 13 Dec 2026 (the owner: Claude out of the menu): header, More and pageSha256 renewed; nothing else moved.

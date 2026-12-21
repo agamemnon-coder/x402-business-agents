@@ -157,7 +157,9 @@ describe("the pilot and partnership address (the owner, 20 Nov)", () => {
   // relay build, with and without /try/sign, the README, llms.txt and Ask Purser's generated pack: not there.
   it("appears on no built page but /privacy, nor in the README, llms.txt or the Ask Purser pack", () => {
     for (const pages of [buildPages(), buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv)]) {
-      const found = Object.entries(pages as unknown as Record<string, unknown>).filter(([k, v]) => k !== "privacy" && k !== "markdown" && JSON.stringify(v).includes(PRIVACY_CONTACT)).map(([k]) => k);
+      // 21 Dec 2026: the privacy contact is a role address (privacy@), which the agreements and policies (pages.legal:
+      // the DPA's instructions, the cookie statement, the service levels) name as their contact too; no other page does.
+      const found = Object.entries(pages as unknown as Record<string, unknown>).filter(([k, v]) => k !== "privacy" && k !== "legal" && k !== "markdown" && JSON.stringify(v).includes(PRIVACY_CONTACT)).map(([k]) => k);
       expect(found).toEqual([]);
       // 21 Dec 2026: each page's Markdown (for agents) says what its page says: the address only in /privacy's.
       expect(Object.entries(pages.markdown!).filter(([path, md]) => path !== "/privacy" && md.includes(PRIVACY_CONTACT)).map(([path]) => path)).toEqual([]);

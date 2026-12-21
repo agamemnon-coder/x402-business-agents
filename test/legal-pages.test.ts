@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { notFoundResponse, pageResponse, type Pages } from "../worker/src/core.js";
 import { INDEXABLE_PATHS, LEGAL_GATED_PATHS, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, sitemapXml } from "../src/lib/siteIndex.js";
-import { fillLegal, legalRegion, parseLegalEntity } from "../src/lib/legalEntity.js";
+import { LEGAL_ROUTES, fillLegal, legalRegion, parseLegalEntity } from "../src/lib/legalEntity.js";
 import {
   BREACH_REGISTER_DOC, CLOUD_RETENTION_DOC, DPA_DOC, NO_BREACH_LINE, TERMS_DOC, TRANSFER_WORDS, breachEntries, cloudRetentionRows, docControl,
   incidentsPage, retentionPage, subprocessorRows, subprocessorsPage, termsPage,
@@ -23,7 +23,7 @@ const ENTITY = { legal_name: "Example B.V.", trade_name: "Purser", legal_form: "
 const VAR = JSON.stringify(ENTITY);
 const get = (path: string, legalEntity: string | null = null) => pageResponse(new Request(`${BASE}${path}`), pages, { legalEntity });
 const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
-const PUBLIC = ["/legal", "/subprocessors", "/retention", "/incidents"];
+const PUBLIC = LEGAL_ROUTES.filter((r) => !r.gated).map((r) => r.path);
 
 describe("PURSER_LEGAL_ENTITY", () => {
   it("parses only the exact shape, and fails closed on anything else", () => {
@@ -72,12 +72,12 @@ describe("the always-public legal pages", () => {
 
   it("link only to pages the site serves, and never to /terms or /dpa while they are not live", () => {
     for (const p of PUBLIC) {
-      const html = pages.legal![p === "/legal" ? "index" : (p.slice(1) as "subprocessors" | "retention" | "incidents")].page;
+      const html = pages.legal![LEGAL_ROUTES.find((r) => r.path === p)!.key]!.page;
       for (const m of html.matchAll(/href="(\/[^"#]*)/g)) {
         const res = get(m[1]!);
         expect({ p, href: m[1], status: res?.status }).toEqual({ p, href: m[1], status: 200 });
       }
-      expect(html, p).not.toMatch(/href="\/(terms|dpa)"/);
+      for (const g of LEGAL_GATED_PATHS) expect(html, p).not.toContain(`href="${g}"`);
     }
   });
 });
@@ -170,10 +170,12 @@ describe("/terms and /dpa, gated on a legal entity", () => {
       expect(res.headers.get("x-robots-tag"), p).toBeNull();
       expect(res.headers.get("link")?.split(", ")[0], p).toBe(`<${canonicalUrl(p)}>; rel="canonical"`);
       const t = text(await res.text());
-      expect(t, p).toContain("Example B.V., trading as Purser (eenmanszaak), registered with the Dutch Chamber of Commerce (KvK) under number 12345678");
+      // The agreements name Purser; the service level statement names no party.
+      if (["/terms", "/dpa", "/pilot-agreement"].includes(p)) expect(t, p).toContain("Example B.V., trading as Purser (eenmanszaak), registered with the Dutch Chamber of Commerce (KvK) under number 12345678");
+      if (["/nl/voorwaarden", "/nl/verwerkersovereenkomst", "/nl/pilotovereenkomst"].includes(p)) expect(t, p).toContain("Example B.V., handelend onder de naam Purser (eenmanszaak), ingeschreven in het Handelsregister van de Kamer van Koophandel onder nummer 12345678");
       expect(t, p).not.toContain("Voorbeeldstraat");
-      expect(t, p).toMatch(/Version \S+/);
-      expect(t, p).toMatch(/Reviewed by counsel No/);
+      expect(t, p).toMatch(p.startsWith("/nl/") ? /Versie \S+/ : /Version \S+/);
+      expect(t, p).toMatch(p.startsWith("/nl/") ? /Beoordeeld door een advocaat Nee/ : /Reviewed by counsel No/);
     }
     const xml = await get("/sitemap.xml", VAR)!.text();
     expect(xml).toBe(sitemapXml(true));
@@ -207,7 +209,7 @@ describe("/terms and /dpa, gated on a legal entity", () => {
     expect(t).toContain(`Dated ${ctl.written}`);
     // The lawyer's notes stay in the template, not on the page.
     expect(t).not.toMatch(/Lawyer:/);
-    expect(text(pages.legal!.dpa.page)).not.toMatch(/Blank today|no company behind Purser yet/);
+    expect(text(pages.legal!.dpa!.page)).not.toMatch(/Blank today|no company behind Purser yet/);
   });
 });
 

@@ -2,9 +2,11 @@
 // list of every public page, the same on each page built by src/redesign/ui.ts `footer`. Only addresses the site serves
 // (test/footer-nav.test.ts asks the Worker's router for each one and wants a 200), absolute so they work at any depth.
 // Purser Cloud and the repository are the only links off the site. Not /watch: the replay stays out of every
-// navigation (src/config/film.ts WATCH_IN_MENU, test/watch-out-of-menu.test.ts); the hands-on demo is "Try it". The binding legal pages (/terms, /dpa) are not
-// listed here: they are served only once the Worker has PURSER_LEGAL_ENTITY, and then the Worker fills them into the
-// Legal column's region (src/lib/legalEntity.ts "footlegal"). A <nav> with a heading per column; no script.
+// navigation (src/config/film.ts WATCH_IN_MENU, test/watch-out-of-menu.test.ts); the hands-on demo is "Try it". The binding legal pages (/terms, /dpa,
+// /pilot-agreement, /service-levels, /nl/voorwaarden) are not listed here: they are served only once the Worker has
+// PURSER_LEGAL_ENTITY, and then the Worker fills them into the Legal column's region (src/lib/legalEntity.ts
+// "footlegal"). The public policies (acceptable use, responsible disclosure, cookies) are listed always (21 Dec 2026).
+// A <nav> with a heading per column; no script.
 
 import { legalRegion } from "../lib/legalEntity.js";
 import { PURSER_CLOUD_URL } from "./more.js";
@@ -18,7 +20,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/verify", "Verify a receipt"], ["/runs", "Runs"]] },
   { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/partners/airwallex", "For Airwallex"]] },
   { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
-  { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy", "Privacy"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/.well-known/security.txt", "security.txt"]] },
+  { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy", "Privacy"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/acceptable-use", "Acceptable use"], ["/responsible-disclosure", "Responsible disclosure"], ["/cookies", "Cookies"], ["/.well-known/security.txt", "security.txt"]] },
   { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Contact"]] },
 ];
 

@@ -45,9 +45,14 @@ with the providers faked.
 Who runs Purser is not in the repository. The Worker reads it from one variable, `PURSER_LEGAL_ENTITY`, a JSON object
 ([src/lib/legalEntity.ts](../src/lib/legalEntity.ts), parsed with zod). Not a secret, but never committed. While it
 parses, every page's footer shows the imprint line (legal name · KvK number), `/legal` shows the imprint (legal name,
-trade name, legal form, KvK number, contact e-mail), and `/terms` and `/dpa` are served, indexed, in the sitemap and in
-the footer's Legal column, with Purser's details filled in. Unset, empty or not exactly this shape: none of that, and
-`/terms` and `/dpa` answer 404.
+trade name, legal form, KvK number, contact e-mail), and the contract set is served, indexed, in the sitemap and linked
+from the footer's Legal column and `/legal`, with Purser's details filled in: `/terms`, `/dpa`, `/pilot-agreement`,
+`/service-levels` and their Dutch texts `/nl/voorwaarden`, `/nl/verwerkersovereenkomst`, `/nl/pilotovereenkomst`,
+`/nl/serviceniveau` (src/lib/legalEntity.ts `LEGAL_ROUTES`). The pilot form on `/business` then shows an unticked box
+that accepts the terms and the acceptable use policy, and the pilot desk refuses a request without it, storing the
+terms' version, the SHA-256 of the accepted set and the time with each request. Unset, empty or not exactly this shape:
+none of that, those addresses answer 404, and the form asks for nothing. The policies (`/acceptable-use`,
+`/responsible-disclosure`, `/cookies`, `/subprocessor-changes` and the Dutch ones) are public either way.
 
 ```json
 {"legal_name":"<legal name>","trade_name":"Purser","legal_form":"eenmanszaak","kvk":"<8 digits>","email":"privacy@purseragent.com"}
@@ -61,10 +66,12 @@ the footer's Legal column, with Purser's details filled in. Unset, empty or not 
 - Set it from `worker/` with `npx wrangler secret put PURSER_LEGAL_ENTITY` (paste the JSON on one line), or in the
   dashboard as type **Secret**, for the same reason as `WEB_ANALYTICS_TOKEN` below: a deploy removes plain Text
   variables. It takes effect at once.
-- Before you set it: the terms and the DPA are templates that counsel has not reviewed
-  ([docs/compliance/templates/](../docs/compliance/templates/)). Setting the variable publishes them as Purser's terms.
+- Before you set it: the terms, the DPA and the pilot agreement are templates that counsel has not reviewed
+  ([docs/compliance/templates/README.md](../docs/compliance/templates/README.md)). Setting the variable publishes them
+  as Purser's terms and makes every new pilot request accept them.
 - Check: `curl -s https://purseragent.com/legal | grep -c fimprint` prints `1`; `curl -sI https://purseragent.com/terms`
-  answers 200. Tests: [test/legal-pages.test.ts](../test/legal-pages.test.ts).
+  answers 200. Tests: [test/legal-pages.test.ts](../test/legal-pages.test.ts) and
+  [test/legal-contracts.test.ts](../test/legal-contracts.test.ts).
 
 ## Cloudflare Web Analytics
 
