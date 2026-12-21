@@ -15,7 +15,10 @@
 // with the passkey, as for any payment above the limit. A match approves nothing; no answer ever lets anything through
 // that did not pass before. payee.vop is off by default; turning it off again loosens (src/policy/fraudDefenseRule.ts).
 //
-// Which provider answers is behind VopProvider; no real one is connected (the test fake is test/fakes/vop.ts). The
+// Round 7 (21 Dec): the payables flow asks before code decides (vopBeforePaying, from src/ap/pay.ts), and with payee.vop
+// on the execution guard refuses any payment, signed or not, to an account whose latest answer is a no match
+// (vopRefusal). Which provider answers is behind VopProvider: vopProviderFromNames reads Airwallex's account
+// verification as the EPC outcomes; no live answer has been seen (the test fake is test/fakes/vop.ts). The
 // signed payee check of terms v2 (src/policy/payeeCheck.ts) and Airwallex's verify_account before a payee is proposed
 // (src/airwallex/payeeName.ts) stay as they are: this adds a check at the payment, where the account is paid.
 
