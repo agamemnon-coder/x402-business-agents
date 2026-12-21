@@ -18,6 +18,7 @@ import { audit } from "../audit/log.js";
 import type { Terms } from "../lib/terms.js";
 import { ensureCoded } from "./coderAgent.js";
 import { approveWithinLimit, expireDue, signedTerms } from "../policy/approvals.js";
+import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "../policy/vop.js";
 import { eurInFlightCents } from "../policy/available.js";
 import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
@@ -72,6 +73,14 @@ export interface PayAgents {
    * (approveWithinLimit asks fraudIntelHold); a failure here is no "no match": with the check on, it holds too.
    */
   fraudIntel?: (db: DB, proposalId: string, reading: ApInvoiceRow["reading"], now: Date) => Promise<unknown>;
+  /**
+   * Verification of Payee (src/policy/vop.ts vopBeforePaying, round 7): with payee.vop on, the first payment to an
+   * account (or the first since it changed) is checked with the payee's bank before code decides whether it is paid
+   * alone, with the invoice's IBAN. Undefined: Airwallex's verification when its keys are set (vopProviderFromEnv);
+   * null: nothing is asked. It only records an answer, which can only hold (vopHold) or refuse (vopRefusal); no answer
+   * (a provider that fails, an IBAN that is not the beneficiary's) holds the payment for the CFO.
+   */
+  vop?: VopProvider | null;
 }
 
 /**
@@ -231,6 +240,15 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
     const later = inv.findings.some((f) => f.code === PAY_LATER);
     if (agents.fraudIntel) {
       try { await agents.fraudIntel(db, out.proposal.proposal_id, inv.reading, now); } catch { /* nothing recorded as checked: with the check on, it holds */ }
+    }
+    if (vopOn(db) && agents.vop !== null) {
+      try {
+        const provider = agents.vop ?? (await vopProviderFromEnv());
+        if (provider && inv.reading.iban) await vopBeforePaying(db, provider, { proposalId: out.proposal.proposal_id, iban: inv.reading.iban, bic: inv.reading.bic || null }, "treasury", now);
+      } catch (e) {
+        // Nothing recorded as checked: with payee.vop on, a first payment with no answer holds (vopHold).
+        audit(db, "treasury", "vop.not_asked", out.proposal.proposal_id, { proposal_id: out.proposal.proposal_id, why: (e as Error).message.slice(0, 300) }, now);
+      }
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
     const decided = payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);

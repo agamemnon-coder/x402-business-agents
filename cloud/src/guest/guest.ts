@@ -63,17 +63,17 @@ function shiftJson<T>(v: T, days: number, key = ""): T {
 }
 
 interface Seed { days: number; batches: Record<string, unknown>[]; moneyLoop: MoneyLoopSnapshot; head: string }
-let seedCache: { days: number; seed: Promise<Seed> } | null = null;
+let seedCache: { days: number; seed: Seed } | null = null;
 
 /**
  * The seed as the demo company is made at `now`: its dates moved by shiftDays(now), its audit rows and ledger entries
  * chained again in order over the moved dates (each row's prev_hash the one before's hash, from the genesis), and the
  * head of that chain. Kept for the day it was made for.
  */
-export function shiftedSeed(now: Date): Promise<Seed> {
+export async function shiftedSeed(now: Date): Promise<Seed> {
   const days = shiftDays(now);
   if (seedCache?.days === days) return seedCache.seed;
-  const seed = (async (): Promise<Seed> => {
+  const make = async (): Promise<Seed> => {
     if (!days) return { days, batches: SEED_BATCHES, moneyLoop: DEMO_MONEY_LOOP, head: seedHead() };
     const batches = shiftJson(SEED_BATCHES, days);
     let prev = GENESIS;
@@ -82,9 +82,9 @@ export function shiftedSeed(now: Date): Promise<Seed> {
     prev = GENESIS;
     for (const e of batches.flatMap((b) => (b.ledger_entries ?? []) as LedgerEntryIn[]).sort((a, b) => a.entry_id - b.entry_id)) { e.prev_hash = prev; e.entry_hash = await ledgerEntryHash(e); prev = e.entry_hash; }
     return { days, batches, moneyLoop: shiftJson(DEMO_MONEY_LOOP, days), head };
-  })();
+  };
+  const seed = await make();
   seedCache = { days, seed };
-  seed.catch(() => { if (seedCache?.seed === seed) seedCache = null; });
   return seed;
 }
 

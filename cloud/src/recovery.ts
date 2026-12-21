@@ -8,6 +8,7 @@
 //
 // The table is made on first use (IF NOT EXISTS), as export_links_used is; cloud/migrations/0010_recovery_requests.sql
 // holds the same statement for D1 (test/cloud-recovery-two-admins.test.ts holds the two equal).
+import { oncePerDb } from "./oncePerDb.js";
 import { randomToken } from "./crypto.js";
 import type { Sql } from "./store.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
@@ -24,12 +25,7 @@ export class RecoveryRefused extends Error {
   constructor(readonly status: 403 | 404 | 409, message: string) { super(message); }
 }
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function table(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) { p = sql.run(RECOVERY_REQUESTS_SCHEMA).then(() => undefined).catch((e: unknown) => { ready.delete(sql); throw e; }); ready.set(sql, p); }
-  return p;
-}
+const table = oncePerDb([RECOVERY_REQUESTS_SCHEMA]);
 /** Makes the table where it is not there yet (an offboarding deletes a company's rows from it in one batch). */
 export const ensureRecoveryTable = (sql: Sql): Promise<void> => table(sql);
 

@@ -5,6 +5,9 @@
 // fee reserve at its cap) were not all pinned. Breaks if the lock lets two payout steps overlap or stops after a failed
 // one, if a hold can be negative, counts after its release or in another currency or for the payment being judged, if
 // Purser's fee on a payout not yet at Airwallex stops counting, or if a floor boundary moves by a cent.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { exclusive, heldPayoutCents, holdPayout, owedPlatformFeeCents, releasePayout } from "../src/policy/payoutLock.js";
@@ -17,11 +20,12 @@ const reservations = (db: DB) => db.prepare("SELECT key, proposal_id, currency, 
 
 describe("the payout lock (exclusive)", () => {
   it("runs one step at a time, in the order asked, each after the one before has finished", async () => {
+    const db = openDb(":memory:");
     const log: string[] = [];
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
-    const first = exclusive(async () => { log.push("first:start"); await gate; log.push("first:end"); return 1; });
-    const second = exclusive(() => { log.push("second"); return 2; });
+    const first = exclusive(db, async () => { log.push("first:start"); await gate; log.push("first:end"); return 1; });
+    const second = exclusive(db, () => { log.push("second"); return 2; });
     await new Promise((r) => setTimeout(r, 5));
     expect(log).toEqual(["first:start"]);
     release();
@@ -30,9 +34,39 @@ describe("the payout lock (exclusive)", () => {
     expect(log).toEqual(["first:start", "first:end", "second"]);
   });
 
+  // Several companies' engines share one process (Purser Cloud): a payment of one that never ends must not stop another's.
+  it("keeps one queue per ledger: a step that never ends in one company's ledger does not stop another's", async () => {
+    const a = openDb(":memory:"), b = openDb(":memory:");
+    void exclusive(a, () => new Promise<never>(() => {}));
+    let sameLedger = false;
+    void exclusive(a, () => { sameLedger = true; });
+    expect(await exclusive(b, () => "ran")).toBe("ran");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(sameLedger).toBe(false);
+  });
+
+  it("two handles on one ledger file share one queue, so their payments never count the same free money", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-lock-"));
+    try {
+      const one = openDb(join(dir, "l.db")), two = openDb(`${dir}/./l.db`);
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      const log: string[] = [];
+      const first = exclusive(one, async () => { await gate; log.push("first"); });
+      const second = exclusive(two, () => { log.push("second"); });
+      await new Promise((r) => setTimeout(r, 5));
+      expect(log).toEqual([]);
+      release();
+      await Promise.all([first, second]);
+      expect(log).toEqual(["first", "second"]);
+      one.close(); two.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it("passes a step's failure to its caller and still runs the next step", async () => {
-    const failed = exclusive(async () => { throw new Error("balance read failed"); });
-    const next = exclusive(() => "ran");
+    const db = openDb(":memory:");
+    const failed = exclusive(db, async () => { throw new Error("balance read failed"); });
+    const next = exclusive(db, () => "ran");
     await expect(failed).rejects.toThrow("balance read failed");
     expect(await next).toBe("ran");
   });

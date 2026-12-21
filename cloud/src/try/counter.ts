@@ -8,6 +8,7 @@
 // counter shows that number.
 //
 // GET /v1/try/counter answers it behind the switch `counter` (off when missing), cached for about 60 seconds.
+import { oncePerDb } from "../oncePerDb.js";
 import type { Sql } from "../store.js";
 
 /** The table, made on first use like the cloud's other lazy tables (cloud/src/blobsSql.ts) and in migration 0002. */
@@ -19,15 +20,7 @@ export const TALLY_SCHEMA = "CREATE TABLE IF NOT EXISTS try_tally (hour TEXT NOT
 export const TALLY_KINDS = ["played", "caught", "signed", "unsigned"] as const;
 export type TallyKind = (typeof TALLY_KINDS)[number];
 
-const ready = new WeakMap<Sql, Promise<void>>();
-export function tallyTable(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = sql.run(TALLY_SCHEMA).then(() => undefined).catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+export const tallyTable = oncePerDb([TALLY_SCHEMA]);
 
 /** Adds one to a kind for the hour (YYYY-MM-DDTHH, UTC). Never throws: a counter must not break the visitor's request. */
 export async function tally(sql: Sql, kind: TallyKind, now: Date): Promise<void> {

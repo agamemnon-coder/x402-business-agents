@@ -71,6 +71,8 @@ import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, type SandboxInvoice } from "../sandbox/generator.js";
+/** An A2A task's document key (cloud/src/a2aCounterparty.ts): a2a-<task id>, printed into its PDF (./sandboxDocs.ts). */
+const A2A_DOC_KEY = /^a2a-tsk_[0-9a-f]{32}$/;
 import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, checkCompose, PAID_SAMPLE, SEEDED_SUPPLIERS, supplierKey, type ComposeInput, type InvoiceFields, type ComposeRefusal, type Sample, type SupplierOnFile } from "./tryWorld.js";
 import { ibanSha } from "../agents/invoice.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
@@ -702,14 +704,15 @@ export class EngineHost {
   // 18 Dec 2026: an e-mail (the cloud's inbox files each one as an .eml) is filed as source "email", so its event says so.
   // 21 Dec 2026: `task` names the reservation; a written invoice (compose) is "engine.compose:<16 hex>", so a company
   // held to an allowance of Claude's reads never spends one on an invoice Purser wrote itself (cloud/src/pilotReads.ts).
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }, task = "engine.upload"): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }, opts: { resumeUnread?: boolean; task?: string } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
+    const { task = "engine.upload", ...inbox } = opts;
     const out = await this.withClaude(`${task}:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload", ...(typeof doc.sender_auth === "string" ? { meta: { sender_auth: doc.sender_auth.slice(0, 200) } } : {}) }, 0, inbox));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -2269,7 +2272,7 @@ export class EngineHost {
       if ("refused" in fields) return fields;
       // The enterprise layout (src/engine/invoicePdf.ts), billed to this test company.
       const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: `${this.deps.company.name} · Purser demo` });
-      return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, "engine.compose");
+      return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose" });
     });
   }
 
@@ -2283,10 +2286,27 @@ export class EngineHost {
     return this.act(async () => {
       const filename = fileNameOf(inv);
       const pdf = await sandboxPdf(inv, this.deps.company.name);
-      if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" });
+      // An A2A task's own document (its key printed in it: cloud/src/a2aCounterparty.ts) filed by an earlier try that
+      // stopped before it was read is read now, never answered as a duplicate with no invoice (money-path review A3).
+      if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {});
       const eml = sandboxEml(inv, pdf, inbox ?? "ap@your-company.example", filename);
       const auth = senderAuthOf(inv);
       return this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) });
+    });
+  }
+
+  /**
+   * What the engine holds of one sandbox invoice's document (21 Dec 2026, A2A; money-path review A1, A4): the SHA-256 of
+   * the PDF it would file (deterministic: the same invoice, key and company make the same bytes), whether that document is
+   * filed, and its invoice when it was read. Files nothing, reads nothing new.
+   */
+  sandboxDocument(inv: SandboxInvoice): Promise<{ sha256: string; filed: boolean; invoice: InvoiceView | null }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const sha = sha256(await sandboxPdf(inv, this.deps.company.name));
+      const filed = !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha);
+      const row = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
+      return { sha256: sha, filed, invoice: row ? this.invoice(row.id) : null };
     });
   }
 

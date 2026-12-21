@@ -88,7 +88,7 @@ Since 5 December (`src/ops/offsiteBackup.ts`; [runbook.md](../runbook.md#recover
 | Store | Command | Where it goes |
 |---|---|---|
 | The runner's ledger | `npm run backup:offsite -- ledger --to <owner.pub>` (the runner's scheduler, nightly) | The second location: `PURSER_BACKUP_DEST` (https PUT/GET) or `--dest dir:<path>` outside any repository |
-| Purser Cloud's D1 (purser-try today) | `offsite-backup.yml`, nightly: `wrangler d1 export`, then `npm run backup:offsite -- d1` | The same |
+| Purser Cloud's D1 (purser-cloud and purser-try, a job each) | `offsite-backup.yml`, nightly: `wrangler d1 export`, then `npm run backup:offsite -- d1` | The same |
 | D1 in place, to a minute | `npm run cloud:time-travel -- restore …` (the undo bookmark first; production only with `--confirm <name>`) | Cloudflare's Time Travel window |
 
 Each backup is checked before it is sealed (integrity, every table's rows, every hash chain), sealed with X-Wing to the

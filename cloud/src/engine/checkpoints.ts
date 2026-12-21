@@ -516,8 +516,8 @@ export interface AnchorSignerEnv {
   PURSER_GCP_KMS_CREDENTIALS?: string;
 }
 
-let anchorCache: { spec: string; p: Promise<AnchorSigner | Error> } | null = null;
-let kmsCache: { spec: string; p: Promise<KmsSigner | Error> } | null = null;
+let anchorCache: { spec: string; signer: AnchorSigner } | null = null;
+let kmsCache: { spec: string; signer: KmsSigner } | null = null;
 
 /** The committed pin manifest, as the Worker was built with it. */
 const COMMITTED_PINS: unknown = KMS_PINS;
@@ -548,11 +548,10 @@ export async function anchorSignerFrom(env: AnchorSignerEnv, access?: Pick<Signe
   const aws = access?.aws ?? (id && secret ? { credentials: async () => ({ accessKeyId: id, secretAccessKey: secret }) } : undefined);
   if (!aws) return new Error("PURSER_SIGNER is aws-kms: set the Worker secrets PURSER_SIGNER_AWS_ACCESS_KEY_ID and PURSER_SIGNER_AWS_SECRET_ACCESS_KEY");
   const spec = JSON.stringify([cfg, id ?? "", access ? "test" : ""]);
-  if (anchorCache?.spec !== spec) {
-    anchorCache = { spec, p: openHybridSigner(cfg, { aws, ...(access?.fetch ? { fetch: access.fetch } : {}), ...(access?.now ? { now: access.now } : {}) }).then(kmsAnchorSigner, (e: unknown) => (e instanceof Error ? e : new Error(String(e)))) };
-  }
-  const r = await anchorCache.p;
-  if (r instanceof Error) anchorCache = null;
+  if (anchorCache?.spec === spec) return anchorCache.signer;
+  anchorCache = null; // another setting: the signer of the one before is not kept, also where this one fails to open
+  const r = await openHybridSigner(cfg, { aws, ...(access?.fetch ? { fetch: access.fetch } : {}), ...(access?.now ? { now: access.now } : {}) }).then(kmsAnchorSigner, (e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+  if (!(r instanceof Error)) anchorCache = { spec, signer: r };
   return r;
 }
 
@@ -564,16 +563,15 @@ export async function anchorSignerFrom(env: AnchorSignerEnv, access?: Pick<Signe
 async function gcpAnchorSigner(gcp: { keyVersion: string; credentialJson: string }, access?: Pick<SignerAccess, "fetch" | "now"> & { pins?: KmsPins }): Promise<KmsSigner | Error> {
   // The cache key holds the credential's hash, never the credential.
   const spec = JSON.stringify([gcp.keyVersion, createHash("sha256").update(gcp.credentialJson).digest("hex"), access ? ["test", access.pins ?? null] : ""]);
-  if (kmsCache?.spec !== spec) {
-    const open = async (): Promise<KmsSigner> => {
-      const pins = parseKmsPins(access?.pins ?? COMMITTED_PINS);
-      const now = access?.now;
-      const accessToken = serviceAccountAccessToken({ credentialJson: gcp.credentialJson, name: GCP_KMS_CREDENTIALS_ENV, ...(access?.fetch ? { fetch: access.fetch } : {}), ...(now ? { now: () => now().getTime() } : {}) });
-      return openGoogleKmsSigner({ keyVersion: gcp.keyVersion, pins, accessToken, ...(access?.fetch ? { fetch: access.fetch } : {}) });
-    };
-    kmsCache = { spec, p: open().catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))) };
-  }
-  const r = await kmsCache.p;
-  if (r instanceof Error) kmsCache = null;
+  if (kmsCache?.spec === spec) return kmsCache.signer;
+  kmsCache = null; // another setting: the signer of the one before is not kept, also where this one fails to open
+  const open = async (): Promise<KmsSigner> => {
+    const pins = parseKmsPins(access?.pins ?? COMMITTED_PINS);
+    const now = access?.now;
+    const accessToken = serviceAccountAccessToken({ credentialJson: gcp.credentialJson, name: GCP_KMS_CREDENTIALS_ENV, ...(access?.fetch ? { fetch: access.fetch } : {}), ...(now ? { now: () => now().getTime() } : {}) });
+    return openGoogleKmsSigner({ keyVersion: gcp.keyVersion, pins, accessToken, ...(access?.fetch ? { fetch: access.fetch } : {}) });
+  };
+  const r = await open().catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+  if (!(r instanceof Error)) kmsCache = { spec, signer: r };
   return r;
 }

@@ -14,10 +14,12 @@
 //     would read as a formula are prefixed with a quote);
 //   - see where new requests are announced (Telegram, WhatsApp, Discord, ntfy: names only) and send a test notice to
 //     every one of them, with what each answered;
+//   - open the Growth desk (21 Dec 2026, ./inboxGrowth.ts and worker/src/growthDesk.ts): drafts the owner sends by hand;
 //   - leave the tab open: it looks again every minute while visible, shows the count of new ones in the tab's title and,
 //     if the owner turned them on, a desktop notification. Only the time of the last look and the alerts switch are kept
 //     (localStorage), never a request or the key.
 import { esc, icon, page } from "../redesign/ui.js";
+import { GROWTH_CSS, GROWTH_HTML, GROWTH_JS } from "./inboxGrowth.js";
 import { PILOT_INVOICE_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT } from "../business/pilotRequest.js";
 
 export const INBOX_PATH = "/inbox";
@@ -79,7 +81,8 @@ main { padding: 28px 0 48px; }
   .ib-reply { flex: 1; justify-content: center; }
   .ib-tools:last-of-type { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ib-tools:last-of-type .btn { padding: 0 6px; font-size: 12.5px; justify-content: center; }
   .ib-chan .btn { flex: 1; justify-content: center; } .ib-acts .ib-done { margin-left: 0; } .ib-ref { margin-left: 0; }
-}`;
+}
+${GROWTH_CSS}`;
 
 const JS = `
 (function () {
@@ -249,7 +252,9 @@ const JS = `
     if (!on || !("Notification" in window) || Notification.permission !== "granted") return;
     try { new Notification(fresh.length === 1 ? "New pilot request" : fresh.length + " new pilot requests", { body: fresh.map(function (r) { return String(r.name) + " · " + String(r.reference); }).join("\\n"), tag: "purser-inbox" }); } catch (e) {}
   };
+${GROWTH_JS}
   var lock = function (why, bad) {
+    growthClear(); growthShow(false);
     key = ""; session = false; rows = []; known = null; if (timer) clearInterval(timer); timer = null;
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     keyIn.value = ""; list.textContent = ""; app.hidden = true; keyBox.hidden = false; document.title = baseTitle;
@@ -269,7 +274,9 @@ const JS = `
       known = {}; got.forEach(function (r) { known[r.reference] = 1; });
       rows = got;
       funnel(Array.isArray(x.j.funnel) ? x.j.funnel : []);
+      var first = app.hidden;
       keyBox.hidden = true; app.hidden = false;
+      if (first && location.hash === "#growth") growthShow(true);
       channels(x.j);
       draw();
       say((session && !key ? "Opened with your Cloudflare login. " : "") + "Looked " + new Date().toLocaleTimeString(undefined, { timeStyle: "short" }) + ". Looks again every minute while this tab is open. Kept " + (x.j.kept_days || 365) + " days.");
@@ -349,6 +356,9 @@ export function inboxPage(): string {
 </section>
 <p class="ib-status" id="ib-status" role="status" aria-live="polite"></p>
 <div class="ib-app" id="ib-app" hidden>
+  <div class="ib-desk" role="group" aria-label="Desk"><button type="button" id="ib-d-req" aria-pressed="true">Requests</button><button type="button" id="ib-d-growth" aria-pressed="false">Growth</button></div>
+  ${GROWTH_HTML}
+  <div class="ib-req" id="ib-req">
   <div class="ib-stats">${stat("ib-n-new", "New")}${stat("ib-n-replied", "Replied")}${stat("ib-n-done", "Done")}${stat("ib-n-week", "This week")}</div>
   <p class="ib-funnel" id="ib-funnel"></p>
   <section class="card ib-chan" aria-label="Where new requests are announced">
@@ -369,6 +379,7 @@ export function inboxPage(): string {
     <button class="btn" type="button" id="ib-lock">${icon("lock", 16)}Lock</button>
   </div>
   <ul class="ib-list" id="ib-list" aria-label="Pilot requests"></ul>
+  </div>
 </div>
 </div></main>`;
   const html = page({

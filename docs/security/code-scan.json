@@ -1,11 +1,11 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 222,
+  "network": 227,
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
-  "time-literal": 53,
+  "time-literal": 55,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -737,6 +737,9 @@
   "src/fuzz/untrustedParsers.ts": {
    "time-literal": 1
   },
+  "src/growth/readPage.ts": {
+   "network": 1
+  },
   "src/guard/records.ts": {
    "file-write": 1
   },
@@ -912,6 +915,9 @@
   "src/redesign/t0CloseTile.ts": {
    "network": 1
   },
+  "src/redteam/agenticAttacks.ts": {
+   "time-literal": 2
+  },
   "src/redteam/corpus.ts": {
    "file-write": 1
   },
@@ -1057,7 +1063,7 @@
    "credential": 1
   },
   "cloud/src/engine/hostWorker.ts": {
-   "network": 1
+   "network": 3
   },
   "cloud/src/node.ts": {
    "file-write": 2
@@ -1129,6 +1135,9 @@
   "worker/src/fxQuote.ts": {
    "network": 1
   },
+  "worker/src/growthDesk.ts": {
+   "network": 1
+  },
   "worker/src/index.ts": {
    "network": 30
   },
@@ -1136,7 +1145,7 @@
    "network": 1
   },
   "worker/src/pilotDesk.ts": {
-   "network": 1
+   "network": 2
   },
   "worker/src/pilotSignin.ts": {
    "network": 3

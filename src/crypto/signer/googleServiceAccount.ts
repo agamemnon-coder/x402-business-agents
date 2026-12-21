@@ -82,20 +82,19 @@ export function serviceAccountAccessToken(o: ServiceAccountTokenOptions): () => 
   const scope = o.scope ?? CLOUD_KMS_SCOPE;
   const doFetch: Fetch = o.fetch ?? ((url, init) => fetch(url, init));
   const now = o.now ?? Date.now;
-  let key: Promise<CryptoKey> | null = null;
+  // Only settled values are kept: a Worker's pending promise dies with the request that made it (21 December 2026).
+  let key: CryptoKey | null = null;
   let cached: { token: string; until: number } | null = null;
-  let pending: Promise<string> | null = null;
 
   async function fresh(): Promise<string> {
-    key ??= crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]).catch(() => {
-      key = null;
+    key ??= await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]).catch(() => {
       throw new SignerError("bad_config", `${o.name}'s private_key is not an RSA key WebCrypto can sign with`);
     });
     const iat = Math.floor(now() / 1000);
     const header = { alg: "RS256", typ: "JWT", ...(sa.private_key_id ? { kid: sa.private_key_id } : {}) };
     const claims = { iss: sa.client_email, scope, aud: GOOGLE_TOKEN_URL, iat, exp: iat + ASSERTION_SECONDS };
     const signing = `${b64u(JSON.stringify(header))}.${b64u(JSON.stringify(claims))}`;
-    const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", await key, new TextEncoder().encode(signing)));
+    const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(signing)));
     const body = new URLSearchParams({ grant_type: JWT_BEARER, assertion: `${signing}.${b64u(sig)}` }).toString();
     let res: { status: number; text(): Promise<string> };
     try {
@@ -119,7 +118,6 @@ export function serviceAccountAccessToken(o: ServiceAccountTokenOptions): () => 
 
   return async () => {
     if (cached && now() < cached.until) return cached.token;
-    pending ??= fresh().finally(() => { pending = null; });
-    return pending;
+    return fresh();
   };
 }

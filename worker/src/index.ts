@@ -1,6 +1,7 @@
 // The Worker entry: pages are served straight from the bundle; every /api/ request goes to the one Durable Object
 // that holds the relay's state (the runner's last push, the queue, the tickets), so all of them see it in order.
 
+import { CARD_OPS_THROUGH_FREEZE, KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
@@ -40,12 +41,14 @@ import { pushSender, vapidFromEnv } from "./webPush.js";
 import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
+import { growthAgentSource, growthSender } from "./growthDesk.js";
+import { pageReader } from "../../src/growth/readPage.js";
 import { pilotSigninResponse, signinTicketCheck } from "./pilotSignin.js";
 import { canonicalHostResponse } from "./canonicalHost.js";
 import { cfErrorResponse } from "./cfErrors.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
-import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+import { fetchWithoutHostLog, instrumentFetch } from "../../src/lib/tlsFailures.js";
 import { withRequestLine } from "./requestLine.js";
 import { addressKey, edgeLimit, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
 import { directoryResponse, signedFetch } from "./webBotAuth.js";
@@ -108,6 +111,18 @@ export interface Env extends GatewayEnv {
   PILOT_TELEGRAM_BOT_TOKEN?: string;
   /** The owner's inbox key for /inbox (worker/src/pilotDesk.ts inboxKey): a Worker secret, at least 32 characters. */
   PILOT_INBOX_KEY?: string;
+  /** /inbox's Growth desk (./growthDesk.ts): "on" lets its agents ask Claude, within their own small daily budget; off when missing. */
+  GROWTH_AGENTS?: string;
+  /** Who may open /inbox through Cloudflare Access (./inboxSession.ts ownerEmail), comma-separated: a secret, as it names people. */
+  PILOT_OWNER_EMAILS?: string;
+  /**
+   * The key pilot requests' sample invoices and optional fields are sealed under at rest (./pilotSeal.ts, 21 Dec 2026):
+   * a Worker secret of at least 32 characters the owner sets with wrangler secret put. Unset: nothing is sealed, and
+   * /inbox says so. Never the relay token (rotating it would lose what it sealed).
+   */
+  PILOT_SEAL_KEY?: string;
+  /** The seal key before a rotation (docs/security/key-management.md): it opens what it sealed until the sweep has re-sealed it. */
+  PILOT_SEAL_KEY_PREVIOUS?: string;
   /** /inbox opened by the owner's Cloudflare Access login (./inboxSession.ts): the team domain and the app's audience tag. */
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
@@ -260,11 +275,15 @@ export class RelayObject extends DurableObject<Env> {
   private pilotDesk(): PilotDesk {
     // The terms (src/lib/legalEntity.ts): asked for only while PURSER_LEGAL_ENTITY parses, as /terms is served only then.
     const terms = parseLegalEntity(this.env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null;
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), ...(this.env.PILOT_SEAL_KEY_PREVIOUS ? { sealKeyPrevious: this.env.PILOT_SEAL_KEY_PREVIOUS } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>),
+      // The Growth desk behind the same key. It reads a company's page with the fetch that logs no host: the host names the company.
+      growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] } }));
   }
-  /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
-  async pilotPrune(): Promise<{ requests: number }> {
-    return this.pilotDesk().prune();
+  /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
+  async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number; failed: number } }> {
+    const desk = this.pilotDesk();
+    const pruned = desk.prune();
+    return { ...pruned, sealed: await desk.sealPending() };
   }
 
   /** The "status" instance's desk (./statusDesk.ts): the hourly checks' rows, in this instance's own tables. */
@@ -427,10 +446,13 @@ export class AwxFx extends WorkerEntrypoint<Env> {
   }
   /** Step 2: one sandbox transfer for a test company's signed payment (worker/src/awxPayout.ts), or a fixed reason. */
   async payout(a: PayoutAsk): Promise<PayoutAnswer> {
+    // The platform freeze (src/lib/platformFreeze.ts): nothing is sent.
+    if (kitFrozen(this.env.PLATFORM_FREEZE)) return { ok: false, reason: "switched_off" };
     return this.payoutStub().awxPayoutCreate(a);
   }
   /** Step 2's labelled "Sandbox: move to PAID": the sandbox's own simulation of the company's transfer. */
   async payoutSimulate(a: { company: string; terms_sha256: string }): Promise<SimulateAnswer> {
+    if (kitFrozen(this.env.PLATFORM_FREEZE)) return { ok: false, reason: "switched_off" };
     return this.payoutStub().awxPayoutSimulate(a);
   }
 }
@@ -447,7 +469,7 @@ export class AwxGateway extends WorkerEntrypoint<Env> {
     // Purser Cloud's switch and caps stay the locks either way. The key is read here and handed to the desk only.
     const id = this.env.AWX_ACT_CLIENT_ID ?? this.env.AIRWALLEX_CLIENT_ID;
     const key = this.env.AWX_ACT_API_KEY ?? this.env.AIRWALLEX_API_KEY;
-    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT })).call(r);
+    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT, PLATFORM_FREEZE: this.env.PLATFORM_FREEZE })).call(r);
   }
 }
 
@@ -459,6 +481,7 @@ export class AwxGateway extends WorkerEntrypoint<Env> {
 let cardsDesk: AwxCardsDesk | undefined;
 export class AwxCards extends WorkerEntrypoint<Env> {
   async ask(a: CardsAsk): Promise<CardsAnswer> {
+    if (kitFrozen(this.env.PLATFORM_FREEZE) && !CARD_OPS_THROUGH_FREEZE.has(String((a as { op?: unknown }).op))) return { ok: false, code: "writes_off", reason: KIT_FROZEN_WORDS, status: 503 };
     cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: this.env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: this.env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: this.env.AWX_CARDS_WRITE });
     return cardsDesk.ask(a);
   }
