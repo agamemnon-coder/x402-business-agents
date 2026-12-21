@@ -20,8 +20,8 @@ The call-back is **on by default for a real company** and off for the public dem
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
 | 2b. VoP in the flow and at the guard (round 7) | `payee.vop` (off) | the payables flow asks; the execution guard refuses a no match, signed or not | [vop.ts](../../src/policy/vop.ts) `vopBeforePaying`, `vopRefusal`, `vopProviderFromNames`; [pay.ts](../../src/ap/pay.ts) | [vop-wired.test.ts](../../test/vop-wired.test.ts), 16 |
-| 6. The same invoice under another supplier (round 7) | none (always) | the Checker's code findings: held for a person; a filed payment held at the execution guard | [checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings` | [ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), 17 |
-| 7. The verification step and a supplier's denial (round 7) | none (always) | a payee change's or a new supplier's verification, proposal and execution | [changeVerification.ts](../../src/policy/changeVerification.ts) | [payee-change-verification.test.ts](../../test/payee-change-verification.test.ts), 15; [payee-add-verification.test.ts](../../test/payee-add-verification.test.ts), 5 |
+| 6. The same invoice under another supplier (round 7) | none (always) | the Checker's code findings: held for a person; a filed payment held at the execution guard | [checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings` | [ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), 26; [payables-clone-routes.test.ts](../../test/payables-clone-routes.test.ts), 4 |
+| 7. The verification step and a supplier's denial (round 7) | none (always) | a payee change's or a new supplier's verification, proposal and execution | [changeVerification.ts](../../src/policy/changeVerification.ts) | [payee-change-verification.test.ts](../../test/payee-change-verification.test.ts), 20; [payee-add-verification.test.ts](../../test/payee-add-verification.test.ts), 5 |
 
 What was already there and stays as it is: the payee change in three steps (a request, a person's verification, the
 CFO's approval: [payeeChange.ts](../../src/policy/payeeChange.ts)), Airwallex's account and name check before a payee is
@@ -188,7 +188,9 @@ match** is refused, whoever signed it, the CFO included, recorded as a block (`p
 it; a later "not possible" (under `hold` or `allow`), an unreadable answer or a close match does not. `payee.vop` off (a
 loosening, Face ID) lifts it too. The hold and the refusal both say so: a signature will not pay it while the answer
 stands. A person (never an agent: refused and audited) asks the payee's bank again about one beneficiary's account on
-file with `askPayeeBankAgain` (audited `vop.asked_again`) once the supplier has corrected its name or account. A close
+file (`askPayeeBankAgain`; on the runner's payables page `ask-bank` with the code shown in the terminal, or `npm run
+payables -- ask-bank`; in Purser Cloud the engine's `askPayeeBank`, for a route behind a signed-in person's fresh
+passkey; audited `vop.asked_again`) once the supplier has corrected its name or account. A close
 match or "not possible" alone does not refuse there: they hold code's approval, and the CFO decides. The CFO's passkey says the CFO wants these terms paid; it does not make the account the supplier's when the
 payee's own bank says it is not.
 
@@ -319,21 +321,45 @@ not held.
 
 **An invoice already filed for payment** (second review, B3; [cloneHold.ts](../../src/policy/cloneHold.ts)). The
 inbox's checks are past for it, so the match records a hold (`ap_clone_holds`, audited `ap.clone_held`) when its
-payment waits for the CFO or is approved and not begun:
+payment waits for the CFO, is approved and not begun, or expired, closed or was replaced and is not yet synced back
+(third review F6). Every match is held, not only the first:
 
 - the execution guard (`beginExecution`, `cloneHoldRefusal`) refuses its payment, a batch line too, whoever signed it,
   recorded as a block (`clone_hold`); code never approves it within the limit (`approveWithinLimit`, code `clone`);
-- the CFO's approval screen shows the match ([relay/state.ts](../../src/relay/state.ts) `warnings`);
+- a payment that names the held invoice in its signed terms (its number and supplier) is refused the same way, so a
+  bank file payment, filed from the ledger and not linked to the inbox invoice, does not pass it (third review F6);
+- the CFO's approval screen shows the match: the runner's phone ([relay/state.ts](../../src/relay/state.ts)
+  `warnings`) and Purser Cloud's signing page (the engine's proposal view, [host.ts](../../src/engine/host.ts));
+- a payment being planned when the match arrives stops: `payApInvoice` reads the invoice again right before code
+  decides, in the same synchronous step as the link to the proposal, and closes the proposal when the invoice changed
+  or is held (third review F4);
 - a payment that expires or fails goes back to a person (needs review), not to ready, and is not filed again while the
   hold stands (`preparePayment`);
 - a payment under way or over (EXECUTING, EXECUTED, FAILED) is left alone and audited (`ap.clone_not_held`): it is
   never cancelled blind and never paid twice; a person follows it up.
 
-**How a hold ends** (second review, B2), only by a person: rejecting either invoice (on the payables page,
-`rejectApInvoice`, or the CFO's rejection, `syncPayments`) ends the holds that name it and checks again the invoices
-its finding held (`afterCloneRejected`); for two genuine suppliers, a person releases the pair after checking with
-both on contacts already on file (`releaseCloneMatch`: recorded both ways in `ap_duplicate_clearances`, audited
-`ap.clone_released`; an agent is refused and audited `ap.clone_release_refused`), and both invoices are checked again.
+**How a hold ends** (second review, B2; third review F2, F3, F5), only by a person:
+
+- rejecting the other invoice ends the holds that name it. Because that loosens the execution guard, a rejection that
+  would end a hold takes a named person and a step-up: on the runner, the code shown in the terminal that runs the
+  payables page (`reject-code`, then `reject` with the code: X-PLAN-001, as accepting a credit note), or `npm run
+  payables -- reject` typed back at the terminal; in Purser Cloud the engine's `rejectInvoice`, for a route behind a
+  signed-in person's fresh passkey. The CFO's own rejection on the phone counts as a person's (`syncPayments`);
+- for two genuine suppliers, a person releases the pair after checking both on contacts already on file
+  (`releaseCloneMatch`: on the page `release-copy` with the terminal code, `npm run payables -- release-clone`, or the
+  engine's `releaseCopyMatch`; recorded both ways in `ap_duplicate_clearances`, audited `ap.clone_released`; an agent
+  is refused and audited `ap.clone_release_refused`);
+- when a hold on a payment the CFO already signed ends, that signature no longer runs (NEEDS_REAPPROVAL): the CFO signs
+  again with the match known, once the invoice is filed again;
+- the invoices whose holds ended, and those whose finding named the rejected one, are checked again, so an invoice sent
+  back to a person after its payment expired is ready again, not stuck; one whose payment went out (EXECUTING,
+  EXECUTED, FAILED) is never put back to ready this way.
+
+**What Purser Cloud's portal must call** (the engine side is written; the routes and page are the portal's): three
+routes, each in `ASSERTION_ROUTES` and `SESSION_ONLY_ROUTES` (a signed-in person with a fresh passkey assertion; a
+key, an agent or a model never), each tenant-scoped to the caller's own company's engine: reject an invoice
+(`rejectInvoice` with the person's id), release a pair (`releaseCopyMatch`), ask the payee's bank again
+(`askPayeeBank`). The signing page shows the proposal view's `warnings`, which now carry the match.
 
 **Tests, refusals first** ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts)): held with the other
 named and no twin to clear; with hashes only and the number in another case; whatever the other's state, paid
@@ -342,7 +368,13 @@ arrives, and both held when the clone came first; the first invoice at waiting f
 the executor with nothing sent, shown to the CFO; an expired one back to a person and not filed again. Left alone: a
 payment already sent (nothing cancelled, no second transfer, audited). Ended: rejecting the clone lets the approved
 genuine payment run once and puts a held genuine invoice back to ready; a person's release (an agent refused) lets it
-run. Not held: another total, another number, another currency, outside the window, a copy refused as one; the
+run. Third review ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), the "third review" block;
+[payables-clone-routes.test.ts](../../test/payables-clone-routes.test.ts)), each seen failing first: a rejection
+without a person or the code refused with the hold kept; with them the signed copy closed for the CFO to sign again;
+expiry then rejection leaves the genuine invoice ready; a clone arriving while the payment is planned stops it with
+nothing approved; a bank file payment, an expired or closed payment not yet synced, and a second match all held; an
+invoice whose payment went out not put back to ready; the page's reject, release and ask-bank refused without the
+code. Not held: another total, another number, another currency, outside the window, a copy refused as one; the
 supplier's own copy stays the existing duplicate block.
 
 ## 7. The verification step and a supplier's denial
@@ -358,7 +390,13 @@ Round 7, 21 December ([changeVerification.ts](../../src/policy/changeVerificatio
   (their country's registered length and the mod-97 check, `withoutIbans`) are taken out of both, and dates and times
   out of the sentence; then every 8-digit window of every digit run of the sentence is looked for in every digit run of
   the document, so a date, a time or a second number beside the number hides nothing, and a number written right after
-  an IBAN, or after letters that only look like a country code, is still read. The supplier's own number (B5): one in
+  an IBAN, or after letters that only look like a country code, is still read. Third review F1: the document is read
+  as its digits alone (no separator it prints, a dash of any kind, a bar, a line break, splits a number); the
+  sentence is cut into runs at its words only, any other character joining the groups; a date or a time is passed over
+  only when nothing else is left in its run, and otherwise the run is tested with it left in (numbers written in pairs,
+  "01.23.45.67.89", are no date). F7: a run that is exactly the invoice's own number, VAT number or account number,
+  written after its label ("invoice", "VAT", "account") or as the document writes it, is passed over; written bare, it
+  is still read. The supplier's own number (B5): one in
   `supplier_contacts` from before the change was requested and not taken from this document stands even when the
   genuine invoice prints it; it hides no other number beside it. The call-back already refused such a contact; the free-text step did not.
 - **A supplier's denial stops the change itself.** A call-back recorded `DENIED_BY_SUPPLIER` or `DETAILS_DIFFER` for
