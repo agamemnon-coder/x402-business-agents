@@ -33,6 +33,8 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 /** The routes that are the passkey ceremonies themselves: a named key reaches them without a step-up. */
 export const ADMIN_PASSKEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/admin/passkey/challenge", "POST /v1/admin/passkey", "POST /v1/admin/step-up"]);
+/** Routes that need a named admin's fresh passkey step-up in every deployment, not only where passkeys are required. */
+export const ADMIN_STEP_UP_ALWAYS: ReadonlySet<string> = new Set(["POST /v1/admin/freeze"]);
 /** The challenge row of a sign-in with the passkey alone: no admin is known until the passkey says which. */
 const SIGN_IN_ADMIN = "*";
 
@@ -116,16 +118,40 @@ async function stepUpToken(secret: string, adminId: string, authorization: strin
 /** The most sign-in challenges open at once: the route needs no key, so its rows are bounded and the expired ones cleared. */
 export const MAX_OPEN_SIGN_IN_CHALLENGES = 500;
 
-export async function adminSignInChallenge(sql: Sql, now: Date): Promise<{ challenge_id: string; challenge: string; expires_at: string }> {
+export async function adminSignInChallenge(sql: Sql, now: Date, secret?: string): Promise<{ challenge_id: string; challenge: string; expires_at: string }> {
   await tables(sql);
+  const expires_at = new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString();
+  // Stateless (HIGH audit finding, 21 Dec 2026): the route needs no key, so its open rows could be filled by anyone and
+  // the admin locked out. The id carries its end and the bytes are an HMAC under the session secret; a row is written
+  // only when a sign-in takes it (adminSignIn), once.
+  if (secret) {
+    const id = `as${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}.${(now.getTime() + CHALLENGE_TTL_MS).toString(36)}`;
+    return { challenge_id: id, challenge: await signInBytes(secret, id), expires_at };
+  }
   await sql.run("DELETE FROM platform_admin_challenges WHERE expires_at < ?", [now.toISOString()]);
   const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM platform_admin_challenges WHERE admin_id = ? AND used_at IS NULL", [SIGN_IN_ADMIN]))?.n ?? 0;
   if (Number(open) >= MAX_OPEN_SIGN_IN_CHALLENGES) throw new AdminPasskeyRefused(429, "admin_signin_busy", "too many sign-ins are open right now; try again in a few minutes");
   const id = `a${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
   const challenge = toB64u(crypto.getRandomValues(new Uint8Array(32)));
-  const expires_at = new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString();
   await sql.run("INSERT INTO platform_admin_challenges (id, admin_id, purpose, challenge, expires_at) VALUES (?, ?, 'signin', ?, ?)", [id, SIGN_IN_ADMIN, challenge, expires_at]);
   return { challenge_id: id, challenge, expires_at };
+}
+
+/** A stateless admin sign-in challenge's id: "as", 16 characters, ".", its end in milliseconds (base 36). */
+const STATELESS_SIGN_IN = /^as([A-Za-z0-9]{16})\.([0-9a-z]{6,12})$/;
+const signInBytes = (secret: string, id: string) => hmacB64u(`purser/admin-signin-challenge/v1:${secret}`, id);
+
+/** A sign-in challenge taken once: a stateless one by writing its row (refused when it is there), a stored one as before. */
+async function takeSignIn(sql: Sql, secret: string, challengeId: string, now: Date): Promise<string> {
+  const m = STATELESS_SIGN_IN.exec(challengeId);
+  if (!m) return take(sql, SIGN_IN_ADMIN, "signin", challengeId, now);
+  const end = parseInt(m[2]!, 36);
+  const refused = () => new AdminPasskeyRefused(401, "admin_challenge", "the passkey challenge is unknown, used, expired or another admin's");
+  if (!Number.isSafeInteger(end) || end <= now.getTime() || end > now.getTime() + CHALLENGE_TTL_MS) throw refused();
+  const bytes = await signInBytes(secret, challengeId);
+  const r = await sql.run("INSERT INTO platform_admin_challenges (id, admin_id, purpose, challenge, expires_at, used_at) VALUES (?, ?, 'signin', ?, ?, ?) ON CONFLICT(id) DO NOTHING", [challengeId, SIGN_IN_ADMIN, "stateless", new Date(end).toISOString(), now.toISOString()]);
+  if (r.changes !== 1) throw refused();
+  return bytes;
 }
 
 /**
@@ -134,7 +160,7 @@ export async function adminSignInChallenge(sql: Sql, now: Date): Promise<{ chall
  */
 export async function adminSignIn(sql: Sql, secret: string, a: { challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; now: Date; entry: (adminId: string) => Promise<string | null> }): Promise<{ admin: string; session: string; session_expires_at: string; step_up: string; step_up_expires_at: string }> {
   await tables(sql);
-  const challenge = await take(sql, SIGN_IN_ADMIN, "signin", a.challengeId, a.now);
+  const challenge = await takeSignIn(sql, secret, a.challengeId, a.now);
   const pk = await sql.first<AdminPasskey>("SELECT admin_id, credential_id, x, y, counter, created_at FROM platform_admin_passkeys WHERE credential_id = ?", [a.credentialId]);
   if (!pk) throw new AdminPasskeyRefused(401, "admin_passkey_unknown", "this passkey is not a platform admin's");
   const v = await verifyAssertion(a.assertion, { x: pk.x, y: pk.y }, { challenge: await signInChallengeOf(challenge), origin: a.origin, rpId: a.rpId, lastCounter: pk.counter });
@@ -184,7 +210,8 @@ export async function adminSteppedUp(secret: string, req: Request, adminId: stri
  * or why not. The passkey ceremonies are reached with the key alone (a named key's; never the legacy token's).
  */
 export async function adminPasskeyGate(env: { sql: Sql; sessionSecret: string; adminPasskeys?: "required" | "registered" }, req: Request, adminId: string, routeKey: string, now: Date): Promise<AdminPasskeyRefused | null> {
-  const required = env.adminPasskeys === "required";
+  // The platform freeze takes a named admin's fresh passkey step-up in every deployment (21 Dec 2026), whatever the mode.
+  const required = env.adminPasskeys === "required" || ADMIN_STEP_UP_ALWAYS.has(routeKey);
   if (adminId === "legacy") {
     if (ADMIN_PASSKEY_ROUTES.has(routeKey)) return new AdminPasskeyRefused(403, "admin_named_key", "the legacy admin token has no name, so no passkey: use a named admin key (ADMIN_KEYS)");
     return required ? new AdminPasskeyRefused(403, "admin_named_key", "the legacy admin token no longer works here: use a named admin key (ADMIN_KEYS) with its passkey") : null;

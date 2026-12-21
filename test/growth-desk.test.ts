@@ -2,6 +2,7 @@
 // page reader: no network, made-up companies only. The refusals first: not the owner, on the do-not-contact list, after a
 // stop, a person's address or an eenmanszaak without an invitation, an unsupported claim, an order planted in a page, the
 // agents switched off or out of budget. Then: erase really erases, and no log line ever holds a word of a lead.
+import { createHash } from "node:crypto";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
@@ -21,14 +22,14 @@ const FIT = { europe: yes("Tilburg, the Netherlands"), size: yes("We are 85 peop
 const OPENING = { situation: "You buy parts from 140 suppliers, so many invoices come in.", question: "Who signs those off today?", claims: ["cfo-signs", "duplicates"] };
 type Prompt = Parameters<GrowthAsk>[0];
 
-interface Setup { agents?: GrowthOptions["agents"]; answers?: unknown[]; page?: PageRead; cost?: number; during?: () => void }
+interface Setup { db?: Database.Database; sealKey?: string; agents?: GrowthOptions["agents"]; answers?: unknown[]; page?: PageRead; cost?: number; during?: () => void | Promise<unknown> }
 function setup(o: Setup = {}) {
-  const db = new Database(":memory:"), logs: Record<string, unknown>[] = [], prompts: Prompt[] = [], read: string[] = [];
+  const db = o.db ?? new Database(":memory:"), logs: Record<string, unknown>[] = [], prompts: Prompt[] = [], read: string[] = [];
   let clock = new Date("2026-12-21T09:00:00Z"), ip = 0;
   const answers = [...(o.answers ?? [FIT, OPENING])];
-  const ask: GrowthAsk = async (p) => { prompts.push(p); await Promise.resolve(); o.during?.(); const value = answers.shift(); if (value instanceof Error) throw value; return { value, ms: 1, costUsd: o.cost ?? 0.01 }; };
+  const ask: GrowthAsk = async (p) => { prompts.push(p); await o.during?.(); const value = answers.shift(); if (value instanceof Error) throw value; return { value, ms: 1, costUsd: o.cost ?? 0.01 }; };
   const desk = new PilotDesk(sqlOver(db), {
-    adminToken: TOKEN, inboxKey: INBOX, now: () => clock, log: (l) => logs.push(l),
+    adminToken: TOKEN, inboxKey: INBOX, ...(o.sealKey ? { sealKey: o.sealKey } : {}), now: () => clock, log: (l) => logs.push(l),
     growth: { agents: o.agents === undefined ? ask : o.agents, page: async (a) => { read.push(a); return o.page ?? { ok: true, url: a, text: PAGE }; }, sender: growthSender({}), work: [] },
   });
   const raw = (init: RequestInit & { headers?: Record<string, string> }) => desk.fetch(new Request(`${BASE}${GROWTH_PATH}`, { ...init, headers: { "cf-connecting-ip": `192.0.2.${++ip % 250}`, ...init.headers } }));
@@ -50,6 +51,8 @@ async function drafted(o: Setup = {}): Promise<{ s: S; id: string; lead: LeadVie
 }
 /** Every word of the made-up lead that no log line may hold. */
 const TRACES = /molenaar|tilburg|85 people|140 suppliers|info@|bakker|GL-/i;
+/** The same words without the lead's random id, which stands in the clear: what the store may never hold readable. */
+const WORDS = /molenaar|tilburg|85 people|140 suppliers|info@|bakker|KvK|finance/i;
 
 describe("only the owner", () => {
   it("opens the desk: no key, a wrong key and another site's page are refused, and nothing is read or kept", async () => {
@@ -57,6 +60,8 @@ describe("only the owner", () => {
     const body = JSON.stringify({ action: "check", company: "Molenaar Techniek", website: SITE, lang: "en" });
     expect((await s.raw({})).status).toBe(401);
     expect((await s.raw({ headers: { authorization: `Bearer ${INBOX}x` } })).status).toBe(401);
+    // The relay token sits on the runner's machine: with an inbox key set it opens nothing here.
+    expect((await s.raw({ headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(401);
     expect((await s.raw({ method: "POST", headers: { "content-type": "application/json" }, body })).status).toBe(401);
     expect((await s.raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json", origin: "https://evil.example" }, body })).status).toBe(403);
     expect((await s.raw({ method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "text/plain" }, body })).status).toBe(415);
@@ -66,10 +71,11 @@ describe("only the owner", () => {
   });
   it("gets the key from an inbox session only, never from a forged cookie or another site", async () => {
     const now = Date.parse("2026-12-21T09:00:00Z"), env = { RELAY_TOKEN: TOKEN, PILOT_INBOX_KEY: INBOX };
-    const cookie = (await mintSession(TOKEN, now)).split(";")[0]!;
+    const cookie = (await mintSession(INBOX, now)).split(";")[0]!;
     const auth = async (headers: Record<string, string>) => (await inboxSessionRequest(new Request(`${BASE}${GROWTH_PATH}`, { headers }), env, now)).headers.get("authorization");
     expect(await auth({ cookie })).toBe(`Bearer ${INBOX}`);
     expect(await auth({})).toBeNull();
+    expect(await auth({ cookie: (await mintSession(TOKEN, now)).split(";")[0]! })).toBeNull();
     expect(await auth({ cookie: `${cookie.slice(0, -4)}AAAA` })).toBeNull();
     expect(await auth({ cookie, "sec-fetch-site": "cross-site" })).toBeNull();
   });
@@ -242,7 +248,7 @@ describe("the do-not-contact list", () => {
     const { s } = await drafted();
     const other = setup();
     await other.post({ action: "block", contact: SITE });
-    for (const r of other.db.prepare("SELECT * FROM growth_blocked").all() as { contact_sha256: string; why: string; at: number }[]) s.db.prepare("INSERT INTO growth_blocked VALUES (?, ?, ?)").run(r.contact_sha256, r.why, r.at);
+    for (const r of other.db.prepare("SELECT * FROM growth_blocked").all() as { id: string; sealed: string; why: string; at: number }[]) s.db.prepare("INSERT INTO growth_blocked VALUES (?, ?, ?, ?)").run(r.id, r.sealed, r.why, r.at);
     const d = (await s.state()).leads[0]!.draft!;
     expect(d).toMatchObject({ text: "", subject: "", ready: false });
     expect(d.refusals[0]!.rule).toBe("Do 4");
@@ -254,11 +260,50 @@ describe("the do-not-contact list", () => {
   });
 });
 
+describe("sealed at rest", () => {
+  it("keeps no readable word of a company, an address, a draft, a message or a stop in any table", async () => {
+    const { s, id, lead } = await drafted();
+    expect(s.dump()).not.toMatch(WORDS);
+    await s.post({ action: "sent", id, rev: lead.draft!.rev });
+    await s.post({ action: "block", contact: "info@bakkerij-de-vries.example" });
+    expect(s.dump()).not.toMatch(WORDS);
+    // Not even the hash of an address a holder of the store could guess.
+    const guess = createHash("sha256").update("purser/do-not-contact/v1:site:bakkerij-de-vries.example").digest("hex");
+    expect(s.dump()).not.toContain(guess);
+    for (const t of ["growth_leads", "growth_sent", "growth_blocked"]) for (const r of s.db.prepare(`SELECT sealed FROM ${t}`).all() as { sealed: string }[]) expect(r.sealed, t).toMatch(/^psl1:[A-Za-z0-9_-]+$/);
+  });
+  it("shows nothing of a row that was moved to another company or changed, says so, and does not write from it", async () => {
+    const { s, id } = await drafted(), other = (await check(s, { website: "drukkerij-smit.example", company: "Smit" })).j.lead!;
+    s.db.prepare("UPDATE growth_leads SET sealed = (SELECT sealed FROM growth_leads WHERE id = ?) WHERE id = ?").run(id, other);
+    const st = await s.state();
+    expect(st.leads.map((l) => l.id)).toEqual([id]);
+    expect(st.unreadable).toBe(1);
+    expect((await s.post({ action: "write", id: other })).status).toBe(409);
+    // A draft copied under another number does not open either.
+    s.db.prepare("UPDATE growth_drafts SET rev = rev + 1").run();
+    expect((await s.state()).leads[0]!.draft).toBeNull();
+    const ask = await s.desk.fetch(new Request(`${BASE}${PILOT_SUBJECT_PATH}`, { method: "POST", headers: { authorization: `Bearer ${INBOX}`, "content-type": "application/json" }, body: JSON.stringify({ action: "export", email: `info@${SITE}` }) }));
+    expect(await ask.json()).toMatchObject({ outreach: [{ website: SITE }], outreach_unreadable: 1 });
+  });
+  it("writes to nobody while the do-not-contact list cannot be read whole, and still reads what the relay token sealed", async () => {
+    const { s, id } = await drafted();
+    await s.post({ action: "block", contact: "info@bakkerij-de-vries.example" });
+    const later = setup({ db: s.db, sealKey: "s".repeat(40) });
+    expect((await later.state()).leads[0]).toMatchObject({ company: "Molenaar Techniek", draft: { ready: true } });
+    s.db.prepare("UPDATE growth_blocked SET sealed = 'psl1:AAAA' WHERE rowid = 1").run();
+    const again = setup({ db: s.db });
+    expect((await again.state()).leads[0]!.draft).toMatchObject({ text: "", ready: false, refusals: [{ rule: "Do 4", why: expect.stringContaining("cannot be read") as string }] });
+    expect(await again.post({ action: "write", id })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
+    expect(await check(again, { website: "drukkerij-smit.example" })).toMatchObject({ status: 409, j: { rule: "Do 4" } });
+    expect(again.read).toEqual([]);
+  });
+});
+
 describe("erase", () => {
   it("really erases: no table holds a word of the company, the address, the draft or the messages", async () => {
     const { s, id, lead } = await drafted();
     await s.post({ action: "sent", id, rev: lead.draft!.rev });
-    expect(s.dump()).toMatch(TRACES);
+    expect(s.dump()).toContain(id);
     expect((await s.post({ action: "erase", id })).j.state.leads).toEqual([]);
     expect(s.dump()).not.toMatch(TRACES);
     expect((await s.post({ action: "write", id })).status).toBe(404);
@@ -270,6 +315,16 @@ describe("erase", () => {
     await s.post({ ...CONTACT, id });
     armed = true;
     expect((await s.post({ action: "write", id })).status).toBe(404);
+    expect(s.db.prepare("SELECT COUNT(*) AS n FROM growth_drafts").get()).toEqual({ n: 0 });
+  });
+  it("a stop that comes while an agent is still writing wins: no draft is kept", async () => {
+    let stop: (() => Promise<unknown>) | null = null;
+    const s = setup({ during: async () => stop?.() }), id = (await check(s)).j.lead!;
+    await s.post({ ...CONTACT, id });
+    stop = () => s.post({ action: "stop", id });
+    const w = await s.post({ action: "write", id });
+    expect(w.status).toBe(404);
+    expect((await s.state()).leads).toEqual([]);
     expect(s.db.prepare("SELECT COUNT(*) AS n FROM growth_drafts").get()).toEqual({ n: 0 });
   });
   it("happens by itself: 90 days without a message, 12 months after the last one", async () => {

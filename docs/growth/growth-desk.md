@@ -78,8 +78,9 @@ fit* or *No fit*.
 ## Where the data lives
 
 Only behind `/inbox`, in the pilot inbox's own store ([`worker/src/growthDesk.ts`](../../worker/src/growthDesk.ts)). Never
-in this repository, never in a log line. A company you never wrote to is deleted after 90 days, one you wrote to 12 months
-after the last message. *Erase* and *They said stop* delete everything about them at once. After a stop, a hash of the
+in this repository, never in a log line. Everything about a company or a person is sealed there (AES-256-GCM, a key per
+row, under `PILOT_SEAL_KEY`, or the relay token while that is not set). A company you never wrote to is deleted after 90 days, one you wrote to 12 months
+after the last message. *Erase* and *They said stop* delete everything about them at once. After a stop, a sealed hash of the
 address and of the company's domain stays, with the day, so that Purser remembers not to write. The full list is in
 [data-inventory.md](../privacy/data-inventory.md#the-growth-desk-the-sites-worker).
 
@@ -98,7 +99,9 @@ The desk works without them: you answer the questions, and code writes the messa
 2. `GROWTH_AGENTS`: the word `on`. `npx wrangler secret put GROWTH_AGENTS`
 
 They stop at USD 0.50 a day (`GROWTH_DAILY_USD`); the desk then says so and code takes over. `off` switches them off.
-`/inbox` itself needs `PILOT_INBOX_KEY`, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, as before ([worker/README.md](../../worker/README.md)).
+`/inbox` itself needs `PILOT_INBOX_KEY`, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`; `PILOT_OWNER_EMAILS` names who may open it.
+Change `PILOT_SEAL_KEY`, or the relay token while it seals, only with the desk empty: what the old one sealed does not open
+any more, and the do-not-contact list then refuses every message.
 
 ## Tests
 

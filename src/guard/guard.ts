@@ -8,7 +8,7 @@
 // (test/sentinel-guard.test.ts reads the interface). Every action, refusal, cap and proposal is logged through it, to
 // the audit chain and as a security event. Undoing any of them is a person's, with the passkey (./undo.ts).
 
-import { runDetectors } from "./detectors.js";
+import { runDetectors, type WorkHours } from "./detectors.js";
 import { capActions, playbook, proposeFor, stopWorthy, supportFor, TIGHTENING } from "./plan.js";
 import { scrubText, triage, type Triage, type TriageAsk } from "./triage.js";
 import { GUARD_ACTIONS_PER_HOUR, GUARD_MODEL_DEFAULT, type GuardAction, type GuardEvent, type GuardFinding, type PlannedAction, type PlannedProposal } from "./types.js";
@@ -57,6 +57,8 @@ export interface PassOptions {
   perHour?: number;
   /** Whether this company's findings may be triaged this time (the adapter's throttle); default yes. */
   mayTriage?: (tenant: string, findings: readonly GuardFinding[]) => Promise<boolean>;
+  /** A company's working hours, when its adapter knows them (the off-hours detector runs only then). */
+  workHours?: (tenant: string) => WorkHours | null;
 }
 
 export interface TenantResult {
@@ -100,7 +102,7 @@ async function act(port: GuardPort, a: PlannedAction, f: GuardFinding, t: Triage
 
 /** One pass over these events. Each company apart: its findings, its triage, its plan, its cap. */
 export async function guardPass(port: GuardPort, events: readonly GuardEvent[], now: Date, o: PassOptions = {}): Promise<PassReport> {
-  const all = runDetectors(events, now);
+  const all = runDetectors(events, now, o.workHours ? { workHours: o.workHours } : {});
   const synthetic = all.filter((f) => f.synthetic);
   const tenants = [...new Set(all.filter((f) => !f.synthetic).map((f) => f.tenant))].sort();
   const out: TenantResult[] = [];

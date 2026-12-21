@@ -8,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { SlowDown } from "../cloud/src/engine/api.js";
 import { TRY_ENGINE_ROUTES } from "../cloud/src/try/engineRoutes.js";
-import { sessionToken } from "../cloud/src/auth.js";
 import { blobVault, vaultKey } from "../cloud/src/engine/vaultR2.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
@@ -16,7 +15,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { listedSession, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // The sample invoice is due 16 Nov 2026 and the engine reads the real date for "overdue": from 17 Nov every run here
 // failed (a date bomb). The real date is held at the day this file was written for; the rest of the clock still runs.
@@ -52,7 +51,7 @@ beforeAll(async () => {
   // The engine speaks the company's language; this company's is English.
   expect((await c.req("POST", "/v1/company", { key: A.session, body: { language: "en" } })).status).toBe(200);
   const v = await c.req("POST", "/v1/users", { key: A.session, body: { display_name: "Vera Viewer", role: "viewer" } });
-  viewer = await sessionToken(c.env.sessionSecret, { tenantId: A.id, userId: v.json.id as string, role: "viewer", gen: 0 }, c.clock.now);
+  viewer = await listedSession(c, { tenantId: A.id, userId: v.json.id as string, role: "viewer" });
   reader = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
   bytes = await pdfOf(EN);
 });
@@ -323,7 +322,7 @@ describe("try again: a payment whose execution failed, run once more over HTTP",
     const t = await c.tenant("charlie");
     expect((await c.req("POST", "/v1/company", { key: t.session, body: { language: "en" } })).status).toBe(200);
     const v = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Vic Viewer", role: "viewer" } });
-    const tViewer = await sessionToken(c.env.sessionSecret, { tenantId: t.id, userId: v.json.id as string, role: "viewer", gen: 0 }, c.clock.now);
+    const tViewer = await listedSession(c, { tenantId: t.id, userId: v.json.id as string, role: "viewer" });
     const tReader = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
     const own = new FakeAuthenticator();
     expect((await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "bergtex.pdf", base64: b64(bytes) } })).status).toBe(200);
@@ -482,7 +481,7 @@ describe("erasing a person and purging a closed company reach the company's engi
     try {
       const t = await e.tenant("echo");
       const second = await e.req("POST", "/v1/users", { key: t.session, body: { display_name: "Second Owner", role: "owner" } });
-      const other = await sessionToken(e.env.sessionSecret, { tenantId: t.id, userId: second.json.id as string, role: "owner", gen: 0 }, e.clock.now);
+      const other = await listedSession(e, { tenantId: t.id, userId: second.json.id as string, role: "owner" });
       const own = new FakeAuthenticator();
       const start = await e.req("POST", "/v1/engine/passkey/start", { key: t.session });
       const done = await e.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: start.json.code, credential: own.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
@@ -518,7 +517,7 @@ describe("erasing a person and purging a closed company reach the company's engi
     try {
       const t = await e.tenant("retry");
       const second = await e.req("POST", "/v1/users", { key: t.session, body: { display_name: "Second Owner", role: "owner" } });
-      const other = await sessionToken(e.env.sessionSecret, { tenantId: t.id, userId: second.json.id as string, role: "owner", gen: 0 }, e.clock.now);
+      const other = await listedSession(e, { tenantId: t.id, userId: second.json.id as string, role: "owner" });
       const own = new FakeAuthenticator();
       const start = await e.req("POST", "/v1/engine/passkey/start", { key: t.session });
       expect((await e.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: start.json.code, credential: own.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);

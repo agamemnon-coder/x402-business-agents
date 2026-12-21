@@ -6,6 +6,7 @@
 //
 // Two locks on this side: without the key nothing is called, and anything but a read needs AWX_GATEWAY_WRITE=on (a
 // plain var, off by default). Purser Cloud has its own switch and caps in front of this one (cloud/src/engine/awxAct.ts).
+import { KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { GATEWAY_SANDBOX_BASE, gatewayCheck, type GatewayAnswer, type GatewayRequest } from "../../src/airwallex/gatewayRules.js";
 import { apiVersionHeader } from "../../src/airwallex/apiVersion.js";
 
@@ -19,6 +20,8 @@ export interface GatewayEnv {
   AWX_ACT_API_KEY?: string;
   /** "on": writes, simulations and money calls are allowed (reads always are, with a key). Off when missing. */
   AWX_GATEWAY_WRITE?: string;
+  /** "on": the platform freeze (src/lib/platformFreeze.ts): nothing but a read is sent. */
+  PLATFORM_FREEZE?: string;
   /**
    * The gateway's own cap per minute (20 Nov): a Workers rate limiting binding (worker/wrangler.jsonc, 120 calls a
    * minute for all callers together), asked before every call. A refusal, or a limiter that fails, answers 429 and
@@ -68,6 +71,7 @@ export class AwxGatewayDesk {
   async call(r: GatewayRequest): Promise<GatewayAnswer> {
     const checked = gatewayCheck(r);
     if ("refused" in checked) return { ok: false, status: 400, code: "gateway_refused", trace_id: null, refused: checked.refused };
+    if (checked.rule.kind !== "read" && kitFrozen(this.env.PLATFORM_FREEZE)) return { ok: false, status: 503, code: "platform_frozen", trace_id: null, refused: KIT_FROZEN_WORDS };
     if (checked.rule.kind !== "read" && this.env.AWX_GATEWAY_WRITE !== "on") return { ok: false, status: 403, code: "gateway_writes_off", trace_id: null, refused: "writes are switched off at the gateway (AWX_GATEWAY_WRITE)" };
     if (this.env.AWX_GATEWAY_LIMIT) {
       const under = await this.env.AWX_GATEWAY_LIMIT.limit({ key: "awx-gateway" }).then((o) => o.success, () => false);

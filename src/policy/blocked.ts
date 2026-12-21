@@ -29,6 +29,7 @@ export function blockedCheck(reason: string): string {
     [/USD would now drop under its floor/, "usd_floor"],
     [/emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
     [/no longer the active account/, "payee_changed"],
+    [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
     [/already paid|already has a payout/, "already_paid"],
     [/quote/, "quote"],
   ];

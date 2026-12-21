@@ -1,11 +1,11 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 220,
+  "network": 222,
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
-  "time-literal": 53,
+  "time-literal": 55,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -912,6 +912,9 @@
   "src/redesign/t0CloseTile.ts": {
    "network": 1
   },
+  "src/redteam/agenticAttacks.ts": {
+   "time-literal": 2
+  },
   "src/redteam/corpus.ts": {
    "file-write": 1
   },
@@ -1057,7 +1060,7 @@
    "credential": 1
   },
   "cloud/src/engine/hostWorker.ts": {
-   "network": 1
+   "network": 3
   },
   "cloud/src/node.ts": {
    "file-write": 2

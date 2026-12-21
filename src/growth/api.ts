@@ -64,6 +64,6 @@ export interface WeekView { monday: string; made_by: "agent" | "code"; note: str
 export interface GrowthState {
   agents: { on: boolean; why: string | null; spent_usd: number; budget_usd: number };
   sender: { name: string; kvk: string }; about: { id: string; label: string; weight: string; ask: string }[];
-  brief: Brief; leads: LeadView[]; week: WeekView | null; blocked: number;
+  brief: Brief; leads: LeadView[]; /** Companies whose sealed row does not open with this Worker's key: never shown, never written to. */ unreadable: number; week: WeekView | null; blocked: number;
 }
 export type { ContentKind };

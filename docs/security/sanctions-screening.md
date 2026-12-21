@@ -83,9 +83,14 @@ its record.
 
 Purser Cloud's engine (a Durable Object per company) runs the same gates as a runner: the table above holds there too.
 The list is not bundled with the Worker (1.9 MB would break the bundle's budget, `test/cloud-engine-bundle.test.ts`); it
-is uploaded once per deploy and kept in the cloud's D1
+ships beside the Worker as a static file and is kept in the cloud's D1
 ([cloud/src/sanctionsList.ts](../../cloud/src/sanctionsList.ts)):
 
+- **Taken by itself after a deploy** (21 December 2026). The first engine action, business identity check or daily job
+  finds no list, or an older one, and stores the deployment's own file (`/assets/sanctions-list.json`, written by
+  `npm run cloud:pdfjs`, not served to anyone) through the same checks as an upload. It never replaces a list that is as
+  new or newer. A file that fails a check changes nothing, so with no list payments stay held. Two versions running at once cannot put the older list back: the row
+  changes only for a later one, in the same batch. Parts damaged in D1 are not repaired this way: upload the list.
 - **Upload** (`POST /v1/admin/sanctions`, the platform owner only: an admin key with every scope). The body is
   `docs/evidence/sanctions/sanctions-list.json` exactly as committed. Its SHA-256 must equal the dataset hash in
   `docs/evidence/sanctions/record.json`, which is bundled (a few hundred bytes): a tampered, older or other list is
@@ -121,9 +126,13 @@ workerd takes the committed list and refuses a changed one (`test/cloud-engine-w
 
 ### Owner steps, weekly
 
-After `npm run sanctions:update` and committing its two files, deploy that commit, then upload the list to each
-deployment (Purser Cloud, and the hands-on demo's purser-try), from the repository root, with an admin key that has
-every scope (and, where admin passkeys are required, its step-up header):
+`.github/workflows/sanctions-age.yml` looks at the committed list every morning and turns red from day 5, two days before
+payments above the limit are held.
+
+After `npm run sanctions:update` and committing its two files, deploy that commit: each deployment takes the list by
+itself. Uploading it by hand still works, for a deployment that did not (Purser Cloud, or the hands-on demo's
+purser-try), from the repository root, with an admin key that has every scope (and, where admin passkeys are required,
+its step-up header):
 
 ```sh
 curl -sS -X POST "https://<cloud host>/v1/admin/sanctions" \

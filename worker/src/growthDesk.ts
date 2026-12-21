@@ -16,8 +16,13 @@
 // in a log line: a line here names the action and whether it worked, nothing of a company or a person. A lead never
 // written to goes after 90 days, one written to 12 months after its last message; "erase" and "they said stop" delete
 // every row of it at once. After a stop one thing stays: the SHA-256 of the address and of the company's domain, with the
-// day, so that Purser remembers not to write (GDPR Art. 21(3)); whoever holds this store could test a guess against it,
-// but cannot read a name from it.
+// day, so that Purser remembers not to write (GDPR Art. 21(3)).
+//
+// Sealed at rest (./pilotSeal.ts, as the pilot requests' files and optional fields): everything of a company or a person
+// is in one column, `sealed`, AES-256-GCM under a key of its own row. In the clear stay only what the clock and the counts
+// need: a random id, where the conversation stands and dates. The do-not-contact hashes are sealed too, so a copy of the
+// store cannot even be tested against a guess. A row that no longer opens (the secret was changed) is never shown or
+// written to; when one of the do-not-contact list does not open, nothing may be written to anyone.
 //
 // Claude: off unless GROWTH_AGENTS is "on" and the Worker has its key; GROWTH_DAILY_USD a UTC day, kept aside before each
 // call, one page at a time. Without it every step still works: the owner answers the profile's questions and code writes.
@@ -38,6 +43,7 @@ import { parseLegalEntity } from "../../src/lib/legalEntity.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, type AiChainEnv } from "../../src/lib/aiChain.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
+import { SealRefused, type PilotSealer, type SealPlace } from "./pilotSeal.js";
 
 /** The most the desk's agents may spend in a UTC day, in US dollars, and what one call keeps aside before it is made. */
 export const GROWTH_DAILY_USD = 0.5;
@@ -62,20 +68,26 @@ export interface GrowthOptions {
   sender: Sender;
   work: readonly MergedWork[];
 }
-interface Deps extends GrowthOptions { now: () => Date; log: (line: Record<string, unknown>) => void; requests: () => Brief["requests"] }
+interface Deps extends GrowthOptions { now: () => Date; log: (line: Record<string, unknown>) => void; requests: () => Brief["requests"]; sealer: PilotSealer }
 
-interface LeadRow {
-  id: string; company: string; host: string; url: string; source: string; lang: string; fit: string; decided_by: string; facts_json: string; ai_orders: number;
-  channel: string | null; contact: string | null; found: string | null; found_where: string | null; legal_form: string | null;
-  state: string; created_at: number; last_at: number; started_at: number | null; finished_at: number | null;
+/** What is sealed of a company: all that says who it is, what was read about it and where it is written to. */
+interface LeadWords {
+  company: string; host: string; url: string; source: LeadView["read"]; lang: Lang; fit: Fit; decided_by: LeadView["decided_by"]; facts: Fact[]; ai_orders: number;
+  contact: Contact | null;
 }
-interface DraftRow { lead_id: string; kind: string; subject: string; text: string; made_by: string; note: string | null; rev: number }
+/** A company as the desk works with it: its words, opened, and the row they came from. */
+interface Lead extends LeadWords { id: string; state: LeadState; created_at: number; last_at: number; started_at: number | null; finished_at: number | null; stored: string }
+interface LeadRow { id: string; sealed: string; state: string; created_at: number; last_at: number; started_at: number | null; finished_at: number | null }
+interface Draft { kind: DraftKind; rev: number; subject: string; text: string; made_by: DraftView["made_by"]; note: string | null }
+interface Sent { kind: DraftKind; at: number; channel: Contact["channel"]; contact: string; subject: string; text: string }
+
+const GONE = "that company is not on the desk any more";
 
 /** A refusal the owner reads: its status and its words. */
 class Refused extends Error { constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) { super(message); } }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-const newId = (): string => { const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return `GL-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join("")}`; };
+const newId = (kind = "GL"): string => { const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return `${kind}-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => abc[b % abc.length]).join("")}`; };
 const sha256 = async (s: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 /** What stands on the do-not-contact list for a contact: the address, and the company's domain (never a free mailbox's). */
@@ -93,21 +105,64 @@ const stoppedBy = (keys: readonly string[]): string[] => [...new Set(keys.flatMa
   return labels.slice(0, -1).map((_, i) => `site:${labels.slice(i).join(".")}`);
 }))];
 
+const stopHash = (key: string): Promise<string> => sha256(`purser/do-not-contact/v1:${key}`);
+const DRAFT_CHANGED = "This draft changed meanwhile: look again.";
+const LIST_UNREADABLE = "Your do-not-contact list cannot be read with this Worker's key, so nothing may be written to anyone.";
+
 export class GrowthDesk {
   /** One page is read, or one agent asked, at a time. */
   private busy = false;
+  /** The do-not-contact list's hashes already opened, by their stored form: each is opened once. */
+  private readonly opened = new Map<string, string>();
+  /** Counts what is put on that list, so that a check that was under way sees it. */
+  private grown = 0;
 
   constructor(private readonly sql: Sql, private readonly o: Deps) {
-    sql.exec("CREATE TABLE IF NOT EXISTS growth_leads (id TEXT PRIMARY KEY, company TEXT NOT NULL, host TEXT NOT NULL UNIQUE, url TEXT NOT NULL, source TEXT NOT NULL, lang TEXT NOT NULL, fit TEXT NOT NULL, decided_by TEXT NOT NULL, facts_json TEXT NOT NULL, ai_orders INTEGER NOT NULL, channel TEXT, contact TEXT, found TEXT, found_where TEXT, legal_form TEXT, state TEXT NOT NULL, created_at INTEGER NOT NULL, last_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER)");
-    sql.exec("CREATE TABLE IF NOT EXISTS growth_drafts (lead_id TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, made_by TEXT NOT NULL, note TEXT, rev INTEGER NOT NULL)");
-    sql.exec("CREATE TABLE IF NOT EXISTS growth_sent (lead_id TEXT NOT NULL, kind TEXT NOT NULL, channel TEXT NOT NULL, contact TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (lead_id, kind))");
-    // The do-not-contact list: hashes only, so what stays after a stop is what is needed to remember it.
-    sql.exec("CREATE TABLE IF NOT EXISTS growth_blocked (contact_sha256 TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS growth_leads (id TEXT PRIMARY KEY, sealed TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, last_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER)");
+    sql.exec("CREATE TABLE IF NOT EXISTS growth_drafts (lead_id TEXT PRIMARY KEY, kind TEXT NOT NULL, rev INTEGER NOT NULL, sealed TEXT NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS growth_sent (lead_id TEXT NOT NULL, kind TEXT NOT NULL, sealed TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (lead_id, kind))");
+    // The do-not-contact list: hashes only, sealed, so what stays after a stop is what is needed to remember it.
+    sql.exec("CREATE TABLE IF NOT EXISTS growth_blocked (id TEXT PRIMARY KEY, sealed TEXT NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS growth_weeks (monday TEXT PRIMARY KEY, theme TEXT NOT NULL, words_json TEXT, made_by TEXT NOT NULL, why TEXT, posted_json TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS growth_spend (day TEXT PRIMARY KEY, usd REAL NOT NULL)");
   }
 
   private rows<T>(q: string, ...b: (string | number | null)[]): T[] { return this.sql.exec(q, ...b).toArray() as T[]; }
+
+  // ── Sealed rows ──
+
+  private async seal(v: unknown, table: SealPlace["table"], ref: string): Promise<string> { return (await this.o.sealer.sealText(JSON.stringify(v), { table, column: "sealed", ref }))!; }
+  /** A sealed row's words; null when it does not open or was moved: then the row is as good as not there. */
+  private async open<T>(stored: string, table: SealPlace["table"], ref: string): Promise<T | null> {
+    try { return JSON.parse((await this.o.sealer.openText(stored, { table, column: "sealed", ref }))!) as T; } catch (e) {
+      if (e instanceof SealRefused || e instanceof SyntaxError) return null;
+      throw e;
+    }
+  }
+  private async openLead(r: LeadRow): Promise<Lead | null> {
+    const words = await this.open<LeadWords>(r.sealed, "growth_leads", r.id);
+    return words && { ...words, id: r.id, state: r.state as LeadState, created_at: r.created_at, last_at: r.last_at, started_at: r.started_at, finished_at: r.finished_at, stored: r.sealed };
+  }
+  /** Every company that opens, the last touched first, and how many do not. */
+  private async leads(): Promise<{ leads: Lead[]; unreadable: number }> {
+    const rows = this.rows<LeadRow>("SELECT * FROM growth_leads ORDER BY last_at DESC, id");
+    const leads = (await Promise.all(rows.map((r) => this.openLead(r)))).filter((l) => l !== null);
+    return { leads, unreadable: rows.length - leads.length };
+  }
+  /** Writes a company's changed words over the ones that were read; refused when they changed or went in between. */
+  private async saveLead(l: Lead, change: Partial<LeadWords>, first: () => Promise<void> = async () => {}): Promise<void> {
+    const w: LeadWords = { company: l.company, host: l.host, url: l.url, source: l.source, lang: l.lang, fit: l.fit, decided_by: l.decided_by, facts: l.facts, ai_orders: l.ai_orders, contact: l.contact, ...change };
+    const sealed = await this.seal(w, "growth_leads", l.id);
+    await first();
+    this.unchanged(l);
+    this.sql.exec("UPDATE growth_leads SET sealed = ?, last_at = ? WHERE id = ?", sealed, this.t(), l.id);
+  }
+  /** Asked right before a write, with nothing awaited in between: the company is still there, as it was read. */
+  private unchanged(l: Lead): void {
+    const now = this.rows<{ sealed: string }>("SELECT sealed FROM growth_leads WHERE id = ?", l.id)[0];
+    if (!now) throw new Refused(404, GONE);
+    if (now.sealed !== l.stored) throw new Refused(409, "This company changed meanwhile: look again.");
+  }
 
   /** Deletes what is past its time, and anything left of a lead that is gone. */
   prune(): void {
@@ -148,15 +203,15 @@ export class GrowthDesk {
   private async act(a: GrowthAction): Promise<Record<string, unknown>> {
     switch (a.action) {
       case "check": return this.alone(() => this.check(a));
-      case "decide": this.lead(a.id); this.sql.exec("UPDATE growth_leads SET fit = ?, decided_by = 'owner', last_at = ? WHERE id = ?", a.fit, this.t(), a.id); if (a.fit === "no_fit") this.dropDraft(a.id); return { say: a.fit === "fit" ? "Marked as a fit." : "Marked as no fit." };
+      case "decide": await this.saveLead(await this.lead(a.id), { fit: a.fit, decided_by: "owner" }); if (a.fit === "no_fit") this.dropDraft(a.id); return { say: a.fit === "fit" ? "Marked as a fit." : "Marked as no fit." };
       case "contact": return this.contact(a);
       case "write": return this.alone(() => this.write(a.id));
       case "edit": return this.edit(a);
       case "sent": return this.sent(a.id, a.rev);
       case "replied": return this.replied(a.id, a.answer ?? "");
       case "state": return this.setState(a.id, a.state);
-      case "stop": await this.block(this.keysOf(this.lead(a.id)), "stop"); return { stopped: true, say: "Erased. Purser will not write to them again." };
-      case "erase": this.lead(a.id); this.eraseLead(a.id); return { say: "Erased." };
+      case "stop": await this.block(await this.keysOf(await this.lead(a.id)), "stop"); return { stopped: true, say: "Erased. Purser will not write to them again." };
+      case "erase": await this.lead(a.id); this.eraseLead(a.id); return { say: "Erased." };
       case "block": { const keys = this.typedKeys(a.contact); const n = await this.block(keys, "owner"); return { say: n ? "On the do-not-contact list; what the desk held about them is erased." : "On the do-not-contact list." }; }
       case "is_blocked": return (await this.blocked(this.typedKeys(a.contact))) ? { blocked: true, say: "On the do-not-contact list: do not write." } : { blocked: false, say: "Not on the list." };
       case "week": return this.alone(() => this.makeWeek());
@@ -170,9 +225,10 @@ export class GrowthDesk {
     this.busy = true;
     try { return await run(); } finally { this.busy = false; }
   }
-  private lead(id: string): LeadRow {
-    const l = this.rows<LeadRow>("SELECT * FROM growth_leads WHERE id = ?", id)[0];
-    if (!l) throw new Refused(404, "that company is not on the desk any more");
+  private async lead(id: string): Promise<Lead> {
+    const r = this.rows<LeadRow>("SELECT * FROM growth_leads WHERE id = ?", id)[0], l = r && await this.openLead(r);
+    if (!r) throw new Refused(404, GONE);
+    if (!l) throw new Refused(409, "This company was stored under another key and cannot be read.");
     return l;
   }
   private dropDraft(id: string): void { this.sql.exec("DELETE FROM growth_drafts WHERE lead_id = ?", id); }
@@ -187,20 +243,54 @@ export class GrowthDesk {
     const site = publicPageUrl(typed);
     return site.ok && /\./.test(typed) ? blockKeys(null, site.host) : blockKeys(typed, null);
   }
+  /** The list's hashes; `whole` is false when one of them does not open, and then nobody may be written to. */
+  private async stops(): Promise<{ hashes: Map<string, string>; whole: boolean }> {
+    const hashes = new Map<string, string>();
+    let whole = true;
+    for (const b of this.rows<{ id: string; sealed: string }>("SELECT id, sealed FROM growth_blocked")) {
+      const h = this.opened.get(b.sealed) ?? await this.open<string>(b.sealed, "growth_blocked", b.id);
+      if (h === null) { whole = false; continue; }
+      this.opened.set(b.sealed, h);
+      hashes.set(h, b.id);
+    }
+    return { hashes, whole };
+  }
+  private async hit(keys: readonly string[], hashes: ReadonlyMap<string, string>): Promise<boolean> {
+    for (const k of stoppedBy(keys)) if (hashes.has(await stopHash(k))) return true;
+    return false;
+  }
+  /** Whether one of the keys is on the list, and whether the list could be read whole; asked again when it grew meanwhile. */
+  private async onList(keys: readonly string[]): Promise<{ stopped: boolean; whole: boolean }> {
+    for (;;) {
+      const grown = this.grown, { hashes, whole } = await this.stops(), stopped = await this.hit(keys, hashes);
+      if (grown === this.grown) return { stopped, whole };
+    }
+  }
+  /** Whether they are on the list. A list that cannot be read whole refuses, whoever is asked about. */
   private async blocked(keys: readonly string[]): Promise<boolean> {
-    for (const k of stoppedBy(keys)) if (this.rows("SELECT 1 FROM growth_blocked WHERE contact_sha256 = ?", await sha256(`purser/do-not-contact/v1:${k}`)).length) return true;
+    const { stopped, whole } = await this.onList(keys);
+    if (stopped) return true;
+    if (!whole) throw new Refused(409, LIST_UNREADABLE, { rule: "Do 4" });
     return false;
   }
   /** Puts the keys on the list and erases every lead they stop; how many went. */
   private async block(keys: readonly string[], why: "stop" | "owner"): Promise<number> {
-    for (const k of keys) this.sql.exec("INSERT OR IGNORE INTO growth_blocked (contact_sha256, why, at) VALUES (?, ?, ?)", await sha256(`purser/do-not-contact/v1:${k}`), why, this.t());
+    const { hashes } = await this.stops();
+    for (const k of keys) {
+      const h = await stopHash(k);
+      if (hashes.has(h)) continue;
+      const id = newId("NC"), sealed = await this.seal(h, "growth_blocked", id);
+      this.sql.exec("INSERT INTO growth_blocked (id, sealed, why, at) VALUES (?, ?, ?, ?)", id, sealed, why, this.t());
+      this.grown++;
+      hashes.set(h, id);
+    }
     let n = 0;
-    for (const l of this.rows<LeadRow>("SELECT * FROM growth_leads")) if (await this.blocked(blockKeys(l.contact, l.host))) { this.eraseLead(l.id); n++; }
+    for (const l of (await this.leads()).leads) if (await this.hit(await this.keysOf(l), hashes)) { this.eraseLead(l.id); n++; }
     return n;
   }
   /** Every address this lead was or would be written at, and its site. */
-  private keysOf(l: LeadRow): string[] {
-    return [...new Set([l.contact, ...this.rows<{ contact: string }>("SELECT contact FROM growth_sent WHERE lead_id = ?", l.id).map((s) => s.contact)].flatMap((c) => blockKeys(c, l.host)))];
+  private async keysOf(l: Lead): Promise<string[]> {
+    return [...new Set([l.contact?.address ?? null, ...(await this.sentOf(l.id)).map((s) => s.contact)].flatMap((c) => blockKeys(c, l.host)))];
   }
   private async refuseBlocked(contact: string | null, host: string): Promise<void> {
     if (await this.blocked(blockKeys(contact, host))) throw new Refused(409, "They are on your do-not-contact list: they asked Purser to stop, or you put them there. Nothing is written.", { rule: "Do 4", blocked: true });
@@ -237,7 +327,7 @@ export class GrowthDesk {
     if (!site.ok) throw new Refused(400, `The website: ${site.why}.`);
     const free = async () => {
       await this.refuseBlocked(null, site.host);
-      const here = this.rows<{ id: string }>("SELECT id FROM growth_leads WHERE host = ?", site.host)[0];
+      const here = (await this.leads()).leads.find((l) => l.host === site.host);
       if (here) throw new Refused(409, "That company is already on the desk.", { lead: here.id });
     };
     await free();
@@ -252,91 +342,104 @@ export class GrowthDesk {
     const seen = pageForAgent(text), from = source === "pasted" ? "the text you pasted" : url;
     const r = await this.agent((ask) => askFit(ask, seen.text, from));
     const read = "facts" in r ? r.facts : null, facts = read ?? openFacts(from);
+    const id = newId();
+    const sealed = await this.seal({ company: tidy(a.company).replace(/\n/g, " "), host: site.host, url, source, lang: a.lang, fit: decideFit(facts), decided_by: read ? "agent" : "none", facts, ai_orders: seen.removed, contact: null } satisfies LeadWords, "growth_leads", id);
     // Read again after the wait: a stop or an erase that came in between stands.
     await free();
-    const id = newId(), t = this.t();
-    this.sql.exec("INSERT INTO growth_leads (id, company, host, url, source, lang, fit, decided_by, facts_json, ai_orders, state, created_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
-      id, tidy(a.company).replace(/\n/g, " "), site.host, url, source, a.lang, decideFit(facts), read ? "agent" : "none", JSON.stringify(facts), seen.removed, t, t);
+    const t = this.t();
+    this.sql.exec("INSERT INTO growth_leads (id, sealed, state, created_at, last_at) VALUES (?, ?, 'open', ?, ?)", id, sealed, t, t);
     return { lead: id, say: "unavailable" in r ? `${r.unavailable} Read the page yourself and decide.` : "Checked." };
   }
 
   // ── The contact and the messages ──
 
-  private contactOf(l: LeadRow): Contact | null {
-    return l.contact ? { channel: l.channel as Contact["channel"], address: l.contact, found: l.found as Contact["found"], found_where: l.found_where ?? "", legal_form: l.legal_form as Contact["legal_form"] } : null;
-  }
   private async contact(a: Extract<GrowthAction, { action: "contact" }>): Promise<Record<string, unknown>> {
-    const l = this.lead(a.id), address = a.channel === "email" ? a.address.toLowerCase() : a.address;
-    await this.refuseBlocked(address, l.host);
-    this.sql.exec("UPDATE growth_leads SET channel = ?, contact = ?, found = ?, found_where = ?, legal_form = ?, lang = ?, last_at = ? WHERE id = ?", a.channel, address, a.found, a.found_where, a.legal_form, a.lang, this.t(), l.id);
+    const l = await this.lead(a.id);
+    const contact: Contact = { channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form };
+    await this.saveLead(l, { contact, lang: a.lang }, () => this.refuseBlocked(contact.address, l.host));
     // A draft written for another contact names the wrong source: it goes.
     this.dropDraft(l.id);
-    const no = contactRefusals({ channel: a.channel, address, found: a.found, found_where: a.found_where, legal_form: a.legal_form }, l.host);
-    return { say: no.length ? "Kept, but Purser may not write there yet." : "Kept." };
+    return { say: contactRefusals(contact, l.host).length ? "Kept, but Purser may not write there yet." : "Kept." };
   }
-  private sentOf(id: string): { kind: DraftKind; at: number }[] { return this.rows<{ kind: DraftKind; at: number }>("SELECT kind, at FROM growth_sent WHERE lead_id = ? ORDER BY at", id); }
+  private sentAt(id: string): { kind: DraftKind; at: number }[] { return this.rows<{ kind: DraftKind; at: number }>("SELECT kind, at FROM growth_sent WHERE lead_id = ? ORDER BY at", id); }
+  private async sentOf(id: string): Promise<Sent[]> {
+    const rows = this.rows<{ kind: DraftKind; at: number; sealed: string }>("SELECT kind, at, sealed FROM growth_sent WHERE lead_id = ? ORDER BY at", id);
+    const all = await Promise.all(rows.map(async (r) => { const w = await this.open<Omit<Sent, "kind" | "at">>(r.sealed, "growth_sent", `${id}/${r.kind}`); return w && { ...w, kind: r.kind, at: r.at }; }));
+    return all.filter((s) => s !== null);
+  }
   /** Why no message may go to this lead now, whatever its words are; checked before a draft is made, shown or sent. */
-  private async closed(l: LeadRow, kind: DraftKind): Promise<Refusal[]> {
-    const stopped = await this.blocked(blockKeys(l.contact, l.host));
+  private async closed(l: Lead, kind: DraftKind): Promise<Refusal[]> {
+    const { stopped, whole } = await this.onList(blockKeys(l.contact?.address ?? null, l.host));
     if (stopped) return timeRefusals(kind, [], { stopped: true, replied: false }, this.t());
+    if (!whole) return [{ rule: "Do 4", why: LIST_UNREADABLE }];
     if (l.fit !== "fit") return [{ rule: "Do 1", why: "Only to a company that fits: decide that first." }];
     if (l.state === "closed" || l.state === "finished" || l.state === "pilot") return [{ rule: "Don't 4", why: "This conversation is not open." }];
-    return [...contactRefusals(this.contactOf(l), l.host), ...timeRefusals(kind, this.sentOf(l.id).map((s) => s.at), { stopped: false, replied: l.state !== "open" }, this.t())];
+    return [...contactRefusals(l.contact, l.host), ...timeRefusals(kind, this.sentAt(l.id).map((s) => s.at), { stopped: false, replied: l.state !== "open" }, this.t())];
   }
 
   private async write(id: string): Promise<Record<string, unknown>> {
-    const l = this.lead(id), sent = this.sentOf(id), kind = nextKind(sent.length);
+    const l = await this.lead(id), sent = this.sentAt(id), kind = nextKind(sent.length);
     if (!kind) throw new Refused(409, "Two follow-ups are the most. Leave it here.", { rule: "Don't 4" });
     const no = await this.closed(l, kind);
     if (no.length) throw new Refused(409, no[0]!.why, { rule: no[0]!.rule, refusals: no });
-    const contact = this.contactOf(l)!, lang = l.lang as Lang, facts = JSON.parse(l.facts_json) as Fact[], sender = this.o.sender;
+    const contact = l.contact!, { lang, facts } = l, sender = this.o.sender;
     if (kind !== "first") {
-      const m = followUp({ company: l.company, kind, firstSentAt: sent[0]!.at, sender, lang });
-      this.saveDraft(id, kind, m, "code", null);
+      await this.saveDraft(l, { kind, ...followUp({ company: l.company, kind, firstSentAt: sent[0]!.at, sender, lang }), made_by: "code", note: null });
       return { say: "The follow-up is ready to read." };
     }
     const r = await this.agent((ask) => askOpening(ask, l.company, facts, lang));
     const opening = "opening" in r ? r.opening : null;
     const note = opening ? null : "unavailable" in r ? `${r.unavailable} Code wrote this one.` : `The agent's words were refused (${"refused" in r ? r.refused : ""}). Code wrote this one.`;
-    // Read again after the wait: erased, stopped or changed in between, nothing is kept.
-    const now = this.lead(id), still = await this.closed(now, kind);
-    if (still.length || now.contact !== l.contact || now.found_where !== l.found_where) throw new Refused(409, still[0]?.why ?? "The contact changed while the agent was writing: write it again.");
-    this.saveDraft(id, kind, firstMessage({ company: l.company, host: l.host, facts, opening, contact, sender, lang }), opening ? "agent" : "code", note);
+    await this.saveDraft(l, { kind, ...firstMessage({ company: l.company, host: l.host, facts, opening, contact, sender, lang }), made_by: opening ? "agent" : "code", note });
     return { say: "The message is ready to read." };
   }
-  private saveDraft(id: string, kind: DraftKind, m: { subject: string; text: string }, by: DraftView["made_by"], note: string | null): void {
-    const rev = (this.rows<{ rev: number }>("SELECT rev FROM growth_drafts WHERE lead_id = ?", id)[0]?.rev ?? 0) + 1;
-    this.sql.exec("INSERT OR REPLACE INTO growth_drafts (lead_id, kind, subject, text, made_by, note, rev) VALUES (?, ?, ?, ?, ?, ?, ?)", id, kind, m.subject, m.text, by, note, rev);
+  private draftRev(id: string): number { return this.rows<{ rev: number }>("SELECT rev FROM growth_drafts WHERE lead_id = ?", id)[0]?.rev ?? 0; }
+  /**
+   * Keeps a draft for the company as it was read. Sealed first; then, as the last thing before the write, everything is
+   * asked again: erased, stopped or changed while an agent wrote or a key was made, nothing is kept.
+   */
+  private async saveDraft(l: Lead, d: Omit<Draft, "rev">): Promise<void> {
+    const was = this.draftRev(l.id), rev = was + 1;
+    const sealed = await this.seal({ subject: d.subject, text: d.text, made_by: d.made_by, note: d.note }, "growth_drafts", `${l.id}/${rev}`);
+    const state = this.rows<{ state: LeadState }>("SELECT state FROM growth_leads WHERE id = ?", l.id)[0]?.state ?? l.state;
+    const no = await this.closed({ ...l, state }, d.kind);
+    this.unchanged(l);
+    if (no.length) throw new Refused(409, no[0]!.why, { rule: no[0]!.rule, refusals: no });
+    if (this.draftRev(l.id) !== was) throw new Refused(409, DRAFT_CHANGED);
+    this.sql.exec("INSERT OR REPLACE INTO growth_drafts (lead_id, kind, rev, sealed) VALUES (?, ?, ?, ?)", l.id, d.kind, rev, sealed);
   }
 
   /**
    * The draft as the owner may see it. The do-not-contact list and the contact's own rules are read first: when one
    * refuses, the words are not given at all. Then the words are checked; a refused draft can be changed, never copied.
    */
-  private async draftView(l: LeadRow): Promise<DraftView | null> {
-    const d = this.rows<DraftRow>("SELECT * FROM growth_drafts WHERE lead_id = ?", l.id)[0];
-    if (!d) return null;
-    const kind = d.kind as DraftKind, base = { kind, rev: d.rev, made_by: d.made_by as DraftView["made_by"], note: d.note };
-    const no = await this.closed(l, kind);
+  private async draftView(l: Lead): Promise<DraftView | null> {
+    const r = this.rows<{ kind: DraftKind; rev: number; sealed: string }>("SELECT kind, rev, sealed FROM growth_drafts WHERE lead_id = ?", l.id)[0];
+    const w = r && await this.open<Omit<Draft, "kind" | "rev">>(r.sealed, "growth_drafts", `${l.id}/${r.rev}`);
+    if (!r || !w) return null;
+    const base = { kind: r.kind, rev: r.rev, made_by: w.made_by, note: w.note };
+    const no = await this.closed(l, r.kind);
     if (no.length) return { ...base, subject: "", text: "", refusals: no, ready: false };
-    const facts = JSON.parse(l.facts_json) as Fact[];
-    const refusals = textRefusals(d.subject, d.text, { kind, lang: l.lang as Lang, contact: this.contactOf(l)!, sender: this.o.sender, known: `${knownWords(facts)}\n${l.company}` });
-    return { ...base, subject: d.subject, text: d.text, refusals, ready: refusals.length === 0 };
+    const refusals = textRefusals(w.subject, w.text, { kind: r.kind, lang: l.lang, contact: l.contact!, sender: this.o.sender, known: `${knownWords(l.facts)}\n${l.company}` });
+    return { ...base, subject: w.subject, text: w.text, refusals, ready: refusals.length === 0 };
   }
 
   private async edit(a: Extract<GrowthAction, { action: "edit" }>): Promise<Record<string, unknown>> {
-    const l = this.lead(a.id), d = await this.draftView(l);
-    if (!d || d.rev !== a.rev) throw new Refused(409, "This draft changed meanwhile: look again.");
-    this.saveDraft(l.id, d.kind, { subject: a.subject.replace(/\s+/g, " ").trim(), text: a.text.replace(/\r\n?/g, "\n").trim() }, "owner", null);
+    const l = await this.lead(a.id), d = await this.draftView(l);
+    if (!d || d.rev !== a.rev) throw new Refused(409, DRAFT_CHANGED);
+    await this.saveDraft(l, { kind: d.kind, subject: a.subject.replace(/\s+/g, " ").trim(), text: a.text.replace(/\r\n?/g, "\n").trim(), made_by: "owner", note: null });
     const now = await this.draftView(l);
     return { say: now?.ready ? "Kept. It passes every rule." : "Kept, but it breaks a rule: see below." };
   }
 
   private async sent(id: string, rev: number): Promise<Record<string, unknown>> {
-    const l = this.lead(id), d = await this.draftView(l);
-    if (!d || d.rev !== rev) throw new Refused(409, "This draft changed meanwhile: look again.");
+    const l = await this.lead(id), d = await this.draftView(l);
+    if (!d || d.rev !== rev) throw new Refused(409, DRAFT_CHANGED);
     if (!d.ready) throw new Refused(409, d.refusals[0]!.why, { rule: d.refusals[0]!.rule, refusals: d.refusals });
-    this.sql.exec("INSERT INTO growth_sent (lead_id, kind, channel, contact, subject, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, d.kind, l.channel!, l.contact!, d.subject, d.text, this.t());
+    const sealed = await this.seal({ channel: l.contact!.channel, contact: l.contact!.address, subject: d.subject, text: d.text } satisfies Omit<Sent, "kind" | "at">, "growth_sent", `${id}/${d.kind}`);
+    this.unchanged(l);
+    if (this.draftRev(id) !== rev) throw new Refused(409, DRAFT_CHANGED);
+    this.sql.exec("INSERT INTO growth_sent (lead_id, kind, sealed, at) VALUES (?, ?, ?, ?)", id, d.kind, sealed, this.t());
     this.sql.exec("UPDATE growth_leads SET last_at = ? WHERE id = ?", this.t(), id);
     this.dropDraft(id);
     return { say: "Noted. The next step is theirs." };
@@ -344,18 +447,18 @@ export class GrowthDesk {
 
   /** They answered. Their words are read once, by code, for a request to stop; they are not kept and no model sees them. */
   private async replied(id: string, answer: string): Promise<Record<string, unknown>> {
-    const l = this.lead(id);
+    const l = await this.lead(id);
     if (asksToStop(answer)) {
-      await this.block(this.keysOf(l), "stop");
+      await this.block(await this.keysOf(l), "stop");
       return { stopped: true, say: "They asked to stop: erased, and Purser will not write to them again." };
     }
-    if (!this.sentOf(id).length) throw new Refused(409, "Nothing was sent to them yet.");
+    if (!this.sentAt(id).length) throw new Refused(409, "Nothing was sent to them yet.");
     this.sql.exec("UPDATE growth_leads SET state = 'replied', last_at = ? WHERE id = ?", this.t(), id);
     this.dropDraft(id);
     return { say: "Write back yourself. No follow-up is made any more." };
   }
-  private setState(id: string, state: Exclude<LeadState, "open" | "replied">): Record<string, unknown> {
-    const l = this.lead(id), t = this.t();
+  private async setState(id: string, state: Exclude<LeadState, "open" | "replied">): Promise<Record<string, unknown>> {
+    const l = await this.lead(id), t = this.t();
     if (state === "finished" && !l.started_at) throw new Refused(409, "Mark the pilot as started first.");
     this.sql.exec("UPDATE growth_leads SET state = ?, last_at = ?, started_at = ?, finished_at = ? WHERE id = ?", state, t, state === "pilot" ? l.started_at ?? t : l.started_at, state === "finished" ? t : l.finished_at, id);
     this.dropDraft(id);
@@ -394,12 +497,12 @@ export class GrowthDesk {
 
   // ── What the page shows ──
 
-  private async leadView(l: LeadRow): Promise<LeadView> {
-    const contact = this.contactOf(l), sent = this.sentOf(l.id), kind = l.state === "open" && l.fit !== "no_fit" ? nextKind(sent.length) : null;
+  private async leadView(l: Lead): Promise<LeadView> {
+    const sent = this.sentAt(l.id), kind = l.state === "open" && l.fit !== "no_fit" ? nextKind(sent.length) : null;
     const from = kind && sent.length ? sent.at(-1)!.at + FOLLOW_UP_DAYS * DAY_MS : 0;
     const v = {
-      id: l.id, company: l.company, host: l.host, url: l.url, read: l.source as LeadView["read"], lang: l.lang as Lang, fit: l.fit as Fit, decided_by: l.decided_by as LeadView["decided_by"],
-      facts: JSON.parse(l.facts_json) as Fact[], ai_orders: l.ai_orders, contact, contact_refusals: contact ? contactRefusals(contact, l.host) : [], state: l.state as LeadState,
+      id: l.id, company: l.company, host: l.host, url: l.url, read: l.source, lang: l.lang, fit: l.fit, decided_by: l.decided_by,
+      facts: l.facts, ai_orders: l.ai_orders, contact: l.contact, contact_refusals: l.contact ? contactRefusals(l.contact, l.host) : [], state: l.state,
       sent: sent.map((s) => ({ kind: s.kind, at: new Date(s.at).toISOString() })),
       next: kind ? { kind, from: from > this.t() ? new Date(from).toISOString() : null } : null,
       draft: await this.draftView(l),
@@ -410,34 +513,42 @@ export class GrowthDesk {
 
   private async state(): Promise<GrowthState> {
     this.prune();
-    const leads: LeadView[] = [];
-    for (const l of this.rows<LeadRow>("SELECT * FROM growth_leads ORDER BY last_at DESC, id")) leads.push(await this.leadView(l));
+    const held = await this.leads(), leads: LeadView[] = [];
+    for (const l of held.leads) leads.push(await this.leadView(l));
     const count = (col: "started_at" | "finished_at") => this.rows<{ n: number }>(`SELECT COUNT(*) AS n FROM growth_leads WHERE ${col} IS NOT NULL`)[0]!.n;
     const week = this.weekView(), why = this.agentsOff();
     return {
       agents: { on: why === null, why, spent_usd: Math.round(this.spentToday() * 1e4) / 1e4, budget_usd: GROWTH_DAILY_USD },
       sender: this.o.sender, about: PROFILE.criteria,
       brief: mondayBrief({ monday: mondayOf(this.t()), leads, week, requests: this.o.requests(), pilots: { started: count("started_at"), finished: count("finished_at") } }),
-      leads, week, blocked: this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM growth_blocked")[0]!.n,
+      leads, unreadable: held.unreadable, week, blocked: this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM growth_blocked")[0]!.n,
     };
   }
 
   // ── A person's rights (./pilotDesk.ts subject) ──
 
   /** What the desk holds for one e-mail address: the company, where the address was found and every message sent there. */
-  exportFor(email: string): Record<string, unknown>[] {
-    return this.leadsAt(email).map((l) => ({
-      company: l.company, website: l.host, address: l.contact, found: l.found, found_where: l.found_where, legal_form: l.legal_form, state: l.state, checked_at: new Date(l.created_at).toISOString(),
-      messages: this.rows<{ subject: string; text: string; at: number }>("SELECT subject, text, at FROM growth_sent WHERE lead_id = ? ORDER BY at", l.id).map((m) => ({ subject: m.subject, text: m.text, sent_at: new Date(m.at).toISOString() })),
+  async exportFor(email: string): Promise<{ outreach: Record<string, unknown>[]; outreach_unreadable?: number }> {
+    const { mine, unreadable } = await this.leadsAt(email);
+    const outreach = mine.map(({ l, sent }) => ({
+      company: l.company, website: l.host, address: l.contact?.address ?? null, found: l.contact?.found ?? null, found_where: l.contact?.found_where ?? null, legal_form: l.contact?.legal_form ?? null, state: l.state, checked_at: new Date(l.created_at).toISOString(),
+      messages: sent.map((m) => ({ address: m.contact, subject: m.subject, text: m.text, sent_at: new Date(m.at).toISOString() })),
     }));
+    return { outreach, ...unreadable };
   }
   /** Erases every lead with that address; how many. The do-not-contact list is not touched: it holds no name to erase. */
-  eraseFor(email: string): number {
-    const mine = this.leadsAt(email);
-    for (const l of mine) this.eraseLead(l.id);
-    return mine.length;
+  async eraseFor(email: string): Promise<{ outreach: number; outreach_unreadable?: number }> {
+    const { mine, unreadable } = await this.leadsAt(email);
+    for (const { l } of mine) this.eraseLead(l.id);
+    return { outreach: mine.length, ...unreadable };
   }
-  private leadsAt(email: string): LeadRow[] {
-    return this.rows<LeadRow>("SELECT * FROM growth_leads WHERE lower(contact) = lower(?) OR id IN (SELECT lead_id FROM growth_sent WHERE lower(contact) = lower(?))", email, email);
+  /** The leads an address belongs to; and, so that an answer never claims more than was read, how many rows did not open. */
+  private async leadsAt(email: string): Promise<{ mine: { l: Lead; sent: Sent[] }[]; unreadable: { outreach_unreadable?: number } }> {
+    const held = await this.leads(), at = email.trim().toLowerCase(), mine: { l: Lead; sent: Sent[] }[] = [];
+    for (const l of held.leads) {
+      const sent = await this.sentOf(l.id);
+      if ([l.contact?.address, ...sent.map((s) => s.contact)].some((c) => c?.toLowerCase() === at)) mine.push({ l, sent });
+    }
+    return { mine, unreadable: held.unreadable ? { outreach_unreadable: held.unreadable } : {} };
   }
 }
