@@ -8,8 +8,8 @@
 import { describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { addSupplierContact, changeOfPayeeChange, normaliseContact, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome } from "../src/policy/callbackVerify.js";
-import { contactsIn, verificationRefusal } from "../src/policy/changeVerification.js";
+import { addSupplierContact, changeOfPayeeChange, openCallbackTask, recordCallbackOutcome, statementToSign, type CallbackOutcome } from "../src/policy/callbackVerify.js";
+import { addressesIn, digitRuns, verificationRefusal } from "../src/policy/changeVerification.js";
 import { checkThenProposePayeeChange, executePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -89,11 +89,74 @@ describe("the person's verification of a bank-detail change", () => {
     expect(recordVerification(db, id, { by: "max", how: GOOD_HOW, actor: "human" }, at(1)).status).toBe("VERIFIED");
   });
 
-  it("reads phone numbers and addresses out of a sentence, not IBANs, account numbers inside them, or dates", () => {
-    expect(contactsIn(`called ${KNOWN_PHONE} on 21.12.2026, confirmed DE02 1001 0010 0006 8201 01, mail Ok@X.example`).map((c) => [c.kind, c.value_norm]))
-      .toEqual([["email", "ok@x.example"], ["phone", normaliseContact("phone", KNOWN_PHONE)]]);
+  it("reads digit runs and addresses out of a sentence; with no document, nothing is refused", () => {
+    expect(digitRuns("Tel ０３０ １２３４５６７８, Fax 030-1234-5679")).toEqual(["03012345678", "03012345679"]);
+    expect(addressesIn("mail Ok@X.example")).toEqual(["ok@x.example"]);
     const db = openDb(":memory:");
-    expect(verificationRefusal(db, `called ${INVOICE_PHONE}`, null)).toBeNull();
+    expect(verificationRefusal(db, `called ${INVOICE_PHONE}`, { source: null, vendor: VENDOR, requestedAt: T0.toISOString() })).toBeNull();
+  });
+});
+
+/** A change whose document prints "Tel 030 12345678" (in full-width digits too) at the end of a long text. */
+function printed(db: DB, phone = "030 12345678", source = "BTX-2026-14"): string {
+  db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
+  db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, extracted_json, status) VALUES (?, ?, '1850.00', 'EUR', '2026-12-30', ?, 'PBNKDEFFXXX', 'd3', ?, 'BLOCKED')")
+    .run(source, VENDOR, ibanSha(NEW), JSON.stringify({ terms: "x".repeat(3000), footer: `IBAN ${NEW} Tel ${phone}` }));
+  return requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source }, "treasury", T0).change_id;
+}
+
+describe("the number beside a date, a time or another number (second review, B1)", () => {
+  const refusedOn = (phone: string, how: string) => {
+    const db = openDb(":memory:");
+    const id = printed(db, phone);
+    expect(() => recordVerification(db, id, { by: "max", how, actor: "human" }, at(1)), how).toThrow(/the number ending 5678 in your verification appears in the document the change came with \(BTX-2026-14\)/);
+    expect(changeRow(db, id).status).toBe("REQUESTED");
+  };
+
+  it("is refused with a date after it, a date before it, a time in brackets, or another number beside it", () => {
+    refusedOn("030 12345678", "Called 030 12345678 04.12.2026, they confirmed");
+    refusedOn("030 12345678", "On 04.12.2026 030 12345678 confirmed the new account");
+    refusedOn("030 12345678", "Called 030 12345678 (10:15), they confirmed");
+    refusedOn("030 12345678", "tried 0711 2345670 030 12345678 and they confirmed");
+  });
+
+  it("is refused when the document prints it in full-width digits, and when the sentence is long", () => {
+    refusedOn("０３０ １２３４５６７８", "Called 030 12345678, they confirmed");
+    refusedOn("030 12345678", `${"We checked the contract and the order history carefully. ".repeat(50)}Then called 030 12345678 and they confirmed`);
+  });
+
+  it("stands with a date or time alone, and a number the document does not print", () => {
+    const db = openDb(":memory:");
+    const id = printed(db);
+    expect(recordVerification(db, id, { by: "max", how: "Called +49 7121 555 0199 on 04.12.2026 at 10:15, from our 2025 framework contract; confirmed", actor: "human" }, at(1)).status).toBe("VERIFIED");
+  });
+});
+
+describe("the supplier's own number, printed on its genuine invoice too (second review, B5)", () => {
+  it("stands when it is in the master data from before the change and not taken from this document", () => {
+    const db = openDb(":memory:");
+    const id = printed(db, KNOWN_PHONE);
+    addSupplierContact(db, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "contract", sourceRef: "Rahmenvertrag 2025" }, "human", BEFORE);
+    expect(recordVerification(db, id, { by: "max", how: `Called ${KNOWN_PHONE} (our contract), they confirmed`, actor: "human" }, at(1)).status).toBe("VERIFIED");
+  });
+
+  it("is refused when the contact was added after the change was requested, or was taken from this document", () => {
+    const late = openDb(":memory:");
+    const a = printed(late, KNOWN_PHONE);
+    addSupplierContact(late, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "master_data" }, "human", at(0.5));
+    expect(() => recordVerification(late, a, { by: "max", how: `Called ${KNOWN_PHONE}, they confirmed`, actor: "human" }, at(1))).toThrow(/the number ending 0199 in your verification appears/);
+    const taken = openDb(":memory:");
+    const b = printed(taken, KNOWN_PHONE);
+    addSupplierContact(taken, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "master_data", sourceRef: "BTX-2026-14" }, "human", BEFORE);
+    expect(() => recordVerification(taken, b, { by: "max", how: `Called ${KNOWN_PHONE}, they confirmed`, actor: "human" }, at(1))).toThrow(/the number ending 0199 in your verification appears/);
+  });
+
+  it("a known number does not hide an unknown one beside it", () => {
+    const db = openDb(":memory:");
+    printed(db, "030 12345678");
+    const id = (db.prepare("SELECT change_id FROM payee_changes").get() as { change_id: string }).change_id;
+    addSupplierContact(db, { vendor: VENDOR, kind: "phone", value: KNOWN_PHONE, source: "contract" }, "human", BEFORE);
+    expect(() => recordVerification(db, id, { by: "max", how: `Called ${KNOWN_PHONE} 030 12345678, they confirmed`, actor: "human" }, at(1))).toThrow(/the number ending 5678/);
   });
 });
 

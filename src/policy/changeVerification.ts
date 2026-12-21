@@ -18,7 +18,7 @@
 
 import type { DB } from "../db/open.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
-import { normaliseContact, recordedDenial, textCarries, textOfSource } from "./callbackVerify.js";
+import { normaliseContact, recordedDenial, textOfSource, type ContactRow } from "./callbackVerify.js";
 
 /**
  * The text with its real IBANs blanked out: a country code with a registered length, two check digits, then exactly that
@@ -48,37 +48,79 @@ export function withoutIbans(text: string): string {
   return out.join("");
 }
 const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
-/** A phone number as people write one: an optional + or 00, then 8 to 15 digits with spaces, dots, dashes or brackets. */
-const PHONE = /(?:\+|\b00)?\(?\d[\d ()./-]{5,24}\d/g;
-/** A date as people write one (2026-12-04, 04.12.2026, 4/12/26): no phone number. */
-const DATE = /^\(?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{2,4})\)?$/;
+/** The shortest digit window compared: 8 digits, the shortest phone number with its area code that this check reads. */
+export const PHONE_WINDOW = 8;
 
-/** The phone numbers and addresses a sentence names, normalised as the master data normalises contacts. */
-export function contactsIn(text: string): { kind: "phone" | "email"; value: string; value_norm: string }[] {
-  const out: { kind: "phone" | "email"; value: string; value_norm: string }[] = [];
-  const plain = text.normalize("NFKC").slice(0, 2000);
-  for (const m of plain.match(EMAIL) ?? []) out.push({ kind: "email", value: m, value_norm: normaliseContact("email", m) });
-  const rest = withoutIbans(plain.replace(EMAIL, " "));
-  for (const m of rest.match(PHONE) ?? []) {
-    const digits = m.replace(/\D/g, "");
-    if (digits.length >= 8 && digits.length <= 15 && !DATE.test(m.trim())) out.push({ kind: "phone", value: m.trim(), value_norm: normaliseContact("phone", m) });
-  }
-  return out;
+/** A date (2026-12-04, 04.12.2026, 4/12/26) or a time (10:15, 10:15:30), checked for its values, replaced by a break. */
+function withoutDatesAndTimes(text: string): string {
+  const day = (d: string, m: string) => Number(d) >= 1 && Number(d) <= 31 && Number(m) >= 1 && Number(m) <= 12;
+  return text
+    .replace(/(?<!\d)(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g, (all, _y: string, m: string, d: string) => (day(d, m) ? " | " : all))
+    .replace(/(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)/g, (all, d: string, m: string) => (day(d, m) || day(m, d) ? " | " : all))
+    .replace(/(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g, " | ");
 }
 
 /**
- * Why a person's sentence cannot stand as the verification of a change that came with `source`, or null: a number or
- * address it names appears in the document the change came with. The refusal names the contact by its last characters
- * only, and says what to do instead.
+ * The digit runs of a text: digits that people write as one number or as numbers side by side (spaces, brackets, dots,
+ * dashes, a plus between them); anything else (a letter, a comma, a line break) ends a run. NFKC first, so full-width
+ * digits are digits.
  */
-export function verificationRefusal(db: DB, how: string, source: string | null): string | null {
-  if (!source) return null;
-  const arrived = withoutIbans(textOfSource(db, source));
+export function digitRuns(text: string): string[] {
+  return text.normalize("NFKC").split(/[^0-9 ()./+\-\u00A0]+/).map((r) => r.replace(/\D/g, "")).filter((r) => r.length > 0);
+}
+
+/** The addresses a sentence names, in lower case. */
+export function addressesIn(text: string): string[] {
+  return (text.normalize("NFKC").match(EMAIL) ?? []).map((m) => normaliseContact("email", m));
+}
+
+/** The change a verification is for: the document it came with, whose supplier, and when it was requested. */
+export interface VerifiedChange { source: string | null; vendor: string; requestedAt: string }
+
+/**
+ * The supplier's contacts that the master data held before the change was requested and that the change did not bring
+ * (not taken from its document): a number the genuine invoice also prints is the supplier's own when it is one of these.
+ */
+function knownBefore(db: DB, change: VerifiedChange): ContactRow[] {
+  let rows: ContactRow[];
+  try { rows = db.prepare("SELECT * FROM supplier_contacts WHERE vendor = ? AND status = 'ACTIVE'").all(change.vendor) as ContactRow[]; } catch { return []; }
+  return rows.filter((c) => Date.parse(c.added_at) < Date.parse(change.requestedAt) && !(change.source && c.source_ref && c.source_ref.trim().toLowerCase() === change.source.trim().toLowerCase()));
+}
+
+/**
+ * Why a person's sentence cannot stand as the verification of a change, or null: a number or address it names appears
+ * in the document the change came with, and is not one of the supplier's contacts from before the change. Read on the
+ * whole sentence and the whole document, NFKC, with real IBANs, dates and times taken out of the sentence; every
+ * 8-digit window of every digit run of the sentence is looked for in every digit run of the document, so a date, a time
+ * or a second number beside it hides nothing. The refusal names the number by its last four digits only.
+ */
+export function verificationRefusal(db: DB, how: string, change: VerifiedChange): string | null {
+  if (!change.source) return null;
+  const arrived = withoutIbans(textOfSource(db, change.source).normalize("NFKC"));
   if (!arrived.trim()) return null;
-  for (const c of contactsIn(how)) {
-    if (!textCarries(arrived, c)) continue;
-    const shown = c.kind === "phone" ? `the number ending ${c.value_norm.slice(-4)}` : "the address";
-    return `${shown} in your verification appears in the document the change came with (${source}): a number or address from the same invoice or email may be the fraudster's. Call the supplier on a contact from your own records (a contract, the onboarding call), then record that`;
+  const known = knownBefore(db, change);
+  const say = (shown: string) => `${shown} in your verification appears in the document the change came with (${change.source}): a number or address from the same invoice or email may be the fraudster's. Call the supplier on a contact from your own records (a contract, the onboarding call), then record that`;
+  const sentence = how.normalize("NFKC");
+  const lower = arrived.toLowerCase();
+  for (const a of addressesIn(sentence)) {
+    if (lower.includes(a) && !known.some((k) => k.kind === "email" && k.value_norm === a)) return say("the address");
+  }
+  const docRuns = digitRuns(arrived);
+  const knownDigits = known.filter((k) => k.kind === "phone" && k.value_norm.length >= PHONE_WINDOW).map((k) => k.value_norm);
+  for (const run of digitRuns(withoutDatesAndTimes(withoutIbans(sentence.replace(EMAIL, " | "))))) {
+    // A known number of the supplier's own is taken out of the run; what is left beside it is still read.
+    let pieces = [run];
+    for (const k of knownDigits) pieces = pieces.flatMap((x) => x.split(k));
+    for (const piece of pieces) {
+      for (let i = 0; i + PHONE_WINDOW <= piece.length; i++) {
+        const w = piece.slice(i, i + PHONE_WINDOW);
+        if (!docRuns.some((d) => d.includes(w))) continue;
+        // The longest stretch from here that the document carries: its last four digits name the number.
+        let j = i + PHONE_WINDOW;
+        while (j < piece.length && docRuns.some((d) => d.includes(piece.slice(i, j + 1)))) j++;
+        return say(`the number ending ${piece.slice(j - 4, j)}`);
+      }
+    }
   }
   return null;
 }
