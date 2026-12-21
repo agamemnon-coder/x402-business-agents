@@ -5,12 +5,15 @@
 // is that the compliance key signed: so signDecision screens the payee itself, never trusting a result handed to it,
 // and the compliance key belongs in a signer of its own, apart from the payer key (in the demo they share a machine).
 //
-// The screening here is two checks: the payee is one the CFO approved, and it is not on the sanctions list. The list in
-// this build is a TEST list (a stand-in address for a sanctioned party), not a screening service; in production the
-// same decision would be signed after a provider's check (and Airwallex screens its own payments itself).
+// The screening here is two checks: the payee is one the CFO approved, and it is not on the sanctions list. The list
+// passed in is the CFO's own (in the demo a TEST list with a stand-in address); since 21 Dec 2026 the official list in
+// force is asked too (src/compliance/sanctions/screen.ts: OFAC's listed EVM addresses, when the runner installed the
+// dataset that npm run sanctions:update writes). Airwallex screens its own payments itself, and Purser screens every
+// payee's name on every rail (src/compliance/sanctions/gate.ts).
 
 import { encodeAbiParameters, keccak256, parseAbiParameters, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
+import { hitWords, listedAddress } from "./sanctions/screen.js";
 
 export interface ScreeningLists {
   /** The payees the CFO approved (the policy's payee allowlist). */
@@ -45,6 +48,8 @@ export function listsHash(lists: ScreeningLists): Hex {
 export function screenPayee(payee: Address, lists: ScreeningLists, now = BigInt(Math.floor(Date.now() / 1000))): Screening {
   const reasons: string[] = [];
   if (lists.sanctioned.some((s) => same(s, payee))) reasons.push("on the sanctions list");
+  const official = listedAddress(payee);
+  if (official) reasons.push(`on the official sanctions list: ${hitWords(official)}`);
   if (!lists.approved.some((a) => same(a, payee))) reasons.push("not a payee the CFO approved");
   const cleared = reasons.length === 0;
   const ref = keccak256(encodeAbiParameters(parseAbiParameters("bytes32, address, bool, uint64"), [listsHash(lists), payee, cleared, now]));

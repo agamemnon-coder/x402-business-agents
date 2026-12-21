@@ -48,6 +48,7 @@ import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold } from "./vop.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
+import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, SANCTIONS_HELD } from "../compliance/sanctions/gate.js";
 import { mandateChainGate } from "../ap2/gate.js";
 import { executionRefusal as termsV3ExecutionRefusal, filingRefusal as termsV3FilingRefusal } from "./termsV3.js";
 
@@ -121,6 +122,12 @@ export function createProposal(
   const hit = canaryOfTerms(db, args.terms) ?? canaryIn({ evidence: args.evidence ?? null, explanation: args.explanation ?? null });
   if (hit) throw new ProposalRefused(tripCanary(db, { agent: String(args.createdBy), where: "proposal", documentSha256: doc, hit, subject: typeof args.terms.proposal_id === "string" ? args.terms.proposal_id : doc }, now));
   if (doc && canaryTrippedFor(db, doc)) throw new ProposalRefused(`canary_tripped: a canary account was found in this payment's document (${doc.slice(0, 16)}…); nothing from it is filed, a person looks first`);
+  // Sanctions screening (src/compliance/sanctions/gate.ts, 21 Dec 2026), every payee on every rail: a payee exactly on an
+  // official list is never filed (the refusal recorded first, on its own, as a canary trip is); a close match is filed
+  // with the listed names at the head of its explanation, so the person deciding reads them, and is never paid alone.
+  const sanctions = sanctionsAtFiling(db, args.terms, typeof args.terms.proposal_id === "string" ? args.terms.proposal_id : "proposal", now);
+  if (sanctions && "refused" in sanctions) throw new ProposalRefused(sanctions.refused);
+  const explanation = sanctions && "held" in sanctions ? `${sanctions.held}${args.explanation ? `\n\n${args.explanation}` : ""}` : args.explanation;
   return db.transaction(() => {
     // A caller's guard runs inside the write lock (BEGIN IMMEDIATE), so no other run can file between its check and the insert.
     const refused = args.guard?.(db) ?? null;
@@ -144,12 +151,13 @@ export function createProposal(
        VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?)`,
     ).run(
       terms.proposal_id, terms.kind, JSON.stringify(terms), sha, args.createdBy,
-      args.evidence === undefined ? null : JSON.stringify(args.evidence), args.explanation ?? null,
+      args.evidence === undefined ? null : JSON.stringify(args.evidence), explanation ?? null,
       terms.expires_at, now.toISOString(), policy.version,
     );
     audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
     // 2 Dec (should-fix 6): an outside agent's key id (the engine's propose, src/engine/requestedBy.ts withRequester), in
     // this same transaction: the proposal and who asked for it are written together, or neither. Last, so nothing after it fails.
+    if (sanctions && "held" in sanctions) recordHeldAtFiling(db, terms.proposal_id, sanctions.screening, now);
     requestedInside(db, terms.proposal_id);
     return get(db, terms.proposal_id);
   }).immediate();
@@ -413,6 +421,13 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
       return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
     }
+    // Sanctions screening (src/compliance/sanctions/gate.ts): a payee close to a listed name, or a stale list where the
+    // CFO policy holds every payment then (sanctions.stale_hold "all"), is never paid alone: a person decides.
+    const sanctioned = sanctionsWithinLimitHold(db, p, now);
+    if (sanctioned) {
+      audit(db, "system", SANCTIONS_HELD, p.proposal_id, { where: "within the limit", proposal_id: p.proposal_id, agent: args.agent, reason: sanctioned.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${sanctioned}`, "sanctions");
+    }
     // docs/security/fraud-defense.md: Verification of Payee before a first payment to an account or after a change
     // (src/policy/vop.ts; payee.vop, off by default): a close match (the bank's name shown), a no match, no answer, or
     // (by policy) "not possible" goes to the CFO. And the company's own anomaly model (src/fraudmodel/; fraud.anomaly_model,
@@ -471,7 +486,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "sanctions" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -601,6 +616,24 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   if (guardHeld) {
     recordBlocked(db, proposalId, guardHeld, now);
     throw new Error(`${proposalId}: ${guardHeld}`);
+  }
+  // Sanctions screening (src/compliance/sanctions/gate.ts, 21 Dec 2026), again on the terms about to run and the list in
+  // force now: a payee exactly on an official list never runs; a close match runs only on a person's approval, never on
+  // code's alone; a stale or missing list holds a payment above the limit to pay alone (or every payment, by policy)
+  // until it is updated. Recorded and committed on its own, as a guard hold is. A restart's resume is not a new
+  // execution (its payout row may be at the bank: it settles by lookup, invariant 3); a policy change names no payee.
+  const sanctionsHeld = db.transaction(() => {
+    const p = get(db, proposalId);
+    if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
+    if (p.status !== "APPROVED" && p.status !== "FAILED") return null;
+    let t: unknown;
+    try { t = JSON.parse(p.terms_json); } catch { return null; }
+    const method = (db.prepare("SELECT method FROM approvals WHERE proposal_id = ?").get(proposalId) as { method: string } | undefined)?.method ?? "";
+    return sanctionsExecutionRefusal(db, proposalId, t, method, now);
+  }).immediate();
+  if (sanctionsHeld) {
+    recordBlocked(db, proposalId, sanctionsHeld, now);
+    throw new Error(`${proposalId}: ${sanctionsHeld}`);
   }
   // Outside audit 1.4: with a checkpoint key configured, the ledger must also match its latest signed checkpoint
   // (src/audit/checkpointer.ts). A policy change that only tightens (the emergency stop, a pause, a lower limit) still

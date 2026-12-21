@@ -32,7 +32,7 @@ export async function buyPlan(db: DB, sim: IssuingSim, planId: string, now = new
   // Outside the card's hours (the CFO policy, enforced by Purser: Airwallex has no recurring time window) nothing starts.
   refuseOutsideCardHours(db, plan.agent, { amountCents: plan.amountCents, merchant: plan.merchant, why: purpose }, now);
   audit(db, plan.agent, "card.purchase_started", planId, { agent: plan.agent, last4: card.last4, merchant: plan.merchant, plan: plan.label, amount: fromCents(plan.amountCents), currency: "EUR" }, now);
-  const t = await chargeUnderHold(db, plan.agent, plan.amountCents, now, () => chargeInWindow(db, sim, plan.agent, { cardId: card.card_id, amountCents: plan.amountCents, currency: "EUR", merchant: plan.merchant, mcc: plan.mcc }, now, `${plan.merchant}, ${plan.label}`));
+  const t = await chargeUnderHold(db, plan.agent, plan.amountCents, now, () => chargeInWindow(db, sim, plan.agent, { cardId: card.card_id, amountCents: plan.amountCents, currency: "EUR", merchant: plan.merchant, mcc: plan.mcc }, now, `${plan.merchant}, ${plan.label}`), plan.merchant);
   // D25: on the TAP rail the charge's own origin also names Airwallex's authorisation id, known only now.
   const record = () => ingestCardTransaction(db, t, "simulation", now, purpose);
   if (o.chargeOrigin) withOrigin(o.chargeOrigin(t), record);

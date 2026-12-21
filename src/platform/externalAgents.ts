@@ -176,7 +176,7 @@ export async function payWithCard(db: DB, sim: IssuingSim, id: ExternalAgentId, 
   if (amountCents <= 0) throw new Error("the amount must be more than 0.00");
   const purpose = `${merchant}, ${a.description.trim().slice(0, 120)}`;
   audit(db, id as Actor, "card.purchase_started", id, { origin: { actor: "external", party: "outside_agent", name: id }, agent: id, last4: card.last4, merchant, amount: fromCents(amountCents), currency: "EUR", description: a.description.trim().slice(0, 120), ...keyOf(o) }, now);
-  const t = await chargeUnderHold(db, id, amountCents, now, () => chargeInWindow(db, sim, id, { cardId: card.card_id, amountCents, currency: "EUR", merchant, mcc: MCC }, now, purpose));
+  const t = await chargeUnderHold(db, id, amountCents, now, () => chargeInWindow(db, sim, id, { cardId: card.card_id, amountCents, currency: "EUR", merchant, mcc: MCC }, now, purpose), merchant);
   ingestCardTransaction(db, t, "simulation", now, purpose);
   return t;
 }

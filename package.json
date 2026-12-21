@@ -15,6 +15,8 @@
   },
   "scripts": {
     "books:statement": "tsx scripts/books-statement.ts",
+    "sanctions:update": "tsx scripts/sanctions-update.ts",
+    "sanctions:check": "tsx scripts/sanctions-update.ts --check",
     "books:month": "tsx scripts/books-month.ts",
     "t0:readback": "tsx scripts/t0-readback.ts",
     "t0:reports": "tsx scripts/t0-reports.ts",
