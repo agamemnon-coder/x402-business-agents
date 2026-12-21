@@ -210,6 +210,14 @@ export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof Ne
   return { id, channel: t.channel, target: maskTarget(t.channel, target), active_from: activeFrom };
 }
 
+/**
+ * Whether a company never chose who hears about its payments: no target of its own was ever removed. A new company starts
+ * this way, which is not a protection that failed (its Security centre asks for a channel); after a removal it is one.
+ */
+export async function noChannelYet(sql: Sql, tenantId: string): Promise<boolean> {
+  return !(await new TenantDb(sql, tenantId).select("security_events", { kind: "alert.target_removed" }, { limit: 1 })).length;
+}
+
 /** Removes a target; answers it opened (null when it does not open) for the caller to tell it it was removed. */
 export async function removeTarget(sql: Sql, tenantId: string, id: string, by: string, now: Date): Promise<{ removed: true; was: { channel: TargetChannel; target: string | null; to: string } }> {
   const db = new TenantDb(sql, tenantId);

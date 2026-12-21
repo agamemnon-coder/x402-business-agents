@@ -276,7 +276,7 @@ function invoiceDoc(i,entries){
 // Why its payment was paid this way, or refused (GET /v1/invoices/{id} rationale: the payment.rationale record as stored),
 // in the runner's own words and labels (src/servers/rationaleWords.ts); null before there is one.
 function whyCard(i){const why=i.rationale;if(!why||!why.funding||!why.rail||!why.rule)return null;const ww=rationaleWords(why),W=WHY_LABELS[L.lang==='nl'?'nl':'en'];
-  return el('div','card panel why',[el('h2','',[W.why,' ',el('span','pill',W[why.outcome==='executed'?'executed':why.outcome==='failed'?'failed':'stopped'])]),dl([[W.funding,ww.funding],[W.rail,ww.rail],
+  return el('div','card panel why',[el('h2','',[W.why,' ',el('span','pill',W[why.outcome==='executed'?'executed':why.outcome==='failed'?'failed':'stopped'])]),dl([[W.funding,ww.funding],[W.rail,AWX_ON?ww.rail:String(ww.rail).replace(/\bAirwallex\b/g,NL?'de nagebootste bank':'the stand-in bank')],
     [W.rule,cap(ww.rule)+(why.rule.policy_version!=null?' · '+W.policy+why.rule.policy_version:'')],[W.approval,why.approval?cap(ww.approval)+' · '+stamp(why.approval.at):W.none],[W.replaced,cap(ww.replacement)],[W.refused,cap(ww.refused)]])])}
 // What Purser would do (18 Dec 2026): a pilot company's own invoice, blocked only because its bank account is real (the
 // sandbox pays test accounts only), says what Purser would do with it if it were live. Words only: nothing is filed,
@@ -291,24 +291,27 @@ async function invoiceView(id){
   const eng=await engineStatus();
   const [i,ev]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)),eng?api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null}):null]);
   title((i.vendor||t('cs.invoice'))+' '+(i.invoice_no||i.id));
-  const back=el('a','back',[ic('arrow-left'),' '+t('cs.inv.all')]);back.href='#/invoices';
+  const back=el('a','back',[ic('arrow-left'),' '+pmw('all')]);back.href='#/invoices';
   let cur0=i,entries=null;
-  let top=detailTop(i),trail=trailBar(i,null),paper=invoiceDoc(i,null);
+  const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
+  // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
+  const steps=()=>{const b=trailBar(cur0,entries);b.hidden=['paid','rejected'].includes(cur0.status);return b};
+  let top=detailTop(i,req),trail=steps(),paper=invoiceDoc(i,null);
+  const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req})))};
   // With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first.
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0),nr=trailBar(cur0,entries),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
+  const redraw=()=>{const nt=detailTop(cur0,req),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   // The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow.
-  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;redraw();readJournal();drawNote();
+  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await drawNote();redraw();readJournal();drawHap(true).catch(()=>{});
     if(!eng||j.status!=='paid')return;
     if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}
     proof=proofCard(j);if(pay&&pay.isConnected)pay.after(proof);else stack.prepend(proof)};
-  const mine=ev&&(ev.items||[]).find((x)=>x.id===id);
   // Once a person signed it, its note goes first (cloud/src/consoleNote.ts).
   const noteAt=el('div','note-at');noteAt.hidden=true;
-  const drawNote=async()=>{const n=eng?await noteOf((mine&&mine.proposal&&mine.proposal.id)||cur0.proposal_id):null;if(n){noteAt.replaceChildren(n);noteAt.hidden=false}};
+  const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p)return;req=p;if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;const z=$('#pay-seal');if(z)z.remove()}};
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
   const who=await me();
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
@@ -322,9 +325,13 @@ async function invoiceView(id){
   const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),pages]);
   // The payment card where the person acts, or the proof once paid, first; then the checks, the entries it produced; the
   // panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
-  stack=el('div','stack'+(pay||proof?'':' later'),[noteAt,wouldCard(mine),pay,proof,whyCard(i),checks,jr,eng?awxCard(id):null,pay||proof?workPanel(id):note(t('cs.approved_on_phone'))]);
-  view().replaceChildren(back,top,trail,el('div','split inv',[el('div','docs',[paper,doc]),stack]));
-  readJournal();drawNote().catch(()=>{});
+  // 21 Dec 2026: the note and what happened go before the documents; the journal, the bank's ids and the engine's steps are
+  // one fold at the end.
+  stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
+  const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
+  const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
+  view().replaceChildren(back,top,trail,noteAt,...(pay?[split,hap]:[hap,split]),rest);
+  readJournal();drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));
 }

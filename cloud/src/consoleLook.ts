@@ -186,6 +186,8 @@ a.row-s { color: inherit; text-decoration: none; } a.row-s:hover { background: v
 :is(.fbpanel, #pvoice, dialog, .co-menu) { background: var(--surface) !important; color: var(--text) !important; border: 1px solid var(--border) !important; border-radius: 14px !important; } .co-menu { position: absolute; z-index: 50; top: calc(100% - 4px); left: 0; width: 272px; max-width: calc(100vw - 32px); padding: 8px; box-shadow: 0 18px 40px -22px rgba(7, 18, 29, .5) !important; }
 .btabs { display: none; }
 @media (min-width: 1024px) {
+  /* The menu's own ground runs down the whole page; what is in it stays in view. */
+  body.signed-in { position: relative; } body.signed-in::before { content: ""; box-sizing: border-box; position: absolute; inset: 0 auto 0 0; width: var(--side); background: var(--surface); border-right: 1px solid var(--border); }
   .signed-in .appbar { position: fixed; z-index: 35; inset: 0 auto 0 0; width: var(--side); border: 0; border-right: 1px solid var(--border); } .signed-in .appbar .wrap { display: flex; flex-direction: column; height: 100%; padding: 14px 12px; }
   .signed-in main, .signed-in #foot { margin-left: var(--side); } .signed-in #foot { padding-inline: max(32px, calc((100vw - var(--side) - 1080px) / 2 + 32px)); } #subnav:not(.fam) { display: none !important; } .subnav-wrap:has(#subnav:not(.fam)) { display: none !important; } .signed-in main > .subnav-wrap:has(#subnav:not(.fam)) + #view { padding-top: 44px !important; }
   .signed-in .sandboxbar { display: none; } .sbmin .signed-in .sandboxbar { display: block; }
@@ -231,11 +233,19 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 .signed-in #view .updrop, .signed-in #view .drop { background: none; border: 1px dashed var(--track); border-radius: 14px; } .isum, .isbar { display: none !important; } .acn { background: var(--sunken) !important; color: var(--text) !important; } .signed-in #view table tr:nth-child(n) td { background: none; }
 .signed-in #view details > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 6px; } .signed-in #view .card.panel, .signed-in #view .dcard { padding: 20px 22px; } .signed-in #view .stack, .signed-in #view .docs { display: grid; gap: 16px; align-content: start; }
 
-/* The signed payment's note, plain until the site's drawing fills its slot; printed alone. */
-.snote { border: 1px solid var(--border); border-radius: 10px; padding: 20px 22px; } .snote p { margin: 0; overflow-wrap: anywhere; } .sn-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; } .sn-no { color: var(--warn); font-weight: 600; white-space: nowrap; }
-:root body #view .snote .sn-amt { font-family: var(--face); font-stretch: 112%; font-weight: 700; font-size: 28px; line-height: 1.2; letter-spacing: -.035em; margin: 16px 0 4px; } .snote .sn-to { font-weight: 600; } .snote .sn-by { font-weight: 600; margin-top: 16px; } .snote .sn-sb { margin-top: 16px; }
-.signed-note .acts { margin: 14px 0 0; } .sn-fp { overflow-wrap: anywhere; white-space: normal !important; font-size: 14px; }
-@media print { body.print-note * { visibility: hidden; } body.print-note [data-slot="signed-note"], body.print-note [data-slot="signed-note"] * { visibility: visible; } body.print-note [data-slot="signed-note"] { position: absolute; inset: 0 0 auto 0; } }
+/* A payment's page: its note beside what you can do with it, then what happened. */
+.signed-in #view .dhead { display: block; margin: 0 0 24px; } .signed-in #view .dhead h1 { margin: 0; overflow-wrap: anywhere; } .signed-in #view .dhead .lede { margin: 6px 0 0; max-width: none; } .dhead .dst { color: var(--text); }
+@media (min-width: 861px) { .signed-in #view .back { display: none; } }
+.signed-note { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin: 0 0 34px; } .sn-l { min-width: 0; } .purser-note { box-shadow: 0 0 0 1px var(--border), 0 22px 44px -26px rgba(11, 28, 44, .45); }
+.sn-words { margin: 14px 2px 0; font-size: 15px; } .sn-words b { color: var(--text); font-weight: 600; } .signed-in #view .sn-r { margin: 0; padding: 18px; display: grid; gap: 9px; } .sn-r .btn { width: 100%; justify-content: center; } .sn-r p { margin: 5px 0 0; font-size: 15px; } .sn-r details { margin: 0; }
+@media (max-width: 1000px) { .signed-note { grid-template-columns: minmax(0, 1fr); } }
+.happened { margin: 0 0 34px; } .ev-list { list-style: none; margin: 0; padding: 4px 22px; } .ev-list li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--border); margin: 0; } .ev-list li:first-child { border-top: 0; } .ev-list time { color: var(--muted); font-size: 15px; line-height: 1.45; } .ev-list time span { white-space: nowrap; }
+.ev-list li b { display: block; font-weight: 600; line-height: 1.45; } .ev-list li .m { display: block; font-size: 15px; } .ev-list .bad b { color: var(--warn); } .ev-none { padding: 18px 22px; margin: 0; }
+.ps { display: flex; align-items: center; gap: 18px; margin: 0 0 14px; } .ps-art { position: relative; width: 132px; aspect-ratio: 1; flex: none; } .ps-say { font-weight: 600; } .ps[data-state="refused"] .ps-say { color: var(--warn); }
+.split.inv + .hap { margin-top: 34px; } .inv-rest .split2 { align-items: start; } .signed-in #view .split.inv :is(.stack, .docs) > .card { margin: 0; } .signed-in #view .pp-title { text-align: left; } .signed-in #view .proof .pill.warn { color: var(--muted) !important; } .proof .pill.warn .ic, .proof .pill.warn svg { display: none; } .td-c { display: flex; flex-direction: column; } .td-c > :last-child { margin-bottom: 0; }
+.snote { padding: 20px 22px; } .snote p { margin: 0; overflow-wrap: anywhere; } .sn-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; } .sn-no { color: var(--warn); font-weight: 600; white-space: nowrap; } .snote .sn-amt { font-size: 28px; font-weight: 700; margin: 16px 0 4px; } .snote .sn-to { font-weight: 600; } .snote .sn-by { font-weight: 600; margin-top: 16px; } .snote .sn-sb { margin-top: 16px; }
+.sn-fp { overflow-wrap: anywhere; white-space: normal !important; font-size: 14px; }
+@media print { body.print-note * { visibility: hidden; } body.print-note .snote, body.print-note .snote * { visibility: visible; } body.print-note .snote { position: absolute; inset: 0 0 auto 0; } }
 .ai-line { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; font-size: 14px; color: var(--muted); } .ai-line .ic { flex: none; margin-top: 2px; } .ai-line svg { width: 17px; height: 17px; }
 
 /* --- What needs me now ----------------------------------------------------------------------------------------------- */
@@ -254,7 +264,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 @media (max-width: 860px) { .signed-in .row .why:empty { display: none; } .signed-in .row .no { text-align: right; padding: 0; } } @media (max-width: 640px) { .ilist-tools { display: grid; grid-template-columns: 1fr 1fr; } .ilist-tools > input[type=search] { grid-column: 1 / -1; } .ilist-tools .field { width: 100%; min-width: 0; } } .signed-in .ilist-tools > .btn { height: 44px; min-height: 44px; } .signed-in input[type=checkbox] { accent-color: var(--text); width: 18px; height: 18px; }
 .w1 { color: var(--warn); } .w1 .ic { display: inline-block; vertical-align: -3px; } .lab a { color: var(--muted); } .td-note { margin: 0 0 20px; }
 .signed-in #view .td-fig > .card { margin: 0; }
-.td-fig:has(.td-none) { align-items: start; }
+.td-fig:has(.td-none) { align-items: start; } @media (max-width: 640px) { .td-svg .ax { font-size: 21px; } }
 @media (max-width: 900px) { .td-fig { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .td-r { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 12px; } .td-r > :is(.td-seal, .td-mark) { width: 40px; height: 40px; align-self: start; } .td-r > .td-do { grid-column: 2 / -1; justify-content: flex-start; } .td-do .btn { width: 100%; margin-top: 6px; justify-content: center; } .td-do .st { justify-content: flex-start; } .td-ask { margin-bottom: 30px; } .td-first .btn { width: 100%; } }
 
