@@ -312,7 +312,7 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     time_saved: {
       invoices_handled: handled.all,
       measured: { ...measured.all, how: "Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked" },
-      assumption: { manual_minutes_per_invoice: manual, label: ASSUMPTION_LABEL, what: "minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
+      assumption: { manual_minutes_per_invoice: manual, label: ASSUMPTION_LABEL, what: "Minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
       minutes_saved: saved.all,
       // Your invoices and the practice ones apart: a buyer trusts its own numbers.
       groups: {

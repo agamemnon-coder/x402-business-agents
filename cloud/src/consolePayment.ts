@@ -20,6 +20,13 @@ export const PAYMENT_WORDS = {
     ask: "Purser asked for a signature", ask_none: "No limit to pay alone is set, so a person decides every payment.", ask_over: "It is above your limit of {amount}.", ask_rule: "The rules leave this one to a person.",
     alone: "Purser paid it within the limit", sign: "{who} signed", sign_anon: "Signed", sign_s: "{with}, for exactly {amount}.", no: "Rejected", no_s: "Nothing is paid.", cancel: "Cancelled before it was sent", expired: "The request ran out", again: "It needs a new signature",
     booked_off: "Paid, but not booked", p: "Paid once{where}", p_sent: "Sent, waiting for the bank", fail: "The bank did not pay it", st: "Now: {status}",
+    w_h: "Why it was paid this way", w_h_not: "Why it was not paid", w_from: "From", w_rail: "How", w_rule: "Rule", w_ok: "Approval", w_again: "Sent again", w_no: "Refused", w_bank: "the stand-in bank",
+    w_held: "The {cur} balance, which held {bal}.", w_floor: "The {cur} balance: {bal}, above your floor of {floor}.", w_conv: "The {cur} balance, after {buy} was bought with {sell} at {rate}. Only what was short was bought.",
+    w_local: "A local transfer{clr}, not SWIFT.", w_swift: "A SWIFT transfer.", w_fee: "The fee was {fee}.", w_most: "The fee is at most {fee}.",
+    w_code: "It was within the limit to pay alone ({limit}).", w_none: "No limit to pay alone is set, so a person decides every payment.", w_over: "Purser may pay up to {limit} alone. This one was not paid alone, so a person decided it.", w_nobody: "No approval is recorded, so nothing may be paid.",
+    w_by: "{who} approved the exact terms with {how}, {when}.", w_passkey: "a passkey (Face ID)", w_purser: "Purser's code approved the exact terms under your rule, {when}.", w_reject: "{who} rejected the terms, {when}.", w_noone: "Nobody approved it.",
+    w_repl: "The first transfer failed at the bank ({why}). It was sent once more, on the same signed terms.", w_rec: "The record, in full", w_sent: "sent, waiting for the bank", w_failed: "the bank did not pay it", w_stopped: "refused by Purser",
+    pf_paid: "{money} on {date}, {where}.", pf_state: "The bank says: {status}.", pf_bank: "on the stand-in bank, test money", pf_awx: "in the Airwallex sandbox, test money",
     seal_ask: "Not signed yet", seal_signing: "Signing", seal_signed: "Signed", seal_refused: "Not signed. Nothing was sent.",
   },
   nl: {
@@ -32,6 +39,13 @@ export const PAYMENT_WORDS = {
     ask: "Purser vroeg om een handtekening", ask_none: "Er is geen limiet om zelf te betalen, dus een mens beslist over elke betaling.", ask_over: "Hij is boven je limiet van {amount}.", ask_rule: "De regels laten deze aan een mens.",
     alone: "Purser betaalde hem binnen de limiet", sign: "{who} tekende", sign_anon: "Getekend", sign_s: "{with}, voor precies {amount}.", no: "Afgewezen", no_s: "Er is niets betaald.", cancel: "Geannuleerd voor verzending", expired: "Het verzoek verliep", again: "Er is een nieuwe handtekening nodig",
     booked_off: "Betaald, maar niet geboekt", p: "Eén keer betaald{where}", p_sent: "Verzonden, wacht op de bank", fail: "De bank betaalde hem niet", st: "Nu: {status}",
+    w_h: "Waarom zo betaald", w_h_not: "Waarom niet betaald", w_from: "Uit", w_rail: "Hoe", w_rule: "Regel", w_ok: "Goedkeuring", w_again: "Opnieuw verzonden", w_no: "Geweigerd", w_bank: "de nagebootste bank",
+    w_held: "Het {cur}-saldo, met {bal} erop.", w_floor: "Het {cur}-saldo: {bal}, boven je ondergrens van {floor}.", w_conv: "Het {cur}-saldo, nadat {buy} was gekocht met {sell} tegen {rate}. Alleen het tekort is gekocht.",
+    w_local: "Een lokale overboeking{clr}, geen SWIFT.", w_swift: "Een SWIFT-overboeking.", w_fee: "De kosten waren {fee}.", w_most: "De kosten zijn hoogstens {fee}.",
+    w_code: "Hij viel binnen de limiet om zelf te betalen ({limit}).", w_none: "Er is geen limiet om zelf te betalen, dus een mens beslist over elke betaling.", w_over: "Purser mag tot {limit} zelf betalen. Deze is niet zelf betaald, dus een mens besliste.", w_nobody: "Er is geen goedkeuring vastgelegd, dus er mag niets betaald worden.",
+    w_by: "{who} keurde de exacte voorwaarden goed met {how}, {when}.", w_passkey: "een passkey (Face ID)", w_purser: "Pursers code keurde de exacte voorwaarden goed onder jouw regel, {when}.", w_reject: "{who} wees de voorwaarden af, {when}.", w_noone: "Niemand keurde hem goed.",
+    w_repl: "De eerste overboeking mislukte bij de bank ({why}). Hij is één keer opnieuw verzonden, op dezelfde getekende voorwaarden.", w_rec: "Het hele record", w_sent: "verzonden, wacht op de bank", w_failed: "de bank betaalde hem niet", w_stopped: "geweigerd door Purser",
+    pf_paid: "{money} op {date}, {where}.", pf_state: "De bank zegt: {status}.", pf_bank: "bij de nagebootste bank, testgeld", pf_awx: "in de Airwallex-sandbox, testgeld",
     seal_ask: "Nog niet getekend", seal_signing: "Bezig met tekenen", seal_signed: "Getekend", seal_refused: "Niet getekend. Er is niets verzonden.",
   },
 } as const;
@@ -88,6 +102,19 @@ function happenedCard(rows){
     return el('li',r.bad?'bad':'',[tm,el('div','',[el('b','',r.b),r.s?el('span','m',r.s):null])])}));
   const lab=el('div','lab',[el('h2','',pmw('h')),el('span','m',[days.size===1&&rows.length?D(rows[0]):'',timed?pmw('utc'):''].filter(Boolean).join('. '))]);
   const c=el('section','happened',[lab,el('div','card rows',rows.length?ol:el('p','m ev-none',pmw('none')))]);c.id='happened';return c}
+/** The amounts in a stored sentence as the page writes them: "EUR 35000.00" becomes €35,000.00. */
+const moneyIn=(s)=>String(s||'').replace(/\b(EUR|USD|GBP) (-?\d+(?:\.\d{2})?)\b/g,(_,c,v)=>ma(c,/\./.test(v)?v:v+'.00'));
+/** The rationale record (src/payouts/rationale.ts) in short sentences: [[label, sentence]]. Its keys, the hash and the
+ *  account stay in the record itself, in full under "Every step, entry and id". Every value is the record's. Pure. */
+function whyOf(r){const f=r.funding,cv=f.conversion,rl=r.rail,ru=r.rule,a=r.approval,lim=ru.value?moneyIn('EUR '+ru.value):'',out=[];
+  const plain=(s)=>cap(moneyIn(s).replace(/ \((?:ap|approval)\.[a-z_]+[^)]*\)/g,'').replace(/\.?$/,'.'));
+  out.push([pmw('w_from'),cv?pmw('w_conv',{cur:r.currency,buy:moneyIn(cv.buy),sell:moneyIn(cv.sell),rate:cv.rate}):pmw(Number(f.floor)>0?'w_floor':'w_held',{cur:r.currency,bal:ma(r.currency,f.balance),floor:ma(r.currency,f.floor)})]);
+  out.push([pmw('w_rail'),pmw(rl.method==='LOCAL'?'w_local':'w_swift',{clr:rl.clearing?' ('+rl.clearing+')':''})+' '+(rl.fee_charged?pmw('w_fee',{fee:moneyIn(rl.fee_charged)}):rl.fee_held?pmw('w_most',{fee:moneyIn(rl.fee_held)}):'')]);
+  out.push([pmw('w_rule'),ru.by_code?(ru.note?plain(ru.note):pmw('w_code',{limit:lim})):!a?pmw('w_nobody'):lim?pmw('w_over',{limit:lim}):pmw('w_none')]);
+  out.push([pmw('w_ok'),!a?pmw('w_noone'):a.decision!=='APPROVED'?pmw('w_reject',{who:a.by,when:stamp(a.at)}):ru.by_code?pmw('w_purser',{when:stamp(a.at)}):pmw('w_by',{who:String(a.by).replace(/ \(.*$/,''),how:a.method==='passkey'?pmw('w_passkey'):a.method,when:stamp(a.at)})]);
+  if(r.replacement&&r.transfer)out.push([pmw('w_again'),pmw('w_repl',{why:r.transfer.failure_type||r.transfer.status})]);
+  if(r.refused)out.push([pmw('w_no'),plain(r.refused)]);
+  return out}
 /** Every event of the engine, a page at a time; null without an engine, and on an answer that failed. */
 async function allEvents(){const out=[];let after=0;try{for(let n=0;n<50;n++){const r=await api('/v1/engine/events?after='+after+'&limit=200',{bg:true});out.push(...(r.items||[]));const next=Number(r.next)||0;if((r.items||[]).length<200||next<=after)break;after=next}return out}catch(e){if(e instanceof Expired)throw e;return null}}
 /** The seal of a payment that waits for a signature. to(state, asked): ask, signing, signed, refused; the words follow. */

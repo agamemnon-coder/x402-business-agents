@@ -273,10 +273,14 @@ function invoiceDoc(i,entries){
       el('div','pp-title',[el('span','',t('cs.invoice')),el('b','num',r.invoice_no||i.invoice_no||t('no_number'))])]),
     el('div','pp-meta',[meta(t('dt.invoice_date'),day(r.issue_date||i.issue_date)),meta(t('dt.due_date'),day(r.due_date||i.due_date)),meta(t('dt.reference'),r.reference),meta(t('dt.booked_to'),i.gl_account?(i.gl_account+(i.cost_centre?' · '+i.cost_centre:'')):''),meta(t('cs.inv.our_ref'),i.id)]),
     el('div','scroll',el('table','table lines',[el('thead','',el('tr','',[el('th','',t('cs.inv.line')),el('th','r',t('cs.inv.net')),el('th','r',t('cs.inv.vat_amt'))])),tb])),tot])}
-// Why its payment was paid this way, or refused (GET /v1/invoices/{id} rationale: the payment.rationale record as stored),
-// in the runner's own words and labels (src/servers/rationaleWords.ts); null before there is one.
-function whyCard(i){const why=i.rationale;if(!why||!why.funding||!why.rail||!why.rule)return null;const ww=rationaleWords(why),W=WHY_LABELS[L.lang==='nl'?'nl':'en'];
-  return el('div','card panel why',[el('h2','',[W.why,' ',el('span','pill',W[why.outcome==='executed'?'executed':why.outcome==='failed'?'failed':'stopped'])]),dl([[W.funding,ww.funding],[W.rail,AWX_ON?ww.rail:String(ww.rail).replace(/\bAirwallex\b/g,NL?'de nagebootste bank':'the stand-in bank')],
+// Why its payment was paid this way, or refused (GET /v1/invoices/{id} rationale: the payment.rationale record as stored):
+// short sentences on the page (whyOf, ./consolePayment.ts), and the runner's own full ones, with the policy's key, the hash and
+// the account, in the fold of steps and ids (whyRecord, src/servers/rationaleWords.ts). Null before there is one.
+const whyHas=(i)=>{const w=i.rationale;return w&&w.funding&&w.rail&&w.rule?w:null};
+function whyCard(i){const why=whyHas(i);if(!why)return null;const paid=i.status==='paid',o=why.outcome,bad=o!=='executed';
+  return el('div','card panel why',[el('h2','',[pmw(bad&&!paid?'w_h_not':'w_h'),...(paid?[]:[' ',el('span','pill',pmw(o==='executed'?'w_sent':o==='failed'?'w_failed':'w_stopped'))])]),dl(whyOf(why))])}
+function whyRecord(i){const why=whyHas(i);if(!why)return null;const ww=rationaleWords(why),W=WHY_LABELS[L.lang==='nl'?'nl':'en'];
+  return el('div','card panel why-rec',[el('h2','',pmw('w_rec')),dl([[W.funding,ww.funding],[W.rail,AWX_ON?ww.rail:String(ww.rail).replace(/\bAirwallex\b/g,pmw('w_bank'))],
     [W.rule,cap(ww.rule)+(why.rule.policy_version!=null?' · '+W.policy+why.rule.policy_version:'')],[W.approval,why.approval?cap(ww.approval)+' · '+stamp(why.approval.at):W.none],[W.replaced,cap(ww.replacement)],[W.refused,cap(ww.refused)]])])}
 // What Purser would do (18 Dec 2026): a pilot company's own invoice, blocked only because its bank account is real (the
 // sandbox pays test accounts only), says what Purser would do with it if it were live. Words only: nothing is filed,
@@ -328,7 +332,7 @@ async function invoiceView(id){
   // 21 Dec 2026: the note and what happened go before the documents; the journal, the bank's ids and the engine's steps are
   // one fold at the end.
   stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
-  const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
+  const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
   view().replaceChildren(back,top,trail,noteAt,...(pay?[split,hap]:[hap,split]),rest);
   readJournal();drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});

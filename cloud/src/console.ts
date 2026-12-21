@@ -82,7 +82,7 @@ import { SESSION_JS } from "./sessionWarn.js";
 import { INVOICE_LIST_JS } from "./invoiceList.js";
 import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
-const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
+const ICONS = ["database", "wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
   "download", "mail", "scan-face", "users", "key-round", "log-out", "arrow-left", "flask", "x", "arrow-down-left", "arrow-up-right", "shield-check", "copy",
   "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins",
   "house", "plug", "flag", "menu", "book-open", "circle-user", "chevrons-up-down", "sliders-horizontal"];
@@ -662,7 +662,7 @@ async function me(){if(!ME){ME=await api('/v1/me');
   if(ME.raises_to){ME.scopes=ME.raises_to.scopes;ME.approves=ME.raises_to.approves}
   if(NL&&ME.demo&&ME.tenant&&ME.tenant.name)ME.tenant.name=nx(ME.tenant.name);today=ME.demo&&ME.demo.as_of?String(ME.demo.as_of).slice(0,10):new Date().toISOString().slice(0,10);const want=langOf(PREF,ME.user&&ME.user.language);if(want!==L.lang)useLanguage(want);if(S)shell()}return ME}
 const title=(t)=>{document.title=t?'Purser Cloud · '+t:'Purser Cloud'};
-const head=(h,sub,tools)=>{const g=groupWords();return el('div','head',[el('div','',[g?el('span','eyebrow',g):null,el('h1','',h),sub?el('p','lede',sub):null]),tools?el('div','tools',tools):null])};
+const head=(h,sub,tools)=>{return el('div','head',[el('div','',[el('h1','',h),sub?el('p','lede',sub):null]),tools?el('div','tools',tools):null])};
 
 // --- Signing in -------------------------------------------------------------------------------------------------
 // slug: the company, or null to let the passkey say which one it was made for (cloud/src/auth.ts companyOfPasskey).
@@ -1213,8 +1213,8 @@ function proofCard(i0){
     if(!p)return waiting('paid',t('cs.eng.paid_h'),t('cs.eng.paid_wait'));
     const tx=txs.v?txs.v.find((x)=>x.id==='transfer:'+p.id):null;
     const fm=/^([A-Z]{3,4}) (\d+\.\d{2})$/.exec(String(p.fee_actual||''));const fee=fm?ma(fm[1],fm[2]):tx&&tx.fee?ma(tx.fee.currency,tx.fee.amount):'';
-    const b=block('paid','circle-check',t('cs.eng.paid_h'),t('cs.eng.paid_line',{money:ma(p.currency,p.amount),date:day(p.updated_at)}),[]);
-    b.firstChild.append(el('span','pill ok',String(p.status||'')),el('span','pill warn',AWX_ON?aw('test_money'):t('cs.eng.test_bank')));
+    // "Paid" is said once; another answer from the bank is said in its own words.
+    const b=block('paid','circle-check',t('cs.eng.paid_h'),pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(AWX_ON?'pf_awx':'pf_bank')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
     b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t('cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
       [t('cs.eng.transfer_ref'),p.transfer_id||(tx&&tx.proof)||'','mono'],[t('cs.eng.payment_id'),p.id,'mono']])]));
     if(txs.e)b.append(failed(txs.e));
@@ -1415,13 +1415,18 @@ async function drawPdf(src,box,name){
     if(box._pdf!==mine)return;
     if(buf.byteLength>PDF_MAX_BYTES){box.replaceChildren(el('p','wait',t('cs.too_large')));return}
     const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.src='/pdfview';f.className='pdfframe';f.title=name||t('cs.invoice_drawn');f.setAttribute('referrerpolicy','no-referrer');
-    let sent=false;
+    // The frame gets the file once it is on screen: a browser stops the drawing of a frame nobody sees, and the frame
+    // gives up after 15 seconds, so a person who scrolled down later found "could not be drawn" (21 Dec 2026). Until it is
+    // drawn, and when it can't be, one short line stands here, never an empty box.
+    const wait=el('p','wait',t('drawing_document'));let ready=false,seen=false,sent=false;f.style.height='1px';
+    const send=()=>{if(!ready||!seen||sent||!f.contentWindow)return;sent=true;f.contentWindow.postMessage({type:'pdf',data:buf},'*',[buf])};
     const onMsg=(ev)=>{if(!f.isConnected){window.removeEventListener('message',onMsg);return}if(ev.source!==f.contentWindow||ev.origin!=='null')return;const d=ev.data||{};
-      if(d.type==='ready'&&!sent){sent=true;f.contentWindow.postMessage({type:'pdf',data:buf},'*',[buf])}
-      else if(d.type==='size'&&typeof d.h==='number')f.style.height=Math.max(120,Math.min(20000,Math.round(d.h)))+'px';
+      if(d.type==='ready'){ready=true;send()}
+      else if(d.type==='size'&&typeof d.h==='number'){wait.remove();f.style.height=Math.max(120,Math.min(20000,Math.round(d.h)))+'px'}
       else if(d.type==='failed'){window.removeEventListener('message',onMsg);box.replaceChildren(el('p','wait',t('cs.not_drawn')))}};
     window.addEventListener('message',onMsg);
-    box.replaceChildren(f);
+    if(typeof IntersectionObserver==='function'){const io=new IntersectionObserver((es)=>{if(es.some((x)=>x.isIntersecting)){io.disconnect();seen=true;send()}});io.observe(wait)}else seen=true;
+    box.replaceChildren(wait,f);
   }catch(e){if(e instanceof Expired||box._pdf!==mine)return;box.replaceChildren(el('p','wait',t('cs.not_drawn')))}
 }
 
@@ -1429,7 +1434,7 @@ async function drawPdf(src,box,name){
 const RAILS=[['',t('cs.every_rail')],...['airwallex_transfer','airwallex_fx','airwallex_card','airwallex_airi','airwallex_receipt','metal','metal_clearing'].map(k=>[k,t('tx.rail.'+k)])];
 const RECS=[['',t('tx.every_state')],['matched',t('rec.matched')],['missing_booking',t('rec.missing_booking')],['missing_rail_record',t('cs.no_rail_record')],['amount_mismatch',t('cs.amounts_differ')]];
 async function transactionsView(q0){
-  title(t('nav.transactions'));
+  title(t('cs.nav.payments'));
   // A chart's link opens this list already filtered (a week, a day, a rail): the filters below show what is applied.
   const q=new URLSearchParams();const iso=/^\d{4}-\d{2}-\d{2}$/;
   if(q0&&q0.get){const r=q0.get('rail'),f=q0.get('from'),to=q0.get('to');if(r&&RAILS.some(([k])=>k&&k===r))q.set('rail',r);if(f&&iso.test(f))q.set('from',f);if(to&&iso.test(to))q.set('to',to)}
@@ -1441,7 +1446,7 @@ async function transactionsView(q0){
   const tiles=el('div','tiles');const list=el('div','card list');
   const railSel=sel(RAILS,'rail');railSel.value=q.get('rail')||'';from.value=q.get('from')||'';to.value=q.get('to')||'';
   const filters=el('div','form-row',[fld(t('rail'),railSel),fld(t('tx.state'),sel(RECS,'reconciliation')),fld(t('tx.currency'),curIn),fld(t('cs.from'),from),fld(t('cs.to'),to)]);
-  view().replaceChildren(head(t('nav.transactions'),t('cs.tx_lede'),[csv]),tiles,filters,el('section','section',[list]));
+  view().replaceChildren(head(t('cs.nav.payments'),t('cs.tx_lede'),[csv]),tiles,filters,el('section','section',[list]));
   async function load(){
     const [s,p]=await Promise.all([api('/v1/transactions/summary?'+q.toString()),api('/v1/transactions?limit=200&'+q.toString())]);
     const tot=s.totals||[];const inn={},out={},fee={};for(const t of tot){inn[t.currency]=Math.round(Number(t.in||0)*100);out[t.currency]=Math.round(Number(t.out||0)*100);if(t.fees)fee[t.currency]=Math.round(Number(t.fees)*100)}
@@ -1713,7 +1718,7 @@ async function sandboxView(){
   // The count again after invoices went in, and the way to them (16 Dec 2026): the page said 0 of 100 after ten.
   const recount=()=>api('/v1/sandbox').then((s)=>{meter.textContent=used(s.invoices||{})}).catch(()=>{});
   const seeLink=()=>{const a=el('a','btn',[ic('file-text'),t('cs.sbx.see')]);a.href='#/invoices';return el('div','row2',[a])};
-  const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:(money.balance_cents/100).toFixed(2),budget:(money.budget_cents/100).toFixed(2)})):null;
+  const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:mc('EUR',money.balance_cents),budget:mc('EUR',money.budget_cents)})):null;
   // The caps before a payment meets one (pilot audit, 11 Dec): per payment, today's and this month's use of theirs.
   const eur=(c)=>(c/100).toLocaleString('en',{minimumFractionDigits:0,maximumFractionDigits:2});
   const capsP=money&&money.caps&&money.used?el('p','sub',t('cs.sbx.caps',{each:eur(money.caps.invoice_max_cents),day:eur(money.used.day_cents),dayCap:eur(money.caps.day_cents),month:eur(money.used.month_cents),monthCap:eur(money.caps.month_cents)})):null;
@@ -1753,14 +1758,14 @@ async function sandboxView(){
     try{await api('/v1/sandbox/reset',{method:'POST',body:{confirm:'RESET'}});engineStale();resetSaid.replaceChildren(note(t('cs.sbx.reset_done'),'ok'))}
     catch(e){if(!(e instanceof Expired))resetSaid.replaceChildren(note(e.message,'bad'))}finally{reset.disabled=false}};
   const program=sb.pilot?(()=>{const a=el('a','btn primary',[ic('sparkles'),t('cs.pp.open')]);a.href='#/pilot';return el('div','row2',[a])})():null;
-  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','section',[meter,nearQuota,moneyP,capsP,program].filter(Boolean)),
-    el('section','section',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
-    el('section','section',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
+  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','card panel',[meter,nearQuota,moneyP,capsP,program].filter(Boolean)),
+    el('section','card panel',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
+    el('section','card panel',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
       el('div','form-row',[fld(t('cs.sbx.supplier'),name),fld('IBAN',iban),fld(t('cs.sbx.no'),no)]),
       el('div','form-row',[fld(t('cs.sbx.issue'),issue),fld(t('cs.sbx.due'),dueIn),fld(t('cs.sbx.vat'),vat)]),
       el('div','form-row',[fld(t('cs.sbx.desc'),desc),fld(t('cs.sbx.qty'),qty),fld(t('cs.sbx.price'),price)]),el('div','row2',[send]),said]),
-    el('section','section',[el('h2','sub-h',t('cs.sbx.upload_h')),uploadRow({filed:async()=>{}})]),
-    ME&&ME.role==='owner'?el('section','section',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
+    el('section','card panel',[el('h2','sub-h',t('cs.sbx.upload_h')),uploadRow({filed:async()=>{}})]),
+    ME&&ME.role==='owner'?el('section','card panel',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
 }
 // The pilot sandbox (./pilot.ts): "Test money only" on every page of a sandbox company (GET /v1/me's sandbox), never hidden
 // by it: under the company's name in the menu on a laptop, a line under the page's name on a phone or a closed menu.

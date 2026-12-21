@@ -39,6 +39,8 @@ export interface EngineStatus {
   passkey: { credential_id: string; label: string } | null;
   /** Every active approval key: whose (the cloud's id for the person), how it was authorised, until when it cools off (src/engine/host.ts). */
   passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null }[];
+  /** Whether an approval also needs a post-quantum key: switched on, and in force once one is bound (src/engine/host.ts). */
+  require_hybrid?: { on: boolean; enforced: boolean };
   balances: Record<string, string>;
   chains: { audit: boolean; ledger: boolean };
   /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing of this company is paid; since when, by which proposal. */

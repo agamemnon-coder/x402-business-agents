@@ -72,7 +72,7 @@ export function flatten(css: string): string {
  * words on a ground passes AA in both (test/console-look.test.ts).
  */
 export const PALETTE = {
-  light: { bg: "#f5f8f8", surface: "#ffffff", sunken: "#eaf0f1", border: "#dbe4e7", text: "#0b1c2c", muted: "#52646f", accent: "#1f3fd6", "on-accent": "#ffffff", ok: "#007f78", warn: "#c42d08", track: "#b9c8cd", wash: "#e8ecfb", ser1: "#1f3fd6", ser2: "#0fa39a" },
+  light: { bg: "#f5f8f8", surface: "#ffffff", sunken: "#eaf0f1", border: "#dbe4e7", text: "#0b1c2c", muted: "#52646f", accent: "#1f3fd6", "on-accent": "#ffffff", ok: "#00756e", warn: "#c42d08", track: "#b9c8cd", wash: "#e8ecfb", ser1: "#1f3fd6", ser2: "#0fa39a" },
   dark: { bg: "#07121d", surface: "#0e1d2b", sunken: "#172a3b", border: "#20344a", text: "#eef4f6", muted: "#9db1bf", accent: "#8fa5ff", "on-accent": "#07121d", ok: "#3fd0bf", warn: "#ff7a52", track: "#3a536b", wash: "#182a4d", ser1: "#6f88f7", ser2: "#2fb9aa" },
 } as const;
 const vars = (t: "light" | "dark"): string => `${Object.entries(PALETTE[t]).map(([k, v]) => `--${k}: ${v};`).join(" ")} color-scheme: ${t};`;
@@ -81,7 +81,7 @@ const vars = (t: "light" | "dark"): string => `${Object.entries(PALETTE[t]).map(
 export const CONSOLE_LOOK = String.raw`
 @font-face { font-family: "Mona Sans"; src: url(/assets/mona-sans.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
 /* --- Tokens. Thrice :root, so the site's own dark and light blocks under it never win. ------------------------------ */
-:root:root:root { ${vars("light")} --t1: 38px; --face: "Mona Sans", Inter, system-ui, sans-serif; --side: 248px; --top: 58px; --tabbar: 62px;
+:root:root:root { ${vars("light")} --t1: 38px; --face: "Mona Sans", system-ui, sans-serif; --side: 248px; --top: 58px; --tabbar: 62px;
   /* The names the pages' own styles ask for, each one of the ones above. */
   --faint: var(--muted); --line: var(--border); --hair: var(--border); --canvas: var(--bg); --hover: var(--sunken); --card: var(--surface);
   --accent-ink: var(--accent); --accent-soft: var(--wash); --sky: var(--text); --tint: var(--text); --tint-2: var(--text); --ind: var(--muted);
@@ -106,7 +106,7 @@ export const CONSOLE_LOOK = String.raw`
 .signed-in #view h3 { font-size: 16px; }
 :root body #view :is(.row-s .amt, .ovk-v, .dhead .amt, .tile .v, .kpi b, .pp-big b, .pp-num) { font-weight: 680 !important; }
 .signed-in #view :is(td, th, p, li, dd, dt, small, label, .sub, .fine, .meta, code, summary) { line-height: 1.5; } .signed-in #view small { font-size: 14px; }
-#view > .head { margin: 0 0 26px; } #view > .head .eyebrow { display: none; } #view > .head .lede { margin: 8px 0 0; font-size: 17px; line-height: 1.45; color: var(--muted); max-width: 64ch; }
+#view .head { margin: 0 0 26px; } #view .head .lede { margin: 8px 0 0; font-size: 17px; line-height: 1.45; color: var(--muted); max-width: 64ch; }
 /* Money: round zeros and an open decimal point. The face kerns "7.1" shut, and its tabular figures slash every zero. */
 :root body :is(.num, .amt, td.num, input, table, .td-big, .big) { font-variant-numeric: normal; font-kerning: none; letter-spacing: 0; }
 :where(a) { color: var(--text); } .signed-in #view :is(p, li, td, dd, .sub, .lede) > a:not(.btn) { color: var(--accent); }
@@ -281,5 +281,25 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 @media (min-width: 900px) { .ilist-tools { flex-wrap: nowrap; } .ilist-tools > select.field { flex: 0 1 190px; width: auto; min-width: 0; } .ilist-tools > .ilist-d { flex: 0 0 auto; } .ilist-tools > .btn { flex: none; } }
 .signed-in .trow .rail .rc { display: block; max-width: 100%; padding: 0; background: none; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .signed-in .trow .rail .rc::before { display: inline-block; margin: 0 6px 0 0; }
 .signed-in #view :is(code.vx-hash, code.idc, .mono, .table td.num, .vx table td.num) { white-space: nowrap; }
+/* The rest of the pages, in the same rows: cards side by side start on one line, and what follows a note or a button keeps its distance. */
+.signed-in #view :is(.tiles, .kpis, .dgrid, .split, .split2, .ml-grid, .pp-grid, .tl-grid, .ss, .sc-top, .sc-side, .set-sec, .bcharts, .pay-acts) > .card { margin-top: 0; margin-bottom: 0; }
+.signed-in #view :is(.note, .note-info, .note-warn, .note-bad, .note-ok) + :is(.note, .note-info, .note-warn, .note-bad, .note-ok, .card, .btn, .row2, .form-row, h2, h3) { margin-top: 12px; } .signed-in #view :is(.form-row, .scroll, .field) + :is(.note, .note-info, .note-warn, .note-bad, .row2, .btn) { margin-top: 12px; }
+.signed-in #view .tile .c { margin: 0; color: inherit; font-weight: inherit; } .signed-in #view .tile .v { font-size: 22px; line-height: 1.25; } .signed-in #view .tile .l .ic { width: 16px; padding: 0; background: none; }
+@media (min-width: 1024px) { .signed-in .trow { grid-template-columns: 104px minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(110px, auto) 92px minmax(0, 1.1fr) 0; gap: 14px; } }
+.vx-table :is(th, td) { font-size: 14px; vertical-align: top; } .vx-table td:has(> .vx-sub) { min-width: 128px; } .vx-table td.r .vx-sub { white-space: normal; } .vx-checks tbody th { width: 46%; } .vx-pill { white-space: normal; border-radius: 7px; }
+.pp-flow .pp-node { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; } .pp-flow .pp-node.key { stroke: var(--ok); animation: none; } .pp-flow .pp-core { fill: var(--text); } .pp-flow .pp-dot { fill: var(--text); filter: none; } .pp-flow .pp-edge, .pp-flow .pp-edge.held { stroke: var(--border); stroke-dasharray: none; } .pp-flow .pp-k { fill: var(--text) !important; font-weight: 500; } .pp-flow .pp-k.held { fill: var(--muted) !important; }
+.pp-assume { align-items: end; } .pp-assume > .pill { order: 3; padding: 0 0 12px; } .pp-assume .btn { min-height: 44px; }
+.pp-day .sch, .pp-key .sch { background: var(--border) !important; } .pp-day .rel, .pp-key .rel { background: var(--text) !important; }
+.acard, .bcard { background-color: #0b1c2c !important; color: #fff !important; } .bcard :is(.bcs, .bcchip) { background: rgba(255, 255, 255, .14); }
+.co-big { background: var(--text); color: var(--bg); border-radius: 14px; }
+.rg-list { grid-template-columns: minmax(0, 1fr); } .ov-sb.on { background: var(--text); color: var(--bg); }
+.gt-wrap { max-width: none; } .rg-tools { min-width: 0; } .rg-tools > .field { flex: 0 1 240px; min-width: 0; }
+.signed-in #view .card > :is(h2, h3, p):first-child { margin-top: 0; } .signed-in #view .card > :last-child:is(p, .row2, .form-row) { margin-bottom: 0; }
+.klegend i.sch { background: var(--border) !important; } .klegend i.rel { background: var(--text) !important; }
+.prbooks { grid-template-columns: minmax(0, 1fr); } .prbooks > .th { min-width: 0; } .prbooks .rlabel { white-space: normal; } .tl-grid > *, .tl-sec > * { min-width: 0; } #view .rlabel { white-space: normal; } #view code { overflow-wrap: anywhere; }
+@media (max-width: 1023px) { #view :is(.ml-seg, .rg-seg, .ov-seg, .cx-chips) button, #view .chip { min-height: 36px; } #view .gt-s { min-height: 36px; } }
+.signed-in #view :is(.proof, .pay, .signed-note, .why, .ctable, .awx-card) details > summary, .signed-in #view details:is(.ctable, .chart-table) > summary { list-style: none; gap: 8px; color: var(--text); } .signed-in #view :is(.proof, .pay, .signed-note) details > summary::-webkit-details-marker { display: none; } .signed-in #view :is(.proof, .pay, .signed-note) details > summary::before { content: none; }
+.signed-in #view :is(.proof, .pay, .signed-note) details > summary::after { content: ""; width: 7px; height: 7px; margin: -3px 0 0 2px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); } .signed-in #view :is(.proof, .pay, .signed-note) details[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.docv .pages > .wait, .proof .pages > .wait { margin: 0; padding: 18px 22px; min-height: 0; text-align: left; color: var(--muted); } .docv .pages { min-height: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 `;

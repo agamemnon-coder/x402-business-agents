@@ -114,8 +114,8 @@ const vfw=(k,v)=>vxw(VFW,k,v);
 // The checks as one table: rows held for review and its three parts, columns your invoices, practice invoices, all.
 function vxChecks(C){const cols=[['yours',C.yours],['practice',C.practice],['all',C.all]];
   const row=(k,sub,cls)=>el('tr',cls||'',[el('th','',[el('span','',vfw(k)),sub?el('span','vx-sub',vfw(sub)):null]),...cols.map(([,f])=>el('td','r num',String(f[k])))]);
-  return el('div','scroll',el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',[el('span','',vfw(g)),g!=='all'?el('span','vx-sub',vfw(g+'_s')):null]))])),
-    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]))}
+  return el('div','scroll',[el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',vfw(g)))])),
+    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]),el('p','fine',vfw('yours')+': '+vfw('yours_s')+'. '+vfw('practice')+': '+vfw('practice_s')+'.')])}
 // The pilot's period in one sentence, the same on the pilot page and the report: its start, the real days since (the
 // server's clock), and where the practice schedule stands at its own pace.
 const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at),day:p.day,pace:vfw('pace_'+p.pace),s:p.schedule_day,n:p.schedule_days}):'';

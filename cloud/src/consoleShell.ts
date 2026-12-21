@@ -30,7 +30,7 @@ export const SHELL_WORDS = {
     fl_review: "Checked, needs a person", fl_faceid: "Waits for Face ID", fl_paid: "Paid", fl_booked: "{n} booked",
     fl_stopped: "Stopped before paying", fl_stopped_sub: "{blocked} blocked · {rejected} rejected · {dups} duplicates", fl_stopped_sub1: "{blocked} blocked · {rejected} rejected · {dups} duplicate",
     fl_none: "No invoices yet: the flow fills as they arrive.", act_spent: "{spent} of {cap} this month",
-    act_more: "{n} agents in Purser", open: "Open", to_tx: "Transactions", to_inv: "Invoices", to_agents: "Agents",
+    act_more: "{n} agents in Purser", open: "Open", to_tx: "Payments", to_inv: "Invoices", to_agents: "Agents",
     st_code: "Not run here", st_switch: "Off by default", code_only: "Code only", how: "How it works",
     see: "Watch a negotiation", k_search: "Search", k_ph: "Search pages, invoices, suppliers", k_none: "Nothing found",
     sb_min: "Collapse the sidebar", sb_max: "Expand the sidebar", as_of: "{name} · figures as of {day}",
@@ -221,8 +221,6 @@ function placeAsk(){const f=$('#pask-fab'),slot=$('#top-slot');if(!f||!slot)retu
   if(!document.body.classList.contains('signed-in')){if(f.parentElement!==document.body)document.body.append(f);return}
   if(f.parentElement!==slot)slot.append(f)}
 PHONE.addEventListener('change',placeAsk);setTimeout(placeAsk,0);
-// The group a page belongs to, for its header's eyebrow.
-function groupWords(){const tab=(location.hash.split('/')[1]||'').split('?')[0];const g=groupOf(tab);return g&&g[1].length>1?sw('g_'+g[0]):''}
 // Rise in on the next frame; reduced motion shows everything at once (CSS).
 const riseIn=(root)=>requestAnimationFrame(()=>{for(const n of (root||view()).querySelectorAll('.rise'))n.classList.add('in')});
 // A card's link to the page its figures come from, in its header.
@@ -266,8 +264,6 @@ function openAgentFromQuery(q){const id=q&&q.get&&q.get('a');if(!id)return;
 
 export const SHELL_CSS = `
 #view > .head { align-items: flex-end; gap: 12px 20px; margin-bottom: 20px; }
-#view > .head .eyebrow { display: block; margin: 0 0 4px; font: 600 11.5px/1.2 Inter, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
-@media (min-width: 1024px) { #view > .head .eyebrow { display: none; } }
 .signed-in #view h1 { margin: 0; font-size: 24px; font-weight: 680; letter-spacing: -.022em; line-height: 1.2; }
 #view > .head .lede { margin: 4px 0 0; max-width: 80ch; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 @media (max-width: 640px) { .signed-in #view h1 { font-size: 22px; } #view > .head { margin-bottom: 16px; } }
