@@ -31,7 +31,7 @@ async function db(): Promise<Sql & { close(): void }> {
   const sql = sqliteSql(":memory:");
   await ensureSchema(sql);
   // The platform's own caps: all time set (USD 100), Claude on; the trial's own defaults apply to the rest.
-  for (const [k, v] of [["claude", "on"], ["cap_all_micros", "100000000"]]) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, ?)", [k, v, NOW]);
+  for (const [k, v] of [["claude", "on"], ["cap_all_micros", "100000000"]] as const) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, ?)", [k, v, NOW]);
   return sql;
 }
 let n = 0;
@@ -160,7 +160,7 @@ describe("L6: a trial's payments never reach the Airwallex sandbox", () => {
 
 describe("the re-review: Airwallex refused by name, the trials' all-time cap, the negotiation's pool and Read without AI", () => {
   async function allOn(sql: Sql) {
-    for (const [k, v] of [["awx_act", "on"], ["awx_act_try", "on"], ["awx_act_company_cents_day", "100000"], ["awx_act_global_cents_day", "100000"]]) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, ?)", [k, v, NOW]);
+    for (const [k, v] of [["awx_act", "on"], ["awx_act_try", "on"], ["awx_act_company_cents_day", "100000"], ["awx_act_global_cents_day", "100000"]] as const) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, ?)", [k, v, NOW]);
   }
   it("the Airwallex guard refuses a trial by name with every switch on; a /try company beside it passes; unreadable refuses", async () => {
     const sql = await db();
