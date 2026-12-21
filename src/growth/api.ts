@@ -2,7 +2,7 @@
 // key or the Cloudflare Access session, worker/src/inboxSession.ts), read with GET, one action a POST. Bodies are parsed
 // with zod, strict. No company, name or address is ever in the path or a query.
 import { z } from "zod";
-import type { ContentDraft, ContentKind } from "./content.js";
+import type { ContentDraft } from "./content.js";
 import type { Fact, Fit } from "./agents.js";
 import type { Contact, DraftKind, Lang, Refusal } from "./rules.js";
 
@@ -66,4 +66,3 @@ export interface GrowthState {
   sender: { name: string; kvk: string }; about: { id: string; label: string; weight: string; ask: string }[];
   brief: Brief; leads: LeadView[]; /** Companies whose sealed row does not open with this Worker's key: never shown, never written to. */ unreadable: number; week: WeekView | null; blocked: number;
 }
-export type { ContentKind };
