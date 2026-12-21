@@ -23,7 +23,10 @@ export const SANDBOX_FOOTER = "Purser pilot sandbox. Not a real invoice.";
 export function sandboxPdf(inv: SandboxInvoice, billTo: string): Promise<Buffer> {
   const lines = invoiceText(inv, billTo).split("\n");
   const at = new Date(`${inv.issueDate}T00:00:00Z`);
-  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: `Sandbox test invoice ${inv.invoiceNo} (fake)`, Author: inv.supplier.name, Subject: SANDBOX_MARK, Creator: "Purser pilot sandbox", Producer: "Purser pilot sandbox", CreationDate: at, ModDate: at } });
+  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: `Sandbox test invoice ${inv.invoiceNo} (fake)`, Author: inv.supplier.name, Subject: SANDBOX_MARK, Creator: "Purser pilot sandbox", Producer: "Purser pilot sandbox", CreationDate: at, ModDate: at,
+    // An A2A task's document carries its key (a2a-<task id>, cloud/src/a2aCounterparty.ts): one task, one document, so
+    // a retry after a lost answer is the same file (a duplicate the engine answers with its invoice), never a second one.
+    ...(/^a2a-tsk_[0-9a-f]{32}$/.test(inv.key) ? { Keywords: inv.key } : {}) } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));

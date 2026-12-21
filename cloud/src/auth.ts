@@ -76,7 +76,7 @@ export const deviceOfAttestKey = (purpose: string | null | undefined): string | 
 /**
  * A supplier's agent key (21 Dec 2026, A2A for pilots; cloud/src/a2aCounterparty.ts, docs/integrations/a2a.md): another
  * company's agent, the supplier's, talks to this company's Purser over A2A. Bound to ONE supplier of ONE company (its
- * purpose is "a2a-supplier:<supplier ref>", the ref made from the supplier's name), with the read scope, it calls POST
+ * purpose is "a2a-supplier:<binding>", the SHA-256 of the supplier's exact name in NFC), with the read scope, it calls POST
  * /v1/a2a and nothing else (A2A_SUPPLIER_ROUTES; cloud/src/app.ts refuses it every other route before the route's own
  * check), and that route takes no other caller. It files that supplier's own invoices into the company's inbox (test
  * IBANs, a sandbox or pilot company) and reads how those stand, never another supplier's; it never proposes, approves or
@@ -88,13 +88,13 @@ export type A2aSupplierPurpose = `a2a-supplier:${string}`;
 export const A2A_SUPPLIER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/a2a"]);
 /** A supplier's agent key lives at most this long: the company makes the supplier a new one. */
 export const A2A_SUPPLIER_KEY_MAX_DAYS = 90;
-/** A supplier ref: lower-case letters, digits and single dashes, made from the supplier's name (a2aCounterparty.ts supplierRef). */
-export const SUPPLIER_REF = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A supplier binding: SHA-256 (hex) of the supplier's exact name in NFC (a2aCounterparty.ts supplierBinding); never a lossy slug. */
+export const SUPPLIER_BINDING = /^[0-9a-f]{64}$/;
 /** The supplier a supplier's agent key is bound to, or null for any other caller. */
 export const supplierOfA2aKey = (purpose: string | null | undefined): string | null => {
   if (!purpose?.startsWith(A2A_SUPPLIER_PREFIX)) return null;
   const s = purpose.slice(A2A_SUPPLIER_PREFIX.length);
-  return s.length <= 64 && SUPPLIER_REF.test(s) ? s : null;
+  return SUPPLIER_BINDING.test(s) ? s : null;
 };
 export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-submit" || purpose === "claude-demo";
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
