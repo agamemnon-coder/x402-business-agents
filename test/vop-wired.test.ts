@@ -1,0 +1,239 @@
+// Verification of Payee wired into the payables flow and the execution guard (round 7, docs/security/fraud-defense.md,
+// src/policy/vop.ts vopBeforePaying, vopRefusal, vopProviderFromNames; src/ap/pay.ts payApInvoice). Refusals first:
+// with payee.vop on, a payment the CFO signed with the passkey to an account whose payee's bank answered "no match" is
+// refused by the execution guard and nothing reaches the bank (a batch line too); the payables flow asks the payee's
+// bank before code decides, and an answer it cannot get (a provider that fails, an IBAN that is not the beneficiary's)
+// records nothing, so the first payment holds; a stand-in's answer is recorded as a stand-in's. Then the one way
+// through: a match, and a newer match after a no match, let the rules that were there before decide. Off (the default)
+// changes nothing. Offline: the payee's bank is test/fakes/vop.ts or the in-memory FakePayeeNames.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ibanSha } from "../src/agents/invoice.js";
+import { seedTreasury } from "../src/agents/euroBill.js";
+import { FakePayeeNames } from "../src/airwallex/payeeName.js";
+import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
+import { payApInvoice } from "../src/ap/pay.js";
+import type { Asker } from "../src/ap/read.js";
+import { apInvoice } from "../src/ap/store.js";
+import { openDb, type DB } from "../src/db/open.js";
+import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { beginExecution, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
+import { runVop, vopBeforePaying, vopProviderFromNames, vopRefusal, VOP_KEY, type VopProvider } from "../src/policy/vop.js";
+import { EN } from "./fakes/apInvoices.js";
+import { FakeAirwallex } from "./fakes/airwallex.js";
+import { pdfOf } from "./fakes/pdf.js";
+import { FakeVop } from "./fakes/vop.js";
+import { approveSigned } from "./support/signedApproval.js";
+
+const set = (db: DB, key: string, value: string, now = new Date()) =>
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, now.toISOString());
+const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
+const checks = (db: DB) => { try { return db.prepare("SELECT result, provider FROM vop_checks ORDER BY check_id").all() as { result: string; provider: string }[]; } catch { return []; } };
+
+// ── The execution guard ──
+
+const T0 = new Date("2026-12-21T09:00:00Z");
+const at = (min: number) => new Date(T0.getTime() + min * 60_000);
+const VENDOR = "Bergtex Textil GmbH";
+const IBAN = "DE02100100100006820101";
+
+function ledger(vop = "on"): DB {
+  const db = openDb(":memory:");
+  if (vop) set(db, VOP_KEY, vop, T0);
+  db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_btx', ?, ?, ?, 'PBNKDEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, IBAN.slice(-4), ibanSha(IBAN));
+  return db;
+}
+/** A payment to the beneficiary, signed by the CFO's passkey (above any limit: no code approved it). */
+function signedPayment(db: DB, amount = "18500.00"): string {
+  const id = nextProposalId(db);
+  const terms = { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount, currency: "EUR", vendor: VENDOR, invoice_no: `BTX-${id}`, beneficiary_id: "ben_btx", iban_last4: IBAN.slice(-4), bic: "PBNKDEFFXXX" } as Terms;
+  createProposal(db, { terms, createdBy: "treasury" }, at(1));
+  approveSigned(db, id, at(1));
+  return id;
+}
+const ask = (db: DB, holder: string, now = at(2)) => runVop(db, new FakeVop({ [IBAN]: { holder } }), { vendor: VENDOR, iban: IBAN, beneficiaryId: "ben_btx" }, "treasury", now);
+
+describe("the execution guard, with payee.vop on", () => {
+  it("refuses a payment the CFO signed when the payee's bank answered no match for the account, and records the block", async () => {
+    const db = ledger();
+    const id = signedPayment(db);
+    await ask(db, "Jan Kowalski");
+    expect(() => beginExecution(db, id, () => {}, at(3))).toThrow(`${id}: Verification of Payee: the payee's bank answered no match (V-0001, ${at(2).toISOString()}) for "${VENDOR}" and the account …0101`);
+    expect(status(db, id)).toBe("APPROVED");
+    expect(db.prepare("SELECT json_extract(payload_json, '$.check') AS c FROM audit_log WHERE subject = ? AND event = 'execution.blocked'").all(id)).toEqual([{ c: "payee_no_match" }]);
+  });
+
+  it("refuses it again after a payment to the account ran before: an account the bank no longer calls the supplier's is not paid", async () => {
+    const db = ledger();
+    db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(signedPayment(db));
+    const id = signedPayment(db, "200.00");
+    await ask(db, "Jan Kowalski");
+    expect(vopRefusal(db, JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(id) as { terms_json: string }).terms_json) as Record<string, unknown>)).toMatch(/no match \(V-0001/);
+    expect(() => beginExecution(db, id, () => {}, at(3))).toThrow(/Verification of Payee: the payee's bank answered no match/);
+  });
+
+  it("refuses a batch whose line pays such an account", async () => {
+    const db = ledger();
+    await ask(db, "Jan Kowalski");
+    const line = { kind: "invoice_payment", terms: { vendor: VENDOR, beneficiary_id: "ben_btx", amount: "10.00", currency: "EUR" } };
+    const other = { kind: "invoice_payment", terms: { vendor: "Someone Else GmbH", beneficiary_id: "ben_none", amount: "10.00", currency: "EUR" } };
+    expect(vopRefusal(db, { kind: "payment_batch", lines: [other, line] })).toMatch(/no match \(V-0001/);
+    expect(vopRefusal(db, { kind: "payment_batch", lines: [other] })).toBeNull();
+  });
+
+  it("a newer match lifts it; a close match or not possible does not refuse here (they hold code's approval: vopHold)", async () => {
+    const db = ledger();
+    const id = signedPayment(db);
+    await ask(db, "Jan Kowalski");
+    await ask(db, VENDOR, at(3));
+    beginExecution(db, id, () => {}, at(4));
+    expect(status(db, id)).toBe("EXECUTING");
+    const close = ledger();
+    const cid = signedPayment(close);
+    await ask(close, "Bergtex Textil Handels GmbH & Co. KG");
+    beginExecution(close, cid, () => {}, at(4));
+    expect(status(close, cid)).toBe("EXECUTING");
+  });
+
+  it("off (the default), a no match on record refuses nothing here, as before", async () => {
+    const db = ledger("");
+    const id = signedPayment(db);
+    await ask(db, "Jan Kowalski");
+    beginExecution(db, id, () => {}, at(3));
+    expect(status(db, id)).toBe("EXECUTING");
+  });
+});
+
+// ── Asking before code decides ──
+
+describe("vopBeforePaying", () => {
+  const filed = (db: DB) => {
+    const id = nextProposalId(db);
+    const terms = { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount: "900.00", currency: "EUR", vendor: VENDOR, beneficiary_name: VENDOR, beneficiary_id: "ben_btx" } as Terms;
+    createProposal(db, { terms, createdBy: "treasury" }, at(1));
+    return id;
+  };
+
+  it("refuses an IBAN that is not the beneficiary's on file and asks nothing (the invoice's account is never checked in its place)", async () => {
+    const db = ledger();
+    const bank = new FakeVop({ DE89370400440532013000: { holder: VENDOR } });
+    await expect(vopBeforePaying(db, bank, { proposalId: filed(db), iban: "DE89370400440532013000" }, "treasury", at(2))).rejects.toThrow(/is not Bergtex Textil GmbH's beneficiary ben_btx on file; nothing was asked/);
+    expect(bank.asked).toEqual([]);
+    expect(checks(db)).toEqual([]);
+  });
+
+  it("asks the first payment to an account once, records the answer, and asks no more while it is current", async () => {
+    const db = ledger();
+    const bank = new FakeVop({ [IBAN]: { holder: VENDOR } });
+    const first = filed(db);
+    expect(await vopBeforePaying(db, bank, { proposalId: first, iban: "de02 1001 0010 0006 8201 01" }, "treasury", at(2))).toMatchObject({ result: "match", provider: "fake", account_last4: "0101" });
+    expect(await vopBeforePaying(db, bank, { proposalId: filed(db), iban: IBAN }, "treasury", at(3))).toBeNull();
+    expect(bank.asked).toEqual([{ name: VENDOR, iban: IBAN, bic: null }]);
+  });
+
+  it("asks nothing with the policy off, or once the account was paid", async () => {
+    const off = ledger("");
+    const bank = new FakeVop({ [IBAN]: { holder: VENDOR } });
+    expect(await vopBeforePaying(off, bank, { proposalId: filed(off), iban: IBAN }, "treasury", at(2))).toBeNull();
+    const paid = ledger();
+    markPaid(paid);
+    expect(await vopBeforePaying(paid, bank, { proposalId: filed(paid), iban: IBAN }, "treasury", at(2))).toBeNull();
+    expect(bank.asked).toEqual([]);
+  });
+});
+/** A payment to the account that ran before. */
+function markPaid(db: DB): void {
+  const id = nextProposalId(db);
+  const terms = { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount: "10.00", currency: "EUR", vendor: VENDOR, invoice_no: "OLD-1", beneficiary_id: "ben_btx", iban_last4: IBAN.slice(-4), bic: "PBNKDEFFXXX" } as Terms;
+  createProposal(db, { terms, createdBy: "treasury" }, at(0));
+  db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(id);
+}
+
+// ── The provider on Airwallex's account verification ──
+
+describe("vopProviderFromNames", () => {
+  it("reads the payee's bank answer as the EPC outcomes, and labels a stand-in's answer as a stand-in's", async () => {
+    const names = new FakePayeeNames();
+    names.accounts.set(IBAN, { name: "Bergtex Textil GmbH", entity: "COMPANY", bank: "Postbank" });
+    names.accounts.set("DE89370400440532013000", { name: "Bergtex Textil Handels GmbH", entity: "COMPANY", bank: "Commerzbank" });
+    names.accounts.set("DE75512108001245126199", { name: "Jan Kowalski", entity: "PERSONAL", bank: "Bank" });
+    const p = vopProviderFromNames(names);
+    expect(p.id).toBe("stand-in");
+    expect(await p.verify({ name: VENDOR, iban: IBAN, bic: null })).toMatchObject({ result: "match" });
+    expect(await p.verify({ name: "Bergtex Textil", iban: "DE89370400440532013000", bic: null })).toMatchObject({ result: "close_match", matchedName: "Bergtex Textil Handels GmbH" });
+    expect(await p.verify({ name: VENDOR, iban: "DE75512108001245126199", bic: null })).toMatchObject({ result: "no_match" });
+    expect(await p.verify({ name: VENDOR, iban: "DE44500105175407324931", bic: null })).toMatchObject({ result: "no_match", reason: "ACCOUNT_INVALID" });
+    names.nextCode = "EXTERNAL_SERVICE_UNAVAILABLE";
+    expect(await p.verify({ name: VENDOR, iban: IBAN, bic: null })).toMatchObject({ result: "not_possible", reason: "EXTERNAL_SERVICE_UNAVAILABLE" });
+    // The provider's reference never carries the IBAN or the name.
+    const ref = ((await p.verify({ name: VENDOR, iban: IBAN, bic: null })) as { providerRef: string }).providerRef;
+    expect(ref).toMatch(/^stand-in:[0-9a-f]{24}$/);
+  });
+});
+
+// ── In the payables flow ──
+
+describe("payApInvoice with payee.vop on", () => {
+  const now = new Date();
+  const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
+  let dir: string;
+  let db: DB;
+  let awx: FakeAirwallex;
+  let deps: InboxDeps;
+  beforeEach(async () => {
+    dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "vop-wired-"));
+    db = openDb(":memory:");
+    awx = new FakeAirwallex();
+    await seedTreasury(db, awx, awx);
+    set(db, VOP_KEY, "on");
+    deps = { dir, reader: parserOnly, now: () => now };
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const add = async () => {
+    const out = await ingestDocument(db, deps, { bytes: await pdfOf(EN), filename: "invoice.pdf", source: "upload" });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    return out.invoice.id;
+  };
+  const approve = (id: string) => {
+    const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
+  };
+  const ON_FILE = "DE89370400440532013000";
+
+  it("asks the payee's bank with the invoice's IBAN; a no match is never paid, even after the CFO approves", async () => {
+    const id = await add();
+    const bank = new FakeVop({ [ON_FILE]: { holder: "Jan Kowalski" } });
+    const out = await payApInvoice(db, awx, id, now, undefined, { vop: bank });
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    expect(bank.asked).toEqual([{ name: VENDOR, iban: ON_FILE, bic: "COBADEFFXXX" }]);
+    expect(checks(db)).toEqual([{ result: "no_match", provider: "fake" }]);
+    expect(apInvoice(db, id)!.status).toBe("waiting_cfo");
+    approve(out.proposal.proposal_id);
+    await expect(executeInvoicePayment(db, awx, awx, out.proposal.proposal_id)).rejects.toThrow(/Verification of Payee: the payee's bank answered no match/);
+    expect(awx.transfers).toHaveLength(0);
+  });
+
+  it("a provider that fails records nothing (with VoP on, the first payment then holds) and says so in the audit log", async () => {
+    const id = await add();
+    const failing: VopProvider = { id: "down", verify: async () => { throw new Error("connect ECONNREFUSED"); } };
+    const out = await payApInvoice(db, awx, id, now, undefined, { vop: failing });
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    expect(checks(db)).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'vop.not_asked'").get()).toEqual({ n: 1 });
+  });
+
+  it("null asks nothing; a match is recorded and the CFO's approval then runs as before", async () => {
+    const quiet = await add();
+    const out0 = await payApInvoice(db, awx, quiet, now, undefined, { vop: null });
+    if (out0.kind !== "proposed") throw new Error(out0.reason);
+    expect(checks(db)).toEqual([]);
+    const bank = new FakeVop({ [ON_FILE]: { holder: VENDOR } });
+    expect(await vopBeforePaying(db, bank, { proposalId: out0.proposal.proposal_id, iban: ON_FILE }, "treasury", now)).toMatchObject({ result: "match" });
+    approve(out0.proposal.proposal_id);
+    await executeInvoicePayment(db, awx, awx, out0.proposal.proposal_id);
+    expect(awx.transfers).toHaveLength(1);
+  });
+});

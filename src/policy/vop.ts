@@ -24,14 +24,17 @@ import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
-import type { NameCheck } from "../airwallex/payeeName.js";
+import type { NameCheck, PayeeNameVerifier } from "../airwallex/payeeName.js";
+import { BATCH_KIND } from "./batchLines.js";
 import { VOP_KEY, VOP_NOT_POSSIBLE_KEY } from "./fraudDefenseRule.js";
 import { payeeCheckMaxAgeHours } from "./payeeCheck.js";
-import { paymentOf } from "./paymentOf.js";
+import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { paidBefore } from "./secondKey.js";
 
 export { VOP_KEY, VOP_NOT_POSSIBLE_KEY };
 export const VOP_HELD = "payment.vop_held";
+/** The execution guard's refusal: a no match on record for the account the terms pay (vopRefusal). */
+export const VOP_REFUSED = "Verification of Payee";
 /** The four outcomes of the EPC scheme, as Purser names them. */
 export const VOP_RESULTS = ["match", "close_match", "no_match", "not_possible"] as const;
 export type VopResult = (typeof VOP_RESULTS)[number];
@@ -114,7 +117,7 @@ export async function runVop(db: DB, provider: VopProvider, a: { vendor: string;
 /**
  * Airwallex's account verification (src/airwallex/payeeName.ts, POST /beneficiaries/verify_account) read as the EPC
  * outcomes, for when a company wires it in: FULL_MATCH a match, PARTIAL_MATCH a close match with the name returned,
- * NOT_MATCHED or an account that does not exist a no match, anything else not possible. Nothing calls this yet.
+ * NOT_MATCHED or an account that does not exist a no match, anything else not possible. Used by vopProviderFromNames.
  */
 export function vopFromAirwallex(c: NameCheck, ref: string): VopAnswer {
   const providerRef = /^[A-Za-z0-9._:-]{1,80}$/.test(ref) ? ref : createHash("sha256").update(ref).digest("hex").slice(0, 32);
@@ -136,6 +139,46 @@ function paidSince(db: DB, beneficiaryId: string, since: string | null): boolean
   return paidBefore(db).some((x) => x.beneficiary_id === beneficiaryId && (since === null || x.first_at >= since));
 }
 
+/** A payment's account as Verification of Payee reads it: the beneficiary on file, and whether its first payment (or first since a change) is still to come. */
+interface VopTarget { who: string; beneficiaryId: string; name: string; ibanSha256: string; ibanLast4: string; since: string | null }
+
+/** The beneficiary these terms pay, from the beneficiaries on file; null when they name none (or no payment). */
+function beneficiaryOf(db: DB, kind: string, t: Record<string, unknown>): { who: string; ben: { beneficiary_id: string; name: string; iban_sha256: string; iban_last4: string } | null } | null {
+  const pay = paymentOf(kind, t);
+  if (!pay) return null;
+  const who = String(pay.beneficiary_name ?? pay.vendor ?? "the payee");
+  if (!pay.beneficiary_id) return { who, ben: null };
+  const b = db.prepare("SELECT beneficiary_id, name, iban_sha256, iban_last4 FROM beneficiaries WHERE beneficiary_id = ?").get(pay.beneficiary_id) as { beneficiary_id: string; name: string; iban_sha256: string; iban_last4: string } | undefined;
+  return { who, ben: b ?? null };
+}
+
+/** The latest answer on record for this name and account, or undefined. */
+function lastAnswer(db: DB, name: string, ibanSha256: string): VopCheckRow | undefined {
+  ensureVopTables(db);
+  return db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(name, ibanSha256) as VopCheckRow | undefined;
+}
+
+/** Whether the answer on record is current for this account: there, younger than the policy allows, and not from before a change. */
+function current(db: DB, last: VopCheckRow | undefined, since: string | null, now: Date): last is VopCheckRow {
+  if (!last) return false;
+  if (since && last.checked_at < since) return false;
+  return now.getTime() - Date.parse(last.checked_at) <= payeeCheckMaxAgeHours(db) * 3_600_000;
+}
+
+/**
+ * The account these terms pay when Verification of Payee has something to say about it: the first payment to it, or
+ * the first since it changed. null: no payment, an account already paid since, or none on file (vopHold names that).
+ */
+function firstPaymentTarget(db: DB, kind: string, t: Record<string, unknown>): VopTarget | "no_account" | null {
+  const b = beneficiaryOf(db, kind, t);
+  if (!b) return null;
+  if (!b.ben) return "no_account";
+  const since = changedAt(db, b.ben.beneficiary_id);
+  // Neither a first payment to the account nor the first after its change: VoP has nothing to add.
+  if (paidSince(db, b.ben.beneficiary_id, since)) return null;
+  return { who: b.who, beneficiaryId: b.ben.beneficiary_id, name: b.ben.name, ibanSha256: b.ben.iban_sha256, ibanLast4: b.ben.iban_last4, since };
+}
+
 /**
  * Why this payment is held for the CFO under Verification of Payee, in words (the returned name shown), or null. Asked
  * by approveWithinLimit; off unless payee.vop is "on".
@@ -144,21 +187,90 @@ export function vopHold(db: DB, p: { kind: string; terms_json: string }, now = n
   if (!vopOn(db)) return null;
   let t: Record<string, unknown>;
   try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return "Verification of Payee: the terms cannot be read, so the CFO signs it"; }
-  const pay = paymentOf(String(t.kind ?? p.kind), t);
-  if (!pay) return null;
-  const who = String(pay.beneficiary_name ?? pay.vendor ?? "the payee");
-  const ben = pay.beneficiary_id ? (db.prepare("SELECT name, iban_sha256, iban_last4 FROM beneficiaries WHERE beneficiary_id = ?").get(pay.beneficiary_id) as { name: string; iban_sha256: string; iban_last4: string } | undefined) : undefined;
-  if (!ben || !pay.beneficiary_id) return `Verification of Payee: the payment names no account on file for ${who}, so it cannot be checked; the CFO signs it`;
-  const since = changedAt(db, pay.beneficiary_id);
-  // Neither a first payment to the account nor the first after its change: VoP has nothing to add.
-  if (paidSince(db, pay.beneficiary_id, since)) return null;
-  ensureVopTables(db);
-  const maxAge = payeeCheckMaxAgeHours(db) * 3_600_000;
-  const last = db.prepare("SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? ORDER BY checked_at DESC, check_id DESC LIMIT 1").get(ben.name, ben.iban_sha256) as VopCheckRow | undefined;
-  const first = since ? "the first payment since the account changed" : "the first payment to this account";
-  if (!last || (since && last.checked_at < since) || now.getTime() - Date.parse(last.checked_at) > maxAge) return `Verification of Payee: ${first} (…${ben.iban_last4}) has no current answer from the payee's bank on record, so the CFO signs it`;
+  const target = firstPaymentTarget(db, String(t.kind ?? p.kind), t);
+  if (target === null) return null;
+  if (target === "no_account") {
+    const who = beneficiaryOf(db, String(t.kind ?? p.kind), t)?.who ?? "the payee";
+    return `Verification of Payee: the payment names no account on file for ${who}, so it cannot be checked; the CFO signs it`;
+  }
+  const last = lastAnswer(db, target.name, target.ibanSha256);
+  const first = target.since ? "the first payment since the account changed" : "the first payment to this account";
+  if (!current(db, last, target.since, now)) return `Verification of Payee: ${first} (…${target.ibanLast4}) has no current answer from the payee's bank on record, so the CFO signs it`;
   if (last.result === "match") return null;
-  if (last.result === "close_match") return `Verification of Payee: close match (${last.check_id}): the payee's bank holds …${ben.iban_last4} as "${last.matched_name}", not "${ben.name}"; the CFO decides`;
-  if (last.result === "no_match") return `Verification of Payee: no match (${last.check_id}): the payee's bank says …${ben.iban_last4} is not "${ben.name}"'s; the CFO decides`;
-  return holdNotPossible(db) ? `Verification of Payee: verification check not possible (${last.check_id}${last.reason ? `, ${last.reason}` : ""}) for …${ben.iban_last4}; the policy holds it for the CFO` : null;
+  if (last.result === "close_match") return `Verification of Payee: close match (${last.check_id}): the payee's bank holds …${target.ibanLast4} as "${last.matched_name}", not "${target.name}"; the CFO decides`;
+  if (last.result === "no_match") return `Verification of Payee: no match (${last.check_id}): the payee's bank says …${target.ibanLast4} is not "${target.name}"'s; the CFO decides`;
+  return holdNotPossible(db) ? `Verification of Payee: verification check not possible (${last.check_id}${last.reason ? `, ${last.reason}` : ""}) for …${target.ibanLast4}; the policy holds it for the CFO` : null;
+}
+
+/**
+ * Verification of Payee in the payables flow (round 7, docs/security/fraud-defense.md): asked for a payment just filed,
+ * before code decides whether it is paid alone, with the IBAN the caller has in hand (the invoice's). It asks only when
+ * payee.vop is on and this is the first payment to the account (or the first since it changed) with no current answer
+ * on record; the IBAN must be the beneficiary's on file (runVop refuses another, asking nothing). What it records can
+ * only hold the payment (vopHold, vopRefusal): a match lets the rules that were there before decide. Returns the check
+ * it recorded, or null when nothing needed asking. A provider that throws records nothing: with no answer, it holds.
+ */
+export async function vopBeforePaying(db: DB, provider: VopProvider, a: { proposalId: string; iban: string; bic?: string | null }, by: Actor, now = new Date()): Promise<VopCheckRow | null> {
+  if (!vopOn(db)) return null;
+  const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(a.proposalId) as { kind: string; terms_json: string } | undefined;
+  if (!p) throw new Error(`no proposal ${a.proposalId}; nothing was asked`);
+  let t: Record<string, unknown>;
+  try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return null; }
+  const target = firstPaymentTarget(db, String(t.kind ?? p.kind), t);
+  if (target === null || target === "no_account") return null;
+  if (current(db, lastAnswer(db, target.name, target.ibanSha256), target.since, now)) return null;
+  return runVop(db, provider, { vendor: target.name, iban: a.iban, bic: a.bic ?? null, beneficiaryId: target.beneficiaryId }, by, now);
+}
+
+/**
+ * A Verification of Payee provider on Airwallex's account verification (POST /beneficiaries/verify_account, the
+ * verifier src/airwallex/payeeName.ts already uses before a payee is proposed), its answer read as the EPC outcomes by
+ * vopFromAirwallex. A stand-in verifier (a test world's bank) is recorded as "stand-in", never as Airwallex.
+ */
+export function vopProviderFromNames(verifier: PayeeNameVerifier): VopProvider {
+  const id = verifier.source === "stand-in" ? "stand-in" : "airwallex";
+  return {
+    id,
+    async verify(r: VopRequest): Promise<unknown> {
+      const c = await verifier.verifyAccount({ name: r.name, entity: "COMPANY", country: r.iban.slice(0, 2), currency: "EUR", iban: r.iban });
+      return vopFromAirwallex(c, `${id}:${createHash("sha256").update(`${r.name}\n${r.iban}`).digest("hex").slice(0, 24)}`);
+    },
+  };
+}
+
+/** The provider from the environment: Airwallex's verification when its sandbox keys are set, else null (nothing is asked, so a first payment holds). */
+export async function vopProviderFromEnv(): Promise<VopProvider | null> {
+  const { payeeVerifierFromEnv } = await import("../airwallex/payeeName.js");
+  const v = await payeeVerifierFromEnv();
+  return v ? vopProviderFromNames(v) : null;
+}
+
+function lineVopRefusal(db: DB, kind: string, t: Record<string, unknown>): string | null {
+  if (!PAYMENT_KINDS.has(kind)) return null;
+  const b = beneficiaryOf(db, kind, t);
+  if (!b?.ben) return null;
+  const last = lastAnswer(db, b.ben.name, b.ben.iban_sha256);
+  if (last?.result !== "no_match") return null;
+  return `${VOP_REFUSED}: the payee's bank answered no match (${last.check_id}, ${last.checked_at}) for "${b.ben.name}" and the account …${b.ben.iban_last4}: the account is not the supplier's by its own bank's word; nothing is paid to it, signed or not, until a newer answer matches (or the CFO turns ${VOP_KEY} off with the passkey)`;
+}
+
+/**
+ * The execution guard's check (src/policy/approvals.ts beginExecution), with payee.vop on: a payment, or any line of a
+ * batch, to an account whose latest Verification of Payee answer is a no match is refused, whoever signed it. The CFO's
+ * passkey says the CFO wants these terms paid; it does not make the account the supplier's when the payee's own bank says
+ * it is not (the EPC rulebook's warning: funds "to a Payment Account not held by the Payment Counterparty"). A newer
+ * match lifts it; so does payee.vop off, a loosening the CFO signs. It only refuses; it never lets anything through.
+ */
+export function vopRefusal(db: DB, terms: Record<string, unknown>): string | null {
+  if (!vopOn(db)) return null;
+  const kind = String(terms.kind ?? "");
+  if (kind === BATCH_KIND) {
+    const lines = Array.isArray(terms.lines) ? (terms.lines as { kind?: unknown; terms?: Record<string, unknown> }[]) : [];
+    for (const l of lines) {
+      const why = lineVopRefusal(db, String(l.kind), { ...(l.terms ?? {}), kind: String(l.kind) });
+      if (why) return why;
+    }
+    return null;
+  }
+  return lineVopRefusal(db, kind, terms);
 }
