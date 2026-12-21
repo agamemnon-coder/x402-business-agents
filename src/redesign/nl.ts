@@ -10,7 +10,7 @@ import { AWARDS, AWARDS_RECORD, PRESS_PATH, prizeText } from "./awards.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { NL_PATH } from "../lib/seo.js";
 
-/** "AI agents spend. You sign off.", in Dutch: the page's one <h1>. */
+/** The page's one <h1>, in Dutch. */
 export const NL_H1 = "AI-agents betalen je facturen. Jij tekent boven de limiet.";
 /** What Purser is, in one Dutch sentence (Home's FAQ "What is Purser?", CLAUDE.md "What Purser is"). */
 export const NL_WHAT = "Purser is agentic banking voor de uitgaande betalingen van een bedrijf: AI-agents lezen leveranciersfacturen en stellen betalingen voor, de code van Purser controleert elk voorstel, en boven de limiet van de agent tekent de CFO de exacte voorwaarden met een passkey (Face ID).";

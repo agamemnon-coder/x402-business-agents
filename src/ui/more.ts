@@ -80,6 +80,7 @@ export function menuHtml(current: string | null = null, /** A link's address on 
 export const MENU_CSS = `.pmore { display: none; position: relative; flex: none; margin: 0; }
 .pmore > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; height: 46px; padding: 0 20px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px currentColor; color: var(--text, #17181b); font: 640 16px/1 var(--font, system-ui, sans-serif); cursor: pointer; }
 .pmore > summary::-webkit-details-marker { display: none; }
+.pmore > summary:focus-visible, .pmenu a:focus-visible { outline: 3px solid var(--text, #17181b); outline-offset: 2px; }
 .pmenu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: min(320px, calc(100vw - 40px)); max-height: calc(100vh - 90px); overflow: auto; padding: 10px; border-radius: 16px; background: var(--card, var(--surface, #fff)); border: 1.5px solid var(--text, #17181b); }
 .pmenu a { display: flex !important; align-items: center; min-height: 46px; padding: 0 14px !important; border-radius: 10px !important; text-decoration: none !important; font: 560 17px/1.3 var(--font, system-ui, sans-serif) !important; color: var(--text, #17181b) !important; background: none; }
 .pmenu a:hover, .pmenu a[aria-current="page"] { background: var(--raise, rgba(127,127,127,.12)); }

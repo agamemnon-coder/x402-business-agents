@@ -4,6 +4,13 @@ The owner showed a screen recording of a landing page with flowing light: "compe
 with the globe but then this smooth flow". This file records the **style** asked for, in our own terms. It copies no
 other product's words, layout or assets. Purser's own content, figures and records stay exactly as they are.
 
+## 21 December 2026: the seal
+
+The owner chose another direction for the site: a bank note's engraving in place of silk and ribbons. A seal is drawn
+from a payment's own SHA-256 (`src/ui/seal.ts`, its motion `src/ui/sealMotion.ts`); Home holds the live demo beside the
+headline (`src/redesign/homeDemo.ts`), the note, the red team's seals and an engraved globe (`src/ui/engravedGlobe.ts`).
+What follows is the history of the look before it; the files named there that are gone are in the repository's history.
+
 ## 13 December 2026: silk, not ribbons
 
 The owner, after seeing the thin ribbons: "they look like a weird ripple", and a second reference with soft, thick,

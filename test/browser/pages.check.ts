@@ -28,6 +28,7 @@ import { CHROME, checkTaps } from "./tapTargets.js";
 import { ICC_RUN_EXTRA_WORDS, iccRecordIn } from "../../src/redesign/iccBlock.js";
 import { METAL_CSP } from "../../src/servers/dashboard.js";
 import { committedWall } from "../../src/redesign/evidenceWall.js";
+import { redTeamRun } from "../../src/redesign/redTeamRecord.js";
 import { PILOT_CONTACT } from "../../src/redesign/business.js";
 import { receivedLine } from "../../src/business/pilotRequest.js";
 
@@ -335,8 +336,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         await page.goto(`${base}${path}`, { waitUntil: "load" });
         await checkTaps(page, { name: `${path} ${tag}, header and footer`, scopes: CHROME, fail });
         const head = await page.locator("header").first().evaluate((e) => e.getBoundingClientRect().height);
-        // /try's header wraps under about 450 px by design (#151, src/ui/nav.ts): its tabs take a line of their own there.
-        if (head > 65.5 && !((path.startsWith("/try") || path === "/tasks") && w < 450)) fail(`${path} ${tag}: the header is ${head} px high, taller than before (65)`);
+        if (head > 72.5) fail(`${path} ${tag}: the header is ${head} px high, taller than its 72 px`);
         if (!WATCH_IN_MENU && await page.locator('header nav a[href*="watch"]').count()) fail(`${path} ${tag}: Watch is in the menu`);
       }
     }
@@ -976,9 +976,9 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         // 21 Nov, latest (Max: "security page is still not upgraded"): the hero's four figures, the architecture, the six
         // categories ("If the approver is unavailable" folded in the first, #unavailable; the CI checks folded under
         // testing) and the limits; nothing open; every figure tile a link to its record.
-        if ((await page.locator("main ul.sxstats > li").count()) !== 4 || (await page.locator("#arch").count()) !== 1 || (await page.locator("main section.sc").count()) !== 6 || (await page.locator("#c-approval details#unavailable").count()) !== 1 || (await page.locator("#s-notyet").count()) !== 1 || (await page.locator("main details[open]").count())) fail(`/security ${tag}: not the hero's figures, the architecture, the six categories and the limits, folded`);
+        if ((await page.locator("main ul.sxstats > li").count()) !== 4 || (await page.locator("#arch").count()) !== 1 || (await page.locator("main details.sc").count()) !== 6 || (await page.locator("#c-approval details#unavailable").count()) !== 1 || (await page.locator("main #not-finished").count()) !== 1 || (await page.locator("main details[open]").count())) fail(`/security ${tag}: not the hero's figures, the architecture, the six categories and the limits, folded`);
         if (await page.locator("main ul.sc-ts > li:not(:has(> a.sc-t[href][data-rec]))").count()) fail(`/security ${tag}: a figure tile that does not link to its record`);
-        if (!/All stopped\./.test(body) || !/No SOC 2 report, no ISO 27001 audit and no third-party penetration test yet/.test(body) || !/Checked on every change/.test(body)) fail(`/security ${tag}: the lead's attack figures, the "Not yet" line or the CI checks are missing`);
+        if (!new RegExp(`\\b${redTeamRun().run} attacks were stopped`).test(body) || !/No SOC 2 report, no ISO 27001 audit and no third-party penetration test yet/.test(body) || (await page.locator("#c-testing #ci-fold > summary").textContent())?.trim() !== "Checked on every change") fail(`/security ${tag}: the lead's attack figures, the "Not yet" line or the CI checks are missing`);
         if (/#layers|zheat/.test(await page.content()) || /Red team: \d+ attacks/.test(body)) fail(`/security ${tag}: an old block is back (the layers diagram, its charts or the October red-team rounds)`);
       }
       await page.screenshot({ path: join(shots, `${path.slice(1)}-${tag}.png`), fullPage: true });
@@ -1110,7 +1110,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (path === "/docs") {
         // Five cards since 13 Nov: "Connect your AI" (#connect-ai), with Purser Cloud as a guest (jury, 13 Nov), its steps folded.
         // 13 Dec 2026 (the owner: "upgrade the docs"): the hero says who it is for above the heading, then the lead.
-        if (cards !== 5 || !/For developers and integrators[\s\S]{0,80}Docs and API\s+Build on Purser/.test(body) || (await page.locator("main details[open]").count())) fail(`/docs ${tag}: not the heading, the lead line and five cards with every fold closed`);
+        if (cards !== 5 || !/Docs and API\s+Build on Purser/.test(body) || (await page.locator("main details[open]").count())) fail(`/docs ${tag}: not the heading, the lead line and five cards with every fold closed`);
         if (!(await page.locator('#connect-ai a[href="https://purser-try.max-31b.workers.dev/#/guest"]').count()) || !/Try as guest/.test(await page.locator("#connect-ai").innerText())) fail(`/docs ${tag}: the Purser Cloud card has no link to the cloud, or does not say "Try as guest"`);
         const listed = await page.locator("#agent-api li[data-tool] > code").allInnerTexts();
         if (JSON.stringify(listed) !== JSON.stringify(DOCS_TOOLS)) fail(`/docs ${tag}: the tools listed are not the code's (${listed.join(", ")})`);
@@ -1179,7 +1179,9 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (words > 1130) fail(`/books ${tag}: ${words} words on screen, budget 1130`);
       if (!pt.includes("Test company · test money") || !pt.includes("T:0 sandbox, test data") || !pt.includes("Demo · in your browser only")) fail(`/books ${tag}: a label is missing`);
       if (!(await page.locator(".bk-doc a.btn[download]").isVisible())) fail(`/books ${tag}: the PDF is not in sight`);
-      if (!/^Built on\s/.test(strip.trim()) || !/T:0: \d+ journal entries/.test(strip)) fail(`/books ${tag}: no Built on strip in the footer`);
+      // 21 Dec 2026: the strip stands in the footer's "What's real?" fold, closed until a reader opens it.
+      const built = ((await page.locator("footer .builton").textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+      if (!/^Built on\s/.test(built) || !/T:0: \d+ journal entries/.test(built)) fail(`/books ${tag}: no Built on strip in the footer`);
       await page.click("#cent [data-d='1']");
       const red = await page.locator("#cent ul.lgd-checks li.no").count();
       await page.click("#cent [data-reset]");

@@ -8,7 +8,7 @@
 //   7. What it is built on: Airwallex, Alta, Visa and Claude, each with one line from its record (./builtOnRows.ts).
 //   8. Whose invoices they are, and who answers.
 //   9. The way on: the visitor's own invoices.
-// Each statement on the page is one the code or docs/privacy backs today (test/home-page.test.ts reads the sources).
+// Each statement on the page is one the code or docs/privacy backs today (test/home-story.test.ts reads the sources).
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
 import { VISA_REUSE_ID } from "./visaStory.js";

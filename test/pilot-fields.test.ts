@@ -3,7 +3,7 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
-import { checkPilotRequest, pilotNoticeWords, pilotReply, PILOT_FUNNEL_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
+import { checkPilotRequest, pilotNoticeWords, pilotReply, pageViewJs, PILOT_FUNNEL_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
 import { INBOX_PAGE } from "../src/servers/dashboard.js";
 import { FUNNEL_MAX, PilotDesk, isPilotPath, type PilotNotifier } from "../worker/src/pilotDesk.js";
 import { PILOT_JS } from "../src/redesign/business.js";
@@ -92,9 +92,20 @@ describe("the pilot form's counter", () => {
     await d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.41" }, body: JSON.stringify(GOOD) }));
     const j = await (await owner(d)).json() as { funnel: { day: string; open: number; start: number; sent: number }[] };
     expect(j.funnel).toHaveLength(14);
-    expect(j.funnel[0]).toEqual({ day: "2026-12-15", open: 2, start: 1, sent: 1 });
-    expect(j.funnel[1]).toEqual({ day: "2026-12-14", open: 0, start: 0, sent: 0 });
+    expect(j.funnel[0]).toEqual({ day: "2026-12-15", home: 0, pilot: 0, open: 2, start: 1, sent: 1 });
+    expect(j.funnel[1]).toEqual({ day: "2026-12-14", home: 0, pilot: 0, open: 0, start: 0, sent: 0 });
     expect(isPilotPath(PILOT_FUNNEL_PATH)).toBe(true);
+  });
+
+  // 21 Dec 2026: the pages where a person signs with a passkey carry no analytics script of another host; the site counts
+  // their views here, by the page's name and the day.
+  it("counts the views of the two signing pages by name and day, and nothing else about the visitor", async () => {
+    const d = mk(() => new Date("2026-12-21T09:00:00Z"));
+    for (const page of ["home", "home", "pilot"]) expect((await funnelPost(d, JSON.stringify({ event: "view", page }))).status).toBe(204);
+    const j = await (await owner(d)).json() as { funnel: Record<string, unknown>[] };
+    expect(j.funnel[0]).toEqual({ day: "2026-12-21", home: 2, pilot: 1, open: 0, start: 0, sent: 0 });
+    for (const bad of [{ event: "view" }, { event: "view", page: "proof" }, { event: "view", page: "home", ref: "https://x.example/?q=1" }, { event: "open", page: "home" }]) expect({ bad, status: (await funnelPost(d, JSON.stringify(bad))).status }).toEqual({ bad, status: 400 });
+    expect(pageViewJs("home")).toContain('credentials: "omit"');
   });
 
   it("refuses another site, another event, more fields, not JSON, and too many from one address", async () => {
