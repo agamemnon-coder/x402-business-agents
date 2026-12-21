@@ -145,7 +145,7 @@ export const DEMO_CSS = `
 .d-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; }
 .d-links :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: 560 15px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .d-no { margin: 0; text-align: center; font-size: 15px; }
-@media (max-width: 1080px) { .pay .am { font-size: 7.2cqw; } .pay .who { font-size: 15px; } .pay .d { font-size: 14px; line-height: 1.4; margin-bottom: 10px; } .pay .btn { height: 46px; padding: 0 16px; font-size: 15px; } .sides { grid-template-columns: 126px 126px; gap: 10px; font-size: 14px; bottom: -2px; } .d-note { padding: 0 20px; min-height: 66px; margin-top: 10px; } }
+@media (max-width: 1080px) { .pay .am { font-size: 7.2cqw; } .pay .who { font-size: 15px; } .pay .d { font-size: 14px; line-height: 1.4; margin-bottom: 10px; } .pay .btn { height: 46px; padding: 0 16px; font-size: 15px; } .sides { grid-template-columns: 126px 126px; gap: 10px; font-size: 14px; bottom: -14px; } .d-note { padding: 0 20px; min-height: 66px; margin-top: 10px; } }
 
 /* The product window, on the night band. */
 .win { background: #fff; --text: #0b1c2c; --muted: #46596a; --line: #e2e9ec; color: var(--text); border-radius: 20px; overflow: hidden; display: grid; grid-template-columns: 330px minmax(0, 1fr); font-size: 17px; }

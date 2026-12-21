@@ -70,7 +70,7 @@ export const PROOF_URL = new URL("/proof", RUNS_URL).href;
 /** "Verify this payment yourself" (15 Nov): the site's /verify, which checks the proof file in the visitor's browser. */
 export const VERIFY_URL = new URL("/verify", RUNS_URL).href;
 
-const CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
+const CSS = `${TOKENS.replace("url(assets/", "url(/assets/")}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; } /* 14 Nov: a focus that scrolls keeps its control clear of the sticky nav */
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }

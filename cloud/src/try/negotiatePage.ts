@@ -85,7 +85,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 // 26 Nov (Max: "the page looked simple"): Purser's look, dark first: a violet glow behind the head, the agents' hues,
 // the colour system of ./negotiateKit.ts. A card's first heading sits at the card's own padding (15 Nov, Max, 1440 px).
-const CSS = `${TOKENS.replace("url(assets/inter.woff2", "url(/assets/inter.woff2")}
+const CSS = `${TOKENS.replace("url(assets/", "url(/assets/")}
 *{box-sizing: border-box;}[hidden]{display: none!important;}html{-webkit-text-size-adjust: 100%;scroll-padding-top: 84px;}
 body{margin: 0;color: var(--text);font: 400 16px/1.5 var(--font);-webkit-font-smoothing: antialiased;overflow-x: hidden;background: var(--card);}
 main{max-width: 1200px;margin: 0 auto;padding: 0 var(--gut,16px) 64px;overflow-x: clip;}

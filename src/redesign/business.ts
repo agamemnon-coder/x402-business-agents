@@ -27,7 +27,7 @@ import { TERMS_FIELD, legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { INVITE_CSS } from "../ui/siteFlow.js";
 import { PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
-import { PARTS_CSS, partHtml, rowsHtml, type Part } from "./parts.js";
+import { pageHead, PARTS_CSS, partHtml, SEAL_PART_JS, type Part } from "./parts.js";
 import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
@@ -406,12 +406,20 @@ small.pr-n { justify-self: end; }
 ol.pr-next { counter-reset: pr-n; list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
 ol.pr-next li { counter-increment: pr-n; display: flex; align-items: center; gap: 10px; }
 ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 13px; font-size: 14px; font-weight: 600; background: var(--raise); }
+.end h2 { font-size: 64px; } .end p { margin: 18px 0 0; max-width: 30em; }
+@media (max-width: 820px) { .end h2 { font-size: 42px; } }
 /* The page's own footer: one line. */
 footer.bzfoot { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
 footer.bzfoot p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; } footer.bzfoot p > span:first-child { margin-right: auto; }
 footer.bzfoot a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 `;
 
+/** The pilot itself: what it is, how long, what it costs and what it is not (FOUNDING_POINTS and PILOT_AGREEMENT, in fewer words). */
+export const PILOT_PART: Part = {
+  id: "how", head: "30 days, free, on test money", numbered: true,
+  sub: "No credit card, and no automatic billing: what follows is agreed with each company. It runs under a written agreement, and no real payment comes before the production checks are met.",
+  rows: PILOT_STEPS.map((x) => ({ title: x.title, text: x.line })),
+};
 /** What a finance team hands over, and what it keeps (test money only; the go-live checks come first). */
 export const TEAM: Part = {
   id: "team", head: "What changes for your team",
@@ -481,17 +489,13 @@ export function businessPage(): string {
   const why = (label: string) => WHY_COMPANY.find((w) => w.label === label);
   const problem = why("The problem"), now = why("Why now");
   const body = `<main class="plain">
-<section class="hero" aria-labelledby="bzh-h"><div class="hero-t"><h1 id="bzh-h">${esc(BUSINESS_HEAD)}</h1>
-<p class="l">${esc(BUSINESS_RUN)}</p>
-<div class="acts"><button class="btn big primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn big" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a></div>
-<p class="quiet"><a href="${TRY_URL}">${esc(TRY_LABEL)}</a></p></div>
-<div>${rowsHtml(PILOT_STEPS.map((x) => ({ title: x.title, text: x.line })), true)}</div></section>
+${pageHead({ id: "bzh-h", h1: BUSINESS_HEAD, line: BUSINESS_RUN, seal: true, acts: `<button class="btn primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a><a href="${TRY_URL}">${esc(TRY_LABEL)}</a>` })}
+${partHtml(PILOT_PART)}
 ${problem && now ? partHtml({ id: "why", head: "A limit in a prompt is not a control", sub: WHY_COMPANY_NOTE_LAST, rows: [problem, now].map((w) => ({ title: w.label, text: sentence(w.text), href: blobOf(w.page), external: true, rec: `docs/business/${w.page}` })) }) : ""}
 ${partHtml(TEAM)}
 ${partHtml({ id: "rules", head: "Seven rules no agent can talk its way past", sub: "They are code, not instructions to an AI, and each has a test that tries to break it.", rows: GUARANTEES.map((g) => ({ title: g.title, text: g.line })), extra: `<p><a href="security">${esc("Security, in full")}</a></p>` })}
 ${proofPart()}
 ${partHtml({ id: "rails", head: "What it works with", sub: BUSINESS_HONEST, rows: RAILS_ROW.map((r) => ({ title: r.name, text: r.what, href: r.href })) })}
-<section class="invite" aria-labelledby="bz-end-h"><div class="card go"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn big primary" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>
 <div class="bzr" id="pilot" popover>
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
@@ -521,12 +525,13 @@ ${legalRegion("consent")}
 <button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div>
 </section>
 </div>
-</main>`;
+</main>
+<section class="end" aria-labelledby="bz-end-h"><div class="wrap"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>`;
   // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, then Contact (30
   // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
   const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a><a href="legal">${esc("Legal")}</a>${legalRegion("footer")}${FOOTER_COMMIT}</p></div></footer>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}`, body, js: `${PILOT_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot,
+    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot,
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: the run records behind the four refusals (${MONEY_FLOW_RECORDS.join(", ")}).`,
