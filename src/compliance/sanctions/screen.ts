@@ -46,7 +46,6 @@ export function sanctionsListMissing(why: string): void {
   missing = why.slice(0, 300);
 }
 
-export const sanctionsListInForce = (): ListInForce | null => inForce;
 
 export interface ListState {
   status: "fresh" | "stale" | "missing" | "none";
