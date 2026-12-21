@@ -56,7 +56,7 @@ describe("the card signed twice: Ed25519 and ML-DSA-65 over the same canonical c
     expect(verifyAgentCardHybrid({ ...card, description: `${String(card.description)}!` }, keys)).toBe(false);
     // The ML-DSA signature with one byte changed; its header naming the Ed25519 alg; its key swapped for another's.
     const flipped = Buffer.from(pq!.signature, "base64url");
-    flipped[100] ^= 1;
+    flipped[100] = flipped[100]! ^ 1;
     expect(verifyAgentCardHybrid({ ...card, signatures: [ed!, { ...pq!, signature: flipped.toString("base64url") }] }, keys)).toBe(false);
     const other = cardSigner(`${SECRET}x`)!;
     expect(verifyAgentCardHybrid(card, { ed25519: s.publicKey, mlDsa65: other.pq!.publicKey })).toBe(false);
@@ -92,7 +92,7 @@ describe("the card signed twice: Ed25519 and ML-DSA-65 over the same canonical c
     catch { return; } // no native ML-DSA in this Node: noble's verdict above stands alone, as src/crypto/pqVerify.ts says
     expect(verify(null, input, key, Buffer.from(pq.signature, "base64url"))).toBe(true);
     const bad = Buffer.from(pq.signature, "base64url");
-    bad[7] ^= 1;
+    bad[7] = bad[7]! ^ 1;
     expect(verify(null, input, key, bad)).toBe(false);
   });
 
