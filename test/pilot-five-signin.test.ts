@@ -23,7 +23,7 @@ const idToken = (claims: Record<string, unknown>) => `${b64u(JSON.stringify({ al
 
 function world(env: Record<string, string> = ENV, terms: SigninDeps["terms"] = null) {
   let nonce = "", now = T0;
-  const fetch: SigninDeps["fetch"] = async (url, init) => {
+  const fetch: SigninDeps["fetch"] = async (url) => {
     const p = (Object.keys(PROVIDERS) as SigninProvider[]).find((k) => PROVIDERS[k].token === url);
     const t = Math.floor(now / 1000);
     if (p === "github") return Response.json({ access_token: "gh-token-for-tests" });
