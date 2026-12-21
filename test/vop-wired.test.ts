@@ -21,7 +21,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
-import { runVop, vopBeforePaying, vopProviderFromNames, vopRefusal, VOP_KEY, VOP_NOT_POSSIBLE_KEY, type VopProvider } from "../src/policy/vop.js";
+import { askPayeeBankAgain, runVop, vopBeforePaying, vopHold, vopProviderFromNames, vopRefusal, VOP_KEY, VOP_NOT_POSSIBLE_KEY, type VopProvider } from "../src/policy/vop.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -124,6 +124,47 @@ describe("the execution guard, with payee.vop on", () => {
     const id = signedPayment(db);
     await ask(db, "Jan Kowalski");
     beginExecution(db, id, () => {}, at(3));
+    expect(status(db, id)).toBe("EXECUTING");
+  });
+});
+
+describe("after a no match (second review, B4)", () => {
+  it("the hold says a signature will not pay it, and so does the guard's refusal", async () => {
+    const db = ledger();
+    await ask(db, "Jan Kowalski");
+    const id = nextProposalId(db);
+    const terms = { schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: id, expires_at: at(600).toISOString().replace(/\.\d{3}Z$/, "Z"), amount: "900.00", currency: "EUR", vendor: VENDOR, beneficiary_name: VENDOR, beneficiary_id: "ben_btx" } as Terms;
+    createProposal(db, { terms, createdBy: "treasury" }, at(1));
+    const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string };
+    expect(vopHold(db, p, at(3))).toMatch(/no match \(V-0001\).*a signature will not pay it while this answer stands .*askPayeeBankAgain/);
+    expect(vopHold(db, p, at(3))).not.toMatch(/the CFO decides/);
+    const signed = signedPayment(db);
+    expect(() => beginExecution(db, signed, () => {}, at(3))).toThrow(/a signature will not pay it while this answer stands/);
+  });
+
+  it("only a person asks the payee's bank again: an agent is refused and recorded, and the bank is not asked", async () => {
+    const db = ledger();
+    await ask(db, "Jan Kowalski");
+    const bank = new FakeVop({ [IBAN]: { holder: VENDOR } });
+    for (const agent of ["treasury", "payer", "model"] as const) {
+      await expect(askPayeeBankAgain(db, bank, { beneficiaryId: "ben_btx", iban: IBAN, person: "max" }, agent as never, at(3))).rejects.toThrow(/only a person asks the payee's bank again/);
+    }
+    expect(bank.asked).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'vop.ask_again_refused'").get()).toEqual({ n: 3 });
+    // Another account than the beneficiary's on file is never asked in its place.
+    await expect(askPayeeBankAgain(db, bank, { beneficiaryId: "ben_btx", iban: "DE89370400440532013000", person: "max" }, "human", at(3))).rejects.toThrow(/nothing was asked/);
+    expect(bank.asked).toEqual([]);
+  });
+
+  it("a person's new question, answered with a match, lets the signed payment run; audited", async () => {
+    const db = ledger();
+    const id = signedPayment(db);
+    await ask(db, "Jan Kowalski");
+    expect(() => beginExecution(db, id, () => {}, at(3))).toThrow(/no match/);
+    const row = await askPayeeBankAgain(db, new FakeVop({ [IBAN]: { holder: VENDOR } }), { beneficiaryId: "ben_btx", iban: IBAN, person: "max" }, "human", at(4));
+    expect(row).toMatchObject({ result: "match", checked_by: "human" });
+    expect(db.prepare("SELECT json_extract(payload_json, '$.by') AS by FROM audit_log WHERE event = 'vop.asked_again'").get()).toEqual({ by: "max" });
+    beginExecution(db, id, () => {}, at(5));
     expect(status(db, id)).toBe("EXECUTING");
   });
 });
