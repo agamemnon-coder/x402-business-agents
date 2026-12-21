@@ -1,6 +1,6 @@
 // Colour by meaning on the site (13 Dec 2026, Max): blues for structure and identity, red for refusal and negative money,
 // green only for money's gain, amber only for what is built, not live (simulated, sandbox only, test money, staged).
-// src/ui/premium.ts keeps green and amber in two marked blocks, as Purser Cloud's console does (test/console-clean.test.ts).
+// src/ui/premium.ts keeps green and amber in two marked blocks.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PREMIUM_CSS, PREMIUM_TOKENS, TONES_CSS } from "../src/ui/premium.js";

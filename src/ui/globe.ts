@@ -1,5 +1,5 @@
 // The site's globe (26 Nov, Max: "make the globe a deliberate hero object"), one module the site (/business) and Purser
-// Cloud's sign-in (cloud/src/signInLook.ts) both mount: an orthographic Earth on a 2D canvas, north up and tilted a
+// Cloud's Overview (cloud/src/consoleOverviewPlus.ts) both mount: an orthographic Earth on a 2D canvas, north up and tilted a
 // little toward the viewer; a lit body, a fine graticule, the land as an even field of crisp dots shaded by the light
 // and by depth (smaller and fainter toward the rim), an atmosphere and a lit rim; it turns slowly to and fro. The
 // company's place pulses green; thin arcs rise from it to the other places, a light running along each; every place has

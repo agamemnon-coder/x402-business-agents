@@ -27,8 +27,7 @@ describe("legible small print", () => {
   });
 
   it("the company address's suffix (.purser) reads in the text colour", () => {
-    const sign = read("cloud/src/signInLook.ts"), con = read("cloud/src/console.ts");
-    expect(/\.signed-out \.auth \.addr span \{[^}]*color: var\(--text\)/.test(sign)).toBe(true);
+    const con = read("cloud/src/console.ts");
     expect(/\.addr span \{[^}]*color: var\(--text\)/.test(con)).toBe(true);
   });
 });

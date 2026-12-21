@@ -34,7 +34,7 @@ const agpMoney=(c,cur)=>(cur||'')+' '+(Math.floor(c/100)).toLocaleString(NL?'nl-
 async function passportsView(q){
   title(agpw('title'));
   const me=await api('/v1/me').catch(()=>null);const cfo=!!(me&&me.role==='cfo'),owner=!!(me&&me.role==='owner');
-  // 12 Dec 2026 (the console, cleaner: consoleClean.ts): the page's own header, its three figures from the two routes,
+  // 12 Dec 2026 (the console, cleaner): the page's own header, its three figures from the two routes,
   // then the asks, the passports and, for the CFO, a new passport, each in one calm card.
   const [AKS,PSS]=await Promise.all([api('/v1/agents/asks').catch(()=>({asks:[]})),api('/v1/agents/passports').catch(()=>({passports:[]}))]);
   const asks=(AKS&&AKS.asks)||[];const waiting=asks.filter((a)=>a.status==='waiting'||a.status==='first_approved');

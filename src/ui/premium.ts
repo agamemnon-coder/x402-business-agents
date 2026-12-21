@@ -33,7 +33,7 @@ const DARK = String.raw`
  * Colour by meaning (13 Dec 2026, Max): blues for structure and identity; red for refusal and negative money; green only
  * for money's gain (cash up, in the black, inflow); amber only for built, not live (simulated, sandbox only, test money,
  * staged, not run here). Green and amber live only in these two marked blocks, the tokens here and their uses in
- * TONES_CSS, as Purser Cloud's console keeps them (cloud/src/consoleClean.ts); test/site-tones.test.ts holds them there.
+ * TONES_CSS; test/site-tones.test.ts holds them there.
  */
 const TONE_TOKENS = String.raw`/* MONEY-TONES-START */
 :root { --gain: #34d399; --gain-soft: color-mix(in srgb, var(--gain) 12%, transparent); }
