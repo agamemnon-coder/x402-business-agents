@@ -474,12 +474,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
+          "last_commit": "f33092d88f7d2fd34c895393e0fe30a01d587e00",
           "release": null
         },
         {
           "file": "src/ap/vendors.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "0e6e071c5db17de555c2a6a17ef96cad1fe0431a",
           "release": null
         },
         {
@@ -634,6 +634,7 @@
         "test/invoice-duplicate-key.test.ts",
         "test/ap-cloned-invoice.test.ts",
         "test/payee-change-verification.test.ts",
+        "test/payee-add-verification.test.ts",
         "test/vop-wired.test.ts",
         "test/fraud.test.ts",
         "test/payee-change.test.ts",
@@ -661,7 +662,7 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
+          "last_commit": "f33092d88f7d2fd34c895393e0fe30a01d587e00",
           "release": null
         },
         {
@@ -671,7 +672,7 @@
         },
         {
           "file": "src/policy/changeVerification.ts",
-          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
+          "last_commit": "669e339686c465897beb59cf3023680414bf29e9",
           "release": null
         },
         {
@@ -696,7 +697,7 @@
         },
         {
           "file": "src/policy/vop.ts",
-          "last_commit": "9b52713a30e63e296428a974c5351d19c92a7eff",
+          "last_commit": "78a27114bb5b7c95bfa985ff25d275183d62c73d",
           "release": null
         }
       ],
