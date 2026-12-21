@@ -59,6 +59,24 @@ describe("the person's verification of a bank-detail change", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'payee.change_verification_refused'").get()).toEqual({ n: 2 });
   });
 
+  it("is refused when the number follows an IBAN, or is written after letters that look like a country code (no IBAN swallows it)", () => {
+    const db = openDb(":memory:");
+    const id = requested(db);
+    for (const how of [`confirmed DE02 1001 0010 0006 8201 01 on 030 5550 1234 with their accounts team`, `rang Ph49 30 5550 1234 and they confirmed the account`, `confirmed DE0210010010000682010130 5550 1234`]) {
+      expect(() => recordVerification(db, id, { by: "max", how, actor: "human" }, at(1)), how).toThrow(/the number ending 1234 in your verification appears in the document/);
+    }
+    expect(changeRow(db, id).status).toBe("REQUESTED");
+  });
+
+  it("is refused when the document's number follows its IBAN, as an invoice prints it", () => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
+    db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, extracted_json, status) VALUES ('BTX-2026-13', ?, '1850.00', 'EUR', '2026-12-30', ?, 'PBNKDEFFXXX', 'd2', ?, 'BLOCKED')")
+      .run(VENDOR, ibanSha(NEW), JSON.stringify({ footer: "IBAN DE89 3704 0044 0532 0130 00 Tel 030 1234 5678" }));
+    const id = requestPayeeChange(db, { vendor: VENDOR, iban: NEW, bic: "PBNKDEFFXXX", source: "BTX-2026-13" }, "treasury", T0).change_id;
+    expect(() => recordVerification(db, id, { by: "max", how: "called them on +49 30 1234 5678, they confirmed the new account", actor: "human" }, at(1))).toThrow(/the number ending 5678 in your verification appears in the document the change came with \(BTX-2026-13\)/);
+  });
+
   it("is refused when it names the address the invoice gave, in any case", () => {
     const db = openDb(":memory:");
     const id = requested(db);

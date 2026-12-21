@@ -6,8 +6,9 @@
 //   - the number in the sentence is the one the fraudulent invoice printed "for questions about our new bank details":
 //     the person called the fraudster, who confirmed. A phone number or address written in the sentence that appears in
 //     the text Purser holds of the document the change came with (its reading, findings, extraction: textOfSource) is
-//     refused, as the call-back refuses such a contact (src/policy/callbackVerify.ts contactRefusal). Account numbers
-//     and IBANs are taken out of both texts first, so writing the account that was confirmed is no false refusal;
+//     refused, as the call-back refuses such a contact (src/policy/callbackVerify.ts contactRefusal). Real IBANs (by
+//     country length and checksum) are taken out of both texts first, so writing the account that was confirmed is no
+//     false refusal, and nothing after them is;
 //   - the supplier already said, on its own known contact, that the change is not its (a call-back recorded
 //     DENIED_BY_SUPPLIER or DETAILS_DIFFER for the new account): the payments to it were held, the change itself was not.
 //     Such a denial now refuses the change at its proposal and at its execution, whatever payee.callback_verify says.
@@ -16,10 +17,36 @@
 // The sentence is data from a person, parsed here as text, never an instruction.
 
 import type { DB } from "../db/open.js";
+import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
 import { normaliseContact, recordedDenial, textCarries, textOfSource } from "./callbackVerify.js";
 
-/** IBANs (in any spacing) and long digit runs that are account numbers rather than phone numbers, removed before matching. */
-const IBANISH = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){10,30}\b/gi;
+/**
+ * The text with its real IBANs blanked out: a country code with a registered length, two check digits, then exactly that
+ * many characters in groups of any single spacing, passing the mod-97 check (src/lib/iban.ts). Nothing else is taken:
+ * not the words or the phone number after an IBAN, not letters that only look like a country code ("Ph49 30 …"), so a
+ * number written next to an account is still read as a number.
+ */
+export function withoutIbans(text: string): string {
+  const out = [...text];
+  const start = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}/g;
+  for (let m = start.exec(text); m; m = start.exec(text)) {
+    const len = IBAN_LENGTHS[m[0].slice(0, 2).toUpperCase()];
+    if (!len) continue;
+    let i = m.index;
+    let got = "";
+    while (i < text.length && got.length < len) {
+      const ch = text[i]!;
+      if (/[A-Za-z0-9]/.test(ch)) { got += ch; i++; continue; }
+      // One space between groups, and only between two characters of the account.
+      if (ch === " " && got.length > 0 && /[A-Za-z0-9]/.test(text[i + 1] ?? "")) { i++; continue; }
+      break;
+    }
+    if (got.length !== len || !ibanValid(got)) continue;
+    for (let k = m.index; k < i; k++) out[k] = " ";
+    start.lastIndex = i;
+  }
+  return out.join("");
+}
 const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
 /** A phone number as people write one: an optional + or 00, then 8 to 15 digits with spaces, dots, dashes or brackets. */
 const PHONE = /(?:\+|\b00)?\(?\d[\d ()./-]{5,24}\d/g;
@@ -31,7 +58,7 @@ export function contactsIn(text: string): { kind: "phone" | "email"; value: stri
   const out: { kind: "phone" | "email"; value: string; value_norm: string }[] = [];
   const plain = text.normalize("NFKC").slice(0, 2000);
   for (const m of plain.match(EMAIL) ?? []) out.push({ kind: "email", value: m, value_norm: normaliseContact("email", m) });
-  const rest = plain.replace(EMAIL, " ").replace(IBANISH, " ");
+  const rest = withoutIbans(plain.replace(EMAIL, " "));
   for (const m of rest.match(PHONE) ?? []) {
     const digits = m.replace(/\D/g, "");
     if (digits.length >= 8 && digits.length <= 15 && !DATE.test(m.trim())) out.push({ kind: "phone", value: m.trim(), value_norm: normaliseContact("phone", m) });
@@ -46,7 +73,7 @@ export function contactsIn(text: string): { kind: "phone" | "email"; value: stri
  */
 export function verificationRefusal(db: DB, how: string, source: string | null): string | null {
   if (!source) return null;
-  const arrived = textOfSource(db, source).replace(IBANISH, " ");
+  const arrived = withoutIbans(textOfSource(db, source));
   if (!arrived.trim()) return null;
   for (const c of contactsIn(how)) {
     if (!textCarries(arrived, c)) continue;
