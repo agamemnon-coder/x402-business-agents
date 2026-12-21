@@ -332,10 +332,12 @@ export function privacyPage(): string {
   }
   if (!/seven years \(Article 2:10 BW, Article 52 AWR\)/.test(retention.replace(/\s+/g, " "))) throw new Error(`${RETENTION_DOC} no longer keeps the books seven years under Article 2:10 BW and Article 52 AWR`);
   const company = COMPANY_LEGAL ? `Purser, KvK ${COMPANY_LEGAL.kvk}` : "By its maintainer; no company registered yet";
-  // The principles (13 Dec 2026), the first the controller as it is (COMPANY_LEGAL, else the maintainer).
+  // The principles (13 Dec 2026), the first the controller as it is (COMPANY_LEGAL, else the maintainer). 21 Dec 2026:
+  // the controller's line and the first principle stay legal regions with COMPANY_LEGAL set too, so a deployment with
+  // PURSER_LEGAL_ENTITY names that one entity here as on /terms, /dpa and the footer's imprint, never two different ones.
   const principles = PRINCIPLES.map((p, i) => ({ ...p, line: i === 0 ? company : p.line }));
   // 21 Dec 2026: the controller's line and card are regions the site's Worker fills from PURSER_LEGAL_ENTITY (src/lib/legalEntity.ts).
-  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("Principles", "What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p, i) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${i === 0 && !COMPANY_LEGAL ? legalRegion("company", esc(p.line)) : esc(p.line)}</p></li>`).join("")}</ul></section>
+  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("Principles", "What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p, i) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${i === 0 ? legalRegion("company", esc(p.line)) : esc(p.line)}</p></li>`).join("")}</ul></section>
 <section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("Data flow", "What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
   const zones = residency();
   const zone = (z: Residency["zone"], title: string) => `<div class="pv-zone ${z}"><h3>${esc(title)}</h3><ul>${zones.filter((x) => x.zone === z).map((x) => `<li>${icon(x.icon, 18)}<span>${esc(x.what)}<small>${esc(x.where)}</small></span></li>`).join("")}</ul></div>`;
@@ -384,7 +386,7 @@ export function privacyPage(): string {
     ])}`);
   // 21 Dec 2026 (the owner: a Dutch section): the page's facts in Dutch, folded; the English text is the full notice.
   const dutch = `<section class="card pv-sec" id="nederlands" lang="nl" aria-labelledby="nederlands-h"><h2 id="nederlands-h"><span class="ic">${icon("globe", 20)}</span>${esc("In het Nederlands")}</h2><details class="fold"><summary>${esc("Samenvatting van deze privacyverklaring")}</summary><ul class="pl">${DUTCH_SUMMARY.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details></section>`;
-  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${COMPANY_LEGAL ? esc(controllerLine()) : legalRegion("controller", esc(controllerLine()))}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
+  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${legalRegion("controller", esc(controllerLine()))}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,
