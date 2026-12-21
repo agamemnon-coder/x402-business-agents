@@ -75,7 +75,7 @@ describe("a public page on workers.dev", () => {
     const here = await worker.fetch(req(`${SITE}/home?ref=hn`), env(ns));
     expect(here.status).toBe(200);
     expect(await here.text()).toBe("<p>home</p>");
-    expect(here.headers.get("link")).toBe(`<${SITE}/home>; rel="canonical"`);
+    expect(here.headers.get("link")?.split(", ")[0]).toBe(`<${SITE}/home>; rel="canonical"`);
   });
 
   it("is only for GET and HEAD: another method on a page's path is not redirected", () => {

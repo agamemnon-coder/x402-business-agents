@@ -58,10 +58,10 @@ describe("the nightly ZAP rules file", () => {
     const acao = (p: string) => pageResponse(new Request(`${KIT11}${p}`), pages)?.headers.get("access-control-allow-origin") ?? null;
     for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate", "/.well-known/api-catalog", "/auth.md"]) expect(acao(p), p).toBe("*");
     for (const p of ["/", "/business", "/for-agents", "/proof", "/policy", "/proof.json", "/receipt-sample.json", "/llms.txt", "/llms-full.txt", "/assets/approve.js"]) expect(acao(p), p).toBeNull();
-    // Only two files in the Worker set the header, and none sends credentials with it (so no cookie rides a cross-origin read).
+    // Only three files in the Worker set the header (agentCommerce.ts: the public x402 discovery files), and none sends credentials with it (so no cookie rides a cross-origin read).
     const worker = readdirSync("worker/src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
     const setters = worker.filter((f) => /access-control-allow-origin/i.test(readFileSync(join("worker/src", f), "utf8"))).sort();
-    expect(setters).toEqual(["core.ts", "x402.ts"]);
+    expect(setters).toEqual(["agentCommerce.ts", "core.ts", "x402.ts"]);
     for (const f of worker) expect(readFileSync(join("worker/src", f), "utf8"), f).not.toMatch(/access-control-allow-credentials/i);
     // In core.ts the header is in ANY_ORIGIN alone: the agent guide's json(), the API catalog and /auth.md spread it.
     expect(readFileSync("worker/src/core.ts", "utf8").match(/access-control-allow-origin/gi)).toHaveLength(1);

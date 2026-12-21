@@ -52,7 +52,7 @@ describe("the always-public legal pages", () => {
       expect(res.status, p).toBe(200);
       expect(res.headers.get("content-security-policy"), p).toMatch(/^default-src 'none'/);
       expect(res.headers.get("x-robots-tag"), p).toBeNull();
-      expect(res.headers.get("link"), p).toBe(`<${canonicalUrl(p)}>; rel="canonical"`);
+      expect(res.headers.get("link")?.split(", ")[0], p).toBe(`<${canonicalUrl(p)}>; rel="canonical"`);
       expect(INDEXABLE_PATHS, p).toContain(p);
       expect(SITEMAP_URLS, p).toContain(`${BASE}${p}`);
     }
@@ -168,7 +168,7 @@ describe("/terms and /dpa, gated on a legal entity", () => {
       const res = get(p, VAR)!;
       expect(res.status, p).toBe(200);
       expect(res.headers.get("x-robots-tag"), p).toBeNull();
-      expect(res.headers.get("link"), p).toBe(`<${canonicalUrl(p)}>; rel="canonical"`);
+      expect(res.headers.get("link")?.split(", ")[0], p).toBe(`<${canonicalUrl(p)}>; rel="canonical"`);
       const t = text(await res.text());
       expect(t, p).toContain("Example B.V., trading as Purser (eenmanszaak), registered with the Dutch Chamber of Commerce (KvK) under number 12345678");
       expect(t, p).not.toContain("Voorbeeldstraat");
