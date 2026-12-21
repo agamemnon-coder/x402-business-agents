@@ -89,7 +89,7 @@ export function answerPage(slug: string, text: (path: string) => string = repoTe
   <article class="card an-doc"${nl ? ' lang="nl"' : ""}>${mdToHtml(a.body, answerDoc(slug), SITE_LINKS)}</article>
   <section class="an-sec" aria-labelledby="an-more-h">${headHtml("Answers", "More answers", "", "an-more-h")}${moreHtml(all, slug)}</section>
 </div></main>`;
-  const html = page({ title: a.question, description: a.description, path: answerPath(slug), tab: null, css: ANSWERS_CSS, body, source: `Source: ${answerDoc(slug)}, rendered by src/redesign/answers.ts.`, real: REAL, flow: { invite: false } });
+  const html = page({ title: a.question, description: a.description, path: answerPath(slug), tab: null, css: ANSWERS_CSS, body, source: `Source: ${answerDoc(slug)}, rendered by src/redesign/answers.ts.`, real: REAL });
   return nl ? html.replace('<html lang="en"', '<html lang="nl"') : html;
 }
 
@@ -101,7 +101,7 @@ export function answersIndexPage(text: (path: string) => string = repoText): str
   ${heroHtml({ eyebrow: "Answers", pill: labelPill("Test money only"), h1: "Answers about AI agents and company payments", lead: "Short answers to what people and AI assistants ask about agents that pay supplier invoices, each claim linked to Purser's code or a committed record." })}
   <section aria-labelledby="an-all-h">${headHtml("Answers", "The questions", "", "an-all-h")}${list}</section>
 </div></main>`;
-  return page({ title: "Answers", description: "Short, citable answers about AI agents paying supplier invoices: safety, agentic accounts payable, passkey approval, spending limits, x402 and cards. Each claim links to code or a record.", path: ANSWERS_PATH, tab: null, css: ANSWERS_CSS, body, source: `Source: ${ANSWERS_DIR}/, rendered by src/redesign/answers.ts.`, real: REAL, flow: { invite: false } });
+  return page({ title: "Answers", description: "Short, citable answers about AI agents paying supplier invoices: safety, agentic accounts payable, passkey approval, spending limits, x402 and cards. Each claim links to code or a record.", path: ANSWERS_PATH, tab: null, css: ANSWERS_CSS, body, source: `Source: ${ANSWERS_DIR}/, rendered by src/redesign/answers.ts.`, real: REAL });
 }
 
 /** Every answer page by its key (index, or the slug), for the site's Worker and the local server. */

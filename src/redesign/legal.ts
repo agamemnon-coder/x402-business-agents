@@ -95,7 +95,7 @@ function legalPage(o: { path: string; title: string; description: string; eyebro
   ${hero}
   ${o.body}
 </div></main>`;
-  return page({ title: o.title, description: o.description, path: o.path, tab: null, css: LEGAL_CSS, body, source: o.source, real: o.real ?? REAL, flow: { invite: false } });
+  return page({ title: o.title, description: o.description, path: o.path, tab: null, css: LEGAL_CSS, body, source: o.source, real: o.real ?? REAL });
 }
 
 const sec = (id: string, kicker: string, title: string, sub: string, inner: string) => `<section class="sk-sec" id="${esc(id)}" aria-labelledby="${esc(id)}-h">${headHtml(kicker, title, sub, `${id}-h`)}${inner}</section>`;

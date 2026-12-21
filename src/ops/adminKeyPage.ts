@@ -203,7 +203,7 @@ ${heroHtml({ eyebrow: "Purser Cloud", h1: "Admin key.", lead: "Made in this brow
     title: "Make an admin key", description: "Make a Purser Cloud platform admin key in your own browser with WebCrypto, and the ADMIN_KEYS entry to paste into the Cloudflare dashboard. No server call.",
     tab: null, css: CSS, body, js: JS, stage: false,
     data: { scopes: ADMIN_SCOPES, maxDays: ADMIN_KEY_MAX_DAYS, defaults: ADMIN_KEY_DEFAULT_SCOPES },
-    flow: { invite: false },
+    ,
     source: "Source: src/ops/adminKeyPage.ts (the key and its entry by cloud/src/adminKeys.ts adminKeyOf, the code of npm run cloud:admin-key).",
     real: ["Real: the key is made in your browser with WebCrypto; nothing is sent to any server."],
   });

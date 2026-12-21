@@ -14,6 +14,7 @@ import { PRODUCT_CSS, outLink, repoHref, repoText } from "./productPage.js";
 import { MARKS_NOTE, esc, icon, page } from "./ui.js";
 import { builtOnItems } from "./partners.js";
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 export const PARTNERS_AWX_PATH = "/partners/airwallex";
 
@@ -185,7 +186,7 @@ ${partnerCards()}</section>
 }
 
 export function partnersAirwallexPage(t: Trail = apiTrail()): string {
-  const html = page({ title: "Purser on Airwallex", description: "For Airwallex's partnerships team: what Purser adds on top of Airwallex, what is built and has run in Airwallex's sandbox (from the records), and what we would ask Airwallex. Sandbox and test money only.", path: PARTNERS_AWX_PATH, tab: "airwallex", css: `${PRODUCT_CSS}\n${KIT_CSS}\n${CSS}`, body: partnersAirwallexBody(t), flow: { invite: "business#pilot" }, stage: false,
+  const html = page({ title: "Purser on Airwallex", description: "For Airwallex's partnerships team: what Purser adds on top of Airwallex, what is built and has run in Airwallex's sandbox (from the records), and what we would ask Airwallex. Sandbox and test money only.", path: PARTNERS_AWX_PATH, tab: "airwallex", css: `${PRODUCT_CSS}\n${KIT_CSS}\n${CSS}`, body: partnersAirwallexBody(t), invite: PILOT_PATH, stage: false,
     source: "Source: the run records read by src/airwallex/apiTrail.ts; the asks from docs/real-customers.md, docs/airwallex-platform.md and docs/after-the-kit.md." });
   // Served one level down (/partners/airwallex): the page's own relative links and assets made absolute.
   return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");

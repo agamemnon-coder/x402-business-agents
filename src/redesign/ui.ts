@@ -6,22 +6,20 @@
 import { ALTERNATE_LINKS, withContactPoints } from "./agentDiscovery.js";
 import { PREMIUM_BASE_CSS, PREMIUM_CSS, PREMIUM_TOKENS } from "../ui/premium.js";
 import { formerlyMetal } from "../ui/formerly.js";
-import { MOTION_CSS, SITE_MOTION_CSS } from "../ui/motion.js";
+import { MOTION_CSS } from "../ui/motion.js";
 import { ICONS, type Icon } from "../ui/icons.js";
-import { CONTACT_LINE, NORTHWIND_LINE, SECOND_APPROVER, WORLD_SETUP } from "../config/brand.js";
+import { NORTHWIND_LINE, SECOND_APPROVER, WORLD_SETUP } from "../config/brand.js";
 import { COMMIT_SLOT, YEAR_SLOT } from "../ui/buildStamp.js";
 import { canonicalUrl } from "../lib/siteIndex.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { TAGLINE_LINE, previewTags } from "../ui/meta.js";
-import { MORE_CSS, menuItemOf, moreHtml, tabLabel, tabLinks, type PageKey } from "../ui/more.js";
+import { LOGIN_LABEL, LOGIN_URL, MENU_CSS, PILOT_LABEL, PILOT_PATH, menuHtml, menuItemOf, tabLinks, type PageKey } from "../ui/more.js";
 import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
-import { WATCH_IN_MENU } from "../config/film.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import { versioned } from "../ui/assetVersions.js";
-import { BUILT_ON_ALT, BUILT_ON_CSS, BUILT_ON_LABEL } from "../ui/builtOn.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
 import { AGENT_ICON } from "../ui/agentMark.js";
-import { SITE_FLOW_CSS, SITE_FLOW_HTML, SITE_FLOW_JS, accentHeadings, pilotInviteHtml } from "../ui/siteFlow.js";
+import { INVITE_CSS, pilotInviteHtml } from "../ui/siteFlow.js";
 import { FOOTER_NAV_CSS, footerNavHtml } from "../ui/footerNav.js";
 import { legalRegion } from "../lib/legalEntity.js";
 
@@ -73,77 +71,41 @@ export const countWords = (s: string, lower = false): string => { const m = /^(\
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /**
- * 12 Nov (owner): "The demo must live on the main site under the Try tab: https://kit11.max-31b.workers.dev/try. No jump
- * to purser-try." The Try tab opens the hands-on demo at the site's own /try, which the site passes to purser-try through
- * a service binding (worker/src/tryEngine.ts). The old /try/sign story stays at its address.
+ * The hands-on demo (21 Dec 2026): the first screen of Home (src/redesign/homeDemo.ts). /try answers with a redirect to
+ * it. Everything else /try offered (the other sample invoices, an invoice of your own, the books and files, the second
+ * approver, agent to agent) is the full demo, at TRY_FULL_URL.
  */
-export const TRY_URL = "/try";
-
-export type Tab = "home" | "watch" | "try" | "proof" | "business" | "cloud" | "security";
-/** The tabs; the menu's last item, "More", and the pages under it are in src/ui/more.ts (shared with src/ui/nav.ts). */
-// 13 Nov (owner): "Judge" is out of the top menu again (its page, then the product tour that replaced it, are gone).
-// 21 Nov (Max: "simple and tight"): Home, Try, Proof, Cloud (Purser Cloud, the product; src/ui/more.ts tabLinks), More.
-// 2 Dec (site audit): Try is not a tab (it looked like the current page): a button of its own after the menu (header).
-const TABS: [Tab, string, string][] = ([["home", "Home", "home"], ["watch", "Watch", "watch"], ["proof", "Proof", "proof"], ...tabLinks().map((l) => [l.key, tabLabel(l), l.href])] as [Tab, string, string][]).filter(([t]) => t !== "watch" || WATCH_IN_MENU);
+export const TRY_URL = "/home#demo";
+export const TRY_FULL_URL = "/try/full";
 
 /** The design tokens, light and dark: the same on every page. */
 export const TOKENS = `@font-face { font-family: Inter; src: url(assets/${versioned("inter.woff2")}) format("woff2"); font-weight: 100 900; font-display: swap; }
 ${PREMIUM_TOKENS}`;
 
 /**
- * The header's style (brand, tabs, "More"): part of CSS below, byte for byte, and exported on its own (12 Nov) so Purser
- * Cloud's pages (cloud/src/siteHeader.ts) draw the very same header. It leans on the page for `.wrap`, `.i`, `a` and
- * --gut; siteHeader.ts gives those to the header alone.
+ * The header's style: part of CSS below, byte for byte, and exported on its own (12 Nov) so Purser Cloud's pages
+ * (cloud/src/siteHeader.ts) draw the very same header. It leans on the page for `.wrap`, `.i`, `a` and --gut;
+ * siteHeader.ts gives those to the header alone.
  */
-export const HEADER_CSS = `/* Header: brand, four tabs and "More" (a <details>, no script), nothing else. */
+export const HEADER_CSS = `/* Header: the brand, four pages, Log in, Start a pilot; on a phone the brand, Start a pilot and a menu. */
 /* "Skip to content" (30 Nov audit): the first focusable element, out of sight until the keyboard reaches it. */
-a.skip { position: absolute; left: 12px; top: 10px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-weight: 650; font-size: 15px; text-decoration: none; }
+a.skip { position: absolute; left: 12px; top: 14px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 22px; background: var(--text); color: var(--bg); font-weight: 600; font-size: 16px; text-decoration: none; }
 a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-header.top { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
-header.top .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
-.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 750; font-size: 18px; letter-spacing: -.02em; text-decoration: none; }
+header.top { position: relative; z-index: 40; background: var(--bg); }
+header.top .wrap { display: flex; align-items: center; gap: 28px; height: 72px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-weight: 600; font-size: 18px; text-decoration: none; }
 .brand .mk { width: 30px; height: 30px; border-radius: 9px; background: var(--mk-bg, var(--text)); color: var(--mk-ink, var(--bg)); display: grid; place-items: center; }
 .brand .nm { color: var(--mk-wm, var(--text)); }
-nav.tabs { margin-left: auto; display: flex; align-items: center; gap: 2px; background: var(--glass); border: 1px solid var(--glass-line); border-radius: 999px; padding: 3px; }
-nav.tabs > a { text-decoration: none; font-weight: 600; font-size: 14.5px; line-height: 1.2; color: var(--muted); padding: 7px 13px; border-radius: 999px; white-space: nowrap; letter-spacing: -.005em; }
-nav.tabs > a.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
-${MORE_CSS}
-nav.tabs .pmore > summary { padding: 7px 12px 7px 14px; }
-/* Try is the one primary action, in the header too: a button of its own after the menu, never a tab (2 Dec, site audit:
-   inside the tabs it read as the page you are on). */
-a.hdr-try { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--btn-bg, var(--text)); color: var(--btn-ink, var(--bg)); border: 1px solid var(--btn-line, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.28); text-decoration: none; font-weight: 650; font-size: 14.5px; white-space: nowrap; }
-a.hdr-try:hover { filter: brightness(1.06); }
-a.hdr-try[aria-current="page"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
-/* The six items stay on one line beside the brand down to 641 px, closer together step by step; a phone has the sheet. */
-@media (max-width: 1120px) { nav.tabs > a { padding: 7px 10px; } nav.tabs .pmore > summary { padding: 7px 9px 7px 11px; } }
-@media (max-width: 960px) { nav.tabs > a { padding: 7px 7px; font-size: 14px; } nav.tabs .pmore > summary { padding: 7px 7px 7px 9px; } a.hdr-try { padding: 0 12px; } }
-@media (max-width: 430px) { .brand, nav.tabs > a, nav.tabs summary { display: inline-flex; align-items: center; min-height: 44px; } }
-/* A phone: the brand, Try and a menu button; the sheet holds every page, grouped. */
-.pm-m { display: none; }
-@media (max-width: 640px) {
-  header.top .wrap { gap: 10px; }
-  .brand span.nm { display: inline; }
-  nav.tabs { gap: 8px; padding: 0; background: none; border: 0; }
-  nav.tabs > a { display: none; }
-  a.hdr-try { min-height: 44px; border-radius: 999px; }
-  nav.tabs .pmore { position: static; }
-  nav.tabs .pmore > summary { min-height: 44px; padding: 0 14px 0 12px; gap: 8px; border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); color: var(--text); font-size: 14.5px; }
-  nav.tabs .pmore > summary::before { content: ""; width: 14px; height: 10px; background: linear-gradient(currentColor 0 0) top / 100% 1.75px no-repeat, linear-gradient(currentColor 0 0) center / 100% 1.75px no-repeat, linear-gradient(currentColor 0 0) bottom / 100% 1.75px no-repeat; }
-  nav.tabs .pmore > summary::after { content: none; }
-  nav.tabs .pmore[open] > summary { border-color: var(--accent); }
-  nav.tabs .pmenu { position: fixed; left: 12px; right: 12px; top: 64px; min-width: 0; max-width: none; max-height: calc(100vh - 80px); overflow: auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 6px; padding: 10px; border-radius: 20px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.6); }
-  .pm-m { display: contents; }
-  .pm-h { grid-column: 1 / -1; margin: 10px 12px 2px; font: 600 11px/1.3 var(--mono, ui-monospace, monospace); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
-  .pm-h:first-child { margin-top: 2px; }
-  nav.tabs .pmenu hr { grid-column: 1 / -1; }
-}
-/* "Built on Airwallex": beside the brand from 760 px, else on its own line under the header. */
-${BUILT_ON_CSS}
-.awx-row { display: none; }
-@media (max-width: 1023px) { header.top .awx-h { display: none; } .awx-row { display: flex; justify-content: center; padding: 10px 16px 0; } } /* 2 Dec: under 1024 px the badge takes its own line, so the six items and Try fit beside the brand (pages check, 768 px) */`;
+nav.tabs { display: flex; align-items: center; gap: 28px; }
+nav.tabs > a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; line-height: 1.2; color: var(--muted); text-decoration: none; white-space: nowrap; }
+nav.tabs > a:hover, nav.tabs > a.on, nav.tabs > a.login { color: var(--text); }
+nav.tabs > a.login { margin-left: 8px; }
+a.hdr-pilot { display: inline-flex; align-items: center; flex: none; height: 44px; padding: 0 18px; border-radius: 22px; background: var(--raise); color: var(--text); font-weight: 600; font-size: 16px; text-decoration: none; white-space: nowrap; }
+${MENU_CSS}
+@media (max-width: 860px) { header.top .wrap { height: 64px; gap: 12px; } nav.tabs { display: none; } }`;
 
 export const CSS = `${TOKENS}
-@media (min-width: 720px) { :root { --gut: 32px; } }
+@media (min-width: 760px) { :root { --gut: 32px; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 ${PREMIUM_BASE_CSS}
@@ -153,14 +115,10 @@ a { color: inherit; }
 .i { flex: none; vertical-align: -3px; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 var(--gut); }
 ${HEADER_CSS}
-/* Type. */
-/* Buttons and pills. */
-.btn:focus-visible, a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.pill.run { background: var(--accent-soft); color: var(--accent); white-space: normal; }
+.pill.run { white-space: normal; }
 /* Agent avatar. */
-.av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none; }
+.av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: var(--raise); flex: none; }
 .av .i { width: 22px; height: 22px; }
-.av.sourcing { background: var(--a-sourcing); } .av.support { background: var(--a-support); } .av.treasury { background: var(--a-treasury); }
 /* The stage: three agents, two rails, the CFO's phone, all showing the same step. Text at least 14 px (1080p video). */
 .stage { position: relative; padding: 18px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 132px; grid-template-areas: "world world" "agents agents" "bubble bubble" "rails phone"; overflow: hidden; }
 .st-world { grid-area: world; display: flex; align-items: flex-start; gap: 8px; min-height: 34px; font-size: 15.5px; font-weight: 600; color: var(--muted); min-width: 0; }
@@ -253,28 +211,8 @@ a.verdict:hover { text-decoration: underline; }
 .septest b { color: var(--text); font-weight: 650; }
 .tile .note { display: block; font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 4px; line-height: 1.35; }
 .tile .go { margin-top: auto; padding-top: 10px; font-size: 15px; font-weight: 650; color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
-footer.foot { padding: 4px 0 20px; color: var(--faint); font-size: 14.5px; }
-footer.foot .wrap { display: flex; flex-wrap: wrap; gap: 0 20px; align-items: center; }
-details.real { position: relative; }
-/* The fold's header is a 44 px target that looks as small as before: the pill is its padding box, inside a clear border. */
-details.real > summary { list-style: none; cursor: pointer; border: solid transparent; border-width: 10px 0; background-clip: padding-box; } details.real > summary::-webkit-details-marker { display: none; }
-details.real { flex-basis: 100%; }
-footer.foot a.flink { color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; }
 /* Record and source links (a.pf on every page, the footer's .flink elsewhere): at least 24 px tall to tap (review, 13 Nov). */
 a.pf, a.flink { display: inline-flex; align-items: center; min-height: 24px; vertical-align: middle; }
-footer.foot .builton { flex-basis: 100%; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; color: var(--muted); }
-footer.foot .builton li { white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; }
-/* The dot after an item, not before the next (jury, 13 Nov): a wrapped line starts with a name, never with "·". */
-footer.foot .builton li:not(:first-child):not(:last-child)::after { content: "·"; margin-left: 8px; color: var(--faint); }
-footer.foot .builton b { color: var(--text); font-weight: 650; }
-/* "Pilot or partnership? Contact" (30 Nov, the owner: the pilot's form, no personal address), then the commit running
-   here when the Worker knows it (src/ui/buildStamp.ts): the footer's last line. */
-footer.foot .fcontact { flex-basis: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
-footer.foot .fcontact a { color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; }
-footer.foot .fcontact a.fcommit code { margin-left: .35em; font-size: .92em; }
-@media (max-width: 520px) { footer.foot .builton { flex-direction: column; align-items: flex-start; } footer.foot .builton li { white-space: normal; min-height: 36px; } footer.foot .builton li:not(:first-child):not(:last-child)::after { content: none; } }
-details.real .pop { margin: 0 0 10px; max-width: 640px; padding: 16px 18px; font-size: 15px; color: var(--text); }
-details.real .pop ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }`;
 
 /**
@@ -293,42 +231,15 @@ export const HEADLINE = TAGLINE_LINE;
  */
 export interface HeaderLinks { base: string; here: Readonly<Record<string, string>> }
 
-/** The phone's "Built on Airwallex" line is a landmark of its own (an <aside>): its name. */
-export const AWX_ROW_LABEL = `${BUILT_ON_LABEL} ${BUILT_ON_ALT}`;
-
-/**
- * A phone's menu sheet (the owner, 21 Nov: "logo, Try and a clean menu button opening a well-designed sheet"): on a
- * narrow screen the top row is the brand, Try and the menu; the sheet opens with the tabs, grouped (Product, Business),
- * then More's own pages. From 641 px the group is not drawn and the menu is the row of tabs as before.
- */
-function sheetTop(item: string | null, to: (key: string, href: string) => string): string {
-  const a = (k: string, label: string, href: string) => `<a href="${to(k, href)}" class="pm-t"${k === item ? ' aria-current="page"' : ""}>${label}</a>`;
-  const tab = (k: string) => TABS.find(([t]) => t === k);
-  // 2 Dec (site audit): Try is the header's own button, not a tab; the sheet still lists it, and Security, now a tab.
-  const product = [a("home", "Home", tab("home")![2]), a("try", "Try it", TRY_URL), ...(["proof", "cloud", "security"] as const).map(tab).filter((t): t is [Tab, string, string] => !!t).map(([k, label, href]) => a(k, label, href))];
-  const business = tab("business");
-  return `<div class="pm-m"><p class="pm-h">Product</p>${product.join("")}${business ? `<p class="pm-h">Business</p>${a(business[0], "For companies", business[2])}` : ""}<p class="pm-h">More</p></div>`;
-}
-
-/** The header: the four tabs, then "More". `current` is the page's own key; menuItemOf (src/ui/more.ts) says which item it marks. */
+/** The header. `current` is the page's own key; menuItemOf (src/ui/more.ts) says which item it marks. */
 export function header(current: PageKey | null, links?: HeaderLinks): string {
   const item = menuItemOf(current);
-  // Without `links` every href is the site's own, unchanged (test/site-header-shared.test.ts holds the output byte for byte).
+  // Without `links` every href is the site's own (test/site-header-shared.test.ts holds the output byte for byte).
   const to = (key: string, href: string) => (links ? links.here[key] ?? new URL(href, `${links.base}/`).href : href);
-  // "Built on Airwallex" (14 Nov, src/ui/builtOn.ts): beside the brand from 760 px; on a phone, on its own line under
-  // the header (the header's five items already fill a 360 px line), not sticky.
-  // The logo from the page's own origin, wherever the header is served: the site and Purser Cloud's hosts both serve it
-  // (cloud/src/console.ts). From the site's address it made a Cloud page's load wait on another host (17 Nov).
-  // The file's address carries its content version (src/ui/assetVersions.ts), so the Worker may cache it for a year.
-  // 11 Dec 2026 (the owner: "take the Built on Airwallex away"): the header carries no badge; the footer's "Built on"
-  // list still names Airwallex.
-  // Site audit (19 Nov, docs/evidence/site-quality.md finding 2): the phone's badge line sat outside every landmark
-  // (axe "region"). It is a labelled landmark of its own, an <aside> (a block, as the <div> was): it looks the same and
-  // does not join the sticky header.
   // "Skip to content" (30 Nov audit): first in the header, to the page's <main id="main"> (page() gives the site's pages
   // that id; Purser Cloud's pages carry it themselves). A same-page link, never rewritten by `links`.
-  return `<header class="top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 17)}</span><span class="nm">Purser</span></a>
-<nav class="tabs" aria-label="Main">${TABS.map(([k, label, href]) => `<a href="${to(k, href)}"${k === item ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(current, links && ((l) => to(l.key, l.href))).replace('<div class="pmenu">', () => `<div class="pmenu">${sheetTop(item, to)}`)}</nav><a class="hdr-try" href="${to("try", TRY_URL)}"${item === "try" ? ' aria-current="page"' : ""}>Try it</a></div></header>`;
+  return `<header class="top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 20)}</span><span class="nm">Purser</span></a>
+<nav class="tabs" aria-label="Main">${tabLinks().map((l) => `<a href="${to(l.key, l.href)}"${l.key === item ? ' class="on" aria-current="page"' : ""}>${l.label}</a>`).join("")}<a class="login" href="${to("login", LOGIN_URL)}">${LOGIN_LABEL}</a></nav><a class="hdr-pilot" href="${to("pilot", PILOT_PATH)}">${PILOT_LABEL}</a>${menuHtml(current, to)}</div></header>`;
 }
 
 /** What is real in the main run, the run the public pages play: test money, sandbox, what is simulated, the world set-up, the second approver. */
@@ -352,17 +263,16 @@ export const MAIN_RUN_REAL = [
 let builtOnDefault: (() => string) | null = null;
 export const setBuiltOn = (f: () => string) => { builtOnDefault = f; };
 /** The footer's "Contact" (30 Nov, the owner): the pilot's form on /business, in place of a personal e-mail address. */
-export const CONTACT_PATH = "business#pilot";
+export const CONTACT_PATH = "/business#pilot";
 /** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
 export const FOOTER_COMMIT = COMMIT_SLOT;
 export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? ""): string {
-  return `<footer class="foot"><div class="wrap"><details class="real" id="real"><summary class="pill">${icon("info", 15)} What's real?</summary><div class="pop card"><ul>
+  return `<footer class="foot"><div class="wrap">${footerNavHtml()}
+<details class="real" id="real"><summary>What's real?</summary><div class="pop"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
 <li>${esc(MARKS_NOTE)}</li>
-<li>${esc(source)}</li></ul></div></details>${builtOn}<span>Built for the Airwallex Agentic Banking Hackathon</span>${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join("")}
-${footerNavHtml()}
-<p class="fbottom">${legalRegion("footer")}<span>Test money only</span><span>© ${YEAR_SLOT}Purser</span></p>
-<p class="fcontact"><span>${esc(CONTACT_LINE)} <a href="${CONTACT_PATH}">Contact</a></span>${FOOTER_COMMIT}</p></div></footer>`;
+<li>${esc(source)}</li></ul>${links.length ? `<p>${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join(" ")}</p>` : ""}${builtOn}</div></details>
+<p class="fbottom"><span>Purser. Sandbox and test money only.</span>${legalRegion("footer")}<span>© ${YEAR_SLOT}Purser</span><a href="${CONTACT_PATH}">Contact</a>${FOOTER_COMMIT}</p></div></footer>`;
 }
 
 /** Each agent's avatar: an icon for its job (Sourcing buys, Support answers, Treasury holds the money). */
@@ -597,12 +507,10 @@ export function webPageLd(o: { title: string; description: string; url?: string 
       url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"], subjectOf: [`${SITE_URL}/llms.txt`, `${SITE_URL}/for-agents`] },
     publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
 }
-/** A page in the site's flow: its headings' accent words, and the pilot's invitation as the last part of its <main>. */
-function flowBody(body: string, invite: string | false, accent = true): string {
-  const accented = accent ? accentHeadings(body) : body;
-  if (invite === false) return accented;
-  const end = accented.lastIndexOf("</main>");
-  return end < 0 ? accented : `${accented.slice(0, end)}${pilotInviteHtml(invite)}\n${accented.slice(end)}`;
+/** The pilot's invitation as the last part of a page's <main>. */
+function withInvite(body: string, href: string): string {
+  const end = body.lastIndexOf("</main>");
+  return end < 0 ? body : `${body.slice(0, end)}${pilotInviteHtml(href)}\n${body.slice(end)}`;
 }
 /** The JSON-LD block: a data block (not a script: no CSP hash), "<" escaped so nothing in it closes the tag. */
 export const jsonLdBlock = (ld: JsonLd) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
@@ -610,26 +518,26 @@ export function page(o: { title: string; description: string; /** The page's one
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
-  /** The site's flow (src/ui/siteFlow.ts): accent words, ribbons, section wipes and the pilot's invitation (its link; false: none). */ flow?: { invite: string | false; /** false: no accent word in the headings (13 Dec 2026: the partner pages, whose headings their tests hold word for word). */ accent?: boolean };
+  /** The pilot's invitation as the page's last part (src/ui/siteFlow.ts): its link. */ invite?: string;
   /** The page's language (21 Dec 2026: /nl is Dutch); default English. */ lang?: "en" | "nl" }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
   // is a page of the site, inside the page's one <style> and one <script>, so the page's CSP hashes cover them. The bar
   // shows only while a tour runs; a page that had no script gets one with the bar's alone (no stage).
   const tour = !!o.tab && TOUR_PAGES.has(o.tab);
-  const flowJs = o.flow ? `${o.js ?? ""}\n${SITE_FLOW_JS}` : o.js;
-  const js = tour ? `${flowJs ?? ""}\n${tourJs()}` : flowJs;
-  const body = o.flow ? flowBody(o.body, o.flow.invite, o.flow.accent !== false) : o.body;
+  const js = tour ? `${o.js ?? ""}\n${tourJs()}` : o.js;
+  const body = o.invite ? withInvite(o.body, o.invite) : o.body;
   const stage = o.js === undefined ? false : o.stage;
   const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs()}${stage === false ? "" : STAGE_JS}
 ${js}</script>`;
   return formerlyMetal(`<!doctype html>
-<html lang="${o.lang ?? "en"}" data-theme="dark">
+<html lang="${o.lang ?? "en"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${esc(o.description)}">
-${url ? `<link rel="canonical" href="${esc(url)}">\n` : ""}<meta name="theme-color" content="#07060c">
+${url ? `<link rel="canonical" href="${esc(url)}">\n` : ""}<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181a">
 ${previewTags({ title: o.og?.title ?? pageTitle(o.title), description: o.og?.description ?? o.description, ...(url ? { url } : {}) }).join("\n")}
 ${jsonLdBlock(withContactPoints(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) })))}
 ${ALTERNATE_LINKS}
@@ -638,12 +546,12 @@ ${ALTERNATE_LINKS}
 <title>${esc(pageTitle(o.title))}</title>
 <style>${CSS}
 ${FOOTER_NAV_CSS}
-${MOTION_CSS}${SITE_MOTION_CSS}
+${MOTION_CSS}
 ${o.css}${tour ? TOUR_CSS : ""}
-${PREMIUM_CSS}${o.flow ? SITE_FLOW_CSS : ""}</style>
+${PREMIUM_CSS}${o.invite ? INVITE_CSS : ""}</style>
 </head>
 <body>
-${o.flow ? SITE_FLOW_HTML : ""}${header(o.tab)}
+${header(o.tab)}
 ${withMainId(body)}
 ${o.footer ?? footer(o.source, o.real, o.links, o.builtOn)}
 ${script}

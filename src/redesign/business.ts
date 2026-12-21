@@ -711,7 +711,7 @@ ${legalRegion("consent")}
   // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
   const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a><a href="legal">${esc("Legal")}</a>${legalRegion("footer")}${FOOTER_COMMIT}</p></div></footer>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: `${PILOT_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot, flow: { invite: false },
+    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: `${PILOT_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot,
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: ${MONEY_FLOW_RECORDS.join(", ")}, ${RAILS_RECORD}, the run records behind the proof tiles, and the /try demo's own limits (cloud/src/try/agentsDemo.ts).`,

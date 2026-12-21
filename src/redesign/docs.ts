@@ -13,6 +13,7 @@ import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type DNode,
 import { COPY_JS } from "./runs.js";
 import { TRY_URL, esc, icon } from "./ui.js";
 import { DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 // The agent API.
 
@@ -302,7 +303,7 @@ ${buildCardsHtml()}
     lead: "For developers and integrators.",
     hero: heroHtml({ eyebrow: "For developers and integrators", pill: labelPill("Sandbox and testnet only"), h1: "Docs and API", lead: DOCS_LEAD,
       actions: [{ href: "#quick-start", label: "Quick start", primary: true, icon: "play" }, { href: "#architecture", label: "Architecture", icon: "route" }, { href: "#connect-ai", label: "Connect your AI", icon: "link-2" }] }),
-    flow: { invite: "business#pilot" },
+    invite: PILOT_PATH,
     description: "Purser for developers: the agent API's tools (an MCP server), the Purser Cloud REST API and its OpenAPI document, x402 payments between agents, Airwallex webhooks, and how to run it offline. Sandbox and testnet only.",
     body, css: `${DOCS_CSS}\n${KIT_CSS}\n${DOCS_KIT_CSS}`, js: COPY_JS + LOGO_BAND_JS,
     source: `Source: src/platform/mcpServer.ts (the tools), package.json (the commands), ${CLOUD_ROUTES} and the docs each link names.`,

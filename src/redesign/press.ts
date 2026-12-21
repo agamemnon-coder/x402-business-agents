@@ -77,7 +77,7 @@ ${quotes.map((q) => `<blockquote class="pp-quote sk-card" cite="${esc(a.source.u
 <p class="pp-honest">${esc("Test money only: Purser runs in sandboxes and on a testnet, and has no customers yet. The first 30-day pilots with companies are open now.")} <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>
 </div></main>`;
   return page({
-    title: "Press", path: PRESS_PATH, tab: null, css: CSS, body, js: NET_GROUND_JS, stage: false, flow: { invite: false }, jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage" }, ...pressJsonLd()],
+    title: "Press", path: PRESS_PATH, tab: null, css: CSS, body, js: NET_GROUND_JS, stage: false, jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage" }, ...pressJsonLd()],
     description: `Purser won ${a.awards.join(", ")} at the ${a.event} (${prizeText()}). Facts, quotes, links and the press contact.`,
     source: `Source: ${AWARDS_RECORD} (Airwallex's announcement, quoted), src/redesign/press.ts.`,
     real: ["Real: the awards and figures as Airwallex announced them on 15 December 2026. Test money only; no customers yet."],

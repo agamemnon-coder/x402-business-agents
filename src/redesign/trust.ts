@@ -82,7 +82,7 @@ ${trustAiHtml()}
 <p class="tr-ask">${esc("A question your team needs answered in writing:")} <a href="/privacy#contact">${esc("the privacy contact")}</a> · <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>
 </div></main>`;
   return page({
-    title: "Trust", path: TRUST_PATH, tab: null, css: CSS, body, js: NET_GROUND_JS, stage: false, flow: { invite: false },
+    title: "Trust", path: TRUST_PATH, tab: null, css: CSS, body, js: NET_GROUND_JS, stage: false,
     description: "Purser for a buyer's privacy and security team: where data lives (the EU), what the AI may and may not do, what you sign (DPA, pilot agreement), the EU AI Act, and what is not done yet.",
     source: "Source: src/redesign/trust.ts, from docs/compliance (transfers, third parties, DPA, AI Act) and the /privacy and /security pages.",
     real: ["Real: what the code and the compliance records hold today. Test money only; no customers yet; not reviewed by a lawyer."],

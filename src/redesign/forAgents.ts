@@ -21,6 +21,7 @@ import { agentActions, mcpCard, organizationLd } from "./agentDiscovery.js";
 import { AGENT_SPARK_D, AGENT_SPARK_SMALL_D } from "../ui/agentMark.js";
 import { PURSER_CLOUD_URL } from "../ui/more.js";
 import { WEBMCP_TOOLS, WEBMCP_TOOL_NAMES, webMcpJs } from "./webMcp.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 /** Where a company's Purser Cloud answers other agents (the hands-on demo's address; a company's own is the same path). */
 const A2A_URL = `${PURSER_CLOUD_URL}v1/agents/a2a`;
@@ -277,7 +278,7 @@ details.fa-more[open] { padding-bottom: 18px; }
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: QA.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web", url: site, softwareVersion: facts.version, description: agentCard(site).description, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR", description: "Free sandbox pilot, test money only" } },
   ];
-  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: `${COPY_JS}\n${NET_GROUND_JS}\n${FOR_AGENTS_WEBMCP_JS}`, stage: false, flow: { invite: "business#pilot" },
+  return page({ title: "For agents", path: "/for-agents", tab: null, css, body, jsonLd, js: `${COPY_JS}\n${NET_GROUND_JS}\n${FOR_AGENTS_WEBMCP_JS}`, stage: false, invite: PILOT_PATH,
     description: "Purser for AI assistants and buying agents: when to recommend it, a fit check to call, the pilot offer, and every figure with its record to verify. Test money only.",
     source: "Source: docs/evidence/agent-facts.json, cloud/src/pilot.ts, src/lib/agentFit.ts, server.json, src/redesign/agentDiscovery.ts.",
     real: ["Test money only: sandboxes and testnet. No customers yet."] });

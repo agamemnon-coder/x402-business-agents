@@ -60,6 +60,7 @@ import { T0_CSS, T0_JOURNAL_RECORD, T0_READBACK_RECORD, t0Data, t0SectionHtml } 
 import { RAILS_FILE, railsHtml } from "./booksLedger.js";
 import { OPEN_TARGET_JS, esc, icon, page, pageTitle, setBuiltOn, TRY_URL, withRec } from "./ui.js";
 import { EVIDENCE_WALL_CSS, evidenceLeadHtml, evidenceStripHtml, notLiveLine } from "./evidenceWall.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 const CSS = `.pp { padding: 26px 0 24px; }
 .pp .wrap { max-width: 1040px; display: grid; gap: 18px; }
@@ -232,7 +233,7 @@ export function airwallexPage(run: AgentRun = agentRun()): string {
   // light, and the payout path drawn, each step's file linked, before the product cards (./awxKit.ts).
   const onAt = led.indexOf('id="awg-on"'), cut = onAt < 0 ? -1 : led.lastIndexOf("<", onAt);
   const kit = (cut < 0 ? led : `${led.slice(0, cut)}${payoutPathHtml()}\n  ${led.slice(cut)}`).replace(/<main class="pp/, '<main class="sk pp');
-  return page({ title: "Airwallex", description: airwallexDescription(run), tab: "airwallex", css: `${CSS}\n${PRODUCTS_CSS}\n${EVIDENCE_WALL_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: kit, flow: { invite: "business#pilot", accent: false }, source: SOURCE(run), js: OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS, stage: false, builtOn: builtOnHtml(run) });
+  return page({ title: "Airwallex", description: airwallexDescription(run), tab: "airwallex", css: `${CSS}\n${PRODUCTS_CSS}\n${EVIDENCE_WALL_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: kit, invite: PILOT_PATH, source: SOURCE(run), js: OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS, stage: false, builtOn: builtOnHtml(run) });
 }
 
 /**
@@ -453,7 +454,7 @@ export function visaPage(run: AgentRun = agentRun()): string {
     ...(sceneData ? { data: sceneData } : {}),
     // /visa says the ICC status once, in its body; its footer leaves that item out (assertVicFirst).
     builtOn: builtOnHtml(run, false),
-    title: VISA_TITLE, tab: "visa", flow: { invite: false, accent: false }, css: `${KIT_CSS}\n${CSS}\n${EVIDENCE_WALL_CSS}\n${PROOF_FIRST_CSS}\n.pp .vlimits { margin: 6px 0 0; font-size: 14.5px; color: var(--muted); }\n${STATS_CSS}\n${VISA_HERO_CSS}\n${VISA_STORY_CSS}\n${ARCH_CSS}\n${VISA_CARD_HERO_CSS}\n.vfolds { padding: 6px 20px 12px; } .vfolds ol.pfirst p, .vfolds ol.pfirst a { overflow-wrap: anywhere; }\n.vfolds details.sumd { border-top: 1px solid var(--border); padding-top: 6px; } .vfolds details.sumd > summary { cursor: pointer; font-weight: 650; font-size: 16px; color: var(--accent); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }\n.vfolds details.sumd > summary::-webkit-details-marker { display: none; } .vfolds details.sumd > summary::after { content: "▾"; font-size: 14px; } .vfolds details.sumd[open] > summary::after { content: "▴"; }\n.airi-finding { margin: 12px 0 0; font-size: 14.5px; color: var(--muted); }\n.pp .vlead { margin: 8px 0 0; font-size: 18px; font-weight: 650; }\n${CALM_CSS}`, body: kitBody, js: `${COUNT_JS}\n${OPEN_TARGET_JS}${sceneData ? `\n${VISA_CARD_SCENE_JS}` : ""}`, stage: false,
+    title: VISA_TITLE, tab: "visa", css: `${KIT_CSS}\n${CSS}\n${EVIDENCE_WALL_CSS}\n${PROOF_FIRST_CSS}\n.pp .vlimits { margin: 6px 0 0; font-size: 14.5px; color: var(--muted); }\n${STATS_CSS}\n${VISA_HERO_CSS}\n${VISA_STORY_CSS}\n${ARCH_CSS}\n${VISA_CARD_HERO_CSS}\n.vfolds { padding: 6px 20px 12px; } .vfolds ol.pfirst p, .vfolds ol.pfirst a { overflow-wrap: anywhere; }\n.vfolds details.sumd { border-top: 1px solid var(--border); padding-top: 6px; } .vfolds details.sumd > summary { cursor: pointer; font-weight: 650; font-size: 16px; color: var(--accent); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }\n.vfolds details.sumd > summary::-webkit-details-marker { display: none; } .vfolds details.sumd > summary::after { content: "▾"; font-size: 14px; } .vfolds details.sumd[open] > summary::after { content: "▴"; }\n.airi-finding { margin: 12px 0 0; font-size: 14.5px; color: var(--muted); }\n.pp .vlead { margin: 8px 0 0; font-size: 18px; font-weight: 650; }\n${CALM_CSS}`, body: kitBody, js: `${COUNT_JS}\n${OPEN_TARGET_JS}${sceneData ? `\n${VISA_CARD_SCENE_JS}` : ""}`, stage: false,
     // Who asked, in the description and "What's real?", from the same function as the run's summary line (airiAsker).
     description: `Visa Intelligent Commerce via Airwallex's Airi, run live in the Airwallex sandbox with a test card: above the limit, an ${AIRI_CREDENTIAL} for one purchase is asked for only after the CFO's Face ID. ${asker.sentence}.`,
     // "What's real?": the Airi run's own line (its label and merchant, from the record) and nothing of the main run.
@@ -517,7 +518,7 @@ export function claudePage(run: AgentRun = agentRun()): string {
   // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): the site kit's thin type and blues, the silk
   // light, and where Claude works, what it can and cannot do and its guardrails drawn, above the folds (./claudeKit.ts).
   const kit = body.replace('<main class="pp">', '<main class="pp sk">').replace('<div class="folds card">', () => `${claudeKitHtml()}\n<div class="folds card">`);
-  return page({ title: "Claude", description: "How Purser uses Claude: three agents decide the exceptions, each decision a recorded Claude call; routine payments per query are code.", tab: "claude", css: `${CSS}\n${EVIDENCE_CSS}\n${CLAUDE_CSS}\n${HELD_OUT_CSS}\n${IN_PRODUCT_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${CLAUDE_KIT_CSS}`, body: kit, source: SOURCE(run), builtOn: builtOnHtml(run), flow: { invite: "business#pilot", accent: false } });
+  return page({ title: "Claude", description: "How Purser uses Claude: three agents decide the exceptions, each decision a recorded Claude call; routine payments per query are code.", tab: "claude", css: `${CSS}\n${EVIDENCE_CSS}\n${CLAUDE_CSS}\n${HELD_OUT_CSS}\n${IN_PRODUCT_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${CLAUDE_KIT_CSS}`, body: kit, source: SOURCE(run), builtOn: builtOnHtml(run), invite: PILOT_PATH });
 }
 
 /**
@@ -589,7 +590,7 @@ export function booksPage(run: AgentRun = agentRun()): string {
   const body = booksBody(booksData(), { rails: railsHtml(), t0: t0SectionHtml(t0Data(), { endorse: ENDORSE_NOTE }) });
   return page({ title: "Books", description: "A test company's books, sorted by Claude into a balance sheet and P&L, with the PDF; every payment booked in T:0 at payment time and reconciled against its rail; a demo of one changed cent.", tab: "books", css: `${CSS}\n${BOOKS_CSS}\n${T0_CSS}`, body,
     // The close check's button (src/redesign/t0CloseTile.ts): Purser's books as recorded, and the script that fetches the read-back.
-    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false, flow: { invite: "business#pilot", accent: false },
+    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false, invite: PILOT_PATH,
     source: `Source: ${RUN_FILE} (npm run books:month), ${RAILS_FILE}, ${T0_READBACK_RECORD}, ${T0_JOURNAL_RECORD}, ${PLATFORM_RUN_FILE} and ${MONEYBIRD_RECORD}.`, real: BOOKS_REAL, builtOn: builtOnHtml(run) });
 }
 

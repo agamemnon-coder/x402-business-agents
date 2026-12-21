@@ -282,7 +282,7 @@ ${checksCard(mode)}
   return productPage({
     key: "status", title: "Status", h1: "Status", label: "Sandbox and testnet only", lead,
     // The offline copy (npm run judge) keeps the plain head and no script: no silk light there.
-    ...(mode === "hosted" ? { hero: heroHtml({ eyebrow: "Live, and from the records", pill: labelPill("Sandbox and testnet only"), h1: "Status", lead }), flow: { invite: false } } : {}),
+    ...(mode === "hosted" ? { hero: heroHtml({ eyebrow: "Live, and from the records", pill: labelPill("Sandbox and testnet only"), h1: "Status", lead }) } : {}),
     description: "Purser's status in plain words: whether the site is up and a live run is in progress, the runner's last sync and alarms, and the five latest live runs. Sandbox and testnet only.",
     body, css: STATUS_CSS, ...(mode === "hosted" ? { js: STATUS_JS } : {}),
     source: "Source: this site's own /health (worker/src/core.ts) and each run's record, as /runs lists them (src/redesign/runs.ts).",
