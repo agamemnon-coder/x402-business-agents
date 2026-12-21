@@ -25,7 +25,7 @@
    },
    {
     "name": "purser:lockfile-sha256",
-    "value": "a1eff9bc61623e25f3127c993239db7247c324fa1d10074335d6bc7356b3162e"
+    "value": "bede69716a0877d6b4d81030edc25e7f1d646a100413cb8124b0a2ce7a509383"
    }
   ]
  },
@@ -108,14 +108,14 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/ark-crypto-primitives@0.5.0",
+   "bom-ref": "pkg:cargo/ark-crypto-primitives@0.5.1",
    "name": "ark-crypto-primitives",
-   "version": "0.5.0",
-   "purl": "pkg:cargo/ark-crypto-primitives@0.5.0",
+   "version": "0.5.1",
+   "purl": "pkg:cargo/ark-crypto-primitives@0.5.1",
    "hashes": [
     {
      "alg": "SHA-256",
-     "content": "1e0c292754729c8a190e50414fd1a37093c786c709899f29c9f7daccecfa855e"
+     "content": "5fbaeff96386f38fbee45bddc45fac97dcecba26a2b900304d3f1ab9e03728c7"
     }
    ],
    "externalReferences": [
@@ -3208,7 +3208,7 @@
    ]
   },
   {
-   "ref": "pkg:cargo/ark-crypto-primitives@0.5.0",
+   "ref": "pkg:cargo/ark-crypto-primitives@0.5.1",
    "dependsOn": [
     "pkg:cargo/ahash@0.8.15",
     "pkg:cargo/ark-crypto-primitives-macros@0.5.0",
@@ -3289,7 +3289,7 @@
   {
    "ref": "pkg:cargo/ark-groth16@0.5.0",
    "dependsOn": [
-    "pkg:cargo/ark-crypto-primitives@0.5.0",
+    "pkg:cargo/ark-crypto-primitives@0.5.1",
     "pkg:cargo/ark-ec@0.5.0",
     "pkg:cargo/ark-ff@0.5.0",
     "pkg:cargo/ark-poly@0.5.0",
@@ -4361,5 +4361,5 @@
    ]
   }
  ],
- "serialNumber": "urn:uuid:87b0767b-c1bc-8668-8f8b-8747dc41b897"
+ "serialNumber": "urn:uuid:7d0dfff2-d7c4-8e51-8b51-144d0c9d554d"
 }
