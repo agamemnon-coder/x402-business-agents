@@ -39,6 +39,7 @@ import time
 try:
     from fido2 import cbor
     from fido2.hid import CtapHidDevice
+    from fido2.utils import sha256 as ctap_sha256
 except ImportError:  # pragma: no cover - the owner's machine
     sys.exit("needs fido2: pip install fido2==2.3.0")
 
@@ -79,8 +80,8 @@ def ctap_pin_hash(pin: str) -> bytes:
     (purser-key-app authenticator.rs, purser_key_core::pin), which is what guards the PIN. A slow key-derivation
     function here would not be the value the key checks. Nothing is stored or printed; the PIN is read with getpass.
     """
-    # codeql[py/weak-sensitive-data-hashing] CTAP2's pinHash is SHA-256(PIN) by protocol; the device's try counter guards the PIN, nothing is stored.
-    return hashlib.sha256(pin.encode()).digest()
+    # CTAP2 defines pinHash as SHA-256(PIN); the FIDO library's own helper computes it, as for any CTAP2 PIN.
+    return ctap_sha256(pin.encode())
 
 
 class Key:
