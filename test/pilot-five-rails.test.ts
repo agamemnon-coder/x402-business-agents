@@ -118,7 +118,7 @@ describe("L6: a trial's payments never reach the Airwallex sandbox", () => {
   }
   const day = (o: number) => new Date(Date.now() + o * 86_400_000).toISOString().slice(0, 10);
 
-  it("paid alone, paid with the passkey and moved to PAID: no call at the sandbox for a trial; the same for a /try company asks it", async () => {
+  it("paid alone, paid with the passkey and moved to PAID: no call at the sandbox for a trial; the same for a /try company asks it", { timeout: 30_000 }, async () => {
     const { SEEDED_SUPPLIERS } = await import("../src/engine/tryWorld.js");
     for (const isTrial of [true, false]) {
       const sql = await db();

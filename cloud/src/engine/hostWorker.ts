@@ -68,6 +68,7 @@ import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
 import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
+import { openableCompany } from "./openable.js";
 
 /** What the host needs of the object: its storage. */
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
@@ -144,8 +145,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   prepareRuntime();
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
-  const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
-  if (!company) throw new Error("no such company");
+  // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
+  const company = await openableCompany(sql, tenantId, new Date());
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);

@@ -68,6 +68,12 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   private pinned: string | null = null;
   /** The calls that have not answered yet: a wipe waits for them. */
   private readonly running = new Set<Promise<unknown>>();
+  /**
+   * From the moment a wipe starts until it has finished: every other call is refused, also one that arrives while the
+   * wipe waits for the calls under way (money-path re-review M3). After it, the company's own state decides whether its
+   * engine opens again (./openable.ts).
+   */
+  private wiping = false;
   /** The watch rows of this object's own actions under way: not an interruption while they run. */
   private readonly watching = new Set<string>();
   /** When the reads of the events admitted in the last second came, oldest first (in memory: a restart forgets them). */
@@ -90,6 +96,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
         await this.wipe();
         return { ok: true, value: undefined };
       }
+      if (this.wiping) throw new Error("this company's engine is being wiped: nothing more is taken in");
       const run = this.open(tenantId).then(async (h) => {
         // Open item A: an action that may pay is watched; if the object dies before it answers, the alarm resumes it.
         const watch = MONEY_METHODS.has(method) && h.resume ? `call:${crypto.randomUUID()}` : null;
@@ -290,13 +297,16 @@ export class CompanyEngine extends DurableObject<HostEnv> {
 
   /** Forgets everything this company's engine holds: its ledger, its documents, its stand-in bank and whose it was. */
   async wipe(): Promise<void> {
-    await Promise.allSettled([...this.running]);
-    // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
-    // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
-    if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);
-    this.host = null;
-    this.pinned = null;
-    await this.ctx.storage.deleteAll();
+    this.wiping = true;
+    try {
+      await Promise.allSettled([...this.running]);
+      // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
+      // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
+      if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);
+      this.host = null;
+      this.pinned = null;
+      await this.ctx.storage.deleteAll();
+    } finally { this.wiping = false; }
   }
 
   /** Nothing to forget where checkpoints were never switched on (no table). Plain SQL: the engine is not loaded for it. */

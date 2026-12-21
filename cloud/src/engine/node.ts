@@ -38,6 +38,7 @@ import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
+import { openableCompany } from "./openable.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
@@ -94,8 +95,8 @@ interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexAc
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const tenant = new TenantDb(env.sql, tenantId);
-  const company = await env.sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
-  if (!company) throw new Error("no such company");
+  // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
+  const company = await openableCompany(env.sql, tenantId, env.now ? env.now() : new Date());
   const db = env.ledgerFor?.(tenantId) ?? openDb(":memory:");
   useDocStore(db, memoryDocs());
   const kept = { text: null as string | null };
@@ -141,10 +142,13 @@ export const TRY_MAX_DOCUMENTS = 8;
 export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi {
   const engines = new Map<string, Promise<Engine>>();
   const ready = new Map<string, Engine>();
+  /** Companies whose wipe is under way: every call is refused until it has finished, as in the Durable Object. */
+  const wiping = new Set<string>();
   const sanctions = env.sanctionsFromCloud ? cloudSanctionsList(env.sql) : null;
   return (tenantId) => sanctions ? withSanctionsList(engineFor(tenantId), sanctions) : engineFor(tenantId);
   function engineFor(tenantId: string): EngineApi {
     const host = async (): Promise<EngineHost> => {
+      if (wiping.has(tenantId)) throw new Error("this company's engine is being wiped: nothing more is taken in");
       let e = engines.get(tenantId);
       if (!e) {
         e = start(env, tenantId);
@@ -270,10 +274,13 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackRecord: async (a) => (await host()).callbackRecord(a),
       keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },
       wipe: async () => {
-        const e = engines.get(tenantId);
-        engines.delete(tenantId);
-        ready.delete(tenantId);
-        if (e) await e.then((x) => x.db.close(), () => undefined);
+        wiping.add(tenantId);
+        try {
+          const e = engines.get(tenantId);
+          engines.delete(tenantId);
+          ready.delete(tenantId);
+          if (e) await e.then((x) => x.db.close(), () => undefined);
+        } finally { wiping.delete(tenantId); }
       },
     };
     // After each action, any revocation it made is mirrored to D1 before it answers (../keylog/revocations.ts).
