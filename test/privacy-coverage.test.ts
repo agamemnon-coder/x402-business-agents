@@ -138,3 +138,15 @@ describe("/business's pilot desk: every table keyed by a request is erased on re
     }
   });
 });
+
+describe("the published retention page states the pilot desk's periods as the code keeps them", () => {
+  it("12 months for a request, 90 days for its sample invoice", async () => {
+    const { PILOT_INVOICE_KEEP_DAYS, PILOT_RETENTION_DAYS } = await import("../src/business/pilotRequest.js");
+    const { cloudRetentionRows } = await import("../src/redesign/legal.js");
+    const rows = cloudRetentionRows();
+    const pilot = rows.find((r) => r[0]!.startsWith("Pilot requests"));
+    const files = rows.find((r) => r[0]!.startsWith("Pilot sample invoices"));
+    expect(pilot?.[2]).toBe(`${PILOT_RETENTION_DAYS / 365 * 12} months`);
+    expect(files?.[2]).toMatch(new RegExp(`^${PILOT_INVOICE_KEEP_DAYS} days\\b`));
+  });
+});
