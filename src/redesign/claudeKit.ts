@@ -59,17 +59,17 @@ function guardrailsHtml(): string {
 export function claudeKitHtml(): string {
   checkFiles([...CLAUDE_SEATS.map((s) => s.file), ...GUARD_FILES]);
   const link = (f: string, label: string) => `<a class="pf" href="${esc(`${REPO_BLOB}${f}`)}" target="_blank" rel="noopener">${esc(label)} ${icon("external-link", 13)}</a>`;
-  return `<section class="sk-sec" id="where" aria-labelledby="where-h">${headHtml("Where Claude works", "Six seats, each with its model", "Each model as its own code sets it.", "where-h")}
+  return `<section class="sk-sec" id="where" aria-labelledby="where-h">${headHtml("Six seats, each with its model", "Each model as its own code sets it.", "where-h")}
 <div class="sk-grid ck-seats">${CLAUDE_SEATS.map((s) => `<article class="sk-card" id="seat-${esc(s.id)}"><div class="sk-top"><span class="sk-ic">${icon("agent", 20)}</span><h3>${esc(s.name)}</h3><span class="sk-tag">${esc(modelName(s.model))}</span></div><p>${esc(s.does)}.</p><div class="sk-links">${link(s.file, s.file.split("/").at(-1)!)}</div></article>`).join("")}</div></section>
-<section class="sk-sec" id="can" aria-labelledby="can-h">${headHtml("Can and cannot", "Claude reads and proposes", "", "can-h")}
+<section class="sk-sec" id="can" aria-labelledby="can-h">${headHtml("Claude reads and proposes", "", "can-h")}
 <div class="sk-grid g2"><article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("circle-check", 20)}</span><h3>Can</h3></div><ul class="ck-ul">
 <li>Read and propose: a reading, a code, a payment</li><li>Flag what looks wrong for the CFO</li></ul></article>
 <article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("ban", 20)}</span><h3>Cannot</h3></div><ul class="ck-ul">
 <li>Approve or pay: only the CFO's passkey does</li><li>Choose a payee: they come from the allowlist</li><li>Obey the text it reads: that is data, parsed with zod</li><li>See a key or secret</li></ul></article></div></section>
-<section class="sk-sec" id="guard" aria-labelledby="guard-h">${headHtml("Guardrails", "Layers around every call", "", "guard-h")}
+<section class="sk-sec" id="guard" aria-labelledby="guard-h">${headHtml("Layers around every call", "", "guard-h")}
 ${guardrailsHtml()}
 <p class="ck-links">${link("src/claude/reader.ts", "The reader")}${link("src/claude/tools.ts", "The tools")}${link("test/injection.test.ts", "Injection tests")}${link("test/fuzz-untrusted-parsers.test.ts", "Parser fuzzing")}${link("src/policy/approvals.ts", "The approval check")}</p></section>
-<section class="sk-sec" id="mcp-neg" aria-labelledby="mcp-neg-h">${headHtml("Also with Claude", "MCP server and negotiation", "", "mcp-neg-h")}
+<section class="sk-sec" id="mcp-neg" aria-labelledby="mcp-neg-h">${headHtml("MCP server and negotiation", "", "mcp-neg-h")}
 <div class="sk-grid g2"><article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("link-2", 20)}</span><h3>Purser's MCP server</h3></div><p>Any MCP client reads a company's books; a propose-scoped token files a payment for the CFO. No token approves or pays.</p><div class="sk-links">${link("docs/mcp.md", "The MCP reference")}<a class="pf" href="docs#connect-ai">Connect your AI</a></div></article>
 <article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("users", 20)}</span><h3>The negotiation agent</h3></div><p>${esc(`An early-payment discount, agreed in signed offers, then signed and paid like any other payment. The 26 Nov run used recorded turns (no model call) and a simulated supplier.`)}</p><div class="sk-links">${link("docs/runs/2026-11-26-negotiated-payout-live.md", "The run, 26 Nov")}</div></article></div></section>`;
 }
@@ -77,9 +77,9 @@ ${guardrailsHtml()}
 export const CLAUDE_KIT_CSS = `
 .ck-seats { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
 .ck-seats .sk-top { flex-wrap: wrap; }
-.ck-ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: 15.5px; line-height: 1.5; }
+.ck-ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: 16px; line-height: 1.5; }
 .ck-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; }
-.ck-links a, main.sk .sk-links a.pf { color: #a8c6ff; min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
+.ck-links a, main.sk .sk-links a.pf { color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
 main.pp.sk > .wrap > .phd, main.pp.sk > .wrap > figure:first-of-type { margin-top: clamp(16px, 4vw, 40px); }
 main.pp.sk .phd h1 { font-size: clamp(40px, 6vw, 76px); line-height: 1.03; }
 `;

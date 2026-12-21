@@ -32,16 +32,15 @@ export function worstCaseCardHtml(): string {
 export const WORST_CASE_CSS = `
 article.wcase { margin: 0 0 28px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 article.wcase h2.sec { margin: 0 0 6px; }
-article.wcase .wch { margin: 0 0 6px; font-size: 18px; font-weight: 700; line-height: 1.35; }
-article.wcase .wcl, article.wcase .wct { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+article.wcase .wch { margin: 0 0 6px; font-size: 18px; font-weight: 600; line-height: 1.35; }
+article.wcase .wcl, article.wcase .wct { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.45; }
 article.wcase ul.wcc { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 560px) { article.wcase ul.wcc { grid-template-columns: 1fr; } }
 article.wcase ul.wcc li { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--sunken); min-width: 0; }
-article.wcase ul.wcc li.ok { box-shadow: inset 3px 0 0 var(--ok); }
-article.wcase .wcn { font-size: 14px; font-weight: 650; }
-article.wcase .wcw { font-size: 18px; font-weight: 720; line-height: 1.3; overflow-wrap: anywhere; }
-article.wcase ul.wcc small { font-size: 13px; color: var(--muted); line-height: 1.4; }
-article.wcase .wcf { margin: 0; font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
-article.wcase .wcf a { color: var(--accent); font-weight: 650; }
+article.wcase .wcn { font-size: 14px; font-weight: 600; }
+article.wcase .wcw { font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+article.wcase ul.wcc small { font-size: 14px; color: var(--muted); line-height: 1.4; }
+article.wcase .wcf { margin: 0; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+article.wcase .wcf a { color: var(--accent); font-weight: 600; }
 article.wcase .wcf span { color: var(--muted); }
 `;

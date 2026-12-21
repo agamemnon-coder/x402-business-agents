@@ -74,15 +74,15 @@ export const CHAIN_CHECK_CSS = `
 .ccxl { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; }
 .ccx { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 12px; min-width: 0; font-size: 14px; line-height: 1.45; }
 .ccx-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.ccx-h code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
+.ccx-h code { font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
 .ccx-h a { display: inline-flex; align-items: center; min-height: 44px; }
-.ccx-s { margin: 2px 0 8px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
-.ccx-b { font: 650 13px/1 Inter, system-ui, sans-serif; padding: 7px 14px; min-height: 44px; min-width: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.ccx-s { margin: 2px 0 8px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.ccx-b { font: 600 14px/1 Inter, system-ui, sans-serif; padding: 7px 14px; min-height: 44px; min-width: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
 .ccx-b:hover { border-color: var(--accent); } .ccx-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ccx-b[disabled] { opacity: .6; cursor: progress; }
 .ccx-r { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); gap: 4px 12px; margin: 10px 0 0; }
 .ccx-r dt { color: var(--muted); } .ccx-r dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.ccx-r .m { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.ccx-r .ok { color: var(--ok); font-weight: 650; } .ccx-r .bad { color: var(--bad); font-weight: 650; }
+.ccx-r .m { font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ccx-r .ok { color: var(--ok); font-weight: 600; } .ccx-r .bad { color: var(--bad); font-weight: 600; }
 @media (max-width: 640px) { .ccx-r { grid-template-columns: minmax(0, 1fr); } .ccx-r dd { margin-bottom: 4px; } }`;
 
 /**

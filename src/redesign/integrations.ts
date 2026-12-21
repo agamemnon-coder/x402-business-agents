@@ -78,22 +78,21 @@ export function logoBandHtml(o: { note?: boolean; label?: string } = {}): string
 export const LOGO_BAND_CSS = `
 /* The integrations band: white tiles in both themes (each mark as on file), drifting on a loop. */
 .lband { margin: 0; min-width: 0; max-width: 100%; }
-.lband .lb-h { margin: 0 0 14px; text-align: center; font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-.lb-view { position: relative; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.lband .lb-h { margin: 0 0 14px; text-align: center; font-size: 14px; font-weight: 600; color: var(--faint); }
+.lb-view { position: relative; overflow: hidden; }
 .lb-track { display: flex; width: max-content; }
 .lb-row { list-style: none; margin: 0; padding: 0 6px; display: flex; gap: 12px; flex: none; }
-.lb-i { flex: none; display: inline-flex; align-items: center; gap: 9px; height: 52px; padding: 0 18px; border-radius: 14px; background: #ffffff; border: 1px solid #e4e7ec; color: #111827; font-size: 15px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.lb-i { flex: none; display: inline-flex; align-items: center; gap: 9px; height: 52px; padding: 0 18px; border-radius: 14px; background: #ffffff; border: 1px solid #e4e7ec; color: #111827; font-size: 16px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 .lb-i img { display: block; height: 22px; width: auto; }
 .lb-i.wm img { height: 20px; } .lb-i.wm img[src*="alta"] { height: 26px; }
-.lb-i.tx { font-size: 16px; font-weight: 760; }
+.lb-i.tx { font-size: 16px; font-weight: 600; }
 .lb-note { margin: 16px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
-.lb-note a { color: var(--accent); font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
+.lb-note a { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 .lb-note a:hover { text-decoration: underline; }
 /* As served: one still list, wrapped and centred. With the script's copy (and no wish for less motion) it drifts. */
 .lband:not(.loop) .lb-view { -webkit-mask-image: none; mask-image: none; }
 .lband:not(.loop) .lb-track { width: auto; } .lband:not(.loop) .lb-row { flex-wrap: wrap; justify-content: center; row-gap: 10px; }
 @media (prefers-reduced-motion: no-preference) {
-  .lband.loop .lb-track { animation: lb-drift 60s linear infinite; }
   .lband.loop .lb-view:hover .lb-track, .lband.loop .lb-view:focus-within .lb-track { animation-play-state: paused; }
 }
 @keyframes lb-drift { from { transform: translateX(0); } to { transform: translateX(-50%); } }

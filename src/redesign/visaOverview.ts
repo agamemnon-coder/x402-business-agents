@@ -97,15 +97,15 @@ export function tapCardHtml(tap: Tap | null = tapRun()): string {
 }
 
 export const VISA_OVERVIEW_CSS = `.vo { padding: 18px 20px; display: grid; gap: 14px; min-width: 0; scroll-margin-top: 80px; }
-.vo h2 { font-size: 20px; margin: 0; }
+.vo h2 { font-size: 18px; margin: 0; }
 .vo-runs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.vo-run { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); color: var(--text); text-decoration: none; min-width: 0; }
+.vo-run { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; min-width: 0; }
 a.vo-run:hover, a.vo-run:focus-visible { border-color: var(--accent); }
-.vo-tag { font-size: 12.5px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.vo-tag { font-size: 14px; font-weight: 600; color: var(--accent); }
 .vo-t { font-size: 16px; line-height: 1.3; }
 .vo-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.vo-stats > span { display: grid; } .vo-stats b { font-size: 22px; line-height: 1.1; } .vo-stats small { font-size: 12.5px; color: var(--muted); }
+.vo-stats > span { display: grid; } .vo-stats b { font-size: 24px; line-height: 1.1; } .vo-stats small { font-size: 14px; color: var(--muted); }
 .vo-ids { display: grid; gap: 4px; } .vo-ids > span { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; }
-.vo-ids small { font-size: 12.5px; color: var(--muted); } .vo-ids code { font: 650 12.5px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 1px 6px; border-radius: 6px; background: var(--sunken); overflow-wrap: anywhere; }
-.vo-label { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.vo-ids small { font-size: 14px; color: var(--muted); } .vo-ids code { font: 600 14px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 1px 6px; border-radius: 6px; background: var(--sunken); overflow-wrap: anywhere; }
+.vo-label { font-size: 14px; color: var(--muted); line-height: 1.35; }
 .vo-run.tap { max-width: 420px; }`;

@@ -164,12 +164,12 @@ export const METAL_ONCHAIN_CSS = `
 .moc-steps .moc-ic { display: inline-flex; color: var(--ok); }
 .moc-steps .moc-refused { border-color: var(--bad); } .moc-steps .moc-refused .moc-ic { color: var(--bad); }
 .moc-steps .moc-revoke .moc-ic { color: var(--muted); }
-.moc-steps .moc-l { font-weight: 650; }
-.moc-flow a { font-size: 13px; overflow-wrap: anywhere; }
+.moc-steps .moc-l { font-weight: 600; }
+.moc-flow a { font-size: 14px; overflow-wrap: anywhere; }
 .moc-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; counter-reset: moc; }
 .moc-flow li { display: grid; gap: 4px; align-content: start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; }
 .moc-flow li.off { color: var(--muted); border-style: dashed; }
 .moc-flow span { font-size: 14px; color: var(--muted); }
 @media (max-width: 640px) { .moc-flow { grid-template-columns: 1fr; } }
-.moc-src, .moc-none { color: var(--muted); font-size: 13.5px; margin: 8px 0 0; }
+.moc-src, .moc-none { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
 .moc-none b { color: var(--text); }`;

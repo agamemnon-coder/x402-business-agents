@@ -39,19 +39,19 @@ function readRecord(): string | null {
 
 export const T0_CLOSE_CSS = `.t0c { padding: 16px 18px; display: grid; gap: 6px; border-left: 4px solid var(--ok); }
 .t0c.bad { border-left-color: var(--bad, #b42318); }
-.t0c h2 { font-size: 19px; line-height: 1.25; margin: 0; display: flex; align-items: center; gap: 8px; }
-.t0c .t0c-says { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.4; }
-.t0c p { margin: 0; font-size: 15px; line-height: 1.45; }
-.t0c .t0c-src { font-size: 13.5px; color: var(--muted); }
+.t0c h2 { font-size: 18px; line-height: 1.25; margin: 0; display: flex; align-items: center; gap: 8px; }
+.t0c .t0c-says { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.t0c p { margin: 0; font-size: 16px; line-height: 1.45; }
+.t0c .t0c-src { font-size: 14px; color: var(--muted); }
 .t0c .t0c-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .t0c a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 #t0c-run { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; }
 #t0c-run .t0c-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 #t0c-run button { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 #t0c-run button:focus-visible, #t0c-run input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-#t0c-run label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; cursor: pointer; }
+#t0c-run label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 16px; cursor: pointer; }
 #t0c-run input { width: 20px; height: 20px; }
-#t0c-run .t0c-out { margin: 0; min-height: 1.45em; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+#t0c-run .t0c-out { margin: 0; min-height: 1.45em; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 #t0c-run .t0c-out.ok { color: var(--ok); } #t0c-run .t0c-out.no { color: var(--bad, #b42318); }`;
 
 /** The run button's words and its toggle's. */

@@ -86,10 +86,10 @@ export function proofLeads(record: RunRecord, o: { transfer?: { file: string; re
 }
 
 export const LEAD_CSS = `ul.lead { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-ul.lead li { border-left: 4px solid var(--ok); padding: 2px 0 2px 12px; min-width: 0; font-size: 16.5px; line-height: 1.35; }
-ul.lead a.c { color: var(--text); font-weight: 720; font-size: 17.5px; line-height: 1.35; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; overflow-wrap: anywhere; }
+ul.lead li { border-left: 4px solid var(--ok); padding: 2px 0 2px 12px; min-width: 0; font-size: 16px; line-height: 1.35; }
+ul.lead a.c { color: var(--text); font-weight: 600; font-size: 18px; line-height: 1.35; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; overflow-wrap: anywhere; }
 ul.lead a.c:hover { text-decoration-color: var(--accent); }
-ul.lead .ks { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-size: 14.5px; }
+ul.lead .ks { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-size: 14px; }
 ul.lead .ks a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
 ul.lead small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.4; }`;
 

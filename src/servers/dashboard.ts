@@ -36,6 +36,7 @@ import { EXPOSURE_HOW, exposureOf, exposureWords } from "../policy/exposure.js";
 import { exposurePolicyFromRecord, recordedRate, type RecordForExposure } from "../policy/exposureSources.js";
 import { loadRecord, replayRecord, runLabel } from "../redesign/run.js";
 import { homePage } from "../redesign/home.js";
+import { tryRedirect } from "../lib/tryRedirect.js";
 import { a2aTryHtml } from "../redesign/agentToAgent.js";
 import { bandLogoFiles } from "../redesign/integrations.js";
 import { trySignPage } from "../try/sign.js";
@@ -290,9 +291,9 @@ function tryPage(mode: "hosted" | "offline"): string {
   return withMeta(html.replace("__TRY_PROOF_RUN__", () => text(`the run recorded on ${dayLong(rec.recorded_at)}`)).replace("__TRY_JSON__", () => JSON.stringify(data).replace(/</g, "\\u003c")), { description: "Give an agent a task of yours: Claude reads it, code applies the CFO's limits, no money moves." });
 }
 /** The hosted page (the relay): Claude reads each request. */
-export const TRY_PAGE = withSeo(tryPage("hosted"), "/try");
+export const TRY_PAGE = tryPage("hosted");
 /** The offline copy (npm run judge, the local dashboard server): no model is asked, and the page says so. */
-export const TRY_PAGE_OFFLINE = withSeo(tryPage("offline"), "/try");
+export const TRY_PAGE_OFFLINE = tryPage("offline");
 // Both copies carry the same script and style, so one CSP answers for both.
 export const TRY_CSP = cspFor(TRY_PAGE);
 
@@ -431,7 +432,10 @@ export const HOME_PAGE = withSeo(homePage(), "/home");
 export const WATCH_PAGE = watchPage();
 export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 /** Home's hero checks a signature in the browser and Home calls no server: its CSP allows no connection at all. */
-const homeCsp = (html: string) => cspFor(html).replace("connect-src 'self'", "connect-src 'none'");
+// 21 Dec 2026: the live demo is on Home (src/redesign/homeDemo.ts), so Home may call this site (connect-src 'self'),
+// and nothing else; no request leaves the page before the visitor presses Sign.
+// worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
+const homeCsp = (html: string) => { const csp = cspFor(html); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();
@@ -550,7 +554,8 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.type("html").send(demoPage());
   });
 
-  app.get("/try", (_req, res) => {
+  app.get("/try", (req, res) => { res.redirect(302, tryRedirect(new URL(req.originalUrl, "http://dashboard.local").search)); });
+  app.get("/tasks", (_req, res) => {
     res.setHeader("Content-Security-Policy", TRY_CSP);
     res.type("html").send(TRY_PAGE_OFFLINE);
   });

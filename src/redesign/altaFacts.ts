@@ -134,13 +134,13 @@ export function altaFacts(i: AltaFactsInput = {
 export const ALTA_FACTS_CSS = `.afacts { display: grid; gap: 10px; margin: 0 0 18px; }
 .afacts ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .afacts li { padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
-.afacts h2 { margin: 0; font-size: 17px; line-height: 1.3; display: flex; align-items: center; gap: 8px; }
-.afacts p { margin: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.afacts h2 { margin: 0; font-size: 16px; line-height: 1.3; display: flex; align-items: center; gap: 8px; }
+.afacts p { margin: 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 .afacts .alinks { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 14px; }
 .afacts .alinks a { display: inline-flex; align-items: center; min-height: 44px; }
-.afacts .anum { font-size: 15px; margin: 0; }
+.afacts .anum { font-size: 16px; margin: 0; }
 .afacts .anum a { display: inline-flex; align-items: center; min-height: 44px; }
-.phd .noend { font-size: 13px; color: var(--muted); }`;
+.phd .noend { font-size: 14px; color: var(--muted); }`;
 
 const ICON: Record<AltaFact["id"], string> = { refused: "ban", owners: "users", anchor: "shield-check" };
 /** The record's readable page when it has one (the .md beside the .json), else the .json itself. */
@@ -174,7 +174,7 @@ export function altaTilesHtml(facts: AltaFact[]): string {
 export const ALTA_TILES_CSS = `.atiles { margin: 0; }
 .atiles ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .atiles li { gap: 2px; padding: 12px 16px 4px; }
-.atiles h2 { font-size: 13px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.atiles h2 { font-size: 14px; font-weight: 600; color: var(--muted); }
 .atiles h2 svg { color: var(--metal); }
 /* Each tile leads to its record (21 Nov, Max: "no dead zones, and every figure goes somewhere"): the figure is the link,
    and it covers the card; the explorer links and the record's own link stay above it. */
@@ -184,8 +184,8 @@ export const ALTA_TILES_CSS = `.atiles { margin: 0; }
 .atiles li .alinks a { position: relative; z-index: 1; }
 .atiles li:has(a.at-v:hover), .atiles li:has(a.at-v:focus-visible) { border-color: var(--metal); }
 .atiles li:has(a.at-v:focus-visible) { outline: 2px solid var(--metal); outline-offset: 2px; }
-.atiles .at-v { font-size: clamp(28px, 3vw, 36px); font-weight: 780; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.atiles p { font-size: 14.5px; }
+.atiles .at-v { font-size: clamp(28px, 3vw, 36px); font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.atiles p { font-size: 14px; }
 @media (max-width: 760px) { .atiles ol { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .atiles li { grid-template-columns: 92px minmax(0, 1fr); column-gap: 12px; padding: 10px 14px 2px; } .atiles li > * { grid-column: 2; }
   .atiles .at-v { grid-column: 1; grid-row: 1 / span 3; align-self: center; font-size: 28px; } }`;

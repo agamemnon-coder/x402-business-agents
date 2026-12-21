@@ -22,7 +22,7 @@ export const AGENT_PAGE_IDS = ["sourcing", "support", "treasury"] as const;
  * "Film coming" poster, kept out of the index, until then (30 Nov audit).
  */
 export const INDEXABLE_PATHS: readonly string[] = [
-  "/", "/home", "/try", "/watch", "/proof", "/verify", "/runs", "/trace",
+  "/", "/home", "/watch", "/proof", "/verify", "/runs", "/trace",
   "/security", "/docs", "/books", "/status",
   "/airwallex", "/airwallex/calls", "/alta", "/visa", "/claude",
   // 30 Nov audit: the pages under "More" added after 20 Nov (For companies, its printable sheet, Privacy), public too.

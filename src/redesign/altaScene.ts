@@ -113,8 +113,7 @@ export function altaArchHtml(): string {
 export const ARCH_CSS = `.aarch { padding: 16px 20px; display: grid; gap: 12px; }
 .aa-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; counter-reset: aa; }
 .aa-n { position: relative; display: grid; gap: 3px; align-content: start; padding: 12px; border-radius: 14px; background: var(--sunken); min-width: 0; }
-.aa-n b { font-size: 15.5px; } .aa-n span:last-child { font-size: 14px; color: var(--muted); line-height: 1.35; }
-.aa-n.lock { box-shadow: inset 0 0 0 2px var(--metal); }
+.aa-n b { font-size: 16px; } .aa-n span:last-child { font-size: 14px; color: var(--muted); line-height: 1.35; }
 .aa-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); color: var(--metal); }
 .aa-n + .aa-n::before { content: ""; position: absolute; left: -22px; top: 50%; width: 18px; height: 2px; background: var(--faint); }
 .aa-n + .aa-n::after { content: ""; position: absolute; left: -9px; top: calc(50% - 4px); border: 5px solid transparent; border-left-color: var(--faint); border-right: 0; }
@@ -123,16 +122,16 @@ export const ARCH_CSS = `.aarch { padding: 16px 20px; display: grid; gap: 12px; 
   .aa-n + .aa-n::before { left: 28px; top: -16px; width: 2px; height: 14px; } .aa-n + .aa-n::after { left: 24px; top: -6px; border: 5px solid transparent; border-top-color: var(--faint); border-bottom: 0; } }
 `;
 export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid; gap: 12px; }
-.as-h { margin: 0; font-size: clamp(19px, 2vw, 23px); font-weight: 760; letter-spacing: -.01em; }
+.as-h { margin: 0; font-size: clamp(19px, 2vw, 23px); font-weight: 600; letter-spacing: -.01em; }
 .as-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: center; }
 @media (max-width: 760px) { .as-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; } .as-fig { order: -1; } }
-.as-rise line { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 4; } .as-rise text { fill: var(--muted); font: 700 13px Inter, system-ui, sans-serif; }
+.as-rise line { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 4; } .as-rise text { fill: var(--muted); font: 600 13px Inter, system-ui, sans-serif; }
 .as-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .as-s { display: grid; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--sunken); border-left: 4px solid var(--border); min-width: 0; }
 .as-s.s1 { border-left-color: var(--metal); } .as-s.s2 { border-left-color: var(--faint); } .as-s.s3 { border-left-color: var(--bad); background: var(--bad-soft); }
-.as-k { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.as-k { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .as-s.s3 .as-k { color: var(--bad); }
-.as-s b { font-size: 16.5px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.as-s b { font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .as-s small { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .as-s a.pf, .as-then a.pf { font-size: 14px; display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; }
 /* The link on the red tint: the accent read 4.46:1 there (axe, 30 Nov); one step darker in light, the accent in dark. */
@@ -143,12 +142,12 @@ export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid;
 .as-chart { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; overflow: visible; }
 .as-base { stroke: var(--border); stroke-width: 2; }
 .as-cap { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 6 5; }
-.as-capl { fill: var(--bad); font: 700 13px Inter, system-ui, sans-serif; }
+.as-capl { fill: var(--bad); font: 600 14px Inter, system-ui, sans-serif; }
 .as-b.ok .as-bar { fill: var(--ok); } .as-b.no .as-bar { fill: var(--bad); }
-.as-v { fill: var(--text); font: 700 15px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.as-v { fill: var(--text); font: 600 16px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .as-r { fill: var(--muted); font: 600 14px Inter, system-ui, sans-serif; }
 .as-tick, .as-x { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.as-then { margin: 0; font-size: 15px; color: var(--muted); }
+.as-then { margin: 0; font-size: 16px; color: var(--muted); }
 .as-note { margin: 0; font-size: 14px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 10px; }
 ${ARCH_CSS}
 /* Played once (the owner, 21 Nov): the mandate, the paid bars, the price rise, then the refusal. Nothing moves under

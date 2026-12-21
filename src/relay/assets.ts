@@ -37,7 +37,6 @@ import { readIndexNowKey } from "../lib/indexNow.js";
 import { htmlToMarkdown } from "../lib/htmlMarkdown.js";
 import { INDEXABLE_PATHS, canonicalUrl } from "../lib/siteIndex.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { tryPage as cloudTryPage } from "../../cloud/src/tryPage.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 /** The Agent Skills discovery index and the SKILL.md files it names (src/redesign/agentSkills.ts), from the repository. */
@@ -260,8 +259,7 @@ const PUBLIC_KEYS: Readonly<Record<string, keyof Pages>> = {
 
 /**
  * Each public page as Markdown, by canonical path (Markdown for agents; worker/src/core.ts markdownResponse): from the
- * HTML the site serves for it. /try is Purser Cloud's page in production (the site passes it on), so its Markdown is
- * read from that page (its no-script content: what the demo is and its sample invoice), not the site's old copy.
+ * HTML the site serves for it.
  */
 export function publicMarkdown(p: Pages): Record<string, string> {
   const out: Record<string, string> = {};
@@ -273,7 +271,6 @@ export function publicMarkdown(p: Pages): Record<string, string> {
     const answerKey = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]+)$/.exec(path)?.[1];
     const html = legalKey ? p.legal?.[legalKey]?.page
       : answerKey ? p.answers?.[answerKey]?.page
-      : path === "/try" ? cloudTryPage("markdown", { origin: SITE_URL, rpId: new URL(SITE_URL).hostname })
       : path === "/for-agents" ? p.agentGuide?.page
       : agent ? p.agents?.[agent]?.page
       : (p[PUBLIC_KEYS[path]!] as string | undefined);

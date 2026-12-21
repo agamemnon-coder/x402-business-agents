@@ -22,6 +22,7 @@ import { AGENT_ICON } from "../ui/agentMark.js";
 import { INVITE_CSS, pilotInviteHtml } from "../ui/siteFlow.js";
 import { FOOTER_NAV_CSS, footerNavHtml } from "../ui/footerNav.js";
 import { legalRegion } from "../lib/legalEntity.js";
+import { TRY_FULL_PATH } from "../lib/tryRedirect.js";
 
 const EXTRA: Record<string, Icon> = {
   // 13 Dec 2026 (the owner: "the robot pictogram looks ugly"): Purser's own four-point agent mark (src/ui/agentMark.ts).
@@ -76,7 +77,7 @@ export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
  * approver, agent to agent) is the full demo, at TRY_FULL_URL.
  */
 export const TRY_URL = "/home#demo";
-export const TRY_FULL_URL = "/try/full";
+export const TRY_FULL_URL = TRY_FULL_PATH;
 
 /** The design tokens, light and dark: the same on every page. */
 export const TOKENS = `@font-face { font-family: Inter; src: url(assets/${versioned("inter.woff2")}) format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -121,26 +122,25 @@ ${HEADER_CSS}
 .av .i { width: 22px; height: 22px; }
 /* The stage: three agents, two rails, the CFO's phone, all showing the same step. Text at least 14 px (1080p video). */
 .stage { position: relative; padding: 18px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 132px; grid-template-areas: "world world" "agents agents" "bubble bubble" "rails phone"; overflow: hidden; }
-.st-world { grid-area: world; display: flex; align-items: flex-start; gap: 8px; min-height: 34px; font-size: 15.5px; font-weight: 600; color: var(--muted); min-width: 0; }
+.st-world { grid-area: world; display: flex; align-items: flex-start; gap: 8px; min-height: 34px; font-size: 16px; font-weight: 600; color: var(--muted); min-width: 0; }
 .st-world .tag { flex: none; }
 .st-world .txt { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-top: 2px; }
 .st-agents { grid-area: agents; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .ag { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 10px 4px; border-radius: 16px; transition: background .3s, transform .3s; }
-.ag .nm { font-weight: 700; font-size: 15.5px; line-height: 1.2; }
+.ag .nm { font-weight: 600; font-size: 16px; line-height: 1.2; }
 .ag.on { background: var(--sunken); transform: translateY(-2px); }
 /* The agents not speaking step back: the avatar fades, the words turn grey but stay readable (contrast 4.5:1 or more). */
 .stage.focus .ag:not(.on) .av { opacity: .45; }
 .stage.focus .ag:not(.on) .nm { color: var(--muted); }
 .stage.focus .ag:not(.on) .model { color: var(--muted); background: var(--sunken); }
-.ag.on .av { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--text); }
-.st-bubble { grid-area: bubble; position: relative; min-height: 104px; background: var(--sunken); border-radius: 16px; padding: 12px 14px; font-size: 16.5px; line-height: 1.45; --cx: 50%; }
+.st-bubble { grid-area: bubble; position: relative; min-height: 104px; background: var(--sunken); border-radius: 16px; padding: 12px 14px; font-size: 16px; line-height: 1.45; --cx: 50%; }
 .st-bubble::before { content: ""; position: absolute; top: -8px; left: calc(var(--cx) - 8px); border: 8px solid transparent; border-top: 0; border-bottom-color: var(--sunken); transition: left .35s, opacity .2s; }
 .st-bubble.noone::before { opacity: 0; }
-.st-bubble .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.st-bubble .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .st-bubble .say { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .st-bubble.quote .say::before { content: "“"; } .st-bubble.quote .say::after { content: "”"; }
 .st-bubble.idle { color: var(--faint); }
-.dots { display: inline-flex; gap: 4px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: blink 1s infinite; } .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+.dots { display: inline-flex; gap: 4px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); } .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 .st-rails { grid-area: rails; display: grid; gap: 14px; align-content: center; min-width: 0; }
 /* The lane not in play turns grey instead of fading, so its words and coin stay readable. */
@@ -149,31 +149,31 @@ ${HEADER_CSS}
 .lane.past .verdict { background: var(--sunken); color: var(--muted); }
 .lane.past.metal .track, .lane.past.awx .track { background: var(--sunken); }
 .lane.past.metal .coin, .lane.past.awx .coin { background: var(--muted); }
-.lane .ln { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 15px; font-weight: 750; min-height: 26px; min-width: 0; }
+.lane .ln { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 16px; font-weight: 600; min-height: 26px; min-width: 0; }
 /* The rail's line in full, on its own row under the name and the result (never cut off). */
-.lane .ln small { order: 3; flex-basis: 100%; font-weight: 550; color: var(--faint); font-size: 14px; white-space: normal; }
+.lane .ln small { order: 3; flex-basis: 100%; font-weight: 400; color: var(--faint); font-size: 14px; white-space: normal; }
 .lane.metal .ln { color: var(--metal); } .lane.awx .ln { color: var(--awx); }
 .lane .verdict { margin-left: auto; flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .lane .verdict:empty { display: none; }
 .track { position: relative; height: 40px; border-radius: 999px; background: var(--sunken); }
-.track::before { content: ""; position: absolute; left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; background-image: linear-gradient(90deg, color-mix(in srgb, var(--text) 18%, transparent) 50%, transparent 0); background-size: 10px 2px; }
+.track::before { content: ""; position: absolute; left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; background-image: var(--line); background-size: 10px 2px; }
 .lane.metal .track { background: var(--metal-soft); } .lane.awx .track { background: var(--awx-soft); }
-.coin { position: absolute; top: 6px; left: 6px; height: 28px; min-width: 28px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font: 700 14px/1 Inter, system-ui, sans-serif; color: #fff; white-space: nowrap; box-shadow: 0 3px 8px -2px rgba(0,0,0,.25); }
+.coin { position: absolute; top: 6px; left: 6px; height: 28px; min-width: 28px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font: 600 14px/1 Inter, system-ui, sans-serif; color: var(--text); white-space: nowrap; }
 .lane.metal .coin { background: var(--metal); } .lane.awx .coin { background: var(--awx); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lane .coin { color: #06121a; } }
 :root[data-theme="dark"] .lane .coin { color: #06121a; }
 .coin.bad { background: var(--bad) !important; color: var(--on-bad) !important; }
 .lane.past .coin.bad { background: var(--bad-soft) !important; color: var(--bad) !important; }
-.coin.ghost { background: var(--surface) !important; color: var(--muted) !important; box-shadow: inset 0 0 0 1px var(--border); }
+.coin.ghost { background: var(--surface) !important; color: var(--muted) !important; }
 .wall { position: absolute; top: -5px; bottom: -5px; left: 58%; width: 5px; border-radius: 4px; background: var(--bad); opacity: 0; transition: opacity .2s; }
 .wall.on { opacity: 1; }
 /* One pill style everywhere: rounded, 14 px, a soft ground and its own colour. */
-.pill, .model, .tool, .verdict, .tag, .sig { display: inline-flex; align-items: center; gap: 5px; font: 650 14px/1.35 Inter, system-ui, sans-serif; padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
+.pill, .model, .tool, .verdict, .tag, .sig { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1.35 Inter, system-ui, sans-serif; padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
 .model { color: var(--claude); background: var(--claude-soft); }
 .tool { background: var(--surface); border: 1px solid var(--border); padding: 2px 9px; }
 /* D2: the Claude call behind a decision, from its trace. */
 .call { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1.35 Inter, system-ui, sans-serif; color: var(--claude); background: var(--claude-soft); border-radius: 8px; padding: 3px 9px; white-space: normal; font-variant-numeric: tabular-nums; }
-.tag { text-transform: none; letter-spacing: 0; color: var(--faint); }
+.tag { text-transform: none; color: var(--faint); }
 .verdict.ok { background: var(--ok-soft); color: var(--ok); } .verdict.bad { background: var(--bad-soft); color: var(--bad); } .verdict.next { background: var(--surface); color: var(--faint); }
 a.verdict:hover { text-decoration: underline; }
 .st-world.shield .tag { background: var(--ok-soft); color: var(--ok); }
@@ -181,7 +181,7 @@ a.verdict:hover { text-decoration: underline; }
 .st-phone { grid-area: phone; align-self: end; justify-self: end; width: 128px; min-height: 212px; border-radius: 26px; border: 2px solid var(--border); background: var(--surface); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 20px 8px 12px; transition: border-color .3s, background .3s; }
 .st-phone::before { content: ""; position: absolute; top: 8px; width: 30px; height: 5px; border-radius: 5px; background: var(--border); }
 .st-phone .fid { color: var(--faint); transition: color .3s; }
-.st-phone b { font-size: 15px; line-height: 1.2; }
+.st-phone b { font-size: 16px; line-height: 1.2; }
 .st-phone small { font-size: 14px; color: var(--muted); line-height: 1.25; }
 .st-phone .sig { display: none; background: var(--accent-soft); color: var(--accent); white-space: normal; text-align: center; justify-content: center; }
 .st-phone .sig.on { display: inline-flex; }
@@ -194,23 +194,23 @@ a.verdict:hover { text-decoration: underline; }
   .stage { padding: 14px; gap: 12px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "world" "agents" "bubble" "rails" "phone"; }
   .st-phone { width: 100%; min-height: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 6px 10px; padding: 10px 14px; border-radius: 16px; text-align: left; }
   .st-phone::before { display: none; }
-  .ag { padding: 8px 2px; } .ag .nm { font-size: 14.5px; } .av { width: 40px; height: 40px; }
-  .st-bubble { font-size: 15.5px; min-height: 112px; }
+  .ag { padding: 8px 2px; } .ag .nm { font-size: 14px; } .av { width: 40px; height: 40px; }
+  .st-bubble { font-size: 16px; min-height: 112px; }
   /* The rail's result on its own line under the name, in full (the Metal lane was cut off at 390 px). */
   .lane .verdict { order: 4; margin-left: 0; max-width: 100%; white-space: normal; overflow: visible; }
 }
 /* Number tile. */
 .tile { display: flex; flex-direction: column; gap: 4px; padding: 22px; text-decoration: none; transition: transform .2s, border-color .2s; }
-.tile:hover { transform: translateY(-2px); border-color: var(--accent); }
-.tile .v { font-size: clamp(34px, 3.6vw, 46px); font-weight: 780; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
-.tile .l { color: var(--text); font-size: 16px; font-weight: 650; line-height: 1.3; }
-.tile .x { color: var(--muted); font-size: 15px; line-height: 1.45; margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.tile .parts { display: block; font-size: 15px; font-weight: 600; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.tile:hover { border-color: var(--accent); }
+.tile .v { font-size: clamp(34px, 3.6vw, 46px); font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.tile .l { color: var(--text); font-size: 16px; font-weight: 600; line-height: 1.3; }
+.tile .x { color: var(--muted); font-size: 16px; line-height: 1.45; margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tile .parts { display: block; font-size: 16px; font-weight: 600; color: var(--muted); margin-top: 2px; line-height: 1.4; }
 .tile .parts b { color: var(--text); }
-.septest { margin: 10px 0 0; font-size: 14.5px; line-height: 1.4; color: var(--muted); border-left: 3px solid var(--border); padding: 2px 0 2px 10px; }
-.septest b { color: var(--text); font-weight: 650; }
-.tile .note { display: block; font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 4px; line-height: 1.35; }
-.tile .go { margin-top: auto; padding-top: 10px; font-size: 15px; font-weight: 650; color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
+.septest { margin: 10px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); border-left: 3px solid var(--border); padding: 2px 0 2px 10px; }
+.septest b { color: var(--text); font-weight: 600; }
+.tile .note { display: block; font-size: 14px; font-weight: 400; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+.tile .go { margin-top: auto; padding-top: 10px; font-size: 16px; font-weight: 600; color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
 /* Record and source links (a.pf on every page, the footer's .flink elsewhere): at least 24 px tall to tap (review, 13 Nov). */
 a.pf, a.flink { display: inline-flex; align-items: center; min-height: 24px; vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }`;
@@ -459,8 +459,8 @@ function Stage(root, run) {
 /** An older page in the redesign's look: its tokens, base text 17 px, small text at least 14 px (before its CSP hash). */
 export function restyle(html: string): string {
   return html.replace("</style>", () => `${TOKENS}
-body { font-size: 17px; }
-.lead { font-size: 19px !important; }
+body { font-size: 16px; }
+.lead { font-size: 18px !important; }
 .chip, .count, .meta, .step span.d, .node small, .by, .examples button, .flow h2, .kicker { font-size: 14px !important; }
 .step b, .node b { font-size: 16px !important; }
 main { max-width: 1200px !important; padding: 28px max(16px, min(32px, 4vw)) 64px !important; }
@@ -519,6 +519,7 @@ export function page(o: { title: string; description: string; /** The page's one
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string;
   /** The pilot's invitation as the page's last part (src/ui/siteFlow.ts): its link. */ invite?: string;
+  /** The exact same-origin paths the page's script may start as a worker (Trusted Types, src/ui/trustedTypes.ts). */ workers?: readonly string[];
   /** The page's language (21 Dec 2026: /nl is Dutch); default English. */ lang?: "en" | "nl" }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
   // is a page of the site, inside the page's one <style> and one <script>, so the page's CSP hashes cover them. The bar
@@ -528,7 +529,7 @@ export function page(o: { title: string; description: string; /** The page's one
   const body = o.invite ? withInvite(o.body, o.invite) : o.body;
   const stage = o.js === undefined ? false : o.stage;
   const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
-  const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs()}${stage === false ? "" : STAGE_JS}
+  const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${ttDefaultJs(o.workers ?? [])}${stage === false ? "" : STAGE_JS}
 ${js}</script>`;
   return formerlyMetal(`<!doctype html>
 <html lang="${o.lang ?? "en"}">

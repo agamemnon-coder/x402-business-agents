@@ -27,6 +27,7 @@ import { AIRWALLEX_LOGO_PATH } from "../../src/ui/builtOn.js";
 import { AIRWALLEX_LOGO_DATA_URL } from "./awxLogo.gen.js";
 import { ASSET_VERSIONS, DAY_CACHE, IMMUTABLE_CACHE, type VersionedAsset } from "../../src/ui/assetVersions.js";
 import { tryPageResponse, VERIFY_URL } from "./tryPage.js";
+import { TRY_FULL_PATH, tryRedirect } from "../../src/lib/tryRedirect.js";
 import { LOGO_FILES } from "./try/logos.gen.js";
 import { stagePageResponse } from "./try/stagePage.js";
 import { NEGOTIATE_PATH, negotiatePageResponse } from "./try/negotiatePage.js";
@@ -2871,7 +2872,10 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     const n = nonce();
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
-  if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // 21 Dec 2026: the demo is on the site's Home (src/redesign/homeDemo.ts); the full demo is a page of its own. The site
+  // answers /try itself; this is Purser Cloud's own host.
+  if (url.pathname === "/try") return new Response(null, { status: 302, headers: { location: `${SITE_ORIGIN}${tryRedirect(url.search)}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
+  if (url.pathname === TRY_FULL_PATH) return tryPageResponse(req, url, env);
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
   // 11 Dec 2026 (the owner, on an iPhone: "not found"): with a trailing slash too, as a phone or a chat app may add one.
   if (url.pathname === ADMIN_PASSKEY_PATH || url.pathname === `${ADMIN_PASSKEY_PATH}/`) {

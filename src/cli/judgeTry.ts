@@ -8,6 +8,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type express from "express";
+import { TRY_FULL_PATH } from "../lib/tryRedirect.js";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { sqlBlobs } from "../../cloud/src/blobsSql.js";
@@ -102,7 +103,7 @@ export async function offlineTry(origin: string): Promise<OfflineTry> {
         r.headers.forEach((v, k) => { if (k !== "set-cookie" && k !== "content-length") res.setHeader(k, v); });
         const cookies = r.headers.getSetCookie();
         if (cookies.length) res.setHeader("set-cookie", cookies);
-        const isPage = req.path === "/try" && /^text\/html/.test(r.headers.get("content-type") ?? "");
+        const isPage = req.path === TRY_FULL_PATH && /^text\/html/.test(r.headers.get("content-type") ?? "");
         res.end(isPage ? offlinePage(await r.text(), r.headers.get("content-security-policy") ?? "") : Buffer.from(await r.arrayBuffer()));
       })().catch((e: unknown) => { if (!res.headersSent) res.status(500).type("text").send(`offline /try: ${e instanceof Error ? e.message : String(e)}`); });
     },

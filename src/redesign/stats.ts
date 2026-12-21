@@ -32,8 +32,8 @@ ul.stats li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; 
 ul.stats .st-ic { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
 ul.stats li.ok .st-ic { background: var(--ok-soft); color: var(--ok); } ul.stats li.bad .st-ic { background: var(--bad-soft); color: var(--bad); }
 @media (max-width: 520px) { ul.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } ul.stats li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
-ul.stats b { white-space: nowrap; font-size: 24px; line-height: 1.15; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-ul.stats small { font-size: 13.5px; line-height: 1.3; color: var(--muted); }
+ul.stats b { white-space: nowrap; font-size: 24px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+ul.stats small { font-size: 14px; line-height: 1.3; color: var(--muted); }
 `;
 
 /**

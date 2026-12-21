@@ -6,7 +6,6 @@
 // behind the header (./netGround.ts), as /press and /trust; the rest of the page only links.
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
-import { NET_GROUND_CSS, NET_GROUND_JS, netGroundHtml } from "./netGround.js";
 import { AWARDS, AWARDS_RECORD, PRESS_PATH, prizeText } from "./awards.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { NL_PATH } from "../lib/seo.js";
@@ -37,32 +36,32 @@ export const NL_FAQ: readonly (readonly [string, string])[] = [
   ["Is Purser post-quantum?", "Ja, als optie: koppel een ML-DSA-65-sleutel en elke goedkeuring heeft die nodig naast Face ID. In hybride modus worden de checkpoints van het grootboek ondertekend met Ed25519 en ML-DSA-65 (FIPS 204)."],
 ];
 
-const CSS = `${KIT_CSS}${NET_GROUND_CSS}
+const CSS = `${KIT_CSS}
 main.sk.pr-nl { padding-bottom: 72px; }
 .nl-sec { margin-top: 56px; }
 .pr-nl > .wrap > .nl-sec:first-child { margin-top: 8px; }
 .nl-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .nl-steps > li { padding: 20px 22px; border-radius: 18px; }
-.nl-steps h3 { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; font-size: 17px; letter-spacing: -.01em; }
+.nl-steps h3 { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; font-size: 16px; letter-spacing: -.01em; }
 .nl-steps h3 .i { color: var(--sk-pale); flex: none; }
-.nl-steps p, .nl-p { margin: 0; line-height: 1.55; font-size: 15.5px; }
+.nl-steps p, .nl-p { margin: 0; line-height: 1.55; font-size: 16px; }
 .nl-p + .nl-p { margin-top: 10px; }
 .nl-card { padding: 20px 22px; border-radius: 18px; }
 .nl-faq { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .nl-faq > li { padding: 18px 22px; border-radius: 18px; }
-.nl-faq h3 { margin: 0 0 6px; font-size: 16.5px; }
+.nl-faq h3 { margin: 0 0 6px; font-size: 16px; }
 .nl-faq p { margin: 0; color: var(--muted); line-height: 1.6; }
 .nl-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .nl-links li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; }
 .nl-links .i { color: var(--sk-pale); flex: none; }
-.nl-honest { margin-top: 24px; color: var(--muted); font-size: 14.5px; }
+.nl-honest { margin-top: 24px; color: var(--muted); font-size: 14px; }
 `;
 
 const DATE = (iso: string) => new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(iso));
 
 export function nlPage(): string {
   const a = AWARDS;
-  const hero = heroHtml({ eyebrow: "Purser AI · Nederlands", h1: NL_H1, lead: `${NL_WHAT} Alleen testgeld.`,
+  const hero = heroHtml({ h1: NL_H1, lead: `${NL_WHAT} Alleen testgeld.`,
     actions: [{ href: "/try", label: "Probeer het met testgeld", primary: true, icon: "play" }, { href: "/business#pilot", label: "Vraag een pilot aan", icon: "rocket" }] });
   const links: [string, string, string][] = [
     ["play", "/try", "Probeer Purser zelf: een testbedrijf, testgeld, geen account nodig (Engels)"],
@@ -73,27 +72,27 @@ export function nlPage(): string {
     ["agent", "/for-agents", "Voor AI-assistenten en inkoopagents (Engels)"],
     ["globe", "/home", "Purser in English"],
   ];
-  const body = `<main class="sk pr-nl">${netGroundHtml(hero, "Purser in het Nederlands")}<div class="wrap">
-<section class="nl-sec" aria-labelledby="nl-what">${headHtml("Wat is Purser", "Agentic banking voor je crediteuren", "", "nl-what")}
+  const body = `<main class="sk pr-nl"><div class="wrap">${hero}
+<section class="nl-sec" aria-labelledby="nl-what">${headHtml("Agentic banking voor je crediteuren", "", "nl-what")}
 <div class="sk-card nl-card"><p class="nl-p">${esc("Purser is voor bedrijven die hun crediteurenadministratie willen laten doen door AI-agents, zonder de controle over het geld kwijt te raken. De agents lezen facturen en stellen betalingen voor; binnen de limieten die de CFO instelt betalen ze zelf, daarboven niet zonder de handtekening van de CFO.")}</p>
 <p class="nl-p">${esc(NL_DISAMBIGUATION)}</p></div></section>
-<section class="nl-sec" aria-labelledby="nl-how">${headHtml("Zo werkt het", "Van factuur tot betaling", "", "nl-how")}
+<section class="nl-sec" aria-labelledby="nl-how">${headHtml("Van factuur tot betaling", "", "nl-how")}
 <ul class="nl-steps">${NL_STEPS.map((s) => `<li class="sk-card"><h3><span class="i">${icon(s.icon, 18)}</span>${esc(s.title)}</h3><p>${esc(s.line)}</p></li>`).join("")}</ul></section>
-<section class="nl-sec" aria-labelledby="nl-awards">${headHtml("Prijzen", `${a.awards.length} prijzen op de ${a.event}`, "", "nl-awards")}
+<section class="nl-sec" aria-labelledby="nl-awards">${headHtml(`${a.awards.length} prijzen op de ${a.event}`, "", "nl-awards")}
 <div class="sk-card nl-card"><p class="nl-p">${esc(`${a.awards.join(", ")}: ${prizeText()}, het meest van de ${a.winning_teams} winnende teams. Bekendgemaakt door Airwallex op ${DATE(a.source.published)}; de jury kwam van ${a.judges_from.join(", ")}.`)}</p>
 <p class="nl-p"><a href="${PRESS_PATH}">${esc("Pers en feiten (Engels)")}</a> · <a href="${esc(a.source.url)}">${esc("De bekendmaking van Airwallex")}</a></p></div></section>
-<section class="nl-sec" aria-labelledby="nl-pilot">${headHtml("Pilot", "Een gratis pilot van 30 dagen", "", "nl-pilot")}
+<section class="nl-sec" aria-labelledby="nl-pilot">${headHtml("Een gratis pilot van 30 dagen", "", "nl-pilot")}
 <div class="sk-card nl-card"><p class="nl-p">${esc(`In de Airwallex-sandbox, met testgeld. Je stuurt je naam en zakelijk e-mailadres; binnen ${PILOT_REPLY_WORKING_DAYS} werkdagen antwoordt een persoon. Daarna stelt de CFO een passkey in, en beslist bij elke stap een mens.`)}</p>
 <p class="nl-p"><a class="btn primary" href="/business#pilot">${icon("rocket", 18)}${esc("Vraag een pilot aan")}</a></p></div></section>
-<section class="nl-sec" aria-labelledby="nl-faq">${headHtml("Vragen", "Veelgestelde vragen", "", "nl-faq")}
+<section class="nl-sec" aria-labelledby="nl-faq">${headHtml("Veelgestelde vragen", "", "nl-faq")}
 <ul class="nl-faq">${NL_FAQ.map(([q, ans]) => `<li class="sk-card"><h3>${esc(q)}</h3><p>${esc(ans)}</p></li>`).join("")}</ul></section>
-<section class="nl-sec" aria-labelledby="nl-more">${headHtml("Verder lezen", "Meer over Purser", "", "nl-more")}
+<section class="nl-sec" aria-labelledby="nl-more">${headHtml("Meer over Purser", "", "nl-more")}
 <ul class="nl-links">${links.map(([i, href, label]) => `<li class="sk-card">${icon(i, 18)}<a href="${esc(href)}">${esc(label)}</a></li>`).join("")}</ul>
 <p class="nl-honest">${esc(NL_TEST_MONEY)}</p></section>
 </div></main>`;
   const faqLd = { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: "nl", mainEntity: NL_FAQ.map(([q, ans]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: ans } })) };
   return page({
-    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", tab: null, css: CSS, body, js: NET_GROUND_JS, stage: false,
+    title: "Purser in het Nederlands", path: NL_PATH, lang: "nl", tab: null, css: CSS, body, 
     description: "Purser AI: AI-agents betalen leveranciersfacturen binnen de limieten van de CFO; daarboven tekent de CFO de exacte voorwaarden met Face ID. Agentic banking, alleen testgeld.",
     jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage" }, faqLd],
     source: `Source: src/redesign/nl.ts, the awards from ${AWARDS_RECORD} (Airwallex's announcement).`,

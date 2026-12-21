@@ -16,16 +16,20 @@
  * - CONSOLE_PREMIUM_CSS: Purser Cloud's console, after its own view styles.
  */
 
-/** The names older rules use (surface, sunken, border, faint, ok, bad, a partner's colour) are the same few colours. */
+/**
+ * The names older rules use (surface, sunken, border, faint, ok, bad, a partner's colour) are the same few colours. The
+ * first four are written out, not var(): a page may define --line or --card from them.
+ */
 const DARK = String.raw`
   --bg:#17181a; --card:#212225; --raise:#2b2c30; --line:#313237; --text:#f3f3f5; --muted:#a5a8b0;
+  --surface:#212225; --sunken:#2b2c30; --border:#313237; --faint:#a5a8b0;
   --accent:#62a8ff; --on-accent:#0b1220; --warn:#f0b35a; --warn-line:#5c4a2e; --track:#46484f;
   color-scheme:dark;`;
 
 export const PREMIUM_TOKENS = String.raw`:root {
   --bg:#f6f6f7; --card:#ffffff; --raise:#f0f0f2; --line:#e3e3e7; --text:#17181b; --muted:#5d6068;
   --accent:#2469db; --on-accent:#ffffff; --warn:#8a5300; --warn-line:#e6d3b3; --track:#c9cad0;
-  --surface:var(--card); --sunken:var(--raise); --border:var(--line); --faint:var(--muted); --glass:var(--card); --glass-line:var(--line);
+  --surface:#ffffff; --sunken:#f0f0f2; --border:#e3e3e7; --faint:#5d6068; --glass:var(--card); --glass-line:var(--line);
   --accent-ink:var(--accent); --accent-soft:var(--raise); --ok:var(--text); --ok-soft:var(--raise); --bad:var(--warn); --bad-soft:var(--raise); --on-bad:var(--bg);
   --metal:var(--text); --metal-soft:var(--raise); --awx:var(--text); --awx-soft:var(--raise); --claude:var(--text); --claude-soft:var(--raise);
   --a-sourcing:var(--raise); --a-support:var(--raise); --a-treasury:var(--raise);

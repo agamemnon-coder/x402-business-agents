@@ -135,5 +135,5 @@ ${LIT.map((at, i) => {
 }).join("\n")}
 @keyframes mx-ring { 0%, ${LIT[2]}% { stroke-dashoffset: 126; } ${LIT[2] + 12}%, 96% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 126; } }
 @keyframes mx-cent { 0%, ${CENT}% { border-color: var(--border); background: var(--bg); } ${CENT + 4}%, 96% { border-color: var(--bad); background: var(--bad-soft); } 100% { border-color: var(--border); background: var(--bg); } }
-@keyframes mx-mark { 0%, ${CENT + 2}% { box-shadow: 0 0 0 0 transparent; } ${CENT + 6}% { box-shadow: 0 0 0 6px var(--bad-soft), 0 0 0 7px var(--bad); } ${CENT + 12}%, 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes mx-mark { }
 `;

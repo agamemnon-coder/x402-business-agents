@@ -111,18 +111,18 @@ export function vicFlowBlock(rec: AiriRunRecord | null = airiRun(), o: { h?: "h2
  */
 export const VIC_FLOW_CSS = `.vicflow { padding: 16px 18px; display: grid; gap: 8px; scroll-margin-top: 80px; min-width: 0; }
 .vicflow h2, .vicflow h3 { font-size: 18px; margin: 0; }
-.vicflow .vf-label { margin: 0; color: var(--muted); font-size: 14.5px; font-weight: 600; }
+.vicflow .vf-label { margin: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
 ol.vf { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; counter-reset: vf; }
 ol.vf > li { counter-increment: vf; position: relative; display: grid; gap: 3px; align-content: start; padding: 10px 12px 10px 44px; border-radius: 14px; background: var(--sunken); border-left: 4px solid var(--vf-c); min-width: 0; --vf-c: var(--muted); }
-ol.vf > li::before { content: counter(vf); position: absolute; left: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 750 13px/1 Inter, system-ui, sans-serif; color: var(--surface); background: var(--vf-c); }
+ol.vf > li::before { content: counter(vf); position: absolute; left: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 14px/1 Inter, system-ui, sans-serif; color: var(--surface); background: var(--vf-c); }
 ol.vf > li:not(:last-child)::after { content: ""; position: absolute; left: 18px; bottom: -14px; width: 8px; height: 8px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg); }
 ol.vf > li.vf-purser { --vf-c: var(--accent); } ol.vf > li.vf-airi { --vf-c: var(--text); } ol.vf > li.vf-airwallex { --vf-c: var(--awx); }
-ol.vf .vf-who { font-size: 12.5px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--vf-c); }
-ol.vf b { font-size: 15px; line-height: 1.3; } ol.vf .vf-what { font-size: 13.5px; line-height: 1.35; color: var(--muted); }
-ol.vf code.vf-v { font: 650 12.5px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; margin-top: 2px; color: var(--text); }
+ol.vf .vf-who { font-size: 14px; font-weight: 600; color: var(--vf-c); }
+ol.vf b { font-size: 16px; line-height: 1.3; } ol.vf .vf-what { font-size: 14px; line-height: 1.35; color: var(--muted); }
+ol.vf code.vf-v { font: 600 14px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; margin-top: 2px; color: var(--text); }
 ol.vf code.vf-v.ok { color: var(--ok); }
 ol.vf .vf-no { margin: 6px 0 0; padding: 6px 8px; border: 1.5px dashed var(--bad); border-radius: 10px; background: var(--bad-soft); display: grid; gap: 1px; }
-ol.vf .vf-no b { color: var(--bad); font-size: 13.5px; } ol.vf .vf-no span { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+ol.vf .vf-no b { color: var(--bad); font-size: 14px; } ol.vf .vf-no span { font-size: 14px; color: var(--muted); line-height: 1.3; }
 @media (min-width: 960px) {
   ol.vf { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; }
   ol.vf > li { padding: 40px 10px 10px; border-left: 0; border-top: 4px solid var(--vf-c); }

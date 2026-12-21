@@ -175,7 +175,7 @@ export const VISA_STORY_CSS = `
 .vs-rows { list-style: none; padding: 0; gap: 10px; }
 .vs-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 10px 0 10px 12px; border-left: 3px solid var(--border); }
 .vs-ok { border-left-color: var(--ok); } .vs-no { border-left-color: var(--vwarn); }
-.vs-k { font-weight: 700; } .vs-r { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
+.vs-k { font-weight: 600; } .vs-r { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
 /* Long codes (PURSER_CREDENTIAL_AMOUNT_MISMATCH) and record names break inside the screen (360 px, 14 Nov). */
 .vs-row, .vs-two > div, .vs { min-width: 0; } .vs-t, .vs-two p, .vs-r a, .vs-list li, .vs-asks li, .vs .vh-src { overflow-wrap: anywhere; }
 .vs-runs { table-layout: fixed; } .vs-runs td:last-child a { overflow-wrap: anywhere; }
@@ -183,14 +183,14 @@ export const VISA_STORY_CSS = `
 .vs-two > div { padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--sunken); }
 .vs-two > div:first-child { border-color: var(--bad); } .vs-two > div:last-child { border-color: var(--ok); }
 .vs-two p { margin: 0 0 6px; }
-.vs-lt { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.vs-lt { font-size: 14px; font-weight: 600; color: var(--muted); }
 .vs-runs { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .vs-runs th, .vs-runs td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--border); }
-.vs-runs th { font-size: 12.5px; color: var(--muted); font-weight: 650; }
+.vs-runs th { font-size: 14px; color: var(--muted); font-weight: 600; }
 @media (max-width: 560px) {
   .vs { padding: 12px; margin-top: 14px; }
   .vs h2 { font-size: 16px; }
   .vs-row { grid-template-columns: minmax(0, 1fr); }
   .vs-two { grid-template-columns: minmax(0, 1fr); }
-  .vs-runs { font-size: 13px; } .vs-runs th, .vs-runs td { padding-right: 6px; }
+  .vs-runs { font-size: 14px; } .vs-runs th, .vs-runs td { padding-right: 6px; }
 }`;

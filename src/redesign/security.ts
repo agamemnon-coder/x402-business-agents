@@ -17,11 +17,9 @@ import { ARCH_CSS, archHtml } from "./securityArch.js";
 import { EV_TAG_WORDS, evidenceItems, itemHref, securityEvidence, type EvGroup } from "./securityEvidence.js";
 import { CATEGORIES_CSS, categoriesHtml, categoryNavHtml, securityCategories, type SecCategory } from "./securityCategories.js";
 import { NOT_FINISHED_CSS, notFinishedHtml } from "./notFinished.js";
-import { SITE_HERO_CSS, markArt, securityLayers } from "./securityHero.js";
+import { securityLayers } from "./securityHero.js";
 import { DEFENCES_CSS, classicalHtml, defencesHtml, reportHtml } from "./securityDefences.js";
 import { picon } from "./proofIcons.js";
-import { BACKDROP_CSS } from "./securityBackdrop.js";
-import { LAYER_ICON } from "./securityHero.js";
 import { sentinelCss, sentinelHtml } from "./securitySentinel.js";
 import { SUPPORT_PERIODS_CSS, supportPeriodsHtml } from "./supportPeriods.js";
 import { PILOT_PATH } from "../ui/more.js";
@@ -84,22 +82,19 @@ export function securityLead(groups: EvGroup[] = securityEvidence()): string {
     return it;
   };
   const zt = by("e-zerotrust"), rt = by("e-redteam");
-  return `Five layers that do not trust each other. Attacked on purpose: ${zt.fig.toLowerCase()} attacks on the payment path stopped, ${rt.fig.toLowerCase()} attacks on the public API held.`;
+  return `No single part of Purser is trusted to pay. We attacked it on purpose, in our own test world: ${zt.fig.toLowerCase()} attacks on the payment path were stopped, and ${rt.fig.toLowerCase()} on the public API.`;
 }
 
 /** The four figures in the hero, each an evidence item of the page (its id), in this order. */
-export const HERO_ITEMS: readonly { id: string; icon: string; label?: string }[] = [
-  { id: "e-zerotrust", icon: "layers", label: "attacks on the payment path stopped" },
-  { id: "c-try-cent", icon: "cent", label: "one-cent changes refused after approval" },
-  { id: "e-redteam", icon: "shield", label: "attacks on the /try API held" },
-  { id: "c-dafny", icon: "badge-check", label: "Dafny proof obligations verified, 0 errors" },
+export const HERO_ITEMS: readonly { id: string; label?: string }[] = [
+  { id: "e-zerotrust", label: "attacks on the payment path stopped" },
+  { id: "c-try-cent", label: "one-cent changes refused after approval" },
+  { id: "e-redteam", label: "attacks on the demo's API held" },
+  { id: "c-dafny", label: "Dafny proof obligations verified, 0 errors" },
 ];
 export const SECURITY_H1 = "Security and trust";
 
-/**
- * The hero: its own background behind the mark (./securityBackdrop.ts), the label, the heading, the lead (its first
- * sentence the strong line), four figures.
- */
+/** The hero: the heading, the lead, two ways on; beside them the four layers around the record. Then four figures. */
 export function heroHtml(lead: string, cs: SecCategory[]): string {
   const all = cs.flatMap((c) => c.items);
   const stats = HERO_ITEMS.map((h) => {
@@ -107,89 +102,46 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
     if (!i) throw new Error(`/security: no figure ${h.id} for the hero`);
     return { ...h, i };
   });
-  const cut = lead.indexOf(". ") + 1;
-  const li = ({ icon: ic, label, i }: (typeof stats)[number]) => `<li data-stat="${esc(i.id)}" data-rec="${esc(i.rec)}"><a href="${esc(itemHref(i))}" target="_blank" rel="noopener"><span class="sxs-ic" aria-hidden="true">${picon(ic, 22)}</span><span class="sxs-t"><b class="sxs-f">${esc(i.fig)}</b><span class="sxs-l">${esc(label ?? i.label)}</span><span class="sxs-k">${esc(EV_TAG_WORDS[i.tag])}</span></span></a></li>`;
-  // 13 Dec 2026 (the owner on the live page: "make it much cleaner and better"): one headline, one line, two buttons and
-  // the shield alone; the four layers and the four figures on one clean grid under it, with the rest of the lead.
-  const layers = securityLayers();
+  const li = ({ label, i }: (typeof stats)[number]) => `<li data-stat="${esc(i.id)}" data-rec="${esc(i.rec)}"><a href="${esc(itemHref(i))}" target="_blank" rel="noopener"><b class="sxs-f">${esc(i.fig)}</b><span class="sxs-l">${esc(label ?? i.label)}</span><span class="sxs-k">${esc(EV_TAG_WORDS[i.tag])}</span></a></li>`;
   return `<section class="sxh" aria-labelledby="sxh-h">
-<div class="wrap">
-<div class="sxh-t">
-<p class="sxh-pill"><span class="pill note">${icon("info", 14)}${esc("Sandbox and testnet only")}</span>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p>
-<h1 id="sxh-h">${esc(SECURITY_H1)}</h1>
-<p class="lead"><b class="sx-strong">${esc(lead.slice(0, cut))}</b> <span class="sx-att">${esc(lead.slice(cut + 1))}</span></p>
-<p class="sxh-go"><a class="btn primary" href="#invariants">${esc("The seven layers")}</a><a class="btn" href="#report">${esc("Report a vulnerability")}</a></p>
+<div class="wrap sxh-g">
+<div class="sxh-t"><h1 id="sxh-h">${esc(SECURITY_H1)}</h1>
+<p class="lead">${esc(lead)}</p>
+<p class="sxh-go"><a class="btn" href="#invariants">${esc("The seven rules")}</a><a class="btn" href="#report">${esc("Report a vulnerability")}</a></p>
+<p class="sxh-more"><a href="#not-finished">${esc("What is not finished")}</a><a href="#classical">${esc("What is not post-quantum yet")}</a>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p></div>
+<ul class="card rows sxh-l" aria-label="${esc("The four layers around the record")}">${securityLayers().map((l) => `<li class="row sxm-l t-${l.tone}"><span class="t"><b>${esc(l.title)}</b><span>${esc(l.line)}</span></span></li>`).join("")}</ul>
 </div>
-<figure class="sxm sxm-solo" aria-label="${esc("Purser Security")}"><div class="sxm-art"><svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg></div></figure>
-</div>
-</section>
-<section class="sxh-grid" aria-label="${esc("Four figures from the records, and the four layers around the record")}"><div class="wrap">
-<ul class="sxstats" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul>
-<ul class="sxm-ls">${layers.map((l, i) => `<li class="sxm-l l${i + 1} t-${l.tone}"><span class="sxm-ic" aria-hidden="true">${icon(LAYER_ICON[l.key]!, 18)}</span><span class="sxm-tx"><b>${esc(l.title)}</b><code>${esc(l.line)}</code></span></li>`).join("")}</ul>
-<p class="sxh-more"><a href="#defences">${esc("Four layers of defence")}</a><a href="#classical">${esc("What is still classical")}</a><a href="#hybrid">${esc("The post-quantum hybrid")}</a></p>
-</div></section>`;
+<div class="wrap"><ul class="sxstats card" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul></div>
+</section>`;
 }
 
-/** 11 Dec 2026 (the owner: "keep the shield, a different flow at the top, really about security"): the network over the
- * dotted Earth behind the hero, its packets stopped in red by Purser Security (src/ui/netGlobe.ts); the trust globe's
- * picture follows the hero. */
 export const SECURITY_CSS = `main.secp { padding: 0 0 24px; }
-.sxh .sx-strong { font-weight: 500 !important; }
-canvas.sx-net { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
-.secp .wrap { max-width: 1240px; }
-.secp > .wrap { display: grid; gap: 18px; }
-.secp [id] { scroll-margin-top: 120px; }
-.secp > section.sxh { position: relative; isolation: isolate; overflow: hidden; padding: 30px 0 26px; }
-.sxh::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); background:
-  radial-gradient(50% 70% at 82% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%),
-  radial-gradient(35% 60% at 8% 100%, color-mix(in srgb, var(--accent-ink) 12%, transparent), transparent 70%); }
-.sxh-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; }
-.sxh-pill a.pf { min-height: 44px; }
-.sxh h1 { font-size: clamp(38px, 4.4vw, 60px); font-weight: 780; letter-spacing: -.03em; line-height: 1.02; margin: 6px 0 10px; }
-.sxh .lead { margin: 0 0 16px; max-width: 44em; font-size: clamp(16px, 1.4vw, 18.5px); line-height: 1.5; color: var(--muted); }
-/* 4 Dec (owner): the mark turns into a shield beside the heading; on a phone, under it. */
-.secp > section.sxh > .wrap { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "t" "m" "s"; column-gap: 48px; }
-.sxh-t { grid-area: t; min-width: 0; }
-.sxh figure.sxm { grid-area: m; margin: 0 0 22px; }
-.sxh ul.sxstats { grid-area: s; }
-@media (min-width: 1000px) { .secp > section.sxh > .wrap { grid-template-columns: minmax(0, 1fr) 440px; grid-template-areas: "t m" "s s"; align-items: center; } }
-.sxh-go { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
-.sxh-go a { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 16px; border-radius: 999px; border: 1px solid var(--glass-line, var(--border)); background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text); font-size: 14.5px; font-weight: 650; text-decoration: none; }
-.sxh-go a:hover, .sxh-go a:focus-visible { border-color: var(--accent); color: var(--accent); }
-.sxh .lead .sx-strong { display: block; margin-bottom: 4px; font-size: clamp(20px, 2vw, 26px); font-weight: 720; letter-spacing: -.015em; line-height: 1.25; color: var(--text); }
-ul.sxstats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-ul.sxstats a { display: flex; align-items: center; gap: 16px; min-height: 44px; height: 100%; box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--glass-line, var(--border)); border-radius: 18px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 86%, transparent), color-mix(in srgb, var(--surface) 70%, transparent)); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  color: inherit; text-decoration: none; box-shadow: var(--hi, none); transition: border-color .2s, transform .2s; }
-ul.sxstats a:hover, ul.sxstats a:focus-visible { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); transform: translateY(-1px); }
-.sxs-ic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
-.sxs-t { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-.sxs-f { font-size: clamp(26px, 2.3vw, 34px); font-weight: 780; letter-spacing: -.025em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.sxs-l { font-size: 14.5px; line-height: 1.35; color: var(--muted); }
-.sxs-k { font-size: 14px; font-weight: 650; color: var(--accent); }
-@media (max-width: 1100px) { ul.sxstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) {
-  .secp > section.sxh { padding: 16px 0 14px; }
-  .sxh h1 { margin: 2px 0 8px; }
-  .sxh .lead { margin-bottom: 12px; }
-  .sxh-go { gap: 6px; margin-bottom: 14px; } .sxh-go a { padding: 0 12px; font-size: 14px; }
-  .sxh figure.sxm { margin-bottom: 16px; gap: 10px; }
-  .sxh .sxm-art { display: flex; justify-content: center; align-items: center; gap: 14px; } .sxh .sxm-art svg:not(.sxb) { width: 116px; flex: none; }
-  ul.sxstats { gap: 8px; }
-  ul.sxstats a { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 14px; }
-  .sxs-ic { width: 38px; height: 38px; border-radius: 11px; } .sxs-ic svg { width: 18px; height: 18px; }
-  .sxs-f { font-size: 24px; } .sxs-l { font-size: 14px; }
-}
+.secp > .wrap { display: grid; gap: 24px; }
+.secp [id] { scroll-margin-top: 24px; }
+.sxh { padding: clamp(32px, 5vw, 72px) 0 56px; }
+.sxh-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr); gap: 32px 56px; align-items: center; margin-bottom: 32px; }
+.sxh .lead { margin: 20px 0 24px; max-width: 30em; }
+.sxh-go, .sxh-more { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.sxh-more { gap: 0 20px; margin-top: 12px; font-size: 14px; } .sxh-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-underline-offset: 3px; }
+ul.sxh-l { list-style: none; margin: 0; padding: 0; } .sxh-l .t span { overflow-wrap: anywhere; }
+@media (max-width: 1080px) { .sxh-g { grid-template-columns: minmax(0, 1fr); } }
+ul.sxstats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+ul.sxstats li + li { border-left: 1px solid var(--line); }
+ul.sxstats a { display: flex; flex-direction: column; gap: 2px; height: 100%; padding: 20px 22px; color: inherit; text-decoration: none; }
+ul.sxstats a:hover .sxs-l { text-decoration: underline; text-underline-offset: 3px; }
+.sxs-f { font-size: 28px; letter-spacing: -.02em; line-height: 1.2; }
+.sxs-l { font-size: 14px; line-height: 1.5; } .sxs-k { font-size: 14px; color: var(--muted); }
+@media (max-width: 760px) { ul.sxstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } ul.sxstats li:nth-child(3) { border-left: 0; } ul.sxstats li:nth-child(n+3) { border-top: 1px solid var(--line); } ul.sxstats a { padding: 16px; } .sxh-g > * { min-width: 0; } .sxh-l .row { flex-wrap: nowrap; } }
 .sc-legend { margin: -6px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 /* The limits of this build, last: what is not in place, and what is not finished. */
 .sec-lim { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
 @media (min-width: 1000px) { .sec-lim { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }
 .sec-lim > .card { margin: 0; }
-.sec-lim .pc p { font-size: 15.5px; }
-.sec-lim .pc.notyet-c, .sec-lim .nf { border-left: 4px solid var(--warn, #b54708); }
+.sec-lim .pc p { font-size: 16px; }
+.sec-lim .pc.notyet-c, .sec-lim .nf { border-left: 0; }
 .sec-lim .nf { padding: 20px; display: flex; flex-direction: column; gap: 6px; }
-.sec-lim .nf h2 { font-size: 17px; font-weight: 700; } .sec-lim .nf h2 .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--sunken); color: var(--accent); flex: none; }
-.sec-lim .nf ul { font-size: 15.5px; line-height: 1.45; }
+.sec-lim .nf h2 { font-size: 16px; font-weight: 600; } .sec-lim .nf h2 .ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--sunken); color: var(--accent); flex: none; }
+.sec-lim .nf ul { font-size: 16px; line-height: 1.45; }
 .sec-lim .nf details.jq { margin-top: auto; }
 .sec-lim a.pf, .sec-lim ul.pl a.pf, .sec-lim .nf .links a { display: inline-flex; align-items: center; min-height: 44px; }
 .sec-lim details.fold > summary { min-height: 44px; }
@@ -224,48 +176,48 @@ export const NEW_CSS = `
 .sec-new h2 { margin: 4px 0 18px; }
 .sec-newgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
 .sec-newgrid a { display: grid; gap: 6px; height: 100%; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: inherit; text-decoration: none; transition: transform .2s ease, border-color .2s ease; }
-.sec-newgrid a:hover { transform: translateY(-2px); border-color: var(--accent); }
+.sec-newgrid a:hover { border-color: var(--accent); }
 .sec-newgrid span:last-child { color: var(--muted); font-size: 14px; line-height: 1.45; }
 .sec-newic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .sec-newgrid a { transition: none; } .sec-newgrid a:hover { transform: none; } }
 `;
 function newHtml(): string {
-  return `<section class="sec-new" aria-labelledby="h-secnew"><p class="eyebrow">New since v1.8.0 · test money only</p><h2 id="h-secnew">What changed this week</h2>
+  return `<section class="sec-new" aria-labelledby="h-secnew"><h2 id="h-secnew">What changed this week</h2>
 <ul class="sec-newgrid">${NEW_SECURITY.map((x) => `<li><a href="${esc(repoHref(x.doc, x.anchor ?? ""))}" target="_blank" rel="noopener"><span class="sec-newic">${icon(x.icon, 20)}</span><b>${esc(x.h)}</b><span>${esc(x.p)}</span></a></li>`).join("")}</ul></section>`;
 }
 
 /** The calm hero and the grid under it (13 Dec 2026), in the site kit's thin type and Purser's blues; no orange, no green. */
 export const CALM_CSS = `
-main.secp { --ok: #6ea0ff; --ok-soft: rgba(110, 160, 255, .14); --warn: #8494b8; --awx: #5996f9; --metal: #a8c6ff; }
+main.secp { --ok: var(--muted); --ok-soft: rgba(110, 160, 255, .14); --warn: #8494b8; --awx: var(--muted); --metal: var(--muted); }
 main.secp .sxh .sxm, main.secp .sxh-grid .sxm-ls { --sxm-copper: #8494b8; --sxa-copper: #8494b8; }
 .secp > section.sxh { padding: clamp(36px, 7vw, 96px) 0 clamp(20px, 4vw, 40px); overflow: visible; }
 .sxh::before { display: none; }
 .secp > section.sxh > .wrap { grid-template-areas: "t" "m"; }
 @media (min-width: 1000px) { .secp > section.sxh > .wrap { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "t m"; } }
 .sxh h1 { font-size: clamp(44px, 6.6vw, 86px); line-height: 1.02; letter-spacing: -.045em; margin: 14px 0 14px; }
-.sxh .lead .sx-strong { display: block; font-size: clamp(20px, 2vw, 26px); font-weight: 300 !important; color: var(--text); }
+.sxh .lead .sx-strong { display: block; font-size: clamp(20px, 2vw, 26px); font-weight: 400 !important; color: var(--text); }
 .sxh .lead .sx-att { display: block; margin-top: 6px; font-size: 16px; color: var(--muted); }
 .sxh-go { gap: 12px; } .sxh-go .btn { height: 48px; }
 figure.sxm-solo { justify-self: center; margin: 0; }
-figure.sxm-solo .sxm-art svg { width: min(300px, 64vw); height: auto; overflow: visible; filter: drop-shadow(0 30px 60px rgba(30, 58, 110, .6)); }
+figure.sxm-solo .sxm-art svg { width: min(300px, 64vw); height: auto; overflow: visible; }
 .secp > section.sxh-grid { padding: 8px 0 24px; }
 .sxh-grid .wrap { display: grid; gap: 16px; }
-.sxh-att { margin: 0; color: var(--muted); font-size: 16.5px; line-height: 1.5; max-width: 52em; }
+.sxh-att { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; max-width: 52em; }
 .sxh-grid ul.sxm-ls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
 .sxh-grid li.sxm-l { animation: none; }
 .sxh-grid li.t-classical { border-color: rgba(132, 148, 184, .45); }
 .sxh-more { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; }
-.sxh-more a { display: inline-flex; align-items: center; min-height: 44px; color: #a8c6ff; text-decoration: none; font-size: 15px; }
+.sxh-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-size: 16px; }
 .sxh-more a:hover { text-decoration: underline; }
-ul.sxstats a { background: color-mix(in srgb, var(--surface) 62%, transparent); border-color: rgba(110, 160, 255, .2); }
-.sxs-f { font-weight: 300 !important; letter-spacing: -.04em; }
-.sxs-ic { background: radial-gradient(120% 120% at 30% 20%, rgba(110, 160, 255, .3), rgba(30, 58, 110, .45)); color: #a8c6ff; }
-.sxs-k { color: #a8c6ff; }
+ul.sxstats a { background: color-mix(in srgb, var(--surface) 62%, transparent); border-color: var(--line); }
+.sxs-f { font-weight: 400 !important; letter-spacing: -.04em; }
+.sxs-ic { background: var(--card); color: var(--muted); }
+.sxs-k { color: var(--muted); }
 main.secp > .wrap { grid-template-columns: minmax(0, 1fr); }
 /* 13 Dec 2026 (the owner: "cut content hard"): the scored layers and this week's changes behind one disclosure. */
 details.sx-more { margin: 28px 0 0; padding: 4px 22px; border-radius: 20px; }
-details.sx-more > summary { cursor: pointer; min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 17px; color: var(--text); list-style: none; }
-details.sx-more > summary::-webkit-details-marker { display: none; } details.sx-more > summary svg { color: #a8c6ff; flex: none; } details.sx-more[open] > summary svg { transform: rotate(180deg); }
+details.sx-more > summary { cursor: pointer; min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; color: var(--text); list-style: none; }
+details.sx-more > summary::-webkit-details-marker { display: none; } details.sx-more > summary svg { color: var(--muted); flex: none; } details.sx-more[open] > summary svg { transform: rotate(180deg); }
 details.sx-more[open] { padding-bottom: 20px; }
 `;
 
@@ -299,7 +251,7 @@ ${heroHtml(securityLead(groups), cats)}
   return page({
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
-    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}\n${sentinelCss()}\n${KIT_CSS}\n${INVARIANTS_CSS}\n${CALM_CSS}\n${SUPPORT_PERIODS_CSS}`,
+    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}\n${NEW_CSS}\n${sentinelCss()}\n${KIT_CSS}\n${INVARIANTS_CSS}\n${CALM_CSS}\n${SUPPORT_PERIODS_CSS}`,
     body, stage: false, invite: PILOT_PATH,
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [

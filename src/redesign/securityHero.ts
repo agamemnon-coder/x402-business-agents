@@ -14,7 +14,6 @@
 
 import { repoText } from "./productPage.js";
 import { countOf } from "./ui.js";
-import { backdropSvg } from "./securityBackdrop.js";
 import { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, featherGroup, securityMarkSvg, tr } from "../ui/brand/securityMark.js";
 
 export { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, securityMarkSvg };
@@ -81,12 +80,12 @@ ${featherGroup(`class="sxa-fe" transform="${tr(S.at, S.scale)}" stroke-width="${
 export const MARK_ART_CSS = `.sxa-tile { fill: var(--sxa-tile); stroke: var(--sxa-tile-line); stroke-width: .3; }
 .sxa-fe { stroke: #ffffff; transform-origin: 0 0; animation: sxa-fe 1.6s .2s cubic-bezier(.65,0,.35,1) both; }
 .sxa-sh { animation: sxa-draw 1.5s 1s cubic-bezier(.45,0,.2,1) both; }
-.sxa-glow { opacity: .55; animation: sxa-draw 1.5s 1s cubic-bezier(.45,0,.2,1) both, sxa-breathe 4s 2.6s ease-in-out infinite; }
+.sxa-glow { opacity: .55; }
 .sxa-pop { transform-box: fill-box; transform-origin: center; animation: sxa-pop .7s cubic-bezier(.2,.7,.2,1) both; }
 .sxa-halo { opacity: var(--sxa-halo); animation: sxa-in 1s 2.1s both; }
-.sxa-ring { fill: none; stroke: var(--sxa-copper); stroke-opacity: .5; stroke-width: 1; stroke-dasharray: 1.5 7; transform-box: fill-box; transform-origin: center; animation: sxa-in 1s 2.1s both, sxa-turn 60s 2.1s linear infinite; }
+.sxa-ring { fill: none; stroke: var(--sxa-copper); stroke-opacity: .5; stroke-width: 1; stroke-dasharray: 1.5 7; transform-box: fill-box; transform-origin: center; }
 .sxa-node { fill: var(--sxa-copper); animation: sxa-in .6s 2.4s both; }
-.sxa-scan { opacity: 0; animation: sxa-scan 7s 2.4s ease-in-out infinite; }
+.sxa-scan { opacity: 0; }
 @keyframes sxa-pop { 0% { opacity: 0; transform: scale(.82); } 60% { opacity: 1; } 100% { opacity: 1; transform: scale(1); } }
 @keyframes sxa-fe { 0%, 30% { transform: translate(${P.at[0] - S.shieldAt[0]}px, ${P.at[1] - S.shieldAt[1]}px) scale(${P.scale}); stroke-width: ${P.stroke}; } 100% { transform: translate(${S.at[0]}px, ${S.at[1]}px) scale(${S.scale}); stroke-width: ${S.stroke}; } }
 @keyframes sxa-draw { 0% { stroke-dasharray: 100 100; stroke-dashoffset: 100; stroke-opacity: 0; } 3% { stroke-opacity: 1; } 100% { stroke-dasharray: 100 100; stroke-dashoffset: 0; stroke-opacity: 1; } }
@@ -166,49 +165,3 @@ export function securityLayers(f: PqFacts = pqFacts()): Layer[] {
   ];
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The hero of /security: the animated mark beside the heading, the lockup under it, the four layers as a list that
-// comes in one by one (real text, so a screen reader and a phone read it as text). Colours that change with the theme
-// are the site's tokens, or MARK_ART_VARS under the site's own theme selectors.
-
-export const LAYER_ICON: Record<string, string> = { passkey: "scan-face", hybrid: "shield-check", tls: "lock", cbom: "file-check" };
-const SITE_ICON = LAYER_ICON;
-
-/**
- * The figure: the mark (an image with its own words), the lockup, the layers. `icon` draws a site icon by name. Behind
- * the mark, centred on it, the hero's own background (./securityBackdrop.ts: the lattice, the hash chain, the glow).
- */
-export function siteFigureHtml(icon: (name: string, size: number) => string, esc: (s: string) => string, layers: Layer[] = securityLayers()): string {
-  return `<figure class="sxm" aria-label="${esc("Purser Security: the layers around the record")}">
-<div class="sxm-art"><span class="sxm-sv">${backdropSvg("sxb")}<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg></span>
-<p class="sxm-lock" aria-hidden="true"><b>Purser</b><span>Security</span></p></div>
-<ul class="sxm-ls">${layers.map((l, i) => `<li class="sxm-l l${i + 1} t-${l.tone}"><span class="sxm-ic" aria-hidden="true">${icon(SITE_ICON[l.key]!, 18)}</span><span class="sxm-tx"><b>${esc(l.title)}</b><code>${esc(l.line)}</code></span></li>`).join("")}</ul>
-</figure>`;
-}
-
-const DARK_SEL = (rule: string) => `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) ${rule} }\n:root[data-theme="dark"] ${rule}`;
-/** The hero figure's style: the mark's animation, its colours for each theme (the site's selectors), the layers' list. */
-export const SITE_HERO_CSS = `${MARK_ART_CSS}
-.sxm { ${MARK_ART_VARS.light} --sxm-copper: ${COPPER.light}; margin: 0; display: grid; gap: 14px; min-width: 0; }
-${DARK_SEL(`.sxm { ${MARK_ART_VARS.dark} --sxm-copper: ${COPPER.dark}; }`)}
-.sxm-art { display: grid; justify-items: center; gap: 4px; }
-.sxm-art svg:not(.sxb) { display: block; width: min(220px, 62vw); height: auto; overflow: visible; }
-.sxm-lock { margin: 0; display: flex; align-items: center; gap: 12px; animation: sxm-in .7s 1.9s cubic-bezier(.2,.7,.2,1) both; }
-.sxm-lock b { font-size: 22px; font-weight: 400; letter-spacing: -.02em; }
-.sxm-lock span { padding-left: 12px; border-left: 1.5px solid var(--border); font-size: 14px; font-weight: 750; letter-spacing: .3em; text-transform: uppercase; color: var(--accent); }
-ul.sxm-ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-li.sxm-l { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 14px 10px 10px; border: 1px solid var(--glass-line, var(--border)); border-radius: 16px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--surface) 72%, transparent)); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: var(--hi, none);
-  animation: sxm-in .7s cubic-bezier(.2,.7,.2,1) both; }
-li.sxm-l.l1 { animation-delay: 2.5s; } li.sxm-l.l2 { animation-delay: 2.8s; } li.sxm-l.l3 { animation-delay: 3.1s; } li.sxm-l.l4 { animation-delay: 3.4s; }
-.sxm-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
-li.t-pq .sxm-ic { background: rgba(110, 160, 255, .16); color: #a8c6ff; }
-li.t-classical { border-color: color-mix(in srgb, var(--sxm-copper) 55%, var(--border)); }
-li.t-classical .sxm-ic { background: color-mix(in srgb, var(--sxm-copper) 16%, var(--surface)); color: var(--sxm-copper); }
-.sxm-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sxm-tx b { font-size: 15.5px; font-weight: 400; line-height: 1.3; }
-.sxm-tx code { font: 400 14px/1.35 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); overflow-wrap: anywhere; }
-li.t-classical .sxm-tx code { color: var(--sxm-copper); }
-li.t-pq .sxm-tx code { color: #a8c6ff; }
-@keyframes sxm-in { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .sxm-lock, li.sxm-l { animation: none; } }`;

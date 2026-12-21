@@ -25,9 +25,10 @@
 //     (signedPolicyValue) keeps it from being written, so an "off" planted in the database keeps nothing off.
 //   The hands-on demo (/try): the visitor watches an agent pay a sample invoice alone and pays one with their passkey at
 //     once; its test company sets those rules off, four eyes off (one visitor, one passkey), the cancel window to none,
-//     the call-back off (a visitor has no supplier to call) and the post-quantum leg not required (its first passkey
-//     does not turn it on either: its engine marks the ledger a demo's by the tenant id alone, src/passkey/pqLegGuard.ts
-//     markDemoLedger), labelled as the demo's own values.
+//     the call-back off (a visitor has no supplier to call), labelled as the demo's own values. The post-quantum leg is
+//     required as in a real company since 21 Dec 2026: from the test company's first leg on, so a device that cannot make
+//     one still signs with its passkey (its engine marks the ledger a demo's by the tenant id alone,
+//     src/passkey/pqLegGuard.ts markDemoLedger, which changes what a first passkey alone turns on, not this).
 //
 // Which of these a company gets is decided in one place, where its engine is made (cloud/src/engine/hostWorker.ts and
 // cloud/src/engine/node.ts): a /try visitor's test company (its exact id, t_try_ and 16 hex digits) the demo's, every

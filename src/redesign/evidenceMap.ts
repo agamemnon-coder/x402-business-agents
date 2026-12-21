@@ -238,7 +238,7 @@ export function evidenceMapCss(w: EvidenceWall | null = committedWall()): string
 .emap svg { display: block; width: 100%; height: auto; overflow: visible; font-family: inherit; }
 .emap svg.em-tall { display: none; max-width: 420px; }
 @media (max-width: 760px) { .emap svg.em-wide { display: none; } .emap svg.em-tall { display: block; } }
-.emap figcaption { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.emap figcaption { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .emap .em-n:hover .em-box, .emap .em-n:focus-visible .em-box { stroke: var(--pc); stroke-width: 2.5; }
 .emap .em-p:hover .em-pb, .emap .em-p:focus-visible .em-pb { stroke-width: 2.5; stroke-dasharray: none; }
 .emap a:focus-visible { outline: none; }
@@ -259,11 +259,11 @@ ${P}.em-n { --pc: var(--accent); --ps: var(--accent-soft); }
 ${P}.em-n.awx { --pc: var(--awx); --ps: var(--awx-soft); } ${P}.em-n.metal { --pc: var(--metal); --ps: var(--metal-soft); }
 ${P}.em-n.claude { --pc: var(--claude); --ps: var(--claude-soft); } ${P}.em-n.ok { --pc: var(--ok); --ps: var(--ok-soft); }
 ${P}.em-box { fill: var(--surface); stroke: var(--border); stroke-width: 1.2; }
-${P}.em-t { fill: var(--text); font-size: ${M.size.title}px; font-weight: 740; }
+${P}.em-t { fill: var(--text); font-size: ${M.size.title}px; font-weight: 600; }
 ${P}.em-s { fill: var(--muted); font-size: ${M.size.sub}px; }
-${P}.em-k { fill: var(--muted); font-size: ${M.size.sub}px; font-weight: 700; letter-spacing: .02em; }
+${P}.em-k { fill: var(--muted); font-size: ${M.size.sub}px; font-weight: 600; }
 ${P}.em-bg { fill: var(--ps); }
-${P}.em-v { fill: var(--pc); font-size: ${M.size.badge}px; font-weight: 700; font-variant-numeric: tabular-nums; }
+${P}.em-v { fill: var(--pc); font-size: ${M.size.badge}px; font-weight: 600; font-variant-numeric: tabular-nums; }
 ${P}.em-p.held { --pc: var(--held); } ${P}.em-p.refused { --pc: var(--bad); }
 ${P}.em-pb { fill: var(--surface); stroke: var(--pc); stroke-width: 1.5; stroke-dasharray: 5 4; }
 /* The dots: a zero-length dash with a round cap, moved along the path by its offset. Hidden when still. */
@@ -271,7 +271,6 @@ ${P}.em-dot { fill: none; stroke-width: ${M.dot}; stroke-linecap: round; stroke-
 ${P}.em-dot.ok { stroke: var(--ok); } ${P}.em-dot.bad { stroke: var(--bad); } ${P}.em-dot.hold { stroke: var(--held); }
 ${P}.em-dot.halo { stroke: var(--surface); stroke-width: ${M.halo}; }
 @media (prefers-reduced-motion: no-preference) {
-  ${P}.em-dot { animation: em-move ${T}s linear infinite; }
   ${P}.em-dot.bad { animation-delay: ${DELAY.bad}s; } ${P}.em-dot.hold { animation-delay: ${DELAY.hold}s; }
   ${timing.join("\n  ")}
 }

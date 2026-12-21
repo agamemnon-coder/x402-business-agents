@@ -179,18 +179,18 @@ export function pilotScopePage(): string {
     ...faq,
   ];
   const body = `<main id="main" class="ps sk"><div class="wrap">
-${heroHtml({ eyebrow: "The Founding Partner pilot", h1: "Your pilot, in a sandbox", lead: `${offer.length[0]!.toUpperCase()}${offer.length.slice(1)}, ${offer.cost}. Agents propose; your approver signs above the limit; ${offer.money}.`,
+${heroHtml({ h1: "Your pilot, in a sandbox", lead: `${offer.length[0]!.toUpperCase()}${offer.length.slice(1)}, ${offer.cost}. Agents propose; your approver signs above the limit; ${offer.money}.`,
     actions: [{ href: "/business#pilot", label: "Start a pilot", primary: true, icon: "arrow-right" }, { href: "#scope", label: "Draft the scope", icon: "file-check" }] })}
-<section class="sk-sec" id="timeline" aria-labelledby="timeline-h">${headHtml("How it runs", "From asking to paying", "", "timeline-h")}
+<section class="sk-sec" id="timeline" aria-labelledby="timeline-h">${headHtml("From asking to paying", "", "timeline-h")}
 <ol class="ps-tl">${offer.steps.map((t, i) => `<li><span class="ps-n">${i + 1}</span><b>${esc(steps[i] ?? "")}</b><span>${esc(t[0]!.toUpperCase() + t.slice(1))}</span></li>`).join("")}</ol></section>
-<section class="sk-sec" id="who" aria-labelledby="who-h">${headHtml("Who does what", "Your part, and Purser's", "", "who-h")}
+<section class="sk-sec" id="who" aria-labelledby="who-h">${headHtml("Your part, and Purser's", "", "who-h")}
 <div class="sk-grid g2"><article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("building-2", 20)}</span><h3>You bring</h3></div><ul class="ps-ul">${offer.you_bring.map((x) => `<li>${esc(x[0]!.toUpperCase() + x.slice(1))}</li>`).join("")}<li>A person decides: your approver signs above the limit with a passkey (Face ID)</li></ul></article>
 <article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("agent", 20)}</span><h3>Purser does</h3></div><ul class="ps-ul">${purserDoes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div></section>
-<section class="sk-sec" id="guarantees" aria-labelledby="guarantees-h">${headHtml("What holds during the pilot", "Guarantees, each in code", "Each names who refuses and the test that holds it.", "guarantees-h")}
+<section class="sk-sec" id="guarantees" aria-labelledby="guarantees-h">${headHtml("Guarantees, each in code", "Each names who refuses and the test that holds it.", "guarantees-h")}
 <div class="sk-grid">${GUARANTEES.filter((g) => g.id in G_ICON).map((g) => `<a class="sk-card" href="${esc(`${REPO_BLOB}/${g.test}`)}"><span class="sk-ic">${icon(G_ICON[g.id] ?? "shield-check", 20)}</span><h3>${esc(g.promise)}</h3><p>${esc(g.by)} · <code>${esc(g.test)}</code></p></a>`).join("")}</div></section>
-<section class="sk-sec" id="success" aria-labelledby="success-h">${headHtml("Success criteria", "What you measure", "Pick yours in the scope below; each is written into Annex A.", "success-h")}
+<section class="sk-sec" id="success" aria-labelledby="success-h">${headHtml("What you measure", "Pick yours in the scope below; each is written into Annex A.", "success-h")}
 <ul class="ps-sc">${SUCCESS.map(([, l], i) => `<li class="card"><span class="ps-n">${i + 1}</span>${esc(l)}</li>`).join("")}</ul></section>
-<section class="sk-sec" id="scope" aria-labelledby="scope-h">${headHtml("Pilot · Annex A", "Draft your pilot's scope", "Answer what you know; leave the rest. The annex is written as you type, here in your browser: nothing is sent anywhere. Test money only.", "scope-h")}
+<section class="sk-sec" id="scope" aria-labelledby="scope-h">${headHtml("Draft your pilot's scope", "Answer what you know; leave the rest. The annex is written as you type, here in your browser: nothing is sent anywhere. Test money only.", "scope-h")}
 <div class="ps-g">
 <form id="ps-form" autocomplete="off">
   <label>Company<input type="text" name="company" maxlength="120"></label>
@@ -212,7 +212,7 @@ ${heroHtml({ eyebrow: "The Founding Partner pilot", h1: "Your pilot, in a sandbo
 <div class="ps-act"><button class="btn primary" id="ps-save" type="button">${icon("file-check", 16)}Save as Markdown</button><button class="btn" id="ps-copy" type="button">Copy</button></div>
 <p class="note">The annex belongs to the pilot agreement (<a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/compliance/templates/pilot-agreement.md">the template</a>). Fill it in together and sign it with the agreement.</p></div>
 </div></section>
-<section class="sk-sec" id="faq" aria-labelledby="faq-h">${headHtml("Questions", "Before you start", "", "faq-h")}<div class="card ps-faq">${pilotFaq.map(([q, a]) => `<details><summary>${esc(q)}${icon("chevron-down", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
+<section class="sk-sec" id="faq" aria-labelledby="faq-h">${headHtml("Before you start", "", "faq-h")}<div class="card ps-faq">${pilotFaq.map(([q, a]) => `<details><summary>${esc(q)}${icon("chevron-down", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
 <p class="sk-acts ps-go"><a class="btn primary" href="/business#pilot">${icon("arrow-right", 18)}Start a pilot</a><a class="btn" href="/pilot.json">The offer as JSON</a></p></section>
 </div></main>`;
   return page({ title: "Pilot scope", path: "/pilot-scope", tab: "business", description: "Draft your Purser pilot's Annex A in your browser: what it covers, where test payments run, the CFO's limits, who approves, how long and what success looks like. Nothing is sent.", css: CSS, body, stage: false, js: ANNEX_JS, invite: PILOT_PATH, source: "Source: cloud/src/pilot.ts (the limits), /pilot.json (src/redesign/forAgents.ts), src/redesign/guarantees.ts and docs/compliance/templates/pilot-agreement.md (Annex A)." });

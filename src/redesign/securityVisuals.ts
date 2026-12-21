@@ -63,12 +63,12 @@ export const GLOBE = {
 export const VISUALS_CSS = `.sxv-globe { margin: 0; background: #000; }
 .sxv-globe picture, .sxv-globe img { display: block; width: 100%; height: auto; max-width: 1600px; margin: 0 auto; }
 .sxv-layers { display: grid; gap: 14px; scroll-margin-top: 120px; }
-.sxv-layers h2 { margin: 0; font-size: clamp(22px, 2.2vw, 28px); font-weight: 760; letter-spacing: -.02em; line-height: 1.2; }
-.sxv-layers h3 { margin: 10px 0 0; font-size: 20px; font-weight: 720; }
+.sxv-layers h2 { margin: 0; font-size: clamp(22px, 2.2vw, 28px); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.sxv-layers h3 { margin: 10px 0 0; font-size: 18px; font-weight: 600; }
 .sxv-lede { margin: 0; color: var(--muted, #667085); font-size: 16px; line-height: 1.55; }
 .sxv-a img { display: block; width: 100%; height: auto; border-radius: 14px; }
 .sxv-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .sxv-cards figure { margin: 0; }
 .sxv-cards img { display: block; width: 100%; height: auto; border-radius: 14px; background: #000; }
-.sxv-cards figcaption { margin-top: 6px; font-size: 15px; font-weight: 650; }
+.sxv-cards figcaption { margin-top: 6px; font-size: 16px; font-weight: 600; }
 .sxv-dl { margin: 4px 0 0; }`;

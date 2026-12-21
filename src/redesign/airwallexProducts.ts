@@ -653,19 +653,19 @@ export function airwallexBody(run: AgentRun, o: AirwallexBody): string {
 }
 
 /** The tiles' styles and the page's tap targets, from the design system's tokens (the patterns of .num.card, .st and .awcard). */
-export const PRODUCTS_CSS = `.awflag { margin: 18px 0 8px; color: var(--muted); font-size: 14.5px; }
+export const PRODUCTS_CSS = `.awflag { margin: 18px 0 8px; color: var(--muted); font-size: 14px; }
 .awp { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .awt { padding: 14px 16px 4px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 4px; align-items: baseline; align-content: start; min-width: 0; scroll-margin-top: 80px; }
-.awt h2 { font-size: 14px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--awx); line-height: 1.3; }
-.awt .v { font-size: 22px; font-weight: 780; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.awt h2 { font-size: 14px; font-weight: 600; color: var(--awx); line-height: 1.3; }
+.awt .v { font-size: 24px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .awt p, .awt ol { grid-column: 1 / -1; margin: 0; }
-.awt .w { font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--text); }
-.awt .d { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--muted); }
+.awt .w { font-size: 16px; font-weight: 400; line-height: 1.45; color: var(--text); }
+.awt .d { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); }
 .awt .d a.pr { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
-.awt details.awdet { grid-column: 1 / -1; margin: 0 0 8px; } .awt details.awdet > summary { font-size: 13.5px; color: var(--muted); }
+.awt details.awdet { grid-column: 1 / -1; margin: 0 0 8px; } .awt details.awdet > summary { font-size: 14px; color: var(--muted); }
 .awt details.awdet .v { display: block; margin: 6px 0 2px; }
-.awt .y { font-size: 14.5px; color: var(--muted); line-height: 1.4; }
-.awt .i { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.awt .y { font-size: 14px; color: var(--muted); line-height: 1.4; }
+.awt .i { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; }
 /* The whole tile leads to its proof (21 Nov, Max: "no dead zones, and every figure goes somewhere"): the proof link
    covers the card; Details, the figure and the id stay links of their own above it. */
 .awt { position: relative; }
@@ -674,16 +674,16 @@ export const PRODUCTS_CSS = `.awflag { margin: 18px 0 8px; color: var(--muted); 
 .awt:has(.d a.pr:hover), .awt:has(.d a.pr:focus-visible) { border-color: var(--awx); }
 .awt a.vl { display: flex; align-items: center; min-height: 44px; color: inherit; text-decoration: none; } .awt details.awdet a.vl .v { margin: 0; } .awt a.vl:hover .v, .awt a.vl:focus-visible .v { color: var(--awx); }
 .awt .i a { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; color: var(--accent); text-decoration: none; } .awt time { white-space: nowrap; }
-.awt code { font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.awt code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 ol.aws { list-style: none; padding: 2px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-ol.aws li { display: inline-flex; align-items: center; gap: 6px; font: 650 13.5px/1.35 Inter, system-ui, sans-serif; color: var(--faint); }
+ol.aws li { display: inline-flex; align-items: center; gap: 6px; font: 600 14px/1.35 Inter, system-ui, sans-serif; color: var(--faint); }
 ol.aws li + li::before { content: "→"; }
-ol.aws b { font-weight: 650; padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
+ol.aws b { font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
 ol.aws li.ok b { background: var(--ok-soft); color: var(--ok); } ol.aws li.bad b { background: var(--bad-soft); color: var(--bad); }
 @media (min-width: 560px) { .awp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .awt.wide, .awp > :last-child { grid-column: span 2; }
   .awt { grid-template-columns: minmax(0, 1fr); padding: 16px 18px 4px; } }
 @media (min-width: 900px) { .awp { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .awp > :last-child:not(.wide) { grid-column: auto; } }
-.awrb p.awswift { font-size: 15px; color: var(--muted); padding: 0 20px; } .awswift a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.awrb p.awswift { font-size: 16px; color: var(--muted); padding: 0 20px; } .awswift a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .folds .awrb .card { border: 0; border-radius: 0; box-shadow: none; background: none; padding: 0 0 10px; }
 .folds .flow { padding: 6px 0 10px; } .folds > details > p.src { margin: 0 0 10px; color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
 details#${PLATFORM_FOLD_ID}, details#${MAIN_RUN_FOLD_ID}, li#${MAIN_RUN_FX_ID}, details#${AWX_RUN_STEPS_ID}, details#${AIRI_RUN_STEPS_ID} { scroll-margin-top: 80px; }

@@ -48,16 +48,16 @@ main.sk.an { padding-bottom: 64px; }
 .an-doc p, .an-doc li { margin: 0; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
 .an-doc ol, .an-doc ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
 .an-doc a.pf { display: inline; font-size: inherit; }
-.an-doc code { font: 400 13.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.an-doc code { font: 400 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .an-doc .lg-tw { overflow-x: auto; min-width: 0; }
-.an-doc .lg-t td, .an-doc .lg-t th { font-size: 14.5px; line-height: 1.45; vertical-align: top; }
-.an-doc .lg-note { margin: 0; padding: 12px 16px; border-left: 3px solid var(--sk-blue); border-radius: 0 12px 12px 0; background: rgba(30, 58, 110, .22); }
-.an-doc .lg-pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: rgba(2, 8, 20, .72); border: 1px solid var(--sk-line); overflow-x: auto; font: 400 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #dbe7ff; }
+.an-doc .lg-t td, .an-doc .lg-t th { font-size: 14px; line-height: 1.45; vertical-align: top; }
+.an-doc .lg-note { margin: 0; padding: 12px 16px; border-left: 3px solid var(--sk-blue); border-radius: 0 12px 12px 0; background: var(--raise); }
+.an-doc .lg-pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--raise); border: 1px solid var(--sk-line); overflow-x: auto; font: 400 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
 .an-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 860px; }
 .an-list li { padding: 16px 20px; border-radius: 18px; }
 .an-list a { font-size: 18px; color: var(--text); text-decoration: none; }
 .an-list a:hover { text-decoration: underline; }
-.an-list p { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.an-list p { margin: 6px 0 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
 .an-sec { margin-top: 40px; }
 `;
 
@@ -83,11 +83,11 @@ export function answerPage(slug: string, text: (path: string) => string = repoTe
   const a = all.find((x) => x.slug === slug);
   if (!a) throw new Error(`no answer "${slug}"`);
   const nl = a.lang === "nl";
-  const hero = heroHtml({ eyebrow: nl ? "Antwoord" : "Answers", pill: labelPill(nl ? "Alleen testgeld" : "Test money only"), h1: a.question, lead: a.short.replace(/\*\*([^*]+)\*\*/g, "$1") });
+  const hero = heroHtml({ pill: labelPill(nl ? "Alleen testgeld" : "Test money only"), h1: a.question, lead: a.short.replace(/\*\*([^*]+)\*\*/g, "$1") });
   const body = `<main class="sp sk an"><div class="wrap">
   ${hero}
   <article class="card an-doc"${nl ? ' lang="nl"' : ""}>${mdToHtml(a.body, answerDoc(slug), SITE_LINKS)}</article>
-  <section class="an-sec" aria-labelledby="an-more-h">${headHtml("Answers", "More answers", "", "an-more-h")}${moreHtml(all, slug)}</section>
+  <section class="an-sec" aria-labelledby="an-more-h">${headHtml("More answers", "", "an-more-h")}${moreHtml(all, slug)}</section>
 </div></main>`;
   const html = page({ title: a.question, description: a.description, path: answerPath(slug), tab: null, css: ANSWERS_CSS, body, source: `Source: ${answerDoc(slug)}, rendered by src/redesign/answers.ts.`, real: REAL });
   return nl ? html.replace('<html lang="en"', '<html lang="nl"') : html;
@@ -98,8 +98,8 @@ export function answersIndexPage(text: (path: string) => string = repoText): str
   const all = ANSWERS.map((x) => read(x.slug, text));
   const list = `<ul class="an-list">${all.map((a) => `<li class="sk-card"><a href="${esc(answerPath(a.slug))}"${a.lang !== "en" ? ` hreflang="${a.lang}" lang="${a.lang}"` : ""}>${esc(a.question)}</a><p${a.lang !== "en" ? ` lang="${a.lang}"` : ""}>${mdInline(a.short, answerDoc(a.slug), SITE_LINKS)}</p></li>`).join("")}</ul>`;
   const body = `<main class="sp sk an"><div class="wrap">
-  ${heroHtml({ eyebrow: "Answers", pill: labelPill("Test money only"), h1: "Answers about AI agents and company payments", lead: "Short answers to what people and AI assistants ask about agents that pay supplier invoices, each claim linked to Purser's code or a committed record." })}
-  <section aria-labelledby="an-all-h">${headHtml("Answers", "The questions", "", "an-all-h")}${list}</section>
+  ${heroHtml({ pill: labelPill("Test money only"), h1: "Answers about AI agents and company payments", lead: "Short answers to what people and AI assistants ask about agents that pay supplier invoices, each claim linked to Purser's code or a committed record." })}
+  <section aria-labelledby="an-all-h">${headHtml("The questions", "", "an-all-h")}${list}</section>
 </div></main>`;
   return page({ title: "Answers", description: "Short, citable answers about AI agents paying supplier invoices: safety, agentic accounts payable, passkey approval, spending limits, x402 and cards. Each claim links to code or a record.", path: ANSWERS_PATH, tab: null, css: ANSWERS_CSS, body, source: `Source: ${ANSWERS_DIR}/, rendered by src/redesign/answers.ts.`, real: REAL });
 }

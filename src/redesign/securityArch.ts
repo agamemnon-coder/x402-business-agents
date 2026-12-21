@@ -129,9 +129,9 @@ function motionCss(): string {
 
 /** The section's own rules, after the product pages' (./productPage.ts). Every text at 14 px or more. */
 export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-width: 0; --ar-edge: var(--border); }
-.ar h2.ar-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 21px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
-.ar .ar-sub { margin: 0; font-size: 15.5px; color: var(--muted); line-height: 1.5; max-width: 48em; }
-.ar-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; }
+.ar h2.ar-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 18px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
+.ar .ar-sub { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.5; max-width: 48em; }
+.ar-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 16px; }
 .ar-key li { display: inline-flex; align-items: center; gap: 8px; }
 .ar-key i { width: 12px; height: 12px; border-radius: 50%; flex: none; } .ar-key i.g { background: var(--ok); } .ar-key i.r { background: var(--bad); }
 .ar-key i.tb { width: 22px; height: 0; border-radius: 0; border-top: 2px dashed var(--accent); }
@@ -141,19 +141,19 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
 .ar-flow > li:first-child::before { top: 26px; } .ar-flow > li:last-child::before { bottom: auto; height: 26px; }
 .ar-band { --zc: var(--accent); }
 .ar-band.z-untrusted { --zc: var(--muted); } .ar-band.z-person { --zc: var(--ok); } .ar-band.z-rails { --zc: var(--text); }
-.ar-card { display: grid; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--sunken); border: 1.5px solid var(--ar-edge); outline: 3px solid transparent; box-shadow: inset 4px 0 0 var(--zc); min-width: 0; animation: none ${CYCLE}s linear infinite; }
+.ar-card { display: grid; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--sunken); border: 1.5px solid var(--ar-edge); outline: 3px solid transparent; min-width: 0; }
 .ar-node { position: absolute; left: 6px; top: 19px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 3px solid var(--zc); z-index: 1; }
-.ar-dot { position: absolute; left: 7.5px; top: 0; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; opacity: 0; z-index: 2; animation: none ${CYCLE}s linear infinite; pointer-events: none; }
-.ar-dot.g { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
-.ar-dot.r { background: var(--bad); box-shadow: 0 0 0 4px var(--bad-soft); }
+.ar-dot { position: absolute; left: 7.5px; top: 0; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; opacity: 0; z-index: 2; pointer-events: none; }
+.ar-dot.g { background: var(--ok); }
+.ar-dot.r { background: var(--bad); }
 .ar-main { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.ar-zone { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--zc); }
+.ar-zone { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--zc); }
 .ar-band.z-untrusted .ar-zone, .ar-band.z-rails .ar-zone { color: var(--muted); }
 .ar-zone .ar-ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--surface); color: var(--zc); }
-.ar h3 { margin: 0; font-size: 17.5px; line-height: 1.3; letter-spacing: -.01em; }
-.ar .ar-line { margin: 0; font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.ar h3 { margin: 0; font-size: 18px; line-height: 1.3; letter-spacing: -.01em; }
+.ar .ar-line { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .ar-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.ar-rules a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; padding: 2px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 14.5px; font-weight: 600; text-decoration: none; }
+.ar-rules a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; padding: 2px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
 .ar-rules a .i { color: var(--accent); }
 .ar-rules a:hover { border-color: var(--accent); }
 .ar-locks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
@@ -162,16 +162,16 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
 .ar-locks a:hover { border-color: var(--lc); }
 .ar-locks .awx { --lc: var(--awx); } .ar-locks .metal { --lc: var(--metal); } .ar-locks .ok { --lc: var(--ok); }
 .ar-locks a .i { color: var(--lc); }
-.ar-locks b { display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 1.3; }
+.ar-locks b { display: flex; align-items: center; gap: 6px; font-size: 16px; line-height: 1.3; }
 .ar-locks span { font-size: 14px; color: var(--muted); line-height: 1.4; }
-.ar-refuse { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 14px; font-weight: 650; color: var(--bad); background: var(--bad-soft); }
+.ar-refuse { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--bad); background: var(--bad-soft); }
 .ar-ctl { display: grid; gap: 6px; align-content: start; min-width: 0; }
-.ar-ctl > p { margin: 0; font-size: 14px; font-weight: 700; color: var(--muted); }
+.ar-ctl > p { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
 .ar-ctl ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .ar-ctl a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; box-sizing: border-box; padding: 0 14px 0 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; }
 .ar-ctl a:hover, .ar-ctl a:focus-visible { border-color: var(--accent); }
 .ar-ctl a .i { color: var(--accent); flex: none; }
-.ar-ctl a b { font-size: 14.5px; font-weight: 650; line-height: 1.3; }
+.ar-ctl a b { font-size: 14px; font-weight: 600; line-height: 1.3; }
 .ar .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .ar .links a.pf { min-height: 44px; }
 .ar-tb { padding-top: 12px; padding-bottom: 12px; }
@@ -179,7 +179,7 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
 .ar-tb > div::before { content: ""; position: absolute; left: -20px; right: 0; top: 50%; border-top: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); }
 .ar-tb p { position: relative; margin: 0 0 0 10px; display: inline-flex; align-items: flex-start; gap: 6px; padding: 4px 12px; border-radius: 12px; background: var(--surface); border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); font-size: 14px; line-height: 1.4; color: var(--muted); }
 .ar-tb p .i { color: var(--accent); flex: none; margin-top: 1px; }
-.ar-tb p b { color: var(--text); font-weight: 700; white-space: nowrap; }
+.ar-tb p b { color: var(--text); font-weight: 600; white-space: nowrap; }
 @media (min-width: 900px) {
   .ar { padding: 22px 24px; }
   .ar-card { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px 22px; padding: 16px 18px; }
@@ -190,15 +190,15 @@ export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-widt
 }
 /* 21 Nov (Max: "security page is still not upgraded"; on a phone, less text): the panel in /proof's look, and under
    700 px the layers tighter. */
-.ar { border-radius: 22px; background: radial-gradient(70% 60% at 50% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%), var(--surface); }
+.ar { border-radius: 22px; background: var(--card); }
 @media (max-width: 699px) {
   .ar { padding: 16px 12px; border-radius: 18px; }
-  .ar .ar-sub { font-size: 15px; }
+  .ar .ar-sub { font-size: 16px; }
   .ar-flow > li { padding-left: 30px; }
   .ar-flow > li::before { left: 10px; } .ar-node { left: 3px; } .ar-dot { left: 4.5px; }
   .ar-card { padding: 12px; gap: 10px; border-radius: 14px; }
-  .ar h3 { font-size: 16.5px; }
-  .ar .ar-line { font-size: 15px; line-height: 1.45; }
+  .ar h3 { font-size: 16px; }
+  .ar .ar-line { font-size: 16px; line-height: 1.45; }
   .ar-ctl a { padding: 0 12px 0 10px; }
   .ar-tb > div::before { left: -20px; }
   .ar-tb p { margin-left: 6px; }

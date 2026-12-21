@@ -13,9 +13,9 @@ export function pilotInviteHtml(href = PILOT_HREF): string {
   return `<section class="invite" aria-labelledby="h-invite"><div class="card go"><div><h2 id="h-invite">${esc(PILOT_HEAD)}</h2><p>${esc(PILOT_LINE)}</p></div><a class="btn big primary" href="${esc(href)}">${esc(PILOT_BUTTON)}</a></div></section>`;
 }
 
-export const INVITE_CSS = `main > section.invite, main section.invite { max-width: 1200px; margin: 0 auto; padding: 48px var(--gut) 88px; }
-.wrap > section.invite { padding-left: 0; padding-right: 0; }
+export const INVITE_CSS = `main > section.invite { max-width: 1200px; margin: 0 auto; padding: 0 var(--gut) 88px; }
+main.plain > section.invite, .wrap > section.invite { padding-left: 0; padding-right: 0; }
 .invite .go { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 36px 40px; }
 .invite .go h2 { margin: 0 0 6px; } .invite .go p { margin: 0; color: var(--muted); }
 .invite .go .btn { flex: none; }
-@media (max-width: 760px) { main > section.invite, main section.invite { padding-top: 32px; padding-bottom: 64px; } .invite .go { flex-direction: column; align-items: flex-start; padding: 24px; } }`;
+@media (max-width: 760px) { main > section.invite { padding-bottom: 64px; } .invite .go { flex-direction: column; align-items: flex-start; padding: 24px; } }`;

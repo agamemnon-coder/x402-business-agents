@@ -63,15 +63,15 @@ export function ciChecksHtml(): string {
 
 export const CI_CSS = `
 .cichk { margin: 28px 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-.cichk h2 { font-size: 20px; font-weight: 720; margin: 0 0 10px; }
+.cichk h2 { font-size: 18px; font-weight: 600; margin: 0 0 10px; }
 .cichk ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.cichk li { display: grid; grid-template-columns: 6.5em 1fr; gap: 10px; align-items: baseline; font-size: 14.5px; line-height: 1.45; }
+.cichk li { display: grid; grid-template-columns: 6.5em 1fr; gap: 10px; align-items: baseline; font-size: 14px; line-height: 1.45; }
 .cichk li { grid-template-columns: 8em 1fr; }
-.cichk code { font-size: 13px; color: var(--muted); }
-.cichk .cinote { margin: 0 0 10px; font-size: 14.5px; color: var(--muted); line-height: 1.45; }
+.cichk code { font-size: 14px; color: var(--muted); }
+.cichk .cinote { margin: 0 0 10px; font-size: 14px; color: var(--muted); line-height: 1.45; }
 .cichk li small { display: block; color: var(--muted); font-size: 14px; }
 .cichk .ciother { margin: 12px 0 6px; font-size: 14px; color: var(--muted); }
-.cichk .cilinks { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; font-size: 14.5px; }
+.cichk .cilinks { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; font-size: 14px; }
 .cichk .cilinks a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (max-width: 480px) { .cichk { padding: 14px; } .cichk li { grid-template-columns: 1fr; gap: 0; } }
 `;

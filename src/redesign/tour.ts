@@ -58,19 +58,19 @@ export const TOUR_START_HREF = `home?${TOUR_ID}=1#${TOUR_ID}`;
 /** The bar's style: on every page of the tour, shown only while a tour runs (html.touring). */
 export const TOUR_CSS = `
 /* The judge tour's bar (src/redesign/tour.ts): fixed at the foot, only while a tour runs. */
-aside.tbar { position: fixed; z-index: 50; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(820px, calc(100% - 24px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 18px; padding: 14px 14px 14px 18px; border-radius: 18px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 2px 4px rgba(16, 24, 40, .06), 0 24px 48px -16px rgba(16, 24, 40, .35); font: 400 15px/1.4 Inter, system-ui, sans-serif; }
+aside.tbar { position: fixed; z-index: 50; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(820px, calc(100% - 24px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 18px; padding: 14px 14px 14px 18px; border-radius: 18px; background: var(--surface); color: var(--text); border: 1px solid var(--border); font: 400 16px/1.4 Inter, system-ui, sans-serif; }
 aside.tbar[hidden] { display: none; }
 html.touring body { padding-bottom: 132px; }
 aside.tbar .tb-prog { position: absolute; left: 18px; right: 18px; top: 0; height: 3px; display: grid; grid-auto-flow: column; gap: 4px; transform: translateY(-1px); }
 aside.tbar .tb-prog i { border-radius: 3px; background: var(--border); }
 aside.tbar .tb-prog i.on { background: var(--accent); }
-aside.tbar .tb-k { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+aside.tbar .tb-k { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--accent); }
 aside.tbar .tb-k .i { flex: none; }
-aside.tbar .tb-k span { color: var(--faint); letter-spacing: .02em; }
-aside.tbar .tb-t { margin: 4px 0 0; font-size: 17px; font-weight: 740; letter-spacing: -.01em; }
-aside.tbar .tb-l { margin: 2px 0 0; color: var(--muted); font-size: 14.5px; }
+aside.tbar .tb-k span { color: var(--faint); }
+aside.tbar .tb-t { margin: 4px 0 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+aside.tbar .tb-l { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 aside.tbar .tb-b { display: flex; align-items: center; gap: 8px; }
-aside.tbar .tb-b a, aside.tbar .tb-b button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 650 15px/1 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; white-space: nowrap; }
+aside.tbar .tb-b a, aside.tbar .tb-b button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 16px/1 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; white-space: nowrap; }
 aside.tbar .tb-b .tb-next { background: var(--text); color: var(--bg); border-color: var(--text); }
 aside.tbar .tb-b .tb-open { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 aside.tbar .tb-b .tb-x { padding: 0; border-color: transparent; color: var(--faint); }

@@ -27,9 +27,7 @@
 // - Icons are SVG elements made one by one with createElementNS from shape data (src/ui/icons.ts), never from markup.
 import { ICON_LINKS } from "./brand.js";
 import { previewTags } from "../../src/ui/meta.js";
-import { seoPage } from "../../src/lib/seo.js";
-import { seoGraph } from "../../src/redesign/seoHead.js";
-import { ldScript } from "./geo.js";
+import { TRY_FULL_PATH } from "../../src/lib/tryRedirect.js";
 import { consoleCsp } from "./console.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
@@ -59,7 +57,6 @@ import WALL from "../../docs/evidence/evidence-wall.json" with { type: "json" };
 import { AGENTS_CSS, AGENTS_JS } from "./try/agentsScene.js";
 import { ENTRY_CSS, ENTRY_JS } from "./try/entry.js";
 import { AGENT_ICON } from "../../src/ui/agentMark.js";
-import { SILK_CSS, SILK_HTML, silkScript } from "../../src/ui/silk.js";
 import { DEMO } from "./try/agentsDemo.js";
 
 /**
@@ -2327,10 +2324,7 @@ const escAttr = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<":
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** /try's search title (src/lib/seo.ts, 21 Dec 2026: the category first, the brand last). */
-export const TRY_TITLE = seoPage("/try")!.title;
-/** /try's JSON-LD: the site's shared nodes and this page (src/redesign/seoHead.ts); a data block, never run, with the
- * page's nonce all the same, as every script element on Purser Cloud's pages (as /ask's, ./geo.ts). */
-const TRY_LD = (n: string) => ldScript(seoGraph("/try", [], { title: TRY_TITLE, description: TRY_DESCRIPTION, lang: "en" }, SITE_ORIGIN), n);
+export const TRY_TITLE = "The full demo: a test company's payables, with AI agents · Purser";
 /** What /try is, for a search engine or a link preview (final jury, 13 Nov: the page had no meta description). */
 export const TRY_DESCRIPTION = "Run a test company's payables: AI agents read and check each invoice, and you approve what is above their limit with your passkey. Test money: paid through the Airwallex sandbox when this deployment allows it, else on a simulated bank; deleted after 24 hours.";
 
@@ -2388,23 +2382,9 @@ const NOSCRIPT_CSS = `.nojs { max-width: 640px; margin: 32px auto; padding: 0 16
 .nojs p { margin: 0; line-height: 1.5; } .nojs a { color: var(--accent); font-weight: 650; }
 .nojs-inv { margin: 0; display: grid; gap: 6px; } .nojs-inv div { display: flex; gap: 12px; } .nojs-inv dt { min-width: 7em; color: var(--muted); } .nojs-inv dd { margin: 0; font-weight: 600; }`;
 
-/**
- * The silk light behind /try (13 Dec 2026, the owner: the thin ribbons "look like a weird ripple"; his reference's soft
- * strands of light; src/ui/silk.ts), in place of the network globe (Home keeps it in its hero): one canvas, pinned behind
- * the page, still under prefers-reduced-motion. After the start, the run's screens sit in one centred glass card on it.
- */
-const TRY_WAVE_CSS = `${SILK_CSS}
-/* 21 Nov (Max: "the run inside the same card"): after the start, the run's steps (the stage bar, the guide line and each
-   screen) sit in one centred glass card, as the start's cards do; the engine's rail stays beside it. */
-body:has(#main .screen):not(:has(.screen.start)) main#main { max-width: 780px; margin-top: 18px; margin-bottom: 40px; padding: clamp(16px, 2.4vw, 26px) clamp(14px, 2.4vw, 26px) !important; border-radius: 24px;
-  border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
-  box-shadow: var(--hi, none), 0 40px 90px -40px var(--glow, rgba(0,0,0,.35)), var(--shadow); }
-body:has(#main .screen):not(:has(.screen.start)) main#main .screen > .card:not(.refusal), body:has(#main .screen):not(:has(.screen.start)) main#main .pv-stages { background: color-mix(in srgb, var(--surface) 72%, transparent); }
-@media (max-width: 560px) { body:has(#main .screen):not(:has(.screen.start)) main#main { margin: 10px 8px 28px; border-radius: 20px; } }
-@media (min-width: 1280px) { body:has(#main .screen):not(:has(.screen.start)) main#main { padding-left: 12px !important; padding-right: 12px !important; } }`;
-/** The silk's script (its own block in the page's one script: one animation loop, paused in a hidden tab; it moves on the
- * start, and holds its frame on the run's screens, whose glass card would otherwise be blurred again every frame). */
-export const TRY_SILK_JS = silkScript({ selector: "canvas.silk", moveWhile: ".screen.start", lean: [".dm-cfo:hover, .dm-cfo:focus-within", ".dm-agents:hover, .dm-agents:focus-within"] });
+/** The run's steps, after the start, in one quiet column. */
+const TRY_RUN_CSS = `
+body:has(#main .screen):not(:has(.screen.start)) main#main { max-width: 760px; margin-top: 18px; margin-bottom: 40px; }`;
 
 export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?: { css: string; script: string }, over?: Record<string, Record<string, unknown>>): string {
   const copy = { locks: TWO_LOCKS, journey: V2_COPY.company.fin.journey, limitAmount: TRY_ALONE_LIMIT.amount, limitCurrency: TRY_ALONE_LIMIT.currency, run: RUN, same: SAME_STEP, proofBand: PROOF_BAND, guide: GUIDE, film: FILM_URL, trailer: { url: TRY_VIDEO.url, label: TRY_VIDEO.label }, finish: FINISH_LINKS, band: BAND, steps: STEPS, start: { ...START, sample: startSample() }, invoice: INVOICE, work: WORK, fields: INVOICE_FIELDS, approve: APPROVE, open: OPEN, proposal: PROPOSAL_FIELDS, fxCard: FX_CARD, inbox: INBOX, receipt: RECEIPT, payoutCard: PAYOUT_CARD, workChecks: WORK_CHECKS, fxHold: FX_HOLD, floorHold: FLOOR_HOLD, method: METHOD, pay: PAY, why: WHY, tamper: TAMPER, books: BOOKS, company: COMPANY, recorded: RECORDED, gone: GONE, ended: ENDED, live: LIVE, trace: TRACE, script: SCRIPT_COPY, verifyYourself: { ...VERIFY_YOURSELF, url: VERIFY_URL }, cash: CASH,
@@ -2419,21 +2399,17 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
     .replace("__ICONS__", () => json(icons)).replace("__RUNS__", () => json(RUNS_URL)).replace("__PROOF__", () => json(PROOF_URL))
     .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst LOGOS=${json(START_LOGOS)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\nconst KEYNUMS=${json(keyNumbers())};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}\n${ENTRY_JS}`).replace("__TOUR__", () => TOUR_JS);
   return `<!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
-<meta name="color-scheme" content="dark">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
-<link rel="canonical" href="${SITE_ORIGIN}/try">
-<link rel="alternate" type="text/markdown" href="${SITE_ORIGIN}/try.md" title="This page in Markdown">
-${TRY_LD(n)}
+<meta name="robots" content="noindex, follow">
+<link rel="canonical" href="${SITE_ORIGIN}${TRY_FULL_PATH}">
 <title>${escAttr(TRY_TITLE)}</title>
-<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}</style></head><body>
-${SILK_HTML}
+<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_RUN_CSS}${NOSCRIPT_CSS}${AGENTS_CSS}${ENTRY_CSS}</style></head><body>
 ${siteHeader("try")}
 <main id="main">${noscriptHtml()}</main>
 <p class="sr" id="say" role="status" aria-live="polite"></p>
 ${extra ? `<script type="module" nonce="${n}">${extra.script}</script>\n` : ""}<script type="module" nonce="${n}">${script}
-${TRY_SILK_JS}
 ${visScript(json)}</script>
 </body></html>`;
 }
@@ -2447,7 +2423,7 @@ const PAGE_HEADERS = {
  * /try is one page wherever it is served (the site passes it on; purser-try serves it too) and whatever its query (?v=1,
  * ?present=1): its canonical address is the site's /try (the owner, 20 Nov: the public pages are indexable).
  */
-export const TRY_CANONICAL_LINK = `<${SITE_ORIGIN}/try>; rel="canonical"`;
+export const TRY_CANONICAL_LINK = `<${SITE_ORIGIN}${TRY_FULL_PATH}>; rel="canonical"`;
 
 
 /** GET /try: the page under the console's policy, with a fresh nonce. */
@@ -2462,4 +2438,4 @@ export function tryPageResponse(_req: Request, url: URL, env: CloudEnv): Respons
 }
 
 /** /try's own link preview (30 Nov, the owner): its title and description, its canonical address on the site. */
-export const TRY_PREVIEW_TAGS = previewTags({ title: "Purser · Try it: a test company's payables, hands-on", description: TRY_DESCRIPTION, url: `${SITE_ORIGIN}/try` }).join("");
+export const TRY_PREVIEW_TAGS = previewTags({ title: "Purser · Try it: a test company's payables, hands-on", description: TRY_DESCRIPTION, url: `${SITE_ORIGIN}${TRY_FULL_PATH}` }).join("");

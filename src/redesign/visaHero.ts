@@ -137,50 +137,50 @@ export const VISA_HERO_CSS = `
 .vh-head { margin-bottom: 14px; }
 .vh-arr { align-self: flex-start; display: flex; padding-top: 11px; }
 .vh-s { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.vh-n { display: inline-block; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--sunken); font-size: 13.5px; font-weight: 600; }
+.vh-n { display: inline-block; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--sunken); font-size: 14px; font-weight: 600; }
 .vh-key .vh-n { background: var(--accent-soft); border-color: var(--accent); }
 .vh-lanes { display: grid; gap: 12px; }
 .vh-lane { border-left: 3px solid var(--border); padding: 2px 0 2px 12px; }
 .vh-l-ok { border-left-color: var(--ok); } .vh-l-face { border-left-color: var(--accent); } .vh-l-bad { border-left-color: var(--bad); }
-.vh-lt { margin: 0 0 8px; font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.vh-none { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); font-style: italic; }
+.vh-lt { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.vh-none { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 .vh-at { display: flex; flex-wrap: wrap; gap: 6px; }
-.vh-c { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; border: 1px solid; font-size: 13px; line-height: 1.3; max-width: 100%; }
-.vh-c b { font-weight: 700; } .vh-am { font-variant-numeric: tabular-nums; }
-.vh-why { color: var(--muted); font-size: 12.5px; }
+.vh-c { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; border: 1px solid; font-size: 14px; line-height: 1.3; max-width: 100%; }
+.vh-c b { font-weight: 600; } .vh-am { font-variant-numeric: tabular-nums; }
+.vh-why { color: var(--muted); font-size: 14px; }
 .vh-paid, .vh-paid-faceid { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
 .vh-refused { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); }
 .vh-notap { color: var(--vwarn); border-color: var(--vwarn); background: var(--vwarn-soft); border-style: dashed; }
 .vh-c b, .vh-c .vh-am { color: var(--text); }
-.vh-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 12px; font-size: 13.5px; }
+.vh-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 12px; font-size: 14px; }
 .vh-leg li { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text); }
 .vh-leg li.vh-paid .vh-i, .vh-leg li.vh-paid-faceid .vh-i { color: var(--ok); } .vh-leg li.vh-refused .vh-i { color: var(--bad); } .vh-leg li.vh-notap .vh-i { color: var(--vwarn); }
 .vh-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .vh-strip .vh-c { width: 100%; border-radius: 10px; flex-wrap: wrap; }
 .vh-hl { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
 .vh-hc { flex: 1 1 180px; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); min-width: 0; }
-.vh-hw { font-weight: 700; } .vh-hs { font-size: 12.5px; color: var(--muted); }
+.vh-hw { font-weight: 600; } .vh-hs { font-size: 14px; color: var(--muted); }
 .vh-hc code { font-size: 14px; overflow-wrap: anywhere; }
-.vh-tick { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font-size: 13px; font-weight: 600; }
+.vh-tick { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font-size: 14px; font-weight: 600; }
 .vh-ne .vh-tick { color: var(--bad); }
-.vh-eq { align-self: center; font-size: 22px; font-weight: 700; color: var(--ok); }
-.vh-src { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.vh-eq { align-self: center; font-size: 24px; font-weight: 600; color: var(--ok); }
+.vh-src { margin: 10px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 560px) {
   .vh-flow, .vh-out, .vh-hash { padding: 12px; margin-top: 14px; }
-  .vh-h { font-size: 15px; margin-bottom: 8px; }
+  .vh-h { font-size: 16px; margin-bottom: 8px; }
   .vh-head { margin-bottom: 10px; } .vh-lanes { gap: 8px; } .vh-lt { margin-bottom: 6px; }
   .vh-steps { gap: 4px; } .vh-a { width: 14px; } .vh-arr { padding-top: 8px; }
-  .vh-n { padding: 4px 7px; font-size: 12.5px; border-radius: 6px; }
+  .vh-n { padding: 4px 7px; font-size: 14px; border-radius: 6px; }
   .vh-s { gap: 4px; flex-direction: row; flex-wrap: wrap; align-items: center; } .vh-arr { padding-top: 6px; }
   .vh-flow .vh-why { display: none; }
-  #vic3-run .awc li { font-size: 12.5px; line-height: 1.4; padding: 6px 0; overflow-wrap: anywhere; }
-  #vic3-run .airi-finding, #vic3-run .airi-out li { font-size: 13px; }
-  #vic-more li, #vic-more p, #vic-more td, #vic-more th { font-size: 13.5px; line-height: 1.45; }
-  .vh-c { padding: 3px 8px; font-size: 12.5px; }
-  .vh-leg { gap: 4px 12px; margin-bottom: 8px; font-size: 12.5px; }
+  #vic3-run .awc li { font-size: 14px; line-height: 1.4; padding: 6px 0; overflow-wrap: anywhere; }
+  #vic3-run .airi-finding, #vic3-run .airi-out li { font-size: 14px; }
+  #vic-more li, #vic-more p, #vic-more td, #vic-more th { font-size: 14px; line-height: 1.45; }
+  .vh-c { padding: 3px 8px; font-size: 14px; }
+  .vh-leg { gap: 4px 12px; margin-bottom: 8px; font-size: 14px; }
   .vh-strip { grid-template-columns: 1fr 1fr; gap: 5px; }
-  .vh-strip .vh-c { padding: 4px 7px; } .vh-strip .vh-why { flex-basis: 100%; font-size: 12px; line-height: 1.25; }
+  .vh-strip .vh-c { padding: 4px 7px; } .vh-strip .vh-why { flex-basis: 100%; font-size: 14px; line-height: 1.25; }
   .vh-hl { flex-wrap: nowrap; gap: 4px; } .vh-hc { flex: 1 1 0; padding: 7px; } .vh-hs { display: none; }
-  .vh-hc code { font-size: 11px; } .vh-hw { font-size: 13px; } .vh-tick { font-size: 12px; } .vh-eq { font-size: 16px; }
+  .vh-hc code { font-size: 14px; } .vh-hw { font-size: 14px; } .vh-tick { font-size: 14px; } .vh-eq { font-size: 16px; }
 }
 `;

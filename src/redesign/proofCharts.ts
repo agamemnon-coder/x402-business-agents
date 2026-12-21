@@ -232,31 +232,31 @@ export const PROOF_CHARTS_CSS = `
 @media (min-width: 900px) { .pcharts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pcharts.one { grid-template-columns: minmax(0, 620px); } }
 .pchart { margin: 0; padding: 14px 16px 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
 .pchart figcaption { display: grid; gap: 2px; }
-.pchart figcaption b { font-size: 16px; font-weight: 720; }
-.pchart figcaption span { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.pchart figcaption b { font-size: 16px; font-weight: 600; }
+.pchart figcaption span { font-size: 14px; line-height: 1.4; color: var(--muted); }
 .pchart svg { display: block; width: 100%; height: auto; max-width: 470px; overflow: visible; font-family: inherit; }
 .pchart .pc-grid { stroke: var(--border); stroke-width: 1; opacity: .7; }
 .pchart .pc-axis { stroke: var(--muted); stroke-width: 1; }
 .pchart .pc-tick, .pchart .pc-sub { fill: var(--muted); font-size: ${FONT.tick}px; font-variant-numeric: tabular-nums; }
 .pchart .pc-cat { fill: var(--text); font-size: ${FONT.cat}px; font-weight: 600; }
-.pchart .pc-val { fill: var(--text); font-size: ${FONT.val}px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pchart .pc-val { fill: var(--text); font-size: ${FONT.val}px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pchart .pc-m { transition: opacity .15s; } .pchart .pc-m:hover { opacity: .75; }
 .pchart .pc-accent { fill: var(--accent); background: var(--accent); } .pchart .pc-awx { fill: var(--awx); background: var(--awx); }
 .pchart .pc-metal { fill: var(--metal); background: var(--metal); } .pchart .pc-claude { fill: var(--claude); background: var(--claude); }
 .pchart .pc-bad { fill: var(--bad); background: var(--bad); } .pchart .pc-base { fill: var(--muted); background: var(--muted); opacity: .55; }
 .pchart .pc-visa { fill: var(--accent); background: var(--accent); opacity: .55; } .pchart .pc-ink { fill: var(--text); background: var(--text); }
-.pchart ul.pc-leg { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.pchart ul.pc-leg { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--muted); }
 .pchart ul.pc-leg li { display: inline-flex; align-items: center; gap: 6px; }
 .pchart .pc-sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .pchart .pc-note { margin: 0 0 8px; font-size: 14px; line-height: 1.45; color: var(--muted); }
-.pchart details.pc-tab > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: 13.5px; font-weight: 650; color: var(--accent); list-style: none; }
+.pchart details.pc-tab > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--accent); list-style: none; }
 .pchart details.pc-tab > summary::-webkit-details-marker { display: none; }
 .pchart details.pc-tab > summary::after { content: " ▾"; } .pchart details.pc-tab[open] > summary::after { content: " ▴"; }
 .pchart .pc-scroll { overflow-x: auto; max-width: 100%; }
-.pchart table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 100%; }
+.pchart table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; min-width: 100%; }
 .pchart th, .pchart td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-.pchart thead th { color: var(--muted); font-weight: 650; }
-.pchart a.pc-rec { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; font-size: 13.5px; font-weight: 650; color: var(--accent); text-decoration: none; }
+.pchart thead th { color: var(--muted); font-weight: 600; }
+.pchart a.pc-rec { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .pchart .pc-m { transition: none; } }
 @media (forced-colors: active) { .pchart .pc-m, .pchart .pc-sw { forced-color-adjust: none; } }
 `;

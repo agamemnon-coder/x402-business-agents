@@ -7,8 +7,8 @@
 //                             On for a new company by default; switched on or off only by a CFO-signed policy change.
 //                             Since 10 Dec 2026 (X-PLAN-029) also Purser Cloud's default for every real company
 //                             (src/policy/companyDefaults.ts CLOUD_COMPANY_DEFAULTS, REAL_COMPANY_PQ_REQUIRED_DEFAULT),
-//                             written at its engine's seed or next start where it has no value; off for the public demo
-//                             (DEMO_PQ_REQUIRED_DEFAULT). Its absence is the CFO's recorded exception: a signed change to
+//                             written at its engine's seed or next start where it has no value; since 21 Dec 2026 on for the public
+//                             demo too (DEMO_PQ_REQUIRED_DEFAULT). Its absence is the CFO's recorded exception: a signed change to
 //                             "off", a loosening (from the written "on", approved with the passkey and, while in force,
 //                             the leg).
 //   approval.pq_pin_fallback  "on": a leg that says it was unlocked with a PIN (purser-uv "pin") counts. Off by default;
@@ -17,9 +17,13 @@
 export const PQ_REQUIRED_KEY = "approval.pq_required";
 export const PQ_PIN_FALLBACK_KEY = "approval.pq_pin_fallback";
 
-/** The requirement for a real company in Purser Cloud (X-PLAN-029): on. The public demo's own value: off. */
+/**
+ * The requirement for a real company in Purser Cloud (X-PLAN-029): on. The public demo's: on too since 21 Dec 2026 (the
+ * owner: "Face ID combined with PQC was the thing"; off before). It is in force from a company's first leg, so a visitor
+ * whose device makes none still signs with the passkey alone; one whose device made one can no longer leave it out.
+ */
 export const REAL_COMPANY_PQ_REQUIRED_DEFAULT = "on";
-export const DEMO_PQ_REQUIRED_DEFAULT = "off";
+export const DEMO_PQ_REQUIRED_DEFAULT = "on";
 
 /**
  * Whether a change of one of these keys loosens the policy, or null for any other key: the requirement from "on" to

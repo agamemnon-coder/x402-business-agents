@@ -102,16 +102,16 @@ box.querySelectorAll("button[data-use]").forEach(function (b) {
 })();`;
 
 export const VISA_CARD_SCENE_CSS = `.vcs { padding: 16px 18px; display: grid; gap: 8px; }
-.vcs h2 { font-size: 19px; line-height: 1.25; margin: 0; }
-.vcs .vcs-label { margin: 0; font-size: 13.5px; color: var(--muted); }
+.vcs h2 { font-size: 18px; line-height: 1.25; margin: 0; }
+.vcs .vcs-label { margin: 0; font-size: 14px; color: var(--muted); }
 .vcs .vcs-label b { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); font-weight: 600; margin-right: 6px; }
 .vcs ol, .vcs ul.vcs-ref { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: vcs; }
-.vcs li { border-top: 1px solid var(--border); padding: 8px 0 0; display: grid; gap: 2px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.vcs li { border-top: 1px solid var(--border); padding: 8px 0 0; display: grid; gap: 2px; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 .vcs li:first-child { border-top: 0; padding-top: 0; }
-.vcs li > b { font-size: 15.5px; }
+.vcs li > b { font-size: 16px; }
 .vcs ol li > b::before { counter-increment: vcs; content: counter(vcs) ". "; color: var(--muted); }
 .vcs .vcs-say { color: var(--muted); font-size: 14px; }
-.vcs code { font-size: 13px; overflow-wrap: anywhere; }
+.vcs code { font-size: 14px; overflow-wrap: anywhere; }
 .vcs .ok { color: var(--ok); font-weight: 600; } .vcs .no { color: var(--bad, #b42318); font-weight: 600; }
 .vcs a.pf { display: inline-flex; align-items: center; min-height: 44px; }
 @media (prefers-reduced-motion: no-preference) { .vcs ol li { animation: vcs-in .5s ease-out both; } .vcs ol li:nth-child(2) { animation-delay: .15s; } .vcs ol li:nth-child(3) { animation-delay: .3s; } .vcs ol li:nth-child(4) { animation-delay: .45s; } }
@@ -120,9 +120,9 @@ export const VISA_CARD_SCENE_CSS = `.vcs { padding: 16px 18px; display: grid; ga
 #vcs-try .vcs-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 #vcs-try button { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 #vcs-try button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-#vcs-try .vcs-out { margin: 0; min-height: 1.45em; font-size: 14.5px; overflow-wrap: anywhere; }
+#vcs-try .vcs-out { margin: 0; min-height: 1.45em; font-size: 14px; overflow-wrap: anywhere; }
 #vcs-try .vcs-out.no { color: var(--bad, #b42318); } #vcs-try .vcs-out.ok { color: var(--ok); }
-.vcs .vcs-sub { margin: 4px 0 0; font-size: 15px; font-weight: 650; }
+.vcs .vcs-sub { margin: 4px 0 0; font-size: 16px; font-weight: 600; }
 @keyframes vcs-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }`;
 
 const link = (file: string, label: string) => `<a class="pf" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;

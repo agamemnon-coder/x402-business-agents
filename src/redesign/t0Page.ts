@@ -99,28 +99,28 @@ export const t0Data = (): T0Data => ({
 export const T0_CSS = `${T0_CLOSE_CSS}
 .t0s { padding: 20px; display: grid; gap: 14px; min-width: 0; }
 .t0s .t0hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.t0s .t0hd h2 { margin: 0; font-size: 21px; line-height: 1.25; letter-spacing: -.01em; }
-.t0mark { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 9px; background: #0b0d12; color: #fff; font-weight: 800; font-size: 17px; letter-spacing: -.02em; flex: none; }
+.t0s .t0hd h2 { margin: 0; font-size: 18px; line-height: 1.25; letter-spacing: -.01em; }
+.t0mark { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 9px; background: #0b0d12; color: var(--text); font-weight: 600; font-size: 16px; letter-spacing: -.02em; flex: none; }
 :root[data-theme="dark"] .t0mark { background: #fff; color: #0b0d12; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .t0mark { background: #fff; color: #0b0d12; } }
-.t0s .t0what { margin: 0; font-size: 15.5px; line-height: 1.5; color: var(--muted); max-width: 50em; }
-.t0s .noend { font-size: 13px; color: var(--muted); }
+.t0s .t0what { margin: 0; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 50em; }
+.t0s .noend { font-size: 14px; color: var(--muted); }
 ul.t0n { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 ul.t0n li { position: relative; display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; background: var(--sunken); border: 1px solid transparent; }
 ul.t0n a.t0f { display: block; padding: 8px 0; margin: -8px 0; color: inherit; text-decoration: none; outline: none; } ul.t0n a.t0f::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
 ul.t0n li small a { position: relative; z-index: 1; }
 ul.t0n li:has(a.t0f:hover), ul.t0n li:has(a.t0f:focus-visible) { border-color: var(--accent); } ul.t0n li:has(a.t0f:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-ul.t0n b { font-size: clamp(26px, 3vw, 34px); font-weight: 780; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+ul.t0n b { font-size: clamp(26px, 3vw, 34px); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 ul.t0n li.ok b { color: var(--ok); }
 ul.t0n small { font-size: 14px; color: var(--muted); line-height: 1.35; }
 ul.t0n a.pf { font-size: 14px; }
 .t0s .t0c { border-radius: 14px; box-shadow: none; }
 table.t0a { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 table.t0a th, table.t0a td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-table.t0a thead th { font-size: 13px; color: var(--muted); font-weight: 600; } table.t0a tbody th { font-weight: 400; } table.t0a tbody th small { display: block; font-size: 12.5px; color: var(--muted); }
+table.t0a thead th { font-size: 14px; color: var(--muted); font-weight: 600; } table.t0a tbody th { font-weight: 400; } table.t0a tbody th small { display: block; font-size: 14px; color: var(--muted); }
 table.t0a td.ok { color: var(--ok); white-space: nowrap; }
 table.t0a .n { text-align: right; white-space: nowrap; overflow-wrap: normal; } table.t0a th.c, table.t0a td.c { width: 2em; text-align: center; }
-@media (max-width: 560px) { table.t0a { font-size: 12.5px; } ul.t0n { grid-template-columns: minmax(0, 1fr); } }`;
+@media (max-width: 560px) { table.t0a { font-size: 14px; } ul.t0n { grid-template-columns: minmax(0, 1fr); } }`;
 
 const link = (file: string, label: string) => `<a class="pf" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
 const li = (t: string) => `<li>${esc(t)}</li>`;
