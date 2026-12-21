@@ -11,6 +11,9 @@ import { SCHEMA } from "../cloud/src/schema.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
 import { recordTestKyb, testKyb, TEST_SANCTIONS_RECORD } from "./support/pilotKyb.js";
+import { seedCommittedSanctionsList, seedFixtureSanctionsList } from "./support/sanctionsCloud.js";
+import { cloudScreen } from "../cloud/src/sanctionsList.js";
+import { SANCTIONS_SCHEMA, type SanctionsDataset } from "../src/compliance/sanctions/list.js";
 
 const NOW = new Date("2026-11-08T12:00:00Z");
 const LIST = TEST_SANCTIONS_RECORD;
@@ -109,6 +112,16 @@ describe("the platform owner's routes", () => {
     const S = await c.tenant("kyb-sandbox", { sandbox: true, bare: true });
     const off = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, pilot: true } });
     expect([off.status, off.json.code]).toEqual([409, "pilot_kyb"]);
+    // Refused while Purser Cloud holds no sanctions list: the check screens the names again itself (fail closed).
+    const noList = await c.req("POST", `/v1/admin/tenants/${S.id}/kyb`, { key: ADMIN_TOKEN, body: testKyb("KYB Sandbox B.V.", c.clock.now) });
+    expect([noList.status, noList.json.code]).toEqual([409, "kyb_screening"]);
+    expect(noList.json.error).toMatch(/holds no sanctions list.*POST \/v1\/admin\/sanctions/);
+    await seedCommittedSanctionsList(c.env.sql);
+    // Refused: a body that says "clear" for a signatory who is on the list (EU.1001.60 lists "Salim Yasin").
+    const listed = await c.req("POST", `/v1/admin/tenants/${S.id}/kyb`, { key: ADMIN_TOKEN, body: testKyb("KYB Sandbox B.V.", c.clock.now, { signatory_name: "Salim Yasin" }) });
+    expect([listed.status, listed.json.code]).toEqual([403, "kyb_sanctions_hit"]);
+    expect(listed.json.error).toMatch(/screened again here.*EU\.1001\.60/);
+    expect((await c.req("GET", `/v1/admin/tenants/${S.id}/kyb`, { key: ADMIN_TOKEN })).status).toBe(404);
     const rec = await c.req("POST", `/v1/admin/tenants/${S.id}/kyb`, { key: ADMIN_TOKEN, body: testKyb("KYB Sandbox B.V.", c.clock.now) });
     expect(rec.status).toBe(201);
     const on = await c.req("POST", `/v1/admin/tenants/${S.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, pilot: true } });
@@ -126,6 +139,37 @@ describe("the platform owner's routes", () => {
     const r = await c.req("POST", `/v1/admin/tenants/${S.id}/kyb`, { key: ADMIN_TOKEN, body: testKyb("KYB RU", c.clock.now, { country: "RU" }) });
     expect([r.status, r.json.code]).toEqual([403, "kyb_country"]);
     expect((await c.req("GET", `/v1/admin/tenants/${S.id}/kyb`, { key: ADMIN_TOKEN })).status).toBe(404);
+  });
+});
+
+describe("the check screens the names again against the list Purser Cloud holds (money-path review, 21 Dec 2026)", () => {
+  const built = "2026-11-08T09:00:00.000Z";
+  const fixture: SanctionsDataset = {
+    schema: SANCTIONS_SCHEMA, version: "EU 2026-11-08 fixture", built_at: built,
+    sources: [{ list: "EU", url: "https://example.test/eu.xml", generated_at: built, fetched_at: built, sha256: "0".repeat(64), bytes: 1, entries: 1 }],
+    entries: [{ id: "EU.9001.01", list: "EU", type: "entity", names: ["Zarnovia Heavy Industries"], countries: [] }],
+  };
+  async function held() {
+    const sql = sqliteSql(":memory:");
+    const sha = await seedFixtureSanctionsList(sql, fixture);
+    const list = { dataset_sha256: sha, version: fixture.version, built_at: built };
+    const body = (company: string, over: Partial<KybBody> = {}) => { const k = testKyb(company, NOW, over, built); return { ...k, screening: { ...k.screening, list_sha256: sha, list_version: fixture.version } }; };
+    return { cloud: await cloudScreen(sql), list, body };
+  }
+
+  it("refused: a body that says clear for a close match, or anything less than exact for an exact hit", async () => {
+    const { cloud, list, body } = await held();
+    expect(refusal(() => checkKyb(body("Zarnovia Heavy Industrie"), "o", NOW, list, cloud))).toBe("kyb_screening");
+    expect(refusal(() => checkKyb(body("Zarnovia Heavy Industries B.V."), "o", NOW, list, cloud))).toBe("kyb_sanctions_hit");
+    const p = body("Zarnovia Heavy Industrie");
+    expect(refusal(() => checkKyb({ ...p, screening: { ...p.screening, result: "potential", hits: [hit("potential")] } }, "o", NOW, list, cloud))).toBe("kyb_review_missing");
+  });
+
+  it("refused: no list held here, or another list than the screening's; a clear name on the same list is recorded", async () => {
+    const { cloud, list, body } = await held();
+    expect(refusal(() => checkKyb(body("Acme Pilot B.V."), "o", NOW, list, null))).toBe("kyb_screening");
+    expect(refusal(() => checkKyb(testKyb("Acme Pilot B.V.", NOW), "o", NOW, LIST, cloud))).toBe("kyb_screening");
+    expect(refusal(() => checkKyb(body("Acme Pilot B.V."), "o", NOW, list, cloud))).toBe("recorded");
   });
 });
 

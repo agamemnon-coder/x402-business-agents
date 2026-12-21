@@ -15,6 +15,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
+import { seedCleanSanctionsListSync } from "./support/sanctionsCloud.js";
 
 // pdfkit's browser build, which the Worker bundles, takes its standard fonts from registerStdFonts; Node's has none.
 vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts: () => undefined }));
@@ -63,6 +64,8 @@ function world(o: { payout?: boolean } = {}) {
   for (const f of readdirSync("cloud/migrations").sort()) cloud.exec(readFileSync(`cloud/migrations/${f}`, "utf8"));
   cloud.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, 'Walk Co', 'en', '2026-11-01')").run(TENANT, "walk-co");
   if (o.payout) cloud.prepare("INSERT INTO try_switches (key, value, updated_at) VALUES ('awx_payout', 'on', '2026-11-01')").run();
+  // The sanctions list the engine screens against (cloud/src/engine/sanctionsLoad.ts); without one, payments above the limit are held.
+  seedCleanSanctionsListSync(cloud);
   const object = new Database(":memory:");
   const storage = { ...sqliteDoStorage(object), deleteAll: async () => undefined };
   storage.sql.exec("CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID");

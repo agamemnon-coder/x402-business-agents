@@ -1,6 +1,6 @@
-// Sanctions screening on the money path (regulatory perimeter row 5, 21 Dec 2026): every payee, on every rail, against
-// the official list in force (./screen.ts), at each point a payment can be filed, approved or sent. One screening, asked
-// at every one of those points:
+// Sanctions screening on the money path (regulatory perimeter row 5, 21 Dec 2026): the payee names (and EVM addresses) a
+// payment's terms carry, against the official list in force (./screen.ts), at each point a payment can be filed,
+// approved or sent, whatever the rail. One screening, asked at every one of those points:
 //
 //   createProposal       (src/policy/approvals.ts) an exact hit is never filed (sanctions.refused, committed on its
 //                        own); a potential hit is filed with the names in its explanation, so the person deciding
@@ -17,6 +17,12 @@
 // The payee's names are read from the terms (vendor, beneficiary_name, payee, creditor.name, merchant; a batch's lines)
 // and from the beneficiary the terms name (beneficiaries.name: the account holder at the bank). Invoice text is data:
 // only these fields are read, as strings, and nothing in them is followed.
+//
+// The list in force: the runner installs the committed dataset at its start (./committed.ts); Purser Cloud's engine puts
+// the list the platform owner uploaded in force before every action (cloud/src/engine/sanctionsLoad.ts). Either one that
+// wanted a list and has none counts it as missing, which holds as a stale list does (staleHold: fail closed). A process
+// that never asked for one (a unit test, the local Node engine without sanctionsFromCloud) screens nothing ("no_list").
+// Terms that name no payee (a policy change, a sweep between the company's own accounts) are not screened.
 //
 // Nothing here pays, approves or unblocks: each function only answers why not, or null.
 

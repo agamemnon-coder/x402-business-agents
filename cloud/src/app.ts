@@ -117,6 +117,7 @@ import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow } from "./pilotWindow.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
+import { cloudScreen, sanctionsHealth, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
@@ -432,6 +433,15 @@ export function withoutSecret(r: Record<string, unknown>): Record<string, unknow
   delete copy.secret_sha256;
   return copy;
 }
+/** The sanctions list Purser Cloud holds, for the KYB check's own screening (./sanctionsList.ts); null: none uploaded. */
+async function kybScreen(sql: Sql): Promise<CloudScreen | null> {
+  try {
+    return await cloudScreen(sql);
+  } catch (e) {
+    throw new KybRefused("kyb_screening", `the sanctions list Purser Cloud holds could not be read (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); nothing was recorded`);
+  }
+}
+
 /** The platform's configuration, or 404: the cloud does not offer Airwallex accounts through Purser. */
 function platformOf(c: Ctx): AwxPlatformEnv {
   if (!c.env.awxPlatform) throw new PlatformRefused(404, "opening an Airwallex account through Purser is not switched on");
@@ -770,7 +780,10 @@ export const ROUTES: Route[] = [
     // here); which one is unset only in GET /v1/status, for the company's owners.
     // 21 Dec 2026: which AI hop answers now (src/lib/aiChain.ts aiStatus): names and states only, never a value. A hop
     // that is down does not make the health 503: Purser keeps working on the next hop, or on its parser with a hold.
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.() ?? null });
+    // 21 Dec 2026: the official sanctions list the engines screen against (./sanctionsList.ts): ok: false while it is
+    // missing (never uploaded) or stale; then payments above the limit to pay alone are held. A warning, not a 503.
+    const sanctions = await sanctionsHealth(c.env.sql, c.now);
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null }, ai: c.env.ai?.() ?? null, sanctions });
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
@@ -1065,7 +1078,7 @@ export const ROUTES: Route[] = [
       sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional() }).strict(), 16_000);
     // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
     if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
-    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now) : null;
+    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql)) : null;
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
     const iso = c.now.toISOString();
@@ -1135,13 +1148,21 @@ export const ROUTES: Route[] = [
     return json(200, { mode });
   } },
 
+  { method: "POST", path: "/v1/admin/sanctions", summary: "For the platform owner, after each deploy (and weekly, after npm run sanctions:update and a deploy): the official sanctions list the engines screen every payee against (docs/security/sanctions-screening.md). The body is docs/evidence/sanctions/sanctions-list.json exactly as committed with the deployed code (Content-Type: application/json, at most 8,000,000 bytes); its SHA-256 must be the dataset hash in docs/evidence/sanctions/record.json, so a tampered, older or other list is refused (409 sanctions_list_mismatch) and nothing is written; it must pass the schema (400 sanctions_list_invalid). Owner only: an admin key with every scope. Answers { sanctions: { sha256, version, built_at, entries, parts, uploaded_at } }; every company's engine uses it within minutes. One list for the deployment, not per company: it is public and holds no company's data.", need: "platform", run: async (c) => {
+    const text = await rawJson(c, SANCTIONS_UPLOAD_MAX_BYTES);
+    const by = `platform:${c.audit.admin ?? "legacy"}`;
+    const stored = await storeSanctionsList(c.env.sql, text, by, c.now);
+    c.audit.detail = { sanctions_sha256: stored.sha256.slice(0, 16), entries: stored.entries };
+    logEvent("info", "sanctions_list_uploaded", { version: stored.version, sha256: stored.sha256.slice(0, 16), entries: stored.entries, by }, c.now);
+    return json(200, { sanctions: { sha256: stored.sha256, version: stored.version, built_at: stored.built_at, entries: stored.entries, parts: stored.parts, uploaded_at: stored.uploaded_at } });
+  } },
   { method: "POST", path: "/v1/admin/tenants/{id}/kyb", summary: "For the platform owner, before a company becomes a pilot: its business identity check (docs/pilot/kyb.md): { company_name, registration_number (KvK or its country's register, as given), country (ISO alpha-2), signatory_name, signatory_email (only its domain is kept), company_domain, screening (npm run sanctions:screen: the company and the signatory against the official sanctions list), potential_hit_review?, domain_mismatch_reason?, confirmed: true }. Refused for a company in RU or BY, an exact sanctions hit, a potential hit without the review, a screening of other names, another list or older than 24 hours, or a signatory off the company's domain without a reason. Answers { kyb }.", need: "platform", run: async (c) => {
     const b = await body(c, KybBody, 12_000);
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
     const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
     if (!tenant || tenant.closed_at) return notFound("company");
-    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now);
+    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql));
     await recordKyb(c.env.sql, tenantId, row);
     logEvent("info", "pilot_kyb_recorded", { tenant: tenantId, result: row.screening.result, domain_match: row.domain_match }, c.now);
     return json(201, { kyb: row });
@@ -2368,6 +2389,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof URIError) return err(400, "the address is not valid percent-encoding");
     if (e instanceof UnsupportedMediaType) return err(415, e.message);
     if (e instanceof QuotaExceeded) return err(413, e.message);
+    if (e instanceof SanctionsUploadRefused) return json(e.code === "sanctions_list_mismatch" ? 409 : e.code === "sanctions_list_too_large" ? 413 : 400, { error: e.message, code: e.code });
     if (e instanceof KybRefused) return json(e.code === "kyb_sanctions_hit" || e.code === "kyb_country" ? 403 : 409, { error: e.message, code: e.code });
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof PrivacyRefused) return err(409, e.message);

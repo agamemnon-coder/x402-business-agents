@@ -43,6 +43,7 @@ entity, but what a partner bank will ask, and the sanctions check that binds eve
 | An exact hit on the official list for the company or the signatory | `kyb_sanctions_hit` (403) |
 | A potential hit without `potential_hit_review` | `kyb_review_missing` |
 | A screening of other names, of another list than the deployment's, of a list older than seven days when screened, or older than 24 hours | `kyb_screening` |
+| Purser Cloud holds no sanctions list (upload it: `POST /v1/admin/sanctions`), or another list than the screening's; or a stated result that says less than Purser Cloud's own screening of the two names finds (it screens them again; an exact hit there is `kyb_sanctions_hit`) | `kyb_screening` |
 | A signatory off the company's domain without `domain_mismatch_reason` | `kyb_domain_mismatch` |
 | A pilot switched on (or a company made a pilot) without a completed check | `pilot_kyb` |
 

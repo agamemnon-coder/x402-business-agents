@@ -33,6 +33,7 @@ import { setSetting } from "../src/world/settings.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
+import { seedCleanSanctionsListSync } from "./support/sanctionsCloud.js";
 import { ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // pdfkit's browser build, which the Worker bundles, takes its standard fonts from registerStdFonts; Node's has none.
@@ -70,6 +71,8 @@ function world() {
   for (const f of readdirSync("cloud/migrations").sort()) cloud.exec(readFileSync(`cloud/migrations/${f}`, "utf8"));
   cloud.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, 'Stop Co', 'en', '2026-11-01')").run(TENANT, "stop-co");
   cloud.prepare("INSERT INTO try_switches (key, value, updated_at) VALUES ('awx_payout', 'on', '2026-11-01')").run();
+  // The sanctions list the engine screens against (cloud/src/engine/sanctionsLoad.ts); without one, payments above the limit are held.
+  seedCleanSanctionsListSync(cloud);
   const object = new Database(":memory:");
   const storage = { ...sqliteDoStorage(object), deleteAll: async () => undefined };
   storage.sql.exec("CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID");

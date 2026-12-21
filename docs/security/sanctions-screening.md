@@ -1,9 +1,13 @@
 # Sanctions screening against the official lists
 
 Sanctions law binds everyone in the EU, licensed or not (Sanctiewet 1977; Regulations (EU) No 269/2014 and 833/2014).
-Since 21 December 2026 Purser screens every payee, on every rail, against the official EU consolidated list, and pilot
-customers and their signatories before a pilot starts ([pilot KYB](../pilot/kyb.md)). Test money only, as everywhere in
-this build.
+Since 21 December 2026 Purser screens the payee a payment names (the names its terms carry and the beneficiary's account
+holder on file, and an Alta payment's EVM address) against the official EU consolidated list, wherever a payment is
+filed, approved or sent, whatever the rail: in the runner, and in Purser Cloud's engine once the platform owner has
+uploaded the list ([below](#in-purser-cloud)). Until then, or when the list is stale, payments above the limit to pay
+alone are held (fail closed). Pilot customers and their signatories are screened before a pilot starts
+([pilot KYB](../pilot/kyb.md)), and Purser Cloud screens their names again itself. Terms that name no payee (a policy
+change, a sweep between the company's own accounts) are not screened. Test money only, as everywhere in this build.
 
 ## The list
 
@@ -29,7 +33,8 @@ says when it was fetched, from which URL, each file's SHA-256 and size, the data
 loads the dataset only when it matches its record.
 
 **Owner action:** run `npm run sanctions:update` before the pilot and at least weekly after (the EU updates its list
-several times a month), and commit the two files. `npm run sanctions:check` says how old the committed list is.
+several times a month), and commit the two files. `npm run sanctions:check` says how old the committed list is. For
+Purser Cloud, deploy that commit and upload the list (the steps are [below](#owner-steps-weekly)).
 
 ## How a name is compared
 
@@ -57,14 +62,82 @@ the Visa TAP rail):
 | Before execution (`beginExecution`) | Refused, recorded | Runs only on a person's approval, never on code's | Held above the limit to pay alone (default), or every payment |
 | An agent's own card or Alta payment (`reserveSpend`) | Refused | Held for a person | With "all": held |
 
-A list older than `sanctions.max_age_days` (7 by default) is stale; a runner that cannot load its list counts it as
-missing. Either raises the `sanctions_list_stale` warning on `/health` and the status page. Each of the three settings
+A list older than `sanctions.max_age_days` (7 by default) is stale; a runner that cannot load its list, and a Purser
+Cloud engine with no list uploaded (or one whose stored parts do not check out), count it as missing. Either raises the `sanctions_list_stale` warning on `/health` and the status page. Each of the three settings
 is CFO policy: a looser value (a higher threshold, more days, holding less) is signed with the passkey.
+
+A payout whose answer was lost is not sent again blind: a restart's resume, and a FAILED proposal's re-run after an
+ambiguous answer (with a payout row or money step that says it may have reached the bank), are let through the
+execution guard only to look up their request id and adopt exactly that payout, which moves no money
+(`sanctions.lookup_only` when the screen would have refused). A new send is screened once more immediately before the
+create at the bank (`sanctionsCreateHold` in the executors' `refuseIfHeld`) and refused there for a hit, a close match
+approved by code, or a stale or missing list above the limit
+([test/sanctions-rerun.test.ts](../../test/sanctions-rerun.test.ts)).
 
 Tests: [test/sanctions-screening.test.ts](../../test/sanctions-screening.test.ts) (a fixture list, never the network):
 an exact hit refused at filing and before execution, a potential hit held and never paid alone, no hit passes, a stale
 or missing list warns and holds above the limit, malformed files refused at ingestion, the committed dataset matching
 its record.
+
+## In Purser Cloud
+
+Purser Cloud's engine (a Durable Object per company) runs the same gates as a runner: the table above holds there too.
+The list is not bundled with the Worker (1.9 MB would break the bundle's budget, `test/cloud-engine-bundle.test.ts`); it
+is uploaded once per deploy and kept in the cloud's D1
+([cloud/src/sanctionsList.ts](../../cloud/src/sanctionsList.ts)):
+
+- **Upload** (`POST /v1/admin/sanctions`, the platform owner only: an admin key with every scope). The body is
+  `docs/evidence/sanctions/sanctions-list.json` exactly as committed. Its SHA-256 must equal the dataset hash in
+  `docs/evidence/sanctions/record.json`, which is bundled (a few hundred bytes): a tampered, older or other list is
+  refused (409 `sanctions_list_mismatch`) and nothing is written. Then the schema (zod) and a cap of 8,000,000 bytes.
+  Kept in parts of at most 500,000 characters (under D1's limit on one value), written with the row that names the list
+  in force in one batch.
+- **In force** ([cloud/src/engine/sanctionsLoad.ts](../../cloud/src/engine/sanctionsLoad.ts)). Before every engine
+  action (and the alarm's resume and reconciliation), the engine asks D1 which list is in force, at most every 5
+  minutes. A new one is read, its parts joined and checked against its SHA-256 again, parsed and indexed in the
+  isolate's memory (about 0.4 s of CPU and some 40 MB for the EU list, once per isolate and list). A screening is then a
+  lookup in memory (about 20 to 50 ms of CPU), never a call to D1 inside a payment's write lock. Indexing by token prefix
+  in D1 was not chosen: the gates are synchronous inside the ledger's lock, and a prefix index would miss close matches
+  whose first letters differ, which the fuzzy match finds.
+- **Missing or stale.** No list uploaded, or stored parts that do not match their SHA-256: the list counts as missing.
+  A list older than `sanctions.max_age_days` is stale. Either way payments above the limit to pay alone are held, or
+  every payment, by the CFO's `sanctions.stale_hold`; `/v1/health` carries `sanctions: { ok, status, version,
+  updated_at, age_days, deployed, words }` (`ok: false` while missing or stale; `deployed: false` when the list in D1 is
+  not the one committed with the deployed code). A warning, not a 503. A test run of the real Worker
+  (`ENGINE_TEST_DEFAULTS`, never set by a deployment) only warns.
+- **One list, not one per company.** The list is public, the same for every customer, and holds no company's data.
+  Nothing that reads or writes it touches a company's rows; each screening's result (`sanctions.refused`,
+  `sanctions.held`) is written in that company's own ledger, by its own engine.
+- **Pilot KYB.** `POST /v1/admin/tenants` with `pilot` and `POST /v1/admin/tenants/{id}/kyb` screen the company and the
+  signatory again against the list Purser Cloud holds; a stated result that says less than this screening finds is
+  refused, and with no list uploaded the check is refused.
+
+Tests: [test/cloud-sanctions.test.ts](../../test/cloud-sanctions.test.ts) (the engine in its Durable Object in plain
+Node, a fixture list in a D1 stand-in): no list held above the limit and warned; an exact hit refused at filing and
+before execution; a close match held, never paid alone, paid on the passkey; no hit paid alone; a stale list held; a
+changed part refused; the upload's refusals (a byte changed, another list, a company's key, an admin key without every
+scope, the wrong type, too large); one company's screening touching no other company's rows. The real Worker in local
+workerd takes the committed list and refuses a changed one (`test/cloud-engine-workerd.test.ts`, `npm run test:d1`).
+
+### Owner steps, weekly
+
+After `npm run sanctions:update` and committing its two files, deploy that commit, then upload the list to each
+deployment (Purser Cloud, and the hands-on demo's purser-try), from the repository root, with an admin key that has
+every scope (and, where admin passkeys are required, its step-up header):
+
+```sh
+curl -sS -X POST "https://<cloud host>/v1/admin/sanctions" \
+  -H "Authorization: Bearer $PURSER_ADMIN_KEY" \
+  -H "x-purser-admin-step-up: $PURSER_ADMIN_STEP_UP" \
+  -H "Content-Type: application/json" \
+  --data-binary @docs/evidence/sanctions/sanctions-list.json
+curl -sS "https://<cloud host>/v1/health" | jq .sanctions   # status "fresh", deployed true
+```
+
+`--data-binary` sends the file's bytes unchanged (`-d` would strip its newlines and the SHA-256 would not match). A
+`409 sanctions_list_mismatch` means the file is not the one committed with the deployed code: deploy first. Until the
+upload, the engines keep the previous list (stale after `sanctions.max_age_days`) or, on a new deployment, hold payments
+above the limit to pay alone.
 
 ## Not covered
 

@@ -8,7 +8,7 @@
 // Runs only with CLOUD_DB=d1 (npm run test:d1), where wrangler's toolchain is installed (npm ci --prefix worker).
 // Local only: no network, no Cloudflare account, nothing kept (the stores are in memory and thrown away).
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -126,6 +126,20 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   it("starts as the cloud it was: health answers, and the read model is empty", async () => {
     expect((await req("GET", "/v1/health")).status).toBe(200);
     expect((await req("GET", "/v1/invoices", { key: A.session })).json.items).toEqual([]);
+  });
+
+  it("takes the committed sanctions list from the platform owner into local D1, and refuses a list changed by one byte", async () => {
+    // Before the upload: no list, said on /v1/health (a warning, not a 503).
+    expect((await req("GET", "/v1/health")).json.sanctions).toMatchObject({ ok: false, status: "missing" });
+    const text = readFileSync("docs/evidence/sanctions/sanctions-list.json", "utf8");
+    const upload = (body: string) => workerd!.fetch(`${ORIGIN}/v1/admin/sanctions`, { method: "POST", headers: { authorization: `Bearer ${ADMIN_TOKEN}`, "content-type": "application/json" }, body });
+    const bad = await upload(text.replace("Salim Yasin", "Salim Yasln"));
+    expect([bad.status, ((await bad.json()) as { code: string }).code]).toEqual([409, "sanctions_list_mismatch"]);
+    expect((await req("GET", "/v1/health")).json.sanctions).toMatchObject({ status: "missing" });
+    const ok = await upload(text);
+    expect(ok.status, await ok.clone().text()).toBe(200);
+    expect(((await ok.json()) as { sanctions: { parts: number } }).sanctions.parts).toBeGreaterThan(1);
+    expect((await req("GET", "/v1/health")).json.sanctions).toMatchObject({ status: expect.stringMatching(/^(fresh|stale)$/), deployed: true });
   });
 
   it("says where the engine stands on its first call: test money, seeded, no passkey, both chains whole", async () => {

@@ -8,8 +8,9 @@
 // The screening here is two checks: the payee is one the CFO approved, and it is not on the sanctions list. The list
 // passed in is the CFO's own (in the demo a TEST list with a stand-in address); since 21 Dec 2026 the official list in
 // force is asked too (src/compliance/sanctions/screen.ts: OFAC's listed EVM addresses, when the runner installed the
-// dataset that npm run sanctions:update writes). Airwallex screens its own payments itself, and Purser screens every
-// payee's name on every rail (src/compliance/sanctions/gate.ts).
+// dataset that npm run sanctions:update writes). Airwallex screens its own payments itself, and Purser screens the payee
+// names a payment's terms carry wherever a payment is filed, approved or sent, in the runner and in Purser Cloud's engine
+// (src/compliance/sanctions/gate.ts says exactly which names and points, and when a process has no list to screen with).
 
 import { encodeAbiParameters, keccak256, parseAbiParameters, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
