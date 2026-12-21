@@ -34,7 +34,7 @@ export class SealRefused extends Error {}
 const enc = new TextEncoder();
 /** A copy on its own ArrayBuffer, as WebCrypto's types ask. */
 const own = (b: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(b);
-const aad = (p: SealPlace): Uint8Array<ArrayBuffer> => enc.encode(`${LABEL}\n${p.table}\n${p.column}\n${p.ref}\n${p.sha256 ?? ""}`);
+const aad = (p: SealPlace): Uint8Array<ArrayBuffer> => own(enc.encode(`${LABEL}\n${p.table}\n${p.column}\n${p.ref}\n${p.sha256 ?? ""}`));
 
 /** The two secrets a desk may hold; `seal` only when it is long enough. */
 export interface SealSecrets { relay: string; seal?: string | undefined }
@@ -123,7 +123,7 @@ export class PilotSealer {
     if (!isSealedText(stored)) return stored;
     let body: Uint8Array;
     try { body = fromB64url(stored.slice(SEALED_TEXT_PREFIX.length)); } catch { throw new SealRefused(`the sealed ${p.table}.${p.column} of ${p.ref} is malformed`); }
-    return new TextDecoder("utf-8", { fatal: true }).decode(await this.openBytes(body, p));
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(await this.openBytes(body, p));
   }
 }
 
