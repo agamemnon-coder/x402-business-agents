@@ -537,6 +537,8 @@ describe("sign one with Face ID and a post-quantum key (the passkey's PRF unlock
     const path = (await c.req("POST", "/v1/pilot/share", { key: A.session })).json.path as string;
     const html = await (await c.fetch(`${ORIGIN}${path}`)).text();
     expect(html).toContain("Signed with Face ID and a post-quantum key (ML-DSA-87), both verified.");
+    // The seal's slot carries the exact terms' hash, the signatures it really carried, and what was asked instead.
+    expect(html).toContain(`data-purser-seal="payment" data-terms-sha256="${proposal.terms_sha256}" data-state="signed" data-signatures="passkey,pq" data-asked-sha256="`);
     expect(html).not.toMatch(/quantum-proof/i);
   });
 });

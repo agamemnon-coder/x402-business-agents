@@ -93,10 +93,18 @@ export const COPY = {
 
 export const PILOT_CSS = `
 @font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{--bg:#f6f6f7;--card:#fff;--raise:#f0f0f2;--line:#e3e3e7;--text:#17181b;--muted:#5d6068;--accent:#2469db;--on:#fff;--solid:#17181b;--solid-t:#fff;--warn:#8a5300;--track:#c9cad0;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#17181a;--card:#212225;--raise:#2b2c30;--line:#313237;--text:#f3f3f5;--muted:#a5a8b0;--accent:#62a8ff;--on:#0b1220;--solid:#f3f3f5;--solid-t:#17181b;--warn:#f0b35a;--track:#46484f}}
+:root{color-scheme:light dark;
+  /* Every colour of the page, here and only here (the public site's palette, 21 Dec 2026: paper and ink; night in the
+     dark). The shared layer on the site's branch carries the same values. */
+  --paper:#eef3f4;--ink:#0b1c2c;--soft:#46596a;--rule:#c5d1d6;--night:#0a1826;--teal:#007f78;--cobalt:#1f3fd6;--violet:#7429cf;--rose:#cc1f73;--refused:#d1320a;
+  --bg:var(--paper);--card:#fbfdfd;--raise:#e2eaec;--line:var(--rule);--text:var(--ink);--muted:var(--soft);--accent:var(--cobalt);--on:#fbfdfd;--solid:var(--ink);--solid-t:var(--paper);--warn:#b42a07;--track:#b3c2c8;--thumb:#fbfdfd;--print-bg:#fff;--print-ink:#000;--print-line:#ccc}
+@media(prefers-color-scheme:dark){:root{--paper:#eef3f4;--teal:#2ec4b6;--cobalt:#8ea2ff;--violet:#b48cff;--rose:#ff6aa8;--refused:#ff7a52;
+  --bg:var(--night);--card:#10243a;--raise:#173049;--line:#26425c;--text:var(--paper);--muted:#a9bac6;--accent:var(--cobalt);--on:var(--night);--solid:var(--paper);--solid-t:var(--ink);--warn:var(--refused);--track:#3a5670;--thumb:var(--paper)}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-a{color:inherit}h1,h2,h3,p{margin:0}h2{font-size:28px;line-height:1.2;letter-spacing:-.03em;font-weight:600}
+a{color:inherit}h1,h2,h3,p{margin:0}h2{font-family:"Mona Sans",Inter,system-ui,sans-serif;font-stretch:112%;font-weight:720;font-size:32px;line-height:1.12;letter-spacing:-.045em}
+/* The payment's seal (the site's seal module, branch site-new): drawn into this slot from the exact terms' SHA-256; the
+   page writes only the slot and its words. Empty until the module is on the page. */
+.seal-slot{width:96px;height:96px;flex:none}.seal-slot:empty{display:none}
 h2:focus{outline:none}.m{color:var(--muted)}.s{font-size:14px}.w{max-width:1200px;margin:0 auto;padding:0 32px}
 header{height:72px;display:flex;align-items:center;gap:28px}header .logo{display:flex;gap:10px;align-items:center;font-weight:600;font-size:18px;text-decoration:none;margin-right:auto}header a.n{color:var(--muted);text-decoration:none;font-size:15px}
 .logo i{width:30px;height:30px;border-radius:9px;background:var(--solid);display:grid;place-items:center}.logo svg{width:20px;stroke:var(--solid-t);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -107,8 +115,8 @@ header{height:72px;display:flex;align-items:center;gap:28px}header .logo{display
 .amt,.sum b,.lim output{font-variant-numeric:tabular-nums}.amt{font-weight:600;font-size:17px;white-space:nowrap}.st{min-width:150px;display:flex;justify-content:flex-end;font-size:14px;color:var(--muted);white-space:nowrap;align-items:center;gap:7px}.st.w1{color:var(--warn)}
 .ic{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .lim{display:grid;grid-template-columns:1fr auto;gap:4px 20px;padding:20px 22px}.lim output{font-size:24px;font-weight:600;letter-spacing:-.02em}.lim input{grid-column:1/-1;margin:14px 0 2px}
-input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;background:none;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--f,10%),var(--track) var(--f,10%))}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:#fff;border:1px solid var(--line)}
-input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid var(--line)}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;background:none;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--f,10%),var(--track) var(--f,10%))}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:var(--thumb);border:1px solid var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--thumb);border:1px solid var(--line)}
 input[type=text]{font:400 16px/1.4 Inter,system-ui,sans-serif;width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 label.opt{display:flex;gap:14px;align-items:flex-start;padding:18px 22px;cursor:pointer}label.opt+label.opt{border-top:1px solid var(--line)}label.opt input{margin:4px 0 0;width:18px;height:18px;accent-color:var(--accent);flex:none}label.opt b{font-weight:600;display:block}
 label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-size:14px;color:var(--muted)}label.tick input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent);flex:none}
@@ -124,7 +132,7 @@ footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);f
 @media (prefers-reduced-motion:no-preference){.row{transition:background-color .18s}}
 @media(max-width:760px){.w{padding:0 18px}h2{font-size:24px}header{height:64px;gap:12px}header a.n{display:none}.pilot{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:12px}.side button{display:none}.side p{display:block;color:var(--muted);font-size:14px}
 .row{padding:16px;gap:8px 12px;flex-wrap:wrap}.row>div:first-child{flex:1 1 55%}.st{width:100%;justify-content:flex-start;min-width:0}.lim{padding:16px}.x{padding:16px;flex-direction:column;align-items:stretch}.x .b{justify-content:center}.sum b{font-size:19px}.sum div{padding:16px 12px}.pt{flex-direction:column;align-items:flex-start}.acts .b{flex:1 1 auto}}
-@media print{header,footer,.side,.acts,.noprint{display:none!important}.pilot{display:block;padding:0}body{background:#fff;color:#000}.card{border-color:#ccc}}
+@media print{header,footer,.side,.acts,.noprint{display:none!important}.pilot{display:block;padding:0}body{background:var(--print-bg);color:var(--print-ink)}.card{border-color:var(--print-line)}}
 `;
 
 const LOGO = `<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></svg></i>`;
@@ -200,6 +208,9 @@ function drawSide(k){
     if(done||(i>2&&S.tenant&&state&&state.invoices.length)){b.className=i===k?'on':'done';b.addEventListener('click',()=>go(i))}else b.disabled=i!==k;
     side.append(b)});
 }
+// The payment's seal (the site's seal module draws it): a named slot with the exact terms' SHA-256, the signatures it
+// really carried and its state; the state is always in words beside it.
+function sealSlot(sha,state,sigs,asked){const d=el('div','seal-slot');d.dataset.purserSeal='payment';d.dataset.termsSha256=sha;d.dataset.state=state;d.dataset.signatures=sigs;if(asked)d.dataset.askedSha256=asked;d.setAttribute('role','img');d.setAttribute('aria-label',state==='refused'?'Seal: the change does not match what you signed':'Seal of the exact terms you signed');return d}
 function head(h,p,extra){const d=el('div','pt',[el('div','',[el('h2','',h),p?el('p','m',p):null])]);if(extra)d.append(extra);return d}
 function note(t,warn){return el('p','note'+(warn?' w1':''),t)}
 
@@ -350,13 +361,13 @@ function step4(){
         if(a.status!==200||a.json.status!=='approved')throw new Error(words(a.json,'The signature was refused.'));
         kind.remove();
         const fp=el('details','fp',[el('summary','','Details'),el('div','','Fingerprint of the exact terms: '+prop.terms_sha256)]);
-        x.replaceChildren(el('div','',[el('b','',pq?C.signedBoth:C.signedPasskey),fp]),el('span','st',[icon('ok'),'Signed']));
+        x.replaceChildren(sealSlot(prop.terms_sha256,'signed',pq?'passkey,pq':'passkey'),el('div','',[el('b','',pq?C.signedBoth:C.signedPasskey),fp]),el('span','st',[icon('ok'),'Signed']));
         const t=await api('GET','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/terms');
         const signed=t.json.terms,changed=Object.assign({},signed,{amount:(Math.round(Number(signed.amount)*100)+1)/100+''});
         changed.amount=Number(changed.amount).toFixed(2);
         const one=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:changed,credential:cred},pq?{pq}:{}));
         const refused=one.status===200&&one.json.outcome==='refused';
-        card.append(el('div','x'+(refused?' w1':''),[el('div','',[el('b','',refused?C.refused:'Not refused: '+(one.json.outcome||one.status)),el('div','m s','You signed '+money(signed.currency,signed.amount)+'. Someone asked for '+money(changed.currency,changed.amount)+'.')]),el('span','st w1',[icon('hold'),'Refused'])]));
+        card.append(el('div','x'+(refused?' w1':''),[refused&&one.json.sent_sha256?sealSlot(prop.terms_sha256,'refused',pq?'passkey,pq':'passkey',one.json.sent_sha256):null,el('div','',[el('b','',refused?C.refused:'Not refused: '+(one.json.outcome||one.status)),el('div','m s','You signed '+money(signed.currency,signed.amount)+'. Someone asked for '+money(changed.currency,changed.amount)+'.')]),el('span','st w1',[icon('hold'),'Refused'])]));
         const paid=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:signed,credential:cred},pq?{pq}:{}));
         card.append(el('div','x',[el('div','',[el('b','',paid.json.outcome==='paid'?'Paid in sandbox':'Not paid: '+words(paid.json,paid.json.outcome||'')),el('div','m s',C.paidLine)])]));
         tell(C.refused);finish();
@@ -378,7 +389,7 @@ function step5(){
   const T=st.totals;main.append(el('div','card sum',[el('div','',[el('span','m s','Would pay itself'),el('b','',money('EUR',(T.would_pay.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Needs your signature'),el('b','',money('EUR',(T.needs_you.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Held'),el('b','',money('EUR',(T.held.cents/100).toFixed(2)))])]));
   main.append(el('div','lab',[el('span','','Why')]));const why=el('div','card');for(const i of st.invoices)why.append(invoiceRow(i,i.why));main.append(why);
   const sg=st.standins.find((x)=>x.paid);
-  if(sg)main.append(el('div','lab',[el('span','','The signature')]),el('div','card',el('div','row',[el('div','',[el('b','',sg.signatures==='passkey_and_pq'?C.signedBoth:C.signedPasskey),el('span','m s',(sg.one_cent&&sg.one_cent.outcome==='refused'?'One cent changed after signing: refused, nothing paid. ':'')+'The test copy, '+money(sg.currency,sg.total)+', was paid on the simulated bank: test money.')]),el('span','st',[icon('ok'),'Signed'])])));
+  if(sg)main.append(el('div','lab',[el('span','','The signature')]),el('div','card',el('div','row',[sg.paid&&sg.paid.signed_sha256?sealSlot(sg.paid.signed_sha256,'signed',sg.signatures==='passkey_and_pq'?'passkey,pq':'passkey',sg.one_cent&&sg.one_cent.sent_sha256):null,el('div','',[el('b','',sg.signatures==='passkey_and_pq'?C.signedBoth:C.signedPasskey),el('span','m s',(sg.one_cent&&sg.one_cent.outcome==='refused'?'One cent changed after signing: refused, nothing paid. ':'')+'The test copy, '+money(sg.currency,sg.total)+', was paid on the simulated bank: test money.')]),el('span','st',[icon('ok'),'Signed'])])));
   main.append(note('Nothing was paid to a real account. Amounts in euros; other currencies are listed but not added up. Your limit: '+eur0(st.limit.cents)+'.'));
   main.append(el('div','lab',[el('span','',C.dataHead)]));
   const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
@@ -434,7 +445,8 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
     const st = `<span class="st${warn ? " w1" : ""}">${i.verdict === "needs_you" ? "" : warn ? I.hold : I.ok}${esc(VERDICT_WORDS[i.verdict])}</span>`;
     return `<div class="row"><div><b>${esc(i.label)}</b><span class="m s">${esc(i.why)}</span></div><span class="amt">${esc(money(i.currency, i.total))}</span>${st}</div>`;
   }).join("");
-  const signed = b.signed ? `<div class="lab"><span>The signature</span></div><div class="card"><div class="row"><div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.fingerprint)}…${b.signed.one_cent_refused ? ". One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""} ${b.signed.signatures === "passkey_and_pq" ? "Signed with Face ID and a post-quantum key (ML-DSA-87), both verified." : b.signed.signatures === "passkey" ? "Signed with Face ID alone: that device's passkey can't hold a post-quantum key." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
+  const seal = b.signed ? `<div class="seal-slot" data-purser-seal="payment" data-terms-sha256="${esc(b.signed.terms_sha256)}" data-state="signed" data-signatures="${b.signed.signatures === "passkey_and_pq" ? "passkey,pq" : "passkey"}"${b.signed.asked_sha256 ? ` data-asked-sha256="${esc(b.signed.asked_sha256)}"` : ""} role="img" aria-label="Seal of the exact terms signed"></div>` : "";
+  const signed = b.signed ? `<div class="lab"><span>The signature</span></div><div class="card"><div class="row">${seal}<div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.terms_sha256.slice(0, 12))}…${b.signed.one_cent_refused ? ". One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""} ${b.signed.signatures === "passkey_and_pq" ? "Signed with Face ID and a post-quantum key (ML-DSA-87), both verified." : b.signed.signatures === "passkey" ? "Signed with Face ID alone: that device's passkey can't hold a post-quantum key." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">

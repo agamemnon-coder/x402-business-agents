@@ -97,7 +97,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 
 async function walk(width: number, prf: boolean): Promise<void> {
   const tag = width >= 1000 ? "1440" : "390";
-  const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: "dark", ...(width < 1000 ? { isMobile: true, hasTouch: true } : {}) });
+  const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: "light", ...(width < 1000 ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
   const page = await ctx.newPage();
   const errors: string[] = [];
@@ -162,7 +162,7 @@ async function walk(width: number, prf: boolean): Promise<void> {
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/\/pilot\/r\/[0-9a-f]{32}\.\d{10}\./.test(link), `${tag}: a signed report link was copied`);
   await shot(page, `pilot-5-report-${tag}`);
-  const shared = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: "dark" });
+  const shared = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: "light" });
   const sp = await shared.newPage();
   await sp.goto(link);
   ok(await sp.getByRole("heading", { name: "What Purser would have done" }).isVisible(), `${tag}: the link opens the report in another browser`);
