@@ -42,6 +42,7 @@ jobs:
           node-version-file: .nvmrc
       - name: Check the key exchange (Node's OpenSSL must have ML-KEM) and the chain's CA keys
         run: |
+          set -o pipefail # a check piped into tee must still fail the step
           node -e 'console.log(`Node ${process.versions.node}, OpenSSL ${process.versions.openssl}`)'
           node scripts/pq-tls-check.ts | tee pq-tls.txt
           { echo '```'; cat pq-tls.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

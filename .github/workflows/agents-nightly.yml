@@ -141,6 +141,7 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          set -o pipefail # a command piped into tee must still fail the step
           git add -A docs/runs/agents-nightly docs/badges/agents-nightly.json docs/assets/pages/agents-nightly-dark.svg docs/assets/pages/agents-nightly-light.svg README.md docs/README.md
           if git diff --cached --quiet; then echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           git status --porcelain | grep -v '^[AM] ' && echo "::warning::files changed outside what the pull request carries (not committed)" || true
