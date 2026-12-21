@@ -89,7 +89,7 @@ const COLUMNS = {
   headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
   // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
   // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
-  a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "filed_kind", "failure", "created_at", "updated_at"],
+  a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "invoice_no", "filed_kind", "failure", "created_at", "updated_at"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;
@@ -385,6 +385,31 @@ export class TenantDb {
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       if (/NOT NULL constraint failed: agent_delegations\.registered_at/i.test(m)) return "too_many";
+      if (CONSTRAINT.test(m)) return "conflict";
+      throw e;
+    }
+  }
+
+  /**
+   * A supplier's A2A task, reserved against its caps in one statement (money-path review, 21 Dec 2026): created_at is
+   * NULL, and the insert fails, when the supplier already has `perDay` tasks since `day`, or `perPeriod` since `since`, or
+   * all suppliers together `total` since `since`; counted at commit, so two at once cannot both pass. "capped": a cap
+   * holds. "conflict": the same messageId was reserved meanwhile.
+   */
+  async reserveA2aTask(r: { id: string; counterparty: string; key_id: string; message_id: string; request_sha256: string; invoice_no: string; at: string }, caps: { day: string; since: string; perDay: number; perPeriod: number; total: number }): Promise<"inserted" | "capped" | "conflict"> {
+    for (const n of [caps.perDay, caps.perPeriod, caps.total]) if (!Number.isSafeInteger(n) || n < 0) throw new Error("bad cap");
+    const t = this.tenantId;
+    try {
+      await this.sql.run(`INSERT INTO a2a_tasks (tenant_id, id, counterparty, key_id, message_id, request_sha256, skill, state, invoice_id, invoice_no, filed_kind, failure, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'invoice_submit', 'filing', NULL, ?, NULL, NULL, (SELECT ? WHERE
+          (SELECT COUNT(*) FROM a2a_tasks WHERE tenant_id = ? AND counterparty = ? AND created_at >= ?) < ?
+          AND (SELECT COUNT(*) FROM a2a_tasks WHERE tenant_id = ? AND counterparty = ? AND created_at >= ?) < ?
+          AND (SELECT COUNT(*) FROM a2a_tasks WHERE tenant_id = ? AND created_at >= ?) < ?), ?)`,
+      [t, r.id, r.counterparty, r.key_id, r.message_id, r.request_sha256, r.invoice_no, r.at, t, r.counterparty, caps.day, caps.perDay, t, r.counterparty, caps.since, caps.perPeriod, t, caps.since, caps.total, r.at]);
+      return "inserted";
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (/NOT NULL constraint failed: a2a_tasks\.created_at/i.test(m)) return "capped";
       if (CONSTRAINT.test(m)) return "conflict";
       throw e;
     }

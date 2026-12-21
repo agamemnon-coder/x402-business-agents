@@ -199,6 +199,7 @@ jobs:
           PURSER_TRANSPARENCY_KEY: ${{ secrets.PURSER_TRANSPARENCY_KEY }}
           PROVENANCE: ${{ needs.build.outputs.provenance }}
         run: |
+          set -o pipefail # a check piped into tee must still fail the step
           npm run code-transparency -- publish --bundle "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/code-manifests" --provenance "$PROVENANCE" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
