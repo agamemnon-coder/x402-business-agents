@@ -113,13 +113,13 @@ export function cfErrorHtml(p: CfErrorPage): string {
   ].join("");
 }
 
-let cspOnce: Promise<string> | undefined;
+/** The CSP once it is known: the words, never the promise of them (cloud/src/oncePerDb.ts). */
+let cspKept: string | undefined;
 /** The pages' CSP: nothing loads, nothing runs, nothing frames them; the one style allowed by its SHA-256. */
-export function cfErrorCsp(): Promise<string> {
-  return (cspOnce ??= crypto.subtle.digest("SHA-256", new TextEncoder().encode(STYLE)).then((d) => {
-    const b64 = btoa(String.fromCharCode(...new Uint8Array(d)));
-    return `default-src 'none'; style-src 'sha256-${b64}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
-  }));
+export async function cfErrorCsp(): Promise<string> {
+  if (cspKept) return cspKept;
+  const b64 = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(STYLE)))));
+  return (cspKept = `default-src 'none'; style-src 'sha256-${b64}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
 }
 
 /** GET or HEAD on /cf-errors/<kind>: the page, 200, noindex; null for any other request. */
