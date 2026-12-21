@@ -2341,15 +2341,16 @@ export class EngineHost {
   /**
    * What the engine holds of one sandbox invoice's document (21 Dec 2026, A2A; money-path review A1, A4): the SHA-256 of
    * the PDF it would file (deterministic: the same invoice, key and company make the same bytes), whether that document is
-   * filed, and its invoice when it was read. Files nothing, reads nothing new.
+   * filed, and its invoice when it was read. `earlierSha`: the document as an earlier try had it (the company's name on
+   * it was another one then): whether that one is filed. Files nothing, reads nothing new.
    */
-  sandboxDocument(inv: SandboxInvoice): Promise<{ sha256: string; filed: boolean; invoice: InvoiceView | null }> {
+  sandboxDocument(inv: SandboxInvoice, earlierSha?: string): Promise<{ sha256: string; filed: boolean; earlier_filed: boolean; invoice: InvoiceView | null }> {
     return this.act(async () => {
       const { db } = this.deps;
       const sha = sha256(await sandboxPdf(inv, this.deps.company.name));
-      const filed = !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha);
+      const has = (x: string) => !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(x);
       const row = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
-      return { sha256: sha, filed, invoice: row ? this.invoice(row.id) : null };
+      return { sha256: sha, filed: has(sha), earlier_filed: earlierSha !== undefined && has(earlierSha), invoice: row ? this.invoice(row.id) : null };
     });
   }
 

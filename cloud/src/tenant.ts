@@ -94,6 +94,11 @@ const COLUMNS = {
 
 /** A supplier's A2A caps (cloud/src/a2aCounterparty.ts capsOf): since the day's and the period's start. */
 export interface A2aCaps { day: string; since: string; perDay: number; perPeriod: number; total: number }
+/**
+ * filed_kind of a task still filing that was sent again: from then on another request may be filing it, so its first try,
+ * when refused, may no longer say that nothing was filed (cloud/src/a2aCounterparty.ts attempt).
+ */
+export const A2A_RETRIED = "retried";
 /** The caps as one condition, the task itself (by id) left out of its counts. */
 function a2aCapSql(t: string, counterparty: string, id: string, caps: A2aCaps): Stmt {
   for (const n of [caps.perDay, caps.perPeriod, caps.total]) if (!Number.isSafeInteger(n) || n < 0) throw new Error("bad cap");
@@ -426,14 +431,17 @@ export class TenantDb {
   }
 
   /**
-   * A failed A2A task tried again (money-path review A2): back to filing only while it is still failed and the supplier's
-   * caps hold with it counted today and in this period (created_at becomes now), in one statement. False: capped, or
-   * another request took it first.
+   * An A2A task reserved again before it is tried again (money-path review A2 and the third review), in one statement: only
+   * while the supplier's caps hold with it counted today and in this period (created_at becomes now), with the document
+   * as it is now, so a later try finds the invoice by it. `failed`: back to filing. `filing`: one reserved before today,
+   * marked as tried again (A2A_RETRIED). False: capped, or another request took it first.
    */
-  async rereserveA2aTask(id: string, counterparty: string, at: string, caps: A2aCaps): Promise<boolean> {
+  async rereserveA2aTask(task: { id: string; counterparty: string; from: "failed" | "filing"; doc_sha256: string }, at: string, caps: A2aCaps): Promise<boolean> {
     const t = this.tenantId;
-    const cond = a2aCapSql(t, counterparty, id, caps);
-    const r = await this.sql.run(`UPDATE a2a_tasks SET state = 'filing', failure = NULL, created_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND counterparty = ? AND state = 'failed' AND ${cond.sql}`, [at, at, t, id, counterparty, ...cond.params]);
+    const cond = a2aCapSql(t, task.counterparty, task.id, caps);
+    const stale = task.from === "filing";
+    const r = await this.sql.run(`UPDATE a2a_tasks SET state = 'filing', failure = NULL, filed_kind = ?, doc_sha256 = ?, created_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND counterparty = ? AND state = ?${stale ? " AND created_at < ?" : ""} AND ${cond.sql}`,
+      [stale ? A2A_RETRIED : null, task.doc_sha256, at, at, t, task.id, task.counterparty, task.from, ...(stale ? [caps.day] : []), ...cond.params]);
     return r.changes === 1;
   }
 

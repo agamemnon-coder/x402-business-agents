@@ -218,7 +218,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
       fileSandbox: async (doc, inbox) => (await host()).fileSandbox(doc, inbox),
-      sandboxDocument: async (doc) => (await host()).sandboxDocument(doc),
+      sandboxDocument: async (doc, earlier) => (await host()).sandboxDocument(doc, earlier),
       sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),
       terms: async (id) => {
         await host();

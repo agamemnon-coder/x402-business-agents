@@ -2,7 +2,8 @@
 // and ctx.storage.transactionSync, both synchronous). The engine's modules call their ledger through
 // db.prepare(sql).get/all/run, db.exec, db.transaction(fn) with .immediate, db.pragma, db.close and db.name. (Three
 // record-making CLIs also call db.backup(); they run on Node only.) Nothing here imports from Node: the type of the
-// engine's handle is the only thing taken from ./open.ts, and ./sameLedger.ts imports nothing. What SqlStorage lacks, and the bridge:
+// engine's handle is the only thing taken from ./open.ts, and ./sameLedger.ts imports nothing. What SqlStorage lacks,
+// and the bridge:
 //
 //   prepared statements          none: exec(sql, ...values) only. prepare() keeps the SQL and its scanned parameters.
 //   named parameters (@a, :a)    values are positional only. The SQL is scanned for its parameters, in SQLite's own

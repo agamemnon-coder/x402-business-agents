@@ -572,3 +572,193 @@ describe("second review: a filed invoice is never called not filed, and none is 
     expect(list.json).toMatchObject({ truncated: false, items: [{ supplier: "Stockline Data GmbH", tasks: 1_050 }] });
   }, 120_000);
 });
+
+// --- The third money-path review (21 Dec 2026): two copies at once, a changed document, another day's cap ------------
+
+describe("third review: a task's state is true whoever asks, and the caps count an invoice when it is filed", () => {
+  type Eng = ReturnType<NonNullable<typeof c.env.engine>>;
+  const withEngine = (over: (real: Eng) => Partial<Eng>) => {
+    const real = c.env.engine!;
+    c.env.engine = (t) => { const e = real(t), o = over(e); return new Proxy(e, { get: (x, k) => (k in o ? Reflect.get(o, k) : Reflect.get(x, k)) }); };
+    return () => { c.env.engine = real; };
+  };
+  const lost = () => new Error("the connection to the engine was lost");
+  const rowOf = async (t: TestTenant, mid: string) => (await c.env.sql.first<{ id: string; state: string; invoice_id: string | null; doc_sha256: string; created_at: string }>("SELECT id, state, invoice_id, doc_sha256, created_at FROM a2a_tasks WHERE tenant_id = ? AND message_id = ?", [t.id, mid]))!;
+  const filedAs = async (t: TestTenant, no: string) => (await c.env.engine!(t.id).invoices()).filter((i) => i.invoice_no === no).length;
+  const quota = (t: TestTenant, n: number) => c.env.sql.run("UPDATE company_modes SET invoice_quota = ? WHERE tenant_id = ?", [n, t.id]);
+  /** 60 invoices came in by mail this month, and the company's quota leaves `n` more (a supplier's own caps stay open). */
+  const roomFor = async (t: TestTenant, n: number) => {
+    const at = c.clock.now.toISOString();
+    await c.env.sql.run("INSERT INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, 'mail', 60, ?) ON CONFLICT (tenant_id, month, channel) DO UPDATE SET n = 60", [t.id, at.slice(0, 7), at]);
+    await quota(t, 60 + n);
+  };
+  const submit = (k: string, no: string, mid?: string) => send(k, { skill: "invoice_submit", invoice: invoice(no) }, mid);
+  /** The task's own try never reaches the engine: it stays filing, nothing filed. */
+  const neverArrived = async (k: string, no: string, mid: string) => {
+    const back = withEngine(() => ({ fileSandbox: async () => { throw lost(); } }));
+    try { expect((await submit(k, no, mid)).json.result!.status!.state).toBe("submitted"); } finally { back(); }
+  };
+
+  /**
+   * Two copies of one message, the company's last invoice of the month. The first writes the task and stops just before
+   * it takes its quota slot; the second takes that slot and gets as far as `where` in the engine; then the first goes on
+   * and is refused by the quota.
+   */
+  async function lastSlotRace(slug: string, no: string, where: "filed" | "asked") {
+    const T = await pilot(slug);
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    await roomFor(T, 1);
+    let go!: () => void, reached!: () => void;
+    const release = new Promise<void>((r) => { go = r; });
+    const there = new Promise<void>((r) => { reached = r; });
+    const back = withEngine((e) => ({ fileSandbox: async (doc, inbox) => {
+      if (where === "asked") { reached(); await release; return e.fileSandbox(doc, inbox); }
+      const out = await e.fileSandbox(doc, inbox);
+      reached(); await release;
+      return out;
+    } }));
+    const sql = c.env.sql;
+    let second: ReturnType<typeof submit> | null = null;
+    c.env.sql = new Proxy(sql, { get: (o, key) => (key !== "run" ? Reflect.get(o, key).bind?.(o) ?? Reflect.get(o, key) : async (q: string, p?: unknown[]) => {
+      if (!second && /^UPDATE intake_counts SET n = n \+ 1/.test(q)) { second = submit(k, no, "last-slot"); await there; }
+      return o.run(q, p as never);
+    }) });
+    try {
+      const first = (await submit(k, no, "last-slot")).json;
+      const between = (await rowOf(T, "last-slot")).state;
+      go();
+      return { T, k, first, between, second: (await second!).json };
+    } finally { go(); c.env.sql = sql; back(); }
+  }
+
+  it("two copies at the last slot, the second's invoice filed but not yet written down: the first never says it was not", async () => {
+    const r = await lastSlotRace("a2a-r3-filed", "R3F-10", "filed");
+    expect(r.first.error).toBeUndefined();
+    expect(r.first.result!.status!.state).not.toBe("failed");
+    expect(r.between).not.toBe("failed");
+    expect(facts(r.second)).toMatchObject({ invoice_no: "R3F-10", status: "processing" });
+    expect((await rowOf(r.T, "last-slot")).state).toBe("filed");
+    expect(await filedAs(r.T, "R3F-10")).toBe(1);
+  }, 60_000);
+
+  it("two copies at the last slot, the second still on its way to the engine: the first does not say 'nothing was filed'", async () => {
+    const r = await lastSlotRace("a2a-r3-asked", "R3K-10", "asked");
+    expect(r.first.error).toBeUndefined();
+    expect(r.first.result!.status!.state).toBe("submitted");
+    expect(r.between).toBe("filing");
+    expect(facts(r.second)).toMatchObject({ invoice_no: "R3K-10", status: "processing" });
+    expect((await rowOf(r.T, "last-slot")).state).toBe("filed");
+    expect((await rpc(r.k, "tasks/get", { id: r.first.result!.id })).json.result!.status!.state).toBe("working");
+    expect(await filedAs(r.T, "R3K-10")).toBe(1);
+  }, 60_000);
+
+  it("a first try refused while the engine cannot say what it holds: submitted, never failed", async () => {
+    const T = await pilot("a2a-r3-mute");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    await roomFor(T, 0);
+    let asked = 0;
+    const back = withEngine((e) => ({ sandboxDocument: async (...a) => { if (++asked > 1) throw lost(); return e.sandboxDocument(...a); } }));
+    let first;
+    try { first = (await submit(k, "R3M-10", "mute")).json; } finally { back(); }
+    expect(first.result!.status!.state).toBe("submitted");
+    expect((await rowOf(T, "mute")).state).toBe("filing");
+  }, 60_000);
+
+  it("a failed task tried again after its document changed (the company's name on it): its invoice is found after a lost answer", async () => {
+    const T = await pilot("a2a-r3-renamed");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    await roomFor(T, 0);
+    notTaken((await submit(k, "R3N-10", "renamed")).json);
+    // As the row stands when the company had another name then: the SHA-256 of a document the engine never got.
+    await c.env.sql.run("UPDATE a2a_tasks SET doc_sha256 = ? WHERE tenant_id = ? AND message_id = 'renamed'", ["f".repeat(64), T.id]);
+    await quota(T, 65);
+    const back = withEngine((e) => ({ fileSandbox: async (doc, inbox) => { await e.fileSandbox(doc, inbox); throw lost(); } }));
+    try { await submit(k, "R3N-10", "renamed"); } finally { back(); }
+    const got = await rpc(k, "tasks/get", { id: (await rowOf(T, "renamed")).id });
+    expect(facts(got.json)).toMatchObject({ invoice_no: "R3N-10", status: "processing" });
+    expect(await filedAs(T, "R3N-10")).toBe(1);
+  }, 60_000);
+
+  it("a filing task whose document changed: filed under the new one only when the engine never got the first", async () => {
+    const T = await pilot("a2a-r3-changed");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    await neverArrived(k, "R3C-10", "changed");
+    await c.env.sql.run("UPDATE a2a_tasks SET doc_sha256 = ? WHERE tenant_id = ? AND message_id = 'changed'", ["e".repeat(64), T.id]);
+    expect(facts((await submit(k, "R3C-10", "changed")).json)).toMatchObject({ invoice_no: "R3C-10" });
+    expect(await filedAs(T, "R3C-10")).toBe(1);
+
+    // The engine has the first document, filed and not read: another one is never filed beside it.
+    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    try { await submit(k, "R3C-20", "changed-2"); } finally { chaos.at = null; }
+    const renamed = <D extends { supplier: { street: string } }>(doc: D): D => ({ ...doc, supplier: { ...doc.supplier, street: "Another name on the paper 1" } });
+    let filedMore = 0;
+    const back = withEngine((e) => ({
+      sandboxDocument: (doc, ...rest) => e.sandboxDocument(renamed(doc), ...rest),
+      fileSandbox: (doc, inbox) => { filedMore++; return e.fileSandbox(renamed(doc), inbox); },
+    }));
+    try { expect((await submit(k, "R3C-20", "changed-2")).json.result!.status!.state).toBe("submitted"); } finally { back(); }
+    expect(filedMore).toBe(0);
+    // Under the name it had, the first document is read, once.
+    expect(facts((await submit(k, "R3C-20", "changed-2")).json)).toMatchObject({ invoice_no: "R3C-20" });
+    expect(await filedAs(T, "R3C-20")).toBe(1);
+  }, 60_000);
+
+  it("a task left filing last month and sent again counts in the month it is filed: past the cap nothing is filed, and it never says failed", async () => {
+    const T = await c.tenant("a2a-r3-month", { sandbox: true });
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    const start = c.clock.now;
+    const next = (n: number) => new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + n, 2, 12));
+    try {
+      await quota(T, 8); // a quarter for each supplier: 2 a month
+      for (const no of ["R3L-10", "R3L-20"]) await neverArrived(k, no, no);
+      c.clock.now = next(1);
+      for (const no of ["R3L-30", "R3L-40"]) expect((await submit(k, no)).json.error, no).toBeUndefined();
+      const again = (await submit(k, "R3L-10", "R3L-10")).json;
+      expect(again.error).toBeUndefined();
+      expect(again.result!.status!.state).toBe("submitted");
+      expect(await filedAs(T, "R3L-10")).toBe(0);
+      expect(await used(T)).toBe(2);
+      // The month after there is room for two: both old ones are filed, and they are that month's two.
+      c.clock.now = next(2);
+      for (const no of ["R3L-10", "R3L-20"]) expect(facts((await submit(k, no, no)).json).invoice_no).toBe(no);
+      expect((await rowOf(T, "R3L-10")).created_at).toBe(next(2).toISOString());
+      notTaken((await submit(k, "R3L-50")).json);
+      expect(await used(T)).toBe(2);
+    } finally { c.clock.now = start; }
+  }, 120_000);
+
+  it("a task left filing yesterday counts in today's ten; one the engine already filed is found without counting again", async () => {
+    const T = await pilot("a2a-r3-day");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    const start = c.clock.now;
+    try {
+      await neverArrived(k, "R3D-00", "r3d-old");
+      const back = withEngine((e) => ({ fileSandbox: async (doc, inbox) => { await e.fileSandbox(doc, inbox); throw lost(); } }));
+      try { await submit(k, "R3D-01", "r3d-filed"); } finally { back(); }
+      c.clock.now = new Date(start.getTime() + 86_400_000);
+      await quota(T, 1000);
+      for (let i = 1; i <= A2A_SUPPLIER_CAPS.perDay; i++) expect((await submit(k, `R3D-${i}0`)).json.error, String(i)).toBeUndefined();
+      expect((await submit(k, "R3D-00", "r3d-old")).json.result!.status!.state).toBe("submitted");
+      expect(await filedAs(T, "R3D-00")).toBe(0);
+      expect(facts((await submit(k, "R3D-01", "r3d-filed")).json)).toMatchObject({ invoice_no: "R3D-01" });
+      expect((await rowOf(T, "r3d-filed")).created_at).toBe(start.toISOString());
+    } finally { c.clock.now = start; }
+  }, 120_000);
+
+  it("two copies of an old filing task sent at once are counted once and file one invoice", async () => {
+    const T = await c.tenant("a2a-r3-twice", { sandbox: true });
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    const start = c.clock.now;
+    try {
+      await quota(T, 8);
+      await neverArrived(k, "R3T-10", "twice");
+      c.clock.now = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 2, 12));
+      expect((await submit(k, "R3T-20")).json.error).toBeUndefined();
+      const both = await Promise.all([submit(k, "R3T-10", "twice"), submit(k, "R3T-10", "twice")]);
+      for (const r of both) expect(r.json.result!.status!.state).not.toBe("failed");
+      expect((await rowOf(T, "twice")).state).toBe("filed");
+      expect(await filedAs(T, "R3T-10")).toBe(1);
+      notTaken((await submit(k, "R3T-30")).json);
+    } finally { c.clock.now = start; }
+  }, 120_000);
+});

@@ -221,8 +221,8 @@ export interface EngineApi {
    * `inbox`: the company's address the e-mail is to.
    */
   fileSandbox(doc: SandboxInvoice, inbox?: string): Promise<UploadResult>;
-  /** What the engine holds of one sandbox invoice's document: its PDF's SHA-256, whether it is filed, its invoice (files nothing; A2A, 21 Dec 2026). */
-  sandboxDocument(doc: SandboxInvoice): Promise<{ sha256: string; filed: boolean; invoice: InvoiceView | null }>;
+  /** What the engine holds of one sandbox invoice's document: its PDF's SHA-256, whether it is filed, its invoice; `earlierSha`: whether the document an earlier try had is filed (files nothing; A2A, 21 Dec 2026). */
+  sandboxDocument(doc: SandboxInvoice, earlierSha?: string): Promise<{ sha256: string; filed: boolean; earlier_filed: boolean; invoice: InvoiceView | null }>;
   /**
    * The pilot sandbox's reset (src/engine/host.ts sandboxReset): never a wipe. Refused while any payment is not settled
    * or a payout at Airwallex is not reconciled; otherwise the invoices not yet paid are archived (rejected, audited).
