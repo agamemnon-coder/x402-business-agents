@@ -89,7 +89,7 @@ Every place in the code where a model or a statistical model makes an output, fo
 | Ask Purser on the appliance (the owner's own workstation) | One question to Claude or a local model; private data only to the local model | The owner | Transparency (labelled) | Every answer is labelled "AI answer" and marked `data-ai-generated` ([appliance/workstation/ui/askpurser.js](../../appliance/workstation/ui/askpurser.js)) |
 | MCP server, WebMCP, agent API and A2A agent cards | Tools other AIs call; the answers are records Purser's code reads from the company's rows | No: their callers are AI systems | Not an AI system of Purser's | Code-written data; supplier-written fields are marked untrusted. A review note a model wrote passes through as data with its author |
 | Pilot requests (the pilot desk) | The owner reads each request | Not AI | Not AI | The Workers AI first read of a request was removed on 15 Dec 2026 and its table dropped ([worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts)) |
-| Cloudflare AI Gateway | Not used: no gateway binding or URL in the code at this commit | | | Recorded so a later reader does not assume one |
+| Cloudflare AI Gateway | Optional relay for Claude calls, off unless the owner sets `ANTHROPIC_GATEWAY_URL` (src/lib/anthropicBase.ts, 21 Dec 2026); the owner's gateway keeps no logs (no prompts or answers stored) and rate-limits to 60 requests a minute | | | Not a model and adds none: the same Claude call, relayed by Cloudflare (already a sub-processor) |
 
 ## Prohibited practices (Art. 5)
 
