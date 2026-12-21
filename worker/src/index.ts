@@ -117,10 +117,12 @@ export interface Env extends GatewayEnv {
   PILOT_OWNER_EMAILS?: string;
   /**
    * The key pilot requests' sample invoices and optional fields are sealed under at rest (./pilotSeal.ts, 21 Dec 2026):
-   * a Worker secret of at least 32 characters the owner sets with wrangler secret put. Unset: the relay token is used,
-   * under its own salt; nothing is stored plain either way.
+   * a Worker secret of at least 32 characters the owner sets with wrangler secret put. Unset: nothing is sealed, and
+   * /inbox says so. Never the relay token (rotating it would lose what it sealed).
    */
   PILOT_SEAL_KEY?: string;
+  /** The seal key before a rotation (docs/security/key-management.md): it opens what it sealed until the sweep has re-sealed it. */
+  PILOT_SEAL_KEY_PREVIOUS?: string;
   /** /inbox opened by the owner's Cloudflare Access login (./inboxSession.ts): the team domain and the app's audience tag. */
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
@@ -268,12 +270,12 @@ export class RelayObject extends DurableObject<Env> {
   private pilotDesk(): PilotDesk {
     // The terms (src/lib/legalEntity.ts): asked for only while PURSER_LEGAL_ENTITY parses, as /terms is served only then.
     const terms = parseLegalEntity(this.env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null;
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>),
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), ...(this.env.PILOT_SEAL_KEY_PREVIOUS ? { sealKeyPrevious: this.env.PILOT_SEAL_KEY_PREVIOUS } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>),
       // The Growth desk behind the same key. It reads a company's page with the fetch that logs no host: the host names the company.
       growth: { agents: growthAgentSource(this.env, aiFetch(this.env)), page: pageReader((url, init) => fetchWithoutHostLog()(url, init)), sender: growthSender(this.env), work: PAGES.growthWork ?? [] } }));
   }
   /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
-  async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number } }> {
+  async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number; failed: number } }> {
     const desk = this.pilotDesk();
     const pruned = desk.prune();
     return { ...pruned, sealed: await desk.sealPending() };

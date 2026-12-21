@@ -11,7 +11,8 @@
 //   the pilot desk every table of /business's pilot desk keyed by a request is erased by a subject request and pruned.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EDGE_TENANT_TABLES, EXPORT_EXTRA_TABLES, KEPT_PAST_PURGE, LAZY_TENANT_TABLES, PURGE_ACCESS_TABLES, exportTenant, purgeExpired } from "../cloud/src/privacy.js";
+import { EDGE_TENANT_TABLES, EXPORT_EXTRA_COLUMNS, EXPORT_EXTRA_TABLES, KEPT_PAST_PURGE, LAZY_TENANT_TABLES, PURGE_ACCESS_TABLES, PURGE_BY_TENANT_COLUMN, exportTenant, purgeExpired } from "../cloud/src/privacy.js";
+import { KYB_TABLE } from "../cloud/src/pilotKyb.js";
 import { GUARD_SCHEMA } from "../cloud/src/guard.js";
 import type { Blobs, Sql, SqlValue } from "../cloud/src/store.js";
 import { TENANT_TABLES } from "../cloud/src/tenant.js";
@@ -25,10 +26,13 @@ for (const m of DOC.matchAll(/^\| ((?:`[a-z_0-9]+`(?:, )?)+) \| (Secret|Restrict
 /** Tables a migration builds only to rename over an older one (SQLite's way to change a column): never a table of their own. */
 const RENAMED = new Set<string>();
 for (const f of readdirSync("cloud/migrations").filter((n) => n.endsWith(".sql")).map((n) => `cloud/migrations/${n}`)) for (const m of readFileSync(f, "utf8").matchAll(/ALTER TABLE ([a-z_0-9]+) RENAME TO/g)) RENAMED.add(m[1]!);
-const cloudTables = [...schemaTables()].filter(([t, v]) => [...v.files].some((f) => f.startsWith("cloud/")) && !RENAMED.has(t));
-const tenantTables = cloudTables.filter(([, v]) => v.columns.has("tenant_id")).map(([t]) => t);
+const SCHEMA = schemaTables();
+const cloudTables = [...SCHEMA].filter(([t, v]) => [...v.files].some((f) => f.startsWith("cloud/")) && !RENAMED.has(t));
+/** A company's rows are named by tenant_id, or in a few tables by a column called tenant (review, 21 Dec: awx_act_spend). */
+const tenantTables = cloudTables.filter(([, v]) => v.columns.has("tenant_id") || v.columns.has("tenant")).map(([t]) => t);
 
-const PURGED = new Set<string>([...TENANT_TABLES, ...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES, ...PURGE_ACCESS_TABLES]);
+const PURGED = new Set<string>([...TENANT_TABLES, ...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES, ...PURGE_ACCESS_TABLES, ...PURGE_BY_TENANT_COLUMN]);
+const byTenantColumn = new Set<string>(PURGE_BY_TENANT_COLUMN);
 const EXPORTED = new Set<string>([...TENANT_TABLES, ...EXPORT_EXTRA_TABLES, "device_revocations"]);
 
 /** Restricted tables with a company's id that are not in its export, and why. */
@@ -58,7 +62,9 @@ const PERSON_COLUMN = /^(email|display_name|user_agent|ip|phone|signatory_name|n
 describe("every Purser Cloud table with a company's data has a decision", () => {
   it("the schema is read: the company tables are found", () => {
     expect(tenantTables.length).toBeGreaterThan(60);
-    expect(tenantTables).toEqual(expect.arrayContaining(["users", "guard_log", "card_actions", "pilot_kyb"]));
+    expect(tenantTables).toEqual(expect.arrayContaining(["users", "guard_log", "card_actions", "pilot_kyb", "awx_act_spend"]));
+    // A table keyed by `tenant` is purged by that column.
+    for (const t of tenantTables.filter((x) => !SCHEMA.get(x)!.columns.has("tenant_id"))) expect(byTenantColumn.has(t) || Object.hasOwn(KEPT_PAST_PURGE, t), t).toBe(true);
   });
 
   it("each is purged with the company, or kept by a rule of its own that is named", () => {
@@ -91,22 +97,61 @@ describe("every Purser Cloud table with a company's data has a decision", () => 
 });
 const EXTRA_SECRET = () => EXPORT_EXTRA_TABLES.filter((t) => level.get(t) === "Secret");
 
+/** A stand-in database for the purge: the companies due and their names, every statement recorded, one statement made to fail. */
+function purgeDb(ids: string[], failOn: (q: string, params: SqlValue[]) => boolean = () => false) {
+  const names = new Map(ids.map((id) => [id, "Company"]));
+  const ran: { sql: string; params: SqlValue[] }[] = [];
+  const apply = (q: string, params: SqlValue[]) => {
+    const m = /^UPDATE tenants SET name = '\[purged\]' WHERE id = \?$/.exec(q);
+    if (m) names.set(String(params[0]), "[purged]");
+    ran.push({ sql: q, params });
+  };
+  const sql: Sql = {
+    all: async <T>(q: string) => (/FROM tenants WHERE closed_at/.test(q) ? [...names].filter(([, n]) => n !== "[purged]").map(([id]) => ({ id })) : []) as T[],
+    first: async () => null,
+    run: async (q, params = []) => { if (failOn(q, params)) throw new Error("disk I/O error"); apply(q, params); return { changes: 0 }; },
+    // One transaction: all or nothing.
+    batch: async (st) => { if (st.some((x) => failOn(x.sql, x.params ?? []))) throw new Error("disk I/O error"); for (const x of st) apply(x.sql, x.params ?? []); },
+    exec: async () => undefined,
+  };
+  const blobs: Blobs = { put: async () => undefined, get: async () => null, delete: async () => undefined, list: async () => [] };
+  return { sql, blobs, ran, names };
+}
+
 describe("the purge deletes every listed table for the purged company only", () => {
-  it("names each table, scoped by the company's id", async () => {
-    const ran: { sql: string; params: SqlValue[] }[] = [];
-    const sql: Sql = {
-      all: async <T>(q: string) => (/FROM tenants WHERE closed_at/.test(q) ? [{ id: "t_gone" }] : []) as T[],
-      first: async () => null,
-      run: async (q, params = []) => { ran.push({ sql: q, params }); return { changes: 0 }; },
-      batch: async (st) => { for (const s of st) ran.push({ sql: s.sql, params: s.params ?? [] }); },
-      exec: async () => undefined,
-    };
-    const blobs: Blobs = { put: async () => undefined, get: async () => null, delete: async () => undefined, list: async () => [] };
+  it("names each table, scoped by the company's id, and marks the company purged last", async () => {
+    const { sql, blobs, ran } = purgeDb(["t_gone"]);
     expect(await purgeExpired(sql, blobs, new Date("2027-06-01T00:00:00Z"))).toEqual(["t_gone"]);
     for (const t of PURGED) {
-      expect(ran.some((r) => r.sql === `DELETE FROM ${t} WHERE tenant_id = ?` && r.params[0] === "t_gone"), t).toBe(true);
+      const col = byTenantColumn.has(t) ? "tenant" : "tenant_id";
+      expect(ran.some((r) => r.sql === `DELETE FROM ${t} WHERE ${col} = ?` && r.params[0] === "t_gone"), t).toBe(true);
     }
     for (const t of Object.keys(KEPT_PAST_PURGE)) expect(ran.some((r) => new RegExp(`DELETE FROM ${t}\\b`).test(r.sql)), t).toBe(false);
+    const mark = ran.findIndex((r) => r.sql.startsWith("UPDATE tenants SET name = '[purged]'"));
+    const lastDelete = ran.map((r) => r.sql.startsWith("DELETE FROM") && r.params[0] === "t_gone").lastIndexOf(true);
+    expect(mark).toBeGreaterThan(lastDelete);
+  });
+
+  it("a failure half way leaves the company unmarked and the others purged; the next run finishes it", async () => {
+    let broken = true;
+    const { sql, blobs, ran, names } = purgeDb(["t_a", "t_b"], (q, p) => broken && q === "DELETE FROM guard_log WHERE tenant_id = ?" && p[0] === "t_a");
+    const lines: string[] = [];
+    const spy = (s: unknown) => { lines.push(String(s)); };
+    const orig = console.error; console.error = spy;
+    try {
+      expect(await purgeExpired(sql, blobs, new Date("2027-06-01T00:00:00Z"))).toEqual(["t_b"]);
+    } finally { console.error = orig; }
+    expect(names.get("t_a")).toBe("Company");
+    expect(names.get("t_b")).toBe("[purged]");
+    expect(ran.some((r) => r.sql === "DELETE FROM users WHERE tenant_id = ?" && r.params[0] === "t_a")).toBe(false);
+    expect(lines.map((l) => JSON.parse(l) as { event: string; tenant: string })).toEqual([expect.objectContaining({ event: "purge_company_failed", tenant: "t_a" })]);
+    // The next run: the fault is gone, the company is taken again from the start and finished.
+    broken = false;
+    ran.length = 0;
+    expect(await purgeExpired(sql, blobs, new Date("2027-06-02T00:00:00Z"))).toEqual(["t_a"]);
+    expect(names.get("t_a")).toBe("[purged]");
+    for (const t of PURGED) expect(ran.some((r) => r.sql.startsWith(`DELETE FROM ${t} WHERE`) && r.params[0] === "t_a"), t).toBe(true);
+    expect(await purgeExpired(sql, blobs, new Date("2027-06-03T00:00:00Z"))).toEqual([]);
   });
 });
 
@@ -122,6 +167,17 @@ describe("the export carries the company's records outside its main tables, and 
     for (const t of EXPORT_EXTRA_TABLES) expect(Array.isArray(out[t]), t).toBe(true);
     expect(out.guard_incidents).toEqual([expect.objectContaining({ tenant_id: a.id, title: `title of ${a.id}` })]);
     expect(JSON.stringify(out)).not.toContain(b.id);
+  });
+
+  it("of the business identity check, only what the company supplied: never Purser's compliance notes", async () => {
+    const a = await c.tenant("cov-kyb");
+    await c.env.sql.exec(KYB_TABLE);
+    await c.env.sql.run(`INSERT INTO pilot_kyb (tenant_id, company_name, registration_number, country, signatory_name, signatory_email_domain, company_domain, domain_match, domain_mismatch_reason, screening_json, potential_hit_review, confirmed_by, confirmed_at, keep_until)
+      VALUES (?, 'Northwind BV', '12345678', 'NL', 'Ada Jansen', 'northwind.example', 'northwind.example', 0, 'INTERNAL-mismatch-note', '{"result":"INTERNAL-screening"}', 'INTERNAL-hit-review', 'INTERNAL-admin', '2026-12-21T00:00:00Z', '2033-12-31')`, [a.id]);
+    const out = await exportTenant(c.env.sql, a.id);
+    expect(out.pilot_kyb).toEqual([{ tenant_id: a.id, company_name: "Northwind BV", registration_number: "12345678", country: "NL", signatory_name: "Ada Jansen", signatory_email_domain: "northwind.example", company_domain: "northwind.example" }]);
+    expect(JSON.stringify(out)).not.toContain("INTERNAL");
+    expect(EXPORT_EXTRA_COLUMNS.pilot_kyb).not.toEqual(expect.arrayContaining(["screening_json"]));
   });
 });
 
