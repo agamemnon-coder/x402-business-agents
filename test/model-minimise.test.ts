@@ -105,7 +105,7 @@ describe("every call site sends the minimised prompt", () => {
     const calls: { input: unknown }[] = [];
     const ai: WorkersAi = { run: async (_m, input) => { calls.push({ input }); return { response: "ok" }; } };
     // Claude unreachable (an overloaded 529, before a word): the chain hands the same request to the fallback model.
-    const down: AskModel = () => ({ text: (async function* () { throw Object.assign(new Error("overloaded"), { status: 529 }); })(), done: async () => ({ micros: 0, stop: "stopped", content: [] }) });
+    const down: AskModel = () => ({ text: { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(Object.assign(new Error("overloaded"), { status: 529 })) }) }, done: async () => ({ micros: 0, stop: "stopped", content: [] }) });
     const m = askWithFallback(down, workersAiAskModel(ai, "@cf/meta/llama-3.3-70b-instruct-fp8-fast"), () => undefined);
     const s = m({ system: `You answer about Purser. ${PERSONAL}`, maxTokens: 100, messages: [
       { role: "user", content: PERSONAL },
