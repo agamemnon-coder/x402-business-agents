@@ -797,6 +797,6 @@ CREATE TABLE IF NOT EXISTS headless_kyb (tenant_id TEXT NOT NULL, id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS pilot_five (tenant_id TEXT NOT NULL PRIMARY KEY, identity_sha256 TEXT NOT NULL, company TEXT NOT NULL, limit_cents INTEGER NOT NULL CHECK (limit_cents > 0), created_at TEXT NOT NULL, expires_at TEXT NOT NULL, terms_version TEXT, terms_sha256 TEXT);
 CREATE INDEX IF NOT EXISTS pilot_five_by_identity ON pilot_five (identity_sha256, expires_at);
 CREATE TABLE IF NOT EXISTS pilot_five_standins (tenant_id TEXT NOT NULL, original_id TEXT NOT NULL, standin_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, original_id));
-CREATE TABLE IF NOT EXISTS pilot_five_events (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL, signed_sha256 TEXT, sent_sha256 TEXT, changed TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, proposal_id, kind));
+CREATE TABLE IF NOT EXISTS pilot_five_events (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL, signed_sha256 TEXT, sent_sha256 TEXT, changed TEXT NOT NULL, pq INTEGER NOT NULL DEFAULT 0 CHECK (pq IN (0, 1)), at TEXT NOT NULL, PRIMARY KEY (tenant_id, proposal_id, kind));
 CREATE TABLE IF NOT EXISTS pilot_five_reports (id TEXT NOT NULL PRIMARY KEY, tenant_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, body_json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS pilot_five_reports_by_tenant ON pilot_five_reports (tenant_id);

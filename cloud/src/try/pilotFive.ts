@@ -213,12 +213,17 @@ export async function startPilotFive(a: {
 
 // ---- The state -------------------------------------------------------------------------------------------------------
 
-export interface PilotFiveEvent { proposal_id: string; kind: "one_cent" | "paid"; outcome: string; signed_sha256: string | null; sent_sha256: string | null; changed: string[]; at: string }
+/** pq: the request carried the post-quantum key's signature beside the passkey's (where it is in force, the engine refuses one without). */
+export interface PilotFiveEvent { proposal_id: string; kind: "one_cent" | "paid"; outcome: string; signed_sha256: string | null; sent_sha256: string | null; changed: string[]; pq: boolean; at: string }
 export interface PilotFiveInvoice {
   id: string; label: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string | null; account_ending: string | null;
   read_by: string; verdict: Verdict; verdict_words: string; why: string; code: string | null; standin_id: string | null;
 }
-export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean }
+/**
+ * signatures: what the signed payment carried, "passkey_and_pq" (Face ID and a post-quantum key, ML-DSA-87) or
+ * "passkey" (Face ID alone: this device's passkey gives no PRF, so no post-quantum key could be bound); null unsigned.
+ */
+export interface PilotFiveStandin { original_id: string; id: string; vendor: string; total: string; currency: string; status: string; proposal_id: string | null; approved: boolean; one_cent: PilotFiveEvent | null; paid: PilotFiveEvent | null; alone: boolean; signatures: "passkey_and_pq" | "passkey" | null }
 export interface PilotFiveState {
   company: string; created_at: string; expires_at: string; limit: { currency: "EUR"; amount: string; cents: number };
   reader: { mode: "claude" | "parser"; used: number; allowance: number };
@@ -237,9 +242,9 @@ async function standinsOf(sql: Sql, tenantId: string): Promise<{ original_id: st
   return sql.all<{ original_id: string; standin_id: string }>("SELECT original_id, standin_id FROM pilot_five_standins WHERE tenant_id = ? ORDER BY created_at", [tenantId]);
 }
 async function eventsOf(sql: Sql, tenantId: string): Promise<PilotFiveEvent[]> {
-  const rows = await sql.all<{ proposal_id: string; kind: "one_cent" | "paid"; outcome: string; signed_sha256: string | null; sent_sha256: string | null; changed: string; at: string }>(
-    "SELECT proposal_id, kind, outcome, signed_sha256, sent_sha256, changed, at FROM pilot_five_events WHERE tenant_id = ?", [tenantId]);
-  return rows.map((r) => ({ ...r, changed: r.changed ? r.changed.split(",").filter(Boolean) : [] }));
+  const rows = await sql.all<{ proposal_id: string; kind: "one_cent" | "paid"; outcome: string; signed_sha256: string | null; sent_sha256: string | null; changed: string; pq: number; at: string }>(
+    "SELECT proposal_id, kind, outcome, signed_sha256, sent_sha256, changed, pq, at FROM pilot_five_events WHERE tenant_id = ?", [tenantId]);
+  return rows.map((r) => ({ ...r, pq: r.pq === 1, changed: r.changed ? r.changed.split(",").filter(Boolean) : [] }));
 }
 
 export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: string): Promise<PilotFiveState> {
@@ -252,6 +257,9 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
   const own = all.filter((i) => !standinIds.has(i.id));
   const totals: PilotFiveState["totals"] = { would_pay: { count: 0, cents: 0 }, needs_you: { count: 0, cents: 0 }, held: { count: 0, cents: 0 } };
   const standins: PilotFiveStandin[] = [];
+  // Both signatures are counted only where the company requires them (the engine then refuses a payment without the
+  // post-quantum key's): a leg sent to a company that has none in force proves nothing, so it says Face ID alone.
+  const hybrid = links.length ? !!(await engine.status()).require_hybrid?.enforced : false;
   for (const l of links) {
     const s = byId.get(l.standin_id);
     if (!s) continue;
@@ -259,7 +267,8 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
     const t = pid ? await engine.terms(pid) : null;
     standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved,
       one_cent: events.find((e) => e.proposal_id === pid && e.kind === "one_cent") ?? null, paid: events.find((e) => e.proposal_id === pid && e.kind === "paid") ?? null,
-      alone: s.status === "paid" && !events.some((e) => e.proposal_id === pid && e.kind === "paid") });
+      alone: s.status === "paid" && !events.some((e) => e.proposal_id === pid && e.kind === "paid"),
+      signatures: ((p) => (p ? (p.pq && hybrid ? "passkey_and_pq" : "passkey") : null))(events.find((e) => e.proposal_id === pid && e.kind === "paid")) });
   }
   const invoices = own.map((inv, i): PilotFiveInvoice => {
     let v = verdictOf(inv, row.limit_cents);
@@ -325,13 +334,13 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
  * The pay route's outcome on a trial's test copy (./engineRoutes.ts POST /v1/engine/proposals/{id}/pay), kept for its
  * report: the first change refused (kind one_cent), and the signed payment paid. Never fails the request.
  */
-export async function notePilotPay(sql: Sql, tenantId: string, proposalId: string, out: { outcome: string; changed: string[]; signed_sha256?: string; sent_sha256?: string } | { bad: string } | null, now: Date): Promise<void> {
+export async function notePilotPay(sql: Sql, tenantId: string, proposalId: string, out: { outcome: string; changed: string[]; signed_sha256?: string; sent_sha256?: string } | { bad: string } | null, now: Date, pq = false): Promise<void> {
   try {
     if (!out || "bad" in out || !(await pilotFiveOf(sql, tenantId))) return;
     const kind = out.outcome === "paid" ? "paid" : out.outcome === "refused" && out.changed.length > 0 ? "one_cent" : null;
     if (!kind) return;
-    await sql.run("INSERT OR IGNORE INTO pilot_five_events (tenant_id, proposal_id, kind, outcome, signed_sha256, sent_sha256, changed, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [tenantId, proposalId, kind, out.outcome, out.signed_sha256 ?? null, out.sent_sha256 ?? null, out.changed.filter((c) => /^[a-z_0-9]{1,40}$/.test(c)).slice(0, 6).join(","), now.toISOString()]);
+    await sql.run("INSERT OR IGNORE INTO pilot_five_events (tenant_id, proposal_id, kind, outcome, signed_sha256, sent_sha256, changed, pq, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [tenantId, proposalId, kind, out.outcome, out.signed_sha256 ?? null, out.sent_sha256 ?? null, out.changed.filter((c) => /^[a-z_0-9]{1,40}$/.test(c)).slice(0, 6).join(","), pq ? 1 : 0, now.toISOString()]);
   } catch { /* the report's note never fails a payment's answer */ }
 }
 
@@ -345,7 +354,7 @@ export const ReportBody = z.strictObject({
   reader: z.enum(["claude", "parser"]),
   invoices: z.array(z.strictObject({ label: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), due_date: z.string().max(10).nullable(), verdict: z.enum(["would_pay", "needs_you", "held", "signed", "paid_sandbox"]), why: z.string().max(300) })).max(PILOT_FIVE_DOCUMENTS),
   totals: z.strictObject({ would_pay: z.number().int().nonnegative(), needs_you: z.number().int().nonnegative(), held: z.number().int().nonnegative() }),
-  signed: z.strictObject({ of: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), fingerprint: z.string().regex(/^[0-9a-f]{12}$/), one_cent_refused: z.boolean(), paid_sandbox: z.boolean() }).nullable(),
+  signed: z.strictObject({ of: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), fingerprint: z.string().regex(/^[0-9a-f]{12}$/), one_cent_refused: z.boolean(), paid_sandbox: z.boolean(), signatures: z.enum(["passkey_and_pq", "passkey"]).nullable() }).nullable(),
 });
 export type ReportBody = z.infer<typeof ReportBody>;
 
@@ -358,7 +367,7 @@ export function reportOf(st: PilotFiveState, now: Date): ReportBody {
     v: 1, company: st.company, made_at: now.toISOString(), limit: st.limit.amount, reader: st.reader.mode,
     invoices: st.invoices.map((i) => ({ label: i.label, currency: i.currency, total: i.total, due_date: i.due_date, verdict: i.verdict, why: i.code === null && i.verdict !== "signed" ? i.why : i.verdict === "signed" ? i.why : verdictWhyForReport(i) })),
     totals: { would_pay: st.totals.would_pay.cents, needs_you: st.totals.needs_you.cents, held: st.totals.held.cents },
-    signed: signedSt && orig && fp && /^[0-9a-f]{64}$/.test(fp) ? { of: orig.label, currency: signedSt.currency, total: signedSt.total, fingerprint: fp.slice(0, 12), one_cent_refused: signedSt.one_cent?.outcome === "refused", paid_sandbox: !!signedSt.paid } : null,
+    signed: signedSt && orig && fp && /^[0-9a-f]{64}$/.test(fp) ? { of: orig.label, currency: signedSt.currency, total: signedSt.total, fingerprint: fp.slice(0, 12), one_cent_refused: signedSt.one_cent?.outcome === "refused", paid_sandbox: !!signedSt.paid, signatures: signedSt.signatures } : null,
   };
 }
 /** The why of a held or flagged invoice for the report: the code's words only (the state's words may name the limit). */

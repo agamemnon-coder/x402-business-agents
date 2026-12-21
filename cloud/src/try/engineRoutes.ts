@@ -139,7 +139,7 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       await tallyPay(c.env.sql, out, c.now);
       await stagePay(c.env.sql, c.caller!.tenantId, b.terms, out, c.now);
       // The trial's report (./pilotFive.ts): its test copy's first refused change, and its signed payment.
-      await notePilotPay(c.env.sql, c.caller!.tenantId, c.params[0]!, out, c.now);
+      await notePilotPay(c.env.sql, c.caller!.tenantId, c.params[0]!, out, c.now, b.pq !== undefined);
       if (!out) return err(404, "no proposal");
       if ("bad" in out) return json(400, { error: out.bad, code: "bad_terms", message: out.bad });
       return json(200, { ...out, sandbox_calls: await sandboxCalls(c.env.sql, c.caller!.tenantId, c.params[0]!, since), request_id: `req_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}` });

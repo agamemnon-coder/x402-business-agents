@@ -41,6 +41,7 @@ const PAGE_CALLS: [string, string][] = [
   // upload of the visitor's own invoices (the gate lets only a trial company's session upload).
   ["GET", "/pilot"], ["HEAD", "/pilot"], ["GET", `/pilot/r/${"a".repeat(32)}.1800000000.${"B".repeat(43)}`], ["GET", "/v1/pilot/state"],
   ["POST", "/v1/pilot/start"], ["POST", "/v1/pilot/reader"], ["POST", "/v1/pilot/standin"], ["POST", "/v1/pilot/share"], ["POST", "/v1/pilot/delete"], ["POST", "/v1/engine/documents"],
+  ["POST", "/v1/engine/passkey/pq/start"], ["POST", "/v1/engine/passkey/pq/finish"], ["GET", "/v1/engine/passkey/pq/wraps"], ["GET", "/assets/pq-approval-worker.mjs?v=abc"],
 ];
 
 /** The site's own: never passed on, bound or not. */

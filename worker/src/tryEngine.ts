@@ -53,6 +53,10 @@ export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], p
   [["GET"], /^\/v1\/pilot\/state$/],
   [["POST"], /^\/v1\/pilot\/(start|reader|standin|share|delete)$/],
   [["POST"], /^\/v1\/engine\/documents$/],
+  // Face ID and a post-quantum key (cloud/src/pqHybridUi.ts): the leg's routes and its dedicated worker, from this host.
+  [["POST"], /^\/v1\/engine\/passkey\/pq\/(start|finish)$/],
+  [["GET"], /^\/v1\/engine\/passkey\/pq\/wraps$/],
+  [["GET"], /^\/assets\/pq-approval-worker\.mjs$/],
 ];
 
 /** Whether the site passes this request to purser-try. */

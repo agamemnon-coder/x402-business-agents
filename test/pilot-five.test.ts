@@ -11,6 +11,11 @@ import { sweepTry } from "../cloud/src/try/sweep.js";
 import { openShareToken, PILOT_FIVE_STARTS, shareToken, verdictOf, type PilotFiveState } from "../cloud/src/try/pilotFive.js";
 import { PILOT_FIVE_DOCUMENTS } from "../cloud/src/try/pilotFiveCompany.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import { PrfAuthenticator } from "./support/prfAuthenticator.js";
+import { handle as pqWorker, type PqResponse } from "../src/passkey/pqWorker.js";
+import { prfExtension, prfOutputOf, withoutPrf, type LegRecord } from "../src/passkey/pqClient.js";
+import { challengeFor } from "../src/passkey/webauthn.js";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 
 const TICKET_KEY = "pilot-ticket-key-for-tests-only-0123456789";
 const SHARE_KEY = "pilot-share-key-for-tests-only-9876543210ab";
@@ -256,7 +261,7 @@ describe("another visitor's company, invoice and report", () => {
   });
 });
 
-describe("sign one: the test copy, the passkey, one cent changed", () => {
+describe("sign one with a passkey that has no PRF: Face ID alone, labelled; the test copy, one cent changed", () => {
   let A: Started;
   let original: string;
   let proposal: { id: string; terms_sha256: string; challenge: string };
@@ -311,7 +316,9 @@ describe("sign one: the test copy, the passkey, one cent changed", () => {
     const r = await c.req("POST", `/v1/engine/proposals/${proposal.id}/pay`, { key: A.session, body: { terms: signed, credential: approval } });
     expect(r.json).toMatchObject({ outcome: "paid", transfers_after: 1 });
     const st = await state(A.session);
-    expect(st.standins[0]).toMatchObject({ approved: true, one_cent: { outcome: "refused", changed: ["amount"] }, paid: { outcome: "paid" } });
+    expect(st.standins[0]).toMatchObject({ approved: true, one_cent: { outcome: "refused", changed: ["amount"] }, paid: { outcome: "paid" }, signatures: "passkey" });
+    // The trial asks for the post-quantum key as a real company does: on, in force from the first leg (none here).
+    expect((await c.req("GET", "/v1/engine", { key: A.session })).json.require_hybrid).toMatchObject({ on: true, enforced: false });
     expect(st.invoices[0]).toMatchObject({ verdict: "signed", why: "You signed a test copy. The one-cent change was refused" });
     // The visitor's own invoice with the real account is still never paid.
     expect((await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: original, status: "blocked" })]));
@@ -445,5 +452,82 @@ describe("Claude's reads in a trial", () => {
     expect((await c.req("POST", "/v1/pilot/reader", { key: A.session, body: { claude: true } })).json).toEqual({ reader: "claude" });
     await upload(A.session, invoiceText({ no: "AI-2026-1", iban: NOT_TEST }));
     expect((await c.req("POST", "/v1/pilot/reader", { key: A.session, body: { claude: false } })).json.code).toBe("reader_set");
+  });
+});
+
+describe("sign one with Face ID and a post-quantum key (the passkey's PRF unlocks an ML-DSA-87 key)", () => {
+  const SALT = prfExtension().prf.eval.first;
+  const rp = { rpId: RP, origin: ORIGIN };
+  let ids = 0, n = 0;
+  const ask = async <T>(m: Record<string, unknown>): Promise<T> => { const r: PqResponse = await pqWorker({ id: ++ids, ...m } as never); if (!r.ok) throw new Error(r.error); return r.value as T; };
+  const prfBuf = (cred: AuthenticationResponseJSON) => { const p = prfOutputOf(cred.clientExtensionResults)!; return p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength) as ArrayBuffer; };
+  const phone = new PrfAuthenticator();
+  let A: Started;
+  let proposal: { id: string; terms_sha256: string; challenge: string };
+  let both: { credential: AuthenticationResponseJSON; pq: Record<string, unknown> };
+  let signed: Record<string, unknown>;
+
+  beforeAll(async () => {
+    A = await trial("quantum@example.com", 50_000);
+    const orig = ((await upload(A.session, invoiceText({ no: "PQ-2026-3", iban: NOT_TEST, total: "1850.00" }))).json.invoice as { id: string }).id;
+    const copy = (await c.req("POST", "/v1/pilot/standin", { key: A.session, body: { invoice_id: orig } })).json.standin as { id: string };
+    proposal = (await c.req("POST", `/v1/engine/invoices/${copy.id}/pay`, { key: A.session })).json.proposal as typeof proposal;
+    // The passkey, made with the PRF extension; then its post-quantum key bound in the dedicated worker (pqHybridUi.ts pqEnrol).
+    const st = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
+    expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: st.json.code, credential: withoutPrf(phone.registerWithPrf({ challenge: st.json.challenge as string, ...rp })) } })).status).toBe(200);
+    const ps = (await c.req("POST", "/v1/engine/passkey/pq/start", { key: A.session })).json as { challenge: string; partner: string };
+    const wraps0 = (await c.req("GET", "/v1/engine/passkey/pq/wraps", { key: A.session })).json as { company_id: string };
+    const k = await ask<{ handle: string; registration: Record<string, unknown>; bind_challenge: string }>({ op: "create", partner: ps.partner, challenge: ps.challenge, rp });
+    const hw = phone.assert({ challenge: k.bind_challenge, ...rp, counter: ++n }, SALT);
+    const b = await ask<{ pq_binding: Record<string, unknown>; wrap: Record<string, unknown> }>({ op: "bind", handle: k.handle, prf: prfBuf(hw), company_id: wraps0.company_id });
+    const fin = await c.req("POST", "/v1/engine/passkey/pq/finish", { key: A.session, body: { credential: k.registration, partner_binding: withoutPrf(hw), pq_binding: b.pq_binding, wrap: b.wrap } });
+    expect(fin.status, JSON.stringify(fin.json)).toBe(200);
+    expect((await c.req("GET", "/v1/engine", { key: A.session })).json.require_hybrid).toMatchObject({ on: true, enforced: true });
+    // One Face ID: the passkey's signature over the challenge, and its PRF output unlocks the leg, which signs it too.
+    const rec = ((await c.req("GET", "/v1/engine/passkey/pq/wraps", { key: A.session })).json as { legs: LegRecord[] }).legs[0]!;
+    const tap = phone.assert({ challenge: proposal.challenge, ...rp, counter: ++n }, SALT);
+    both = { credential: withoutPrf(tap), pq: await ask<Record<string, unknown>>({ op: "assert", record: rec, prf: prfBuf(tap), challenge: proposal.challenge, rp }) };
+  }, 60_000);
+
+  const approve = (body: Record<string, unknown>) => c.req("POST", `/v1/engine/proposals/${proposal.id}/approve`, { key: A.session, body: { terms_sha256: proposal.terms_sha256, ...body } });
+  const pay = (body: Record<string, unknown>) => c.req("POST", `/v1/engine/proposals/${proposal.id}/pay`, { key: A.session, body });
+
+  it("refuses the approval with the leg stripped, the leg alone, or another device's passkey beside the leg", async () => {
+    expect((await approve({ credential: both.credential })).json).toMatchObject({ status: "refused" });
+    expect((await approve({ credential: both.pq })).json).toMatchObject({ status: "refused" });
+    const other = new PrfAuthenticator();
+    const wrong = withoutPrf(other.assert({ challenge: proposal.challenge, ...rp, counter: 1 }, SALT));
+    expect((await approve({ credential: wrong, pq: both.pq })).json.status).not.toBe("approved");
+    // A leg over other terms (one cent more) beside the right passkey: refused.
+    const rec = ((await c.req("GET", "/v1/engine/passkey/pq/wraps", { key: A.session })).json as { legs: LegRecord[] }).legs[0]!;
+    const tap = phone.assert({ challenge: proposal.challenge, ...rp, counter: ++n }, SALT);
+    const t0 = (await c.req("GET", `/v1/engine/proposals/${proposal.id}/terms`, { key: A.session })).json.terms as Record<string, unknown>;
+    const { termsHash } = await import("../src/lib/terms.js");
+    const legOver = await ask<Record<string, unknown>>({ op: "assert", record: rec, prf: prfBuf(tap), challenge: challengeFor(termsHash({ ...t0, amount: "1850.01" } as never)), rp });
+    expect((await approve({ credential: withoutPrf(tap), pq: legOver })).json).toMatchObject({ status: "refused" });
+    expect(((await c.req("GET", "/v1/payments", { key: A.session })).json.items as unknown[]).length).toBe(0);
+  });
+
+  it("approves with both signatures, both verified; nothing paid yet", async () => {
+    const a = await approve(both);
+    expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved", held: true });
+    signed = (await c.req("GET", `/v1/engine/proposals/${proposal.id}/terms`, { key: A.session })).json.terms as Record<string, unknown>;
+  });
+
+  it("refuses the payment with the leg stripped, and with one cent changed under both signatures", async () => {
+    expect((await pay({ terms: signed, credential: both.credential })).json.outcome).toBe("refused");
+    const cent = await pay({ terms: { ...signed, amount: "1850.01" }, ...both });
+    expect(cent.json).toMatchObject({ outcome: "refused", changed: ["amount"], transfers_after: 0 });
+  });
+
+  it("pays the exact terms with both; the state and the shared report say Face ID and a post-quantum key", async () => {
+    const r = await pay({ terms: signed, ...both });
+    expect(r.json.outcome, JSON.stringify(r.json).slice(0, 300)).toBe("paid");
+    const st = await state(A.session);
+    expect(st.standins[0]).toMatchObject({ signatures: "passkey_and_pq", one_cent: { outcome: "refused" }, paid: { outcome: "paid", pq: true } });
+    const path = (await c.req("POST", "/v1/pilot/share", { key: A.session })).json.path as string;
+    const html = await (await c.fetch(`${ORIGIN}${path}`)).text();
+    expect(html).toContain("Signed with Face ID and a post-quantum key (ML-DSA-87), both verified.");
+    expect(html).not.toMatch(/quantum-proof/i);
   });
 });

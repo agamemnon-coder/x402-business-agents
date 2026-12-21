@@ -13,6 +13,7 @@ import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
 import { SITE_ORIGIN } from "../siteHeader.js";
 import { SIGN_JS } from "../tryPage.js";
+import { PQ_HYBRID_JS } from "../pqHybridUi.js";
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT, PILOT_FIVE_READS } from "./pilotFiveCompany.js";
 import { PILOT_FIVE_REPORT_DAYS, VERDICT_WORDS, type ReportBody } from "./pilotFive.js";
 
@@ -68,6 +69,11 @@ export const COPY = {
   cheat: "Now someone changes one cent",
   refused: "Refused. Nothing was paid.",
   paidLine: "Then your exact terms were paid on the simulated bank: test money.",
+  signHow: "Your Face ID signs a fingerprint of exactly these terms. Where your device allows it, a post-quantum key (ML-DSA-87) signs the same fingerprint in the same tap.",
+  pqMade: "Face ID and a post-quantum key are set up on this device. Both sign every approval.",
+  pqNone: "This device's passkey can't hold a post-quantum key, so you'll sign with Face ID alone.",
+  signedBoth: "You signed exactly these terms with Face ID and a post-quantum key.",
+  signedPasskey: "You signed exactly these terms with Face ID (no post-quantum key on this device).",
   aloneLine: "This test copy is under your limit, so the agent paid it alone on the simulated bank: test money, no Face ID needed.",
   toReport: "See your report",
   reportHead: "What Purser would have done",
@@ -133,7 +139,18 @@ const I = {
 const SCRIPT = String.raw`
 __SIGN__
 const C=__COPY__,CFG=__CFG__,I=__ICONS__;
-const {fromB64u,registrationOf,signedOf}=signKit;
+const {fromB64u,b64u}=signKit;
+// Face ID and a post-quantum key (the console's own helper, ./pqHybridUi.ts, unchanged): the passkey asks for its PRF
+// output in each ceremony; a dedicated worker holds the ML-DSA-87 key wrapped under it and signs the same challenge.
+// What the helper needs of its page: the engine's call (its JSON, or an Error with the refusal's code), its words.
+class Expired extends Error{}
+const T=__PQWORDS__;const t=(k)=>T[k]||k;const engineStale=()=>{};
+async function engineCall(path,o){const r=await api((o&&o.method)||'GET',path,o&&o.body);if(r.status>=200&&r.status<300)return r.json;const e=new Error(words(r.json,'That didn\'t work.'));e.code=r.json.code;e.body=r.json;throw e}
+__PQ__
+// What a passkey made or signed, as the engine reads it; never the PRF output (noPrfResults keeps prf.enabled only).
+const credOf=(c,response)=>Object.assign({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:noPrfResults(c.getClientExtensionResults())},c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{});
+const registrationOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.clientDataJSON),attestationObject:b64u(r.attestationObject),transports:typeof r.getTransports==='function'?r.getTransports():[]})};
+const signedOf=(c)=>{const r=c.response;return credOf(c,Object.assign({clientDataJSON:b64u(r.clientDataJSON),authenticatorData:b64u(r.authenticatorData),signature:b64u(r.signature)},r.userHandle?{userHandle:b64u(r.userHandle)}:{}))};
 const $=(s)=>document.querySelector(s);
 const el=(tag,cls,kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;for(const k of [].concat(kids==null?[]:kids)){if(k==null)continue;n.append(typeof k==='string'?document.createTextNode(k):k)}return n};
 const icon=(k)=>{const t=document.createElement('template');t.innerHTML=I[k];return t.content.firstChild};
@@ -293,37 +310,44 @@ function step4(){
     if(p.json.alone){card.append(el('div','x',[el('div','',[el('b','','Paid by the agent'),el('div','m s',C.aloneLine)])]));return finish()}
     const prop=p.json.proposal;
     const eng=await api('GET','/v1/engine');let pk=eng.status===200&&eng.json.passkey?eng.json.passkey.credential_id:null;
-    const x=el('div','x',[el('div','',[el('b','',C.signedLine.replace('You signed','You sign')),el('div','m s',money(s.currency,s.total)+' to '+s.vendor+'. Your Face ID signs a fingerprint of exactly these terms.')])]);
-    const act=btn('a',pk?C.sign:C.setUp,null,'face');x.append(act);card.append(x);
+    const x=el('div','x',[el('div','',[el('b','',C.signedLine.replace('You signed','You sign')),el('div','m s',money(s.currency,s.total)+' to '+s.vendor+'. '+C.signHow)])]);
+    const act=btn('a',pk?C.sign:C.setUp,null,'face');x.append(act);const kind=el('div','');card.append(x,kind);
     act.addEventListener('click',async()=>{
       if(busy)return;busy=true;act.disabled=true;
       try{
         if(!pk){const q=await api('POST','/v1/engine/passkey/start');
           const made=await navigator.credentials.create({publicKey:{rp:{id:q.json.rp.id,name:q.json.rp.name},user:{id:new TextEncoder().encode(q.json.user.id),name:q.json.user.name,displayName:q.json.user.displayName},challenge:fromB64u(q.json.challenge),
-            pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(q.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}});
+            pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(q.json.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
+            authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()}});
           const f=await api('POST','/v1/engine/passkey/finish',{code:q.json.code,credential:registrationOf(made)});
           if(f.status!==200)throw new Error(words(f.json,'Face ID couldn\'t be set up.'));
-          pk=f.json.credential_id;act.replaceChildren(icon('face'),C.sign);busy=false;act.disabled=false;tell('Face ID is set up. Now sign.');return}
+          pk=f.json.credential_id;
+          // A passkey with a PRF gets its post-quantum key now (one more Face ID); one without stays Face ID alone, said so.
+          const k=await pqAfterCreate(pk,made);
+          kind.replaceChildren(note(k.kind==='hybrid'?C.pqMade:C.pqNone+(k.why?' '+k.why:''),k.kind!=='hybrid'));
+          act.replaceChildren(icon('face'),C.sign);busy=false;act.disabled=false;tell(k.kind==='hybrid'?C.pqMade:C.pqNone);return}
         tell(C.signing);
-        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(prop.challenge),rpId:CFG.rpId||location.hostname,allowCredentials:[{type:'public-key',id:fromB64u(pk)}],userVerification:'required',timeout:120000}});
-        const cred=signedOf(c);
-        const a=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/approve',{terms_sha256:prop.terms_sha256,credential:cred});
+        // One Face ID: the passkey signs the unchanged challenge and, where it holds one, unlocks the post-quantum key,
+        // which signs the same challenge (approvalBody, ./pqHybridUi.ts).
+        const c=await pqCeremony(pk,prop.challenge);
+        const body=await approvalBody(c,prop);const cred=body.credential,pq=body.pq;
+        const a=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/approve',body);
         if(a.status!==200||a.json.status!=='approved')throw new Error(words(a.json,'The signature was refused.'));
-        x.replaceChildren(el('div','',[el('b','',C.signedLine),el('div','m s','Fingerprint '+prop.terms_sha256.slice(0,12)+'…')]),el('span','st',[icon('ok'),'Signed']));
+        x.replaceChildren(el('div','',[el('b','',pq?C.signedBoth:C.signedPasskey),el('div','m s','Fingerprint '+prop.terms_sha256.slice(0,12)+'…')]),el('span','st',[icon('ok'),'Signed']));
         const t=await api('GET','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/terms');
         const signed=t.json.terms,changed=Object.assign({},signed,{amount:(Math.round(Number(signed.amount)*100)+1)/100+''});
         changed.amount=Number(changed.amount).toFixed(2);
-        const one=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',{terms:changed,credential:cred});
+        const one=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:changed,credential:cred},pq?{pq}:{}));
         const refused=one.status===200&&one.json.outcome==='refused';
         card.append(el('div','x'+(refused?' w1':''),[el('div','',[el('b','',refused?C.refused:'Not refused: '+(one.json.outcome||one.status)),el('div','m s','You signed '+money(signed.currency,signed.amount)+'. Someone asked for '+money(changed.currency,changed.amount)+'.')]),el('span','st w1',[icon('hold'),'Refused'])]));
-        const paid=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',{terms:signed,credential:cred});
+        const paid=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/pay',Object.assign({terms:signed,credential:cred},pq?{pq}:{}));
         card.append(el('div','x',[el('div','',[el('b','',paid.json.outcome==='paid'?'Paid in sandbox':'Not paid: '+words(paid.json,paid.json.outcome||'')),el('div','m s',C.paidLine)])]));
         tell(C.refused);finish();
       }catch(e){act.disabled=false;tell(e&&e.message?e.message:'Face ID didn\'t finish.');box.append(note(e&&e.name==='NotAllowedError'?'Face ID was cancelled. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.',true))}
       finally{busy=false}
     });
   }
-  function showDone(s,orig){box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),el('div','card',[el('div','row',[el('div','',[el('b','','Test copy of '+(orig?orig.vendor||orig.label:'your invoice')),el('span','m s',s.alone?C.aloneLine:(s.one_cent&&s.one_cent.outcome==='refused'?'You signed it. The one-cent change was refused. ':'')+(s.paid?C.paidLine:''))]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),s.alone?'Paid alone':'Signed'])])]));finish()}
+  function showDone(s,orig){box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),el('div','card',[el('div','row',[el('div','',[el('b','','Test copy of '+(orig?orig.vendor||orig.label:'your invoice')),el('span','m s',s.alone?C.aloneLine:(s.signatures==='passkey_and_pq'?'Signed with Face ID and a post-quantum key. ':s.signatures==='passkey'?'Signed with Face ID alone. ':'')+(s.one_cent&&s.one_cent.outcome==='refused'?'The one-cent change was refused. ':'')+(s.paid?C.paidLine:''))]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),s.alone?'Paid alone':'Signed'])])]));finish()}
   function finish(){if(!main.querySelector('#toReport'))main.append(el('div','acts',[Object.assign(btn('p big',C.toReport,()=>go(4)),{id:'toReport'})]))}
 }
 
@@ -336,6 +360,8 @@ function step5(){
   const msg=el('div','noprint');main.append(msg);
   const T=st.totals;main.append(el('div','card sum',[el('div','',[el('span','m s','Would pay itself'),el('b','',eur0(T.would_pay.cents))]),el('div','',[el('span','m s','Needs your signature'),el('b','',eur0(T.needs_you.cents))]),el('div','',[el('span','m s','Held'),el('b','',eur0(T.held.cents))])]));
   main.append(el('div','lab',[el('span','','Why')]));const why=el('div','card');for(const i of st.invoices)why.append(invoiceRow(i,i.why));main.append(why);
+  const sg=st.standins.find((x)=>x.paid);
+  if(sg)main.append(el('div','lab',[el('span','','The signature')]),el('div','card',el('div','row',[el('div','',[el('b','',sg.signatures==='passkey_and_pq'?C.signedBoth:C.signedPasskey),el('span','m s',(sg.one_cent&&sg.one_cent.outcome==='refused'?'One cent changed after signing: refused, nothing paid. ':'')+'The test copy, '+money(sg.currency,sg.total)+', was paid on the simulated bank: test money.')]),el('span','st',[icon('ok'),'Signed'])])));
   main.append(note('Nothing was paid to a real account. Amounts in euros; other currencies are listed but not added up. Your limit: '+eur0(st.limit.cents)+'.'));
   main.append(el('div','lab',[el('span','',C.dataHead)]));
   const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
@@ -354,9 +380,19 @@ function step5(){
 
 export interface PilotPageCfg { rpId: string }
 
+/** The console helper's words (./pqHybridUi.ts asks t() for these), in the trial's plain English. */
+const PQ_WORDS: Record<string, string> = {
+  "cs.pq.no_worker": "This browser can't run the post-quantum key here.",
+  "cs.pq.needs_vouch": "Another post-quantum key must vouch for this one first.",
+  "cs.pq.no_prf": "This device's passkey gave no key material for a post-quantum key.",
+  "cs.pq.no_prf_here": "Your post-quantum key needs Face ID on the device that made it.",
+  "cs.pq.none": "No post-quantum key on this passkey.",
+  "cs.eng.cancelled": "Face ID was cancelled.",
+};
+
 export function pilotPage(n: string, cfg: PilotPageCfg): string {
   const config = { steps: STEPS, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
-  const script = SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__COPY__", () => json(COPY)).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I));
+  const script = SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(PQ_WORDS)).replace("__COPY__", () => json(COPY)).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I));
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(COPY.lede)}"><meta name="robots" content="noindex">
@@ -380,7 +416,7 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
     const st = `<span class="st${warn ? " w1" : ""}">${i.verdict === "needs_you" ? "" : warn ? I.hold : I.ok}${esc(VERDICT_WORDS[i.verdict])}</span>`;
     return `<div class="row"><div><b>${esc(i.label)}</b><span class="m s">${esc(i.why)}</span></div><span class="amt">${esc(money(i.currency, i.total))}</span>${st}</div>`;
   }).join("");
-  const signed = b.signed ? `<div class="lab"><span>The signature</span></div><div class="card"><div class="row"><div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.fingerprint)}…${b.signed.one_cent_refused ? ". One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
+  const signed = b.signed ? `<div class="lab"><span>The signature</span></div><div class="card"><div class="row"><div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.fingerprint)}…${b.signed.one_cent_refused ? ". One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""} ${b.signed.signatures === "passkey_and_pq" ? "Signed with Face ID and a post-quantum key (ML-DSA-87), both verified." : b.signed.signatures === "passkey" ? "Signed with Face ID alone: that device's passkey can't hold a post-quantum key." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
