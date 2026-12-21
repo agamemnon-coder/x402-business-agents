@@ -8,6 +8,7 @@ import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { NET_GROUND_CSS, NET_GROUND_JS, netGroundHtml } from "./netGround.js";
 import { LEAVE_GRACE_DAYS } from "./privacy.js";
+import { trustAiHtml } from "./trustAi.js";
 
 export const TRUST_PATH = "/trust";
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents";
@@ -75,6 +76,7 @@ export function trustPage(): string {
   const body = `<main class="sk pr-trust">${netGroundHtml(hero, "Trust")}<div class="wrap">
 <section class="tr-sec" aria-labelledby="tr-qs">${headHtml("Answers", "In short", "", "tr-qs")}
 <ul class="tr-qs">${qs}</ul></section>
+${trustAiHtml()}
 <section class="tr-sec" aria-labelledby="tr-open">${headHtml("Not done yet", "Open points, said plainly", "", "tr-open")}
 <ul class="tr-open sk-card">${TRUST_OPEN.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
 <p class="tr-ask">${esc("A question your team needs answered in writing:")} <a href="/privacy#contact">${esc("the privacy contact")}</a> · <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>

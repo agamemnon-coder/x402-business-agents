@@ -16,7 +16,7 @@
 
 | Owner | Version | Approved by | Written | Review by |
 |---|---|---|---|---|
-| The maintainer, as AI system owner | 1.0 | The maintainer (no second approver exists yet: [GOVERNANCE.md](../../GOVERNANCE.md)) | 26 November 2026 | 26 May 2027, with the AI policy |
+| The maintainer, as AI system owner | 1.1: a written post-market monitoring plan and an AI incident process (21 Dec 2026) | The maintainer (no second approver exists yet: [GOVERNANCE.md](../../GOVERNANCE.md)) | 26 November 2026; 21 December 2026 | 26 May 2027, with the AI policy |
 
 > [!IMPORTANT]
 > **Test money / sandbox; adopt and adapt before production. Not legal advice.** Art. 17 binds the provider of a
@@ -56,7 +56,7 @@ flowchart LR
 | (f) | Data management: collection, labelling, storage, retention and the rest | Purser trains no model. Each table classified with its personal and credential columns; retention per kind of record; each model reading logged with a hash of its input (PC-16, PC-18, PC-31) | [data-classification.md](../security/data-classification.md), [retention.md](retention.md), [gdpr.md](gdpr.md) |
 | (g) | The risk management system of Art. 9 | The impact assessment and its risk register, with owners and a review date | [ai-impact-assessment.md](ai-impact-assessment.md) |
 | (h) | Post-market monitoring (Art. 72) | [Below](#h-post-market-monitoring) | |
-| (i) | Reporting a serious incident (Art. 73) | Severity classes tied to audit events, the runbook, the record. Art. 73(1) puts the report to the market surveillance authority on the provider; a deployer that finds a serious incident informs the provider at once (Art. 26(5)), and the provider reports. Nothing has been reported: nothing runs outside the sandbox, and on Purser's reading the system is not high-risk | [incident-response.md](incident-response.md#ai-incidents) |
+| (i) | Reporting a serious incident (Art. 73) | [Below](#i-ai-incidents-and-serious-malfunctions); severity classes tied to audit events, the runbook, the record. Art. 73(1) puts the report to the market surveillance authority on the provider; a deployer that finds a serious incident informs the provider at once (Art. 26(5)), and the provider reports. Nothing has been reported: nothing runs outside the sandbox, and on Purser's reading the system is not high-risk | [incident-response.md](incident-response.md#ai-incidents) |
 | (j) | Communication with authorities, notified bodies, other operators, customers and others | Security reports through a private route with a response time; everything else as an issue on the repository; no dealings with any authority yet | [SECURITY.md](../../SECURITY.md), [instructions-for-use.md](instructions-for-use.md#1-the-provider) |
 | (k) | Record-keeping of all relevant documents and information | Everything in git, every release signed; the ledger's audit log hash-chained, carried out by the signed audit pack and the compliance evidence (PC-10) | [README.md](README.md#run-it), [retention.md](retention.md) |
 | (l) | Resource management, including security of supply | The third-party register, with an exit plan per critical or important provider; the reader falls back to the plain parser without the model | [third-parties.md](third-parties.md), [exit-plans.md](exit-plans.md) |
@@ -64,19 +64,52 @@ flowchart LR
 
 ### (h) Post-market monitoring
 
-What is collected while Purser runs, and who reads it:
+A plan proportionate to a one-maintainer project on test money (Art. 72(1) asks it of high-risk systems; Purser keeps it
+as good practice). It is written so that **nobody has to watch a screen**: safety does not rest on monitoring, because
+code refuses what is outside a signed limit and a person's passkey signs everything above it; monitoring finds what to
+improve. What must reach a person at once reaches them by itself; the rest is read on a fixed day.
 
-| Signal | Collected by | Read by, how often |
+**What reaches a person by itself, without looking**
+
+| Signal | How it arrives | Who acts |
 |---|---|---|
-| Each model reading: model, request id, input hash, token use; each fallback, rejection and spend cap | PC-16 | The controller, in the monthly evidence |
-| Refusals, holds, blocks and escalations, each with its reason | PC-11 | The CFO on the dashboard; the controller monthly |
-| Differences between the ledger and the rails | PC-15, hourly | Raised at once |
-| Approvals signed with the rationale viewed, *n/m* | PC-26 | The controller monthly ([ai-policy.md](ai-policy.md#human-oversight)) |
-| Incidents | [incident-response.md](incident-response.md) | The incident lead, at once |
+| A payment waits for the CFO | The approval alert (e-mail, WhatsApp, Slack, Teams), with an AI-written reason labelled "AI review (advice only):" ([cloud/src/alerts.ts](../../cloud/src/alerts.ts)) | The CFO, on the approval page |
+| A difference between the ledger and the rails | Raised at once by the hourly reconciliation (PC-15) | The incident lead |
+| A security report | The private route in [SECURITY.md](../../SECURITY.md) | The incident lead |
+| A model is retiring | The owner records Anthropic's notice in `src/claude/deprecations.ts`; the health page raises it (SEV-3 within 90 days) | The AI system owner, at the next review |
 
-At each review, and after a high-severity incident, the AI system owner reads these with the risk register and decides
-whether an agent, a model or a guardrail changes. **No such review has run yet**: the first is due on 26 May 2027. No
-plan in the form of the Commission's template for Art. 72 is drawn up.
+**What is read on a fixed day**
+
+| Signal | Collected by | Read by, when |
+|---|---|---|
+| Each model reading: model, request id, input hash, token use; each fallback, rejection and spend cap | PC-16 | The controller, in the monthly evidence (`npm run compliance-evidence`) |
+| The AI incident monitors: `model_unexpected`, `refusal_fallback_spike`, `code_override_spike`, `fooled`, `deprecation_notice` | The system health page, from the ledger ([incident-response.md](incident-response.md#ai-incidents)) | The controller monthly; the owner at each review |
+| Refusals, holds, blocks and escalations, each with its reason | PC-11 | The CFO on the dashboard; the controller monthly |
+| Approvals signed with the rationale viewed, *n/m* | PC-26 | The controller monthly ([ai-policy.md](ai-policy.md#human-oversight)) |
+| The nightly agent run against its regression bands | `docs/runs/agents-nightly/baseline.json` | The owner, when a band is crossed and at each review |
+| Pilot customers' reports of a wrong reading, a wrong proposal or a misleading answer | The pilot agreement's contact; an issue on the repository | The AI system owner, within five working days |
+
+**At each review** (and after any SEV-1 or SEV-2 incident) the AI system owner reads these with the risk register
+([ai-impact-assessment.md](ai-impact-assessment.md#the-risk-register)) and decides whether an agent, a model, a prompt or
+a guardrail changes; a change lands only with its eval run (the change gate). The review is a pull request that records
+what was read and what was decided.
+
+**What is not in place yet:** no review has run (the first is due on 26 May 2027); no pilot customer's data has been
+collected; the AI incident monitors are on the health page and do not yet push to the owner's phone (an owner decision:
+see [What is not in place](#what-is-not-in-place)); the Commission's template for an Art. 72 plan is not used.
+
+### (i) AI incidents and serious malfunctions
+
+The classes, events and runbook are in [incident-response.md](incident-response.md); this is the AI-specific path.
+
+| Step | What | Who | When |
+|---|---|---|---|
+| 1. Notice | A monitor raises, a CFO or pilot customer reports, a review finds: an agent fooled, a wrong reading paid or nearly paid, a misleading Ask Purser answer, an answer from a model Purser did not ask for | Anyone | At once |
+| 2. Contain | Switch the agent off (or run with the agents off: code's fallback decides everything, labelled); pull the emergency stop if money could move wrongly; nothing here needs a model | The CFO or the incident lead | SEV-1 within 1 hour, SEV-2 within 4 hours, as [incident-response.md](incident-response.md) sets |
+| 3. Classify | By [incident-response.md](incident-response.md) severity. A **serious incident** in the Act's sense (Art. 3(49): death or serious harm to health, serious and irreversible disruption of critical infrastructure, an infringement of fundamental-rights law, or serious harm to property or the environment) is raised as SEV-1 | The incident lead | Same day |
+| 4. Tell | The pilot customer whose company it touched, in writing, with what happened and what was stopped. A deployer that finds a serious incident informs the provider at once (Art. 26(5)). Art. 73's report to a market surveillance authority binds providers of high-risk systems; Purser is not one on its reading, so a report is made only on counsel's advice (**Counsel: open**, [ai-act-classification.md](ai-act-classification.md#counsel-open)). Personal data involved: the GDPR breach path ([breach-register.md](breach-register.md)) | The incident lead | Within 72 hours |
+| 5. Fix | A change through a pull request with the eval case that would have caught it added to the eval set and run | The maintainer | Before the agent is switched on again |
+| 6. Learn | The incident record, the risk register updated, the AI policy reviewed if a rule failed | The AI system owner | At close |
 
 ## Accountability
 
@@ -96,6 +129,8 @@ know: [ai-literacy.md](ai-literacy.md).
 - **A review that has run.** The procedures above are in use, but the review that closes the cycle is due on 26 May 2027.
 - **Signed test reports.** Test records are dated and committed; none is signed by a responsible person.
 - **An audit.** Nobody has audited this system against Art. 17 or any standard.
+- **A push for AI incidents.** The AI incident monitors are read on the health page; none pushes to a phone yet, so a
+  SEV-2 model incident waits for the monthly read unless someone looks. Code still refuses what is outside a signed limit.
 
 ## See also
 

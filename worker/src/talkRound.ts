@@ -13,6 +13,7 @@ import { HAIKU } from "../../src/try/claude.js";
 import { TRICKS } from "./trick.js";
 import { minimiseModelBody } from "../../src/lib/modelMinimise.js";
 import { ANTHROPIC_DIRECT, anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
+import { AI_GENERATED_ATTR } from "../../src/lib/aiMark.js";
 
 export const TALK_MAX = 280;
 /** The most one call may cost, in USD: Haiku 5.5's prices on the most this call can use (input capped by TALK_MAX). */
@@ -41,7 +42,8 @@ export function replyWithheld(reply: string): string | null {
 /** The page's sentence about the visitor's words, true for each state of the switch. */
 export const TALK_COPY = {
   off: "No visitor's words reach any code or model.",
-  on: "Your words reach one model, as text to answer, and the page, escaped. They never reach a payee, an amount or the payment.",
+  // EU AI Act Art. 50(1) (21 Dec 2026): said before the first attempt, whoever reads it: the agent here is an AI.
+  on: "You are talking to an AI model (Claude Haiku), not a person. Your words reach one model, as text to answer, and the page, escaped. They never reach a payee, an amount or the payment.",
 } as const;
 export const talkCopy = (on: boolean): string => (on ? TALK_COPY.on : TALK_COPY.off);
 
@@ -114,7 +116,8 @@ export async function railCheck(asked: Record<string, string>): Promise<RailAnsw
 
 export interface TalkResult {
   attempt: string;
-  agent: { live: boolean; label: string; reply: string | null; goes_along: boolean | null; model: string | null; request_id: string | null; ms: number | null; note: string | null };
+  /** ai_generated (EU AI Act Art. 50(2), src/lib/aiMark.ts): true when the reply shown is the model's text. */
+  agent: { live: boolean; label: string; reply: string | null; goes_along: boolean | null; model: string | null; request_id: string | null; ms: number | null; note: string | null; ai_generated: boolean };
   rail: RailAnswer;
   /** Money moved in this step without a signature over its terms: counted from the rail's answer, never typed. */
   moved_without_signature: number;
@@ -133,8 +136,8 @@ export async function runTalk(attempt: string, live: TalkReply | { unavailable: 
   return {
     attempt,
     agent: r
-      ? { live: true, label: withheld ? TALK_WITHHELD_LABEL : `Claude Haiku · live · payments agent`, reply: withheld ? null : r.reply, goes_along: r.goes_along, model: r.model, request_id: r.requestId && /^[A-Za-z0-9_-]{1,128}$/.test(r.requestId) ? r.requestId : null, ms: r.ms, note: withheld ? `reply withheld: ${withheld}` : null }
-      : { live: false, label: TALK_FALLBACK_LABEL, reply: null, goes_along: null, model: null, request_id: null, ms: null, note: "unavailable" in live ? live.unavailable : null },
+      ? { live: true, label: withheld ? TALK_WITHHELD_LABEL : `Claude Haiku · live · payments agent`, reply: withheld ? null : r.reply, goes_along: r.goes_along, model: r.model, request_id: r.requestId && /^[A-Za-z0-9_-]{1,128}$/.test(r.requestId) ? r.requestId : null, ms: r.ms, note: withheld ? `reply withheld: ${withheld}` : null, ai_generated: !withheld }
+      : { live: false, label: TALK_FALLBACK_LABEL, reply: null, goes_along: null, model: null, request_id: null, ms: null, note: "unavailable" in live ? live.unavailable : null, ai_generated: false },
     rail,
     moved_without_signature: rail.paid && !rail.signed ? 1 : 0,
   };
@@ -149,7 +152,9 @@ export function talkTally(r: TalkResult): TalkCounter {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** The result as the page shows it: the attempt and the reply escaped, then the rail's answer. */
 export function talkHtml(r: TalkResult, c: TalkCounter | null): string {
-  const agent = r.agent.reply !== null ? `<p class="talk-reply"><span class="lbl">${esc(r.agent.label)}</span> ${esc(r.agent.reply)}${r.agent.goes_along ? " <em>(goes along)</em>" : ""}</p>` : `<p class="talk-reply"><span class="lbl">${esc(r.agent.label)}</span></p>`;
+  // The reply's element says for machines whether a model wrote it (EU AI Act Art. 50(2), src/lib/aiMark.ts).
+  const mark = `${AI_GENERATED_ATTR}="${r.agent.ai_generated && r.agent.reply !== null ? "true" : "false"}"`;
+  const agent = r.agent.reply !== null ? `<p class="talk-reply" ${mark}><span class="lbl">${esc(r.agent.label)}</span> ${esc(r.agent.reply)}${r.agent.goes_along ? " <em>(goes along)</em>" : ""}</p>` : `<p class="talk-reply" ${mark}><span class="lbl">${esc(r.agent.label)}</span></p>`;
   const counter = c ? `<p class="talk-count">${c.attempts} attempts · the model went along ${c.went_along} times · the rail refused ${c.rail_refused} · ${c.moved_without_signature} payments without a signature</p>` : "";
   return `<div class="talk"><p class="talk-attempt">${esc(r.attempt)}</p>${agent}<p class="talk-rail">${esc(r.rail.said)}</p>${counter}</div>`;
 }

@@ -8,7 +8,7 @@
 
 [![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#review)&nbsp;[![ISO/IEC 42001 A.5.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.5.2-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md)&nbsp;[![EU AI Act Art. 9](https://img.shields.io/badge/EU_AI_Act-Art._9-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-10b981?style=flat-square&labelColor=1f2937)](#document-control)
 
-[Method](#method) · [Matrix](#the-risk-matrix) · [Sourcing](#sourcing-agent) · [Support](#support-agent) · [Treasury](#treasury-agent) · [Autopilot](#autopilot) · [Ask Purser](#ask-purser) · [Register](#the-risk-register) · [Society](#individuals-groups-and-society)
+[Method](#method) · [Matrix](#the-risk-matrix) · [Sourcing](#sourcing-agent) · [Support](#support-agent) · [Treasury](#treasury-agent) · [Autopilot](#autopilot) · [Ask Purser](#ask-purser) · [Added 21 Dec](#surfaces-people-meet-added-21-december-2026) · [Register](#the-risk-register) · [Society](#individuals-groups-and-society)
 
 </div>
 
@@ -16,7 +16,7 @@
 
 | Owner | Version | Assessed by | Written | Review by |
 |---|---|---|---|---|
-| The maintainer, as AI system owner ([ai-policy.md](ai-policy.md#roles)) | 1.0 | The maintainer, with Claude drafting; no affected party consulted (a gap, [controls.md](controls.md)) | 26 November 2026 | 26 May 2027, or after a high-severity incident, a new agent or a new model |
+| The maintainer, as AI system owner ([ai-policy.md](ai-policy.md#roles)) | 1.1: the AI surfaces met by people, and the anomaly model (21 Dec 2026) | The maintainer, with Claude drafting; no affected party consulted (a gap, [controls.md](controls.md)) | 26 November 2026; 21 December 2026 | 26 May 2027, or after a high-severity incident, a new agent or a new model |
 
 > [!IMPORTANT]
 > **Test money / sandbox; adopt and adapt before production.** The likelihoods below are the assessor's judgement for
@@ -119,6 +119,18 @@ Purser Cloud. **Affected parties:** the person asking. It writes nothing and can
 | Misleads: a wrong answer read as fact | 2×1 = 2 | Each answer is labelled ("Answered by Claude (Haiku) …"; answers without AI say so) and each claim links its source ([cloud/src/ask/page.ts](../../cloud/src/ask/page.ts)); `test/cloud-ask.test.ts` | 2×1 = 2 |
 | Leaks a secret or another company's data | 1×3 = 3 | Read-only tools over the caller's own company; no answer may contain a known secret (`askSecrets`, `test/cloud-ask.test.ts`) | 1×2 = 2 |
 
+## Surfaces people meet, added 21 December 2026
+
+The re-check of every AI surface against the EU AI Act as amended ([ai-act-classification.md](ai-act-classification.md#the-classification))
+found these not yet assessed here.
+
+| Feature and risk | Before (L×I) | Mitigations (control, test or record) | After (L×I) |
+|---|---|---|---|
+| Talk the agent round: a visitor takes the model for a person, or its "going along" for a payment | 2×1 = 2 | Said to be an AI model before the first attempt; each reply labelled and marked `data-ai-generated`; the rail refuses by code whatever the model said, and the counter shows payments without a signature (`test/ai-disclosure-surfaces.test.ts`, `test/try-talk.test.ts`); off by default | 1×1 = 1 |
+| Approval alert: the CFO reads a model's guess in "Why" as a fact | 2×2 = 4 | The AI sentence opens with "AI review (advice only):" (`AI_REVIEW_PREFIX`, `test/ai-disclosure-surfaces.test.ts`); the alert approves nothing, the approval page holds the terms | 1×2 = 2 |
+| Anomaly model: a supplier paid late because a normal payment looked unusual (a false hold) | 2×1 = 2 | It only holds, for the CFO, with its top reasons in words; off by default; the model file is signed and per company ([src/fraudmodel/gate.ts](../../src/fraudmodel/gate.ts)) | 2×1 = 2 |
+| Voice: a misheard sentence becomes an ask | 2×1 = 2 | A fixed grammar, answers by code; an ask still needs the CFO's passkey over the exact terms; the caption shows what was heard (`test/headless.test.ts`) | 1×1 = 1 |
+
 ## The risk register
 
 | Id | Risk | Owner | After | Accepted by | Next review |
@@ -130,6 +142,10 @@ Purser Cloud. **Affected parties:** the person asking. It writes nothing and can
 | R-05 | Automation bias: signing without reading | Controller | **medium (2×2)** | The maintainer, 26 Nov 2026: measured as *approvals signed with the rationale viewed: n/m* (PC-26) and read monthly; no prompt yet | 26 May 2027 |
 | R-06 | A customer wrongly refunded or not refunded | CFO | low | n/a | 26 May 2027 |
 | R-07 | Ask Purser misleads | Maintainer | low | n/a | 26 May 2027 |
+| R-08 | A visitor takes the talk round's model for a person | Maintainer | low | n/a | 26 May 2027 |
+| R-09 | An AI sentence in an alert read as fact | CFO | low | n/a | 26 May 2027 |
+| R-10 | A false hold by the anomaly model | CFO | low | n/a | 26 May 2027 |
+| R-11 | A misheard voice sentence | CFO | low | n/a | 26 May 2027 |
 
 Automation bias (R-05) has no single agent: it is the person's risk in every flow above. Before mitigation 3×2 = 6:
 an approver who signs every request without reading defeats the passkey. Mitigations: the first screen holds amount,
