@@ -30,6 +30,8 @@ import { hitWords, listedAddress, listState, screenName, type Hit, type ListStat
 export const SANCTIONS_REFUSED = "sanctions.refused";
 export const SANCTIONS_HELD = "sanctions.held";
 export const SANCTIONS_STALE_HELD = "sanctions.stale_held";
+/** A FAILED re-run after an ambiguous answer let through the execution guard to look up and adopt only (src/policy/approvals.ts). */
+export const SANCTIONS_LOOKUP_ONLY = "sanctions.lookup_only";
 /** The refusal's prefix: a payee exactly on an official list. */
 export const SANCTIONS_HIT = "sanctions_hit";
 /** The hold's prefix: a payee close to a listed name, or a stale list. */
@@ -182,6 +184,26 @@ export function sanctionsExecutionRefusal(db: DB, proposalId: string, terms: unk
   const stale = staleHold(db, terms, s.list);
   if (stale) audit(db, "system", SANCTIONS_STALE_HELD, proposalId, { status: s.list.status, updated_at: s.list.updated_at ?? "none" }, now);
   return stale;
+}
+
+/**
+ * Immediately before a create at the bank (the executors' refuseIfHeld, src/executors/invoicePayment.ts and
+ * supplierPayment.ts): why no money may leave now, or null. The same answer as the execution guard's, without its
+ * audit rows (the executor audits transfer.held_before_create). It matters for the one run the guard lets through
+ * screened or not: a FAILED proposal's re-run after an ambiguous answer, which may only look up its request id and adopt
+ * exactly that payout (src/policy/approvals.ts beginExecution); if nothing is found there, the resend is a new send and
+ * is refused here when the payee is a hit, a close match approved by code alone, or the list is stale or missing.
+ */
+export function sanctionsCreateHold(db: DB, proposalId: string, terms: unknown, now = new Date()): string | null {
+  const s = screenPayees(db, { terms }, now);
+  if (!s) return null;
+  if (s.result === "exact") return `${SANCTIONS_HIT}: ${screeningWords(s)}; nothing is sent`;
+  if (s.result === "potential") {
+    let method = "";
+    try { method = (db.prepare("SELECT method FROM approvals WHERE proposal_id = ?").get(proposalId) as { method: string } | undefined)?.method ?? ""; } catch { /* no approvals table: code's own */ }
+    if (method === "policy" || method === "") return `${SANCTIONS_HOLD}: ${screeningWords(s)}; approved by code alone, so nothing is sent: a person decides with the passkey`;
+  }
+  return staleHold(db, terms, s.list);
 }
 
 /** An agent's own payment (reserveSpend): an exact hit refused and recorded, a potential one held for a person. */

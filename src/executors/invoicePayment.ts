@@ -39,6 +39,7 @@ import { authorize } from "../policy/principals.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
+import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { withRationale } from "../payouts/rationale.js";
 
@@ -244,7 +245,9 @@ export function holdReason(db: DB, t: InvoicePaymentTerms, at: Date): string | n
 function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conversion" | "transfer", closeRow: boolean, at: Date): void {
   // The canary tripwire (src/policy/canary.ts) last of all, right before the create: a restart that let a payout to a
   // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
-  const held = holdReason(db, t, at) ?? canaryHoldWords(db, t);
+  // Sanctions screening too (src/compliance/sanctions/gate.ts): a FAILED re-run after an ambiguous answer was let through the
+  // execution guard to look up and adopt; if it must send anew, a hit, a close match approved by code or a stale list stops it here.
+  const held = holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {

@@ -48,7 +48,8 @@ import { callbackRefusal } from "./callbackVerify.js";
 import { VOP_HELD, vopHold } from "./vop.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
-import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, SANCTIONS_HELD } from "../compliance/sanctions/gate.js";
+import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
+import { outsideRecord } from "./outsideRecord.js";
 import { mandateChainGate } from "../ap2/gate.js";
 import { executionRefusal as termsV3ExecutionRefusal, filingRefusal as termsV3FilingRefusal } from "./termsV3.js";
 
@@ -628,6 +629,16 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     if (p.status !== "APPROVED" && p.status !== "FAILED") return null;
     let t: unknown;
     try { t = JSON.parse(p.terms_json); } catch { return null; }
+    // A FAILED proposal's re-run after an ambiguous answer (src/executors/invoicePayment.ts records it FAILED; its payout
+    // row or money step is there): it may only look up its request id and adopt exactly that payout, which moves no money,
+    // so it is let through; a fresh send is screened again immediately before the create (sanctionsCreateHold in the
+    // executors' refuseIfHeld) and refused there. Only for the kinds whose executors ask that (CANARY_CHECKED_AT_CREATE).
+    const kind = (t as { kind?: unknown; transfer_request_id?: unknown }).kind;
+    if (p.status === "FAILED" && typeof kind === "string" && CANARY_CHECKED_AT_CREATE.has(kind) && typeof (t as { transfer_request_id?: unknown }).transfer_request_id === "string" && outsideRecord(db, proposalId)) {
+      const would = sanctionsCreateHold(db, proposalId, t, now);
+      if (would) audit(db, "system", SANCTIONS_LOOKUP_ONLY, proposalId, { where: "before execution", reason: `a re-run after an ambiguous answer: lookup and adoption only, no new send (${would})`.slice(0, 300) }, now);
+      return null;
+    }
     const method = (db.prepare("SELECT method FROM approvals WHERE proposal_id = ?").get(proposalId) as { method: string } | undefined)?.method ?? "";
     return sanctionsExecutionRefusal(db, proposalId, t, method, now);
   }).immediate();
