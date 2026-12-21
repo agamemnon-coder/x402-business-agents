@@ -58,8 +58,11 @@ export function recordBlocked(db: DB, proposalId: string, reason: string, now = 
       const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
       if (p?.status !== "APPROVED") return;
       const last = lastBlock(db, proposalId);
-      if (last?.reason === reason.slice(0, 400)) return;
-      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: check ?? blockedCheck(reason), terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
+      // The same words AND the same check: not written again. Another check (an old co-signature, then a forgery with the
+      // same words) is written, so /health shows the newest check (sentinel-notary).
+      const code = check ?? blockedCheck(reason);
+      if (last?.reason === reason.slice(0, 400) && last.check === code) return;
+      audit(db, "system", BLOCKED_EVENT, proposalId, { reason: reason.slice(0, 400), check: code, terms_sha256: p.terms_sha256, status: "APPROVED", next: "nothing was paid; it is not tried again by itself; it stays blocked until it expires or a person closes it" }, now);
     }).immediate();
   } catch {
     // The refusal stands whatever happens here; a ledger that cannot be written is its own alarm.
