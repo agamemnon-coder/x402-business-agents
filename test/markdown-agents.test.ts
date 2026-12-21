@@ -36,7 +36,7 @@ describe("the Worker's answer", () => {
     for (const path of ["/", "/home", "/proof", "/nl", "/agents/sourcing", "/airwallex/calls"]) {
       const html = get(path, "text/html,application/xhtml+xml,*/*;q=0.8"), md = get(path, "text/markdown, text/html;q=0.5");
       const canonical = `<${canonicalUrl(path)}>; rel="canonical"`;
-      expect({ path, type: html.headers.get("content-type"), vary: html.headers.get("vary"), link: html.headers.get("link") }).toEqual({ path, type: "text/html; charset=utf-8", vary: "Accept", link: canonical });
+      expect({ path, type: html.headers.get("content-type"), vary: html.headers.get("vary"), link: html.headers.get("link")?.split(", ")[0] }).toEqual({ path, type: "text/html; charset=utf-8", vary: "Accept", link: canonical });
       expect({ path, status: md.status, type: md.headers.get("content-type"), vary: md.headers.get("vary"), link: md.headers.get("link") }).toEqual({ path, status: 200, type: "text/markdown; charset=utf-8", vary: "Accept", link: canonical });
       // The page's security headers, a policy that allows nothing, and never indexed itself (the HTML page is).
       for (const [k, v] of Object.entries(PAGE_HEADERS)) if (k !== "content-type") expect({ path, k, v: md.headers.get(k) }).toEqual({ path, k, v });

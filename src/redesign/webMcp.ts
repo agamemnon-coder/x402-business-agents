@@ -50,7 +50,12 @@ export interface WebMcpTool {
   pages: string[];
 }
 
-const FACT_IDS = (facts.facts as { id: string }[]).map((f) => f.id);
+/**
+ * The facts carried in the page: /facts.json without the award facts, since Home carries no award wording (the owner,
+ * 13 Dec 2026; test/home-story.test.ts A10). /facts.json itself, which get_facts links, has them all.
+ */
+const PAGE_FACTS = { ...facts, facts: (facts.facts as { id: string }[]).filter((f) => !f.id.startsWith("award")) };
+const FACT_IDS = PAGE_FACTS.facts.map((f) => f.id);
 const amount = (what: string) => ({ type: "string", pattern: SIM_AMOUNT.source, maxLength: 15, description: `${what}, in EUR, a plain amount such as "1250.00"` });
 const out = (props: Schema): Schema => ({ type: "object", properties: { ok: { type: "boolean" }, error: { type: "string" }, ...props }, required: ["ok"] });
 
@@ -150,7 +155,7 @@ export function webMcpJs(o: { tools: readonly WebMcpToolName[]; hooks?: string }
     return typeof v === "string" && list.indexOf(v) >= 0 ? { v: v } : { err: field + ": one of " + list.join(", ") };
   }
   var IMPL = {};
-${names.includes("get_facts") ? `  var FACTS = ${lit(facts)}, LINKS = ${lit(WEBMCP_LINKS)};
+${names.includes("get_facts") ? `  var FACTS = ${lit(PAGE_FACTS)}, LINKS = ${lit(WEBMCP_LINKS)};
   IMPL.get_facts = function (input) {
     var a = args(input, ["id"]); if (a.err) return bad(a.err);
     var base = { ok: true, source: SITE + "/facts.json", links: LINKS, test_money_only: true, how_to_verify: FACTS.how_to_verify };

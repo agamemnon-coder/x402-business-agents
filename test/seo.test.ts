@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
-import { INDEXABLE_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, AI_CRAWLERS, canonicalUrl } from "../src/lib/siteIndex.js";
+import { INDEXABLE_PATHS, LEGAL_GATED_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, AI_CRAWLERS, canonicalUrl } from "../src/lib/siteIndex.js";
 import { SITEMAP_LASTMOD } from "../src/lib/sitemapLastmod.gen.js";
 import { BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, HREFLANG_PATHS, NL_PATH, SEO_PAGES } from "../src/lib/seo.js";
 import { INDEXNOW_ENDPOINT, INDEXNOW_KEY_DIR, INDEXNOW_KEY_SHAPE, indexNowMeaning, indexNowRequest, readIndexNowKey, submitIndexNow } from "../src/lib/indexNow.js";
@@ -33,7 +33,8 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 
 describe("every public page's head", () => {
   it("has an entry in the search table for every indexable path, and no entry for a page that is not one", () => {
-    expect(Object.keys(SEO_PAGES).sort()).toEqual([...INDEXABLE_PATHS].sort());
+    // /terms and /dpa are indexable only while a legal entity is set (src/lib/siteIndex.ts LEGAL_GATED_PATHS).
+    expect(Object.keys(SEO_PAGES).sort()).toEqual([...INDEXABLE_PATHS, ...LEGAL_GATED_PATHS].sort());
     for (const [path, p] of Object.entries(SEO_PAGES)) for (const f of p.sources) expect({ path, f, exists: existsSync(new URL(`../${f}`, import.meta.url)) }).toEqual({ path, f, exists: true });
   });
 

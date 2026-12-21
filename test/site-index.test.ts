@@ -20,13 +20,15 @@ describe("the site's index", () => {
       expect(res.status, path).toBe(200);
       expect(res.headers.get("content-type"), path).toMatch(/^text\/html/);
       expect(res.headers.get("x-robots-tag"), path).toBeNull();
-      expect(res.headers.get("link"), path).toBe(`<${canonicalUrl(path)}>; rel="canonical", ${AGENT_LINKS}`);
+      // The canonical address, the page's Markdown twin (worker/src/core.ts markdownResponse), then the agent links.
+      const md = new URL(canonicalUrl(path)).pathname;
+      expect(res.headers.get("link"), path).toBe(`<${canonicalUrl(path)}>; rel="canonical", <${md}.md>; rel="alternate"; type="text/markdown", ${AGENT_LINKS}`);
     }
     // 21 Nov: /t0 is merged into /books and answers 301 there.
     expect(get("/t0")!.status).toBe(301);
     expect(get("/t0")!.headers.get("location")).toBe("/books");
     // Home's canonical is /home, as its own <link rel="canonical">.
-    expect(get("/")!.headers.get("link")).toBe(`<${SITE_URL}/home>; rel="canonical", ${AGENT_LINKS}`);
+    expect(get("/")!.headers.get("link")).toBe(`<${SITE_URL}/home>; rel="canonical", </home.md>; rel="alternate"; type="text/markdown", ${AGENT_LINKS}`);
     expect(pages.home).toContain(`<link rel="canonical" href="${SITE_URL}/home">`);
   });
 

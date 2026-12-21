@@ -385,8 +385,8 @@ export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRU
  */
 const legalEntry = (html: string) => ({ page: html, csp: html.includes("<script>") ? styleAndScriptCsp(html) : styleOnlyCsp(html) });
 export const LEGAL_PAGES = {
-  index: legalEntry(legalIndexPage()), subprocessors: legalEntry(subprocessorsPage()), retention: legalEntry(retentionPage()),
-  incidents: legalEntry(incidentsPage()), terms: legalEntry(termsPage()), dpa: legalEntry(dpaPage()),
+  index: legalEntry(withSeo(legalIndexPage(), "/legal")), subprocessors: legalEntry(withSeo(subprocessorsPage(), "/subprocessors")), retention: legalEntry(withSeo(retentionPage(), "/retention")),
+  incidents: legalEntry(withSeo(incidentsPage(), "/incidents")), terms: legalEntry(withSeo(termsPage(), "/terms")), dpa: legalEntry(withSeo(dpaPage(), "/dpa")),
 } as const;
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");

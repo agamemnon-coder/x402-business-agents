@@ -75,6 +75,13 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
   "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
   "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },
+  // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record; /terms and /dpa only while live.
+  "/legal": { title: "Legal: privacy, sub-processors, retention, incidents · Purser", name: "Legal", sources: [`${R}legal.ts`] },
+  "/subprocessors": { title: "Sub-processors: who processes data for Purser · Purser", name: "Sub-processors", sources: [`${R}legal.ts`, "docs/compliance/third-parties.json"] },
+  "/retention": { title: "Data retention: what Purser keeps and for how long · Purser", name: "Retention", sources: [`${R}legal.ts`, "docs/privacy/retention.md", "src/compliance/retention.ts"] },
+  "/incidents": { title: "Security incidents and data breaches: how Purser responds · Purser", name: "Incidents", sources: [`${R}legal.ts`, "docs/compliance/incident-response.md", "docs/compliance/breach-register.md"] },
+  "/terms": { title: "Terms of service for Purser Cloud (B2B) · Purser", name: "Terms", sources: [`${R}legal.ts`, "docs/compliance/templates/terms-of-service.md"] },
+  "/dpa": { title: "Data processing agreement (GDPR Art. 28) · Purser", name: "DPA", sources: [`${R}legal.ts`, "docs/compliance/templates/dpa.md"] },
   "/agents/sourcing": { title: "Sourcing agent: AI spending limits and payments · Purser", name: "Sourcing agent", sources: [`${R}agents.ts`] },
   "/agents/support": { title: "Support agent: AI spending limits and payments · Purser", name: "Support agent", sources: [`${R}agents.ts`] },
   "/agents/treasury": { title: "Treasury agent: AI spending limits and payments · Purser", name: "Treasury agent", sources: [`${R}agents.ts`] },

@@ -259,7 +259,10 @@ export function publicMarkdown(p: Pages): Record<string, string> {
   const out: Record<string, string> = {};
   for (const path of new Set(INDEXABLE_PATHS.map((x) => new URL(canonicalUrl(x)).pathname))) {
     const agent = /^\/agents\/([a-z]+)$/.exec(path)?.[1];
-    const html = path === "/try" ? cloudTryPage("markdown", { origin: SITE_URL, rpId: new URL(SITE_URL).hostname })
+    // The always-public legal pages (src/redesign/legal.ts) are their own entries; /terms and /dpa are not indexed here.
+    const legalKey = ({ "/legal": "index", "/subprocessors": "subprocessors", "/retention": "retention", "/incidents": "incidents" } as const)[path as "/legal"];
+    const html = legalKey ? p.legal?.[legalKey]?.page
+      : path === "/try" ? cloudTryPage("markdown", { origin: SITE_URL, rpId: new URL(SITE_URL).hostname })
       : path === "/for-agents" ? p.agentGuide?.page
       : agent ? p.agents?.[agent]?.page
       : (p[PUBLIC_KEYS[path]!] as string | undefined);

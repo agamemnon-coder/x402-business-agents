@@ -133,12 +133,14 @@ describe("get_facts", () => {
     const r = run(HOME_WEBMCP_JS, "document");
     const all = await r.call("get_facts", {});
     expect(all).toMatchObject({ ok: true, source: "https://purseragent.com/facts.json", test_money_only: true });
-    expect(all.facts).toEqual(FACTS);
+    // The page carries /facts.json without the award facts (Home has no award wording); /facts.json has them all.
+    expect(all.facts).toEqual({ ...FACTS, facts: FACTS.facts.filter((f: { id: string }) => !f.id.startsWith("award")) });
+    expect(JSON.stringify(all.facts)).not.toMatch(/Visa Award|Alta Award/);
     expect(all.links).toMatchObject({ facts_json: "https://purseragent.com/facts.json", verify: "https://purseragent.com/verify", pilot_request: "https://purseragent.com/business#pilot" });
     expect(await r.call("get_facts", undefined)).toEqual(all);
     const one = await r.call("get_facts", { id: "version" });
     expect([one.ok, one.version, one.fact]).toEqual([true, FACTS.version, FACTS.facts.find((f) => f.id === "version")]);
-    expect(WEBMCP_TOOLS.get_facts.inputSchema).toMatchObject({ properties: { id: { enum: FACTS.facts.map((f) => f.id) } }, additionalProperties: false });
+    expect(WEBMCP_TOOLS.get_facts.inputSchema).toMatchObject({ properties: { id: { enum: FACTS.facts.map((f) => f.id).filter((id) => !id.startsWith("award")) } }, additionalProperties: false });
   });
 
   it("refuses an unknown id, another field, or input that is not an object", async () => {
