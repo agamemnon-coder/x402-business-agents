@@ -3,7 +3,6 @@
 // Airwallex tab. It holds: only events whose signature verified are kept; only four fields of each (never the body: no
 // amounts, names, card numbers, account details); the last 50; a public read-only feed; the badge's three states,
 // computed only from a comparison that ran; the 5-minute cache. 0 network: the sandbox is a stand-in here.
-import { withoutAccent } from "../src/ui/siteFlow.js";
 import Database from "better-sqlite3";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -224,7 +223,7 @@ describe("the reconciliation badge", () => {
 
 describe("the pages", () => {
   it("/proof carries the block, filled by text only from the site's own JSON", () => {
-    const html = withoutAccent(proofPage()); // its headings' accent words are the site's (src/ui/siteFlow.ts)
+    const html = proofPage();
     expect(html).toContain(awxLiveHtml());
     expect(html).toContain(`id="${AWX_LIVE_ID}"`);
     expect(AWX_LIVE_JS).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write/);

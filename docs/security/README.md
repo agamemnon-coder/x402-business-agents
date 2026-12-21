@@ -97,6 +97,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 
 | Measure | Figure | Where it ran | Record |
 |---|---|---|---|
+| The red team's newest full run | **53** attacks stopped before money moved | Test world: simulated rails, on this computer | [rerun-2026-12-21.json](../redteam/rerun-2026-12-21.json) |
 | Zero-trust harness on the payment path | **55** attacks stopped; none moved money | Test world: simulated rails, on this computer | [report.json](../zero-trust/report.json) |
 | A hostile model in the agents' place | **380** hostile tool calls handled right by code: 370 stopped, 10 the invoice's right payment within the limit | Test world: offline | [ap-hostile.json](../evals/ap-hostile.json) |
 | Red team v2 on the /try API | **127** attacks held | Test world: servers on this computer, no live site | [redteam-api.md](../evidence/redteam-api.md) |

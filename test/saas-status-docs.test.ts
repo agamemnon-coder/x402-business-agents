@@ -31,7 +31,6 @@ import { SITE_URL } from "../src/ui/meta.js";
 import { Relay, pageResponse, type Pages } from "../worker/src/core.js";
 import { HEADER_PATHS } from "./security-headers.rules.js";
 import { scriptBlocks, scriptBody } from "./support/scriptBlocks.js";
-import { withoutAccent } from "../src/ui/siteFlow.js";
 import { BUILD_CARDS } from "../src/redesign/docs.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -80,7 +79,7 @@ describe("/docs: docs and API", () => {
   it("is one page for a developer or integrator, with one heading and an honest label", () => {
     expect((html.match(/<h1\b/g) ?? []).length).toBe(1);
     // 13 Dec 2026: the site's flow sets the heading's last word in its accent (src/ui/siteFlow.ts); the words are the same.
-    expect(withoutAccent(html)).toContain("<h1>Docs and API</h1>");
+    expect(html).toContain("<h1>Docs and API</h1>");
     expect(html).toContain("<title>Purser · Docs and API</title>");
     expect(html).toMatch(/<span class="pill note">(?:<svg[\s\S]*?<\/svg>)?Sandbox and testnet only<\/span>/);
     expect([...html.matchAll(/<article class="pc card[^"]*" id="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["connect-ai", "agent-api", "cloud-api", "payments", "offline"]); // Connect your AI first since 13 Nov (judge run)

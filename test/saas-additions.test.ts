@@ -173,7 +173,8 @@ describe("if the approver is unavailable (the panel's review, 12 Nov)", () => {
   const html = securityPage();
   // 21 Nov: the control cards left /security; the answer is the "When the approver is away" card's fold.
   // 21 Nov (Max: "security page is still not upgraded"): since the categories, a fold of "Approval and signatures".
-  const card = /<section class="card sc[^"]*" id="c-approval"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  // 21 Dec 2026: that subject is itself a line that opens in place; a link to #unavailable opens both (./ui.ts).
+  const card = /<details class="sc" id="c-approval"[\s\S]*?<details class="sc" id="c-limits"/.exec(html)?.[0] ?? "";
   const fold = /<details class="fold" id="unavailable"><summary>([^<]+)<\/summary><ul class="pl">([\s\S]*?)<\/ul><\/details>/.exec(card);
 
   it("docs/security.md answers both questions in at most five lines, and says plainly what is not built", () => {
@@ -400,7 +401,8 @@ describe("four eyes, worded exactly (the panel's review, 12 Nov)", () => {
     if (/four eyes/i.test(metalClaims)) expect(metalClaims).toContain(FOUR_EYES_ON_CHAIN_NOTE);
     // Every page built on the site's frame says who the second approver was, in its "What's real?" lines.
     // /visa left the list in the 12 Nov merge: main's /visa says what is real of the Airi run (no second approver there).
-    for (const name of ["home", "watch", "proof", "metal", "airwallex", "claude", "trace", "runs"]) expect({ name, says: text(pages[name]!).includes(SECOND_APPROVER) }).toEqual({ name, says: true });
+    // 21 Dec 2026: not Home, which no longer plays the main run (it is the live demo, one approver) and says what that is.
+    for (const name of ["watch", "proof", "metal", "airwallex", "claude", "trace", "runs"]) expect({ name, says: text(pages[name]!).includes(SECOND_APPROVER) }).toEqual({ name, says: true });
     // On the public pages a reader reaches, every "four eyes" in the text is the on-chain run with its note, a name or
     // the control as it works (/pricing, with the Business plan's "Four-eyes approval", went on 13 Nov, evening).
     const bare: string[] = [];

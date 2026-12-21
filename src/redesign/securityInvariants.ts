@@ -11,7 +11,7 @@
 
 import { existsSync } from "node:fs";
 import { outLink, repoHref, repoText } from "./productPage.js";
-import { esc, icon } from "./ui.js";
+import { esc } from "./ui.js";
 import { column, diagramHtml, type DNode, type Layout } from "./siteKit.js";
 import { PQ_DOC, pqFacts, type PqFacts } from "./securityHero.js";
 
@@ -37,34 +37,10 @@ export function checkInvariants(list: readonly Invariant[] = INVARIANTS, has = (
   return list;
 }
 
-export const INVARIANTS_CSS = `
-.sxi { display: grid; gap: 18px; }
-.sxi-head { display: grid; gap: 8px; max-width: 46em; }
-.sxi-head h2 { margin: 0;  line-height: 1.1; letter-spacing: -.035em; }
-.sxi-head p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
-ol.sxi-stack { position: relative; list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: inv; }
-ol.sxi-stack::before { content: ""; position: absolute; left: 33px; top: 20px; bottom: 20px; width: 1px; background: var(--line); }
-ol.sxi-stack::after { content: ""; position: absolute; left: 30px; top: 20px; width: 7px; height: 46px; border-radius: 4px; background: none; opacity: 0; }
-
-ol.sxi-stack > li { counter-increment: inv; position: relative; display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 14px 18px 14px 0; border-radius: 18px; min-width: 0;
-  background: color-mix(in srgb, var(--surface) 62%, transparent); border: 1px solid var(--line); }
-ol.sxi-stack > li:nth-child(2) { margin-left: 10px; } ol.sxi-stack > li:nth-child(3) { margin-left: 20px; } ol.sxi-stack > li:nth-child(4) { margin-left: 30px; }
-ol.sxi-stack > li:nth-child(5) { margin-left: 20px; } ol.sxi-stack > li:nth-child(6) { margin-left: 10px; }
-.sxi-n { position: relative; z-index: 1; justify-self: center; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--line); }
-.sxi-t { display: grid; gap: 4px; min-width: 0; }
-.sxi-t b { font-size: 16px; line-height: 1.35; color: var(--text); }
-.sxi-t span { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.sxi-t code { font: 400 14px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
-.sxi-k { font-size: 14px; color: var(--muted); white-space: nowrap; }
-.sxi-k::before { content: "0" counter(inv); }
-.sxi-t a.pf { display: inline-flex; align-items: center; min-height: 28px; font-size: 14px; }
-@media (max-width: 640px) { ol.sxi-stack > li { grid-template-columns: 54px minmax(0, 1fr); margin-left: 0 !important; padding-right: 14px; } .sxi-k { display: none; } ol.sxi-stack::before { left: 26px; } ol.sxi-stack::after { left: 23px; } }
-.sxq { display: grid; gap: 16px; } ul.sxq-r { list-style: none; margin: 0; padding: 0; } .sxq-l { margin: 0; }
-`;
 
 export function invariantsHtml(list: readonly Invariant[] = checkInvariants()): string {
-  return `<section class="sxi" id="invariants" aria-labelledby="sxi-h"><div class="sxi-head"><h2 id="sxi-h">${esc("Seven layers a payment passes")}</h2><p>${esc("Each one a promise about money, the function that holds it and the tests that check it.")} ${outLink(repoHref("docs/assurance.md"), "The assurance case")}</p></div>
-<ol class="sxi-stack">${list.map((i) => `<li id="${esc(i.id)}"><span class="sxi-n" aria-hidden="true">${icon(i.icon, 19)}</span><span class="sxi-t"><b>${esc(i.title)}</b><span>${outLink(repoHref(i.file), `${i.fn} · ${i.file}`)} ${i.tests.map((t) => outLink(repoHref(t), t.replace(/^test\//, ""))).join(" ")}</span></span><span class="sxi-k" aria-hidden="true"></span></li>`).join("")}</ol></section>`;
+  return `<section class="two sxi" id="invariants" aria-labelledby="sxi-h"><div class="two-h"><h2 id="sxi-h">${esc("Seven rules, in code")}</h2><p>${esc("Each one a promise about money, the function that holds it and the tests that check it.")}</p><p>${outLink(repoHref("docs/assurance.md"), "The assurance case")}</p></div>
+<ol class="rows sxi-stack">${list.map((i) => `<li class="row" id="${esc(i.id)}"><span class="t sxi-t"><b>${esc(i.title)}</b><span>${outLink(repoHref(i.file), `${i.fn} · ${i.file}`)} ${i.tests.map((t) => outLink(repoHref(t), t.replace(/^test\//, ""))).join(" ")}</span></span></li>`).join("")}</ol></section>`;
 }
 
 // The post-quantum hybrid, as a drawing.
@@ -85,10 +61,10 @@ export function hybridLayouts(f: PqFacts = pqFacts()): { wide: Layout; narrow: L
 }
 export function hybridHtml(f: PqFacts = pqFacts()): string {
   const h = hybridLayouts(f);
-  return `<section class="sxq" id="hybrid" aria-labelledby="sxq-h"><div class="sxi-head"><h2 id="sxq-h">${esc("Two signatures on an approval")}</h2><p>${esc("Your passkey signs the exact terms. A second key, built to withstand quantum computers, signs the same terms. Your passkey unlocks it, so you confirm once.")}</p></div>
-${diagramHtml({ id: "sxq-d", label: h.label, wide: h.wide, narrow: h.narrow })}
-<ul class="card rows sxq-r"><li class="row"><span class="t"><b>${esc("Neither counts alone")}</b><span>${esc("Once your company has such a key, a payment with either signature missing or wrong is refused.")}</span></span></li>
+  return `<section class="two sxq" id="hybrid" aria-labelledby="sxq-h"><div class="two-h"><h2 id="sxq-h">${esc("Two signatures on an approval")}</h2><p>${esc("Your passkey signs the exact terms. A second key, built to withstand quantum computers, signs the same terms. Your passkey unlocks it, so you confirm once.")}</p><p>${outLink(repoHref(PQ_DOC, "#hybrid-post-quantum-approval-passkey--ml-dsa-87-today"), "How it works, and what it does not claim")}</p></div>
+<div class="sxq-w">${diagramHtml({ id: "sxq-d", label: h.label, wide: h.wide, narrow: h.narrow })}
+<ul class="rows sxq-r"><li class="row"><span class="t"><b>${esc("Neither counts alone")}</b><span>${esc("Once your company has such a key, a payment with either signature missing or wrong is refused.")}</span></span></li>
 <li class="row"><span class="t"><b>${esc("If your device can't hold the second key")}</b><span>${esc("Your passkey signs alone, and Purser says so. The passkey's own signature is still a classical one.")}</span></span></li>
-<li class="row"><span class="t"><b>${esc("The records too")}</b><span>${esc(`The audit log's checkpoints carry two signatures (${f.schemeWords}); both must verify.`)}</span></span></li></ul>
-<p class="sxq-l">${outLink(repoHref(PQ_DOC, "#hybrid-post-quantum-approval-passkey--ml-dsa-87-today"), "How it works, and what it does not claim")}</p></section>`;
+<li class="row"><span class="t"><b>${esc("The records too")}</b><span>${esc(`The audit log's checkpoints carry two signatures (${f.schemeWords}); both must verify.`)}</span></span></li>
+<li class="row"><span class="t"><b>${esc("The connections")}</b><span>${esc(`${f.tlsGroup}, measured on ${f.tlsHosts === f.tlsOf ? (f.tlsOf === 2 ? "both" : `all ${f.tlsOf}`) : `${f.tlsHosts} of ${f.tlsOf}`} public hosts. Every algorithm is in a public inventory (${f.cbom}).`)}</span></span></li></ul></div></section>`;
 }

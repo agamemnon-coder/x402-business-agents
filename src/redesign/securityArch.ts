@@ -9,7 +9,7 @@
 // and two inside each layer from 900 px; under prefers-reduced-motion nothing moves and every layer stays marked.
 
 import { outLink, repoHref, siteLink } from "./productPage.js";
-import { esc, icon, TRY_URL } from "./ui.js";
+import { esc, TRY_URL } from "./ui.js";
 
 /** A control at a layer: its name, what it does in a few words, and the file that enforces it (a repository path). */
 export interface ArchControl { name: string; does: string; code: string }
@@ -98,105 +98,27 @@ export const ARCH_BOUNDARIES: readonly string[] = [
 /** The files the controls and rules name, for a test that each exists. */
 export const archFiles = (): string[] => [...new Set(ARCH_LAYERS.flatMap((l) => [...l.controls.map((c) => c.code), ...(l.rules ?? []).map((r) => r.code)]))];
 
-/** The section's own rules, after the product pages' (./productPage.ts). Every text at 14 px or more. */
-export const ARCH_CSS = `.ar { padding: 18px; display: grid; gap: 14px; min-width: 0; --ar-edge: var(--border); }
-.ar h2.ar-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 18px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
-.ar .ar-sub { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.5; max-width: 48em; }
-.ar-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 16px; }
-.ar-key li { display: inline-flex; align-items: center; gap: 8px; }
-.ar-key i { width: 12px; height: 12px; border-radius: 50%; flex: none; } .ar-key i.g { background: var(--ok); } .ar-key i.r { background: var(--bad); }
-.ar-key i.tb { width: 22px; height: 0; border-radius: 0; border-top: 1px dashed var(--track); }
-.ar-flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.ar-flow > li { position: relative; padding-left: 36px; min-width: 0; }
-.ar-flow > li::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--raise); }
-.ar-flow > li:first-child::before { top: 26px; } .ar-flow > li:last-child::before { bottom: auto; height: 26px; }
-.ar-band { --zc: var(--muted); }
-.ar-band.z-untrusted { --zc: var(--muted); } .ar-band.z-person { --zc: var(--ok); } .ar-band.z-rails { --zc: var(--text); }
-.ar-card { display: grid; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--sunken); border: 1.5px solid var(--ar-edge); outline: 3px solid transparent; min-width: 0; }
-.ar-node { position: absolute; left: 6px; top: 19px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 3px solid var(--zc); z-index: 1; }
-.ar-main { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.ar-zone { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--zc); }
-.ar-band.z-untrusted .ar-zone, .ar-band.z-rails .ar-zone { color: var(--muted); }
-.ar-zone .ar-ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--surface); color: var(--zc); }
-.ar h3 { margin: 0; font-size: 18px; line-height: 1.3; letter-spacing: -.01em; }
-.ar .ar-line { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
-.ar-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.ar-rules a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; padding: 2px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
-.ar-rules a .i { color: var(--text); }
-.ar-rules a:hover { border-color: var(--track); }
-.ar-locks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 600px) { .ar-locks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.ar-locks a { display: grid; gap: 4px; align-content: start; height: 100%; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--lc); color: var(--text); text-decoration: none; }
-.ar-locks a:hover { border-color: var(--lc); }
-.ar-locks .awx { --lc: var(--awx); } .ar-locks .metal { --lc: var(--metal); } .ar-locks .ok { --lc: var(--ok); }
-.ar-locks a .i { color: var(--lc); }
-.ar-locks b { display: flex; align-items: center; gap: 6px; font-size: 16px; line-height: 1.3; }
-.ar-locks span { font-size: 14px; color: var(--muted); line-height: 1.4; }
-.ar-refuse { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--bad); background: var(--bad-soft); }
-.ar-ctl { display: grid; gap: 6px; align-content: start; min-width: 0; }
-.ar-ctl > p { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
-.ar-ctl ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.ar-ctl a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; box-sizing: border-box; padding: 0 14px 0 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; }
-.ar-ctl a:hover, .ar-ctl a:focus-visible { border-color: var(--track); }
-.ar-ctl a .i { color: var(--text); flex: none; }
-.ar-ctl a b { font-size: 14px; font-weight: 600; line-height: 1.3; }
-.ar .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.ar .links a.pf { min-height: 44px; }
-.ar-tb { padding-top: 12px; padding-bottom: 12px; }
-.ar-tb > div { position: relative; display: flex; align-items: center; }
-.ar-tb > div::before { content: ""; position: absolute; left: -20px; right: 0; top: 50%; border-top: 1px dashed var(--line); }
-.ar-tb p { position: relative; margin: 0 0 0 10px; display: inline-flex; align-items: flex-start; gap: 6px; padding: 4px 12px; border-radius: 12px; background: var(--surface); border: 1px dashed var(--line); font-size: 14px; line-height: 1.4; color: var(--muted); }
-.ar-tb p .i { color: var(--text); flex: none; margin-top: 1px; }
-.ar-tb p b { color: var(--text); font-weight: 600; white-space: nowrap; }
-@media (min-width: 900px) {
-  .ar { padding: 22px 24px; }
-  .ar-card { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px 22px; padding: 16px 18px; }
-  .ar-card > .ar-main { grid-column: 1; grid-row: 1; } .ar-card > .ar-ctl { grid-column: 2; grid-row: 1; } .ar-card > .ar-locks { grid-column: 1 / -1; grid-row: 2; }
-  .ar-flow > li { padding-left: 54px; }
-  .ar-flow > li::before { left: 24px; } .ar-node { left: 17px; }
-  .ar-tb > div::before { left: -28px; }
-}
-/* 21 Nov (Max: "security page is still not upgraded"; on a phone, less text): the panel in /proof's look, and under
-   700 px the layers tighter. */
-.ar { border-radius: 22px; background: var(--card); }
-@media (max-width: 699px) {
-  .ar { padding: 16px 12px; border-radius: 18px; }
-  .ar .ar-sub { font-size: 16px; }
-  .ar-flow > li { padding-left: 30px; }
-  .ar-flow > li::before { left: 10px; } .ar-node { left: 3px; }
-  .ar-card { padding: 12px; gap: 10px; border-radius: 14px; }
-  .ar h3 { font-size: 16px; }
-  .ar .ar-line { font-size: 16px; line-height: 1.45; }
-  .ar-ctl a { padding: 0 12px 0 10px; }
-  .ar-tb > div::before { left: -20px; }
-  .ar-tb p { margin-left: 6px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ar-card { animation: none !important; }
- 
-}`;
-
 // 21 Nov (Max: "far less text"): each control a chip, its name linked to its code; what it does is the chip's title.
-const ctlHtml = (c: ArchControl) => `<li><a href="${esc(repoHref(c.code))}" target="_blank" rel="noopener" title="${esc(c.does)}">${icon("shield-check", 16)}<b>${esc(c.name)}</b></a></li>`;
+const ctlHtml = (c: ArchControl) => `<li><a href="${esc(repoHref(c.code))}" target="_blank" rel="noopener" title="${esc(c.does)}"><b>${esc(c.name)}</b></a></li>`;
 
 function layerHtml(l: ArchLayer): string {
-  const rules = l.rules ? `<ul class="ar-rules" aria-label="Purser's rules">${l.rules.map((r) => `<li><a href="${esc(repoHref(r.code))}" target="_blank" rel="noopener">${icon("check", 14)}${esc(r.name)}</a></li>`).join("")}</ul>` : "";
-  const locks = l.locks ? `<ul class="ar-locks">${l.locks.map((k) => `<li class="${k.tone}"><a href="${esc(k.href)}"><b>${icon(k.icon, 16)}${esc(k.name)}</b><span>${esc(k.held)}</span></a></li>`).join("")}</ul>` : "";
-  const refuse = l.refuse ? `<p class="ar-refuse">${icon("octagon-x", 15)}${esc(l.refuse)}</p>` : "";
+  const rules = l.rules ? `<ul class="ar-rules" aria-label="Purser's rules">${l.rules.map((r) => `<li><a href="${esc(repoHref(r.code))}" target="_blank" rel="noopener">${esc(r.name)}</a></li>`).join("")}</ul>` : "";
+  const locks = l.locks ? `<ul class="ar-locks">${l.locks.map((k) => `<li class="${k.tone}"><a href="${esc(k.href)}"><b>${esc(k.name)}</b><span>${esc(k.held)}</span></a></li>`).join("")}</ul>` : "";
+  const refuse = l.refuse ? `<p class="ar-refuse">${esc(l.refuse)}</p>` : "";
   const links = l.links?.length ? `<div class="links">${l.links.join("")}</div>` : "";
-  return `<li class="ar-band z-${l.tone}" id="${esc(l.id)}"><span class="ar-node" aria-hidden="true"></span><div class="ar-card">
-      <div class="ar-main"><p class="ar-zone"><span class="ar-ic">${icon(l.icon, 16)}</span>${esc(l.zone)}</p><h3>${esc(l.title)}</h3><p class="ar-line">${esc(l.line)}</p>${rules}${refuse}${links}</div>${locks}
+  return `<li class="ar-band z-${l.tone}" id="${esc(l.id)}"><div class="ar-card">
+      <div class="ar-main"><p class="ar-zone">${esc(l.zone)}</p><h3>${esc(l.title)}</h3><p class="ar-line">${esc(l.line)}</p>${rules}${refuse}${links}</div>${locks}
       <div class="ar-ctl"><p>Controls here</p><ul>${l.controls.map(ctlHtml).join("")}</ul></div>
     </div></li>`;
 }
 
-const boundaryHtml = (words: string) => `<li class="ar-tb"><div><p>${icon("lock", 15)}<span><b>Trust boundary.</b> ${esc(words)}</span></p></div></li>`;
+const boundaryHtml = (words: string) => `<li class="ar-tb"><div><p><span><b>Trust boundary.</b> ${esc(words)}</span></p></div></li>`;
 
 /** The section, as markup. */
 export function archHtml(): string {
   if (ARCH_BOUNDARIES.length !== ARCH_LAYERS.length - 1) throw new Error("a trust boundary between every two layers, and none after the last");
   const items = ARCH_LAYERS.flatMap((l, i) => [layerHtml(l), ...(i < ARCH_BOUNDARIES.length ? [boundaryHtml(ARCH_BOUNDARIES[i]!)] : [])]);
-  return `<section class="card ar" id="arch" aria-labelledby="arch-h">
+  return `<section class="ar" id="arch" aria-labelledby="arch-h">
   <h2 class="ar-h" id="arch-h">How a payment is guarded<span class="pill">Schematic</span></h2>
   <p class="ar-sub">Five layers, four trust boundaries; each control links to its code.</p>
   <ul class="ar-key"><li><i class="g"></i>Paid as signed</li><li><i class="r"></i>One cent changed after signing</li><li><i class="tb"></i>Trust boundary</li></ul>
