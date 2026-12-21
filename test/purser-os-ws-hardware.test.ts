@@ -130,11 +130,25 @@ describe("the disk passphrase prompt on the ThinkPad", () => {
     expect(s).not.toMatch(/prompt\.SubString\(0, 96\)/);
     expect(read("appliance/scripts/check-components.sh")).toContain("panel-passphrase.png");
   });
-  it("lays out again, centred, when the screen changes size (the GPU driver taking over from the firmware's)", () => {
+  it("lays out again, centred, when a screen changes size, comes or goes (the GPU driver taking over, a monitor)", () => {
     expect(s).toMatch(/fun relayout\(\) \{\s*measure\(\);\s*load_mark\(\);/);
-    expect(s).toMatch(/Window\.GetWidth\(\) != W \|\| Window\.GetHeight\(\) != H/);
+    expect(s).toContain("if (frame % 25 == 0 && screens() != SCREENS) relayout();");
+    expect(s).toContain("global.SCREENS = screens();");
     expect(s).toContain("open_prompt(last_prompt, last_count);");
     expect(s).toContain("global.cx = global.X0 + global.W / 2;");
+    // No layout reads only the first screen's size any more.
+    expect(s).not.toMatch(/Window\.Get(Width|Height|X|Y)\(\)/);
+  });
+  it("with two screens (laptop + monitor, 21 Dec 2026) centres on the part every screen shows, else on the first", () => {
+    const m = s.slice(s.indexOf("fun measure()"), s.indexOf("measure();", s.indexOf("fun measure()")));
+    expect(m).toMatch(/for \(i = 1; i < 8; i\+\+\) \{\s*if \(Window\.GetWidth\(i\) > 0\) \{/);
+    expect(m).toContain("x1 = Math.Max(x1, Window.GetX(i));");
+    expect(m).toContain("y1 = Math.Max(y1, Window.GetY(i));");
+    expect(m).toContain("x2 = Math.Min(x2, Window.GetX(i) + Window.GetWidth(i));");
+    expect(m).toContain("y2 = Math.Min(y2, Window.GetY(i) + Window.GetHeight(i));");
+    // Screens side by side share no part big enough: then the first screen, as before.
+    expect(m).toMatch(/if \(x2 - x1 < 640 \|\| y2 - y1 < 480\) \{\s*x1 = Window\.GetX\(0\);/);
+    expect(m).toMatch(/global\.W = x2 - x1;\s*global\.H = y2 - y1;\s*global\.X0 = x1;\s*global\.Y0 = y1;/);
   });
 });
 

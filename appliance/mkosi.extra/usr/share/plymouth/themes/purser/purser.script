@@ -16,11 +16,42 @@ Window.SetBackgroundBottomColor(0.039, 0.063, 0.125);
 # The screen can change under the splash: the firmware's framebuffer first, then the GPU driver's native mode (on the
 # first ThinkPad, 1920 x 1200 then 2880 x 1800). measure() reads it again; relayout() puts everything back in the middle.
 # (Plymouth's script: a name first assigned inside a function is that function's own; global. keeps these shared.)
+#
+# Two screens (the ThinkPad with a monitor on, 21 Dec 2026): Plymouth draws one set of sprites on every screen, each
+# screen showing its own part of one plane. Centred on the first screen alone, the prompt hung half off the laptop's.
+# So the layout box is the part every screen shows (mirrored screens share a corner), and on screens side by side,
+# with no common part big enough, it is the first screen. screens() is a number that changes when any screen does.
+fun screens() {
+  s = 0;
+  for (i = 0; i < 8; i++) {
+    if (Window.GetWidth(i) > 0) s = s + (i + 1) * (Window.GetX(i) * 7 + Window.GetY(i) * 13 + Window.GetWidth(i) * 17 + Window.GetHeight(i) * 19);
+  }
+  return s;
+}
 fun measure() {
-  global.W = Window.GetWidth();
-  global.H = Window.GetHeight();
-  global.X0 = Window.GetX();
-  global.Y0 = Window.GetY();
+  x1 = Window.GetX(0);
+  y1 = Window.GetY(0);
+  x2 = x1 + Window.GetWidth(0);
+  y2 = y1 + Window.GetHeight(0);
+  for (i = 1; i < 8; i++) {
+    if (Window.GetWidth(i) > 0) {
+      x1 = Math.Max(x1, Window.GetX(i));
+      y1 = Math.Max(y1, Window.GetY(i));
+      x2 = Math.Min(x2, Window.GetX(i) + Window.GetWidth(i));
+      y2 = Math.Min(y2, Window.GetY(i) + Window.GetHeight(i));
+    }
+  }
+  if (x2 - x1 < 640 || y2 - y1 < 480) {
+    x1 = Window.GetX(0);
+    y1 = Window.GetY(0);
+    x2 = x1 + Window.GetWidth(0);
+    y2 = y1 + Window.GetHeight(0);
+  }
+  global.W = x2 - x1;
+  global.H = y2 - y1;
+  global.X0 = x1;
+  global.Y0 = y1;
+  global.SCREENS = screens();
   global.k = global.H / 2400;
   if (global.W / 3840 < global.k) global.k = global.W / 3840;
   if (global.k < 0.3) global.k = 0.3;
@@ -256,8 +287,9 @@ fun relayout() {
 }
 fun refresh() {
   frame++;
-  # Twice a second: has the screen changed size (the GPU driver took over)? Then lay out again, in the middle.
-  if (frame % 25 == 0 && (Window.GetWidth() != W || Window.GetHeight() != H || Window.GetX() != X0 || Window.GetY() != Y0)) relayout();
+  # Twice a second: has a screen changed size, come or gone (the GPU driver took over, a monitor was plugged in)?
+  # Then lay out again, in the middle of what every screen shows.
+  if (frame % 25 == 0 && screens() != SCREENS) relayout();
   t = frame / 50;
   a = t * 2 * 3.14159265 / 2.4;
   center(comet, cx + RING_R * Math.Sin(a), cy - RING_R * Math.Cos(a));
