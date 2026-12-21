@@ -12,7 +12,7 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { NOT_UPLOADED, SANCTIONS_RECHECK_MS } from "../cloud/src/engine/sanctionsLoad.js";
-import { partsOf, sanctionsHealth, storedListMeta, SANCTIONS_PART_CHARS, SANCTIONS_UPLOAD_MAX_BYTES } from "../cloud/src/sanctionsList.js";
+import { partsOf, sanctionsHealth, SANCTIONS_ASSET_PATH, seedSanctionsList, storedListMeta, SANCTIONS_PART_CHARS, SANCTIONS_UPLOAD_MAX_BYTES } from "../cloud/src/sanctionsList.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import type { SanctionsDataset } from "../src/compliance/sanctions/list.js";
 import { listState, useSanctionsList } from "../src/compliance/sanctions/screen.js";
@@ -325,6 +325,65 @@ describe("the owner's upload, POST /v1/admin/sanctions", () => {
     c.clock.now = new Date("2027-01-15T09:00:00Z");
     expect((await c.req("GET", "/v1/health")).json.sanctions).toMatchObject({ ok: false, status: "stale" });
     expect((await c.req("GET", "/v1/health")).status).toBe(200);
+  });
+});
+
+describe("the deployment's own list, taken from its static files after a deploy", { timeout: 60_000 }, () => {
+  const text = committedSanctionsText();
+  const record = JSON.parse(readFileSync("docs/evidence/sanctions/record.json", "utf8")) as { dataset_sha256: string; built_at: string; version: string };
+  const now = new Date("2026-12-22T09:00:00Z");
+  const file = (body: string | null, asked: string[] = []) => async (path: string) => { asked.push(path); return body === null ? null : new Response(body); };
+
+  it("stores the committed list when none is there, asks for it once, and health says it is this deployment's", async () => {
+    const { sql } = world([]), asked: string[] = [];
+    expect(await seedSanctionsList(sql, file(text, asked), now)).toMatchObject({ sha256: record.dataset_sha256, uploaded_by: "platform:deploy" });
+    await seedSanctionsList(sql, file(text, asked), now);
+    expect(asked).toEqual([SANCTIONS_ASSET_PATH]);
+    expect(await sanctionsHealth(sql, now)).toMatchObject({ ok: true, status: "fresh", deployed: true, version: record.version });
+  });
+
+  it("refused: a file changed by one name, or another list; nothing is stored and the list still counts as missing", async () => {
+    for (const bad of [text.replace("Salim Yasin", "Salim Yasln"), JSON.stringify(cleanSanctionsList()), ""]) {
+      const { sql } = world([]);
+      await expect(seedSanctionsList(sql, file(bad), now)).rejects.toMatchObject({ code: "sanctions_list_mismatch" });
+      expect(await storedListMeta(sql)).toBeNull();
+      expect(await sanctionsHealth(sql, now)).toMatchObject({ ok: false, status: "missing" });
+    }
+  });
+
+  it("never replaces a newer list with the deployment's older one (a rollback); replaces an older one", async () => {
+    const newer = world([]), older = world([]);
+    const kept = await seedFixtureSanctionsList(newer.sql, cleanSanctionsList(new Date(Date.parse(record.built_at) + 86_400_000).toISOString()));
+    expect((await seedSanctionsList(newer.sql, file(text), now))?.sha256).toBe(kept);
+    await seedFixtureSanctionsList(older.sql, cleanSanctionsList(new Date(Date.parse(record.built_at) - 86_400_000).toISOString()));
+    expect((await seedSanctionsList(older.sql, file(text), now))?.sha256).toBe(record.dataset_sha256);
+  });
+
+  it("no file, or an error page instead of it: nothing changes", async () => {
+    const { sql } = world([]);
+    expect(await seedSanctionsList(sql, undefined, now)).toBeNull();
+    expect(await seedSanctionsList(sql, file(null), now)).toBeNull();
+    expect(await seedSanctionsList(sql, async () => new Response("gone", { status: 404 }), now)).toBeNull();
+    expect(await storedListMeta(sql)).toBeNull();
+  });
+
+  it("the engine: signed payments run once it took the file; with a tampered file they stay held", async () => {
+    const assets = (body: string) => ({ ASSETS: { fetch: async () => new Response(body) } }) as never;
+    const good = world([A], assets(text)), api = await good.open(A);
+    expect(listState(400)).toMatchObject({ sha256: record.dataset_sha256 });
+    await enrol(api);
+    const big = await fileBig(api);
+    if (!big.ok) throw new Error(big.reason);
+    expect((await approveAndPay(api, big.proposal)).pay).toMatchObject({ outcome: "paid" });
+    useSanctionsList(null);
+    const bad = world([B], assets(text.replace("Salim Yasin", "Salim Yasln"))), held = await bad.open(B);
+    expect(listState(7)).toMatchObject({ status: "missing" });
+    await enrol(held);
+    const p = await fileBig(held);
+    if (!p.ok) throw new Error(p.reason);
+    const before = bad.transfers(B);
+    expect((await approveAndPay(held, p.proposal)).pay).toMatchObject({ outcome: "refused" });
+    expect(bad.transfers(B)).toBe(before);
   });
 });
 

@@ -117,7 +117,7 @@ import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow } from "./pilotWindow.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
-import { cloudScreen, sanctionsHealth, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
+import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
@@ -434,9 +434,10 @@ export function withoutSecret(r: Record<string, unknown>): Record<string, unknow
   return copy;
 }
 /** The sanctions list Purser Cloud holds, for the KYB check's own screening (./sanctionsList.ts); null: none uploaded. */
-async function kybScreen(sql: Sql): Promise<CloudScreen | null> {
+async function kybScreen(env: Pick<CloudEnv, "sql" | "asset">): Promise<CloudScreen | null> {
   try {
-    return await cloudScreen(sql);
+    await seedSanctionsList(env.sql, env.asset, new Date());
+    return await cloudScreen(env.sql);
   } catch (e) {
     throw new KybRefused("kyb_screening", `the sanctions list Purser Cloud holds could not be read (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); nothing was recorded`);
   }
@@ -1078,7 +1079,7 @@ export const ROUTES: Route[] = [
       sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional() }).strict(), 16_000);
     // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
     if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
-    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql)) : null;
+    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env)) : null;
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
     const iso = c.now.toISOString();
@@ -1162,7 +1163,7 @@ export const ROUTES: Route[] = [
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
     const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
     if (!tenant || tenant.closed_at) return notFound("company");
-    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env.sql));
+    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env));
     await recordKyb(c.env.sql, tenantId, row);
     logEvent("info", "pilot_kyb_recorded", { tenant: tenantId, result: row.screening.result, domain_match: row.domain_match }, c.now);
     return json(201, { kyb: row });

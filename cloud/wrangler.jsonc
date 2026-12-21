@@ -75,7 +75,7 @@
   // Worker), pdf.js (read through the binding, with its own CORS headers) and the font. Anything else is looked up in
   // cloud/public first: the icons and logos are served at the edge with cloud/public/_headers, not through the placement
   // next to D1; a path with no file reaches the Worker. npm run cloud:pdfjs fills cloud/public before a deploy.
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/sign-in", "/signin", "/login", "/console", "/start", "/overview", "/pdfview", "/try", "/try/*", "/manifest.webmanifest", "/sw.js", "/offline", "/ask", "/ask/*", "/card/*", "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai", "/companies/*", "/assets/pdfjs.mjs", "/assets/inter.woff2"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/sign-in", "/signin", "/login", "/console", "/start", "/overview", "/pdfview", "/try", "/try/*", "/manifest.webmanifest", "/sw.js", "/offline", "/ask", "/ask/*", "/card/*", "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai", "/companies/*", "/assets/pdfjs.mjs", "/assets/inter.woff2", "/assets/sanctions-list.json"] },
   // Workers Logs (ASVS V1.7.2): every log line, the request lines and the security.* events among them, leaves the
   // isolate for Cloudflare's log store, every request kept; queried in the dashboard (test/workers-observability.test.ts).
   // No invocation logs (30 Nov): each records the full URL, and an OAuth callback's code and state and a signed export

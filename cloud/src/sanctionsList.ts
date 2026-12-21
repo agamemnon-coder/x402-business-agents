@@ -1,8 +1,13 @@
 // The official sanctions list in Purser Cloud (21 Dec 2026; docs/security/sanctions-screening.md "In Purser Cloud").
 // The committed dataset (docs/evidence/sanctions/sanctions-list.json, 1.9 MB, written by npm run sanctions:update) is
-// too large for the Worker's bundle (test/cloud-engine-bundle.test.ts), so it is not bundled: the platform owner uploads
-// it once after each deploy (POST /v1/admin/sanctions), and it is kept here, in the cloud's D1, in parts.
+// too large for the Worker's bundle (test/cloud-engine-bundle.test.ts), so it is not bundled: it ships beside the Worker
+// as a static file (npm run cloud:pdfjs) and Purser Cloud takes it from there itself after a deploy; it is kept here, in
+// the cloud's D1, in parts. The platform owner can still upload it (POST /v1/admin/sanctions).
 //
+//   seed      21 Dec 2026: a deploy without the owner's upload held every signed payment. seedSanctionsList reads the
+//             deployment's own file and stores it through the same checks as an upload (the committed record's SHA-256,
+//             the schema, the cap). It never replaces a list as new or newer, and a file that fails a check changes
+//             nothing: with no list the gates keep holding (fail closed).
 //   upload    the body is the dataset's exact bytes. Its SHA-256 must equal the dataset hash of the record committed with
 //             this deployment (docs/evidence/sanctions/record.json, bundled: a few hundred bytes), so a tampered, older
 //             or other list is refused and nothing is written; then the schema (zod, ../../src/compliance/sanctions/
@@ -84,6 +89,23 @@ export async function storeSanctionsList(sql: Sql, text: string, by: string, now
   const meta: StoredListMeta = { sha256: sha, version: r.data.version, built_at: r.data.built_at, bytes, parts: 0, entries: r.data.entries.length, uploaded_at: now.toISOString(), uploaded_by: by.slice(0, 120) };
   await writeSanctionsList(sql, text, meta);
   return { ...meta, parts: partsOf(text).length };
+}
+
+/** The deployment's own copy of the committed list, among the Worker's static files (cloud/scripts/pdfjs.ts writes it). */
+export const SANCTIONS_ASSET_PATH = "/assets/sanctions-list.json";
+/** Reads one of the deployment's static files; null when it has none there. */
+export type AssetReader = (path: string) => Promise<Response | null>;
+
+/**
+ * Puts the deployment's own list in force when none is stored, or only an older one. Returns the row naming the list in
+ * force afterwards (null: still none). A missing file changes nothing; one that fails a check throws and changes nothing.
+ */
+export async function seedSanctionsList(sql: Sql, asset: AssetReader | undefined, now: Date, deployed: { dataset_sha256: string; built_at: string } = SANCTIONS_RECORD_DEPLOYED): Promise<StoredListMeta | null> {
+  const meta = await storedListMeta(sql);
+  if (!asset || (meta && (meta.sha256 === deployed.dataset_sha256 || Date.parse(meta.built_at) >= Date.parse(deployed.built_at)))) return meta;
+  const res = await asset(SANCTIONS_ASSET_PATH);
+  if (!res?.ok) return meta;
+  return storeSanctionsList(sql, await res.text(), "platform:deploy", now, deployed.dataset_sha256);
 }
 
 /** Writes a checked list: its parts, the row naming it, and the parts of any other list gone, in one batch. */
