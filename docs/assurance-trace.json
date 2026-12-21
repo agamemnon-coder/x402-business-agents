@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "aa817e059ba4dce8e4737d2b2b85db4bfffd8e9a",
+          "last_commit": "17015eb085b4f0bd2f2023067dc79232db129fe0",
           "release": null
         },
         {
@@ -275,7 +275,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "aa817e059ba4dce8e4737d2b2b85db4bfffd8e9a",
+          "last_commit": "17015eb085b4f0bd2f2023067dc79232db129fe0",
           "release": null
         },
         {
@@ -330,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "aa817e059ba4dce8e4737d2b2b85db4bfffd8e9a",
+          "last_commit": "17015eb085b4f0bd2f2023067dc79232db129fe0",
           "release": null
         },
         {
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "aa817e059ba4dce8e4737d2b2b85db4bfffd8e9a",
+          "last_commit": "17015eb085b4f0bd2f2023067dc79232db129fe0",
           "release": null
         },
         {
@@ -519,8 +519,8 @@
         },
         {
           "file": "src/policy/hashFirst.ts",
-          "last_commit": "16af822fdb9e481037d0eb25720346697137f83e",
-          "release": "v1.8.0"
+          "last_commit": "17015eb085b4f0bd2f2023067dc79232db129fe0",
+          "release": null
         },
         {
           "file": "src/policy/payeeChange.ts",
@@ -556,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "aa817e059ba4dce8e4737d2b2b85db4bfffd8e9a",
+          "last_commit": "17015eb085b4f0bd2f2023067dc79232db129fe0",
           "release": null
         },
         {

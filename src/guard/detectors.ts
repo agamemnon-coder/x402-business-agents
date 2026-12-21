@@ -232,7 +232,7 @@ const injection: Detector = (tenant, all) => {
  */
 const signedTermsTamper: Detector = (tenant, all) => {
   const xs = all.filter((e) => (has(SIGNALS.tamperedTerms, e.kind) && e.reason !== "notary_unsigned")
-    || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create")));
+    || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create" || e.kind === "transfer.retry_stopped")));
   const payments = new Set(xs.map((e) => e.proposal ?? `event:${e.id}`));
   const s = payments.size ? level(payments.size, THRESHOLDS.tamperedTerms) : null;
   return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${payments.size} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
@@ -263,6 +263,17 @@ const impossibleTravel: Detector = (tenant, all) => {
 
 /** A company's working hours, as its adapter hands them: its offset from UTC, and the hours a day starts and ends. */
 export interface WorkHours { utcOffsetMinutes: number; start: number; end: number }
+
+/** The runner's setting for its hours (`sentinel.work_hours`): "<offset from UTC in minutes>,<start hour>,<end hour>", as "60,7,19". */
+export const WORK_HOURS_SETTING = "sentinel.work_hours";
+
+/** Working hours from their setting's text, or null (not set, or not exactly that shape: the detector then stays dormant). */
+export function parseWorkHours(v: string | null | undefined): WorkHours | null {
+  const m = /^(-?\d{1,3}),(\d{1,2}),(\d{1,2})$/.exec((v ?? "").trim());
+  if (!m) return null;
+  const [off, start, end] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return off >= -720 && off <= 840 && start >= 0 && start < end && end <= 24 ? { utcOffsetMinutes: off, start, end } : null;
+}
 
 /**
  * Who can do what changed outside the company's working hours (21 Dec): a passkey or key added or removed, a person or

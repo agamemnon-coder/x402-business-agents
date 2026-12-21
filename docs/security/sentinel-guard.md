@@ -63,7 +63,7 @@ Each pass does these five steps.
 | `tamper-alarm` | the audit chain's tamper alarm; the engine's audit checkpoints started afresh (11 Dec) | tamper: critical; checkpoints afresh: high |
 | `signed-terms-tamper` | a payment refused because what the CFO signed was changed after the signature: `execution.blocked` for changed terms, no signature or a rewritten ledger, `execution.refused_unsigned`, and the submit seal at the create (`transfer.held_before_create`, code `submit_seal`; 21 Dec). Counted by payment (distinct proposals), never by log row; notaries that did not co-sign (check `notary_unsigned`: an outage looks the same) are not counted | 1 payment: high, 3 payments: critical |
 | `impossible-travel` | one passkey (credential) used from two countries within an hour: Purser Cloud records the country of each `passkey.success`, never more (21 Dec) | two countries: high; three or more: critical |
-| `off-hours-control-change` | who can do what changed (passkeys, keys, people, roles, alert targets) outside the company's working hours or on a weekend; runs only where the adapter hands the company's hours, never on a guessed time zone (21 Dec) | 1: medium, 3: high |
+| `off-hours-control-change` | who can do what changed (passkeys, keys, people, roles, alert targets) outside the company's working hours or on a weekend; runs only where the company's hours are given, never on a guessed time zone: on the runner its setting `sentinel.work_hours` ("60,7,19": offset in minutes, start and end hour); dormant in Purser Cloud, which keeps no company hours yet (21 Dec) | 1: medium, 3: high |
 
 The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed pull request.
 

@@ -86,13 +86,13 @@ The table above argues the money invariants one by one. The other parts of the c
   networks cut to /24 or /48 and short plain details only, never a secret ([src/lib/securityEvents.ts](../src/lib/securityEvents.ts)).
 - **Sentinel Guard's detections and the red team's agentic attacks (21 December):** a payment refused because what was
   signed was changed (one high, three critical, which arms the alarm pause), one passkey used from two countries within
-  an hour, and control changes outside a company's hours, each answered only by restrictions
+  an hour, and control changes outside a company's hours (on the runner where `sentinel.work_hours` is set; dormant in Purser Cloud, which keeps no company hours yet), each answered only by restrictions
   ([sentinel-guard-v3.test.ts](../test/sentinel-guard-v3.test.ts)); five agentic-payment attacks (a payee swapped mid-flow,
   a signature replayed on changed terms, raced approvals, a confused deputy through a finance MCP server, actions smuggled
   through the guard's model), all blocked in [the rerun of 21 December](redteam/rerun-2026-12-21.json).
 - **Purser Cloud's sign-in and the platform freeze (21 December):** stateless sign-in challenges (nobody can fill them
   and lock the CFO or the admin out), rate limits by IPv6 /64, session tokens that need their row and a bounded end, and a
-  platform freeze that only stops ([cloud-auth-hardening.test.ts](../test/cloud-auth-hardening.test.ts),
+  platform freeze that only stops, lets through what only tightens (the stop pulled, never lifted; a cancel, a veto, a revocation, a card freeze) and fails closed when it cannot be read ([cloud-auth-hardening.test.ts](../test/cloud-auth-hardening.test.ts),
   [platform-freeze.test.ts](../test/platform-freeze.test.ts)).
 - **What has not been argued or tested:** no outside audit or penetration test; the accepted risks in
   [security.md](security.md#accepted-risks-and-what-is-out-of-scope).
