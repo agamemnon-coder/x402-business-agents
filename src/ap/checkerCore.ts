@@ -483,7 +483,7 @@ function examine(c: InvoiceCase): Examined {
     if (!f.some((x) => x.code === "duplicate" || x.code === "possible_duplicate") && MONEY.test(r.total)) {
       const asked = toCents(r.total);
       const clone = others
-        .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x))
+        .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x) && !c.clearedTwins.includes(x.id))
         .find((x) => invoiceKey(x.invoiceNo) === key && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked
           && Math.abs(day(x.issueDate || x.receivedAt) - day(r.issue_date || c.today)) <= win.twinDays * DAY_MS);
       if (clone) {

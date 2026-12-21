@@ -12,7 +12,8 @@ import { ibanSha } from "../src/agents/invoice.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
-import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
+import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAdd, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
+import { MANUFACTURER } from "../src/agents/euroBill.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { addSupplierContact, openCallbackTask, recordCallbackOutcome, statementToSign, textOfSource, type CallbackOutcome } from "../src/policy/callbackVerify.js";
 import { DE } from "./fakes/apInvoices.js";
@@ -105,5 +106,25 @@ describe("a supplier's denial of a new supplier's account", () => {
     expect(awx.payoutBeneficiaries.map((b) => b.bank.iban)).not.toContain(IBAN);
     expect(db.prepare("SELECT COUNT(*) AS n FROM beneficiaries WHERE name = ?").get(VENDOR)).toEqual({ n: 0 });
     expect((db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p.proposal_id) as { status: string }).status).toBe("APPROVED");
+  });
+});
+
+describe("a rail change (the supplier on file moved to its local route) and a denial recorded after signing", () => {
+  it("is refused at execution like a new supplier: nothing is added at Airwallex, the SWIFT beneficiary stays", async () => {
+    const req = requestPayeeAdd(db, { vendor: MANUFACTURER.name, iban: MANUFACTURER.iban, bic: MANUFACTURER.bic, source: null }, "treasury", now);
+    recordPayeeAddVerification(db, req.add_id, { by: "the CFO", how: "called the supplier's accounts team on the number in our signed 2025 purchase contract; confirmed", actor: "human", address: ADDRESS }, now);
+    const p = await checkThenProposePayeeAdd(db, standInBank(), req.add_id, "treasury", now);
+    expect(JSON.parse(p.terms_json).replaces).toMatchObject({ method: "SWIFT" });
+    approve(p.proposal_id);
+    const iban = MANUFACTURER.iban.replace(/\s+/g, "").toUpperCase();
+    addSupplierContact(db, { vendor: MANUFACTURER.name, kind: "phone", value: KNOWN_PHONE, source: "contract" }, "human", BEFORE);
+    const t = openCallbackTask(db, { vendor: MANUFACTURER.name, accountSha256: ibanSha(iban), accountLast4: iban.slice(-4), changeRef: req.add_id, requestedAt: req.created_at, source: null, arrivedWith: "" }, "treasury", now);
+    const auth = testPasskey(db, "max", now);
+    const s = statementToSign(db, t.task_id, "DENIED_BY_SUPPLIER", now);
+    recordCallbackOutcome(db, { taskId: t.task_id, outcome: "DENIED_BY_SUPPLIER", recordedAt: now.toISOString(), response: auth.sign({ challenge: s.challenge, origin: TEST_ORIGIN, rpId: TEST_RP, counter: ++counter }) }, "human", now);
+    const before = awx.payoutBeneficiaries.length;
+    await expect(executePayeeAdd(db, awx, p.proposal_id, { now: () => now }, now)).rejects.toThrow(`${MANUFACTURER.name} answered DENIED_BY_SUPPLIER on its known contact (CB-0001) for the account …${iban.slice(-4)}`);
+    expect(awx.payoutBeneficiaries.length).toBe(before);
+    expect(db.prepare("SELECT method FROM beneficiaries WHERE name = ? AND status = 'ACTIVE'").all(MANUFACTURER.name)).toEqual([{ method: "SWIFT" }]);
   });
 });

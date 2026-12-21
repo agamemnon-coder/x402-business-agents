@@ -11,7 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
-import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
+import { ingestDocument, releaseCloneMatch, type InboxDeps } from "../src/ap/inbox.js";
+import { payApInvoice, rejectApInvoice, syncPayments } from "../src/ap/pay.js";
+import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { decide } from "../src/policy/approvals.js";
+import { cloneHoldWarnings, openCloneHolds } from "../src/policy/cloneHold.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -109,10 +113,11 @@ describe("in the inbox", () => {
   let dir: string;
   let db: DB;
   let deps: InboxDeps;
+  let awx: FakeAirwallex;
   beforeEach(async () => {
     dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-clone-"));
     db = openDb(":memory:");
-    const awx = new FakeAirwallex();
+    awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     deps = { dir, reader: parserOnly, now: () => now };
   });
@@ -141,5 +146,116 @@ describe("in the inbox", () => {
     expect(apInvoice(db, genuine)!.status).toBe("needs_review");
     expect(apInvoice(db, genuine)!.findings.find((f) => f.other_supplier)).toMatchObject({ of: clone });
     expect(apInvoice(db, clone)!.findings.find((f) => f.other_supplier)).toMatchObject({ of: genuine });
+  });
+});
+
+describe("an invoice already filed for payment when its clone arrives (second review B3), and how a person ends the hold (B2)", () => {
+  const now = new Date();
+  const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
+  let dir: string;
+  let db: DB;
+  let deps: InboxDeps;
+  let awx: FakeAirwallex;
+  beforeEach(async () => {
+    dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-clone-filed-"));
+    db = openDb(":memory:");
+    awx = new FakeAirwallex();
+    await seedTreasury(db, awx, awx);
+    deps = { dir, reader: parserOnly, now: () => now };
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const add = async (text: string, name: string) => {
+    const out = await ingestDocument(db, deps, { bytes: await pdfOf(text), filename: name, source: "upload" });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    return out.invoice.id;
+  };
+  const CLONE = EN.replace("Bergtex Textil GmbH\nTextilweg 4, 72760 Reutlingen\nVAT ID: DE123456789", "Weber Textilhandel GmbH\nMarktplatz 1, 10115 Berlin").replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001");
+  const approve = (id: string) => {
+    const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
+  };
+  const filed = async () => {
+    const genuine = await add(EN, "bergtex.pdf");
+    const out = await payApInvoice(db, awx, genuine, now);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    return { genuine, proposal: out.proposal.proposal_id };
+  };
+  const status = (id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
+
+  it("waiting for the CFO: held where the guard reads it, shown to the CFO; the CFO's approval then pays nothing", async () => {
+    const { genuine, proposal } = await filed();
+    const clone = await add(CLONE, "weber.pdf");
+    expect(openCloneHolds(db, genuine)).toMatchObject([{ invoice_id: genuine, other_invoice_id: clone, proposal_id: proposal }]);
+    expect(cloneHoldWarnings(db, proposal).join(" ")).toMatch(new RegExp(`invoice ${genuine} has the same number and total as another supplier's invoice ${clone}`));
+    approve(proposal);
+    await expect(executeInvoicePayment(db, awx, awx, proposal)).rejects.toThrow(/held as a possible invoice clone \(CH-0001\)/);
+    expect(awx.transfers).toHaveLength(0);
+    expect(status(proposal)).toBe("APPROVED");
+  });
+
+  it("approved and not yet sent: held, and the executor refuses", async () => {
+    const { proposal } = await filed();
+    approve(proposal);
+    await add(CLONE, "weber.pdf");
+    await expect(executeInvoicePayment(db, awx, awx, proposal)).rejects.toThrow(/held as a possible invoice clone/);
+    expect(awx.transfers).toHaveLength(0);
+  });
+
+  it("already sent: left alone (never cancelled blind, never paid twice), the match audited for a person", async () => {
+    const { genuine, proposal } = await filed();
+    approve(proposal);
+    await executeInvoicePayment(db, awx, awx, proposal);
+    expect(awx.transfers).toHaveLength(1);
+    const before = status(proposal);
+    await add(CLONE, "weber.pdf");
+    expect(openCloneHolds(db, genuine)).toEqual([]);
+    expect(status(proposal)).toBe(before);
+    expect(awx.transfers).toHaveLength(1);
+    expect(db.prepare("SELECT json_extract(payload_json, '$.proposal_status') AS s FROM audit_log WHERE event = 'ap.clone_not_held'").get()).toEqual({ s: before });
+  });
+
+  it("a held invoice whose payment expired goes back to a person, and cannot be filed again while held", async () => {
+    const { genuine, proposal } = await filed();
+    await add(CLONE, "weber.pdf");
+    db.prepare("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ?").run(proposal);
+    await syncPayments(db, { now: () => now });
+    const inv = db.prepare("SELECT status FROM ap_invoices WHERE id = ?").get(genuine) as { status: string };
+    expect(inv.status).toBe("needs_review");
+    db.prepare("UPDATE ap_invoices SET status = 'ready' WHERE id = ?").run(genuine);
+    await expect(payApInvoice(db, awx, genuine, now)).rejects.toThrow(/is held as a possible copy of another supplier's invoice/);
+  });
+
+  it("rejecting the clone ends the hold: the CFO-approved genuine payment then runs, once", async () => {
+    const { proposal } = await filed();
+    approve(proposal);
+    const clone = await add(CLONE, "weber.pdf");
+    await expect(executeInvoicePayment(db, awx, awx, proposal)).rejects.toThrow(/held as a possible invoice clone/);
+    await rejectApInvoice(db, clone, "a copy of Bergtex's invoice under another name", {}, now);
+    await executeInvoicePayment(db, awx, awx, proposal);
+    expect(awx.transfers).toHaveLength(1);
+  });
+
+  it("rejecting the clone checks again the genuine invoice it held in the inbox: ready again", async () => {
+    const genuine = await add(EN, "bergtex.pdf");
+    const clone = await add(CLONE, "weber.pdf");
+    expect(apInvoice(db, genuine)!.status).toBe("needs_review");
+    await rejectApInvoice(db, clone, "a copy of Bergtex's invoice under another name", {}, now);
+    expect(apInvoice(db, genuine)!.status).toBe("ready");
+  });
+
+  it("two genuine suppliers: only a person releases the pair (an agent is refused and recorded); then both are checked again and paid as before", async () => {
+    const { genuine, proposal } = await filed();
+    approve(proposal);
+    const clone = await add(CLONE, "weber.pdf");
+    const by = { by: "max", note: "called both suppliers on the numbers in our contracts: two orders" };
+    await expect(releaseCloneMatch(db, deps, genuine, clone, { ...by, actor: "treasury" })).rejects.toThrow(/only a person can release/);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.clone_release_refused'").get()).toEqual({ n: 1 });
+    await expect(executeInvoicePayment(db, awx, awx, proposal)).rejects.toThrow(/held as a possible invoice clone/);
+    await releaseCloneMatch(db, deps, clone, genuine, { ...by, actor: "human" });
+    expect(openCloneHolds(db, genuine)).toEqual([]);
+    expect(apInvoice(db, clone)!.findings.some((f) => f.other_supplier)).toBe(false);
+    await executeInvoicePayment(db, awx, awx, proposal);
+    expect(awx.transfers).toHaveLength(1);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.clone_released'").get()).toEqual({ n: 1 });
   });
 });

@@ -12,7 +12,8 @@ import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import type { BillsRail } from "../airwallex/bills.js";
 import { proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } from "../agents/euroBill.js";
 import type { DB } from "../db/open.js";
-import type { InboxDeps } from "./inbox.js";
+import { afterCloneRejected, type InboxDeps } from "./inbox.js";
+import { openCloneHolds } from "../policy/cloneHold.js";
 import { accrualEntries, accrualPushed, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
 import type { Terms } from "../lib/terms.js";
@@ -97,6 +98,8 @@ async function preparePayment(db: DB, id: string, now: Date): Promise<{ inv: ApI
     const why = inv.findings.filter((f) => f.level !== "warn").map((f) => f.detail).join("; ");
     throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not ready to pay${why ? `: ${why}` : ""}`);
   }
+  const held = openCloneHolds(db, id)[0];
+  if (held) throw new Error(`${id} is held as a possible copy of another supplier's invoice ${held.other_invoice_id} (${held.hold_id}): a person rejects one or releases the pair first`);
   if (!payableCurrency(inv.currency)) throw new Error(`${id} is in ${inv.currency}; Purser does not pay that currency (pays EUR only in two-decimal currencies SWIFT carries), so a person pays it`);
   const doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
   if (!doc) throw new Error(`${id}: its document is missing`);
@@ -152,7 +155,7 @@ export interface PaidAlone { limit: string; by: "agents" | "code"; why: string }
  * agent, the Payer agent, the cash check, or code's last check of the filed terms; `why` in words. Written to the audit
  * log as ap.alone_declined and returned with the proposal, so the page and a recorded walk can say it.
  */
-export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model"; why: string }
+export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone"; why: string }
 export const ALONE_DECLINED = "ap.alone_declined";
 
 /**
@@ -361,9 +364,14 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       clearStaleNote(db, inv.id);
       // The accrual a sink already holds is taken back there, so the payable is closed in the books too.
       if (opts.sink && accrualPushed(db, next, opts.sink)) await pushOnce(db, opts.sink, "reversal", reversalEntries(next, now.toISOString().slice(0, 10)), next, now);
+      await afterCloneRejected(db, { now: () => now, ...(opts.sink ? { sink: opts.sink } : {}) }, inv.id);
       changed.push(next);
     } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED"].includes(p.status)) {
-      changed.push(setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it can be filed again` }, now));
+      // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
+      const held = openCloneHolds(db, inv.id)[0];
+      changed.push(held
+        ? setStatus(db, inv.id, "needs_review", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it is held as a possible copy of ${held.other_invoice_id} (${held.hold_id}) until a person decides` }, now)
+        : setStatus(db, inv.id, "ready", "system", { proposal_id: null, reason: `${inv.proposal_id} ${p.status.toLowerCase()}; it can be filed again` }, now));
       clearStaleNote(db, inv.id);
     } else if (p.status === "EXECUTED") {
       // The payout the signed proposal names, by its request id: never another payout under the same invoice number.
@@ -445,5 +453,7 @@ export async function rejectApInvoice(db: DB, id: string, reason: string, deps: 
   const next = setStatus(db, id, "rejected", "human", { reason: `rejected on the payables page: ${why}` }, now);
   clearStaleNote(db, id);
   if (deps.sink && accrualPushed(db, next, deps.sink)) await pushOnce(db, deps.sink, "reversal", reversalEntries(next, now.toISOString().slice(0, 10), "a person rejected the invoice"), next, now);
-  return next;
+  // Round 7 (second review B2): an invoice another supplier's was held as a copy of is released by this rejection.
+  await afterCloneRejected(db, { now: () => now, ...(deps.sink ? { sink: deps.sink } : {}) }, id);
+  return apInvoice(db, id) ?? next;
 }

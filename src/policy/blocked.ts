@@ -30,6 +30,7 @@ export function blockedCheck(reason: string): string {
     [/emergency stop|stopped automatically|is paused|blocked by the CFO policy/, "policy_hold"],
     [/no longer the active account/, "payee_changed"],
     [/Verification of Payee: the payee.s bank answered no match/, "payee_no_match"],
+    [/held as a possible invoice clone/, "clone_hold"],
     [/already paid|already has a payout/, "already_paid"],
     [/quote/, "quote"],
   ];
