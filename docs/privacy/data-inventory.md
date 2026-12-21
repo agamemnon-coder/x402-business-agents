@@ -259,7 +259,7 @@ drafts the message. Its data lives in the same private store as the pilot reques
 Access, and nowhere else: never in this repository, never in a log line (a line names the action and whether it worked).
 Everything of a company or a person in it is sealed at rest as the sample invoices are (AES-256-GCM, a key per row,
 [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); a random id, where the conversation stands and dates stay in
-the clear. A row that no longer opens is never shown or written to, and while one line of the do-not-contact list does not
+the clear. Without the Worker secret `PILOT_SEAL_KEY` none of it is stored. A row that no longer opens is never shown or written to, and while one line of the do-not-contact list does not
 open, nothing can be written to anyone.
 The record of processing names it (R18, [docs/compliance/gdpr.md](../compliance/gdpr.md)).
 

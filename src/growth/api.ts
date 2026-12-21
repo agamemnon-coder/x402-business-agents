@@ -64,5 +64,7 @@ export interface WeekView { monday: string; made_by: "agent" | "code"; note: str
 export interface GrowthState {
   agents: { on: boolean; why: string | null; spent_usd: number; budget_usd: number };
   sender: { name: string; kvk: string }; about: { id: string; label: string; weight: string; ask: string }[];
+  /** No usable PILOT_SEAL_KEY: nothing of a company or a person is stored until there is one. */
+  seal_key_missing: boolean;
   brief: Brief; leads: LeadView[]; /** Companies whose sealed row does not open with this Worker's key: never shown, never written to. */ unreadable: number; week: WeekView | null; blocked: number;
 }
