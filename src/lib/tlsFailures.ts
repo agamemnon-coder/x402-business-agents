@@ -30,6 +30,13 @@ const hostOf = (input: unknown): string => {
 };
 
 const WRAPPED = Symbol.for("purser.tlsFailures");
+const PLAIN = Symbol.for("purser.tlsFailures.plain");
+
+/**
+ * The runtime's own fetch, without the failure line: for a call whose host itself must not be in a log. One caller: the
+ * Growth desk reading a company's website (worker/src/growthDesk.ts), where the host names the company.
+ */
+export const fetchWithoutHostLog = (g: { fetch: typeof fetch } = globalThis): typeof fetch => (g.fetch as typeof fetch & { [PLAIN]?: typeof fetch })[PLAIN] ?? g.fetch;
 
 /** Wraps globalThis.fetch once (a second call is a no-op); returns whether it wrapped. */
 export function instrumentFetch(log: Log, g: { fetch: typeof fetch } = globalThis): boolean {
@@ -47,8 +54,9 @@ export function instrumentFetch(log: Log, g: { fetch: typeof fetch } = globalThi
     const tls = TLS_STATUS[res.status];
     if (tls) { try { log("backend.tls_failure", { host: hostOf(input), reason: tls }); } catch { /* as above */ } }
     return res;
-  }) as typeof fetch & { [WRAPPED]?: true };
+  }) as typeof fetch & { [WRAPPED]?: true; [PLAIN]?: typeof fetch };
   wrapped[WRAPPED] = true;
+  wrapped[PLAIN] = current;
   g.fetch = wrapped;
   return true;
 }
