@@ -341,7 +341,7 @@ describe("the redesigned public pages", () => {
     // 21 Dec 2026 (the second design): one quiet row, "Built on names you know", Airwallex, Alta, Visa and Claude in text.
     expect(homePage()).toContain("Built on names you know.");
     // Since the jury check of 12 Nov Home has a Visa Intelligent Commerce proof card (vic-3, to /visa) and the logos; still no TAP and no award wording.
-    expect(homePage().replace(/<header class="top">[\s\S]*?<\/header>/, "")).replace(/<details class="att-all"[\s\S]*?<\/details>/, "")).not.toMatch(/Visa TAP|\bTAP\b/); // 21 Dec 2026: the red team's list names its TAP attacks
+    expect(homePage().replace(/<header class="top">[\s\S]*?<\/header>/, "").replace(/<details class="att-all"[\s\S]*?<\/details>/, "")).not.toMatch(/Visa TAP|\bTAP\b/); // 21 Dec 2026: the red team's list names its TAP attacks
     // Proof has no footer link to /visa since 12 Nov either: Visa TAP is on /visa only, in its closed fold.
     expect(proofPage()).not.toMatch(/<a class="flink" href="visa">|Extra, not an award entry/);
     expect(JSON.stringify(agentRun().scenes)).not.toMatch(/Visa|TAP/);

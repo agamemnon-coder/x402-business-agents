@@ -187,7 +187,6 @@ export const HOME_CSS = `
   .hero-t { padding-top: 22px; } .hero-t h1 { font-size: 54px; max-width: 9em; } .hero-t .l { font-size: 18px; margin: 20px 0 24px; } .award { margin-top: 20px; }
   .acts { gap: 10px; } .acts .btn { padding: 0 15px; font-size: 16px; }
   .hero .demo { width: 532px; margin: -2px calc((100% - 532px) / 2) 0; }
-  .d-note { max-width: min(460px, 100vw); }
 }
 @media (max-width: 820px) {
   .night { padding: 72px 0; } .home h2, .home .lines h2 { font-size: 43px; } .home .lead { font-size: 18px; margin-top: 16px; } .night .lead { margin-bottom: 30px; }

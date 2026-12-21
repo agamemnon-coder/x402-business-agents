@@ -15,7 +15,7 @@
 // countersignature over the whole file (src/proof/bundleSignature.ts signs it), with Ed25519 and ML-DSA-65 (FIPS 204)
 // under the company's audit checkpoint keys, both of which must verify. The plain JavaScript checks Ed25519 with WebCrypto;
 // ML-DSA-65 is not in WebCrypto, so it is checked only where the caller hands in a verifier (npm run verify-bundle does,
-// with the pinned library). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
+// with the pinned library; since 21 Dec 2026 /verify too, with the site's ML-DSA worker). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
 // field is labelled "no Purser signature (before hybrid bundles)" and checked as before.
 
 // The per-payment STARK (4 Dec; docs/security/stark-proofs.md): a bundle may carry `stark`, a proof that the payment met

@@ -56,10 +56,10 @@ What ran live and what was simulated, run by run: [docs/in-depth.md](docs/in-dep
 ## In the product
 
 <p align="center">
-<a href="https://purseragent.com/try"><img src="docs/assets/readme/shot-try.webp" alt="The hands-on demo, /try: two live demos on test money, the CFO signs and agent to agent (a local build, 13 Dec 2026)" width="49%"></a>&nbsp;<a href="https://purser-try.max-31b.workers.dev/"><img src="docs/assets/readme/shot-cloud.webp" alt="Purser Cloud's overview as a guest: the demo company Northwind Outdoor, invoices to act on, approve on your phone, cash and agent spend (made-up data, test money)" width="49%"></a><br>
-<a href="https://purseragent.com/try"><img src="docs/assets/readme/try-phone.webp" alt="/try on a phone at the approval: EUR 1,850.00 to Bergtex Textil GmbH, the account's last four, the conversion, the fee ceiling and the deadline, signed with your passkey (a recorded walk, test money)" width="22%"></a>&nbsp;&nbsp;<a href="https://purser-try.max-31b.workers.dev/"><img src="docs/assets/readme/shot-phone.webp" alt="Purser Cloud on a phone: an invoice that waits for the CFO's Face ID, read and checked by Purser's code (the demo company, test money)" width="22%"></a>
+<a href="https://purseragent.com/try"><img src="docs/assets/readme/shot-try.webp" alt="Home's live demo on test money: EUR 1,850.00 to Bergtex Textil GmbH, signed with a passkey and a post-quantum key; its seal is drawn from the exact terms (a local build, 21 Dec 2026)" width="49%"></a>&nbsp;<a href="https://purser-try.max-31b.workers.dev/"><img src="docs/assets/readme/shot-cloud.webp" alt="Purser Cloud's overview as a guest: the demo company Northwind Outdoor, invoices to act on, approve on your phone, cash and agent spend (made-up data, test money)" width="49%"></a><br>
+<a href="https://purseragent.com/try"><img src="docs/assets/readme/try-phone.webp" alt="The live demo on a phone, before signing: EUR 1,850.00 to Bergtex Textil GmbH, the account's last four and the due date (a local build, test money)" width="22%"></a>&nbsp;&nbsp;<a href="https://purser-try.max-31b.workers.dev/"><img src="docs/assets/readme/shot-phone.webp" alt="Purser Cloud on a phone: an invoice that waits for the CFO's Face ID, read and checked by Purser's code (the demo company, test money)" width="22%"></a>
 </p>
-<p align="center"><sub><b>/try</b>: your own test company · <b>Purser Cloud</b>: the demo company as a guest · <b>On a phone</b>: the exact terms you sign, and the invoice that waits for you · test money, made-up data</sub></p>
+<p align="center"><sub><b>The live demo</b>: your own test company · <b>Purser Cloud</b>: the demo company as a guest · <b>On a phone</b>: the exact terms you sign, and the invoice that waits for you · test money, made-up data</sub></p>
 
 ## Built with
 
@@ -108,7 +108,7 @@ npm run verify-approval      # under 1 s: the owner's real passkey approval of 7
 ```
 
 Change one cent in a copy of that receipt and `npm run verify-receipt -- tampered.json` says NOT VALID.
-Pay on [/try](https://purseragent.com/try), download the proof, and check it on [/verify](https://purseragent.com/verify) in your browser, or with `npm run verify-bundle -- purser-proof.json`.
+Pay in the [live demo](https://purseragent.com/try), save the proof, and check it on [/verify](https://purseragent.com/verify) in your browser, or with `npm run verify-bundle -- purser-proof.json`.
 `npm run judge` serves the demo locally at http://127.0.0.1:4311. The clone: `git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents purser`
 (the history holds old films: fetch only what you check out). Install and development: [docs/install.md](docs/install.md);
 live, with sandbox keys: [docs/run-it.md](docs/run-it.md); the full suite and what its output shows: [docs/readme-in-full.md](docs/readme-in-full.md#verify-it-yourself-in-3-commands).

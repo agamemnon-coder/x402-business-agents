@@ -323,9 +323,9 @@ describe("the console's language, mark and first run", () => {
     // 12 Nov (owner): the site's own brand (src/redesign/ui.ts header), not a lockup of the console's: its feather, its
     // word Purser. Since the review of 13 Nov the console marks no menu item ("More" was marked on every page): "Purser
     // Cloud" under the site's "More" leads here, unmarked.
-    expect(brand).toContain(icon("feather", 17));
+    expect(brand).toContain(icon("feather", 20)); // 21 Dec 2026: the second design's size
     expect(brand).toMatch(/<span class="nm">Purser<\/span><\/a>/);
-    // 21 Nov (owner: "simple and tight"): Purser Cloud is the menu's "Cloud" tab, here its own address; the console
+    // 21 Nov (owner: "simple and tight"): Purser Cloud is in the menu, here its own address; the console
     // still marks no item (cloud-review, 13 Nov).
     expect(markup).toContain('<a href="/">Purser Cloud</a>'); // 2 Dec: the tab says the page's one name
     expect(markup).not.toContain('<summary class="on">More</summary>');

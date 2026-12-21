@@ -30,7 +30,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Audit checkpoints (runner and Purser Cloud's engine) | Ed25519 **and** ML-DSA-65 (FIPS 204), both must verify; or Ed25519 **and** ML-DSA-87 where the chain's suite is that one | Post-quantum hybrid since 30 Nov 2026; earlier ones Ed25519 only, labelled. ML-DSA-87 suite since 4 Dec 2026: verified everywhere, not yet a new chain's default ([measured](#ml-dsa-87-the-highest-level)) |
 | Audit pack and compliance-evidence manifests | Ed25519 **and** ML-DSA-65, both must verify | Post-quantum hybrid since 30 Nov 2026; earlier ones Ed25519 only, labelled |
 | A money row's intent (written per money row) | Ed25519 **and** ML-DSA-65, both must verify | Post-quantum hybrid since 4 Dec 2026 (about 10 ms of CPU more per money row, [measured](#size-and-cpu)); earlier ones Ed25519 only, labelled |
-| Purser's signature on a /try proof bundle | Ed25519 **and** ML-DSA-65 over the whole file, the company's checkpoint keys | Since 4 Dec 2026; `npm run verify-bundle` checks both halves, [/verify in a browser only Ed25519](#pursers-signature-on-a-proof-bundle) (ML-DSA-65 said NOT checked); earlier bundles carry none, labelled |
+| Purser's signature on a /try proof bundle | Ed25519 **and** ML-DSA-65 over the whole file, the company's checkpoint keys | Since 4 Dec 2026; `npm run verify-bundle` checks both halves, and since 21 Dec 2026 [/verify in a browser](#pursers-signature-on-a-proof-bundle) too; earlier bundles carry none, labelled |
 | TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange); no ECDSA P-256 CA key in the chain ([Chrome distrusts them from 15 March 2027](#the-certificate-chain-chromes-p-256-ca-distrust)), checked nightly |
 | Release files (each release's `SHA256SUMS`) | The maintainer's SSH tag signature, Sigstore attestations and SLSA provenance (ECDSA P-256); **and** SLH-DSA-SHA2-192s (FIPS 205) over `SHA256SUMS` once the maintainer's key is set | Post-quantum signature in the release workflow since 4 Dec 2026; no release carries one yet ([below](#release-signature-slh-dsa)) |
 | TLS server authentication (the certificate) on our hosts and partners | ECDSA P-256 or RSA leaf keys, leaves signed with ECDSA or RSA, measured per host (`auth` in the TLS check's record) | **Classical**, [measured 4 Dec 2026](pq-certificates.md#measured-4-december-2026): no browser trusts a post-quantum WebPKI chain yet; Merkle Tree Certificates are the route ([pq-certificates.md](pq-certificates.md)) |
@@ -257,17 +257,22 @@ only against the signed terms and their own hashes. Now the engine countersigns 
   off, the engine signs nothing (never Ed25519 alone).
 - **The checks.** `npm run verify-bundle -- <file> [--trust <ed25519 key>,<ml-dsa-65 key>]` checks both halves (the
   library, loaded lazily) and prints `purser signature`; with `--trust`, keys other than the pinned ones fail. The /verify
-  page runs the same plain JavaScript, which has WebCrypto only: it checks the **Ed25519 half** and shows the ML-DSA-65
-  half as **NOT CHECKED**, never a pass ("{p} of {n} checks pass; Purser's ML-DSA-65 signature is NOT checked in this
-  browser"). Any change to the file after signing fails Ed25519 there too.
+  page runs the same plain JavaScript: WebCrypto for the **Ed25519 half**, and since 21 December 2026 the site's own ML-DSA
+  worker (`/assets/pq-approval-worker.mjs`, the pinned library) for the **ML-DSA half**. If a browser cannot start the
+  worker, that half is shown as **NOT CHECKED**, never a pass. Any change to the file after signing fails both.
+- **The approval's own second signature.** Since 21 December 2026 a file also carries `pq_approval` when the payment was
+  approved with two signatures: the ML-DSA-87 assertion over the same terms, with its public key. It is checked beside
+  the passkey's; one changed cent, another key's signature or a damaged one fails the file. Without the field the check
+  says the passkey signed alone. A field taken off cannot be told from one never made, unless Purser's own signature over
+  the whole file is there: that then fails. Tests: `test/proof-bundle-hybrid.test.ts`.
 - **Bundles made before** carry no `purser_signature`, are checked exactly as before, and are labelled "no Purser
   signature (before hybrid bundles)"; one made since without it is labelled as made or left without one. Taking the
   whole signature off a new bundle cannot be stopped: the file then proves only what a bundle before 4 December proves.
 
 **What it does not cover.** The keys travel in the file, so a key pair of the forger's own verifies as a pair: pin the
-company's keys (`--trust`) or compare the key ids the check prints. In a browser, a forger of Ed25519 could change a
-signed bundle, sign the Ed25519 half again and pass /verify with the ML-DSA-65 half NOT CHECKED; `npm run verify-bundle`
-refuses it (tested). It says who made the file, not that the engine decided well. Tests:
+company's keys (`--trust`) or compare the key ids the check prints. Where a browser could not start the ML-DSA worker, a
+forger of Ed25519 could change a signed bundle, sign that half again and pass with the ML-DSA half NOT CHECKED (the page
+says so); `npm run verify-bundle` refuses it (tested). It says who made the file, not that the engine decided well. Tests:
 `test/proof-bundle-signature.test.ts` (the pay route's real bundles, a change after signing, stripping, a forger of
 Ed25519, a wrong ML-DSA-65 key, another company's key, a browser's checks, the bundles before).
 

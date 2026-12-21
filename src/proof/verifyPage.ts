@@ -179,7 +179,7 @@ export function verifyBundlePage(samples: ProofSamples): string {
   <p class="eyebrow">Verify it yourself</p>
   <h1 class="h-sec">Check a payment's signature</h1>
   <p class="lead" id="v-lead">${esc(VERIFY_BUNDLE_LEAD)}</p>
-  <p class="muted">Drop the proof file you saved from the live demo. Your browser checks it with WebCrypto, on this device: this page sends nothing to any server.</p>
+  <p class="muted">Drop the proof file you saved from the live demo. Your browser checks both signatures, the passkey's and the post-quantum one, on this device. This page sends nothing to any server.</p>
 </section>
 <section class="card box" aria-live="polite">
   <div class="drop" id="v-drop">
@@ -201,7 +201,7 @@ export function verifyBundlePage(samples: ProofSamples): string {
 <p class="small muted"><a href="/home#demo">${icon("arrow-right", 16)}Make a payment in the live demo, then save its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
 </div></main>`;
   const html = page({
-    title: "Verify a payment", description: "Drop a /try proof bundle and your browser checks the passkey signature, the terms hash, the rpId, user verification and the ledger with WebCrypto. No server call.",
+    title: "Verify a payment", description: "Drop a /try proof bundle and your browser checks the passkey signature, the terms hash, the rpId, user verification and the ledger, and the post-quantum signature when there is one. No server call.",
     tab: "proof", css: CSS, body, js: JS, stage: false, workers: [PQ_WORKER_PATH],
     data: { icons: iconSet(["circle-check", "octagon-x", "check", "triangle-alert"]), verdict: VERIFY_BUNDLE_VERDICT, samples, max: VERIFY_BUNDLE_MAX, file: "purser-proof.json", format: PROOF_FORMAT },
     source: "Source: src/proof/verifyPage.ts (the checks of src/proof/bundle.ts, in the browser).",
