@@ -3,8 +3,8 @@
 A language model makes the old frauds cheap: a "change of bank details" letter in the supplier's own voice, a CEO's or
 CFO's urgent request in the right tone, a run of invoices each just under the limit. The CFO's passkey over the exact
 terms (the money path, [CLAUDE.md](../../CLAUDE.md)) stops anyone from changing a payment after it was signed. It does
-not stop the CFO, or code within the CFO's limit, from paying a fraudster's account that looks right. These four
-controls aim at that gap.
+not stop the CFO, or code within the CFO's limit, from paying a fraudster's account that looks right. The controls
+below aim at that gap.
 
 Every one of them **only adds a hold or a refusal, never an approval**. None of them can make a payment run that did not
 run before: a "match", a confirmed call-back or a low score lets the rules that were there before decide, as they did.
@@ -19,6 +19,9 @@ The call-back is **on by default for a real company** and off for the public dem
 | 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
+| 2b. VoP in the flow and at the guard (round 7) | `payee.vop` (off) | the payables flow asks; the execution guard refuses a no match, signed or not | [vop.ts](../../src/policy/vop.ts) `vopBeforePaying`, `vopRefusal`, `vopProviderFromNames`; [pay.ts](../../src/ap/pay.ts) | [vop-wired.test.ts](../../test/vop-wired.test.ts), 12 |
+| 6. The same invoice under another supplier (round 7) | none (always) | the Checker's code findings: held for a person | [checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings` | [ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), 7 |
+| 7. The verification step and a supplier's denial (round 7) | none (always) | a payee change's or a new supplier's verification, proposal and execution | [changeVerification.ts](../../src/policy/changeVerification.ts) | [payee-change-verification.test.ts](../../test/payee-change-verification.test.ts), 7 |
 
 What was already there and stays as it is: the payee change in three steps (a request, a person's verification, the
 CFO's approval: [payeeChange.ts](../../src/policy/payeeChange.ts)), Airwallex's account and name check before a payee is
@@ -172,7 +175,21 @@ must hash to the one Purser holds for it, or nothing is asked. With `payee.vop` 
   PSP that offers SEPA credit transfers must offer VoP under the Instant Payments Regulation, (EU) 2024/886), and VoP
   and Confirmation of Payee hubs such as SurePay, iPiD and Banfico.
 
-**Wiring one in** needs: a `VopProvider` that calls it with the payee's full IBAN (Purser keeps only its hash and last
+**Wired in the flow (round 7, 21 December).** With `payee.vop` on, `payApInvoice` ([pay.ts](../../src/ap/pay.ts))
+asks `vopBeforePaying` for the payment it just filed, before code decides whether it is paid alone: only for the first
+payment to the account (or the first since it changed) with no current answer on record, and with the IBAN the invoice
+carries, which `runVop` refuses unless it hashes to the beneficiary's on file (nothing is asked then). The provider is
+the caller's (`agents.vop`), else `vopProviderFromEnv`: `vopProviderFromNames` over Airwallex's `verify_account`, read
+through `vopFromAirwallex`, when the sandbox keys are set; a stand-in bank's answer is recorded as `stand-in`, never as
+Airwallex's; `null` asks nothing. A provider that fails records nothing (audited as `vop.not_asked`), so the first
+payment holds. **At the execution guard** (`vopRefusal`, in `beginExecution` after the call-back): with `payee.vop` on,
+a payment, or any line of a batch, to an account whose latest answer is a **no match** is refused, whoever signed it,
+the CFO included, recorded as a block (`payee_no_match`); a newer match lifts it, and so does `payee.vop` off (a
+loosening, Face ID). A close match or "not possible" does not refuse there: they hold code's approval, and the CFO
+decides. The CFO's passkey says the CFO wants these terms paid; it does not make the account the supplier's when the
+payee's own bank says it is not.
+
+**Wiring another provider** needs: a `VopProvider` that calls it with the payee's full IBAN (Purser keeps only its hash and last
 four, so the call is made where the IBAN is in hand: the payee change, the payee add, or the invoice); a step in the
 payables flow that runs `runVop` before the payment is proposed; the provider's credentials as a secret (never in code
 or the ledger); its answer codes mapped to the four outcomes, with a test per code; and the decision about
@@ -281,12 +298,59 @@ When a supplier has an open order, each of its invoices is checked against what 
 
 Tests: [`purchase-orders.test.ts`](../../test/purchase-orders.test.ts).
 
+## 6. The same invoice under another supplier
+
+Round 7, 21 December. **The attack:** a fraudster takes a real supplier's invoice (from a compromised mailbox, a
+supplier portal, a leaked PDF) and sends it again under another company's name and its own account. The number and the
+total stay, so the copy looks like a bill the company expects. The duplicate checks compared a supplier only with
+itself (the same name, or the same account), and a lookalike name is caught as one; a wholly different company was not.
+
+**The control** ([checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings`): another supplier's invoice, received
+before this one, not rejected and not itself refused as a copy, dated within the twin window (`ap.twin_days`, 45 by
+default), with the same number as `invoiceKey` writes it and the same total in the same currency, sends this one to a
+person (`possible_duplicate`, level review, naming the other). It is a number match, so `clearPossibleDuplicate` never
+clears it as a twin: a person rejects it or pays it by hand after checking with both suppliers on contacts already on
+file. Two suppliers' own numbering (the same number, another total) is not held.
+
+**Tests, refusals first** ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts)): held with the other
+named and no twin to clear; with hashes only and the number in another case; whatever the other's state, paid
+included, unless rejected. Not held: another total, another number, another currency, outside the window, received
+later, a copy refused as one; the supplier's own copy stays the existing duplicate block.
+
+## 7. The verification step and a supplier's denial
+
+Round 7, 21 December ([changeVerification.ts](../../src/policy/changeVerification.ts)).
+
+- **The fraudster's own number as the verification.** Step 2 of a payee change (`recordVerification`) and of a new
+  supplier (`recordPayeeAddVerification`, [vendors.ts](../../src/ap/vendors.ts)) is a person's sentence. A phone number
+  or an address it names that appears in the text Purser holds of the document the change came with (`textOfSource`:
+  the invoice's reading, findings, review note and now a scan's transcription, or its extraction) is refused, audited
+  (`payee.change_verification_refused`, `payee.add_verification_refused`) and nothing is recorded. IBANs and account
+  numbers are taken out of both texts first and dates are not read as phone numbers, so naming the confirmed account
+  is not refused. The call-back already refused such a contact; the free-text step did not.
+- **A supplier's denial stops the change itself.** A call-back recorded `DENIED_BY_SUPPLIER` or `DETAILS_DIFFER` for
+  the new account (`openCallbackTask` on `changeOfPayeeChange` works before the change is applied) refuses the
+  change's proposal, and its execution when recorded after the CFO signed it: nothing is added at Airwallex and the old
+  account stays the supplier's. Whatever `payee.callback_verify` says, as the denial already held the payments. A new
+  supplier's proposal is refused the same way.
+
+**Tests, refusals first** ([payee-change-verification.test.ts](../../test/payee-change-verification.test.ts)): the
+invoice's phone in two spellings and its address in another case refused, nothing recorded, audited; a denial before
+the proposal (no proposal filed) and after the CFO's signature (the executor refuses, nothing created at the fake
+Airwallex, the old beneficiary active, the proposal still APPROVED and blocked). Then a known number with the IBAN and
+a date stands, and a change with no denial runs.
+
 ## What is not done
 
-- **No VoP provider is connected**, and nothing in the payables flow calls `runVop` yet; `vopFromAirwallex` maps
-  Airwallex's answer but is not wired to a request.
-- **The call-back is not yet asked at the payee change's proposal**: it holds the payments, not the change itself, and
-  the older free-text verification step (step 2 of a payee change) is unchanged. The runner has no screen for the
+- **VoP is wired in the runner's payables flow** (round 7) on Airwallex's account verification, but not run against a
+  live answer, and not yet in Purser Cloud's engine (its payouts do not read `payee.vop`). Supplier payments to a
+  payout beneficiary outside the `beneficiaries` table are not asked (they hold, as before, with VoP on).
+- **The verification sentence is matched against the text Purser keeps**: a PDF's own text is not stored with the
+  invoice, so a number printed only in the PDF and in none of its reading, findings or scan transcription is not seen
+  by section 7 (nor by the call-back's contact check).
+- **A confirmed call-back is not yet required at the payee change's proposal**: a denial now stops the change (section
+  7), and the free-text step refuses the document's own contacts, but with no call-back recorded the change can still
+  be proposed; the payments to the account stay held until one is confirmed. The runner has no screen for the
   task; Purser Cloud's console has one (above).
 - **Purser Cloud has no route for a payee change** (only a new supplier from an invoice, which includes a rail change),
   so the call-back is exercised there on new payees; a changed account recorded in the engine is held and listed the
