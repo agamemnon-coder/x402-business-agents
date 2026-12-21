@@ -45,7 +45,7 @@ async function signIn(db: TenantDb): Promise<PqRow> {
   const links = (await db.select<{ provider: string }>("identity_links")).length;
   return {
     id: "sign_in", state: creds + links ? "classical" : "off", count: creds + links, from: "credentials, identity_links",
-    now: creds + links ? `${creds} passkey${creds === 1 ? "" : "s"} (WebAuthn ES256, ECDSA P-256)${links ? ` and ${links} linked Google, Microsoft or Apple sign-in${links === 1 ? "" : "s"} (RS256 or ES256)` : ""}. No platform ships a post-quantum passkey yet. A sign-in moves no money: a payment above the limit needs the approval below.` : "No one has a passkey here yet.",
+    now: creds + links ? `${creds} passkey${creds === 1 ? "" : "s"} (WebAuthn ES256, ECDSA P-256)${links ? ` and ${links} linked Google, Microsoft, GitHub or Apple sign-in${links === 1 ? "" : "s"} (RS256 or ES256)` : ""}. No platform ships a post-quantum passkey yet. A sign-in moves no money: a payment above the limit needs the approval below.` : "No one has a passkey here yet.",
   };
 }
 

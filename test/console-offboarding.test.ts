@@ -68,7 +68,7 @@ describe("who sees the offboarding screen", () => {
       { ...OWNER, role: "viewer", scopes: ["read"] },
       // An admin key: the route refuses every key.
       { ...OWNER, kind: "key", role: null, signed_in_with: undefined },
-      // An owner signed in with Google, Microsoft or Apple: read only, no passkey check.
+      // An owner signed in with Google, Microsoft, GitHub or Apple: read only, no passkey check.
       { ...OWNER, signed_in_with: "oidc", scopes: ["read"] },
       // The demo company's guest.
       { ...OWNER, demo: { as_of: "2026-10-31" } },

@@ -569,11 +569,12 @@ CREATE TABLE IF NOT EXISTS books_pushes (
 -- person), never a token. A link signs in to read only; settings and approving still take the passkey.
 CREATE TABLE IF NOT EXISTS identity_links (
   tenant_id TEXT NOT NULL,
-  provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft', 'apple')),
+  provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft', 'apple', 'github')),
   issuer TEXT NOT NULL,
   subject TEXT NOT NULL,
   user_id TEXT NOT NULL,
   email TEXT,
+  account TEXT,
   linked_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, provider, issuer, subject)
 );
@@ -584,9 +585,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS identity_links_one_per_person ON identity_link
 -- only in the browser that started it).
 CREATE TABLE IF NOT EXISTS oidc_states (
   state_sha256 TEXT PRIMARY KEY,
-  purpose TEXT NOT NULL CHECK (purpose IN ('link', 'sign-in')),
+  purpose TEXT NOT NULL CHECK (purpose IN ('link', 'sign-in', 'invite')),
   tenant_id TEXT NOT NULL,
   user_id TEXT,
+  enrolment_id TEXT,
   provider TEXT NOT NULL,
   nonce TEXT NOT NULL,
   verifier TEXT,

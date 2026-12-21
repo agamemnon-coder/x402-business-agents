@@ -671,7 +671,7 @@ async function signIn(slug,status){
 // An OpenID Connect start waiting for the provider to send the browser back: in this tab only, ten minutes at most.
 const OIDC_KEY='purser.oidc';
 function oidcPending(o){try{if(o)sessionStorage.setItem(OIDC_KEY,JSON.stringify(Object.assign({at:Date.now()},o)));else{const v=JSON.parse(sessionStorage.getItem(OIDC_KEY)||'null');sessionStorage.removeItem(OIDC_KEY);return v&&Date.now()-v.at<600000?v:null}}catch(e){return null}}
-// Back from Google, Microsoft or Apple (GET or POST /v1/auth/oidc/{provider}/callback put the code in this fragment):
+// Back from Google, Microsoft, GitHub or Apple (GET or POST /v1/auth/oidc/{provider}/callback put the code in this fragment):
 // a sign-in gets a read-only session; a link is finished by the signed-in person who started it.
 async function oidcBack(q){
   const p=q.get('provider');const pend=oidcPending();
@@ -707,7 +707,7 @@ function signInView(){
   gb.title=t('cs.guest.sub');card.append(el('div','guest',[el('div','or',[el('span','',t('cs.guest.or'))]),gb,gs]));
   if(notice){status.append(note(notice,'bad'));notice=null}
   if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}
-  // Sign in with a linked Google, Microsoft or Apple account (cloud/src/oidc.ts): read only; only the providers this
+  // Sign in with a linked Google, Microsoft, GitHub or Apple account (cloud/src/oidc.ts): read only; only the providers this
   // cloud has switched on. The browser secret stays in this tab until the provider sends the browser back.
   const idps=el('div','idps');
   api('/v1/auth/oidc',{token:'-'}).then((r)=>{for(const p of r.providers||[]){const ob=btn(t('cs.oidc.with.'+p),'ghost','log-out');ob.id='oidc-'+p;
@@ -1991,7 +1991,7 @@ async function chatCard(){
   return card;
 }
 
-// Sign-in accounts (cloud/src/oidc.ts): the signed-in person links their own Google, Microsoft or Apple account (a fresh
+// Sign-in accounts (cloud/src/oidc.ts): the signed-in person links their own Google, Microsoft, GitHub or Apple account (a fresh
 // passkey check), or unlinks it. A linked account signs them in to read only; settings and approving need the passkey.
 async function identitiesCard(m){
   const r=await api('/v1/me/identities');
@@ -2011,7 +2011,7 @@ async function identitiesCard(m){
 function uaWords(u){u=String(u||'');const b=/Edg\//.test(u)?'Edge':/Firefox\//.test(u)?'Firefox':/(Chrome|CriOS)\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'';
   const o=/iPhone|iPad/.test(u)?'iOS':/Android/.test(u)?'Android':/Mac OS X/.test(u)?'macOS':/Windows/.test(u)?'Windows':/Linux/.test(u)?'Linux':'';
   return b&&o?t('cs.ses.on',{browser:b,os:o}):u.slice(0,80)}
-// Where the person is signed in (ASVS V3.3.4; cloud/src/sessions.ts): each passkey or Google, Microsoft or Apple
+// Where the person is signed in (ASVS V3.3.4; cloud/src/sessions.ts): each passkey or Google, Microsoft, GitHub or Apple
 // session, ended one by one.
 async function sessionsCard(){
   const card=el('div','card panel set-card');card.id='sessions';const msg=el('div','');msg.setAttribute('role','status');

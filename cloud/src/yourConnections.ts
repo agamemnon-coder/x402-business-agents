@@ -13,7 +13,7 @@ import { TenantDb } from "./tenant.js";
 export type ConnectionStatus = "connected" | "not_connected" | "not_available";
 export interface YourConnection { id: string; name: string; status: ConnectionStatus; detail: string | null; where: string }
 
-const NAMES: Record<string, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks Online", exact: "Exact Online", google: "Google", microsoft: "Microsoft", apple: "Apple" };
+const NAMES: Record<string, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks Online", exact: "Exact Online", google: "Google", microsoft: "Microsoft", github: "GitHub", apple: "Apple" };
 
 export async function yourConnections(sql: Sql, a: { tenantId: string; userId: string | null; now: Date; connect: ConnectEnv | undefined; oidc: OidcEnv | undefined; mailDomain: string | undefined }): Promise<{ rule: string; items: YourConnection[] }> {
   const db = new TenantDb(sql, a.tenantId);

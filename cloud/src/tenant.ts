@@ -33,7 +33,7 @@ const COLUMNS = {
   alert_deliveries: ["id", "event_key", "invoice_id", "channel", "target_id", "target_mask", "status", "attempts", "http_status", "provider_ref", "created_at", "updated_at"],
   chat_hooks: ["id", "url", "created_at", "created_by", "consecutive_failures", "last_attempt_at", "last_status", "disabled_at"],
   books_pushes: ["provider", "invoice_id", "remote_id", "pushed_at", "pushed_by"],
-  identity_links: ["provider", "issuer", "subject", "user_id", "email", "linked_at"],
+  identity_links: ["provider", "issuer", "subject", "user_id", "email", "account", "linked_at"],
   evidence_sinks: ["id", "endpoint", "bucket", "region", "prefix", "access_key_id", "credential", "created_at", "created_by", "seq", "head", "last_attempt_at", "last_status", "last_key", "consecutive_failures"],
   awx_accounts: ["id", "account_id", "status", "business_name", "country_code", "created_at", "created_by", "updated_at", "event_at", "request_id", "attempt", "consent_by", "consent_at", "consent_terms"],
   invoice_work: ["id", "invoice_id", "kind", "by_user", "at", "text"],

@@ -207,7 +207,7 @@ export interface Bindings {
   ALERT_EMAIL_FROM?: string;
   ALERTS_LIVE_MONEY?: string;
   /**
-   * Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registers once;
+   * Sign in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registers once;
    * each person then links their own account in Settings. All secrets (wrangler secret put); a provider whose settings
    * are not all set is off. Redirect URI: <ORIGIN>/v1/auth/oidc/<provider>/callback.
    */
@@ -222,6 +222,9 @@ export interface Bindings {
   OIDC_MICROSOFT_TENANT?: string;
   /** Apple: the Services ID, the team id, the Sign in with Apple key's id and its private key (the .p8 file's text). */
   OIDC_APPLE_CLIENT_ID?: string;
+  /** GitHub: an OAuth app of its own (its callback is this cloud's, not the pilot form's). */
+  OIDC_GITHUB_CLIENT_ID?: string;
+  OIDC_GITHUB_CLIENT_SECRET?: string;
   OIDC_APPLE_TEAM_ID?: string;
   OIDC_APPLE_KEY_ID?: string;
   OIDC_APPLE_PRIVATE_KEY?: string;
@@ -283,6 +286,7 @@ export function oidcOf(b: Bindings): OidcEnv | undefined {
     ...(b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256 && b.OIDC_MICROSOFT_CERT_KEY
       ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, certificate: { thumbprintS256: b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256, privateKeyPem: b.OIDC_MICROSOFT_CERT_KEY }, tenant: b.OIDC_MICROSOFT_TENANT || "common" } }
       : b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, clientSecret: b.OIDC_MICROSOFT_CLIENT_SECRET, tenant: b.OIDC_MICROSOFT_TENANT || "common" } } : {}),
+    ...(b.OIDC_GITHUB_CLIENT_ID && b.OIDC_GITHUB_CLIENT_SECRET ? { github: { clientId: b.OIDC_GITHUB_CLIENT_ID, clientSecret: b.OIDC_GITHUB_CLIENT_SECRET } } : {}),
     ...(b.OIDC_APPLE_CLIENT_ID && b.OIDC_APPLE_TEAM_ID && b.OIDC_APPLE_KEY_ID && b.OIDC_APPLE_PRIVATE_KEY ? { apple: { clientId: b.OIDC_APPLE_CLIENT_ID, apple: { teamId: b.OIDC_APPLE_TEAM_ID, keyId: b.OIDC_APPLE_KEY_ID, privateKeyPem: b.OIDC_APPLE_PRIVATE_KEY } } } : {}),
   };
   return Object.keys(clients).length ? { clients, fetch: (i, init) => fetch(i, init) } : undefined;

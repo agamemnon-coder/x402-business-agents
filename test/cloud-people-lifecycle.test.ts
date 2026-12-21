@@ -227,7 +227,7 @@ describe("a deactivated person, wherever their access is checked", () => {
     expect((await c.req("GET", "/v1/me", { key: b.session })).status).toBe(401);
   });
 
-  it("a sign-in with a linked Google, Microsoft or Apple account is refused (oidcSession)", async () => {
+  it("a sign-in with a linked Google, Microsoft, GitHub or Apple account is refused (oidcSession)", async () => {
     const { oidcSession, AuthError } = await import("../cloud/src/auth.js");
     const v = await addPerson(c, SLUG, A.session, "viewer", "Vic Viewer");
     const ok = await oidcSession(c.env.sql, c.env.sessionSecret, A.id, v.id, c.clock.now);

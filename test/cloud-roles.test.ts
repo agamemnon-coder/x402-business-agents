@@ -218,7 +218,7 @@ describe("the roles through the routes", () => {
     } finally { c.close(); }
   });
 
-  it("a sign-in with Google, Microsoft or Apple (cloud/src/oidc.ts) never carries approve or admin, whatever the role", async () => {
+  it("a sign-in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts) never carries approve or admin, whatever the role", async () => {
     const c = testCloud({ engine: true });
     try {
       const t = await c.tenant("acme");

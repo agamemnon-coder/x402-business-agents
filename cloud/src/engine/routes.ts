@@ -272,7 +272,7 @@ const CALLBACK_NOTE = "Recorded: the bank details were confirmed on a call to a 
 function callbackPerson(c: EngineCtx, write: boolean): string {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person works a call-back, with their own passkey; a key, an agent or a model cannot");
-  if (write && who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to work a call-back");
+  if (write && who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to work a call-back");
   if (!hasScope(who.scopes, "ap") && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner, the CFO or the AP clerk works the call-backs");
   return who.user;
 }
@@ -295,7 +295,7 @@ const ATTEST_KEY_ONLY = "only this laptop's own device-attest key (POST /v1/secu
 async function deviceOwner(c: EngineCtx): Promise<string> {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner pins a laptop's attestation policy, with their passkey; a key cannot");
-  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to pin a laptop's attestation policy");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to pin a laptop's attestation policy");
   if (who.role !== "owner") throw new AuthError(403, "only an owner of this company pins a laptop's attestation policy");
   if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
   return who.user;
@@ -303,12 +303,12 @@ async function deviceOwner(c: EngineCtx): Promise<string> {
 
 /**
  * A lost laptop's re-enrolment (P07-020): an owner asks or cancels; the second person who confirms is an owner or the
- * CFO. Each signed in with their own passkey (not a Google, Microsoft or Apple sign-in) and after a fresh assertion.
+ * CFO. Each signed in with their own passkey (not a Google, Microsoft, GitHub or Apple sign-in) and after a fresh assertion.
  */
 async function reenrolPerson(c: EngineCtx, roles: readonly string[]): Promise<{ person: string; name: string }> {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "a lost laptop is re-enrolled by people signed in with their own passkeys; a key cannot");
-  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to re-enrol a laptop");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to re-enrol a laptop");
   if (!roles.includes(who.role ?? "")) throw new AuthError(403, roles.length === 1 ? "only an owner of this company asks for or cancels a laptop's re-enrolment" : "only an owner or the CFO of this company confirms a laptop's re-enrolment");
   if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
   return { person: who.user, name: await displayName(c, who.user) };
@@ -318,7 +318,7 @@ async function reenrolPerson(c: EngineCtx, roles: readonly string[]): Promise<{ 
 async function revealOwner(c: EngineCtx): Promise<string> {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner reveals what an agent was asked, with their passkey; a key cannot");
-  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to reveal what an agent was asked");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to reveal what an agent was asked");
   if (who.role !== "owner") throw new AuthError(403, "only an owner of this company reveals what an agent was asked");
   if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
   return who.user;
@@ -327,7 +327,7 @@ async function revealOwner(c: EngineCtx): Promise<string> {
 async function recoveryOwner(c: EngineCtx): Promise<string> {
   const who = c.caller!;
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner recovers a post-quantum key, with their passkey; a key cannot");
-  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to recover a post-quantum key");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to recover a post-quantum key");
   if (who.role !== "owner") throw new AuthError(403, "only an owner of this company asks for, confirms or cancels the recovery of a post-quantum key");
   if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
   return who.user;
@@ -418,7 +418,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "POST", path: "/v1/engine/supplier-contacts", summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address).", need: "admin", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner adds a supplier contact, from the company's own records; a key, an agent or a model cannot");
-      if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to add a supplier contact");
+      if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to add a supplier contact");
       if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
       const b = await kit.body(c, ContactAdd, 2_000);
       const out = await e.callbackContactAdd({ by: who.user, vendor: b.vendor, kind: b.kind, value: b.value, source: b.source, source_ref: b.source_ref ?? null });
@@ -659,7 +659,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     }) },
     { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
       const user = signedIn(c);
-      if (c.caller!.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to stop a key");
+      if (c.caller!.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to stop a key");
       // A fresh passkey assertion, always (a stolen session alone stops nobody's key).
       if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
       const keys = (await e.status()).passkeys ?? [];

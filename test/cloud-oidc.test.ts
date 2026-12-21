@@ -1,4 +1,4 @@
-// Sign in with Google, Microsoft and Apple (cloud/src/oidc.ts), against a stand-in identity provider: a locally made RSA
+// Sign in with Google, Microsoft, GitHub and Apple (cloud/src/oidc.ts), against a stand-in identity provider: a locally made RSA
 // key and its JWKS, token endpoints shaped like each provider's documentation. No network.
 // It holds: a person links their own account to their own membership only while signed in with their passkey (fresh),
 // and may unlink it; a linked account then signs that person in to that company, READ ONLY (no admin, no step-up's
@@ -7,98 +7,10 @@
 // checked for Google and Microsoft; Apple answers by form_post and is paid with an ES256 client secret; the JWKS is
 // fetched on first use and cached, never at module load.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CLIENT_ASSERTION_TYPE, forgetJwks, microsoftClientAssertion, verifyIdToken, type OidcEnv } from "../cloud/src/oidc.js";
+import { CLIENT_ASSERTION_TYPE, forgetJwks, microsoftClientAssertion, verifyIdToken } from "../cloud/src/oidc.js";
 import { oidcOf } from "../cloud/src/worker.js";
+import { b64u, claimsFor, fakeOidc, FakeIdp, MS_TENANT, NOW_S } from "./support/fakeIdp.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
-
-const enc = new TextEncoder();
-const b64u = (u: Uint8Array | string) => Buffer.from(typeof u === "string" ? enc.encode(u) : u).toString("base64url");
-
-/** One identity provider for all three: its RSA key, its JWKS, the codes it issued and every request it saw. */
-class FakeIdp {
-  key!: CryptoKeyPair;
-  kid = "test-kid-1";
-  apple!: CryptoKeyPair;
-  applePem = "";
-  /** X-PLAN-008: the certificate credential registered on Microsoft's app registration (RSA, PS256). */
-  msCert!: CryptoKeyPair;
-  msCertPem = "";
-  msThumb = b64u(new Uint8Array(32).fill(7));
-  calls: { url: string; form: Record<string, string> }[] = [];
-  codes = new Map<string, { provider: string; claims: Record<string, unknown>; challenge: string | null }>();
-  n = 0;
-  async init() {
-    this.key = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-    this.apple = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-    const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", this.apple.privateKey));
-    this.applePem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(der).toString("base64")}\n-----END PRIVATE KEY-----`;
-    this.msCert = await crypto.subtle.generateKey({ name: "RSA-PSS", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-    this.msCertPem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(new Uint8Array(await crypto.subtle.exportKey("pkcs8", this.msCert.privateKey))).toString("base64")}\n-----END PRIVATE KEY-----`;
-  }
-  /** Microsoft's check of a client assertion: PS256 by the registered certificate, for this endpoint and client, unspent and current. */
-  seenJti = new Set<string>();
-  async assertionOk(url: string, form: Record<string, string>): Promise<boolean> {
-    if (form.client_assertion_type !== CLIENT_ASSERTION_TYPE || form.client_secret !== undefined) return false;
-    const [h, b, sig] = (form.client_assertion ?? "").split(".");
-    const head = JSON.parse(Buffer.from(h ?? "", "base64url").toString() || "{}") as Record<string, unknown>;
-    const p = JSON.parse(Buffer.from(b ?? "", "base64url").toString() || "{}") as Record<string, unknown>;
-    const ok = head.alg === "PS256" && head["x5t#S256"] === this.msThumb && await crypto.subtle.verify({ name: "RSA-PSS", saltLength: 32 }, this.msCert.publicKey, Buffer.from(sig ?? "", "base64url"), enc.encode(`${h}.${b}`));
-    if (!ok || p.aud !== url || p.iss !== "microsoft-client-id" || p.sub !== "microsoft-client-id" || typeof p.jti !== "string" || this.seenJti.has(p.jti)) return false;
-    this.seenJti.add(p.jti);
-    return typeof p.exp === "number" && typeof p.iat === "number" && p.exp - p.iat <= 600;
-  }
-  async sign(claims: Record<string, unknown>, header: Record<string, unknown> = { alg: "RS256", kid: this.kid, typ: "JWT" }): Promise<string> {
-    const h = b64u(JSON.stringify(header)), b = b64u(JSON.stringify(claims));
-    const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", this.key.privateKey, enc.encode(`${h}.${b}`)));
-    return `${h}.${b}.${b64u(sig)}`;
-  }
-  /** What the provider's consent screen does: a code bound to the request's nonce and PKCE challenge. */
-  issue(provider: string, authUrl: string, claims: Record<string, unknown>): string {
-    const u = new URL(authUrl);
-    const code = `code-${++this.n}`;
-    this.codes.set(code, { provider, challenge: u.searchParams.get("code_challenge"), claims: { nonce: u.searchParams.get("nonce"), ...(u.searchParams.get("max_age") ? { auth_time: NOW_S } : {}), ...claims } });
-    return code;
-  }
-  /** The next ID token, changed by the test (a wrong nonce, issuer, ...). */
-  tamper: ((claims: Record<string, unknown>) => Record<string, unknown>) | null = null;
-  rawToken: string | null = null;
-  fetch: typeof fetch = async (input, init) => {
-    const url = String(input);
-    const form = Object.fromEntries(new URLSearchParams(String(init?.body ?? "")));
-    this.calls.push({ url, form });
-    const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-    if (url.endsWith("/certs") || url.endsWith("/keys")) return json(200, { keys: [{ ...(await crypto.subtle.exportKey("jwk", this.key.publicKey)), kid: this.kid, use: "sig", alg: "RS256" }] });
-    const c = this.codes.get(form.code ?? "");
-    this.codes.delete(form.code ?? "");
-    if (!c) return json(400, { error: "invalid_grant" });
-    if (c.challenge) {
-      const want = b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(form.code_verifier ?? ""))));
-      if (want !== c.challenge) return json(400, { error: "invalid_grant" });
-    }
-    if (c.provider === "apple") {
-      // Apple's client secret: an ES256 JWT signed with the Sign in with Apple key.
-      const [h, b, s] = form.client_secret!.split(".");
-      const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, this.apple.publicKey, Buffer.from(s!, "base64url"), enc.encode(`${h}.${b}`));
-      const p = JSON.parse(Buffer.from(b!, "base64url").toString()) as Record<string, unknown>;
-      if (!ok || p.iss !== "TEAM123456" || p.sub !== "com.example.purser.web" || p.aud !== "https://appleid.apple.com") return json(400, { error: "invalid_client" });
-    } else if (c.provider === "microsoft" && form.client_assertion !== undefined) {
-      if (!(await this.assertionOk(url, form))) return json(401, { error: "invalid_client" });
-    } else if (form.client_secret !== `${c.provider}-secret-not-real`) return json(401, { error: "invalid_client" });
-    const claims = this.tamper ? this.tamper(c.claims) : c.claims;
-    this.tamper = null;
-    const id_token = this.rawToken ?? (await this.sign(claims));
-    this.rawToken = null;
-    return json(200, { access_token: "at-not-used", token_type: "Bearer", expires_in: 3600, id_token });
-  };
-}
-
-const NOW_S = Math.floor(new Date("2026-11-08T12:00:00Z").getTime() / 1000);
-const MS_TENANT = "11111111-2222-3333-4444-555555555555";
-const claimsFor = (provider: string, sub: string): Record<string, unknown> => provider === "google"
-  ? { iss: "https://accounts.google.com", aud: "google-client-id", sub, email: "owner@example.com", email_verified: true, iat: NOW_S, exp: NOW_S + 3600 }
-  : provider === "microsoft"
-    ? { iss: `https://login.microsoftonline.com/${MS_TENANT}/v2.0`, tid: MS_TENANT, aud: "microsoft-client-id", sub, email: "owner@example.com", iat: NOW_S, exp: NOW_S + 3600 }
-    : { iss: "https://appleid.apple.com", aud: "com.example.purser.web", sub, email: "owner@privaterelay.appleid.com", email_verified: "true", iat: NOW_S, exp: NOW_S + 3600 };
 
 let c: TestCloud, a: TestTenant, b: TestTenant, idp: FakeIdp;
 beforeEach(async () => {
@@ -106,11 +18,7 @@ beforeEach(async () => {
   idp = new FakeIdp();
   await idp.init();
   c = testCloud();
-  c.env.oidc = { fetch: idp.fetch, clients: {
-    google: { clientId: "google-client-id", clientSecret: "google-secret-not-real" },
-    microsoft: { clientId: "microsoft-client-id", clientSecret: "microsoft-secret-not-real", tenant: "organizations" },
-    apple: { clientId: "com.example.purser.web", apple: { teamId: "TEAM123456", keyId: "KEY1234567", privateKeyPem: idp.applePem } },
-  } } satisfies OidcEnv;
+  c.env.oidc = fakeOidc(idp);
   a = await c.tenant("company-a");
   b = await c.tenant("company-b");
 });
@@ -120,7 +28,7 @@ afterEach(() => c.close());
 async function back(provider: string, code: string, state: string): Promise<URLSearchParams> {
   const r = provider === "apple"
     ? await c.req("POST", "/v1/auth/oidc/apple/callback", { raw: new URLSearchParams({ code, state, id_token: "ignored" }).toString(), headers: { origin: "https://appleid.apple.com", "content-type": "application/x-www-form-urlencoded" } })
-    : await c.req("GET", `/v1/auth/oidc/${provider}/callback?code=${code}&state=${state}`);
+    : await c.req("GET", `/v1/auth/oidc/${provider}/callback?code=${encodeURIComponent(code)}&state=${state}`);
   expect(r.status).toBe(provider === "apple" ? 303 : 302);
   const loc = new URL(r.res.headers.get("location")!);
   expect(loc.origin + loc.pathname).toBe(`${ORIGIN}/`);
@@ -191,7 +99,7 @@ describe("the providers", () => {
   });
 
   it("are listed for the sign-in page, and a provider that is not on answers 404", async () => {
-    expect((await c.req("GET", "/v1/auth/oidc")).json).toMatchObject({ providers: ["google", "microsoft", "apple"], read_only: true });
+    expect((await c.req("GET", "/v1/auth/oidc")).json).toMatchObject({ providers: ["google", "microsoft", "github", "apple"], read_only: true });
     delete c.env.oidc!.clients.apple;
     expect((await c.req("POST", "/v1/auth/oidc/apple/start", { body: { tenant: "company-a" } })).status).toBe(404);
     expect((await c.req("POST", "/v1/auth/oidc/facebook/start", { body: { tenant: "company-a" } })).status).toBe(404);
@@ -220,7 +128,7 @@ describe("linking your own account", () => {
     c.clock.now = new Date("2026-11-08T12:00:00Z");
     expect((await link(a, "google", "g-owner-1")).status).toBe(201);
     const mine = await c.req("GET", "/v1/me/identities", { key: a.session });
-    expect(mine.json.linked).toEqual([{ provider: "google", email: "owner@example.com", linked_at: "2026-11-08T12:00:00.000Z" }]);
+    expect(mine.json.linked).toEqual([{ provider: "google", email: "owner@example.com", account: null, linked_at: "2026-11-08T12:00:00.000Z" }]);
     // The other company's owner sees none of it.
     expect((await c.req("GET", "/v1/me/identities", { key: b.session })).json.linked).toEqual([]);
   });
@@ -320,8 +228,10 @@ describe("signing in with a linked account", () => {
 
   it("refuses an ID token with another nonce, issuer, audience or signature, alg none, or expired", async () => {
     await link(a, "google", "g-owner-1");
-    // ASVS V3.6.1: no auth_time, or a provider sign-in older than MAX_AUTH_AGE_S, or one in the future, is refused too.
-    for (const bad of [{ nonce: "someone-else" }, { iss: "https://evil.example" }, { aud: "another-app" }, { exp: NOW_S - 3600 }, { iat: NOW_S + 3600 }, { auth_time: undefined }, { auth_time: NOW_S - 3600 }, { auth_time: NOW_S + 3600 }]) {
+    // ASVS V3.6.1: a provider sign-in older than MAX_AUTH_AGE_S, one in the future or one that is no time is refused too.
+    // Google and Microsoft leave auth_time out unless the app is set up for it (cloud/src/oidc.ts): then the token itself
+    // must be minutes old.
+    for (const bad of [{ nonce: "someone-else" }, { iss: "https://evil.example" }, { aud: "another-app" }, { exp: NOW_S - 3600 }, { iat: NOW_S + 3600 }, { auth_time: undefined, iat: NOW_S - 3600, exp: NOW_S + 60 }, { auth_time: "now" }, { auth_time: NOW_S - 3600 }, { auth_time: NOW_S + 3600 }]) {
       const r = (await signIn("company-a", "google", "g-owner-1", { claims: bad })).res;
       expect(r.status, JSON.stringify(bad)).toBe(401);
     }

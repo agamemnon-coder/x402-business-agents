@@ -226,7 +226,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov)", () => {
     expect(here("MCP server (Connect any AI)")).toBe("cx-here connected Connected for this company · 1 connector token");
     expect(here("Claude")).toBe("cx-here connected Connected for this company · 1 connector token");
     expect(here("Read API (REST) and its OpenAPI")).toBe("cx-here not_connected Not connected yet: you can switch it on");
-    expect(here("Sign in with Google, Microsoft and Apple")).toBe("cx-here not_available Not offered on this cloud yet");
+    expect(here("Sign in with Google, Microsoft, GitHub and Apple")).toBe("cx-here not_available Not offered on this cloud yet");
     expect(here("Slack and Microsoft Teams messages")).toMatch(/^cx-here connected /);
     // No row for it: no line (ChatGPT's own use of a token is not known; a file export has nothing to connect).
     expect(here("ChatGPT")).toBeNull();
@@ -246,7 +246,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov)", () => {
     expect(imgs("Visa via Airwallex Airi")).toEqual([]);
     expect(text(find(cardOf(card, "Visa via Airwallex Airi"), (n) => n.cls.includes("cx-letters"))[0]!)).toBe("Visa");
     expect(imgs("Slack and Microsoft Teams messages")).toEqual(["Slack", "Microsoft Teams"]);
-    expect(imgs("Sign in with Google, Microsoft and Apple")).toEqual(["Google", "Microsoft", "Apple"]);
+    expect(imgs("Sign in with Google, Microsoft, GitHub and Apple")).toEqual(["Google", "Microsoft", "Apple"]);
     expect(imgs("Moneybird (API)")).toEqual(["Moneybird"]);
     expect(imgs("Business Central and Odoo (API)")).toEqual(["Microsoft", "Odoo"]);
     // No logo on record: T:0 keeps its letters; Purser's own webhook its icon.

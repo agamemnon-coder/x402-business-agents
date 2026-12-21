@@ -5,7 +5,7 @@
 // (3) a fresh passkey check (cloud/src/stepUp.ts: offboarding always asks, whatever the step-up setting); then the
 // POST. The API's answer is shown as it comes: the counts on success, its refusal word for word otherwise.
 //
-// Only an owner signed in with their passkey sees it (the route refuses anyone else: a key, a Google, Microsoft or Apple
+// Only an owner signed in with their passkey sees it (the route refuses anyone else: a key, a Google, Microsoft, GitHub or Apple
 // sign-in, a CFO, an accountant, a viewer, the demo company's guest).
 //
 // One implementation serves the console and its test, as ./connectionsView.ts: OFFBOARDING_VIEW_JS is plain script the

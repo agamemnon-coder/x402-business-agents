@@ -917,7 +917,7 @@ const EN = {
   "cs.oidc.declined": "The sign-in was declined or did not finish. Nothing changed.",
   "cs.oidc.linked": "Linked. You can now sign in to read with that account.",
   "cs.oidc.title": "Sign-in accounts",
-  "cs.oidc.lede": "Link your own Google, Microsoft or Apple account to sign in to read without your passkey. Changing settings and approving payments always need your passkey.",
+  "cs.oidc.lede": "Link your own Google, Microsoft, GitHub or Apple account to sign in to read without your passkey. Changing settings and approving payments always need your passkey.",
   "cs.oidc.name.google": "Google",
   "cs.oidc.name.microsoft": "Microsoft",
   "cs.oidc.name.apple": "Apple",
