@@ -324,6 +324,16 @@ describe("sign one with a passkey that has no PRF: Face ID alone, labelled; the 
     expect((await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: original, status: "blocked" })]));
   });
 
+  it("offers no test copy of a held invoice, and says what a person does next", async () => {
+    const B = await trial("held@example.com");
+    const held = ((await upload(B.session, invoiceText({ no: "BTX-2026-90", iban: "DE75512108001245126199", total: "760.00", vendor: "Bergtex Textil GmbH" }))).json.invoice as { id: string }).id;
+    const row = (await state(B.session)).invoices.find((i) => i.id === held)!;
+    expect(row).toMatchObject({ verdict: "held", code: "bank_details_changed", why: "The account differs from the one on file for this supplier", next: expect.stringMatching(/calls the supplier on a number already on file/) });
+    const r = await c.req("POST", "/v1/pilot/standin", { key: B.session, body: { invoice_id: held } });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe("standin_held");
+  });
+
   it("refuses a test copy outside the sandbox's amounts", async () => {
     const B = await trial("small@example.com");
     const tiny = ((await upload(B.session, invoiceText({ no: "SM-2026-1", iban: NOT_TEST, total: "12.00" }))).json.invoice as { id: string }).id;
@@ -369,17 +379,16 @@ describe("the shared report", () => {
     try { expect((await c.fetch(`${ORIGIN}${path}`)).status).toBe(404); } finally { c.clock.now = later; }
   });
 
-  it("outlives the company's 7 days until its own 30, then is pruned by the sweep", async () => {
+  it("ends with the trial: its link expires when the trial does, and the sweep erases the report with the company", async () => {
+    const exp = Number(path.split(".")[1]);
+    expect(exp * 1000).toBe(Date.parse(A.expires_at));
     const was = c.clock.now;
     try {
       c.clock.now = new Date(was.getTime() + 8 * 86_400_000);
       await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine, now: c.clock.now });
       expect(await c.env.sql.first("SELECT 1 AS x FROM pilot_five WHERE tenant_id = ?", [A.tenant])).toBeNull();
-      expect((await c.req("GET", "/v1/pilot/state", { key: A.session })).status).toBeGreaterThanOrEqual(400);
-      expect((await c.fetch(`${ORIGIN}${path}`)).status).toBe(200);
-      c.clock.now = new Date(was.getTime() + 31 * 86_400_000);
-      await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine, now: c.clock.now });
       expect(await c.env.sql.first("SELECT 1 AS x FROM pilot_five_reports WHERE tenant_id = ?", [A.tenant])).toBeNull();
+      expect((await c.fetch(`${ORIGIN}${path}`)).status).toBe(404);
     } finally { c.clock.now = was; }
   });
 });

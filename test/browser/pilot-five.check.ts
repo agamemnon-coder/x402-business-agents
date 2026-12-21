@@ -158,7 +158,7 @@ async function walk(width: number, prf: boolean): Promise<void> {
   // 5. Report, its link, print, book, delete.
   await page.getByRole("heading", { name: COPY.reportHead }).waitFor();
   await page.getByRole("button", { name: COPY.share }).click();
-  await page.getByText(COPY.copied).waitFor();
+  await page.getByRole("button", { name: COPY.copied }).waitFor();
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/\/pilot\/r\/[0-9a-f]{32}\.\d{10}\./.test(link), `${tag}: a signed report link was copied`);
   await shot(page, `pilot-5-report-${tag}`);

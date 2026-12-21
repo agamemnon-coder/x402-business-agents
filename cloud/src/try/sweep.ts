@@ -15,10 +15,10 @@ import { LAZY_TENANT_TABLES } from "../privacy.js";
 
 /**
  * Tables beside the tenant tables that hold a test company's rows, deleted with it (each on its own: a database may not
- * have one yet). The pilot in 5 minutes' (./pilotFive.ts) rows too; its shared report (pilot_five_reports) is not
- * among them: a link given out holds its 30 days (pruneReports), unless the visitor deletes the pilot.
+ * have one yet). The pilot in 5 minutes' (./pilotFive.ts) rows too, its shared report included: a report's link ends
+ * with its trial (pruneReports deletes one whose own end passed first).
  */
-const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", "pilot_five", "pilot_five_standins", "pilot_five_events", ...LAZY_TENANT_TABLES];
+const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports", ...LAZY_TENANT_TABLES];
 
 /**
  * One test company erased: its documents and archive out of the document store, its rows out of every tenant table,
@@ -43,7 +43,7 @@ export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; no
   }
 }
 
-/** Shared pilot reports past their 30 days (./pilotFive.ts): deleted. */
+/** Shared trial reports past their end (./pilotFive.ts): deleted. */
 async function pruneReports(sql: Sql, now: Date): Promise<number> {
   try { return (await sql.run("DELETE FROM pilot_five_reports WHERE expires_at <= ?", [now.toISOString()])).changes; } catch { return 0; }
 }

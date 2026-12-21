@@ -15,8 +15,9 @@
 //                           paid in the sandbox). It is an ordinary invoice: its payment is proposed, signed with the
 //                           visitor's passkey over the exact terms and refused when one cent changes, by the engine's own
 //                           routes (cloud/src/engine/routes.ts, ./engineRoutes.ts). Nothing here approves or pays.
-//   POST /v1/pilot/share    a read-only report behind a signed link (HMAC under PILOT_SHARE_KEY), 30 days: no PDF, no
-//                           IBAN, no supplier name, no invoice number, no e-mail; the company name as typed.
+//   POST /v1/pilot/share    a read-only report behind a signed link (HMAC under PILOT_SHARE_KEY) that ends with the trial
+//                           (its 7 days, or its deletion): no PDF, no IBAN, no supplier name, no invoice number, no
+//                           e-mail; the company name as typed.
 //   POST /v1/pilot/delete   everything erased now: the engine, the documents, the rows, the reports.
 //
 // The visitor's own uploads go to the engine's route POST /v1/engine/documents, which the gate opens for a pilot
@@ -44,7 +45,8 @@ import { centsToAmount, PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS, PILOT_FIVE_LIMIT,
 export const PILOT_FIVE_SWITCH = "pilot_five";
 /** Starts (and resumes) per keyed address an hour, per person a UTC day, and for everyone a UTC day. */
 export const PILOT_FIVE_STARTS = { per_address_hour: 10, per_person_day: 5, per_day: 500 } as const;
-export const PILOT_FIVE_REPORT_DAYS = 30;
+/** A report's link ends with its trial: the trial's own end (7 days), or sooner when the visitor deletes it. */
+export const PILOT_FIVE_REPORT_DAYS = PILOT_FIVE_DAYS;
 /** The test copy's amount range: the compose path's (src/engine/tryWorld.ts checkCompose). */
 export const STANDIN_RANGE = { min_cents: 10_000, max_cents: 500_000 } as const;
 const VISITOR = "You (CFO)";
@@ -55,8 +57,8 @@ const DAY_MS = 86_400_000;
 /** What a check's finding means, in plain words: the page and the report say these, never the invoice's own text. */
 export const FINDING_WORDS: Record<string, string> = {
   new_supplier: "First invoice from this supplier: a person adds it once before anything is paid",
-  possible_fraud: "The bank details look like a known fraud pattern",
-  bank_details_changed: "The bank account differs from the one on file",
+  possible_fraud: "The bank details match a pattern Purser has seen in invoice fraud",
+  bank_details_changed: "The account differs from the one on file for this supplier",
   bank_change_language: "The invoice asks to pay a new bank account",
   duplicate: "This invoice was already paid",
   possible_duplicate: "Same supplier and amount as another invoice",
@@ -88,8 +90,28 @@ export const FINDING_WORDS: Record<string, string> = {
   account_currency: "The account's currency doesn't match",
   payee_blocked: "The payee is blocked",
   ai_unavailable: "The reader wasn't available: a person checks it",
+  // The fraud check's own signals (src/policy/fraudCore.ts), named when it holds an invoice as possible fraud.
+  lookalike_vendor: "The supplier's name looks like one on file, but isn't it",
+  account_name_mismatch: "The account's name isn't the supplier's",
+  mixed_scripts: "The supplier's name mixes alphabets, a trick to look like another",
 };
 const wordsOf = (code: string | null | undefined): string => (code && FINDING_WORDS[code]) || "A check asks a person to look first";
+
+/** What a person does next with a held invoice, in plain words (nothing is paid before that). */
+export const NEXT_WORDS: Record<string, string> = {
+  bank_details_changed: "A person calls the supplier on a number already on file to confirm the new account. Nothing is paid before that.",
+  bank_change_language: "A person calls the supplier on a number already on file to confirm the new account. Nothing is paid before that.",
+  possible_fraud: "A person calls the supplier on a number already on file before anything is paid, or rejects it.",
+  duplicate: "A person rejects it: it was paid already.",
+  possible_duplicate: "A person compares it with the other invoice, then clears or rejects it.",
+  rejected_before: "A person checks why the earlier one was rejected, then decides.",
+  instructions_in_document: "A person reads it. The text that tries to instruct Purser changes nothing.",
+  hidden_text: "A person reads the whole PDF, then decides.",
+};
+export const nextOf = (code: string | null | undefined): string => (code && NEXT_WORDS[code]) || "A person looks at it first. Nothing is paid before that.";
+/** Which hold to name first when several apply: the most concrete reason a person acts on. */
+const HOLD_ORDER = ["bank_details_changed", "bank_change_language", "duplicate", "possible_duplicate", "rejected_before", "instructions_in_document", "hidden_text", "iban_invalid", "bank_details_invalid", "no_bank_details", "totals_mismatch", "sum_mismatch", "possible_fraud"];
+const holdRank = (code: string) => { const i = HOLD_ORDER.indexOf(code); return i < 0 ? HOLD_ORDER.length : i; };
 
 export type Verdict = "would_pay" | "needs_you" | "held" | "signed" | "paid_sandbox";
 export const VERDICT_WORDS: Record<Verdict, string> = { would_pay: "Would pay", needs_you: "Needs you", held: "Held", signed: "Signed", paid_sandbox: "Paid in sandbox" };
@@ -119,7 +141,10 @@ export function verdictOf(inv: InvoiceView, limitCents: number): { verdict: Verd
     if (w.route === "wait" && w.code === "new_supplier") return byLimit(NEW);
     return { verdict: "held", why: holdWhy(w.code), code: w.code };
   }
-  const hold = [...inv.findings].filter((f) => f.level !== "info" && f.level !== "warn" && f.code !== "sandbox_real_iban").sort((a, b) => (LEVEL_RANK[a.level] ?? 9) - (LEVEL_RANK[b.level] ?? 9))[0];
+  const top = [...inv.findings].filter((f) => f.level !== "info" && f.level !== "warn" && f.code !== "sandbox_real_iban").sort((a, b) => holdRank(a.code) - holdRank(b.code) || (LEVEL_RANK[a.level] ?? 9) - (LEVEL_RANK[b.level] ?? 9))[0];
+  // Possible fraud names its concrete signal (the account differs from the one on file, a lookalike name), by its code.
+  const signal = top?.code === "possible_fraud" ? top.signals?.find((x) => FINDING_WORDS[x.code] && x.code !== "unknown_vendor") : undefined;
+  const hold = signal ? { code: signal.code } : top;
   if (inv.status === "needs_vendor" && hold?.code === "new_supplier") return byLimit(NEW);
   if (inv.status === "rejected" || inv.status === "blocked" || inv.status === "needs_review" || inv.status === "needs_vendor") return { verdict: "held", why: holdWhy(hold?.code ?? null), code: hold?.code ?? null };
   return within ? { verdict: "would_pay", why: `Under your ${limitWords} limit, all checks passed`, code: null } : { verdict: "needs_you", why: `Above your ${limitWords} limit`, code: null };
@@ -218,6 +243,8 @@ export interface PilotFiveEvent { proposal_id: string; kind: "one_cent" | "paid"
 export interface PilotFiveInvoice {
   id: string; label: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string | null; account_ending: string | null;
   read_by: string; verdict: Verdict; verdict_words: string; why: string; code: string | null; standin_id: string | null;
+  /** For a held invoice: what a person does next. A held invoice is never offered a test copy. */
+  next: string | null;
 }
 /**
  * signatures: what the signed payment carried, "passkey_and_pq" (Face ID and a post-quantum key, ML-DSA-87) or
@@ -279,7 +306,7 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
     const bucket = v.verdict === "would_pay" ? "would_pay" : v.verdict === "held" ? "held" : "needs_you";
     if (inv.currency === "EUR") { totals[bucket].count++; totals[bucket].cents += cents; }
     return { id: inv.id, label: `Invoice ${i + 1}`, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date ?? null, account_ending: inv.account_ending ?? null,
-      read_by: inv.read_by, verdict: v.verdict, verdict_words: VERDICT_WORDS[v.verdict], why: v.why, code: v.code, standin_id: st?.id ?? null };
+      read_by: inv.read_by, verdict: v.verdict, verdict_words: VERDICT_WORDS[v.verdict], why: v.why, code: v.code, standin_id: st?.id ?? null, next: v.verdict === "held" ? nextOf(v.code) : null };
   });
   return {
     company: row.company, created_at: row.created_at, expires_at: row.expires_at, limit: { currency: "EUR", amount: centsToAmount(row.limit_cents), cents: row.limit_cents },
@@ -300,7 +327,6 @@ function referenceOf(no: string, id: string): string[] {
 }
 
 export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string, originalId: string, now: Date): Promise<{ standin: InvoiceView; original_id: string; due_date_moved: boolean; again: boolean }> {
-  await trialOf(sql, tenantId);
   const links = await standinsOf(sql, tenantId);
   if (links.some((l) => l.standin_id === originalId)) throw new TryRefused(409, "standin_of_standin", "That one is already a test copy.");
   const done = links.find((l) => l.original_id === originalId);
@@ -310,6 +336,9 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
   }
   const inv = await engine.invoice(originalId);
   if (!inv) throw new TryRefused(404, "not_found", "No such invoice in your trial.");
+  // A held invoice is a person's to look at first: no test copy of it is signed (the owner, 21 Dec 2026).
+  const row = await trialOf(sql, tenantId);
+  if (verdictOf(inv, row.limit_cents).verdict === "held") throw new TryRefused(409, "standin_held", "Purser holds this invoice for a person first, so it isn't signed. Pick one that would be paid or needs you.");
   const cents = toCents(inv.total);
   if (cents === null || cents < STANDIN_RANGE.min_cents || cents > STANDIN_RANGE.max_cents) throw new TryRefused(409, "standin_amount", `A test copy takes ${euro(STANDIN_RANGE.min_cents)} to ${euro(STANDIN_RANGE.max_cents)} in the sandbox.`);
   if (inv.currency !== "EUR" && inv.currency !== "USD") throw new TryRefused(409, "standin_currency", "A test copy takes euros or dollars in the sandbox.");
@@ -406,9 +435,11 @@ export async function openShareToken(secret: string | undefined, token: string, 
 
 export async function shareReport(sql: Sql, engine: EngineApi, secret: string | undefined, tenantId: string, now: Date): Promise<{ path: string; expires_at: string }> {
   if (!usableTicketKey(secret)) throw new TryRefused(503, "not_set_up", "Sharing isn't set up on this deployment yet.");
-  const body = reportOf(await pilotFiveState(sql, engine, tenantId), now);
+  const state = await pilotFiveState(sql, engine, tenantId);
+  const body = reportOf(state, now);
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const exp = Math.floor(now.getTime() / 1000) + PILOT_FIVE_REPORT_DAYS * 86_400;
+  // The link ends with the trial: its own end, never later (the sweep and a delete erase the report too).
+  const exp = Math.floor(Date.parse(state.expires_at) / 1000);
   const expiresAt = new Date(exp * 1000).toISOString();
   // One report per trial: a new link replaces the one before (the older link stops working).
   await sql.batch([
@@ -468,7 +499,7 @@ export function pilotFiveRoutes<C extends PilotFiveCtx>(kit: EngineKit<C>): Engi
       const b = await kit.body(c, Standin, 400);
       return json(200, await fileStandin(c.env.sql, e, c.caller!.tenantId, b.invoice_id, c.now));
     }) },
-    { method: "POST", path: "/v1/pilot/share", summary: "A read-only link to the trial's report for 30 days (signed; no PDF, IBAN, supplier name, invoice number or e-mail in it). A new link replaces the one before. Answers { path, expires_at }.", need: "admin", run: on(async (c, e) => json(200, await shareReport(c.env.sql, e, c.env.tryIt?.pilotShareKey, c.caller!.tenantId, c.now))) },
+    { method: "POST", path: "/v1/pilot/share", summary: "A read-only link to the trial's report until the trial ends (signed; no PDF, IBAN, supplier name, invoice number or e-mail in it; deleted with the trial). A new link replaces the one before. Answers { path, expires_at }.", need: "admin", run: on(async (c, e) => json(200, await shareReport(c.env.sql, e, c.env.tryIt?.pilotShareKey, c.caller!.tenantId, c.now))) },
     { method: "POST", path: "/v1/pilot/delete", summary: "Delete the trial now: { confirm: \"delete\" }. Its engine, documents, rows and shared report are erased; its sessions answer 410 from then on. Answers { deleted: true }.", need: "admin", run: on(async (c) => {
       await kit.body(c, Delete, 200);
       await deletePilotFive({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine!, tenantId: c.caller!.tenantId, now: c.now });

@@ -50,8 +50,8 @@ export const COPY = {
   create: "Create my sandbox",
   exists: "You already have a trial running.",
   resume: "Continue it",
-  invoicesHead: "Drop up to three invoices",
-  invoicesLine: `PDF, up to 15 MB each, ${PILOT_FIVE_DOCUMENTS} in all. They're deleted after ${PILOT_FIVE_DAYS} days.`,
+  invoicesHead: `Drop up to ${PILOT_FIVE_DOCUMENTS} invoices`,
+  invoicesLine: `PDF, up to 15 MB each. They're deleted after ${PILOT_FIVE_DAYS} days.`,
   choose: "Choose PDFs",
   dropHere: "or drop them here",
   reading: "Reading the invoice",
@@ -62,6 +62,7 @@ export const COPY = {
   signHead: "Sign one with Face ID",
   signLine: "A real bank account is never paid in the sandbox. So Purser makes a test copy: the same amount, currency, due date and reference, to a test supplier with a test account.",
   pick: "Make a test copy",
+  heldNoCopy: "Held invoices aren't signed: a person looks at them first.",
   noneAbove: "Everything you dropped is under your limit, so Purser would pay it alone. Drop one above your limit to sign it.",
   setUp: "Set up Face ID",
   sign: "Sign with Face ID",
@@ -79,7 +80,8 @@ export const COPY = {
   toReport: "See your report",
   reportHead: "What Purser would have done",
   share: "Copy link for your CFO",
-  copied: "Link copied. It works for 30 days.",
+  copied: "Link copied",
+  linkEnds: `The link works until your trial is deleted, after ${PILOT_FIVE_DAYS} days or when you delete it.`,
   print: "Print",
   book: "Book a real pilot",
   dataHead: "Your data",
@@ -100,7 +102,7 @@ header{height:72px;display:flex;align-items:center;gap:28px}header .logo{display
 .logo i{width:30px;height:30px;border-radius:9px;background:var(--solid);display:grid;place-items:center}.logo svg{width:20px;stroke:var(--solid-t);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .b{font:600 15px/1 Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:0;background:var(--raise);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}.b.p{background:var(--solid);color:var(--solid-t)}.b.a{background:var(--accent);color:var(--on)}.b.big{min-height:52px;border-radius:26px;padding:0 24px;font-size:16px}.b[disabled]{opacity:.55;cursor:default}
 .b:focus-visible,input:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px}.lab{color:var(--muted);font-size:14px;margin:24px 4px 8px;display:flex;justify-content:space-between;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}details.fp{margin-top:4px;font-size:14px;color:var(--muted)}details.fp summary{cursor:pointer;width:fit-content}.lab{color:var(--muted);font-size:14px;margin:24px 4px 8px;display:flex;justify-content:space-between;gap:12px}
 .row{display:flex;gap:20px;align-items:center;padding:18px 22px;min-height:76px}.row+.row,.row+.x,.x+.row,.x+.x{border-top:1px solid var(--line)}.row>div:first-child{flex:1;min-width:0}.row b{font-weight:600;display:block;overflow-wrap:anywhere}
 .amt,.sum b,.lim output{font-variant-numeric:tabular-nums}.amt{font-weight:600;font-size:17px;white-space:nowrap}.st{min-width:150px;display:flex;justify-content:flex-end;font-size:14px;color:var(--muted);white-space:nowrap;align-items:center;gap:7px}.st.w1{color:var(--warn)}
 .ic{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -127,7 +129,7 @@ footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);f
 
 const LOGO = `<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></svg></i>`;
 const site = (p: string) => `${SITE_ORIGIN}${p}`;
-const HEADER = `<header><a class="logo" href="${site("/")}">${LOGO}Purser</a><a class="n" href="${site("/business")}">For companies</a><a class="n" href="${site("/security")}">Security</a><a class="n" href="${site("/proof")}">Proof</a><a class="n" href="${site("/docs")}">Docs</a><a class="b" href="${site("/business#pilot")}">Start a pilot</a></header>`;
+const HEADER = `<header><a class="logo" href="${site("/")}">${LOGO}Purser</a><a class="n" href="${site("/business")}">For companies</a><a class="n" href="${site("/security")}">Security</a><a class="n" href="${site("/proof")}">Proof</a><a class="n" href="${site("/docs")}">Docs</a><a class="b" href="${site("/pilot")}">Try your invoices</a></header>`;
 const FOOTER = `<footer><span>${esc(COPY.sandbox)}</span><a href="${site("/privacy")}">Privacy</a><a href="${site("/terms")}">Terms</a><a href="${site("/status")}">Status</a><a href="${site("/privacy#contact")}">Contact</a></footer>`;
 
 const I = {
@@ -211,13 +213,12 @@ async function go(k){view=k;drawSide(k);main.replaceChildren();
 // 1. Sign in.
 function step1(){
   main.append(head(C.title,C.lede));
-  const card=el('div','card',[el('div','row',[el('div','',[el('b','',C.whatIs),el('span','m s',C.whatIsLine)])]),el('div','row',[el('div','',[el('b','',C.realPilot),el('span','m s',C.realPilotLine)]),(()=>{const a=el('a','b',${"'For companies'"});a.href=CFG.site+'/business#pilot';return a})()])]);
-  main.append(card,el('div','lab',[el('span','',C.signIn)]));
-  const acts=el('div','acts');
+  const acts=el('div','acts');acts.style.marginTop='0';
   if(providers&&providers.length){for(const p of providers){const a=el('a','b big'+(p===providers[0]?' p':''),'Continue with '+CFG.labels[p]);a.href='/auth/pilot/'+p+'/start?to=pilot';acts.append(a)}}
   else acts.append(el('p','m',providers?C.noProviders:'…'));
-  main.append(acts,note(C.signInLine));
-  if(failed)main.append(note(C.signinFailed,true));
+  main.append(acts);if(failed)main.append(note(C.signinFailed,true));main.append(note(C.signInLine));
+  const card=el('div','card',[el('div','row',[el('div','',[el('b','',C.whatIs),el('span','m s',C.whatIsLine)])]),el('div','row',[el('div','',[el('b','',C.realPilot),el('span','m s',C.realPilotLine)]),(()=>{const a=el('a','b',${"'For companies'"});a.href=CFG.site+'/business#pilot';return a})()])]);
+  main.append(el('div','lab'),card);
 }
 
 // 2. Your limit (and who reads), once.
@@ -277,8 +278,8 @@ function step3(){
   if(state&&state.invoices.some((i)=>i.read_by!=='claude'))main.append(note(C.parserNote));
   const next=btn('p big',C.next,()=>go(3));next.hidden=!(state&&state.invoices.length);main.append(el('div','acts',[next]));
   input.addEventListener('change',async()=>{
-    const files=[...input.files].slice(0,3);input.value='';msg.replaceChildren();
-    if(input.files&&input.files.length>3)msg.append(note('Three at a time. The first three were taken.',true));
+    const room=state?state.documents.max-state.documents.own:CFG.docs;const all=[...input.files];const files=all.slice(0,Math.max(0,room));input.value='';msg.replaceChildren();
+    if(all.length>files.length)msg.append(note('Your trial takes '+CFG.docs+' invoices. The first '+files.length+' were taken.',true));
     for(const f of files){
       const row=el('div','row',[el('div','',[el('b','',f.name.slice(0,80)),el('span','m s',C.reading)]),el('span','st',C.readingTime)]);list.hidden=lab.hidden=false;list.append(row);
       const fail=(t)=>{row.replaceChildren(el('div','',[el('b','',f.name.slice(0,80)),el('span','m s',t)]),el('span','st w1',[icon('hold'),'Not read']))};
@@ -305,7 +306,9 @@ function step4(){
   const done=st.standins.find((s)=>s.paid||s.alone);
   const box=el('div','');
   const pickList=el('div','card');
-  for(const i of st.invoices){const r=invoiceRow(i,i.why);const b=btn(i.verdict==='needs_you'?'a':'',C.pick,()=>copy(i));r.append(b);pickList.append(r)}
+  for(const i of st.invoices){
+    if(i.verdict==='held'){pickList.append(invoiceRow(i,i.why+'. '+(i.next||'')));continue}
+    const r=invoiceRow(i,i.why);if(i.verdict==='needs_you'||i.verdict==='would_pay')r.append(btn(i.verdict==='needs_you'?'a':'',C.pick,()=>copy(i)));pickList.append(r)}
   if(!st.invoices.some((i)=>i.verdict==='needs_you'))main.append(note(C.noneAbove));
   main.append(pickList,box);
   if(done){const orig=st.invoices.find((i)=>i.id===done.original_id);showDone(done,orig)}
@@ -345,7 +348,9 @@ function step4(){
         const body=await approvalBody(c,prop);const cred=body.credential,pq=body.pq;
         const a=await api('POST','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/approve',body);
         if(a.status!==200||a.json.status!=='approved')throw new Error(words(a.json,'The signature was refused.'));
-        x.replaceChildren(el('div','',[el('b','',pq?C.signedBoth:C.signedPasskey),el('div','m s','Fingerprint '+prop.terms_sha256.slice(0,12)+'…')]),el('span','st',[icon('ok'),'Signed']));
+        kind.remove();
+        const fp=el('details','fp',[el('summary','','Details'),el('div','','Fingerprint of the exact terms: '+prop.terms_sha256)]);
+        x.replaceChildren(el('div','',[el('b','',pq?C.signedBoth:C.signedPasskey),fp]),el('span','st',[icon('ok'),'Signed']));
         const t=await api('GET','/v1/engine/proposals/'+encodeURIComponent(prop.id)+'/terms');
         const signed=t.json.terms,changed=Object.assign({},signed,{amount:(Math.round(Number(signed.amount)*100)+1)/100+''});
         changed.amount=Number(changed.amount).toFixed(2);
@@ -367,9 +372,9 @@ function step4(){
 function step5(){
   const st=state;if(!st){main.append(note('Nothing to report yet.'));return}
   const share=btn('p',C.share,async()=>{const r=await api('POST','/v1/pilot/share');if(r.status!==200){msg.replaceChildren(note(words(r.json,'The link couldn\'t be made.'),true));return}
-    const url=location.origin+r.json.path;try{await navigator.clipboard.writeText(url);msg.replaceChildren(note(C.copied))}catch(e){const i=el('input');i.type='text';i.value=url;i.readOnly=true;msg.replaceChildren(note('Copy this link. It works for 30 days.'),i);i.select()}});
+    const url=location.origin+r.json.path;try{await navigator.clipboard.writeText(url);share.replaceChildren(icon('ok'),C.copied);tell(C.copied+'. '+C.linkEnds);setTimeout(()=>share.replaceChildren(C.share),4000)}catch(e){const i=el('input');i.type='text';i.value=url;i.readOnly=true;msg.replaceChildren(note('Copy this link. '+C.linkEnds),i);i.select()}});
   main.append(head(C.reportHead,(st.invoices.length===1?'One invoice':st.invoices.length+' invoices')+' from '+st.company+', '+day(new Date().toISOString()),share));
-  const msg=el('div','noprint');main.append(msg);
+  const msg=el('div','noprint');msg.style.marginBottom='16px';main.append(msg);
   const T=st.totals;main.append(el('div','card sum',[el('div','',[el('span','m s','Would pay itself'),el('b','',money('EUR',(T.would_pay.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Needs your signature'),el('b','',money('EUR',(T.needs_you.cents/100).toFixed(2)))]),el('div','',[el('span','m s','Held'),el('b','',money('EUR',(T.held.cents/100).toFixed(2)))])]));
   main.append(el('div','lab',[el('span','','Why')]));const why=el('div','card');for(const i of st.invoices)why.append(invoiceRow(i,i.why));main.append(why);
   const sg=st.standins.find((x)=>x.paid);
@@ -377,7 +382,7 @@ function step5(){
   main.append(note('Nothing was paid to a real account. Amounts in euros; other currencies are listed but not added up. Your limit: '+eur0(st.limit.cents)+'.'));
   main.append(el('div','lab',[el('span','',C.dataHead)]));
   const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
-  main.append(el('div','card',el('div','row',[el('div','',[el('b','','Deleted on '+day(st.expires_at)),el('span','m s','PDFs, results and the report link')]),del])));
+  main.append(el('div','card',el('div','row',[el('div','',[el('b','','Deleted on '+day(st.expires_at)),el('span','m s','PDFs, results and the report link. '+C.linkEnds)]),del])));
   const book=el('a','b big',C.book);book.href=CFG.site+'/business#pilot';
   main.append(el('div','acts',[book,btn('',C.print,()=>print())]));
 }
@@ -403,7 +408,7 @@ const PQ_WORDS: Record<string, string> = {
 };
 
 export function pilotPage(n: string, cfg: PilotPageCfg): string {
-  const config = { steps: STEPS, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
+  const config = { docs: PILOT_FIVE_DOCUMENTS, steps: STEPS, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
   // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
   const script = ttDefaultJs([PQ_WORKER_PATH]) + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(PQ_WORDS)).replace("__COPY__", () => json(COPY)).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>
@@ -440,7 +445,7 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
 <div class="card sum"><div><span class="m s">Would pay itself</span><b>${esc(money("EUR", (b.totals.would_pay / 100).toFixed(2)))}</b></div><div><span class="m s">Needs your signature</span><b>${esc(money("EUR", (b.totals.needs_you / 100).toFixed(2)))}</b></div><div><span class="m s">Held</span><b>${esc(money("EUR", (b.totals.held / 100).toFixed(2)))}</b></div></div>
 <div class="lab"><span>Why</span><span>Limit to pay alone ${esc(eur0(Math.round(Number(b.limit) * 100)))}</span></div><div class="card">${rows}</div>
 ${signed}
-<p class="note">Read by ${b.reader === "claude" ? "Claude (Anthropic) and Purser's checks" : "Purser's parser and checks, without AI"}. This page shows no supplier, invoice number, bank account or file. It works until ${esc(longDay(r.expires_at))}, or until the trial is deleted.</p>
+<p class="note">Read by ${b.reader === "claude" ? "Claude (Anthropic) and Purser's checks" : "Purser's parser and checks, without AI"}. This page shows no supplier, invoice number, bank account or file. It works until ${esc(longDay(r.expires_at))}, when the trial is deleted, or sooner if it is deleted before.</p>
 <div class="acts"><a class="b big" href="${site("/business#pilot")}">Book a real pilot</a><a class="b big" href="${site("/pilot")}">Try it on your own invoices</a></div>
 </section></main>${FOOTER}</div>
 <script nonce="${n}">document.getElementById('print').addEventListener('click',function(){print()});</script>
@@ -449,7 +454,7 @@ ${signed}
 
 /** The report link that does not open: one plain page, no detail of why. */
 export function reportGonePage(): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Report not found</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:40em;margin:64px auto;padding:0 18px"><h1 style="font-size:24px">This report isn't available</h1><p>The link has expired, was changed, or its trial was deleted. Report links work for ${PILOT_FIVE_REPORT_DAYS} days.</p><p><a href="${site("/pilot")}">Try Purser on your own invoices</a></p></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Report not found</title></head><body style="font:16px/1.5 system-ui,sans-serif;max-width:40em;margin:64px auto;padding:0 18px"><h1 style="font-size:24px">This report isn't available</h1><p>The link has expired, was changed, or its trial was deleted. A report's link ends with its trial (${PILOT_FIVE_REPORT_DAYS} days at most).</p><p><a href="${site("/pilot")}">Try Purser on your own invoices</a></p></body></html>`;
 }
 
 const PAGE_HEADERS = {
