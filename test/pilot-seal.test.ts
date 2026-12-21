@@ -210,6 +210,35 @@ describe("the hourly sweep", () => {
   });
 });
 
+describe("follow-ups of the re-review", () => {
+  it("counts the values under the previous key in SQL, without reading any file into memory", async () => {
+    const db = new Database(":memory:");
+    const old = setup({ sealKey: SEAL }, db);
+    await stored(old.d); await stored(old.d);
+    const sql = sqlOver(db);
+    const seen: string[] = [];
+    const watched = { exec: (q: string, ...b: Parameters<typeof sql.exec>[1][]) => { seen.push(q); return sql.exec(q, ...b); } };
+    const d = new PilotDesk(watched, { adminToken: "relay-token", log: () => {}, sealKey: SEAL2, sealKeyPrevious: SEAL });
+    seen.length = 0;
+    expect((await d.sealStatus()).under_previous_key).toEqual({ files: 2, fields: 6 });
+    expect(seen.some((q) => /SELECT (?:\w+, )*data\b/.test(q))).toBe(false);
+  });
+
+  it("a visitor's text that looks like a seal, stored while no key is set, reads back as written, and is sealed later", async () => {
+    const db = new Database(":memory:");
+    const plain = setup({}, db);
+    const looks = `${SEALED_TEXT_PREFIX}0011aabb:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
+    const res = await post(plain.d, { name: "Ada Jansen", email: "looks@northwind.example", comments: looks, residence: "pslp:Utrecht" });
+    expect(res.status).toBe(201);
+    expect((await list(plain.d))[0]).toMatchObject({ comments: looks, residence: "pslp:Utrecht" });
+    const { d } = setup({ sealKey: SEAL }, db);
+    expect((await d.sealPending()).failed).toBe(0);
+    expect((await list(d))[0]).toMatchObject({ comments: looks, residence: "pslp:Utrecht" });
+    const x = db.prepare("SELECT comments, residence FROM pilot_extra").get() as Record<string, string>;
+    for (const v of Object.values(x)) expect(textKeyId(v)).toBe((await new PilotSealer({ seal: SEAL }).ids()).current);
+  });
+});
+
 describe("the sealer", () => {
   it("refuses a sealed text with a changed bit or at another row's place, and two seals of one value differ", async () => {
     const s = new PilotSealer({ seal: SEAL });

@@ -417,18 +417,19 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
   const due = await sql.all<{ id: string }>("SELECT id FROM tenants WHERE closed_at IS NOT NULL AND purge_after IS NOT NULL AND purge_after < ? AND name <> '[purged]' AND id NOT IN (SELECT tenant_id FROM legal_holds)", [today]);
   const purged: string[] = [];
   for (const t of due) {
-    // A hold set while this run goes on still counts: checked again for each company, just before it is purged.
-    if (await legalHold(sql, t.id)) continue;
-    if (engine) {
-      try { await engine(t.id).wipe(); } catch (e) {
-        logEvent("error", "purge_engine_wipe_failed", { tenant: t.id, error: e instanceof Error ? e.message : String(e) }, now);
-        continue;
-      }
-    }
     // Review, 21 Dec: everything is deleted first and the "[purged]" marker is written last, in the same write as the
     // main tables, so a failure half way leaves the company unmarked and the next run takes it again from the start
     // (each deletion may run twice). One company's failure is logged and stops only that company.
     try {
+      // A hold set while this run goes on still counts: checked again for each company, just before it is purged. A hold
+      // that cannot be read keeps the company (fail closed) and stops only it (re-review).
+      if (await legalHold(sql, t.id)) continue;
+      if (engine) {
+        try { await engine(t.id).wipe(); } catch (e) {
+          logEvent("error", "purge_engine_wipe_failed", { tenant: t.id, error: e instanceof Error ? e.message : String(e) }, now);
+          continue;
+        }
+      }
       for (const key of await blobs.list(`t/${t.id}/`)) await blobs.delete(key);
       for (const key of await blobs.list(`exports/${t.id}/`)) await blobs.delete(key);
       const lazy = [...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES].map((table) => `DELETE FROM ${table} WHERE tenant_id = ?`).concat(PURGE_BY_TENANT_COLUMN.map((table) => `DELETE FROM ${table} WHERE tenant = ?`));
