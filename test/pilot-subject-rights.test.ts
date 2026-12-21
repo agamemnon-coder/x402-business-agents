@@ -64,11 +64,16 @@ describe("a pilot request's data-subject rights (Arts. 15, 17, 20)", () => {
     db.prepare("INSERT INTO pilot_status (ref, status, at) VALUES (?, ?, ?)").run("PR-AAAAAAAAA1", "replied", 1);
     db.prepare("INSERT INTO pilot_signin (ref, provider) VALUES (?, ?)").run("PR-AAAAAAAAA2", "github");
     db.prepare("INSERT INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)").run("PR-AAAAAAAAA1", "a.pdf", 3, "00", Buffer.from("pdf"), Date.parse("2026-12-21T08:00:00Z"));
+    // The pilot terms each accepted (money-path review, 21 Dec): Ada's in her export and erased with her; Bo's kept.
+    for (const ref of ["PR-AAAAAAAAA1", "PR-AAAAAAAAA3"]) db.prepare("INSERT OR REPLACE INTO pilot_terms (ref, version, sha256, at) VALUES (?, ?, ?, ?)").run(ref, "pilot-terms-v1", "ab".repeat(32), Date.parse("2026-12-21T08:30:00Z"));
+    const before = (await (await ask(d, { action: "export", email: "ada@northwind.example" })).json()) as { requests: { reference: string; terms_accepted: { version: string } | null }[] };
+    expect(before.requests.map((x) => [x.reference, x.terms_accepted?.version ?? null])).toEqual([["PR-AAAAAAAAA1", "pilot-terms-v1"], ["PR-AAAAAAAAA2", null]]);
     const r = await ask(d, { action: "erase", email: "ada@northwind.example" });
     expect(r.status).toBe(200);
     const out = (await r.json()) as { erased: string[]; counts: Record<string, number> };
     expect(out.erased).toEqual(["PR-AAAAAAAAA1", "PR-AAAAAAAAA2"]);
-    expect(out.counts).toMatchObject({ requests: 2, status: 1, signin: 1, files: 1, extra: 2, idem: 4 });
+    expect(out.counts).toMatchObject({ requests: 2, status: 1, signin: 1, files: 1, extra: 2, idem: 4, terms: 1 });
+    expect(db.prepare("SELECT ref FROM pilot_terms").all()).toEqual([{ ref: "PR-AAAAAAAAA3" }]);
     expect(db.prepare("SELECT email FROM pilot_requests").all()).toEqual([{ email: "bo@other.example" }]);
     for (const t of ["pilot_status", "pilot_signin", "pilot_files"]) expect(count(db, t), t).toBe(0);
     expect(db.prepare("SELECT comments FROM pilot_extra").all()).toEqual([{ comments: "keep me" }]);

@@ -506,11 +506,13 @@ export class PilotDesk {
         const x = this.sql.exec("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?", ref).toArray()[0] as { phone: string | null; residence: string | null; comments: string | null } | undefined;
         const g = this.sql.exec("SELECT provider FROM pilot_signin WHERE ref = ?", ref).toArray()[0] as { provider: string } | undefined;
         const f = this.sql.exec("SELECT name, size, sha256, at FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; size: number; sha256: string; at: number } | undefined;
+        const tm = this.sql.exec("SELECT version, sha256, at FROM pilot_terms WHERE ref = ?", ref).toArray()[0] as { version: string; sha256: string; at: number } | undefined;
         return {
           reference: r.ref, name: r.name, email: r.email, received_at: new Date(r.at).toISOString(),
           ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}),
           phone: x?.phone ?? null, residence: x?.residence ?? null, comments: x?.comments ?? null, signed_in_with: g?.provider ?? null,
           status: st?.status ?? "new", status_at: st ? new Date(st.at).toISOString() : null,
+          terms_accepted: tm ? { version: tm.version, sha256: tm.sha256, at: new Date(tm.at).toISOString() } : null,
           invoice: f ? { name: f.name, size: f.size, sha256: f.sha256, received_at: new Date(f.at).toISOString(), download: `${PILOT_INVOICE_PATH}?ref=${r.ref}` } : null,
           deleted_after: new Date(r.at + PILOT_RETENTION_DAYS * DAY_MS).toISOString(),
         };
@@ -518,10 +520,10 @@ export class PilotDesk {
       log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
       return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, elsewhere });
     }
-    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0 };
+    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0 };
     // Counted, then deleted, table by table: the Sql interface answers rows, not how many a statement changed.
     const n = (q: string, ref: string) => (this.sql.exec(`SELECT COUNT(*) AS n FROM ${q} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
-    const TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_requests", "requests"]] as const;
+    const TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_requests", "requests"]] as const;
     for (const { ref } of refs) {
       for (const [table, key] of TABLES) {
         counts[key] += n(table, ref);
