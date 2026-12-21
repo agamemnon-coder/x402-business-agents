@@ -184,7 +184,7 @@ async function booksView(){
   const bal=el('div','card panel balance',[el('h2','',t('cs.books.balance')),el('p','sub',t('loading'))]);
   // The books as one PDF (QA, 14 Nov): this page, every journal entry in it, through the browser's own "Save as PDF"
   // (print styles leave out the menus and buttons). No PDF code in the Worker: only the engine may carry it.
-  const pdfBtn=btn(t('cs.books.pdf'),'primary','download');
+  const pdfBtn=btn(t('cs.books.pdf'),'primary r','download');
   pdfBtn.onclick=()=>{if(typeof drawAll==='function')drawAll();setTimeout(()=>window.print(),50)};let drawAll=null;
   // The money at a glance (21 Nov): the cash position, money in and out per week, spend by agent and by rail, and when the
   // open invoices fall due, from GET /v1/dashboard and the invoices; drawn once both are read.
@@ -299,12 +299,13 @@ async function invoiceView(id){
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
   // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
-  const steps=()=>{const b=trailBar(cur0,entries);b.hidden=['paid','rejected'].includes(cur0.status);return b};
-  let top=detailTop(i,req),trail=steps(),paper=invoiceDoc(i,null);
+  const steps=()=>{const b=trailBar(cur0,entries);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||['paid','rejected'].includes(cur0.status);return b};
+  const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
+  let top=detailTop(i,req,held()),trail=steps(),paper=invoiceDoc(i,null);
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req})))};
   // With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first.
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0,req),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
+  const redraw=()=>{const nt=detailTop(cur0,req,held()),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   // The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow.
@@ -319,8 +320,10 @@ async function invoiceView(id){
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
   const who=await me();
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
+  // Another supplier's invoice with the same number and total: both side by side, before the payment (./consoleHolds.ts).
+  const twin=mine?holdsCard(mine.same_invoice,{owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:async()=>{engineStale();await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>{});await route()}}):null;
   const fs=i.findings||[];const fl=el('ul','findings');
-  if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
+  if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   for(const f of fs){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),el('span','',[el('b','',m[1]+': '),finding(f)])]))}
   const checks=el('div','card panel',[el('h2','',t('dt.checks')),fl]);
   const getDoc=btn(t('cs.download'),'','download');
@@ -334,7 +337,7 @@ async function invoiceView(id){
   stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
-  view().replaceChildren(back,top,trail,noteAt,...(pay?[split,hap]:[hap,split]),rest);
+  view().replaceChildren(...[back,top,trail,noteAt,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
   readJournal();drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));

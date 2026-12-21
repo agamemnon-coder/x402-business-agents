@@ -48,7 +48,7 @@ function signedNote(n){
   const w=snWords(n),said=el('div','');said.setAttribute('role','status');
   let art=null,drawn=null;const plain=snPlain(n,w);
   try{art=el('div','purser-note');drawn=PurserSeal.note(art,noteFields(n))}catch(e){art=null;drawn=null}
-  const share=btn(sn('share'),'primary'),print=btn(sn('print'),''),check=btn(sn('check'),''),save=drawn?btn(sn('save'),''):null;
+  const share=btn(sn('share'),'primary r'),print=btn(sn('print'),''),check=btn(sn('check'),''),save=drawn?btn(sn('save'),''):null;
   const text=[w.amount+' '+w.to,w.detail,w.signed+', '+w.at,sn('fp')+': '+n.terms_sha256,w.sandbox].filter(Boolean).join('\n');
   const file=()=>'purser-'+snInv(n).replace(/[^\w.-]+/g,'_')+'.png';
   share.onclick=async()=>{try{

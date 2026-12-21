@@ -262,7 +262,7 @@ function wgMount(dash,m,W){
       return el('div','wg-edit',[el('div','wg-eh',[el('b','',t('cs.wg.n.'+id)),el('span','wg-acts',[sz,up,dn,tg])]),n])});
     box.replaceChildren(...tiles);
     const auto=!s.order;
-    const edit=btn(editing?t('cs.wg.done'):t('cs.wg.edit'),editing?'primary wg-ed':'quiet wg-ed',editing?'check':'layout-dashboard');edit.onclick=()=>redraw(!editing);
+    const edit=btn(editing?t('cs.wg.done'):t('cs.wg.edit'),editing?'primary r wg-ed':'quiet wg-ed',editing?'check':'layout-dashboard');edit.onclick=()=>redraw(!editing);
     const reset=btn(t('cs.wg.reset'),'linkbtn','arrow-left');reset.onclick=()=>{s={order:null,hidden:[],uses:{},size:{}};wgWrite(k,{});redraw(false)};
     bar.replaceChildren(el('span','wg-note',[ic(auto?'sparkles':'layout-dashboard'),auto?t('cs.wg.auto'):t('cs.wg.yours')]),edit,...(editing?[reset]:[]));
     dash.classList.toggle('wg-editing',editing);

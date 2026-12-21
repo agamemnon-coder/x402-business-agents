@@ -90,11 +90,25 @@ try {
   await fields.nth(1).fill("Purser Test BV");
   await fields.nth(2).fill("Max");
   ok(await A.page.isChecked("#pf-new-pilot"), "a new company is a pilot company unless the admin unticks it");
-  // A pilot is made only with its completed business identity check (cloud/src/pilotKyb.ts), which the API takes and this
-  // form does not ask for yet: the check adds a test company's to the request.
+  // A pilot is made only with its completed business identity check (cloud/src/pilotKyb.ts), which the form asks for
+  // (cloud/src/consoleKyb.ts). The screening is what npm run sanctions:screen prints, here a test company's.
   await seedCommittedSanctionsList(env.sql);
-  await A.page.route("**/v1/admin/tenants", (route) => route.request().method() === "POST"
-    ? route.continue({ postData: JSON.stringify({ ...JSON.parse(route.request().postData() ?? "{}"), kyb: testKyb("Purser Test BV", new Date()) }) }) : route.continue());
+  const kyb = testKyb("Purser Test BV", new Date());
+  let asked = 0;
+  A.page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/v1/admin/tenants")) asked++; });
+  await A.page.click("text=Make the company");
+  ok(asked === 0 && /Fill in/.test((await A.page.textContent(".pfnew .note-bad")) ?? ""), "without the business identity check nothing is asked of the cloud, and the form says what is missing");
+  await A.page.fill("#pf-kyb-registration-number", kyb.registration_number);
+  await A.page.fill("#pf-kyb-country", kyb.country);
+  await A.page.fill("#pf-kyb-company-domain", kyb.company_domain);
+  await A.page.fill("#pf-kyb-signatory-name", kyb.signatory_name);
+  await A.page.fill("#pf-kyb-signatory-email", kyb.signatory_email);
+  ok((await A.page.textContent("#pf-kyb .ky-cmd .cmd")) === "npm run sanctions:screen -- --company 'Purser Test BV' --signatory 'Test Signatory'", "the form gives the command that screens exactly these two names");
+  await A.page.fill("#pf-kyb-screening", `> purser sanctions:screen\n\n${JSON.stringify(kyb.screening, null, 2)}\n`);
+  await A.page.click("text=Make the company");
+  ok(asked === 0, "the form is not sent until the owner ticks that they checked it");
+  await A.page.check("#pf-kyb-confirmed");
+  await snap(A.page, "03-admin-kyb");
   await A.page.click("text=Make the company");
   await A.page.waitForSelector("#pf-invite-link", { timeout: 20_000 });
   const link = (await A.page.inputValue("#pf-invite-link").catch(async () => (await A.page.textContent("#pf-invite-link")) ?? "")).trim();

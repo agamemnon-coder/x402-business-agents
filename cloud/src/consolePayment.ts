@@ -13,7 +13,7 @@ export const PAYMENT_WORDS = {
   en: {
     to: "{amount} to {payee}", credit: "Credit note of {amount} from {payee}", inv: "Invoice {no}", all: "All invoices",
     paid: "Paid on {when}{where}.", bank: ", on the stand-in bank inside Purser", awx: ", in the Airwallex sandbox", due: "Due {day}.", was_due: "Was due {day}.", no_due: "No due date.",
-    ready: "Checked and ready to send for signing.", waiting_cfo: "Waits for a signature.", sent: "Sent, waiting for the bank.", cooling: "Signed. It waits before it is sent.", held: "Held. {why}.", blocked: "Blocked. {why}.", rejected: "Rejected. Nothing is paid.",
+    ready: "Checked and ready to send for signing.", waiting_cfo: "Waits for a signature.", sent: "Sent, waiting for the bank.", cooling: "Signed. It waits before it is sent.", held: "Held. {why}.", twin: "Held until you decide which of two invoices is real.", twin_btn: "Purser will not pay this for any signature while two invoices have this number and total. Decide that first.", blocked: "Blocked. {why}.", rejected: "Rejected. Nothing is paid.",
     h: "What happened", rest_h: "Every step, entry and id", none: "Nothing is recorded yet.", utc: "Times in UTC", inv_h: "The invoice",
     got: "The invoice came in", got_mail: "The invoice came in by e-mail", by_claude: "Claude read it: supplier, amount, due date and bank account. A model can make mistakes, so code checks what it read.", by_code: "Purser's code read it, without a model.",
     pass: "All checks passed", found: "Purser held it", c_not_paid_before: "not paid before", c_bank_on_file: "the bank account on file", c_known_supplier: "a known supplier",
@@ -28,11 +28,13 @@ export const PAYMENT_WORDS = {
     w_repl: "The first transfer failed at the bank ({why}). It was sent once more, on the same signed terms.", w_rec: "The record, in full", w_sent: "sent, waiting for the bank", w_failed: "the bank did not pay it", w_stopped: "refused by Purser",
     pf_paid: "{money} on {date}, {where}.", pf_state: "The bank says: {status}.", pf_bank: "on the stand-in bank, test money", pf_awx: "in the Airwallex sandbox, test money",
     seal_ask: "Not signed yet", seal_signing: "Signing", seal_signed: "Signed", seal_refused: "Not signed. Nothing was sent.",
+    keys_both: "You sign with Face ID and your post-quantum key (ML-DSA-87) together.", keys_some: "You sign with Face ID, together with the post-quantum key on {n} of your {m} passkeys.", keys_one: "You sign with Face ID. Your post-quantum key is not on.",
+    keys_need: "Your company asks for Face ID and a post-quantum key. Yours is missing, so you cannot sign yet.", keys_on: "Turn it on", bar_sign: "Sign", bar_set: "Set up", bar_read: "Read and sign",
   },
   nl: {
     to: "{amount} aan {payee}", credit: "Creditnota van {amount} van {payee}", inv: "Factuur {no}", all: "Alle facturen",
     paid: "Betaald op {when}{where}.", bank: ", bij de nagebootste bank in Purser", awx: ", in de Airwallex-sandbox", due: "Vervalt {day}.", was_due: "Verviel {day}.", no_due: "Geen vervaldatum.",
-    ready: "Gecontroleerd en klaar om te laten tekenen.", waiting_cfo: "Wacht op een handtekening.", sent: "Verzonden, wacht op de bank.", cooling: "Getekend. Wacht nog voor verzending.", held: "Aangehouden. {why}.", blocked: "Geblokkeerd. {why}.", rejected: "Afgewezen. Er is niets betaald.",
+    ready: "Gecontroleerd en klaar om te laten tekenen.", waiting_cfo: "Wacht op een handtekening.", sent: "Verzonden, wacht op de bank.", cooling: "Getekend. Wacht nog voor verzending.", held: "Aangehouden. {why}.", twin: "Aangehouden tot je beslist welke van twee facturen echt is.", twin_btn: "Purser betaalt deze met geen enkele handtekening zolang twee facturen dit nummer en totaal hebben. Beslis dat eerst.", blocked: "Geblokkeerd. {why}.", rejected: "Afgewezen. Er is niets betaald.",
     h: "Wat er gebeurde", rest_h: "Elke stap, boeking en id", none: "Er is nog niets vastgelegd.", utc: "Tijden in UTC", inv_h: "De factuur",
     got: "De factuur kwam binnen", got_mail: "De factuur kwam binnen per e-mail", by_claude: "Claude las hem: leverancier, bedrag, vervaldatum en rekening. Een model kan fouten maken, dus code controleert wat het las.", by_code: "Pursers code las hem, zonder model.",
     pass: "Alle controles goed", found: "Purser hield hem aan", c_not_paid_before: "niet eerder betaald", c_bank_on_file: "de bekende bankrekening", c_known_supplier: "een bekende leverancier",
@@ -47,6 +49,8 @@ export const PAYMENT_WORDS = {
     w_repl: "De eerste overboeking mislukte bij de bank ({why}). Hij is één keer opnieuw verzonden, op dezelfde getekende voorwaarden.", w_rec: "Het hele record", w_sent: "verzonden, wacht op de bank", w_failed: "de bank betaalde hem niet", w_stopped: "geweigerd door Purser",
     pf_paid: "{money} op {date}, {where}.", pf_state: "De bank zegt: {status}.", pf_bank: "bij de nagebootste bank, testgeld", pf_awx: "in de Airwallex-sandbox, testgeld",
     seal_ask: "Nog niet getekend", seal_signing: "Bezig met tekenen", seal_signed: "Getekend", seal_refused: "Niet getekend. Er is niets verzonden.",
+    keys_both: "Je tekent met Face ID en je post-kwantumsleutel (ML-DSA-87) samen.", keys_some: "Je tekent met Face ID, samen met de post-kwantumsleutel op {n} van je {m} passkeys.", keys_one: "Je tekent met Face ID. Je post-kwantumsleutel staat niet aan.",
+    keys_need: "Je bedrijf vraagt om Face ID en een post-kwantumsleutel. Die van jou ontbreekt, dus je kunt nog niet tekenen.", keys_on: "Zet hem aan", bar_sign: "Teken", bar_set: "Instellen", bar_read: "Lees en teken",
   },
 } as const;
 
@@ -58,14 +62,14 @@ const PP_W=` + json(PAYMENT_WORDS) + String.raw`;
 const pmw=(k,v)=>{let s=PP_W[NL?'nl':'en'][k]??PP_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const ppWhere=()=>ENG_ON?pmw(AWX_ON?'awx':'bank'):'';
 /** Where the money is now, in one sentence. p: the engine's payment request, when there is one. */
-function payState(i,p){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status);
+function payState(i,p,twin){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status);
   if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere()});
-  if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo')return pmw(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo');
+  if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo');
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
-function detailTop(i,p){
+function detailTop(i,p,twin){
   const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status);
   const h=el('h1','',pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:ma(i.currency,i.total)||'–',payee:i.vendor||t('unknown_supplier')}));
-  return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')}),i.id].join(', ')+'.'+(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:day(i.due_date)}):pmw('no_due')):''))])])}
+  return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')}),i.id].join(', ')+'.'+(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):''))])])}
 /** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */
 function happenedOf(i,evs,x){
   const p=x&&x.proposal,why=i.rationale,out=[],add=(at,b,s,bad)=>out.push({at,b,s:s||'',bad:!!bad});
@@ -118,10 +122,25 @@ function whyOf(r){const f=r.funding,cv=f.conversion,rl=r.rail,ru=r.rule,a=r.appr
 /** Every event of the engine, a page at a time; null without an engine, and on an answer that failed. */
 async function allEvents(){const out=[];let after=0;try{for(let n=0;n<50;n++){const r=await api('/v1/engine/events?after='+after+'&limit=200',{bg:true});out.push(...(r.items||[]));const next=Number(r.next)||0;if((r.items||[]).length<200||next<=after)break;after=next}return out}catch(e){if(e instanceof Expired)throw e;return null}}
 /** The seal of a payment that waits for a signature. to(state, asked): ask, signing, signed, refused; the words follow. */
-function paySeal(sha){const art=el('div','ps-art'),say=el('b','ps-say','');art.setAttribute('aria-hidden','true');let h=null,sigs='passkey';
-  const box=el('div','ps',[art,say]);box.id='pay-seal';
+function paySeal(sha,keys){const art=el('div','ps-art'),say=el('b','ps-say','');art.setAttribute('aria-hidden','true');let h=null,sigs='passkey';
+  const box=el('div','ps',[art,el('div','ps-w',[say,keys].filter(Boolean))]);box.id='pay-seal';
   box.to=(state,asked,signatures)=>{if(signatures)sigs=signatures;box.dataset.state=state;say.textContent=pmw('seal_'+state);
     const o={sha,signatures:sigs,state:state==='signed'?'signed':state==='refused'&&asked&&asked!==sha?'refused':'waiting',asked};
     try{if(!h)h=PurserSeal.seal(art,o);else if(state==='signed')h.print(o);else h.set(o)}catch(e){art.hidden=true}};
   box.to('ask');return box}
+/** Which keys sign this person's approval, from the engine's own list of their passkeys (GET /v1/engine my_passkeys: a
+ *  kind of 'hybrid' is one with a post-quantum key bound to it). Null when they have no approval key yet. Pure but for its nodes. */
+function payKeysOf(eng){const ks=(eng&&eng.my_passkeys)||[],use=ks.some((k)=>!k.cooling_until)?ks.filter((k)=>!k.cooling_until):ks,on=use.filter((k)=>k.kind==='hybrid').length;
+  if(!use.length)return null;if(on===use.length)return {k:'both'};if(on)return {k:'some',n:on,m:use.length};return {k:eng.require_hybrid&&eng.require_hybrid.enforced?'need':'one',off:true}}
+function payKeys(eng){const s=payKeysOf(eng);if(!s)return null;const p=el('p','m ps-keys',pmw('keys_'+s.k,{n:s.n,m:s.m}));p.dataset.keys=s.k;
+  if(s.off){const a=el('a','',pmw('keys_on'));a.href='#/settings?at=passkeys';p.append(' ',a)}return p}
+/** On a phone the button to sign is a scroll away: this bar holds it in reach, with the amount and the payee. It signs
+ *  nothing itself. It brings the card's own button into view and presses that; where Purser warns about the payment, or
+ *  the button is off, it only brings the reader to the card. Hidden while the card's button is on screen. */
+function signBar(p,b,mine){const f=p.facts||[],read=!!((p.warnings||[]).length||p.second_key),go=el('button','btn sign',pmw(read?'bar_read':mine?'bar_sign':'bar_set'));go.type='button';
+  const say=(k)=>f[k]?String(f[k][1]):'',bar=el('div','signbar',[el('div','sb-t',[el('b','num',say(0)),el('span','m',say(1))]),go]);
+  go.setAttribute('aria-label',[go.textContent,say(0),say(1)].filter(Boolean).join(', '));
+  go.onclick=()=>{const card=b.closest('.pay');if(read||b.disabled){if(card)card.scrollIntoView({block:'start'});return}b.scrollIntoView({block:'center'});b.click()};
+  if(typeof IntersectionObserver==='function'){bar.hidden=true;const io=new IntersectionObserver((es)=>{if(!bar.isConnected){io.disconnect();return}bar.hidden=es[es.length-1].isIntersecting});io.observe(b)}
+  return bar}
 `;

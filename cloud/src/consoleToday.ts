@@ -72,6 +72,8 @@ const TD_WHY=` + json(WHY) + String.raw`;
 function heldWhy(i){const fs=(i.findings||[]).filter((f)=>f&&f.level!=='warn'&&f.level!=='info');const all=fs.length?fs:(i.findings||[]);
   const sig=all.flatMap((f)=>f.signals||[]).map((s)=>s.code);const code=sig.includes('bank_details_changed')?'bank_details_changed':(all[0]||{}).code;
   if(!code&&i.status==='needs_vendor')return td('w_new');return td(TD_WHY[code]||'w_person')}
+/** Words that stay on one line: a date is never broken in two. */
+const nb=(s)=>String(s).replace(/ /g,'\u00a0');
 const tdLab=(h,n,href)=>el('div','lab',[el('h2','',h),n?(()=>{const a=el('a','',n);a.href=href;return a})():null]);
 const tdN=(n)=>td('words')[n]||String(n);
 // What stands in front of a row: the payment's seal, drawn from the hash of its terms, or an icon where there are none.
@@ -102,17 +104,17 @@ function todayTop(m,items,H,o){
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
   // The field: a question for Ask Purser, or, where it is off, a search of this company.
   const asks=!!$('#pask-fab');const inp=el('input','');inp.type='text';inp.placeholder=td(asks?'ask_ph':'find_ph');inp.setAttribute('aria-label',inp.placeholder);inp.maxLength=300;inp.autocomplete='off';inp.enterKeyHint=asks?'send':'search';
-  const f=el('form','td-ask',[ic(asks?'sparkles':'search'),inp,(()=>{const b=btn(td(asks?'ask_b':'find_b'),'primary');b.type='submit';return b})()]);
+  const f=el('form','td-ask',[ic(asks?'sparkles':'search'),inp,(()=>{const b=btn(td(asks?'ask_b':'find_b'),'primary r');b.type='submit';return b})()]);
   f.onsubmit=(e)=>{e.preventDefault();const q=inp.value.trim();if(asks&&q.length>2){askPurser(q);inp.value=''}else palette(q)};out.push(f);
   if(!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   // What the heading counts, each group under its own name and with every one of it on the page or its number on the link:
   // to sign first, then held, then ready to send.
-  const T=(H&&H.terms)||{},due=(i)=>[i.invoice_no,i.due_date?td('due',{day:dday(i.due_date)}):null].filter(Boolean).join(', ');
+  const T=(H&&H.terms)||{},due=(i)=>[i.invoice_no,i.due_date?nb(td('due',{day:dday(i.due_date)})):null].filter(Boolean).join(', ');
   const link=(k,cls,i)=>{const a=el('a','btn'+(cls?' '+cls:''),td(k));a.href=at(i);a.setAttribute('aria-label',td(k)+': '+(i.vendor||i.id));return a};
   const group=(id,h,list,max,f,row)=>{if(!list.length)return;const c=el('div','card rows',list.slice(0,max).map(row));c.id=id;out.push(tdLab(td(h),list.length>max?td('see_all',{n:list.length}):null,'#/invoices?f='+f),c)};
   group('td-need',Q.may?'need_h':'open_h',Q.sign,6,'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:due(i),amt:ma(i.currency,i.total),mark:T[i.id]?tdSeal(T[i.id],'waiting'):tdMark('clock'),right:Q.may?link('sign','sign',i):el('span','st',td('waits',{who:td('cfo')}))}));
   group('td-held','held_h',Q.held,3,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:ma(i.currency,i.total),mark:tdMark('triangle-alert','bad'),right:link('why','',i)}));
-  group('td-ready','ready_h',Q.ready,3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+td('due',{day:dday(i.due_date)}):''),amt:ma(i.currency,i.total),mark:tdMark('circle-check'),right:link('send','',i)}));
+  group('td-ready','ready_h',Q.ready,3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:ma(i.currency,i.total),mark:tdMark('circle-check'),right:link('send','',i)}));
   if(o.pilot&&o.pilot.pilot)out.push(...pilotLines(o.pilot));
   if(H&&(H.totals.alone+H.totals.signed||H.held.total))out.push(el('div','td-fig',[paidCard(H),heldCard(H)]));
   if(H&&H.paid.length){const c=el('div','card rows',H.paid.map((p)=>tdRow({name:p.payee||p.invoice_id||p.id,href:p.invoice_id?'#/invoices/'+encodeURIComponent(p.invoice_id):null,

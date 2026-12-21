@@ -1529,6 +1529,9 @@ export const ROUTES: Route[] = [
       owner_has_passkey: ownerPasskey, airwallex: awx ? { account_id: awx.account_id, status: awx.status } : null, inbox: c.env.mailDomain && t && !isDemoTenant(c.caller!.tenantId) ? `${t.slug}@${c.env.mailDomain}` : null,
       // The guest's demo company (Try as guest): demo data, read only; the console labels every page with it.
       demo: isDemoTenant(c.caller!.tenantId) ? { as_of: demoEnd(wallClock(c)) } : null,
+      // The platform freeze (./platformFreeze.ts), for the console's line at the top: that it stands and since when, never who
+      // set it or why.
+      frozen: await freezeState(c.env.sql).then((f) => (f.on ? { since: f.since } : null)),
       // A sandbox or pilot company (./pilot.ts): the console's SANDBOX banner on every page; null for every other company.
       sandbox: await sandboxOf(c),
       // The console menu's pages outside accounts payable (./consolePages.ts): hidden by default for a pilot company.

@@ -27,7 +27,7 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf } from "../ap/docStore.js";
 import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IngestResult } from "../ap/inbox.js";
-import { cloneHoldWarnings } from "../policy/cloneHold.js";
+import { cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
 import { earlyPayer, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
@@ -309,6 +309,15 @@ export interface FindingView {
   earlier?: { id: string; vendor: string; invoice_no: string; currency: string; total: string; issue_date: string; paid_at: string | null; status: string; status_words: string };
 }
 
+/** One of two invoices with the same number and total, as a page puts them side by side (InvoiceView.same_invoice). */
+export interface InvoiceSide {
+  id: string; vendor: string; invoice_no: string; currency: string; total: string; issue_date: string; received_at: string; status: string; status_words: string;
+  /** The last four of the account the invoice asks to be paid on; empty when none was read. */
+  iban_last4: string;
+  /** The supplier's active payee on file, by its exact name; null when the company has none. */
+  payee: { beneficiary_id: string; iban_last4: string } | null;
+}
+
 export interface InvoiceView {
   id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; read_by: string;
   /** The invoice's own date and, once paid, when (14 Nov: /try's held answer shows when the earlier copy was paid). */
@@ -324,6 +333,12 @@ export interface InvoiceView {
   checks_passed?: ("not_paid_before" | "bank_on_file" | "known_supplier")[];
   doc_sha256: string;
   proposal: ProposalView | null;
+  /**
+   * 22 Dec 2026: another supplier's invoice with the same number and total (src/policy/cloneHold.ts, the Checker's
+   * finding): this invoice beside each of those, for a person to compare. held: a hold stands on this one, so
+   * the executor pays it for no signature until a person decides. Absent when there is none; a rejected one is left out. Read only: what ends a hold is the owner's own act.
+   */
+  same_invoice?: { held: boolean; mine: InvoiceSide; others: InvoiceSide[] };
   /**
    * 16 Nov: the company's limit to pay an invoice alone, and whether this invoice's total is within it (src/ap/checkerCore.ts
    * limitRule); null when the company sets none (the CFO signs every invoice). Within it, Pay lets the agent pay alone
@@ -816,6 +831,7 @@ export class EngineHost {
   }
 
   private view(inv: ApInvoiceRow): InvoiceView {
+    const same = this.sameInvoice(inv);
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
@@ -825,8 +841,25 @@ export class EngineHost {
       doc_sha256: inv.doc_sha256,
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
+      ...(same ? { same_invoice: same } : {}),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
     };
+  }
+
+  private side(inv: ApInvoiceRow): InvoiceSide {
+    const p = this.deps.db.prepare("SELECT beneficiary_id, iban_last4 FROM beneficiaries WHERE status = 'ACTIVE' AND lower(name) = lower(?) ORDER BY beneficiary_id LIMIT 1").get(inv.vendor) as { beneficiary_id: string; iban_last4: string } | undefined;
+    return { id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, issue_date: inv.issue_date, received_at: inv.received_at, status: inv.status,
+      status_words: t(this.deps.company.lang, `status.${inv.status}`), iban_last4: inv.iban_last4, payee: p ? { beneficiary_id: p.beneficiary_id, iban_last4: p.iban_last4 } : null };
+  }
+
+  /** The other suppliers' invoices this one is held with, whichever of the two the hold or the finding is on. */
+  private sameInvoice(inv: ApInvoiceRow): NonNullable<InvoiceView["same_invoice"]> | null {
+    if (inv.status === "rejected") return null;
+    const db = this.deps.db, holds = openCloneHolds(db, inv.id);
+    const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...holdsNaming(db, inv.id).map((h) => h.invoice_id)]);
+    ids.delete(inv.id);
+    const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && x.status !== "rejected");
+    return others.length ? { held: holds.length > 0, mine: this.side(inv), others: others.map((x) => this.side(x)) } : null;
   }
 
   /** What Purser would do with a sandbox company's real-IBAN invoice if it were live (InvoiceView.would): words only. */

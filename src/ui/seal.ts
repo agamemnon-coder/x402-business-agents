@@ -28,7 +28,7 @@
  * It follows the page: light, or dark by the system setting or data-theme. What is shared or printed is on white paper.
  *
  * A payment nobody signed has no pattern yet: the waiting state is plain rings, one for every four lines of the seal that
- * would come. An engraved seal always means a signature that was verified.
+ * would come (fewer on a small one). An engraved seal always means a signature that was verified.
  *
  * What moves, and what it costs: every line is stroked once, into a few stacked canvases. The colour-shifting ink is two
  * printings of the same lines whose opacity trades places, and the two families drift a few pixels apart: opacity and
@@ -199,9 +199,10 @@ const PurserSeal = (() => {
     for (const r of list) for (let i = 0; i < r.lines; i += every) { g.beginPath(); for (let k = 0; k <= steps; k++) { const t = k / steps * TAU, z = R * radius(r, i, t); if (k) g.lineTo(z * Math.cos(t), z * Math.sin(t)); else g.moveTo(z * Math.cos(t), z * Math.sin(t)); } g.stroke(); }
     g.restore();
   };
-  /** The empty rings of a payment nobody signed: evenly spaced, one for every four lines, the same whatever the hash. */
+  /** The empty rings of a payment nobody signed: evenly spaced, one for every four lines, the same whatever the
+   *  hash. A small seal carries as many as stay apart (2.6 px), or they would run together into a grey disc. */
   const BLANK = [.43, .985];
-  const strokeBlanks = (g, lines, x, y, R, I) => { const n = lines / 4; g.save(); g.lineWidth = .9; g.strokeStyle = I.blank; g.globalAlpha = I.blankA; for (let k = 0; k < n; k++) { g.beginPath(); g.arc(x, y, R * (BLANK[0] + (BLANK[1] - BLANK[0]) * k / (n - 1)), 0, TAU); g.stroke(); } g.restore(); };
+  const strokeBlanks = (g, lines, x, y, R, I) => { const n = Math.max(4, Math.min(Math.round(lines / 4), Math.floor(R * (BLANK[1] - BLANK[0]) / 2.6) + 1)); g.save(); g.lineWidth = R < 60 ? .7 : .9; g.strokeStyle = I.blank; g.globalAlpha = I.blankA; for (let k = 0; k < n; k++) { g.beginPath(); g.arc(x, y, R * (BLANK[0] + (BLANK[1] - BLANK[0]) * k / (n - 1)), 0, TAU); g.stroke(); } g.restore(); };
   /** Ink over whatever is drawn: a turn of colours around (x, y), from angle ph. */
   const lay = (g, cols, x, y, w, h, ph) => {
     let s = cols[0];
