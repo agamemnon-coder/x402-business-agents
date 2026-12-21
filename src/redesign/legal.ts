@@ -390,7 +390,6 @@ export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string
 }
 
 export const termsPage = (md?: string) => legalDocPage("terms", md);
-export const dpaPage = (md?: string) => legalDocPage("dpa", md);
 
 // -------------------------------------------------------------------------------------------------------------- the index
 

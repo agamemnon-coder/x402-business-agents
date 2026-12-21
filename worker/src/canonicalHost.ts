@@ -18,9 +18,6 @@ import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH } from "../
 import { COMMON_HEADERS } from "./core.js";
 import { isSigninPath } from "./pilotSignin.js";
 
-/** The site's one public host (src/ui/siteUrl.ts). */
-export const CANONICAL_HOST = new URL(SITE_URL).hostname;
-
 /** The pilot form's visitor-facing paths whose every request changes state; the owner's paths (behind a key) are not here. */
 const PILOT_VISITOR_PATHS: ReadonlySet<string> = new Set([PILOT_REQUEST_PATH, PILOT_FUNNEL_PATH, PILOT_CHALLENGE_PATH]);
 

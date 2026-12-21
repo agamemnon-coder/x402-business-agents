@@ -70,7 +70,6 @@ export const PilotSubjectBody = z.strictObject({
   email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
   reference: z.string().regex(/^PR-[A-Z0-9]{10}$/).optional(),
 }).refine((b) => (b.email === undefined) !== (b.reference === undefined), "send an email or a reference, exactly one");
-export type PilotSubjectAsk = z.infer<typeof PilotSubjectBody>;
 /** How soon the team answers, in working days (the owner may change it here: every surface reads this one). */
 export const PILOT_REPLY_WORKING_DAYS = 3;
 /** How long a request is kept: 12 months, then deleted by the hourly job (worker/src/index.ts scheduled). */

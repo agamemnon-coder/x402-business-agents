@@ -77,7 +77,6 @@ export const organizationLd = (site = SITE_URL) => ({ "@context": "https://schem
 
 /** The MCP Server Card schema (SEP-2127; github.com/modelcontextprotocol/ext-server-card, v1). */
 export const SERVER_CARD_SCHEMA = "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json";
-export const SERVER_CARD_TYPE = "application/mcp-server-card+json";
 /** The MCP revisions Purser Cloud's server speaks, newest first (cloud/src/claude/mcp.ts PROTOCOL_VERSIONS; a test holds them equal). */
 export const MCP_PROTOCOL_VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
 

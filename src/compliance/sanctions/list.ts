@@ -18,7 +18,7 @@ import { nameTokens, sortedKey } from "./normalise.js";
 import { SANCTIONS_SCHEMA, SanctionsDataset, SanctionsEntry, SanctionsRecord, type SanctionsSource } from "./schema.js";
 
 // The schemas live in ./schema.ts (zod only), so Purser Cloud's Worker checks an uploaded list without the parsers.
-export { SANCTIONS_SCHEMA, SanctionsDataset, SanctionsEntry, SanctionsRecord, SanctionsSource } from "./schema.js";
+export { SANCTIONS_SCHEMA, SanctionsDataset, SanctionsEntry, SanctionsRecord } from "./schema.js";
 
 /** The official addresses the update script downloads (public, no key; checked 21 Dec 2026). */
 export const SOURCES = {

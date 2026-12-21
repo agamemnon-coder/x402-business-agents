@@ -10,7 +10,6 @@
 
 import { createHash } from "node:crypto";
 
-export const SKILLS_INDEX_PATH = "/.well-known/agent-skills/index.json";
 export const SKILLS_SCHEMA = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
 
 /** The published skills: each one's SKILL.md in the repository, by the name its front matter gives. */

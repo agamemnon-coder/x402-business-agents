@@ -50,7 +50,6 @@ export function publicStatus(h: Health | null, runnerAgeMs: number | null, o: { 
  * alarm on its silence is an alarm for nothing. The relay expects a runner only when the Worker's plain variable
  * RUNNER_EXPECTED is "on" (or LIVE_RUN declares a live run); otherwise /health and /health/live answer retiredHealth.
  */
-export const RUNNER_RETIRED_ON = "2026-11-14";
 /** The retirement day as a reader sees it. */
 export const RUNNER_RETIRED_DAY = "14 Nov 2026";
 /** What /health and /health/live say while no runner is expected, word for word. */

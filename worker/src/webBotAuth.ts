@@ -16,9 +16,6 @@
 // (Airwallex, the Alta testnet, the passkey routes): a signature adds headers, and those calls stay byte for byte as
 // they are. A signature only identifies the sender; it approves nothing.
 
-/** The Worker secret that holds the signing key (an Ed25519 private JWK), and the next key while rotating. */
-export const WEB_BOT_AUTH_SECRET = "WEB_BOT_AUTH_KEY";
-export const WEB_BOT_AUTH_SECRET_NEXT = "WEB_BOT_AUTH_KEY_NEXT";
 export const DIRECTORY_PATH = "/.well-known/http-message-signatures-directory";
 export const DIRECTORY_TYPE = "application/http-message-signatures-directory+json";
 /** Where a verifier fetches Purser's keys: the Signature-Agent member's value (an https URL, the directory itself). */

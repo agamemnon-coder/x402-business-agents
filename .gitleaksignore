@@ -705,3 +705,13 @@ fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:gener
 4a356b56b75d50368906815aa26d1b619cb4d20a:test/web-analytics.test.ts:generic-api-key:16
 9a13b64d4228b1a14a6be0f11b60c535288d8e21:test/relay-worker-entry.test.ts:generic-api-key:244
 9a13b64d4228b1a14a6be0f11b60c535288d8e21:test/web-analytics.test.ts:generic-api-key:16
+# The EU's public download address for the consolidated financial sanctions list carries a fixed public query value
+# ("token=" in the URL the EU publishes on data.europa.eu for anonymous download); it is no secret and grants nothing.
+# It sits in src/compliance/sanctions/list.ts (SOURCES.EU) and in the committed record of the list's sources.
+a62689896f9b950c27fb72f7d076951216724084:src/compliance/sanctions/list.ts:generic-api-key:25
+a62689896f9b950c27fb72f7d076951216724084:docs/evidence/sanctions/record.json:generic-api-key:13
+a62689896f9b950c27fb72f7d076951216724084:docs/evidence/sanctions/sanctions-list.json:generic-api-key:1
+# cloud/src/engine/hostWorker.ts in 3487be1 and e2e151a: the environment variable's name passed through
+# (KIT11_ANTHROPIC_API_KEY: env.X ?? process.env.X), no value.
+3487be1d1594d7a5aed260a7c73c4b45378ef118:cloud/src/engine/hostWorker.ts:generic-api-key:379
+e2e151a00b09eff17e6252f69eb22a4e82a42d35:cloud/src/engine/hostWorker.ts:generic-api-key:374

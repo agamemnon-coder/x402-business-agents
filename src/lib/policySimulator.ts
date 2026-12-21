@@ -18,7 +18,7 @@ import { z } from "zod";
 import { SIM_AMOUNT, SIM_DEFAULTS, SIM_ON_OFF, SIM_PAYEES, SIM_YES_NO, simulatePayment, type SimulateAnswer } from "./policySimulatorCore.js";
 
 export { SIM_DEFAULTS, simulatePayment };
-export type { SimulateAnswer, SimulateInput, Verdict } from "./policySimulatorCore.js";
+export type { SimulateAnswer, SimulateInput } from "./policySimulatorCore.js";
 
 const Amount = z.string().regex(SIM_AMOUNT, "a plain amount such as 1250.00");
 
