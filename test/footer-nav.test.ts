@@ -1,0 +1,57 @@
+// The site's footer (21 Dec 2026, the owner: "full with everything"): one multi-column <nav> on every page the design
+// system builds, each column with its heading, every link a page the site serves (asked of the Worker's router here),
+// and a bottom row with "Test money only", the year, and the imprint line only once PURSER_LEGAL_ENTITY is set.
+import { describe, expect, it } from "vitest";
+import { buildPages } from "../src/relay/assets.js";
+import { pageResponse, type Pages } from "../worker/src/core.js";
+import { FOOTER_COLUMNS, FOOTER_NAV_CSS, footerNavHtml } from "../src/ui/footerNav.js";
+import { footer } from "../src/redesign/ui.js";
+import { PURSER_CLOUD_URL } from "../src/ui/more.js";
+
+const pages = buildPages() as unknown as Pages;
+const get = (path: string) => pageResponse(new Request(`https://purseragent.com${path}`), pages);
+
+describe("the footer navigation", () => {
+  it("has the columns the owner asked for, each with a heading, in one labelled nav", () => {
+    expect(FOOTER_COLUMNS.map((c) => c.title)).toEqual(["Product", "Proof and trust", "Built on", "Developers", "Legal", "Company"]);
+    const nav = footerNavHtml();
+    expect(nav).toMatch(/^<nav class="fnav" aria-label="Footer">/);
+    for (const c of FOOTER_COLUMNS) expect(nav).toContain(`<h2 class="fh" id="f-${c.id}">${c.title}</h2><ul aria-labelledby="f-${c.id}">`);
+    expect(nav).not.toMatch(/\sstyle="/);
+  });
+
+  it("links only to addresses the site serves (each answers 200), or to Purser Cloud and the repository", () => {
+    for (const c of FOOTER_COLUMNS) {
+      for (const [href] of c.links) {
+        if (/^https:/.test(href)) { expect([PURSER_CLOUD_URL, "https://github.com/agamemnon-coder/x402-business-agents"], href).toContain(href); continue; }
+        expect(href, href).toMatch(/^\//);
+        const res = get(href.split("#")[0]!);
+        expect({ href, status: res?.status }).toEqual({ href, status: 200 });
+      }
+    }
+  });
+
+  it("never lists /terms or /dpa itself: only the Worker adds them, once they are live", () => {
+    const all = FOOTER_COLUMNS.flatMap((c) => c.links.map(([h]) => h));
+    expect(all).not.toContain("/terms");
+    expect(all).not.toContain("/dpa");
+    expect(footerNavHtml()).toContain("<!--purser:legal:footlegal--><!--/purser:legal:footlegal-->");
+  });
+
+  it("is on the design system's pages, with the bottom row, and wraps to two columns on a 360 px phone", async () => {
+    for (const html of [pages.home!, pages.privacy!, pages.security!, pages.legal!.index.page, pages.trust!]) {
+      expect(html).toContain(footerNavHtml());
+      expect(html).toContain(`<p class="fbottom"><!--purser:legal:footer--><!--/purser:legal:footer--><span>Test money only</span><span>© <!--purser:year-->Purser</span></p>`);
+      // The personal address stays on /privacy only (test/site-audit-fixes.test.ts): the footer names none.
+      expect(footerNavHtml()).not.toContain("mailto:");
+    }
+    expect(footer("x")).toContain('<nav class="fnav" aria-label="Footer">');
+    // The Worker fills the year from its clock as it answers; the built page carries the slot.
+    const now = new Date("2031-06-01T00:00:00Z");
+    expect(await pageResponse(new Request("https://purseragent.com/legal"), pages, { now })!.text()).toContain("<span>© 2031 Purser</span>");
+    expect(await get("/legal")!.text()).toContain("<span>© <!--purser:year-->Purser</span>");
+    expect(FOOTER_NAV_CSS).toContain("@media (max-width: 400px) { footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr))");
+    // Colours from the page's tokens only, so light and dark both hold.
+    expect(FOOTER_NAV_CSS).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  });
+});

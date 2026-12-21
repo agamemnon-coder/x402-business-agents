@@ -274,7 +274,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).not.toMatch(/#38bdf8|#818cf8|#2dd4bf|#ffb547|var\(--amb\)|var\(--sky\)|var\(--g[0-2]\)/);
     expect(BUSINESS_PAGE).toContain(`<footer class="bzfoot"><div class="wrap"><p><span>${BUSINESS_HONEST}</span>`);
     // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
-    expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><!--purser:commit--></p></div></footer>`);
+    expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><a href="legal">Legal</a><!--purser:legal:footer--><!--/purser:legal:footer--><!--purser:commit--></p></div></footer>`);
     expect(CONTACT_HREF).toBe("business#pilot");
     expect(BUSINESS_PAGE).not.toContain(PRIVACY_CONTACT); // 30 Nov, the owner: the personal address only on /privacy
     expect(BUSINESS_PAGE).not.toMatch(/What's real\?|class="flink"/);

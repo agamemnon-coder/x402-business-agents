@@ -24,6 +24,7 @@ import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
+import { legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN_CSS, PILOT_START, chainPanelHtml } from "./businessVisuals.js";
 import { STORY_CSS, passportPanel } from "./homeStory.js";
@@ -670,7 +671,7 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
 </main>`;
   // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, then Contact (30
   // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
-  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a>${FOOTER_COMMIT}</p></div></footer>`;
+  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a><a href="legal">${esc("Legal")}</a>${legalRegion("footer")}${FOOTER_COMMIT}</p></div></footer>`;
   return page({
     title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: PILOT_JS, stage: false, footer: foot, flow: { invite: false },
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,

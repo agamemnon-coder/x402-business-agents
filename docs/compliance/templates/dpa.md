@@ -27,6 +27,9 @@
 > real data comes in ([data-inventory.md](../../privacy/data-inventory.md#roles)). Words in **[brackets]** are for the
 > parties to fill in. The roles are those of [gdpr.md](../gdpr.md#who-is-controller): the company is the controller of
 > its data; for its own security and abuse controls, Purser's operator may itself be a controller.
+> The site renders this template at `/dpa` only while its Worker has `PURSER_LEGAL_ENTITY`
+> ([worker/README.md](../../../worker/README.md#who-runs-purser-the-imprint-terms-and-dpa)), with the processor's details
+> filled in; until then that address answers 404.
 
 ## The Art. 28(3) checklist
 

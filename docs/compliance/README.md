@@ -324,6 +324,13 @@ passkey was enrolled or revoked in November; the test passkeys date from October
 month: *approvals signed with the rationale viewed: 1/2*. `test/compliance-evidence.test.ts` checks these counts, the
 determinism, the verifier, and that one changed byte is named.
 
+## Open items
+
+- **The imprint's address (21 Dec 2026).** Purser is registered with the KvK (an eenmanszaak, trade name Purser). The
+  site shows the legal name, legal form, KvK number and a contact e-mail once the site's Worker has
+  `PURSER_LEGAL_ENTITY` ([worker/README.md](../../worker/README.md#who-runs-purser-the-imprint-terms-and-dpa)), never an
+  address. BW 3:15d asks for a geographic address; owner to decide on a business/virtual office address.
+
 ## See also
 
 - [controls.md](controls.md): the map, and its gaps in one list.

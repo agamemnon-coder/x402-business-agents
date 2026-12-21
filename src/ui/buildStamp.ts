@@ -23,3 +23,14 @@ export function stampCommit(html: string, sha: string | null | undefined): strin
   const link = commitLink(sha);
   return link && html.includes(COMMIT_SLOT) ? html.split(COMMIT_SLOT).join(link) : html;
 }
+
+/**
+ * The footer's year (21 Dec 2026, the owner's full footer: "© <year> Purser"). The pages are built once and served for
+ * months, so the year is a slot the site's Worker fills from its clock as it answers (worker/src/core.ts); a local copy
+ * shows "© Purser" with no year. Built pages stay the same from one year to the next.
+ */
+export const YEAR_SLOT = "<!--purser:year-->";
+/** A page with its year slot filled, or as built when there is no clock to read. */
+export function stampYear(html: string, now: Date | null): string {
+  return now && html.includes(YEAR_SLOT) ? html.split(YEAR_SLOT).join(`${now.getUTCFullYear()} `) : html;
+}

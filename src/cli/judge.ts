@@ -19,7 +19,8 @@ import { createHash } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
 import { T0_READBACK_PATH } from "../accounting/t0Readback.js";
-import { T0_READBACK_TEXT, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, PROOF_SAMPLE_TEXT, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE, TRY_CSP, TRY_PAGE_OFFLINE, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE, sendInspector, sendAltaTx, ALTA_TX_ROUTE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, MOVED, STATUS_OFFLINE_CSP, STATUS_PAGE_OFFLINE } from "../servers/dashboard.js";
+import { T0_READBACK_TEXT, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, PROOF_SAMPLE_TEXT, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE, TRY_CSP, TRY_PAGE_OFFLINE, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE, sendInspector, sendAltaTx, ALTA_TX_ROUTE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, MOVED, STATUS_OFFLINE_CSP, STATUS_PAGE_OFFLINE, LEGAL_PAGES } from "../servers/dashboard.js";
+import { SECURITY_TXT } from "../lib/securityTxt.js";
 import { readFileSync } from "node:fs";
 import { loadRecord } from "../redesign/run.js";
 import { localTryAnswer } from "../try/local.js";
@@ -120,6 +121,13 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   app.get("/pilot-scope", page(PILOT_SCOPE_CSP, () => PILOT_SCOPE_PAGE));
   app.get("/press", page(PRESS_CSP, () => PRESS_PAGE));
   app.get("/trust", page(TRUST_CSP, () => TRUST_PAGE));
+  // 21 Dec 2026: the legal pages every footer links (src/redesign/legal.ts); /terms and /dpa are not served here (no
+  // legal entity offline), and security.txt as the relay answers it.
+  app.get("/legal", page(LEGAL_PAGES.index.csp, () => LEGAL_PAGES.index.page));
+  app.get("/subprocessors", page(LEGAL_PAGES.subprocessors.csp, () => LEGAL_PAGES.subprocessors.page));
+  app.get("/retention", page(LEGAL_PAGES.retention.csp, () => LEGAL_PAGES.retention.page));
+  app.get("/incidents", page(LEGAL_PAGES.incidents.csp, () => LEGAL_PAGES.incidents.page));
+  app.get("/.well-known/security.txt", (_req, res) => { res.type("text/plain").send(SECURITY_TXT); });
   // /status, the offline copy: this server has no /health and no runner, so the page says so (no script, no request).
   app.get("/status", page(STATUS_OFFLINE_CSP, () => STATUS_PAGE_OFFLINE));
   app.get("/airwallex/calls", page(AWX_CALLS_CSP, () => AWX_CALLS_PAGE));

@@ -9,11 +9,11 @@ import { formerlyMetal } from "../ui/formerly.js";
 import { MOTION_CSS, SITE_MOTION_CSS } from "../ui/motion.js";
 import { ICONS, type Icon } from "../ui/icons.js";
 import { CONTACT_LINE, NORTHWIND_LINE, SECOND_APPROVER, WORLD_SETUP } from "../config/brand.js";
-import { COMMIT_SLOT } from "../ui/buildStamp.js";
+import { COMMIT_SLOT, YEAR_SLOT } from "../ui/buildStamp.js";
 import { canonicalUrl } from "../lib/siteIndex.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { TAGLINE_LINE, previewTags } from "../ui/meta.js";
-import { MORE_CSS, footerLinks, menuItemOf, moreHtml, tabLabel, tabLinks, type PageKey } from "../ui/more.js";
+import { MORE_CSS, menuItemOf, moreHtml, tabLabel, tabLinks, type PageKey } from "../ui/more.js";
 import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
 import { WATCH_IN_MENU } from "../config/film.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
@@ -22,6 +22,8 @@ import { BUILT_ON_ALT, BUILT_ON_CSS, BUILT_ON_LABEL } from "../ui/builtOn.js";
 import { ttDefaultJs } from "../ui/trustedTypes.js";
 import { AGENT_ICON } from "../ui/agentMark.js";
 import { SITE_FLOW_CSS, SITE_FLOW_HTML, SITE_FLOW_JS, accentHeadings, pilotInviteHtml } from "../ui/siteFlow.js";
+import { FOOTER_NAV_CSS, footerNavHtml } from "../ui/footerNav.js";
+import { legalRegion } from "../lib/legalEntity.js";
 
 const EXTRA: Record<string, Icon> = {
   // 13 Dec 2026 (the owner: "the robot pictogram looks ugly"): Purser's own four-point agent mark (src/ui/agentMark.ts).
@@ -357,7 +359,9 @@ export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [s
   return `<footer class="foot"><div class="wrap"><details class="real" id="real"><summary class="pill">${icon("info", 15)} What's real?</summary><div class="pop card"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
 <li>${esc(MARKS_NOTE)}</li>
-<li>${esc(source)}</li></ul></div></details>${builtOn}<span>Built for the Airwallex Agentic Banking Hackathon</span>${footerLinks().map((l) => `<a class="flink" href="${l.href}">${l.label}</a>`).join("")}${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join("")}
+<li>${esc(source)}</li></ul></div></details>${builtOn}<span>Built for the Airwallex Agentic Banking Hackathon</span>${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join("")}
+${footerNavHtml()}
+<p class="fbottom">${legalRegion("footer")}<span>Test money only</span><span>© ${YEAR_SLOT}Purser</span></p>
 <p class="fcontact"><span>${esc(CONTACT_LINE)} <a href="${CONTACT_PATH}">Contact</a></span>${FOOTER_COMMIT}</p></div></footer>`;
 }
 
@@ -632,6 +636,7 @@ ${ALTERNATE_LINKS}
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=${ICON_VERSION}">
 <title>${esc(pageTitle(o.title))}</title>
 <style>${CSS}
+${FOOTER_NAV_CSS}
 ${MOTION_CSS}${SITE_MOTION_CSS}
 ${o.css}${tour ? TOUR_CSS : ""}
 ${PREMIUM_CSS}${o.flow ? SITE_FLOW_CSS : ""}</style>

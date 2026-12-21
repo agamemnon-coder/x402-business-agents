@@ -40,6 +40,32 @@ id_token's issuer, audience, expiry and nonce. For GitHub it takes the primary e
 verified it. A Google email must be verified too. Tests: [test/pilot-signin.test.ts](../test/pilot-signin.test.ts),
 with the providers faked.
 
+## Who runs Purser: the imprint, /terms and /dpa
+
+Who runs Purser is not in the repository. The Worker reads it from one variable, `PURSER_LEGAL_ENTITY`, a JSON object
+([src/lib/legalEntity.ts](../src/lib/legalEntity.ts), parsed with zod). Not a secret, but never committed. While it
+parses, every page's footer shows the imprint line (legal name · KvK number), `/legal` shows the imprint (legal name,
+trade name, legal form, KvK number, contact e-mail), and `/terms` and `/dpa` are served, indexed, in the sitemap and in
+the footer's Legal column, with Purser's details filled in. Unset, empty or not exactly this shape: none of that, and
+`/terms` and `/dpa` answer 404.
+
+```json
+{"legal_name":"<legal name>","trade_name":"Purser","legal_form":"eenmanszaak","kvk":"<8 digits>","email":"privacy@purseragent.com"}
+```
+
+- `trade_name` may be left out. `kvk` is exactly eight digits. `email` is the contact for the terms and the DPA: the
+  role address `privacy@purseragent.com`, never a personal one. No markup or control characters in any value.
+- `address` (`{"street", "postal_code", "city", "country"}`) is accepted but **never shown** on any page (the owner's
+  choice, 21 Dec 2026). BW 3:15d asks for a geographic address: an open item in
+  [docs/compliance/README.md](../docs/compliance/README.md#open-items).
+- Set it from `worker/` with `npx wrangler secret put PURSER_LEGAL_ENTITY` (paste the JSON on one line), or in the
+  dashboard as type **Secret**, for the same reason as `WEB_ANALYTICS_TOKEN` below: a deploy removes plain Text
+  variables. It takes effect at once.
+- Before you set it: the terms and the DPA are templates that counsel has not reviewed
+  ([docs/compliance/templates/](../docs/compliance/templates/)). Setting the variable publishes them as Purser's terms.
+- Check: `curl -s https://purseragent.com/legal | grep -c fimprint` prints `1`; `curl -sI https://purseragent.com/terms`
+  answers 200. Tests: [test/legal-pages.test.ts](../test/legal-pages.test.ts).
+
 ## Cloudflare Web Analytics
 
 How many people read the public pages, without cookies ([src/webAnalytics.ts](src/webAnalytics.ts)). Cloudflare's

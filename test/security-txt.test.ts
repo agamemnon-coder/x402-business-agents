@@ -14,6 +14,9 @@ describe("security.txt", () => {
   it("says where to report, the policy, and when it expires (within a year of 13 Nov 2026)", () => {
     expect(SECURITY_TXT).toMatch(/^Contact: https:\/\/github\.com\/agamemnon-coder\/x402-business-agents\/security\/advisories\/new$/m);
     expect(SECURITY_TXT).toMatch(/^Policy: .*SECURITY\.md$/m);
+    // 21 Dec 2026 (the owner): the role address follows the advisory, which stays first.
+    const contacts = SECURITY_TXT.split("\n").filter((l) => l.startsWith("Contact: "));
+    expect(contacts).toEqual(["Contact: https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new", "Contact: mailto:security@purseragent.com"]);
     const left = Date.parse(SECURITY_TXT_EXPIRES) - Date.parse("2026-11-13T00:00:00Z");
     expect(left).toBeGreaterThan(0);
     expect(left).toBeLessThan(366 * 86_400_000);

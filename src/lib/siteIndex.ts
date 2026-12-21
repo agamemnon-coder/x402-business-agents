@@ -29,6 +29,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/partners/airwallex", "/pilot-scope", "/press",
   // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).
   "/trust",
+  // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record.
+  "/legal", "/subprocessors", "/retention", "/incidents",
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
@@ -47,17 +49,27 @@ export function canonicalUrl(path: string): string {
   return `${SITE_URL}${path === "/" ? "/home" : path}`;
 }
 
+/**
+ * The binding legal pages (src/redesign/legal.ts): public only while the site's Worker has PURSER_LEGAL_ENTITY
+ * (src/lib/legalEntity.ts). Without it they answer 404 and are in no list; with it they are indexed and in the sitemap.
+ */
+export const LEGAL_GATED_PATHS: readonly string[] = ["/terms", "/dpa"];
+
 /** The pages /sitemap.xml lists: each canonical address once (/ and /home are one page). */
 export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(canonicalUrl))];
 
-/** /sitemap.xml (sitemaps.org 0.9): the canonical addresses, nothing else. */
-export const SITEMAP_XML = [
-  '<?xml version="1.0" encoding="UTF-8"?>',
-  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-  ...SITEMAP_URLS.map((u) => `  <url><loc>${u}</loc></url>`),
-  "</urlset>",
-  "",
-].join("\n");
+/** /sitemap.xml (sitemaps.org 0.9): the canonical addresses, nothing else; the binding legal pages only while they are live. */
+export function sitemapXml(legalLive = false): string {
+  const urls = legalLive ? [...SITEMAP_URLS, ...LEGAL_GATED_PATHS.map(canonicalUrl)] : SITEMAP_URLS;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls.map((u) => `  <url><loc>${u}</loc></url>`),
+    "</urlset>",
+    "",
+  ].join("\n");
+}
+export const SITEMAP_XML = sitemapXml();
 
 /**
  * The paths no crawler should fetch (RFC 9309): the APIs and webhooks, the CFO's phone pages, /try/sign's test worlds,

@@ -5,8 +5,9 @@
 
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
-import { stampCommit } from "../../src/ui/buildStamp.js";
-import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/lib/siteIndex.js";
+import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
+import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
+import { fillLegal, parseLegalEntity, type LegalEntity } from "../../src/lib/legalEntity.js";
 import { fitFromQuery } from "../../src/lib/agentFit.js";
 import { simulateFromQuery } from "../../src/lib/policySimulator.js";
 import { SITE_URL } from "../../src/ui/siteUrl.js";
@@ -96,6 +97,11 @@ export interface Pages {
   press?: string;
   /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
   trust?: string;
+  /**
+   * The legal pages (src/redesign/legal.ts, 21 Dec 2026), each with its own CSP. /terms and /dpa are bundled always but
+   * served only while PURSER_LEGAL_ENTITY parses (src/lib/legalEntity.ts); absent in older bundles.
+   */
+  legal?: Record<"index" | "subprocessors" | "retention" | "incidents" | "terms" | "dpa", { page: string; csp: string }>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -268,17 +274,23 @@ const ROOT_ICONS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/i
  * "Running commit <sha>" with it, and nothing without it (src/ui/buildStamp.ts; 30 Nov, the owner).
  * `build.webAnalyticsToken`: the WEB_ANALYTICS_TOKEN var; with a token's shape, each counted public page carries
  * Cloudflare's Web Analytics beacon and its CSP names the beacon's hosts (./webAnalytics.ts); otherwise nothing changes.
+ * `build.legalEntity`: the PURSER_LEGAL_ENTITY var (src/lib/legalEntity.ts). Parsed, each page's legal regions are filled
+ * (the footer's imprint line, /legal's imprint, the agreements' party) and /terms and /dpa are served, indexed and in
+ * the sitemap; unset or malformed, every page is sent as built and /terms and /dpa answer 404.
+ * `build.now`: the Worker's clock, for the footer's year (src/ui/buildStamp.ts stampYear); without it, no year.
  */
-export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; webAnalyticsToken?: string | null } = {}): Response | null {
-  const res = routePage(req, pages, build.sha ?? null, webAnalyticsToken(build.webAnalyticsToken));
+export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null; webAnalyticsToken?: string | null; legalEntity?: string | null; now?: Date | null } = {}): Response | null {
+  const entity = parseLegalEntity(build.legalEntity);
+  const res = routePage(req, pages, build.sha ?? null, webAnalyticsToken(build.webAnalyticsToken), entity, build.now ?? null);
   const url = new URL(req.url);
-  if (!res || res.status !== 200 || !isIndexable(url.pathname, url.search) || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
+  const indexable = isIndexable(url.pathname, url.search) || (!!entity && LEGAL_GATED_PATHS.includes(url.pathname) && !url.search);
+  if (!res || res.status !== 200 || !indexable || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
   res.headers.delete("x-robots-tag");
   res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical"`);
   return res;
 }
 
-function routePage(req: Request, pages: Pages, sha: string | null, analyticsToken: string | null): Response | null {
+function routePage(req: Request, pages: Pages, sha: string | null, analyticsToken: string | null, entity: LegalEntity | null, now: Date | null): Response | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const url = new URL(req.url);
   const path = url.pathname;
@@ -286,7 +298,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // dashboard, the phone pages, /inbox, the owner's tools, the test worlds or any answer that is not a page.
   const counted = analyticsToken && countsPageView(path, url.search) ? analyticsToken : null;
   const page = (body: string, csp: string) => {
-    const html = stampCommit(body, sha), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
+    const html = stampYear(fillLegal(stampCommit(body, sha), entity), now), beacon = counted ? withWebAnalytics(html, csp, counted) : null;
     return new Response(beacon?.html ?? html, { headers: { ...PAGE_HEADERS, "content-security-policy": beacon?.csp ?? csp } });
   };
   // A static file asked for with its content version (?v=, src/ui/assetVersions.ts; Pages.versions, from the bytes at
@@ -299,7 +311,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/.well-known/security.txt") return new Response(SECURITY_TXT, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // What crawlers may read, and the public pages' canonical addresses (src/lib/siteIndex.ts; the owner, 20 Nov).
   if (path === "/robots.txt") return new Response(ROBOTS_TXT, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
-  if (path === "/sitemap.xml") return new Response(SITEMAP_XML, { headers: { ...COMMON_HEADERS, "content-type": "application/xml; charset=utf-8" } });
+  if (path === "/sitemap.xml") return new Response(sitemapXml(!!entity), { headers: { ...COMMON_HEADERS, "content-type": "application/xml; charset=utf-8" } });
   // "/" is Home itself, so a reader without script (a link preview, a fetch) sees it too. With a query (?recorded,
   // ?autonomy, ?signin, ?dashboard…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
   // which never reaches a server: Home's script hands a device with a key to ?dashboard (src/redesign/home.ts).
@@ -351,6 +363,16 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
+  // The legal pages (src/redesign/legal.ts): /terms and /dpa only with a legal entity; without one, not ours (404).
+  const legal = pages.legal;
+  if (legal) {
+    if (path === "/legal") return page(legal.index.page, legal.index.csp);
+    if (path === "/subprocessors") return page(legal.subprocessors.page, legal.subprocessors.csp);
+    if (path === "/retention") return page(legal.retention.page, legal.retention.csp);
+    if (path === "/incidents") return page(legal.incidents.page, legal.incidents.csp);
+    if (entity && path === "/terms") return page(legal.terms.page, legal.terms.csp);
+    if (entity && path === "/dpa") return page(legal.dpa.page, legal.dpa.csp);
+  }
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
   if (path === "/books" && pages.books && pages.csp.books) return page(pages.books, pages.csp.books);
@@ -420,8 +442,8 @@ export const CONNECT_PATHS: ReadonlySet<string> = new Set(["/mcp", "/connect"]);
 export const CONNECT_DOCS = "/docs#connect-ai";
 
 /** Any other address: the clean 404 page when the bundle has one, else plain text. */
-export function notFoundResponse(pages: Pages, build: { sha?: string | null } = {}): Response {
-  if (pages.notFound && pages.csp.notFound) return new Response(stampCommit(pages.notFound, build.sha ?? null), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": pages.csp.notFound } });
+export function notFoundResponse(pages: Pages, build: { sha?: string | null; legalEntity?: string | null; now?: Date | null } = {}): Response {
+  if (pages.notFound && pages.csp.notFound) return new Response(stampYear(fillLegal(stampCommit(pages.notFound, build.sha ?? null), parseLegalEntity(build.legalEntity)), build.now ?? null), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": pages.csp.notFound } });
   return new Response("not found", { status: 404, headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
 }
 

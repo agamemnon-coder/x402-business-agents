@@ -20,6 +20,9 @@
 > **Template, not legal advice; not reviewed by counsel; not in force.** Nobody has accepted these terms and the
 > site does not show them. There is no company behind Purser yet, so the provider is a blank. Words in **[brackets]**
 > are to fill in; *notes in italics* are for the lawyer. For a pilot, use [pilot-agreement.md](pilot-agreement.md).
+> The site renders this template at `/terms` (version and date shown, the lawyer's notes left out) only while its
+> Worker has `PURSER_LEGAL_ENTITY` ([worker/README.md](../../../worker/README.md#who-runs-purser-the-imprint-terms-and-dpa));
+> until then that address answers 404. Setting it publishes these terms: have counsel review them first.
 
 ## 1. Who we are
 

@@ -74,7 +74,7 @@ describe("/privacy", () => {
 
   it("gives the published contact, says it is not legal advice, and holds no founder bio", () => {
     expect(html).toContain(`href="mailto:${PRIVACY_CONTACT}"`);
-    expect(PRIVACY_CONTACT).toBe("max.geurtsen@outlook.com");
+    expect(PRIVACY_CONTACT).toBe("privacy@purseragent.com"); // 21 Dec 2026: a role address, no longer a personal one
     expect(text).toContain(`${NOT_LEGAL_ADVICE}.`);
     for (const doc of [INVENTORY_DOC, RETENTION_DOC]) expect(read(doc)).toContain(`**${NOT_LEGAL_ADVICE}.**`);
     expect(text).not.toMatch(/founder|biography|\bbio\b|Geurtsen is|about me/i);

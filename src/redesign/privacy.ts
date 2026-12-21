@@ -18,6 +18,7 @@ import { REGISTER_FILE, type Register } from "../compliance/thirdParties.js";
 import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from "./productPage.js";
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { esc, icon } from "./ui.js";
+import { legalRegion } from "../lib/legalEntity.js";
 
 export const INVENTORY_DOC = "docs/privacy/data-inventory.md";
 export const RETENTION_DOC = "docs/privacy/retention.md";
@@ -27,8 +28,11 @@ export const ACCESSIBILITY_STATEMENT = "docs/accessibility-statement.md";
 export const SUBPROCESSORS_ANCHOR = "#subprocessors-the-code-calls";
 /** The inventory's section with each table's legal basis ("## Legal bases (GDPR Article 6(1))"). */
 export const LEGAL_BASES_ANCHOR = "#legal-bases-gdpr-article-61";
-/** The privacy contact, published at the owner's request. */
-export const PRIVACY_CONTACT = "max.geurtsen@outlook.com";
+/**
+ * The privacy contact: privacy questions, data-subject requests, and the contact for the terms and the DPA. 21 Dec 2026
+ * (the owner): a role address on the company's domain, set up as a forward, in place of a personal address.
+ */
+export const PRIVACY_CONTACT = "privacy@purseragent.com";
 /** Said on the page and at the top of both docs. */
 export const NOT_LEGAL_ADVICE = "An engineering inventory, not legal advice";
 /**
@@ -282,7 +286,8 @@ export function privacyPage(): string {
   const company = COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK ${COMPANY_LEGAL.kvk}` : "By its maintainer; no company registered yet";
   // The principles (13 Dec 2026), the first the controller as it is (COMPANY_LEGAL, else the maintainer).
   const principles = PRINCIPLES.map((p, i) => ({ ...p, line: i === 0 ? company : p.line }));
-  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("Principles", "What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${esc(p.line)}</p></li>`).join("")}</ul></section>
+  // 21 Dec 2026: the controller's line and card are regions the site's Worker fills from PURSER_LEGAL_ENTITY (src/lib/legalEntity.ts).
+  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("Principles", "What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p, i) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${i === 0 && !COMPANY_LEGAL ? legalRegion("company", esc(p.line)) : esc(p.line)}</p></li>`).join("")}</ul></section>
 <section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("Data flow", "What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
   const zones = residency();
   const zone = (z: Residency["zone"], title: string) => `<div class="pv-zone ${z}"><h3>${esc(title)}</h3><ul>${zones.filter((x) => x.zone === z).map((x) => `<li>${icon(x.icon, 18)}<span>${esc(x.what)}<small>${esc(x.where)}</small></span></li>`).join("")}</ul></div>`;
@@ -324,7 +329,7 @@ export function privacyPage(): string {
       esc(`A cookie, ${TRY_MARK_COOKIE}, only when you invite a second approver in the hands-on demo: a random mark so that this browser cannot also be the second approver, gone after 3 hours. No other cookie.`),
       esc(WEB_ANALYTICS_LINE),
     ])}`);
-  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(controllerLine())}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
+  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${COMPANY_LEGAL ? esc(controllerLine()) : legalRegion("controller", esc(controllerLine()))}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,

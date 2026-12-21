@@ -69,6 +69,8 @@ import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
 import { pressPage } from "../redesign/press.js";
 import { trustPage } from "../redesign/trust.js";
+import { dpaPage, incidentsPage, legalIndexPage, retentionPage, subprocessorsPage, termsPage } from "../redesign/legal.js";
+import { fillLegal, parseLegalEntity } from "../lib/legalEntity.js";
 import { forAgentsPage } from "../redesign/forAgents.js";
 
 /** What each agent is called on the pages (docs/decisions.md D2), as a data block: no markup, not part of any hash. */
@@ -375,6 +377,15 @@ export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRE
 /** /trust (16 Dec 2026): the questions a buyer's privacy and security team asks, each routed to where it is held (src/redesign/trust.ts). */
 export const TRUST_PAGE = trustPage();
 export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRUST_PAGE) : styleOnlyCsp(TRUST_PAGE);
+/**
+ * The legal pages (21 Dec 2026, src/redesign/legal.ts), each with its own CSP. /terms and /dpa are served only with a
+ * legal entity (PURSER_LEGAL_ENTITY, src/lib/legalEntity.ts): the site's Worker decides per request; here, at start.
+ */
+const legalEntry = (html: string) => ({ page: html, csp: html.includes("<script>") ? styleAndScriptCsp(html) : styleOnlyCsp(html) });
+export const LEGAL_PAGES = {
+  index: legalEntry(legalIndexPage()), subprocessors: legalEntry(subprocessorsPage()), retention: legalEntry(retentionPage()),
+  incidents: legalEntry(incidentsPage()), terms: legalEntry(termsPage()), dpa: legalEntry(dpaPage()),
+} as const;
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
 export const FOR_AGENTS_PAGE = forAgentsPage();
 export const FOR_AGENTS_CSP = FOR_AGENTS_PAGE.includes("<script>") ? styleAndScriptCsp(FOR_AGENTS_PAGE) : styleOnlyCsp(FOR_AGENTS_PAGE);
@@ -617,6 +628,14 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", TRUST_CSP);
     res.type("html").send(TRUST_PAGE);
   });
+  const entity = parseLegalEntity(process.env.PURSER_LEGAL_ENTITY);
+  const legalRoutes: [string, keyof typeof LEGAL_PAGES][] = [["/legal", "index"], ["/subprocessors", "subprocessors"], ["/retention", "retention"], ["/incidents", "incidents"], ...(entity ? [["/terms", "terms"], ["/dpa", "dpa"]] as [string, keyof typeof LEGAL_PAGES][] : [])];
+  for (const [path, key] of legalRoutes) {
+    app.get(path, (_req, res) => {
+      res.setHeader("Content-Security-Policy", LEGAL_PAGES[key].csp);
+      res.type("html").send(fillLegal(LEGAL_PAGES[key].page, entity));
+    });
+  }
   app.get("/pilot-scope", (_req, res) => {
     res.setHeader("Content-Security-Policy", PILOT_SCOPE_CSP);
     res.type("html").send(PILOT_SCOPE_PAGE);

@@ -124,6 +124,12 @@ export interface Env extends GatewayEnv {
    * every page's CSP unchanged.
    */
   WEB_ANALYTICS_TOKEN?: string;
+  /**
+   * Who runs Purser (src/lib/legalEntity.ts, 21 Dec 2026): a JSON object, not a secret, that the owner sets
+   * (worker/README.md); never committed. Parsed with zod: the footer's imprint line, /legal's imprint and /terms and
+   * /dpa appear only while it parses. Unset or malformed: none of them, and /terms and /dpa answer 404.
+   */
+  PURSER_LEGAL_ENTITY?: string;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
   GIT_SHA?: string;
   BUILT_AT?: string;
@@ -459,7 +465,7 @@ export default {
     // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
     const uptime = await uptimeResponse(req, env);
     if (uptime) return uptime;
-    const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null });
+    const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
     // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
     if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
     const path = new URL(req.url).pathname;
@@ -486,7 +492,7 @@ export default {
     // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
     if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
     if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
-    return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null });
+    return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
   },
 } satisfies ExportedHandler<Env>;
 
@@ -527,5 +533,5 @@ async function statusResponse(req: Request, env: Env): Promise<Response | null> 
       ? Response.json(summary, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } })
       : Response.json({ error: "the hourly checks could not be read just now" }, { status: 503, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   }
-  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null }) : null;
+  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() }) : null;
 }
