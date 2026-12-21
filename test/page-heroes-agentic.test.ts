@@ -139,14 +139,16 @@ describe("what the picture and the badges state is the code's and the records'",
     expect(FACTS.planned).toEqual(["AP2 wire format", "Portable mandate", "Visa ICC direct"]);
     const walk = (d: string): string[] => readdirSync(new URL(d, ROOT), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}${e.name}/`) : e.name.endsWith(".ts") ? [`${d}${e.name}`] : []);
     // AP2 is named only where its mandates are built in Purser's shape (src/ap2/, the guard and the bundle that carry
-    // them) and in the reading aid of /try/negotiate; nothing sends or reads AP2's SD-JWT wire format.
+    // them) and in the reading aid of /try/negotiate; nothing sends or reads AP2's SD-JWT wire format. 21 Dec 2026: the
+    // site's agent commerce discovery (worker/src/agentCommerce.ts) names AP2 only to say no AP2 extension is published.
     const ap2 = ["src/", "cloud/src/", "worker/src/"].flatMap(walk).filter((f) => /\bAP2\b/.test(read(f)));
-    expect(ap2.filter((f) => !f.startsWith("src/ap2/"))).toEqual(["src/agentpass/ap2View.ts", "src/cli/ap2.ts", "src/cli/verifyBundle.ts", "src/config/cryptoAgility.ts", "src/crypto/agentIdentitySuite.ts", "src/db/open.ts", "src/engine/proofBundle.ts", "src/headless/standards.ts", "src/negotiate/offers.ts", "src/payouts/plan.ts", "src/policy/approvals.ts", "src/policy/loosens.ts", "src/policy/rules.ts", "src/proof/bundle.ts", "src/proof/bundleNode.ts", "src/proof/verifyIndependent.ts", "src/redesign/forAgents.ts", "cloud/src/agentPassRoutes.ts", "cloud/src/headless/routes.ts"]);
+    expect(ap2.filter((f) => !f.startsWith("src/ap2/"))).toEqual(["src/agentpass/ap2View.ts", "src/cli/ap2.ts", "src/cli/verifyBundle.ts", "src/config/cryptoAgility.ts", "src/crypto/agentIdentitySuite.ts", "src/db/open.ts", "src/engine/proofBundle.ts", "src/headless/standards.ts", "src/negotiate/offers.ts", "src/payouts/plan.ts", "src/policy/approvals.ts", "src/policy/loosens.ts", "src/policy/rules.ts", "src/proof/bundle.ts", "src/proof/bundleNode.ts", "src/proof/verifyIndependent.ts", "src/redesign/forAgents.ts", "cloud/src/agentPassRoutes.ts", "cloud/src/headless/routes.ts", "worker/src/agentCommerce.ts"]);
     // The agent passport's AP2 view (an open mandate in AP2's terms) says so: Purser's shape, not the wire format.
     // 13 Dec 2026, Headless Purser: an ask's AP2-shaped mandates (src/headless/standards.ts, GET /v1/headless/asks/{id}/ap2) say so too.
     for (const f of ["src/agentpass/ap2View.ts", "cloud/src/agentPassRoutes.ts", "src/headless/standards.ts", "cloud/src/headless/routes.ts"]) expect(read(f)).toContain("not AP2's wire format");
     expect(read("src/ap2/mandates.ts")).toContain("Not AP2's wire format: the mandates are not SD-JWTs");
     expect(read("src/negotiate/offers.ts")).toContain("not AP2-compatible");
+    expect(read("worker/src/agentCommerce.ts")).toContain("why no MPP offer, UCP profile, ACP discovery document or AP2 agent-card extension is published");
     const roadmap = read("docs/roadmap-v2.md");
     expect(roadmap).toContain("Portable agent mandates");
     expect(roadmap).toContain("SD-JWT");
