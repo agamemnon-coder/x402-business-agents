@@ -46,8 +46,11 @@ export function openCloneHolds(db: DB, invoiceId: string): CloneHold[] {
   return db.prepare("SELECT hold_id, invoice_id, other_invoice_id, proposal_id, created_at FROM ap_clone_holds WHERE invoice_id = ? AND released_at IS NULL ORDER BY created_at, hold_id").all(invoiceId) as CloneHold[];
 }
 
-/** The payment states in which nothing has been sent yet: a hold stops them. */
-const NOT_SENT: ReadonlySet<string> = new Set(["PENDING_APPROVAL", "APPROVED"]);
+/**
+ * The payment states in which nothing has been sent: a hold stops them. A payment that expired, was closed or replaced
+ * but is not yet synced back to its invoice is held too (third review F6), so the invoice does not come back ready.
+ */
+const NOT_SENT: ReadonlySet<string> = new Set(["PENDING_APPROVAL", "APPROVED", "EXPIRED", "NEEDS_REAPPROVAL", "SUPERSEDED"]);
 
 /**
  * Records that `invoiceId` (filed for payment as `proposalId`) has the same number and total as another supplier's
@@ -71,37 +74,68 @@ export function placeCloneHold(db: DB, a: { invoiceId: string; otherInvoiceId: s
   return "held";
 }
 
-/** Ends the open holds between two invoices (both ways), recorded with who and how. Returns how many ended. */
-export function releaseCloneHolds(db: DB, a: { invoiceId: string; otherInvoiceId?: string; by: string; how: string }, now = new Date()): number {
-  if (!has(db)) return 0;
+/** The open holds that name this invoice as the other one: those a rejection of it would end. */
+export function holdsNaming(db: DB, invoiceId: string): CloneHold[] {
+  if (!has(db)) return [];
+  return db.prepare("SELECT hold_id, invoice_id, other_invoice_id, proposal_id, created_at FROM ap_clone_holds WHERE other_invoice_id = ? AND released_at IS NULL ORDER BY created_at, hold_id").all(invoiceId) as CloneHold[];
+}
+
+/**
+ * Ends the open holds between two invoices (both ways), or every hold naming `invoiceId` when no other is given,
+ * recorded with who and how. Returns the holds it ended: the caller asks the CFO to sign again where a signature was
+ * given before the match was known (src/ap/inbox.ts), and checks the held invoices again.
+ */
+export function releaseCloneHolds(db: DB, a: { invoiceId: string; otherInvoiceId?: string; by: string; how: string }, now = new Date()): CloneHold[] {
+  if (!has(db)) return [];
   const rows = a.otherInvoiceId
-    ? db.prepare("SELECT hold_id FROM ap_clone_holds WHERE released_at IS NULL AND ((invoice_id = ? AND other_invoice_id = ?) OR (invoice_id = ? AND other_invoice_id = ?))").all(a.invoiceId, a.otherInvoiceId, a.otherInvoiceId, a.invoiceId) as { hold_id: string }[]
-    : db.prepare("SELECT hold_id FROM ap_clone_holds WHERE released_at IS NULL AND other_invoice_id = ?").all(a.invoiceId) as { hold_id: string }[];
+    ? db.prepare("SELECT hold_id, invoice_id, other_invoice_id, proposal_id, created_at FROM ap_clone_holds WHERE released_at IS NULL AND ((invoice_id = ? AND other_invoice_id = ?) OR (invoice_id = ? AND other_invoice_id = ?))").all(a.invoiceId, a.otherInvoiceId, a.otherInvoiceId, a.invoiceId) as CloneHold[]
+    : holdsNaming(db, a.invoiceId);
   for (const r of rows) {
     db.prepare("UPDATE ap_clone_holds SET released_at = ?, released_by = ?, release_how = ? WHERE hold_id = ? AND released_at IS NULL").run(now.toISOString(), a.by.slice(0, 100), a.how.slice(0, 300), r.hold_id);
     audit(db, "human", "ap.clone_hold_released", r.hold_id, { by: a.by.slice(0, 100), how: a.how.slice(0, 300) }, now);
   }
-  return rows.length;
+  return rows;
 }
 
-/** The invoices a proposal pays: its own invoice, or each line's of a batch. */
-function invoicesOf(db: DB, proposalId: string): string[] {
-  const of = (pid: string): string[] => {
-    try { return (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").all(pid) as { id: string }[]).map((r) => r.id); } catch { return []; }
-  };
+/** The terms of a proposal and of each line of a batch, as stored. */
+function termsOf(db: DB, proposalId: string): Record<string, unknown>[] {
+  const p = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string } | undefined;
+  if (!p) return [];
+  let t: Record<string, unknown>;
+  try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return []; }
+  const lines = Array.isArray(t.lines) ? (t.lines as { terms?: Record<string, unknown> }[]).map((l) => l.terms ?? {}) : [];
+  return [t, ...lines];
+}
+
+/**
+ * The held invoices a proposal pays: linked to it (its own invoice, or each line's of a batch), or named in its signed
+ * terms by the invoice's number and supplier (third review F6: a bank file payment is filed from the ledger and never
+ * linked to the inbox invoice). The number as the inbox files it ("BTX-2026-21 · Bergtex Textil GmbH") or bare.
+ */
+function heldInvoicesOf(db: DB, proposalId: string): CloneHold[] {
+  const holds = db.prepare("SELECT h.hold_id, h.invoice_id, h.other_invoice_id, h.proposal_id, h.created_at, a.invoice_no, a.vendor, a.proposal_id AS linked FROM ap_clone_holds h LEFT JOIN ap_invoices a ON a.id = h.invoice_id WHERE h.released_at IS NULL ORDER BY h.created_at, h.hold_id").all() as (CloneHold & { invoice_no: string | null; vendor: string | null; linked: string | null })[];
+  if (!holds.length) return [];
   let lines: string[];
   try { lines = batchLinesOf(db, proposalId).map((l) => l.proposal_id); } catch { lines = []; }
-  return [...of(proposalId), ...lines.flatMap(of)];
+  const ids = new Set([proposalId, ...lines]);
+  const named = [...ids].flatMap((id) => termsOf(db, id));
+  const same = (a: unknown, b: string | null) => typeof a === "string" && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+  return holds.filter((h) => (h.linked !== null && ids.has(h.linked)) || (h.proposal_id !== null && ids.has(h.proposal_id))
+    || named.some((t) => {
+      const vendor = t.vendor ?? (t.creditor as { name?: unknown } | undefined)?.name ?? t.beneficiary_name;
+      const no = typeof t.invoice_no === "string" ? t.invoice_no : "";
+      return same(vendor, h.vendor) && !!h.invoice_no && (same(no, h.invoice_no) || same(no, `${h.invoice_no.trim()} · ${(h.vendor ?? "").trim()}`));
+    }));
 }
 
 /** Why this proposal may not run (or be approved by code) while an invoice it pays is held as a possible clone, or null. */
 export function cloneHoldRefusal(db: DB, proposalId: string): string | null {
   if (!has(db)) return null;
-  for (const inv of invoicesOf(db, proposalId)) {
-    const h = openCloneHolds(db, inv)[0];
-    if (h) return `${CLONE_HELD} (${h.hold_id}): invoice ${inv} has the same number and total as another supplier's invoice ${h.other_invoice_id}; one may be a copy of the other under another name and account. Nothing is paid, signed or not, until a person decides: rejects one, or releases the pair after checking with both suppliers on contacts already on file`;
-  }
-  return null;
+  let h: CloneHold | undefined;
+  // Fail closed: a hold table that is there but cannot be read refuses, it never lets a payment through.
+  try { h = heldInvoicesOf(db, proposalId)[0]; } catch (e) { return `${CLONE_HELD}: the holds cannot be read (${(e as Error).message.slice(0, 120)}); nothing is paid until a person looks`; }
+  if (!h) return null;
+  return `${CLONE_HELD} (${h.hold_id}): invoice ${h.invoice_id} has the same number and total as another supplier's invoice ${h.other_invoice_id}; one may be a copy of the other under another name and account. Nothing is paid, signed or not, until a person decides: rejects one, or releases the pair after checking with both suppliers on contacts already on file`;
 }
 
 /** What the CFO's approval screen shows for this proposal: the match, in words (empty when none). */

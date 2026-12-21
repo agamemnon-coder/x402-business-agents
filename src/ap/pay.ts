@@ -12,13 +12,13 @@ import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import type { BillsRail } from "../airwallex/bills.js";
 import { proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } from "../agents/euroBill.js";
 import type { DB } from "../db/open.js";
-import { afterCloneRejected, type InboxDeps } from "./inbox.js";
-import { openCloneHolds } from "../policy/cloneHold.js";
+import { afterCloneRejected, recheck, type InboxDeps } from "./inbox.js";
+import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { accrualEntries, accrualPushed, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
 import type { Terms } from "../lib/terms.js";
 import { ensureCoded } from "./coderAgent.js";
-import { approveWithinLimit, expireDue, signedTerms } from "../policy/approvals.js";
+import { approveWithinLimit, closeAsStale, expireDue, signedTerms } from "../policy/approvals.js";
 import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "../policy/vop.js";
 import { eurInFlightCents } from "../policy/available.js";
 import { fromCents } from "../lib/money.js";
@@ -253,6 +253,19 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
         audit(db, "treasury", "vop.not_asked", out.proposal.proposal_id, { proposal_id: out.proposal.proposal_id, why: (e as Error).message.slice(0, 300) }, now);
       }
     }
+    // Third review F4: the invoice is read again here, in the same synchronous step as code's decision and the link to
+    // the proposal below (no await between them). Another invoice may have come in while this payment was planned (the
+    // quote, the agents, the payee checks): a status or a finding that changed, or a hold, stops it. The proposal is
+    // closed (it can never be signed), nothing is approved, and the invoice stays as the new check left it.
+    const fresh = apInvoice(db, id);
+    if (!fresh || fresh.status !== inv.status || JSON.stringify(fresh.findings) !== JSON.stringify(inv.findings) || openCloneHolds(db, id).length) {
+      const reason = `${id} changed while its payment was planned (${fresh ? fresh.status.replace(/_/g, " ") : "gone"}): nothing was approved; it is checked as it stands now`;
+      closeAsStale(db, out.proposal.proposal_id, { error: reason }, {}, now);
+      audit(db, "treasury", "ap.plan_stopped", id, { invoice_id: id, proposal_id: out.proposal.proposal_id, reason }, now);
+      // Checked again now that its proposal is closed, so what it shows is what holds it (not the closed proposal).
+      await recheck(db, { now: () => now }, [id]);
+      return { kind: "escalated", reason };
+    }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
     const decided = payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);
     const alone = isPaidAlone(decided) ? decided : null;
@@ -364,7 +377,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       clearStaleNote(db, inv.id);
       // The accrual a sink already holds is taken back there, so the payable is closed in the books too.
       if (opts.sink && accrualPushed(db, next, opts.sink)) await pushOnce(db, opts.sink, "reversal", reversalEntries(next, now.toISOString().slice(0, 10)), next, now);
-      await afterCloneRejected(db, { now: () => now, ...(opts.sink ? { sink: opts.sink } : {}) }, inv.id);
+      await afterCloneRejected(db, { now: () => now, ...(opts.sink ? { sink: opts.sink } : {}) }, inv.id, "the CFO's rejection");
       changed.push(next);
     } else if (["EXPIRED", "FAILED", "NEEDS_REAPPROVAL", "SUPERSEDED"].includes(p.status)) {
       // Held as a possible copy of another supplier's invoice (src/policy/cloneHold.ts): back to a person, not to ready.
@@ -443,17 +456,25 @@ const REJECTABLE = new Set(["blocked", "needs_review", "needs_vendor", "ready"])
  * the CFO is approved or rejected on the phone only; a paid one is never undone here. The accrual a sink already holds
  * is taken back there, as when the CFO rejects (the stored ledger reverses it on its next sync, src/ledger/feed.ts).
  */
-export async function rejectApInvoice(db: DB, id: string, reason: string, deps: Pick<InboxDeps, "sink">, now = new Date()): Promise<ApInvoiceRow> {
+export async function rejectApInvoice(db: DB, id: string, reason: string, deps: Pick<InboxDeps, "sink">, now = new Date(), by?: { person: string; stepUp: () => void }): Promise<ApInvoiceRow> {
   const inv = apInvoice(db, id);
   if (!inv) throw new Error(`no payables invoice ${id}`);
   const why = cleanText(reason, 300);
   if (!why) throw new Error("say why it is rejected: the reason is kept with the invoice");
   if (inv.status === "waiting_cfo") throw new Error(`${id} waits for the CFO's Face ID: approve or reject it on the phone`);
   if (!REJECTABLE.has(inv.status)) throw new Error(`${id} is ${inv.status.replace(/_/g, " ")} already; it cannot be rejected`);
+  // Third review F2: a rejection that would end a hold on another supplier's invoice (held as a possible copy of this
+  // one) loosens the execution guard, so it takes a named person and the code shown in the terminal that runs the
+  // payables page (X-PLAN-001, as accepting a credit note does): a local process cannot do it on its own.
+  const ends = holdsNaming(db, id);
+  if (ends.length) {
+    if (!by || !by.person.trim()) throw new Error(`rejecting ${id} ends the hold on ${ends.map((h) => h.invoice_id).join(", ")}, held as a possible copy of it: a person confirms it with the code shown in the terminal that runs the payables page`);
+    by.stepUp();
+  }
   const next = setStatus(db, id, "rejected", "human", { reason: `rejected on the payables page: ${why}` }, now);
   clearStaleNote(db, id);
   if (deps.sink && accrualPushed(db, next, deps.sink)) await pushOnce(db, deps.sink, "reversal", reversalEntries(next, now.toISOString().slice(0, 10), "a person rejected the invoice"), next, now);
   // Round 7 (second review B2): an invoice another supplier's was held as a copy of is released by this rejection.
-  await afterCloneRejected(db, { now: () => now, ...(deps.sink ? { sink: deps.sink } : {}) }, id);
+  await afterCloneRejected(db, { now: () => now, ...(deps.sink ? { sink: deps.sink } : {}) }, id, by?.person.trim().slice(0, 100) || "a person");
   return apInvoice(db, id) ?? next;
 }
