@@ -30,6 +30,7 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 21 Dec 2026, later (the tap-target check): pageSha256 renewed: the footer's links are 44 px tall up to 430 px wide.
     // 21 Dec 2026 (the owner: "a footer full with everything"): pageSha256 renewed: the footer carries the site's
     // navigation in columns (src/ui/footerNav.ts, its style after CSS), the legal regions and the year's slot; CSS, the
     // header, More and nav are byte for byte as before.
