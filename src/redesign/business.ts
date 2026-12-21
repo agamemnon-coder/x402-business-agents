@@ -33,6 +33,7 @@ import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/bra
 import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
 import { picon } from "./proofIcons.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
+import { webMcpJs } from "./webMcp.js";
 
 /** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there; 11 Dec 2026
  * (the owner: "far less text") two words. */
@@ -295,6 +296,13 @@ export const PILOT_JS = `(function () {
   });
 })();`;
 
+
+/**
+ * /business's WebMCP tools (21 Dec 2026, src/redesign/webMcp.ts), after the form's script: request_pilot fills in the
+ * name and work e-mail and opens the form, and only the person's click on "Request a pilot" sends it, through
+ * PILOT_JS's own submit (its bot check and request key); with the facts and the payment dry run.
+ */
+export const BUSINESS_WEBMCP_JS = webMcpJs({ tools: ["request_pilot", "simulate_policy", "get_facts"] });
 
 /** /business's own style (its sky's with it): the site's base comes from page(). */
 const STORY_PAGE_CSS = `
@@ -673,7 +681,7 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
   // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
   const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a><a href="legal">${esc("Legal")}</a>${legalRegion("footer")}${FOOTER_COMMIT}</p></div></footer>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: PILOT_JS, stage: false, footer: foot, flow: { invite: false },
+    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: `${PILOT_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot, flow: { invite: false },
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: ${MONEY_FLOW_RECORDS.join(", ")}, ${RAILS_RECORD}, the run records behind the proof tiles, and the /try demo's own limits (cloud/src/try/agentsDemo.ts).`,

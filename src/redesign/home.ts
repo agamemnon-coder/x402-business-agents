@@ -29,6 +29,7 @@ import { TOUR_ID, TOUR_START_HREF } from "./tour.js";
 import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, heroStatsHtml, WORKFLOW_RECORD } from "./heroWave.js";
 import { A2A_HOME_CSS, a2aHomeHtml } from "./agentToAgent.js";
 import { STORY_CSS, storyFacts, storyHtml } from "./homeStory.js";
+import { webMcpJs } from "./webMcp.js";
 
 /** The hub of every connection Purser has, each labelled, with a quickstart (docs/integrations/README.md); in Home's footer. */
 export const CONNECT_HUB_DOC = "docs/integrations/README.md", CONNECT_HUB_LABEL = "Connect to anything";
@@ -303,6 +304,11 @@ export function homeJsonLd(): Record<string, unknown>[] {
  */
 const dayMonth = (iso: string) => (iso ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(iso)) : "");
 
+/**
+ * Home's WebMCP tools (21 Dec 2026, src/redesign/webMcp.ts): the facts and the payment dry run, both in the page, so
+ * Home still calls no server (connect-src 'none'). Cloudflare's Agent Readiness check looks for WebMCP on Home.
+ */
+export const HOME_WEBMCP_JS = webMcpJs({ tools: ["get_facts", "simulate_policy"] });
 export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; partnerUrl?: string; verifyUrl?: string } = {}): string {
   const awx = awxRun(), facts = heroDemoFacts(awx);
   const story = storyFacts();
@@ -336,7 +342,7 @@ ${a2aHomeHtml()}
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
     // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
     // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + STORY_CSS + A2A_HOME_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS, stage: false, flow: { invite: HOME_PARTNER_HREF },
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + STORY_CSS + A2A_HOME_CSS + HOME_PREMIUM_CSS, body, js: `${JS}${HERO_WAVE_JS}\n${HOME_WEBMCP_JS}`, stage: false, flow: { invite: HOME_PARTNER_HREF },
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real,

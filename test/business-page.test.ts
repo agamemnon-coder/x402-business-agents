@@ -21,7 +21,7 @@ import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN, CHAIN_CSS, PILOT_START } from "../src/redesign/businessVisuals.js";
-import { GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
+import { BUSINESS_WEBMCP_JS, GUARANTEES, PAGE_CSS, RAILS_ROW } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { START_STEPS } from "../src/redesign/home.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
@@ -242,7 +242,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PAGE_CSS).not.toMatch(/bz-sky|planet|--g[0-2]:|--sky:/);
     expect(BUSINESS_PAGE).toContain('<canvas class="silk" aria-hidden="true">');
     expect(m).not.toMatch(/<canvas\b|<figure\b|<img\b|<video\b|<iframe\b/);
-    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(SITE_FLOW_JS, "").trim()).toBe(PILOT_JS); // and the site's flow (src/ui/siteFlow.ts)
+    expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").replace(ttDefaultJs(), "").replace(SITE_FLOW_JS, "").replace(BUSINESS_WEBMCP_JS, "").trim()).toBe(PILOT_JS); // the site's flow (src/ui/siteFlow.ts) and the WebMCP tools (src/redesign/webMcp.ts)
     expect(m).toMatch(/^<main id="main" class="bzp">\n<section class="bz-hero" aria-labelledby="bzh-h">/); // id: the header's skip link (30 Nov)
     // The chain: the four agents of src/ap/ in their order, then Purser's code at the limit and the CFO's Face ID.
     expect(CHAIN.map((c) => c.name)).toEqual(["Reader", "Checker", "Coder", "Payer"]);
