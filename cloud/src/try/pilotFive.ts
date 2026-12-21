@@ -259,6 +259,19 @@ export interface PilotFiveState {
   totals: Record<"would_pay" | "needs_you" | "held", { count: number; cents: number }>;
 }
 
+/** The proposals the engine recorded a verified post-quantum signature for (its ledger's pq_leg.signed). */
+async function pqSignedProposals(engine: EngineApi): Promise<Set<string>> {
+  const out = new Set<string>();
+  let after = 0;
+  for (let page = 0; page < 50; page++) {
+    const r = await engine.events(after, 200);
+    for (const e of r.items) if (e.event === "pq_leg.signed" && typeof e.subject === "string") out.add(e.subject);
+    if (r.items.length < 200 || r.next === after) break;
+    after = r.next;
+  }
+  return out;
+}
+
 async function trialOf(sql: Sql, tenantId: string): Promise<PilotFiveRow> {
   const row = await pilotFiveOf(sql, tenantId);
   if (!row) throw new TryRefused(404, "not_pilot", "This isn't a trial company.");
@@ -284,9 +297,9 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
   const own = all.filter((i) => !standinIds.has(i.id));
   const totals: PilotFiveState["totals"] = { would_pay: { count: 0, cents: 0 }, needs_you: { count: 0, cents: 0 }, held: { count: 0, cents: 0 } };
   const standins: PilotFiveStandin[] = [];
-  // Both signatures are counted only where the company requires them (the engine then refuses a payment without the
-  // post-quantum key's): a leg sent to a company that has none in force proves nothing, so it says Face ID alone.
-  const hybrid = links.length ? !!((await engine.status()) as { require_hybrid?: { enforced?: boolean } }).require_hybrid?.enforced : false;
+  // Both signatures only where the engine recorded the post-quantum key's verified signature for that very payment
+  // (its audit event pq_leg.signed, subject the proposal): a leg the page sent proves nothing by itself.
+  const pqSigned = links.length ? await pqSignedProposals(engine) : new Set<string>();
   for (const l of links) {
     const s = byId.get(l.standin_id);
     if (!s) continue;
@@ -295,7 +308,7 @@ export async function pilotFiveState(sql: Sql, engine: EngineApi, tenantId: stri
     standins.push({ original_id: l.original_id, id: s.id, vendor: s.vendor, total: s.total, currency: s.currency, status: s.status, proposal_id: pid, approved: !!t?.approved, account_ending: s.account_ending ?? null,
       one_cent: events.find((e) => e.proposal_id === pid && e.kind === "one_cent") ?? null, paid: events.find((e) => e.proposal_id === pid && e.kind === "paid") ?? null,
       alone: s.status === "paid" && !events.some((e) => e.proposal_id === pid && e.kind === "paid"),
-      signatures: ((p) => (p ? (p.pq && hybrid ? "passkey_and_pq" : "passkey") : null))(events.find((e) => e.proposal_id === pid && e.kind === "paid")) });
+      signatures: ((p) => (p ? (pid && pqSigned.has(pid) ? "passkey_and_pq" : "passkey") : null))(events.find((e) => e.proposal_id === pid && e.kind === "paid")) });
   }
   const invoices = own.map((inv, i): PilotFiveInvoice => {
     let v = verdictOf(inv, row.limit_cents);

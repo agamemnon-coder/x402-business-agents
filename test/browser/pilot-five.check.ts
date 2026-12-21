@@ -21,6 +21,8 @@ import { pdfOf } from "../../src/e2e/documents.js";
 import { COPY } from "../../cloud/src/try/pilotFivePage.js";
 
 const shots = process.argv[2] ?? "";
+// PILOT_DARK=1: the same walk in the dark theme, its pictures named -dark.
+const SCHEME = process.env.PILOT_DARK ? "dark" as const : "light" as const, SUFFIX = SCHEME === "dark" ? "-dark" : "";
 if (shots) mkdirSync(shots, { recursive: true });
 const PORT = 9100 + Math.floor(Math.random() * 100);
 const ORIGIN = `http://localhost:${PORT}`;
@@ -93,11 +95,11 @@ const paths: string[] = [];
 for (const [name, text] of files) { const p = join(pdfDir, name); writeFileSync(p, await pdfOf(text)); paths.push(p); }
 
 const browser = await chromium.launch();
-const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); };
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}${SUFFIX}.png`), fullPage: true }); };
 
 async function walk(width: number, prf: boolean): Promise<void> {
   const tag = width >= 1000 ? "1440" : "390";
-  const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: "light", ...(width < 1000 ? { isMobile: true, hasTouch: true } : {}) });
+  const ctx = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: SCHEME, ...(width < 1000 ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
   const page = await ctx.newPage();
   const errors: string[] = [];
@@ -149,9 +151,13 @@ async function walk(width: number, prf: boolean): Promise<void> {
   ok(await page.locator("#step").getByText(prf ? COPY.pqMade : COPY.pqNone).isVisible(), `${tag}: the device's key is said: ${prf ? "Face ID and a post-quantum key" : "Face ID alone"}`);
   await page.getByRole("button", { name: COPY.sign }).click();
   await page.locator("#step").getByText(COPY.refused).waitFor({ timeout: 30_000 });
+  // The words follow what the engine recorded for this payment (both signatures, or the passkey's alone), once it is paid.
+  await page.locator("#step").getByText(prf ? COPY.signedBoth : COPY.signedPasskey).waitFor({ timeout: 30_000 }).catch(() => undefined);
+  ok(await page.locator("#step").locator(".purser-note canvas").count() > 0, `${tag}: the payment note is drawn`);
   ok(await page.locator("#step").getByText(prf ? COPY.signedBoth : COPY.signedPasskey).isVisible(), `${tag}: signed ${prf ? "with both" : "with Face ID alone"}`);
   await page.locator("#step").getByText("Paid in sandbox").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   ok(await page.locator("#step").getByText("Paid in sandbox").first().isVisible(), `${tag}: the exact terms paid on the simulated bank`);
+  await page.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await shot(page, `pilot-4-sign-${tag}`);
   await page.getByRole("button", { name: COPY.toReport }).click();
 
@@ -161,14 +167,16 @@ async function walk(width: number, prf: boolean): Promise<void> {
   await page.getByRole("button", { name: COPY.copied }).waitFor();
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/\/pilot\/r\/[0-9a-f]{32}\.\d{10}\./.test(link), `${tag}: a signed report link was copied`);
+  await page.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await shot(page, `pilot-5-report-${tag}`);
-  const shared = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: "light" });
+  const shared = await browser.newContext({ viewport: { width, height: width >= 1000 ? 900 : 844 }, deviceScaleFactor: 2, colorScheme: SCHEME });
   const sp = await shared.newPage();
   await sp.goto(link);
   ok(await sp.getByRole("heading", { name: "What Purser would have done" }).isVisible(), `${tag}: the link opens the report in another browser`);
   const html = await sp.content();
   ok(!/Frame Supply|Bergtex|FS-2026|BTX-2026|NL02ABNA|ada@/.test(html), `${tag}: the shared report shows no supplier, number, IBAN or e-mail`);
   ok(html.includes(prf ? "Face ID and a post-quantum key" : "Face ID alone"), `${tag}: the shared report says which signatures the approval carried`);
+  await sp.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await shot(sp, `pilot-report-shared-${tag}`);
   await shared.close();
   ok(await page.getByRole("link", { name: COPY.book }).getAttribute("href") === "https://purseragent.com/business#pilot", `${tag}: Book a real pilot goes to /business#pilot`);
