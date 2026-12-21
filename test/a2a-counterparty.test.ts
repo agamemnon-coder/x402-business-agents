@@ -247,3 +247,15 @@ describe("the card, the code and the integrator's guide say the same", () => {
     for (const status of ["received", "in_review", "awaiting_cfo", "ready_to_pay", "paid", "rejected"]) expect(doc, status).toContain(`| \`${status}\` |`);
   });
 });
+
+describe("never filed twice", () => {
+  it("files one invoice when the same message arrives twice at once (the task is written before the engine is called)", async () => {
+    const n = await used(A);
+    const data = { skill: "invoice_submit", invoice: invoice("STO-A2A-0020") };
+    const [x, y] = await Promise.all([send(stockA, data, "msg-race"), send(stockA, data, "msg-race")]);
+    expect(x.json.result!.id).toBe(y.json.result!.id);
+    expect(await used(A)).toBe(n + 1);
+    expect(await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM a2a_tasks WHERE tenant_id = ? AND message_id = 'msg-race'", [A.id])).toEqual({ n: 1 });
+    expect((await c.env.engine!(A.id).invoices()).filter((i) => i.invoice_no === "STO-A2A-0020")).toHaveLength(1);
+  }, 60_000);
+});
