@@ -29,6 +29,7 @@ const ON_FILE = "DE89370400440532013000"; // the published test IBAN of the supp
 const NOT_TEST = "NL02ABNA0123456789"; // mod-97 valid, made up, not a published test IBAN: a "real" account to the sandbox
 
 let c: TestCloud;
+const ledgers = new Map<string, import("../src/db/open.js").DB>();
 let ip = 0;
 const nextIp = () => `198.51.100.${++ip}`;
 const admin = (key: string, value: string | number) => c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key, value } });
@@ -44,7 +45,7 @@ const upload = async (s: string, text: string, name = "invoice.pdf") => c.req("P
 const state = async (s: string) => (await c.req("GET", "/v1/pilot/state", { key: s })).json as unknown as PilotFiveState;
 
 beforeAll(async () => {
-  c = testCloud({ engine: true, tryIt: { claude: false, pilotTicketKey: TICKET_KEY, pilotShareKey: SHARE_KEY } });
+  c = testCloud({ engine: true, tryIt: { claude: false, pilotTicketKey: TICKET_KEY, pilotShareKey: SHARE_KEY }, onLedger: (tenant, db) => { ledgers.set(tenant, db); } });
   expect((await admin("pilot_five", "on")).status).toBe(200);
 });
 afterAll(() => c.close());
@@ -156,6 +157,9 @@ describe("the limit, set once", () => {
     const A = await trial("limit@example.com", 120_000);
     const up = await upload(A.session, invoiceText({ no: "BTX-2026-61", iban: ON_FILE, total: "1100.00" }));
     expect((up.json.invoice as { alone_limit: unknown }).alone_limit).toEqual({ currency: "EUR", amount: "1200.00", within: true });
+    // Its own label in the record: the trial visitor's limit, not the demo's default, and never the CFO's signature.
+    const { aloneLimitInForce, TRIAL_DEFAULT_LABEL } = await import("../src/policy/aloneLimit.js");
+    expect(aloneLimitInForce(ledgers.get(A.tenant)!)).toMatchObject({ amount: "1200.00", source: { kind: "system_default", label: TRIAL_DEFAULT_LABEL } });
     // Raising it is the policy route, a policy change for the CFO's passkey; a trial company may not even call it.
     const raise = await c.req("POST", "/v1/engine/policy/security", { key: A.session, body: { changes: [{ key: "ap.alone_eur", to: "5000.00" }] } });
     expect(raise.status).toBe(403);

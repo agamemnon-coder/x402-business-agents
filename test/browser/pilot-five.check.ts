@@ -97,7 +97,13 @@ const paths: string[] = [];
 for (const [name, text] of files) { const p = join(pdfDir, name); writeFileSync(p, await pdfOf(text)); paths.push(p); }
 
 const browser = await chromium.launch();
-const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}${SUFFIX}.png`), fullPage: true }); };
+// A seal prints itself when it comes into view: the page is scrolled through first, so a full-page picture shows each.
+const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 300) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } scrollTo(0, 0); });
+  await page.waitForTimeout(1800);
+  await page.screenshot({ path: join(shots, `${name}${SUFFIX}.png`), fullPage: true });
+};
 
 async function walk(width: number, prf: boolean): Promise<void> {
   const tag = width >= 1000 ? "1440" : "390";
@@ -181,7 +187,8 @@ async function walk(width: number, prf: boolean): Promise<void> {
   await sp.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await shot(sp, `pilot-report-shared-${tag}`);
   await shared.close();
-  ok(await page.getByRole("link", { name: COPY.book }).getAttribute("href") === "https://purseragent.com/business#pilot", `${tag}: Book a real pilot goes to /business#pilot`);
+  ok(await page.getByRole("link", { name: COPY.askPilot }).count() === 1, `${tag}: one way to a pilot on the report`);
+  ok(await page.getByRole("link", { name: COPY.askPilot }).getAttribute("href") === "https://purseragent.com/business#pilot", `${tag}: Ask for a pilot goes to /business#pilot`);
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: COPY.deleteNow }).click();
   await page.getByRole("heading", { name: COPY.deleted }).waitFor({ timeout: 30_000 });

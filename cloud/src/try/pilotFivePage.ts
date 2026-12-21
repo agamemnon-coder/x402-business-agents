@@ -87,7 +87,6 @@ export const COPY = {
   copied: "Link copied",
   linkEnds: `The link works until your trial is deleted, after ${PILOT_FIVE_DAYS} days or when you delete it.`,
   print: "Print",
-  book: "Book a real pilot",
   dataHead: "Your data",
   deleteNow: "Delete now",
   deleted: "Your trial is deleted. Thank you for trying Purser.",
@@ -101,34 +100,36 @@ export const PILOT_CSS = `
 :root{color-scheme:light dark;
   /* Every colour of the page, here and only here (the public site's palette, 21 Dec 2026: paper and ink; night in the
      dark). The shared layer on the site's branch carries the same values. */
-  --paper:#eef3f4;--ink:#0b1c2c;--soft:#46596a;--rule:#c5d1d6;--night:#0a1826;--teal:#007f78;--cobalt:#1f3fd6;--violet:#7429cf;--rose:#cc1f73;--refused:#d1320a;
+  --face:"Mona Sans",Inter,system-ui,sans-serif;--paper:#eef3f4;--ink:#0b1c2c;--soft:#46596a;--rule:#c5d1d6;--night:#0a1826;--teal:#007f78;--cobalt:#1f3fd6;--violet:#7429cf;--rose:#cc1f73;--refused:#d1320a;
   --bg:var(--paper);--card:#fbfdfd;--raise:#e2eaec;--line:var(--rule);--text:var(--ink);--muted:var(--soft);--accent:var(--cobalt);--on:#fbfdfd;--solid:var(--ink);--solid-t:var(--paper);--warn:#b42a07;--track:#b3c2c8;--thumb:#fbfdfd;--print-bg:#fff;--print-ink:#000;--print-line:#ccc}
 @media(prefers-color-scheme:dark){:root{--paper:#eef3f4;--teal:#2ec4b6;--cobalt:#8ea2ff;--violet:#b48cff;--rose:#ff6aa8;--refused:#ff7a52;
   --bg:var(--night);--card:#10243a;--raise:#173049;--line:#26425c;--text:var(--paper);--muted:#a9bac6;--accent:var(--cobalt);--on:var(--night);--solid:var(--paper);--solid-t:var(--ink);--warn:var(--refused);--track:#3a5670;--thumb:var(--paper)}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-a{color:inherit}h1,h2,h3,p{margin:0}h2{font-family:"Mona Sans",Inter,system-ui,sans-serif;font-stretch:112%;font-weight:720;font-size:32px;line-height:1.12;letter-spacing:-.045em}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.5 var(--face);-webkit-font-smoothing:antialiased}
+a{color:inherit}h1,h2,h3,p{margin:0}h2{font-family:var(--face);font-stretch:112%;font-weight:720;font-size:32px;line-height:1.12;letter-spacing:-.045em}
 /* The payment's seal (the site's seal module, branch site-new): drawn into this slot from the exact terms' SHA-256; the
    page writes only the slot and its words. Empty until the module is on the page. */
-.seal-slot{width:96px;height:96px;flex:none}
+.seal-slot{width:96px;height:96px;flex:none}.row>.seal-slot{flex:0 0 96px}.row>.seal-slot+div{flex:1;min-width:0}
 h2:focus{outline:none}.m{color:var(--muted)}.s{font-size:14px}.w{max-width:1200px;margin:0 auto;padding:0 32px}
-.b{font:600 15px/1 Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}.b.p{background:var(--solid);color:var(--solid-t);border-color:var(--solid)}.b.big{min-height:54px;border-radius:12px;padding:0 24px;font-size:16px}.b[disabled]{opacity:.55;cursor:default}
+.b{font:600 15px/1 var(--face);min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}.b.p{background:var(--solid);color:var(--solid-t);border-color:var(--solid)}.b.big{min-height:54px;border-radius:12px;padding:0 24px;font-size:16px}.b[disabled]{opacity:.55;cursor:default}
 /* The payment note (the site's seal-and-note module draws it into this slot); until then its words, plainly. */
 .note-card{padding:18px}.note-card .purser-note{width:100%}.note-card details{margin-top:12px;font-size:14px;color:var(--muted)}.note-card summary{cursor:pointer;width:fit-content}.note-card dl{margin:10px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.note-card dt{color:var(--muted)}.note-card dd{margin:0;color:var(--text);overflow-wrap:anywhere}
 .b:focus-visible,input:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h2:focus,input[type=range]:focus{outline:none}input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+@media(pointer:coarse){.drop-hint{display:none}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}details.fp{margin-top:4px;font-size:14px;color:var(--muted)}details.fp summary{cursor:pointer;width:fit-content}.lab{color:var(--muted);font-size:14px;margin:24px 4px 8px;display:flex;justify-content:space-between;gap:12px}
 .row{display:flex;gap:20px;align-items:center;padding:18px 22px;min-height:76px}.row+.row,.row+.x,.x+.row,.x+.x{border-top:1px solid var(--line)}.row>div:first-child{flex:1;min-width:0}.row b{font-weight:600;display:block;overflow-wrap:anywhere}
-.amt,.sum b,.lim output{font-variant-numeric:tabular-nums}.amt{font-weight:600;font-size:17px;white-space:nowrap}.st{min-width:150px;display:flex;justify-content:flex-end;font-size:14px;color:var(--muted);white-space:nowrap;align-items:center;gap:7px}.st.w1{color:var(--warn)}
+.amt{font-weight:600;font-size:17px;white-space:nowrap}.st{min-width:150px;display:flex;justify-content:flex-end;font-size:14px;color:var(--muted);white-space:nowrap;align-items:center;gap:7px}.st.w1{color:var(--warn)}
 .ic{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .lim{display:grid;grid-template-columns:1fr auto;gap:4px 20px;padding:20px 22px}.lim output{font-size:24px;font-weight:600;letter-spacing:-.02em}.lim input{grid-column:1/-1;margin:14px 0 2px}
 input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;background:none;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--f,10%),var(--track) var(--f,10%))}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:var(--thumb);border:1px solid var(--line)}
 input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--thumb);border:1px solid var(--line)}
-input[type=text]{font:400 16px/1.4 Inter,system-ui,sans-serif;width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+input[type=text]{font:400 16px/1.4 var(--face);width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 label.opt{display:flex;gap:14px;align-items:flex-start;padding:18px 22px;cursor:pointer}label.opt+label.opt{border-top:1px solid var(--line)}label.opt input{margin:4px 0 0;width:18px;height:18px;accent-color:var(--accent);flex:none}label.opt b{font-weight:600;display:block}
 label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-size:14px;color:var(--muted)}label.tick input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent);flex:none}
 .x{padding:18px 22px;background:color-mix(in srgb,var(--raise) 45%,transparent);display:flex;gap:18px;align-items:center;justify-content:space-between}.x b{font-weight:600}.x>div:not(.seal-slot){flex:1;min-width:0}.x.w1 b{color:var(--warn)}
 footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:14px;display:flex;gap:24px;flex-wrap:wrap}footer a{text-decoration:none}footer span{margin-right:auto}
 .pilot{display:grid;grid-template-columns:250px minmax(0,1fr);gap:56px;padding:36px 0 90px;min-height:70vh}
-.side button{display:flex;width:100%;gap:12px;align-items:center;height:48px;padding:0 14px;border-radius:12px;border:0;background:none;font:400 16px Inter,system-ui,sans-serif;color:var(--muted);text-align:left;cursor:default}.side button.on{background:var(--raise);color:var(--text);font-weight:600}.side button.done{color:var(--text);cursor:pointer}.side .n{width:20px;text-align:center;font-size:14px;display:inline-flex;justify-content:center}.side p{display:none}
+.side button{display:flex;width:100%;gap:12px;align-items:center;height:48px;padding:0 14px;border-radius:12px;border:0;background:none;font:400 16px var(--face);color:var(--muted);text-align:left;cursor:default}.side button.on{background:var(--raise);color:var(--text);font-weight:600}.side button.done{color:var(--text);cursor:pointer}.side .n{width:20px;text-align:center;font-size:14px;display:inline-flex;justify-content:center}.side p{display:none}
 .pt{display:flex;justify-content:space-between;align-items:end;margin-bottom:22px;gap:20px}.pt p{margin-top:6px;max-width:38em}
 .sum{display:grid;grid-template-columns:repeat(3,1fr)}.sum div{padding:22px}.sum div+div{border-left:1px solid var(--line)}.sum b{display:block;font-size:26px;letter-spacing:-.02em;font-weight:600}
 .drop{border-style:dashed;padding:34px;text-align:center;position:relative}.drop.over{border-color:var(--accent)}.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
@@ -295,7 +296,7 @@ function step3(){
     if(!st.invoices.length)row.append(btn('',parser?C.readerClaude:C.readerParser,async()=>{const r=await api('POST','/v1/pilot/reader',{claude:parser});if(r.status===200)go(2);else tell(words(r.json,''))}));
     main.append(el('div','card',row),el('div','lab'))}
   const input=el('input');input.type='file';input.accept='application/pdf,.pdf';input.multiple=true;input.setAttribute('aria-label',C.choose);
-  const drop=el('div','card drop',[input,el('span','b p',C.choose),el('p','m s',C.dropHere)]);drop.querySelector('p').style.marginTop='12px';
+  const drop=el('div','card drop',[input,el('span','b p',C.choose),el('p','m s drop-hint',C.dropHere)]);drop.querySelector('p').style.marginTop='12px';
   ['dragenter','dragover'].forEach((t)=>input.addEventListener(t,()=>drop.classList.add('over')));['dragleave','drop'].forEach((t)=>input.addEventListener(t,()=>drop.classList.remove('over')));
   const msg=el('div','');
   const list=el('div','card');const lab=el('div','lab',[el('span','',C.readNow),el('span','',st?st.documents.own+' of '+st.documents.max:'')]);
@@ -422,8 +423,9 @@ function step5(){
   main.append(el('div','lab',[el('span','',C.dataHead)]));
   const del=btn('',C.deleteNow,async()=>{if(!confirm(C.deleteSure))return;const r=await api('POST','/v1/pilot/delete',{confirm:'delete'});if(r.status===200){gone();state=null;main.replaceChildren(head(C.deleted,''));drawSide(0)}else msg.replaceChildren(note(words(r.json,'It couldn\'t be deleted. Please try again.'),true))});
   main.append(el('div','card',el('div','row',[el('div','',[el('b','','Deleted on '+day(st.expires_at)),el('span','m s','PDFs, results and the report link. '+C.linkEnds)]),del])));
-  const book=el('a','b big',C.book);book.href=CFG.site+'/business#pilot';
-  main.append(el('div','acts',[book,btn('',C.print,()=>print())]));
+  // One way to a pilot: the note's own "Ask for a pilot"; without a note (nothing signed yet), here.
+  const ask=el('a','b big',C.askPilot);ask.href=CFG.site+'/business#pilot';
+  main.append(el('div','acts',[sg&&sg.paid?null:ask,btn('',C.print,()=>print())]));
   try{PurserSeal.slots(main)}catch(e){}
 }
 
@@ -492,7 +494,7 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
 <div class="lab"><span>Why</span><span>Limit to pay alone ${esc(eur0(Math.round(Number(b.limit) * 100)))}</span></div><div class="card">${rows}</div>
 ${signed}
 <p class="note">Read by ${b.reader === "claude" ? "Claude (Anthropic) and Purser's checks" : "Purser's parser and checks, without AI"}. This page shows no supplier, invoice number, bank account or file. It works until ${esc(longDay(r.expires_at))}, when the trial is deleted, or sooner if it is deleted before.</p>
-<div class="acts"><a class="b big" href="${site("/business#pilot")}">Book a real pilot</a><a class="b big" href="${site("/pilot")}">Try it on your own invoices</a></div>
+<div class="acts">${s ? "" : `<a class="b big" href="${site("/business#pilot")}">Ask for a pilot</a>`}<a class="b big" href="${site("/pilot")}">Try it on your own invoices</a></div>
 </section></main>${FOOTER}</div>
 <script nonce="${n}">${ttDefaultJs()}${SEAL_JS}
 document.getElementById('print').addEventListener('click',function(){print()});
