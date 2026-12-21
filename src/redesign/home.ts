@@ -3,8 +3,10 @@
 //   2. The night band: the limit, and what Purser does with four invoices.
 //   3. Two signatures, one payment: what the seal is made of.
 //   4. The note every approval leaves; after the demo, the visitor's own.
-//   5. Whose invoices they are, and who is behind Purser.
-//   6. The way on: the visitor's own invoices.
+//   5. The night band again: every attack of the red team's newest run, by name (./redTeamRecord.ts).
+//   6. What it is built on: Airwallex, Alta, Visa and Claude, each with one line from its record (./builtOnRows.ts).
+//   7. Whose invoices they are, and who answers.
+//   8. The way on: the visitor's own invoices.
 // Each statement on the page is one the code or docs/privacy backs today (test/home-page.test.ts reads the sources).
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
@@ -23,8 +25,9 @@ import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./money
 import { TOUR_ID } from "./tour.js";
 import { DEMO_CSS, DEMO_JS, DEMO_SIGNED_EVENT, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
 import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
-import { legalRegion } from "../lib/legalEntity.js";
-import { PRIVACY_CONTACT, SECURITY_CONTACT, COMPANY_LEGAL, controllerLine } from "./privacy.js";
+import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
+import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
+import { builtOnRows } from "./builtOnRows.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { webMcpJs } from "./webMcp.js";
 
@@ -93,7 +96,10 @@ export const HOME_COPY = {
     { title: "A trial is deleted after seven days", text: "Or the moment you press delete." },
     { title: "No bank connection to try it", text: "Purser never pays a real account in the sandbox. It shows you what it would have done." },
   ], more: "What is kept, where, and for how long" },
-  who: { head: "Who is behind Purser", company: "A registered company in the Netherlands", person: "A person answers", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
+  attacks: { lead: "Fake invoices, a swapped bank account, a stolen phone, a changed amount. We attack Purser ourselves and publish every try.", by: "in our own tests. No outside firm has tested Purser yet.", stopped: "Stopped.", list: "The seals, one for each attack" },
+  built: { head: "Built on names you know.", lead: "Everything here runs in a sandbox or on a test network." },
+  // 21 Dec (the owner): the company's legal form and number stand on /privacy only; no name takes their place here.
+  who: { head: "A person answers.", person: "Ask us", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
 } as const;
 
 /** The three seals of "Two signatures": the same payment, drawn with one signature, the other, and both. */
@@ -115,11 +121,20 @@ const mail = (to: string) => `<a href="mailto:${to}">${to}</a>`;
 export function whoHtml(): string {
   const W = HOME_COPY.who;
   return linesHtml("who", W.head, [
-    { title: W.company, html: `${legalRegion("controller", esc(COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK number ${COMPANY_LEGAL.kvk}.` : controllerLine()))}` },
     { title: W.person, html: `${esc(W.personText)} <a href="/business#pilot">Ask here</a>. About your data: ${mail(PRIVACY_CONTACT)}. A security problem: ${mail(SECURITY_CONTACT)}.` },
     { title: W.open, html: `${esc(W.openText)} <a href="/status">Status</a>, <a href="/security">Security</a>, <a href="/security#not-finished">What isn't finished</a>.` },
   ]);
 }
+
+/** The attacks: one broken seal each on the canvas; the same names stand as a list under it, open without a script too. */
+export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
+  const A = HOME_COPY.attacks;
+  return `<section class="night" id="security" aria-labelledby="h-att" data-rec="${esc(r.file)}"><div class="wrap"><div class="att"><div><h2 id="h-att">${r.all ? `${r.run} attacks. <br>All stopped.` : `${r.stopped} of ${r.run} attacks stopped.`}</h2><p>${esc(A.lead)}</p><p class="att-by">Run on ${esc(r.day)}, ${esc(A.by)}</p></div>
+<div class="att-pic" id="h-att-pic"><canvas id="h-att-cv" tabindex="0" role="slider" aria-label="${esc(A.list)}" aria-valuemin="1" aria-valuemax="${r.run}" aria-valuenow="1" aria-valuetext="${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}"></canvas><p id="h-att-name" aria-hidden="true">${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}</p></div></div>
+<details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li>${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
+}
+const builtHtml = (rows = builtOnRows()) => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}. ${esc(HOME_COPY.built.lead)}</p>
+<div class="rail">${rows.map((x) => `<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${esc(x.name)}</b><span><strong>${esc(x.what)}</strong> ${esc(x.proof)}</span><em>${esc(x.award)}</em></a>`).join("")}</div></div></section>`;
 
 export const HOME_CSS = `
 .hero { position: relative; overflow-x: clip; }
@@ -147,6 +162,17 @@ export const HOME_CSS = `
 .nt-acts { display: flex; gap: 0 26px; flex-wrap: wrap; } .nt-acts[hidden] { display: none; }
 .nt-acts button { min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .nt-acts button[hidden] { display: none; }
+#note { padding-bottom: 136px; }
+.att { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
+.att p { color: var(--night-soft); font-size: 20px; line-height: 1.45; margin: 24px 0 0; max-width: 24em; } .att .att-by { font-size: 17px; }
+#h-att-cv { width: 100%; aspect-ratio: 9 / ${Math.ceil(redTeamRun().run / 9)}; display: block; cursor: crosshair; border-radius: 12px; } .att #h-att-name { color: var(--on-night); font-size: 19px; font-weight: 600; min-height: 56px; margin: 18px 0 0; max-width: none; }
+.att-all { position: relative; margin-top: -58px; } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
+.att-all ol { columns: 3; column-gap: 48px; margin: 40px 0 0; padding: 0 0 0 1.9em; font-size: 16px; line-height: 1.45; color: var(--night-soft); } .att-all li { break-inside: avoid; padding: 0 0 14px 4px; } .att-all a { color: var(--on-night); }
+.night :focus-visible { outline-color: var(--on-night); }
+.rail { margin-top: 56px; border-top: 2px solid var(--text); }
+.rail a { display: grid; grid-template-columns: 3fr 6fr 2.4fr; gap: 32px; align-items: baseline; padding: 30px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.rail span { color: var(--muted); font-size: 18px; line-height: 1.45; max-width: 33em; } .rail strong { color: var(--text); } .rail em { font-style: normal; font-weight: 640; text-align: right; }
 .lines { display: grid; grid-template-columns: 5fr 7fr; gap: 60px; position: relative; margin-top: 136px; padding-top: 104px; }
 .lines::before { content: ""; position: absolute; top: 0; left: var(--gut); right: var(--gut); border-top: 2px solid var(--text); }
 .lines + .lines { margin-top: 74px; } .lines:last-child { margin-bottom: 128px; }
@@ -164,6 +190,8 @@ export const HOME_CSS = `
   .night { padding: 72px 0; } .home h2, .home .lines h2 { font-size: 43px; } .home .lead { font-size: 18px; margin-top: 16px; } .night .lead { margin-bottom: 30px; }
   .part { padding-top: 76px; }
   .sum { grid-template-columns: 1fr; gap: 10px; margin-top: 28px; } .sum .ring { width: 78%; margin: 0 auto; } .sum .op { margin: 14px 0 0; }
+  #note { padding-bottom: 76px; } .att { grid-template-columns: minmax(0, 1fr); gap: 40px; } .att p { font-size: 18px; margin-top: 16px; } .att .att-by { font-size: 16px; } .att #h-att-name { font-size: 17px; min-height: 76px; } .att-all { margin-top: 26px; } .att-all ol { columns: 1; }
+  .rail { margin-top: 32px; } .rail a { grid-template-columns: 1fr auto; gap: 10px 16px; padding: 24px 0; } .rail b { font-size: 30px; } .rail span { grid-column: 1 / 3; grid-row: 2; }
   .nt { grid-template-columns: 1fr; margin-bottom: 30px; } .nt-foot { margin-top: 22px; }
   .lines { grid-template-columns: 1fr; gap: 28px; margin-top: 76px; padding-top: 56px; } .lines + .lines { margin-top: 26px; } .lines:last-child { margin-bottom: 60px; }
 }
@@ -182,6 +210,17 @@ const NOTE_JS = `(() => {
   by("h-note-png").addEventListener("click", async () => { if (!note) return; const b = await note.png(); if (b) save(b, "purser-note.png"); });
   by("h-note-print").addEventListener("click", () => { if (note) note.print(); });
   proofBtn.addEventListener("click", () => { if (own && own.proof) save(new Blob([JSON.stringify(own.proof, null, 2)], { type: "application/json" }), "purser-proof.json"); });
+  // The attacks: each seal is drawn from the SHA-256 of the attack's name in the list below it.
+  const cv = by("h-att-cv"), names = [...by("h-att-list").children].map((x) => x.textContent), said = by("h-att-name");
+  if (window.crypto && crypto.subtle) late(by("security"), async () => {
+    const enc = new TextEncoder(), shas = await Promise.all(names.map(async (n) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(n)))].map((b) => b.toString(16).padStart(2, "0")).join("")));
+    const wall = PurserSeal.broken(cv, shas); let i = 0;
+    const go = (n) => { if (n < 0 || n >= names.length) return; i = n; wall.hot(n); said.textContent = names[n] + ${JSON.stringify(`. ${HOME_COPY.attacks.stopped}`)}; cv.setAttribute("aria-valuenow", n + 1); cv.setAttribute("aria-valuetext", said.textContent); };
+    go(0);
+    const point = (e) => { const b = cv.getBoundingClientRect(), n = wall.at((e.clientX - b.left) * cv.clientWidth / b.width, (e.clientY - b.top) * cv.clientHeight / b.height); if (n >= 0 && n !== i) go(n); };
+    cv.addEventListener("pointermove", point); cv.addEventListener("pointerdown", point);
+    cv.addEventListener("keydown", (e) => { const n = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: Math.min(i + 9, names.length - 1), ArrowUp: Math.max(i - 9, 0), Home: 0, End: names.length - 1 }[e.key]; if (n === undefined) return; e.preventDefault(); go(n); });
+  });
   const band = by("end-band"); if (band) late(band, () => PurserSeal.detail(band, EX.sha));
 })();`;
 
@@ -275,6 +314,8 @@ ${windowHtml()}
 <p class="wrong">${esc(H.how.wrong)} <a href="security">${esc(H.how.more)}</a></p></div></section>
 ${twoHtml()}
 ${noteHtml()}
+${attacksHtml()}
+${builtHtml()}
 ${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`)}
 ${whoHtml()}
 </main>`;

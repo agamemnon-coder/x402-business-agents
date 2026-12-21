@@ -312,6 +312,32 @@ const PurserSeal = (() => {
   /** A large detail of a payment's seal in one night ink, still. */
   const detail = (cv, sha) => { const b = bytes(sha); if (!b) return () => {}; const draw = () => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; const d = scale(w, h), x = w * .5, y = h * 1.02, [, g] = sheet(w, h, d, cv); strokeRings(g, rings(b, "ab"), x, y, Math.max(w * .62, 620), .8); lay(g, NIGHT, x, y, w, h, 0); }; draw(); return watch(cv, draw); };
 
+  /**
+   * Many small seals on one canvas, each broken in two: one for every hash, in rows of cols, in the night inks (it stands
+   * on a dark band in both themes). Drawn once, a few a frame; hot(i) moves one seal's halves further apart and redraws
+   * only the two cells that change. at(x, y) is the seal under a point of the canvas, or -1.
+   */
+  const broken = (cv, hashes, cols = 9) => {
+    const list = hashes.map(bytes).filter(Boolean); let on = -1, id = 0, g = null, side = 0, d = 1, cells = [];
+    const cell = (i) => { const [c, q] = sheet(side, side, d); strokeRings(q, rings(list[i], "ab"), side / 2, side / 2, side * .4, .6); lay(q, DARK.badA, side / 2, side / 2, side, side, i); return c; };
+    const put = (i) => {
+      const x = i % cols * side, y = Math.floor(i / cols) * side, gap = side * (i === on ? .085 : .03); if (!cells[i]) cells[i] = cell(i);
+      g.save(); g.beginPath(); g.rect(x, y, side, side); g.clip(); g.clearRect(x, y, side, side); g.globalAlpha = i === on ? 1 : .85;
+      for (const dir of [-1, 1]) { g.save(); g.translate(x + dir * gap, y + dir * gap * .7); g.beginPath(); g.rect(dir < 0 ? -side : side / 2, -side, dir < 0 ? side * 1.5 : side, side * 3); g.clip(); g.drawImage(cells[i], 0, 0, side, side); g.restore(); }
+      g.restore();
+    };
+    const draw = () => {
+      cancelAnimationFrame(id); const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; side = w / cols; d = scale(w, h); cells = []; [, g] = sheet(w, h, d, cv);
+      let i = 0; const some = () => { for (let n = 0; n < 5 && i < list.length; n++) put(i++); if (i < list.length) id = requestAnimationFrame(some); }; some();
+    };
+    draw(); const unwatch = watch(cv, draw);
+    return {
+      hot: (i) => { if (i === on) return; const was = on; on = i; if (was >= 0) put(was); if (on >= 0) put(on); },
+      at: (x, y) => { const i = Math.floor(y / side) * cols + Math.floor(x / side); return x >= 0 && y >= 0 && x < side * cols && i < list.length ? i : -1; },
+      stop: () => { cancelAnimationFrame(id); unwatch(); },
+    };
+  };
+
   const mounted = new WeakMap();
   /** Fills or refills every slot under root. The words beside a slot say what it shows. */
   const slots = (root = document) => {
@@ -320,7 +346,7 @@ const PurserSeal = (() => {
       const at = mounted.get(el); if (at) at.set(o); else mounted.set(el, seal(el, o));
     }
   };
-  return { bytes, families, rings, radius, micro, noteSvg, seal, note, detail, slots };
+  return { bytes, families, rings, radius, micro, noteSvg, seal, note, detail, broken, slots };
 })();
 `;
 
