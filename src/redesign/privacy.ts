@@ -8,9 +8,11 @@
 //   - the services (30 Nov): every recipient of the record of processing (src/compliance/gdpr.ts), as the third-party
 //     register (docs/compliance/third-parties.json) describes it, its location verbatim; each also named in the inventory.
 // "Compliant" is not said: nobody has audited it, and the inventory records no data processing agreement yet (the footer
-// says so). 30 Nov, review: no company is registered yet (docs/compliance/templates/dpa.md), so the page names the
-// controller as it is, the maintainer, a private person in the Netherlands, and claims no KvK registration.
-// No founder bio. The contact address is the one the owner asked to publish. No script.
+// says so). 30 Nov, review: no company was registered yet, so the page named the maintainer. 21 Dec 2026: Purser is an
+// eenmanszaak (sole proprietorship) registered with the KvK, number 99470160 (COMPANY_LEGAL); an eenmanszaak has no
+// separate legal personality, so its owner is the controller in person, and the page says so. The contact is the role
+// address privacy@purseragent.com (Cloudflare Email Routing to the owner's mailbox), no longer a personal address.
+// No founder bio. No script.
 
 import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../compliance/gdpr.js";
 import { PILOT_FIELDS_WORDS, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
@@ -28,25 +30,26 @@ export const ACCESSIBILITY_STATEMENT = "docs/accessibility-statement.md";
 export const SUBPROCESSORS_ANCHOR = "#subprocessors-the-code-calls";
 /** The inventory's section with each table's legal basis ("## Legal bases (GDPR Article 6(1))"). */
 export const LEGAL_BASES_ANCHOR = "#legal-bases-gdpr-article-61";
-/**
- * The privacy contact: privacy questions, data-subject requests, and the contact for the terms and the DPA. 21 Dec 2026
- * (the owner): a role address on the company's domain, set up as a forward, in place of a personal address.
- */
+/** The privacy contact (21 Dec 2026): a role address on Purser's own domain, routed by Cloudflare Email Routing to the owner. */
 export const PRIVACY_CONTACT = "privacy@purseragent.com";
+/** The security contact (security.txt), named on the page for vulnerability reports (R16 of the record). */
+export const SECURITY_CONTACT = "security@purseragent.com";
 /** Said on the page and at the top of both docs. */
 export const NOT_LEGAL_ADVICE = "An engineering inventory, not legal advice";
+/** How long Purser takes to answer a request about a person's data (Art. 12(3)): one month, extendable by two with notice. */
+export const ANSWER_WITHIN = "within one month";
 /**
- * Who runs Purser (30 Nov, review: no company is registered yet; it said "registered with the KvK" before): its
- * maintainer, a private person in the Netherlands, reached at PRIVACY_CONTACT. COMPANY_LEGAL is the switch: once a
- * company is registered, set its name, address and KvK number there and the page shows them in place of these lines.
- * TODO(owner): fill COMPANY_LEGAL when the company exists.
+ * Who runs Purser. 30 Nov, review: no company was registered yet, so the page named its maintainer. 21 Dec 2026: Purser
+ * is an eenmanszaak (sole proprietorship) registered with the Dutch Chamber of Commerce (KvK) under 99470160. No visiting
+ * address is published here (an eenmanszaak's registered address can be the owner's home; whether one must be published
+ * on the site is the legal pages' question, Counsel: open); `address` stays null until the owner sets one.
  */
 export const COMPANY_LINE = "Run by its maintainer, a private person in the Netherlands (EU)";
 export const COMPANY_PENDING = "No company is registered yet; its name, address and KvK number will appear here once it is.";
-export const COMPANY_LEGAL: { name: string; address: string; kvk: string } | null = null;
+export const COMPANY_LEGAL: { name: string; address: string | null; kvk: string } | null = { name: "Purser, an eenmanszaak (sole proprietorship)", address: null, kvk: "99470160" };
 /** The controller in one line, as the page says it: the company once it is set, else the maintainer, truthfully. */
 export function controllerLine(legal: typeof COMPANY_LEGAL = COMPANY_LEGAL): string {
-  return legal ? `Purser: ${legal.name}, ${legal.address}, KvK ${legal.kvk}, the Netherlands (EU).` : `Purser: ${COMPANY_LINE}. ${COMPANY_PENDING}`;
+  return legal ? `Purser: ${legal.name}${legal.address ? `, ${legal.address}` : ""}, KvK ${legal.kvk}, the Netherlands (EU).` : `Purser: ${COMPANY_LINE}. ${COMPANY_PENDING}`;
 }
 
 /** One service that receives personal data: its register id, its short name (bold in the inventory), its register name, what it receives, where. */
@@ -101,6 +104,19 @@ export const RELAY_COOKIE = "__Host-kit11_session";
  * then be the second approver. A random value, kept by the server as its SHA-256 only.
  */
 export const TRY_MARK_COOKIE = "__Host-purser_try_cfo";
+/**
+ * Every cookie any of Purser's code sets (21 Dec 2026, Telecommunicatiewet Art. 11.7a and GDPR Art. 13): each one only
+ * after the visitor's own action, each strictly necessary for what that action asked for (the exemption of Art. 11.7a(3)(b)),
+ * none for analytics, advertising or tracking. `source` is the file that names it, as `constant` = "name"; the test
+ * (test/privacy-page.test.ts) holds every __Host- cookie set in worker/src and cloud/src to one of these, and the page names each.
+ */
+export const COOKIES: readonly { name: string; source: string; constant: string; when: string; why: string; lasts: string }[] = [
+  { name: "__Host-pilot_oauth", source: "worker/src/pilotSignin.ts", constant: "FLOW_COOKIE", when: "you click Continue with GitHub, Google or Microsoft on the pilot form", why: "holds the sign-in's state and PKCE check, signed, so that only the sign-in you started can come back", lasts: "10 minutes, removed when you come back" },
+  { name: "__Host-pilot_id", source: "worker/src/pilotSignin.ts", constant: "IDENTITY_COOKIE", when: "the provider sent you back after that sign-in", why: "carries the name and e-mail address the provider gave, signed, to the form once", lasts: "10 minutes, removed when the form reads it" },
+  { name: RELAY_COOKIE, source: "worker/src/core.ts", constant: "SESSION_COOKIE", when: "an operator signs in with a passkey to their own approval relay", why: "keeps that sign-in", lasts: "12 hours" },
+  { name: "__Host-purser-inbox", source: "worker/src/inboxSession.ts", constant: "INBOX_SESSION_COOKIE", when: "Purser's owner opens the pilot inbox behind Cloudflare Access", why: "keeps the owner's inbox session", lasts: "8 hours" },
+  { name: TRY_MARK_COOKIE, source: "cloud/src/try/agentsDemo.ts", constant: "CFO_MARK_COOKIE", when: "you invite a second approver in the hands-on demo", why: "a random mark so that this browser cannot also be the second approver", lasts: "3 hours" },
+];
 export const NO_TRACKING_LINE = "No tracking cookies, no cross-site tracking: browser storage only for your sign-in, your settings, the demo's progress and Ask Purser's conversations.";
 /**
  * Cloudflare Web Analytics (20 Dec 2026, the owner; worker/src/webAnalytics.ts): on only when the site's Worker has
@@ -198,6 +214,36 @@ table.pv-sp td.w { color: var(--muted); }
  * 10 Dec (the owner): only the name and the work e-mail, and the team is told of each at once (worker/src/pilotDesk.ts).
  */
 export const PILOT_PRIVACY_LINE = `A pilot request from For companies: your ${PILOT_FIELDS_WORDS}. We use it only to answer you (the steps before a contract, GDPR Art. 6(1)(b)), keep it ${PILOT_RETENTION_WORDS}, then delete it. Stored with Cloudflare and sent at once to the team, its only reader.`;
+/**
+ * Signing in to fill in the pilot form (20 Dec 2026, worker/src/pilotSignin.ts; 21 Dec 2026 GDPR review: Art. 13 and
+ * Art. 14, the provider as the source). What the provider shares, that the sign-in sends the request, what is kept.
+ */
+export const PILOT_SIGNIN_LINES: readonly string[] = [
+  "Signing in is optional: you can type your name and work e-mail instead.",
+  "When you click Continue with GitHub, Google or Microsoft, that provider asks you to agree and then sends us your account's name and verified e-mail address (GitHub: your primary verified address). We ask for nothing else: no contacts, no files, no repositories.",
+  "Signing in sends your request at once, with that name and e-mail address, once the form's own checks pass; the line under the buttons says so before you click.",
+  "We keep the request and which provider you used, never a token of the provider: the access token is used once to read your name and address, then dropped.",
+  "The provider learns that you signed in to Purser, as with any sign-in; what it does with that is in its own privacy notice.",
+  "No AI model reads your request: a person does. An automatic guess at a request's kind ran for one day (15 December 2026) and was removed with everything it had stored.",
+  `A copy of your request, or its erasure before the ${PILOT_RETENTION_WORDS}: write to the privacy address under Contact; we answer ${ANSWER_WITHIN}, to the e-mail address on the request.`,
+];
+/** What Purser's servers log (21 Dec 2026, worker/src/requestLine.ts; every Worker's invocation logs off). */
+export const LOGS_LINE = "Our servers log one line per request: the method, the page's path without its query, the status and the time taken; no network address, no browser, no location. Kept at most 7 days at Cloudflare. Attacks are logged with the network address cut short, a year (security).";
+/**
+ * The Dutch summary (21 Dec 2026, the owner's request: a Dutch section). Plain words, the same facts as the page; the
+ * English page and the record (docs/compliance/gdpr.md) are the full text.
+ */
+export const DUTCH_SUMMARY: readonly string[] = [
+  "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
+  "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
+  "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
+  "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
+  "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen locatie; hooguit 7 dagen.",
+  "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; daarvoor is nog geen doorgiftemechanisme vastgelegd. Zet er geen echte persoonsgegevens in.",
+  "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, aan het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
+  "Klacht? Bij de Autoriteit Persoonsgegevens (autoriteitpersoonsgegevens.nl).",
+];
+
 export const PILOT_PRIVACY_ANCHOR = "#pilot-requests-the-sites-worker";
 
 const sec = (id: string, ic: string, title: string, inner: string) => `<section class="card pv-sec" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h"><span class="ic">${icon(ic, 20)}</span>${esc(title)}</h2>${inner}</section>`;
@@ -283,7 +329,7 @@ export function privacyPage(): string {
     if (!app.includes(`{ method: "${method}", path: "${path}"`)) throw new Error(`cloud/src/app.ts no longer serves ${r.route}`);
   }
   if (!/seven years \(Article 2:10 BW, Article 52 AWR\)/.test(retention.replace(/\s+/g, " "))) throw new Error(`${RETENTION_DOC} no longer keeps the books seven years under Article 2:10 BW and Article 52 AWR`);
-  const company = COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK ${COMPANY_LEGAL.kvk}` : "By its maintainer; no company registered yet";
+  const company = COMPANY_LEGAL ? `Purser, KvK ${COMPANY_LEGAL.kvk}` : "By its maintainer; no company registered yet";
   // The principles (13 Dec 2026), the first the controller as it is (COMPANY_LEGAL, else the maintainer).
   const principles = PRINCIPLES.map((p, i) => ({ ...p, line: i === 0 ? company : p.line }));
   // 21 Dec 2026: the controller's line and card are regions the site's Worker fills from PURSER_LEGAL_ENTITY (src/lib/legalEntity.ts).
@@ -305,6 +351,7 @@ export function privacyPage(): string {
     ${table}
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
+    ${foldHtml("Signing in to the pilot form", PILOT_SIGNIN_LINES.map((l) => esc(l)))}
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
   // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing
   // (src/compliance/gdpr.ts CONTROLLER_ACTIVITIES): per activity its purpose, basis, the interests on (f), how long and
@@ -318,17 +365,23 @@ export function privacyPage(): string {
       esc("A copy of what we hold about you (Art. 15) and its correction (Art. 16)."),
       esc("Erasure (Art. 17), and restriction while a question about it is checked (Art. 18)."),
       esc("Objection (Art. 21): to anything we do on our legitimate interest, at any time. We then stop, unless our grounds override yours or we need it for a legal claim."),
-      esc("Write to the address under Contact; we answer within a month (Art. 12(3))."),
+      esc(`Portability (Art. 20): your data in a common, machine-readable form (JSON).`),
+      esc(`Write to the address under Contact; we answer ${ANSWER_WITHIN} (Art. 12(3)), or tell you within that month why we need two more. We check that it is you against what we already hold (the e-mail address on your request or account), never with an ID document.`),
+      esc("In Purser Cloud you do it yourself: download your own data (GET /v1/me/data) and correct your name (POST /v1/me/name); an owner of your company corrects your e-mail address or erases you. For your company's books, your company decides: Purser processes them for it."),
+      esc(`A vulnerability: ${SECURITY_CONTACT} (security.txt).`),
       `${esc("A complaint: to the Dutch supervisory authority, the Autoriteit Persoonsgegevens.")} ${outLink(AP_URL, "autoriteitpersoonsgegevens.nl")}`,
       esc("Outside the EEA: Ask Purser's questions go to Anthropic in the United States, with no Chapter V safeguard recorded yet; where a service's country is not recorded, the table says so."),
       `${outLink(repoHref("docs/compliance/gdpr.md", "#purser-as-controller-art-301-and-art-13"), "The record")} ${outLink(repoHref("docs/compliance/legitimate-interest.md"), "How each interest was weighed")}`,
     ])}
-    ${foldHtml("What your browser keeps", [
+    ${foldHtml("Cookies, browser storage and logs", [
       ...BROWSER_STORAGE.map((s) => esc(`${s.what[0]!.toUpperCase()}${s.what.slice(1)} (${s.store}).`)),
-      esc(`A cookie, ${RELAY_COOKIE}, only when an operator signs in with a passkey to their own approval relay: needed for that sign-in, and gone after 12 hours.`),
-      esc(`A cookie, ${TRY_MARK_COOKIE}, only when you invite a second approver in the hands-on demo: a random mark so that this browser cannot also be the second approver, gone after 3 hours. No other cookie.`),
+      ...COOKIES.map((c) => esc(`A cookie, ${c.name}, only when ${c.when}: it ${c.why}; ${c.lasts}.`)),
+      esc("No other cookie: none for analytics, advertising or tracking, and each one above only after your own action, for what that action asked for."),
       esc(WEB_ANALYTICS_LINE),
+      esc(LOGS_LINE),
     ])}`);
+  // 21 Dec 2026 (the owner: a Dutch section): the page's facts in Dutch, folded; the English text is the full notice.
+  const dutch = `<section class="card pv-sec" id="nederlands" lang="nl" aria-labelledby="nederlands-h"><h2 id="nederlands-h"><span class="ic">${icon("globe", 20)}</span>${esc("In het Nederlands")}</h2><details class="fold"><summary>${esc("Samenvatting van deze privacyverklaring")}</summary><ul class="pl">${DUTCH_SUMMARY.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details></section>`;
   const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${COMPANY_LEGAL ? esc(controllerLine()) : legalRegion("controller", esc(controllerLine()))}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
@@ -337,7 +390,7 @@ export function privacyPage(): string {
     flow: { invite: false },
     description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
     css: `${PRIVACY_CSS}\n${KIT_CSS}\n${PRIVACY_KIT_CSS}`,
-    body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${contact}`,
+    body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${dutch}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
       "Test money only: no real company's data is held yet.",

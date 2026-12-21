@@ -46,6 +46,7 @@ import { cfErrorResponse } from "./cfErrors.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+import { withRequestLine } from "./requestLine.js";
 import { directoryResponse, signedFetch } from "./webBotAuth.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -458,79 +459,86 @@ export default {
     // Pilot requests are kept 12 months (src/business/pilotRequest.ts): the hourly job deletes the older ones.
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("pilot")).pilotPrune().then(() => undefined));
   },
-  async fetch(req, env): Promise<Response> {
-    // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
-    const toHttps = httpsRedirect(req);
-    if (toHttps) return toHttps;
-    // mta-sts.purseragent.com: the MTA-STS policy and nothing else (../../src/lib/mtaSts.ts).
-    const mtaSts = mtaStsResponse(req);
-    if (mtaSts) return mtaSts;
-    // Purser's pages for Cloudflare's own error screens, the templates the zone's Error Pages read (./cfErrors.ts).
-    const cfError = await cfErrorResponse(req);
-    if (cfError) return cfError;
-    // On the workers.dev address, where the zone's WAF, rate limit and Page Shield do not run: a public page answers 301
-    // to purseragent.com and the pilot form's steps 421; machine endpoints and the passkey pages stay (./canonicalHost.ts).
-    const offZone = canonicalHostResponse(req);
-    if (offZone) return offZone;
-    // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
-    const go = goResponse(req, env.TRY_GO_URL);
-    if (go) return go;
-    // /airwallex's live block: the agents' cards at the Airwallex sandbox, read only, last four digits only (./agentCardsLive.ts).
-    if (new URL(req.url).pathname === AGENT_CARDS_PATH && req.method === "GET") {
-      cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: env.AWX_CARDS_WRITE });
-      const desk = cardsDesk;
-      const body = await agentCardsLive((a) => desk.ask(a), { off: (env.AWX_READ ?? "").trim().toLowerCase() === "off" });
-      return Response.json(body, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
-    }
-    // A public page as Markdown to an agent that asks for it (./core.ts markdownResponse), /try's included.
-    const markdown = markdownResponse(req, PAGES);
-    if (markdown) return markdown;
-    // /try and its page's calls, to purser-try when the binding is there (./tryEngine.ts): the request as it came.
-    const tryEngine = tryEngineResponse(req, env.TRY_ENGINE);
-    if (tryEngine) return tryEngine;
-    // /status and /status.json: the hourly checks, read from their own instance (./statusDesk.ts).
-    const status = await statusResponse(req, env);
-    if (status) return status;
-    // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
-    const uptime = await uptimeResponse(req, env);
-    if (uptime) return uptime;
-    // /openapi.json and /.well-known/x402: where an agent finds the paid x402 endpoints, test money (./agentCommerce.ts).
-    const commerce = agentCommerceResponse(req);
-    if (commerce) return commerce;
-    // Web Bot Auth's key directory, signed by its keys at request time (./webBotAuth.ts); 404 while no key is set.
-    const botKeys = await directoryResponse(req, env);
-    if (botKeys) return botKeys;
-    const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
-    // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
-    if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
-    const path = new URL(req.url).pathname;
-    // /try/sign's test worlds (TRY_SIGN_ENABLED, baked into the bundle): their own instance, their own tables; with
-    // the feature off every one of its paths is a 404, before the relay sees it.
-    const trySign = trySignRoute(path, PAGES);
-    if (trySign) return trySign === "desk" ? env.RELAY.get(env.RELAY.idFromName("try-sign")).fetch(req) : trySignNotFound();
-    // /x402/proof and /api: one x402 desk, one nonce table (./x402.ts).
-    if (isX402Path(path)) return env.RELAY.get(env.RELAY.idFromName("x402")).fetch(req);
-    // /metal's mandate inspector in its own instance: its cache and its daily count of calls stay apart.
-    if (path === METAL_INSPECTOR_PATH) return env.RELAY.get(env.RELAY.idFromName("metal-inspector")).fetch(req);
-    // /proof's "Check it on chain" in its own instance: its cache and its daily count stay apart.
-    if (isAltaTxPath(path)) return env.RELAY.get(env.RELAY.idFromName("alta-tx")).fetch(req);
-    // Try Purser runs in its own instance: its storage and its load stay apart from the approvals.
-    if (path === "/api/try") return env.RELAY.get(env.RELAY.idFromName("try")).fetch(req);
-    // /health and /health/live are the relay's too: it knows when the runner last synced (B7).
-    // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
-    if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
-    // Sign-in to fill in the pilot form (./pilotSignin.ts): stateless, its state in a signed cookie; no Durable Object.
-    const signin = await pilotSigninResponse(req, env as unknown as Record<string, unknown>, { secret: env.RELAY_TOKEN, fetch: (url, init) => fetch(url, init) });
-    if (signin) return signin;
-    // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
-    // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
-    if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()));
-    // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
-    if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
-    if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
-    return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
+  /** Every request, with one request line of Purser's own (./requestLine.ts): method, path without its query, status,
+   *  time. Cloudflare's invocation logs are off (wrangler.jsonc), so no URL query, header or visitor location is logged. */
+  fetch(req, env): Promise<Response> {
+    return withRequestLine(req, () => siteFetch(req, env));
   },
 } satisfies ExportedHandler<Env>;
+
+/** The site's routing, behind the request line. */
+async function siteFetch(req: Request, env: Env): Promise<Response> {
+  // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
+  const toHttps = httpsRedirect(req);
+  if (toHttps) return toHttps;
+  // mta-sts.purseragent.com: the MTA-STS policy and nothing else (../../src/lib/mtaSts.ts).
+  const mtaSts = mtaStsResponse(req);
+  if (mtaSts) return mtaSts;
+  // Purser's pages for Cloudflare's own error screens, the templates the zone's Error Pages read (./cfErrors.ts).
+  const cfError = await cfErrorResponse(req);
+  if (cfError) return cfError;
+  // On the workers.dev address, where the zone's WAF, rate limit and Page Shield do not run: a public page answers 301
+  // to purseragent.com and the pilot form's steps 421; machine endpoints and the passkey pages stay (./canonicalHost.ts).
+  const offZone = canonicalHostResponse(req);
+  if (offZone) return offZone;
+  // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
+  const go = goResponse(req, env.TRY_GO_URL);
+  if (go) return go;
+  // /airwallex's live block: the agents' cards at the Airwallex sandbox, read only, last four digits only (./agentCardsLive.ts).
+  if (new URL(req.url).pathname === AGENT_CARDS_PATH && req.method === "GET") {
+    cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: env.AWX_CARDS_WRITE });
+    const desk = cardsDesk;
+    const body = await agentCardsLive((a) => desk.ask(a), { off: (env.AWX_READ ?? "").trim().toLowerCase() === "off" });
+    return Response.json(body, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  }
+  // A public page as Markdown to an agent that asks for it (./core.ts markdownResponse), /try's included.
+  const markdown = markdownResponse(req, PAGES);
+  if (markdown) return markdown;
+  // /try and its page's calls, to purser-try when the binding is there (./tryEngine.ts): the request as it came.
+  const tryEngine = tryEngineResponse(req, env.TRY_ENGINE);
+  if (tryEngine) return tryEngine;
+  // /status and /status.json: the hourly checks, read from their own instance (./statusDesk.ts).
+  const status = await statusResponse(req, env);
+  if (status) return status;
+  // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
+  const uptime = await uptimeResponse(req, env);
+  if (uptime) return uptime;
+  // /openapi.json and /.well-known/x402: where an agent finds the paid x402 endpoints, test money (./agentCommerce.ts).
+  const commerce = agentCommerceResponse(req);
+  if (commerce) return commerce;
+  // Web Bot Auth's key directory, signed by its keys at request time (./webBotAuth.ts); 404 while no key is set.
+  const botKeys = await directoryResponse(req, env);
+  if (botKeys) return botKeys;
+  const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
+  // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
+  if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
+  const path = new URL(req.url).pathname;
+  // /try/sign's test worlds (TRY_SIGN_ENABLED, baked into the bundle): their own instance, their own tables; with
+  // the feature off every one of its paths is a 404, before the relay sees it.
+  const trySign = trySignRoute(path, PAGES);
+  if (trySign) return trySign === "desk" ? env.RELAY.get(env.RELAY.idFromName("try-sign")).fetch(req) : trySignNotFound();
+  // /x402/proof and /api: one x402 desk, one nonce table (./x402.ts).
+  if (isX402Path(path)) return env.RELAY.get(env.RELAY.idFromName("x402")).fetch(req);
+  // /metal's mandate inspector in its own instance: its cache and its daily count of calls stay apart.
+  if (path === METAL_INSPECTOR_PATH) return env.RELAY.get(env.RELAY.idFromName("metal-inspector")).fetch(req);
+  // /proof's "Check it on chain" in its own instance: its cache and its daily count stay apart.
+  if (isAltaTxPath(path)) return env.RELAY.get(env.RELAY.idFromName("alta-tx")).fetch(req);
+  // Try Purser runs in its own instance: its storage and its load stay apart from the approvals.
+  if (path === "/api/try") return env.RELAY.get(env.RELAY.idFromName("try")).fetch(req);
+  // /health and /health/live are the relay's too: it knows when the runner last synced (B7).
+  // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
+  if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
+  // Sign-in to fill in the pilot form (./pilotSignin.ts): stateless, its state in a signed cookie; no Durable Object.
+  const signin = await pilotSigninResponse(req, env as unknown as Record<string, unknown>, { secret: env.RELAY_TOKEN, fetch: (url, init) => fetch(url, init) });
+  if (signin) return signin;
+  // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
+  // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
+  if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()));
+  // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
+  if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
+  if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
+  return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
+}
 
 /** The Access team's public keys, read at most hourly (./inboxSession.ts). */
 const accessKeys = accessCerts((url, init) => fetch(url, init));

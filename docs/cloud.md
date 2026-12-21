@@ -193,6 +193,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/me/identities/{provider}/finish` | read | Finish linking `{ code, state, browser_secret }`, for the person who started it. |
 | `DELETE /v1/me/identities/{provider}` | read | Unlink your own sign-in account. |
 | `POST /v1/me/language` | read | The signed-in person's own language for the pages: `{ "language": "nl" \| "en" \| null }` (null follows the company's). Sessions only. |
+| `GET /v1/me/data` | read | The signed-in person's own data (GDPR Arts. 15 and 20, 21 Dec 2026, `cloud/src/privacy.ts` `personalDataOf`): their account, access, linked sign-in accounts, passkeys (ids and dates, never a key), sessions and the security events their own actions wrote (the newest 500), as a JSON download. The company's books are the company's (an owner's `GET /v1/export`). Sessions only; this company's rows only. |
+| `POST /v1/me/name` | read | Correct the signed-in person's own display name (GDPR Art. 16): `{ "display_name": "…" }`. Never an erased person, never under a legal hold. Sessions only. |
 | `GET /v1/invoices` | read | Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor). |
 | `GET /v1/invoices/{id}` | read | One invoice, with its earlier versions. |
 | `GET /v1/invoices/{id}/document` | read | The invoice's document, as received. |
@@ -333,6 +335,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `DELETE /v1/users/{id}/passkeys/{credential}` | admin | Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 `last_cfo`: erase them, or add another CFO who signs in first; checked again at commit). |
 | `POST /v1/users/{id}/enrolment` | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). |
 | `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer, clerk); they then enrol a passkey with an enrolment an owner starts. |
+| `POST /v1/users/{id}/profile` | admin | Correct a person's display name or e-mail address (GDPR Art. 16, 21 Dec 2026): `{ display_name?, email? }` (`email: null` clears it); answers which fields changed. A signed-in owner whose passkey was checked in the last five minutes, never a key: the e-mail address is where security notices go, and every owner is told (`person.contact_corrected`). Never an erased person, never under a legal hold. A supplier's bank details only by the payee-change procedure. |
 | `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (bookkeeping records are kept for 7 years). |
 | `GET /v1/export/csv/{format}/{kind}` | read | Supplier invoices (`bills`: `xero`, `quickbooks`, `exact`) or ledger journals (`journals`: `xero`, `exact`) as CSV in that product's import columns; `from` and `to` narrow it. A format export, not a live integration ([connections.md](connections.md)). |
 | `GET /v1/export` | admin | Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read. |
@@ -657,6 +660,11 @@ at once all read the final total and every one was refused; it now counts and re
   target that is their own address, and its record counts both. A staged export still open holds the person's data as it was, so the erasure ends it in the same
   write (its links stop working, its parts leave the store, and the owners see `export.ended_by_erasure`); an export
   being built at that moment is not kept. Every part fetched through a signed link is recorded (`export.part_downloaded`). The bookkeeping records stay: Dutch law keeps them for seven years (Article 52 AWR).
+- **A person's own copy and corrections** (21 Dec 2026, GDPR Arts. 15, 16 and 20): `GET /v1/me/data` gives the
+  signed-in person their own data as a JSON download, from this company only; `POST /v1/me/name` corrects their own name;
+  an owner corrects a person's name or e-mail with `POST /v1/users/{id}/profile`. None of them touches an erased person
+  or a company under a legal hold. How a request is answered: [privacy/data-subject-requests.md](privacy/data-subject-requests.md).
+  Tests: `test/cloud-subject-rights.test.ts`.
 - **Closing:** `POST /v1/close` ends access at once and sets the purge day to the end of a 30-day grace period (30
   November, compliance review; it was seven full years after the year of the last record, on Purser's own authority).
   The daily job (`scheduled`) removes a closed company's rows and documents after that day, leaving a tombstone.

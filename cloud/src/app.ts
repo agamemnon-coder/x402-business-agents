@@ -31,7 +31,7 @@ import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused, PRIVACY_NOTICE } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
@@ -1456,6 +1456,22 @@ export const ROUTES: Route[] = [
     await c.env.sql.run("UPDATE users SET language = ? WHERE tenant_id = ? AND id = ?", [b.language, c.caller!.tenantId, c.caller!.user]);
     return json(200, { language: b.language });
   } },
+  // 21 Dec 2026 (GDPR Arts. 15, 16 and 20; docs/privacy/data-subject-requests.md): a person's own copy of what the cloud
+  // holds about them, and the correction of their own name, without asking an owner. This company's rows only.
+  { method: "GET", path: "/v1/me/data", summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only.", need: "read", run: async (c) => {
+    if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person reads their own data");
+    const res = json(200, await personalDataOf(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now));
+    res.headers.set("content-disposition", 'attachment; filename="purser-my-data.json"');
+    res.headers.set("cache-control", "no-store");
+    return res;
+  } },
+  { method: "POST", path: "/v1/me/name", summary: "Correct the signed-in person's own display name (GDPR Art. 16): { display_name }. Never an erased person, never under a legal hold. Sessions only.", need: "read", run: async (c) => {
+    if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person corrects their own name");
+    const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120) }).strict());
+    const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.caller!.user, { display_name: b.display_name });
+    c.audit.detail = { ...(c.audit.detail ?? {}), rectified: out.changed.join(",") || "nothing" };
+    return json(200, out);
+  } },
 
   { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => json(200, await listInvoices(db(c), c.url.searchParams)) },
   { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, r) : notFound("invoice"); } },
@@ -1875,6 +1891,14 @@ export const ROUTES: Route[] = [
     const t = db(c);
     await t.apply([t.insert("users", { id, display_name: b.display_name, email: b.email ?? null, role: b.role, created_at: c.now.toISOString() })]);
     return json(201, { id, role: b.role });
+  } },
+  { method: "POST", path: "/v1/users/{id}/profile", summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner whose passkey was checked in the last five minutes, never a key (the e-mail address is where security notices go; every owner is told): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure).", need: "admin", run: async (c) => {
+    const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120).optional(), email: z.string().trim().email().max(200).nullable().optional() }).strict().refine((x) => x.display_name !== undefined || x.email !== undefined, "send a display_name or an email"));
+    const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.params[0]!, { ...(b.display_name !== undefined ? { display_name: b.display_name } : {}), ...(b.email !== undefined ? { email: b.email } : {}) });
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: c.params[0]!, rectified: out.changed.join(",") || "nothing" };
+    // The e-mail address is where security notices go (./ownerNotice.ts): every owner is told of a correction.
+    if (out.changed.length) await tellOwners(c, "person.contact_corrected", { person: c.params[0]!, fields: out.changed.join(",") });
+    return json(200, out);
   } },
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (bookkeeping records are kept for 7 years).", need: "admin", run: async (c) => {
     const id = c.params[0]!;

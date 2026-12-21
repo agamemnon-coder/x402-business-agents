@@ -230,11 +230,11 @@ customer authentication, the GDPR, eIDAS, NIS2 and ISO/IEC 27001, with what each
 | SOC 2 | 11 | 8 | 3 | 0 |
 | DORA | 17 | 7 | 8 | 2 |
 | PSD2 SCA | 10 | 6 | 4 | 0 |
-| GDPR | 13 | 2 | 9 | 2 |
+| GDPR | 15 | 2 | 11 | 2 |
 | eIDAS | 4 | 1 | 2 | 1 |
 | NIS2 | 10 | 3 | 5 | 2 |
 | ISO/IEC 27001:2022 | 19 | 7 | 9 | 3 |
-| **All** | 125 | 48 | 63 | 14 |
+| **All** | 127 | 48 | 65 | 14 |
 
 <!-- frameworks:end -->
 

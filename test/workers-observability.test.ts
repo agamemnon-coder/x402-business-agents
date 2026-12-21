@@ -8,14 +8,20 @@
 // move: an OAuth or OpenID provider sends its one-time `code` and `state` to the callback in the query (the protocol's
 // redirect), and a staged export's signed link carries its signature in the query for a browser. The cloud's own request
 // line (cloud/src/app.ts) names the route's pattern, never the URL, so every request is still logged.
+//
+// 21 Dec 2026 (GDPR: data minimisation): the site Worker (worker/wrangler.jsonc) keeps no invocation logs either. Each
+// recorded the full URL (the pilot sign-in callback's code), the headers and Cloudflare's location fields for the visitor
+// (request.cf: city, postal code, latitude and longitude). Its own request line (worker/src/requestLine.ts) names the
+// method, the path, the status and the time, and nothing of the visitor.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testCloud } from "./support/cloud.js";
 import { stripJsonComments } from "./support/wranglerConfig.js";
+import { PATH_MAX, REQUEST_LINE_FIELDS, requestLine, withRequestLine, type RequestLine } from "../worker/src/requestLine.js";
 
 const CONFIGS = ["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc", "worker/wrangler.jsonc"];
-/** Purser Cloud's Workers: no invocation logs (full URLs). The relay (worker/) is unchanged. */
-const NO_URL_LOGS = new Set(["cloud/wrangler.jsonc", "cloud/wrangler.try.jsonc"]);
+/** Every deployed Worker: no invocation logs (full URLs, headers, the visitor's location). */
+const NO_URL_LOGS = new Set(CONFIGS);
 
 describe("each deployed Worker ships its logs (V1.7.2)", () => {
   for (const f of CONFIGS) {
@@ -47,7 +53,42 @@ describe("Purser Cloud's own request line", () => {
   });
 });
 
-describe("the site Worker keeps invocation logs, so its URLs carry no secret (P15-021)", () => {
+describe("the site Worker's own request line: no query, no header, no location (21 Dec 2026)", () => {
+  // A request as Cloudflare hands it over: a query with a one-time code, an address, a user agent and the cf location.
+  const req = (url: string, method = "GET") => Object.assign(new Request(url, { method, headers: { "cf-connecting-ip": "203.0.113.77", "user-agent": "UA-NOT-LOGGED/1.0", cookie: "__Host-pilot_oauth=COOKIE-NOT-LOGGED" } }), {
+    cf: { city: "CITY-NOT-LOGGED", postalCode: "POSTAL-NOT-LOGGED", latitude: "52.1", longitude: "4.3", country: "NL", asn: 64500 },
+  });
+
+  it("carries the method, the path without its query, the status and the time, and nothing else", async () => {
+    const lines: RequestLine[] = [];
+    let t = 1_000;
+    const res = await withRequestLine(req("https://purseragent.com/auth/pilot/google/callback?code=CODE-NOT-LOGGED&state=STATE-NOT-LOGGED#frag"), async () => { t += 42; return new Response(null, { status: 302 }); }, (l) => lines.push(l), () => t);
+    expect(res.status).toBe(302);
+    expect(lines).toEqual([{ level: "info", event: "request", method: "GET", path: "/auth/pilot/google/callback", status: 302, ms: 42 }]);
+    expect(Object.keys(lines[0]!).sort()).toEqual([...REQUEST_LINE_FIELDS].sort());
+    expect(JSON.stringify(lines)).not.toMatch(/NOT-LOGGED|203\.0\.113|52\.1|4\.3|code=|state=|frag/);
+  });
+
+  it("logs a refusal as a warning, a fault as an error (and still throws it), and cuts a long path", async () => {
+    expect(requestLine(req("https://purseragent.com/api/pilot-requests", "POST"), 401, 3).level).toBe("warn");
+    expect(requestLine(req("https://purseragent.com/x"), 429, 3).level).toBe("warn");
+    expect(requestLine(req("https://purseragent.com/x"), 503, 3).level).toBe("error");
+    expect(requestLine(req(`https://purseragent.com/${"a".repeat(500)}`), 404, 1).path).toHaveLength(PATH_MAX);
+    const lines: RequestLine[] = [];
+    await expect(withRequestLine(req("https://purseragent.com/boom?x=1"), async () => { throw new Error("boom"); }, (l) => lines.push(l))).rejects.toThrow("boom");
+    expect(lines.map((l) => [l.status, l.level, l.path])).toEqual([[500, "error", "/boom"]]);
+  });
+
+  it("wraps every request the Worker answers, and is the Worker's only request line", () => {
+    const index = readFileSync("worker/src/index.ts", "utf8");
+    expect(index).toMatch(/fetch\(req, env\): Promise<Response> \{\s*return withRequestLine\(req, \(\) => siteFetch\(req, env\)\);/);
+    // The line reads the URL's path only: never request.cf, a header or the query.
+    const src = readFileSync("worker/src/requestLine.ts", "utf8").replace(/\/\/.*$/gm, "");
+    expect(src).not.toMatch(/\.cf\b|headers|searchParams|\.search\b|\.hash\b/);
+  });
+});
+
+describe("the site Worker's URLs carry no secret, even with invocation logs off (P15-021)", () => {
   it("reads only the harmless query parameters v, view and ref, and no link token in a path", () => {
     const src = readdirSync("worker/src").filter((f) => f.endsWith(".ts")).map((f) => readFileSync(`worker/src/${f}`, "utf8")).join("\n");
     const params = new Set([...src.matchAll(/searchParams\.get\("([^"]+)"\)/g)].map((m) => m[1]));

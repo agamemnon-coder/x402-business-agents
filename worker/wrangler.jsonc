@@ -27,7 +27,11 @@
   "send_email": [{ "name": "PILOT_EMAIL" }],
   // Workers Logs (ASVS V1.7.2): every log line, the request lines and the security.* events among them, leaves the
   // isolate for Cloudflare's log store, every request kept; queried in the dashboard (test/workers-observability.test.ts).
-  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": true } },
+  // No invocation logs (21 Dec 2026, GDPR data minimisation): each recorded the full URL with its query (the pilot
+  // sign-in's one-time code), the request's headers and Cloudflare's location fields for the visitor (request.cf: city,
+  // postal code, latitude, longitude). The Worker's own request line (src/requestLine.ts) names the method, the path
+  // without its query, the status and the time, and nothing of the visitor; every request still has one.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } },
   // Hourly, at minute 41: the synthetic checks behind /status and /status.json (worker/src/statusDesk.ts), stored in the
   // "status" instance of RELAY. Nothing runs until the first deploy with this trigger: /status says no check has run yet.
   // Every five minutes (5 Dec): the uptime monitor (worker/src/uptimeDesk.ts, src/ops/uptime.ts) in the "uptime"

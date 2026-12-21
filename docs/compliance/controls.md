@@ -19,11 +19,11 @@ Each row below maps one requirement of a framework to the Purser controls that a
 | SOC 2 | 11 | 8 | 3 | 0 |
 | DORA | 17 | 7 | 8 | 2 |
 | PSD2 SCA | 10 | 6 | 4 | 0 |
-| GDPR | 13 | 2 | 9 | 2 |
+| GDPR | 15 | 2 | 11 | 2 |
 | eIDAS | 4 | 1 | 2 | 1 |
 | NIS2 | 10 | 3 | 5 | 2 |
 | ISO/IEC 27001:2022 | 19 | 7 | 9 | 3 |
-| **All** | 125 | 48 | 63 | 14 |
+| **All** | 127 | 48 | 65 | 14 |
 
 ## Frameworks
 
@@ -196,19 +196,21 @@ Each row below maps one requirement of a framework to the Purser controls that a
 
 ## GDPR, Regulation (EU) 2016/679
 
-13 requirements: 2 with evidence in the ledger, 9 documented, 2 gaps.
+15 requirements: 2 with evidence in the ledger, 11 documented, 2 gaps.
 
 | Clause | Requirement, in plain words | Purser controls | Status | Missing |
 |---|---|---|---|---|
 | Art. 5(1)(c) | Data minimisation: personal data adequate, relevant and limited to what is necessary. | PC-18, PC-35, PC-16 | documented |  |
 | Art. 5(1)(e) | Storage limitation: kept no longer than necessary. | PC-31, PC-35 | documented | Purser Cloud deletes on its schedule; the runner's check only reports rows past their period |
-| Art. 15 (access) | The data subject's right of access to their personal data. | PC-35 | documented | a user reads their own account (GET /v1/me) and an owner exports the company's data; a person who is not a user (a supplier, a customer) is answered by the controller by hand from that export |
+| Art. 15 (access) | The data subject's right of access to their personal data. | PC-35 | documented | a user downloads their own data (GET /v1/me/data, since 21 Dec 2026; test/cloud-subject-rights.test.ts) and an owner exports the company's data; a pilot request is exported by the owner (POST /api/pilot-requests/subject; test/pilot-subject-rights.test.ts); a person who is not a user (a supplier, a customer) is answered by the controller by hand from the company's export (docs/privacy/data-subject-requests.md) |
+| Art. 16 | The right to rectification of inaccurate personal data. | PC-35 | documented | since 21 Dec 2026 a person corrects their own name (POST /v1/me/name) and an owner a person's name or e-mail with a fresh passkey (POST /v1/users/{id}/profile), never another company's person (test/cloud-subject-rights.test.ts); a supplier's bank details only by the payee-change procedure; a pilot request by a new request and erasure of the old |
 | Art. 17 | The right to erasure, within the limits of Art. 17(3). | PC-35, PC-31 | documented | Purser Cloud erases a person at once and keeps the books (Art. 17(3)(b)); the runner's hash chains are kept or deleted whole, but since 2 December an agent's own words and a person's own message in a new audit row are sealed beside the chain and erasable by crypto-shredding (npm run audit:erase, docs/privacy/crypto-shredding.md); rows written before, decision reasons and supplier names stay on the chain, and copies of the ledger made before an erasure keep the key until they are deleted |
-| Art. 20 | The right to data portability, in a structured, commonly used, machine-readable format. | PC-35 | documented | the company's export (JSON and CSV) is per company, not per person |
+| Art. 20 | The right to data portability, in a structured, commonly used, machine-readable format. | PC-35 | documented | per person since 21 Dec 2026: GET /v1/me/data (JSON) and a pilot request's export (JSON); the company's export (JSON and CSV) per company |
 | Art. 22 | No decision based solely on automated processing with legal or similarly significant effects on a person, without the safeguards Art. 22 sets. | PC-01, PC-03, PC-36 | evidence in ledger | code pays a supplier's invoice alone within the limit the CFO signed; a refusal or hold always goes to a person; no decision about a natural person's credit or rights is made |
 | Art. 25 | Data protection by design and by default. | PC-18, PC-17, PC-35 | documented |  |
 | Art. 28 | Processing on the controller's behalf only under a contract with the terms Art. 28(3) lists, and subprocessors under the same terms. | PC-38, PC-30, PC-35 | **gap** | a gap until a DPA is signed (30 Nov, compliance review: it read documented while nothing was signed). A template (templates/dpa.md) with every Art. 28(3) item exists, not legal advice, not reviewed by counsel and signed with nobody: no business has real data on Purser Cloud; the subprocessors are on their standard terms and no agreement with any of them is recorded |
-| Art. 30 | A record of processing activities. | PC-35, PC-18 | documented | drawn up for the controller to adopt; the controller's name and contact are blanks until a business deploys Purser |
+| Art. 30 | A record of processing activities. | PC-35, PC-18 | documented | for a deployment, drawn up for the controller to adopt, its name and contact blank until a business deploys Purser; for Purser's own activities (R6, R8, R10 to R16) the record names Purser, an eenmanszaak (KvK 99470160), every flow checked on 21 Dec 2026 (docs/compliance/gdpr.md) |
+| Art. 37 | Designate a data protection officer where Art. 37(1) requires one. | PC-35 | documented | assessed on 21 Dec 2026: none required for Purser's processing today, none appointed; to be re-assessed when Purser Cloud holds real companies' books at scale (docs/compliance/gdpr.md, Data protection officer; Counsel: open) |
 | Art. 32 | Security of processing appropriate to the risk, including pseudonymisation, encryption, integrity and resilience. | PC-17, PC-10, PC-01, PC-18 | evidence in ledger | the runner's SQLite file is not encrypted at rest by Purser (an encrypted volume is the owner's) |
 | Art. 33 | Notify a personal data breach to the supervisory authority within 72 hours where feasible. | PC-29 | documented | the controller's duty: incident-response.md has the procedure and template; nothing has been notified (sandbox, test data) |
 | Art. 35 | A data protection impact assessment where processing is likely to result in a high risk. | PC-35, PC-27 | documented | done voluntarily by the maintainer (AI is new technology); no data protection officer or data subject consulted |
@@ -325,11 +327,13 @@ And the parts still open in rows that are mapped:
 - PSD2 SCA RTS Art. 5(1)(a): the approval page draws the amount and payee from the hashed terms it checks itself (test-checked); what it showed is not logged per approval.
 - PSD2 SCA RTS Art. 9(1): both elements sit on one phone; their separation rests on the phone's secure hardware (Art. 9(2), (3)), which Purser has not assessed.
 - GDPR Art. 5(1)(e): Purser Cloud deletes on its schedule; the runner's check only reports rows past their period.
-- GDPR Art. 15 (access): a user reads their own account (GET /v1/me) and an owner exports the company's data; a person who is not a user (a supplier, a customer) is answered by the controller by hand from that export.
+- GDPR Art. 15 (access): a user downloads their own data (GET /v1/me/data, since 21 Dec 2026; test/cloud-subject-rights.test.ts) and an owner exports the company's data; a pilot request is exported by the owner (POST /api/pilot-requests/subject; test/pilot-subject-rights.test.ts); a person who is not a user (a supplier, a customer) is answered by the controller by hand from the company's export (docs/privacy/data-subject-requests.md).
+- GDPR Art. 16: since 21 Dec 2026 a person corrects their own name (POST /v1/me/name) and an owner a person's name or e-mail with a fresh passkey (POST /v1/users/{id}/profile), never another company's person (test/cloud-subject-rights.test.ts); a supplier's bank details only by the payee-change procedure; a pilot request by a new request and erasure of the old.
 - GDPR Art. 17: Purser Cloud erases a person at once and keeps the books (Art. 17(3)(b)); the runner's hash chains are kept or deleted whole, but since 2 December an agent's own words and a person's own message in a new audit row are sealed beside the chain and erasable by crypto-shredding (npm run audit:erase, docs/privacy/crypto-shredding.md); rows written before, decision reasons and supplier names stay on the chain, and copies of the ledger made before an erasure keep the key until they are deleted.
-- GDPR Art. 20: the company's export (JSON and CSV) is per company, not per person.
+- GDPR Art. 20: per person since 21 Dec 2026: GET /v1/me/data (JSON) and a pilot request's export (JSON); the company's export (JSON and CSV) per company.
 - GDPR Art. 22: code pays a supplier's invoice alone within the limit the CFO signed; a refusal or hold always goes to a person; no decision about a natural person's credit or rights is made.
-- GDPR Art. 30: drawn up for the controller to adopt; the controller's name and contact are blanks until a business deploys Purser.
+- GDPR Art. 30: for a deployment, drawn up for the controller to adopt, its name and contact blank until a business deploys Purser; for Purser's own activities (R6, R8, R10 to R16) the record names Purser, an eenmanszaak (KvK 99470160), every flow checked on 21 Dec 2026 (docs/compliance/gdpr.md).
+- GDPR Art. 37: assessed on 21 Dec 2026: none required for Purser's processing today, none appointed; to be re-assessed when Purser Cloud holds real companies' books at scale (docs/compliance/gdpr.md, Data protection officer; Counsel: open).
 - GDPR Art. 32: the runner's SQLite file is not encrypted at rest by Purser (an encrypted volume is the owner's).
 - GDPR Art. 33: the controller's duty: incident-response.md has the procedure and template; nothing has been notified (sandbox, test data).
 - GDPR Art. 35: done voluntarily by the maintainer (AI is new technology); no data protection officer or data subject consulted.

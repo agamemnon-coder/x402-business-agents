@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by an adviser | Data protection officer | People consulted |
 |---|---|---|---|---|---|---|
-| The maintainer; in a deployment, the company (controller) adopts what concerns its data | 0.2 (draft) | 30 November 2026; the data from the code and the measures of 5 December added the same week | Before any real company's data, and on any change of a store, a provider or a flow | No | None appointed | None |
+| The owner of Purser (eenmanszaak, KvK 99470160); in a deployment, the company (controller) adopts what concerns its data | 0.3 (draft; 21 December 2026: AI agents on invoices, the pilot form's sign-in, AI Gateway, logs, rights in product) | 30 November 2026; the data from the code and the measures of 5 December added the same week | Before any real company's data, and on any change of a store, a provider or a flow | No | None appointed | None |
 
 > [!IMPORTANT]
 > **A draft, not legal advice; not reviewed by an adviser.** Test money only: no real company's data is held.
@@ -101,7 +101,8 @@ why it is there and how it is protected. Read from `main` at v1.8.1 and the ASVS
 | Books: suppliers, customers (sole traders among them), bank details, invoices, payments | D1 `vendors`, `invoices`, `payments`, `transactions`, ledger tables (`cloud/src/sync.ts`) | Bookkeeping and payment approval | Tenant-scoped; encrypted at rest by Cloudflare (recorded, [at-rest-platform-2026-12-05.json](../evidence/at-rest-platform-2026-12-05.json)); on the runner only on an encrypted volume (`src/ops/startGate.ts`) | Seven years while the company uses Purser; 30 days after it leaves |
 | Documents and e-mails (supplier staff named in them) | R2 under `t/<tenant>/` (`cloud/src/sync.ts`, `cloud/src/mail.ts`) | The source of each booking | Scanned for malicious content before storage (`src/lib/fileScan.ts`, since 5 Dec); served as downloads only | As the books |
 | Alert targets: phone numbers, e-mail addresses, chat hooks (staff, named recipients) | D1 `alert_targets`, `chat_hooks`, `webhooks` | Telling people a payment waits | Sealed at rest, bound to their row (`cloud/src/sealedFields.ts`) | Until removed |
-| Request logs (visitors, staff) | Workers Logs | Operating the service | The route's pattern only, never a URL or a body (`cloud/src/app.ts`); no invocation logs | Cloudflare's Workers Logs period (action plan) |
+| Request logs (visitors, staff) | Workers Logs | Operating the service | The route's pattern only, never a URL or a body (`cloud/src/app.ts`); the site Worker's line the method, path, status and time, nothing of the visitor (`worker/src/requestLine.ts`); no invocation logs in any Worker since 21 December 2026 (no URL query, header or `request.cf` location) | At most 7 days (Cloudflare's documented maximum; the plan's own period to be confirmed) |
+| A pilot request, and the form's sign-in (people asking for a pilot; Purser controls) | The site Worker's Durable Object, "pilot" instance (`worker/src/pilotDesk.ts`, `worker/src/pilotSignin.ts`) | Answering the request | Only the provider's name kept from a sign-in, never a token; no model reads it; erasure and export on request (`POST /api/pilot-requests/subject`) | 12 months; a sample invoice 90 days at most |
 
 In a production deployment (`DEPLOYMENT=production`) none of the demo's made-up people or companies exist
 (`cloud/src/app.ts` `SAMPLE_ROUTES`, ASVS V14.2.2).
@@ -115,7 +116,7 @@ In a production deployment (`DEPLOYMENT=production`) none of the demo's made-up 
 | Minimisation | Network addresses cut to their network; a card number never reaches Purser or a model; a supplier's bank account shown by its last four where the full number is not needed; the audit log names an inbox sender by domain; an approval alert carries nothing that approves |
 | Accuracy | A supplier's bank details change only through the payee-change procedure (a check outside the system and the CFO's approval) |
 | Storage limitation | Personal data around the books minimised at once on erasure or offboarding; after a company leaves, its books deleted 30 days after its export, or archived seven years only on its instruction ([retention](../privacy/retention.md)) |
-| Rights | Access, export, erasure as routes ([gdpr.md](gdpr.md#data-subjects-rights)) |
+| Rights | Access, export, rectification, erasure as routes, a person's own copy without asking an owner (`GET /v1/me/data`), and the pilot request's export and erasure ([gdpr.md](gdpr.md#data-subjects-rights), [data-subject-requests.md](../privacy/data-subject-requests.md)) |
 | Processors | The [register](third-parties.md); no agreement signed with any yet |
 
 ## Risks and measures
@@ -135,6 +136,24 @@ companies.
 | 8 | **A person relies on wrong AI output** (Ask Purser, an invoice review) | Medium | Low | Advisory only; a person approves every payment above the limit; AI text marked as AI-generated ([ai-act-classification.md](ai-act-classification.md#transparency-art-50)); no decision about a person by a model | Low |
 | 9 | **A breach is not told in time** (one person, no deputy) | Medium | Medium | Each affected company told within 48 hours ([incident-response.md](incident-response.md#personal-data-breaches)); the [breach register](breach-register.md) | Medium until a deputy exists |
 | 10 | **Staff feel monitored** (approval records, sign-in logs) | Low | Low | Records only what approval and security need; the company's own people see them; no behavioural analysis | Low |
+
+## Update of 21 December 2026: today's flows
+
+What changed since version 0.2, and what it does to the risks above.
+
+| Flow | What it does | Effect on the risks | New measure |
+|---|---|---|---|
+| **AI agents on invoices** (Reader, Checker, Coder, Payer under `src/ap/`; Claude reads the invoice) | A model reads a supplier's invoice text, which can name a sole trader and carry bank details; it proposes, code checks, the CFO signs above the limit | Risk 4 (the US transfer) and risk 8 (wrong output) unchanged in kind; a misread payee is caught by the payee-change hold and the CFO's signature over the exact terms (the money path, [assurance.md](../assurance.md)) | None new: the measures of risks 4 and 8 and the money path's seven invariants hold; [ai-impact-assessment.md](ai-impact-assessment.md) |
+| **Claude through Cloudflare AI Gateway** (where the owner routes it; logging and cache off as the register records) | The same text passes Cloudflare on its way to Anthropic | Adds no new store (logging off) but one more party in the path; risk 4 unchanged | Keep the gateway's logging off; record its settings in the register. Counsel: open: name it in the DPA's Annex III |
+| **Sign-in to the pilot form** (GitHub, Google, Microsoft) | The provider sends the person's name and verified e-mail; signing in sends the request at once | New risk 11 below | The line under the buttons says it sends; only the provider's name kept; tokens dropped; two ten-minute cookies |
+| **Invocation logs off in every Worker** | No full URL, header or visitor location kept at Cloudflare | Lowers the risk of a log leak (an OAuth code in a URL; a visitor's location) | `test/workers-observability.test.ts` |
+| **Rights in product** | A person's own copy and name correction in Purser Cloud; a pilot request's export and erasure | Lowers the risk that a right is answered late or not at all | `test/cloud-subject-rights.test.ts`, `test/pilot-subject-rights.test.ts` |
+| **Workers AI on pilot requests** | Removed on 15 December 2026 the day it ran, with its table | No model reads a pilot request: no Art. 22 question | `test/pilot-no-ai.test.ts` |
+
+| # | Risk to people | Likelihood | Severity | Measures in place | Residual |
+|---|---|---|---|---|---|
+| 11 | **A request sent that the person did not mean to send** (signing in sends it at once) | Low | Low | Said under the buttons before the click; only name and e-mail go; erasure on request at once | Low |
+| 12 | **A pilot notice copied to a messaging provider outside the EEA** (Telegram, WhatsApp through CallMeBot, Discord) | Medium (when the owner sets those channels) | Low (a name, a work e-mail, what the person wrote) | Only the channels the owner sets; the notice holds nothing more than the request | Medium until each provider's terms are recorded or one EU channel is kept ([transfers.md](transfers.md#transfer-impact-notes-per-recipient)) |
 
 ## The public chain
 
@@ -161,7 +180,9 @@ no Chapter V mechanism can cover it ([transfers.md](transfers.md)). The rule, in
 | Have this DPIA and the [legitimate-interest assessments](legitimate-interest.md) reviewed | The owner, with a privacy adviser | Any real company's data |
 | Name a deputy for incidents and breaches, or set a breach notice period one person can keep | The owner | Signing the first DPA |
 | Decide whether sole traders may take part in on-chain payments | The owner, with an adviser | Real money on a public chain |
-| Check Cloudflare's Workers Logs period and record it | The owner | Any real company's data |
+| Confirm the plan's Workers Logs period in the dashboard (the documented maximum is 7 days) and that no `request.cf` field appears on a log line after the deploy | The owner | Any real company's data |
+| Record Axiom (the security log's sink) in the register, or leave `LOG_SINK_URL` unset | The owner | Setting the sink |
+| Keep one EU channel for pilot notices, or record Telegram's, CallMeBot's and Discord's terms | The owner | The next pilot request with real data |
 | Sign a DPA with each company, and with each subprocessor | The owner | Any real company's data |
 
 ## Consultation and sign-off

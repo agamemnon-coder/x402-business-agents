@@ -24,6 +24,12 @@ export const PILOT_TEST_NOTICE_PATH = "/api/pilot-requests/test";
 /** The owner's download of a request's sample invoice (GET ?ref=, behind the inbox key, as the list is). */
 export const PILOT_INVOICE_PATH = "/api/pilot-requests/invoice";
 /**
+ * A person's rights over their pilot request (21 Dec 2026, GDPR Arts. 15, 17 and 20): the owner, behind the inbox key,
+ * exports everything held for one e-mail address or one reference, or erases it, when that person asks
+ * (docs/privacy/data-subject-requests.md). POST, a JSON body: the address never travels in a URL.
+ */
+export const PILOT_SUBJECT_PATH = "/api/pilot-requests/subject";
+/**
  * The pilot form's own counter (15 Dec 2026, the owner: "a pilot funnel counter"): the page says when the form is opened
  * and when a person starts filling it in, once per page load each; the Worker counts them per UTC day, with nothing of
  * the person (no cookie, no id, no address kept past the ten-minute rate limit). The sends are the stored requests.
@@ -53,6 +59,18 @@ export const PILOT_STATUSES = ["new", "replied", "done", "spam"] as const;
 export type PilotStatus = (typeof PILOT_STATUSES)[number];
 /** The owner's status change (POST /api/pilot-requests, behind the inbox key): zod, strict; a reference as newReference makes. */
 export const PilotStatusBody = z.object({ reference: z.string().regex(/^[A-Z0-9-]{4,40}$/), status: z.enum(PILOT_STATUSES) }).strict();
+/** What the owner does for a person who asked (PILOT_SUBJECT_PATH): a copy of their data, or its erasure. */
+export const PILOT_SUBJECT_ACTIONS = ["export", "erase"] as const;
+/**
+ * The owner's request for one person (PILOT_SUBJECT_PATH): by the e-mail address on the request (compared without case)
+ * or by its reference, exactly one of the two.
+ */
+export const PilotSubjectBody = z.strictObject({
+  action: z.enum(PILOT_SUBJECT_ACTIONS),
+  email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+$/).optional(),
+  reference: z.string().regex(/^PR-[A-Z0-9]{10}$/).optional(),
+}).refine((b) => (b.email === undefined) !== (b.reference === undefined), "send an email or a reference, exactly one");
+export type PilotSubjectAsk = z.infer<typeof PilotSubjectBody>;
 /** How soon the team answers, in working days (the owner may change it here: every surface reads this one). */
 export const PILOT_REPLY_WORKING_DAYS = 3;
 /** How long a request is kept: 12 months, then deleted by the hourly job (worker/src/index.ts scheduled). */

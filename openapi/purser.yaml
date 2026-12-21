@@ -2698,6 +2698,52 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/me/data":
+    get:
+      operationId: getMyData
+      tags:
+        - Access
+      summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/me/name":
+    post:
+      operationId: setMyName
+      tags:
+        - Access
+      summary: "Correct the signed-in person's own display name (GDPR Art. 16): { display_name }. Never an erased person, never under a legal hold. Sessions only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/invoices":
     get:
       operationId: listInvoices
@@ -4673,6 +4719,37 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/users/{id}/profile":
+    post:
+      operationId: correctUser
+      tags:
+        - Access
+      summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner whose passkey was checked in the last five minutes, never a key (the e-mail address is where security notices go; every owner is told): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
       x-purser-step-up: "always for a session: passkey checked in the last five minutes (whose role holds x-purser-needs)"
       responses:
         "200":

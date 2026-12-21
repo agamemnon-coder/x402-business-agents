@@ -103,24 +103,29 @@ Generated from the [third-party register](../third-parties.json) and the [record
 | **Visa, through Airwallex Airi** | important | Art. 30(2) and 30(3) | none: through Airwallex's sandbox | Yes (R4): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | [exit plan](../exit-plans.md#visa-through-airwallex-airi) |
 | **Alta (formerly Metal)** | critical | Art. 30(2) and 30(3) | none: a public testnet | Yes (R4): written to a public chain, so keep personal data off it ([transfers](../transfers.md)) | [exit plan](../exit-plans.md#alta) |
 | **Anthropic (Claude API)** | important | Art. 30(2) and 30(3) | none: a developer API key on Anthropic's standard terms | Yes (R3, R5, R11): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | [exit plan](../exit-plans.md#anthropic) |
+<<<<<<< HEAD
 | **Amazon Web Services (Bedrock, Claude fallback)** | optional | Art. 30(2) | none: off unless the owner configures it, on AWS's standard terms | No | none (not critical or important) |
 | **Cloudflare Workers AI (Ask Purser's fallback model)** | optional | Art. 30(2) | none: off unless the owner configures it, on Cloudflare's standard terms | No | none (not critical or important) |
 | **Cloudflare** | critical | Art. 30(2) and 30(3) | none negotiated: the maintainer's account on Cloudflare's standard terms | Yes (R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R14, R15): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | [exit plan](../exit-plans.md#cloudflare) |
 | **GitHub** | important | Art. 30(2) and 30(3) | none: the maintainer's account on GitHub's standard terms | No | [exit plan](../exit-plans.md#github) |
+=======
+| **Cloudflare** | critical | Art. 30(2) and 30(3) | none negotiated: the maintainer's account on Cloudflare's standard terms | Yes (R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | [exit plan](../exit-plans.md#cloudflare) |
+| **GitHub** | important | Art. 30(2) and 30(3) | none: the maintainer's account on GitHub's standard terms | Yes (R16): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | [exit plan](../exit-plans.md#github) |
+>>>>>>> e9a9ddd4 (GDPR: every flow in the record, rights in the product, no visitor logs)
 | **T:0** | optional | Art. 30(2) | none: a test account | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Moneybird** | optional | Art. 30(2) | none: a test administration | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Xero** | optional | Art. 30(2) | none: a developer app | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Intuit QuickBooks Online** | optional | Art. 30(2) | none: a developer app | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Exact Online** | optional | Art. 30(2) | none: a developer app | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Odoo** | optional | Art. 30(2) | none | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
-| **Microsoft (Entra ID, Graph, Business Central, Teams)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3, R7, R13): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
+| **Microsoft (Entra ID, Graph, Business Central, Teams)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3, R7, R13, R16): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Google (Sign-In, Gmail, Drive, Sheets)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Apple (Sign in with Apple)** | optional | Art. 30(2) | none: a developer account | Yes (R1): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Slack** | optional | Art. 30(2) | none | Yes (R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
-| **ntfy** | optional | Art. 30(2) | none | Yes (R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
-| **Telegram** | optional | Art. 30(2) | none | No | none (not critical or important) |
-| **CallMeBot** | optional | Art. 30(2) | none | No | none (not critical or important) |
-| **Discord** | optional | Art. 30(2) | none | No | none (not critical or important) |
+| **ntfy** | optional | Art. 30(2) | none | Yes (R7, R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
+| **Telegram** | optional | Art. 30(2) | none | Yes (R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
+| **CallMeBot** | optional | Art. 30(2) | none | Yes (R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
+| **Discord** | optional | Art. 30(2) | none | Yes (R10): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Resend** | optional | Art. 30(2) | none | Yes (R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Twilio** | optional | Art. 30(2) | none | Yes (R7): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **ElevenLabs** | not-in-product | none: not an ICT service the product uses | none | No | none (not critical or important) |

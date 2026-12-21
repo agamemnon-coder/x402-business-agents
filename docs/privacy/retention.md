@@ -44,6 +44,10 @@ personal and financial information"). What is stored, where and on which legal b
 | Hands-on demo companies | Made-up data | 24 hours | Swept (`sweepTry`) |
 | Hands-on demo feedback | A choice and an optional note (up to 200 characters), the hour it came in; no address | 180 days, by the hour it came in | Deleted by the hourly sweep (`sweepTry`, `pruneFeedback`) |
 | Pilot requests (the site's Worker, since 30 November) | Name and work e-mail address (since 10 December; before it also the company and an optional message), the time it came in ([data-inventory.md](data-inventory.md#pilot-requests-the-sites-worker)) | 12 months | Deleted by the site Worker's hourly job (`pilotPrune`) and before every request to its desk; its duplicate keys and rate window after ten minutes |
+| A pilot request erased on request (21 December 2026) | The request and every row beside it: status, optional fields, sign-in provider, sample invoice, duplicate key | Until the person asks | At once, by the owner, `POST /api/pilot-requests/subject` (`erase`); copies in the owner's own channels by hand ([data-subject-requests.md](data-subject-requests.md)) |
+| A pilot request's sample invoice (since 15 December) | One PDF, up to 2 MB | 90 days, or as long as its request if shorter | `prune` |
+| Request logs (Workers Logs, every Worker) | One line per request: method, path or route, status, time; Purser Cloud's also the network cut short (no invocation logs since 21 December 2026 for the site, 30 November for Purser Cloud) | At most 7 days (Cloudflare's documented maximum; the plan's own period to be confirmed) | Cloudflare deletes them |
+| Privacy and security messages (`privacy@`, `security@`) | The sender's address and message, what was done | Proposed: until answered or closed, and a year after (R13, R16; the owner to confirm) | Deleted by the owner from the mailbox |
 
 ## Offboarding a company
 
@@ -134,9 +138,11 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
 
 ## Open items
 
-- The period Cloudflare's Workers Logs keep request lines is the account plan's; the owner should check it. Since 30
-  November Purser Cloud's Workers keep no invocation logs (full URLs, which can carry an OAuth code or an export link's
-  signature: [data-inventory.md](data-inventory.md#purser-cloud-logs)); those kept before stay until that period ends.
+- The period Cloudflare's Workers Logs keep request lines is the account plan's, at most 7 days (Cloudflare's documented
+  maximum, read 21 December 2026); the owner should confirm it. Since 30 November Purser Cloud's Workers, and since 21
+  December 2026 the site's Worker, keep no invocation logs (full URLs, which can carry an OAuth code or an export link's
+  signature, headers and the visitor's location: [data-inventory.md](data-inventory.md#purser-cloud-logs)); those kept
+  before stay until that period ends.
 - The 180 days for the demo's feedback (closed 30 November; it had no automatic deletion) are the engineering team's
   choice, to be confirmed with the adviser like the other periods.
 - The 12 months for a pilot request (30 November) are the owner's decision, to be confirmed with the adviser too.
@@ -170,6 +176,10 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
   hooks are sealed at rest, masked by the API, sent to the real target; older plain rows are sealed by the daily job
   without losing or overwriting a value; without the key nothing new is stored.
 - [test/cloud-worker-entry.test.ts](../../test/cloud-worker-entry.test.ts): the daily job runs every prune.
+- [test/pilot-subject-rights.test.ts](../../test/pilot-subject-rights.test.ts): the owner exports or erases one person's
+  pilot requests by address or reference, never another person's; a wrong key is refused; the address never in a log.
+- [test/cloud-subject-rights.test.ts](../../test/cloud-subject-rights.test.ts): a person's own copy and name correction;
+  an owner's correction of a name or e-mail; never another company's person, an erased person or under a legal hold.
 - [test/pilot-request.test.ts](../../test/pilot-request.test.ts): a pilot request keeps only its two fields (name, work
   e-mail) and the time, refuses any other, is deleted after 12 months (by the hourly job and before any read), and
   only the relay's token reads it.

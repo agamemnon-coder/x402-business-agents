@@ -5,7 +5,7 @@
 // same providers, criticality, locations and contracts as the register. npm run compliance:controls writes the blocks;
 // test/compliance-templates.test.ts fails when a page is behind. Templates, not legal advice; nothing here is a contract.
 
-import { ACTIVITIES, PROCESSOR_ACTIVITIES } from "./gdpr.js";
+import { ACTIVITIES, CONTROLLER_ACTIVITIES, PROCESSOR_ACTIVITIES } from "./gdpr.js";
 import { chapterV, loadRegister, type ChapterV, type Criticality, type Provider, type Register } from "./thirdParties.js";
 
 // A Markdown table cell: pipes escaped, newlines folded (split/join, as in controls.ts, so no regex half-escapes).
@@ -77,7 +77,11 @@ export function subprocessorsBlock(r: Register = loadRegister()): string {
   L.push("| Subprocessor | Service | Data it receives (register: Restricted and Secret) | Activities | Called from | Location (register) | Terms today (register) |", "|---|---|---|---|---|---|---|");
   for (const p of list) {
     const data = p.data_shared.filter((d) => d.level === "Restricted" || d.level === "Secret").map((d) => `${d.what} (${d.level})`).join("; ");
-    L.push(`| **${cell(p.name)}** | ${cell(p.service)} | ${cell(data)} | ${activitiesOf(p.id, PROCESSOR_ACTIVITIES).join(", ")} | ${calledFrom(p)} | ${cell(p.location)} | ${cell(p.contract)} |`);
+    // 21 Dec 2026: a provider that receives personal data only for what Purser itself decides (its own activities, such
+    // as the owner's notices of a pilot request) is not the company's subprocessor; the column says so.
+    const own = activitiesOf(p.id, PROCESSOR_ACTIVITIES);
+    const activities = own.length ? own.join(", ") : `none for the company (Purser's own: ${activitiesOf(p.id, CONTROLLER_ACTIVITIES).join(", ")})`;
+    L.push(`| **${cell(p.name)}** | ${cell(p.service)} | ${cell(data)} | ${activities} | ${calledFrom(p)} | ${cell(p.location)} | ${cell(p.contract)} |`);
   }
   L.push("", "<!-- subprocessors:end -->");
   return L.join("\n");
