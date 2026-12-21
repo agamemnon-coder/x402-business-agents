@@ -187,6 +187,23 @@ describe("the quorum with partners: the CFO, an owner notary and a partner", () 
     expect(w.rail.transfers).toEqual([]);
   }, 90_000);
 
+  it("after the partner threshold moved, a co-signature under the band an earlier verified version pinned is old, not forged; a band no version pinned, or a broken signature, is forged (sentinel-notary)", async () => {
+    const w = await partnerWorld();
+    const doc = readPolicyDoc(w.v2.bundle.terms);
+    const moved = { ...doc.quorum, partners: { ...doc.quorum.partners!, tiers: doc.quorum.partners!.tiers.map((t) => ({ ...t, above: "150.00" })) } };
+    await changePolicy(w, moved, "3", w.partnerReceipts, new Date(Date.now() - 3_600_000));
+    await ownersOnly(w);
+    const old = partnerSig(w, "P1"); // under version 2's band, EUR>200.00
+    storePartner(w, old);
+    expect(notaryRefusalDetail(w.db, w.proposalId)).toMatchObject({ check: "notary_unsigned", reason: expect.stringContaining("an earlier version of the notary policy") });
+    w.db.exec("DELETE FROM notary_partner_cosignatures");
+    storePartner(w, partnerSig(w, "P1", { band: "EUR>999.00" }));
+    expect(notaryRefusalDetail(w.db, w.proposalId)?.check).toBe("notary_tampered");
+    w.db.exec("DELETE FROM notary_partner_cosignatures");
+    storePartner(w, { ...old, ed25519: old.ed25519.slice(0, -4) + (old.ed25519.endsWith("AAAA") ? "BBBB" : "AAAA") });
+    expect(notaryRefusalDetail(w.db, w.proposalId)?.check).toBe("notary_tampered");
+  }, 90_000);
+
   it("a revoked partner counts for nothing, and can never come back", async () => {
     const w = await partnerWorld();
     const doc = readPolicyDoc(w.v2.bundle.terms);
