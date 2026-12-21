@@ -116,6 +116,7 @@ import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow } from "./pilotWindow.js";
+import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
@@ -1059,9 +1060,12 @@ export const ROUTES: Route[] = [
     if (!c.env.outbound) return json(502, { error: "no outbound fetch in this deployment", code: "upstream" });
     return json(200, await probeWorkerTls(c.env.outbound));
   } },
-  { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps). A sandbox company stays one.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps), only with kyb: its completed business identity check (docs/pilot/kyb.md), checked before anything is made. A sandbox company stays one.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict(),
-      sandbox: z.boolean().optional(), pilot: z.boolean().optional() }).strict());
+      sandbox: z.boolean().optional(), pilot: z.boolean().optional(), kyb: KybBody.optional() }).strict(), 16_000);
+    // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
+    if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
+    const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now) : null;
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
     const iso = c.now.toISOString();
@@ -1074,6 +1078,7 @@ export const ROUTES: Route[] = [
     }
     // Where its engine will live, recorded before it has one: the EU unless the deployment says otherwise (./engine/placement.ts).
     await placeNewEngine(c.env.sql, id, c.env.engineJurisdiction ?? DEFAULT_PLACEMENT, c.now);
+    if (kyb) await recordKyb(c.env.sql, id, kyb);
     // The pilot sandbox (./pilot.ts): set here, before the company has a key, and never by the company itself.
     const mode = b.sandbox || b.pilot ? await setCompanyMode(c.env.sql, id, { sandbox: true, pilot: !!b.pilot }, `platform:${c.audit.admin ?? "legacy"}`, c.now) : null;
     const t = new TenantDb(c.env.sql, id);
@@ -1130,6 +1135,23 @@ export const ROUTES: Route[] = [
     return json(200, { mode });
   } },
 
+  { method: "POST", path: "/v1/admin/tenants/{id}/kyb", summary: "For the platform owner, before a company becomes a pilot: its business identity check (docs/pilot/kyb.md): { company_name, registration_number (KvK or its country's register, as given), country (ISO alpha-2), signatory_name, signatory_email (only its domain is kept), company_domain, screening (npm run sanctions:screen: the company and the signatory against the official sanctions list), potential_hit_review?, domain_mismatch_reason?, confirmed: true }. Refused for a company in RU or BY, an exact sanctions hit, a potential hit without the review, a screening of other names, another list or older than 24 hours, or a signatory off the company's domain without a reason. Answers { kyb }.", need: "platform", run: async (c) => {
+    const b = await body(c, KybBody, 12_000);
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
+    const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
+    if (!tenant || tenant.closed_at) return notFound("company");
+    const row = checkKyb(b, `platform:${c.audit.admin ?? "legacy"}`, c.now);
+    await recordKyb(c.env.sql, tenantId, row);
+    logEvent("info", "pilot_kyb_recorded", { tenant: tenantId, result: row.screening.result, domain_match: row.domain_match }, c.now);
+    return json(201, { kyb: row });
+  } },
+  { method: "GET", path: "/v1/admin/tenants/{id}/kyb", summary: "For the platform owner: a company's business identity check as recorded (docs/pilot/kyb.md), or 404.", need: "platform", run: async (c) => {
+    const tenantId = c.params[0]!;
+    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId)) return notFound("company");
+    const row = await kybOf(c.env.sql, tenantId);
+    return row ? json(200, { kyb: row }) : notFound("business identity check");
+  } },
   { method: "POST", path: "/v1/admin/tenants/{id}/mail-route", summary: "For the platform owner: makes (or confirms) a company's mail address, <slug>@<MAIL_DOMAIN> routed to this Worker by a literal Cloudflare Email Routing rule; it is made when the company is made, and this asks again. Answers { mail: { address, routed, created } or { address, routed: false, why } }. It only adds a rule for this address; it never changes or deletes one.", need: "platform", run: async (c) => {
     const tenantId = c.params[0]!;
     if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
@@ -2346,6 +2368,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof URIError) return err(400, "the address is not valid percent-encoding");
     if (e instanceof UnsupportedMediaType) return err(415, e.message);
     if (e instanceof QuotaExceeded) return err(413, e.message);
+    if (e instanceof KybRefused) return json(e.code === "kyb_sanctions_hit" || e.code === "kyb_country" ? 403 : 409, { error: e.message, code: e.code });
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof PrivacyRefused) return err(409, e.message);
     if (e instanceof PersonRefused) return e.code ? json(e.status, { error: e.message, code: e.code }) : err(e.status, e.message);

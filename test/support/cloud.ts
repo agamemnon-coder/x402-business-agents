@@ -1,5 +1,6 @@
 // Purser Cloud in a test: the Worker's own request handler over better-sqlite3 and a temporary directory (no network,
 // no Cloudflare). The platform admin token is a test value; its hash is what the cloud is configured with.
+import { testKyb } from "./pilotKyb.js";
 import { PRIVACY_NOTICE } from "../../cloud/src/privacy.js";
 import type { PayoutSource } from "../../cloud/src/engine/livePayout.js";
 import { createHash } from "node:crypto";
@@ -147,7 +148,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   return {
     env, dir, clock, req, fetch: fetchFn, runnerKey: (apiKey: string) => runners.get(apiKey),
     async tenant(slug, opts = {}) {
-      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true } : {}) } });
+      const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true, kyb: testKyb(`${slug} test company`, clock.now) } : {}) } });
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));
       const id = (r.json.tenant as { id: string }).id, starter = r.json.api_key as string, owner = (r.json.owner as { id: string }).id;
       const pk = softPasskey();

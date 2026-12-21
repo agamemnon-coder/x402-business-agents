@@ -1641,7 +1641,7 @@ paths:
       operationId: postV1AdminTenants
       tags:
         - Platform
-      summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps). A sandbox company stays one."
+      summary: "Create a company and its first owner; returns the owner's API key once. sandbox: true makes it a sandbox company (test IBANs only, no live account or key bound, test money only; docs/pilot/sandbox.md), pilot: true a pilot company (a sandbox with the pilot's invoice quota and test-money caps), only with kyb: its completed business identity check (docs/pilot/kyb.md), checked before anything is made. A sandbox company stays one."
       security:
         - platformAdmin: []
       x-purser-needs: platform
@@ -1745,6 +1745,63 @@ paths:
       tags:
         - Platform
       summary: "For the platform owner: a company's pilot sandbox settings: { sandbox?: true, pilot?, invoice_quota? (invoices a month; null: none), invoice_max_eur?, day_eur?, month_eur?, budget_eur? (the pilot's test-money caps at the shared Airwallex sandbox, whole euros) }. Only for a company made as a sandbox (POST /v1/admin/tenants): an existing company is never turned into one here (409 not_sandbox), and a sandbox is never taken out of it. Answers { mode }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tenants/{id}/kyb":
+    post:
+      operationId: postV1AdminTenantsByIdKyb
+      tags:
+        - Platform
+      summary: "For the platform owner, before a company becomes a pilot: its business identity check (docs/pilot/kyb.md): { company_name, registration_number (KvK or its country's register, as given), country (ISO alpha-2), signatory_name, signatory_email (only its domain is kept), company_domain, screening (npm run sanctions:screen: the company and the signatory against the official sanctions list), potential_hit_review?, domain_mismatch_reason?, confirmed: true }. Refused for a company in RU or BY, an exact sanctions hit, a potential hit without the review, a screening of other names, another list or older than 24 hours, or a signatory off the company's domain without a reason. Answers { kyb }."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    get:
+      operationId: getV1AdminTenantsByIdKyb
+      tags:
+        - Platform
+      summary: "For the platform owner: a company's business identity check as recorded (docs/pilot/kyb.md), or 404."
       parameters:
         - name: id
           in: path

@@ -7,6 +7,7 @@ import { pilotProgress } from "../cloud/src/pilotProgress.js";
 import { ensureSchema } from "../cloud/src/app.js";
 import { setCompanyMode, SPEND_TABLE } from "../cloud/src/pilot.js";
 import { ADMIN_TOKEN, testCloud } from "./support/cloud.js";
+import { recordTestKyb } from "./support/pilotKyb.js";
 
 const NOW = new Date("2026-12-11T20:00:00Z");
 let n = 0;
@@ -20,6 +21,7 @@ describe("a pilot company's onboarding progress", () => {
     await ensureSchema(sql);
     const s0 = await pilotProgress(sql, "t_pilot");
     expect(s0.steps.map((s) => [s.n, s.state])).toEqual([[1, "outside"], [2, "outside"], [3, "open"], [4, "open"], [5, "open"], [6, "open"], [7, "open"], [8, "open"], [9, "open"], [10, "open"]]);
+    await recordTestKyb(sql, "t_pilot", NOW);
     await setCompanyMode(sql, "t_pilot", { sandbox: true, pilot: true }, "u_admin", NOW);
     await event(sql, "t_pilot", "approval_key.added", { person: "u_owner" });
     await event(sql, "t_pilot", "approval_key.pq_bound", { person: "u_owner" });

@@ -19,6 +19,7 @@ import { consolePage } from "../cloud/src/console.js";
 import { fileMail } from "../cloud/src/edge/inbox.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { testCloud } from "./support/cloud.js";
+import { recordTestKyb } from "./support/pilotKyb.js";
 
 const NOW = new Date("2026-12-16T10:00:00Z");
 let n = 0;
@@ -58,6 +59,7 @@ const linksOf = (e: FakeEl): string[] => [...(e.tag === "a" && e.href ? [e.href]
 describe("onboarding progress: the one next step, in words, with its page", () => {
   it("names the first open step, its page, and moves on as the records come in; another company's records move nothing", async () => {
     const sql = await fresh();
+    await recordTestKyb(sql, "t_pilot", NOW);
     await setCompanyMode(sql, "t_pilot", { sandbox: true, pilot: true }, "u_admin", NOW);
     const p0 = await pilotProgress(sql, "t_pilot");
     expect(p0.steps.map((s) => s.id)).toEqual([...STEP_IDS]);
@@ -117,6 +119,7 @@ describe("onboarding progress: the one next step, in words, with its page", () =
 
   it("the Onboarding page renders the next step's words and link first, the quota when it is used, and the Feedback box", async () => {
     const sql = await fresh();
+    await recordTestKyb(sql, "t_pilot", NOW);
     await setCompanyMode(sql, "t_pilot", { sandbox: true, pilot: true }, "u_admin", NOW);
     await event(sql, "t_pilot", "approval_key.added", { person: "u_owner" });
     const progress = JSON.parse(JSON.stringify(await pilotProgress(sql, "t_pilot")));
@@ -220,6 +223,7 @@ describe("a test-money cap: what happened and what to do", () => {
 
   it("still refuses before anything is filed, with those words; under the caps it lets the payment through", async () => {
     const sql = await fresh();
+    await recordTestKyb(sql, "t_cap", NOW);
     await setCompanyMode(sql, "t_cap", { sandbox: true, pilot: true, caps }, "u_admin", NOW);
     const no = await pilotPrecheck(sql, "t_cap", ["1500.00"], NOW).then(() => null, (e: unknown) => e);
     expect(no).toBeInstanceOf(PilotRefused);
