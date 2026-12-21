@@ -229,7 +229,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
 
   // 1 and 2: every check, and in the same transaction the payout rows and the record of the Airwallex batch, under the
   // payout lock: from the moment the floor is judged, these rows count as money under way.
-  const lines = await exclusive(async () => {
+  const lines = await exclusive(db, async () => {
     const pre = submitted ? null : treasuryState(db, await snapshot(db, rails.rail, `pre-exec:${batchId}`));
     let checked: Line[] = [];
     beginExecution<BatchTerms>(db, batchId, (t) => {

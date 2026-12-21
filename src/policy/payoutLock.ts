@@ -5,13 +5,20 @@
 // in parallel both broke the EUR floor). In this process: the runner executes the approvals.
 
 import type { DB } from "../db/open.js";
+import { ledgerKey } from "../db/sameLedger.js";
 
-let queue: Promise<unknown> = Promise.resolve();
+/**
+ * One queue per ledger. Several companies' engines share one process (Purser Cloud's Durable Objects in one isolate):
+ * with one queue for all, a payment of one company that never ended (its object was reset while it read a balance)
+ * stopped every other company's payments there. Two handles on one ledger file still share one queue.
+ */
+const queues = new WeakMap<object, Promise<unknown>>();
 
-/** Runs `fn` when every earlier payout step under the lock is done; the next waits for it. */
-export function exclusive<T>(fn: () => Promise<T> | T): Promise<T> {
-  const run = queue.then(fn, fn);
-  queue = run.then(() => undefined, () => undefined);
+/** Runs `fn` when every earlier payout step under this ledger's lock is done; the next waits for it. */
+export function exclusive<T>(db: DB, fn: () => Promise<T> | T): Promise<T> {
+  const ledger = ledgerKey(db);
+  const run = (queues.get(ledger) ?? Promise.resolve()).then(fn, fn);
+  queues.set(ledger, run.then(() => undefined, () => undefined));
   return run;
 }
 

@@ -66,7 +66,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
   const begun = (name: string) => !!db.prepare("SELECT 1 FROM money_steps WHERE action_id = ? AND step = ?").get(proposalId, name);
 
   // The balances are read and judged, and what this payment speaks for is held, before any other payment can read them.
-  const terms = await exclusive(async () => {
+  const terms = await exclusive(db, async () => {
     const pre = await rail.balancesAll();
     return closedIfRefusedBeforeAnyStep(db, proposalId, () => beginExecution<SupplierPaymentTerms>(db, proposalId, (t) => {
       if (t.kind !== "supplier_payment") throw new Error(`${proposalId} is not a supplier payment`);
@@ -122,7 +122,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         if (found) return { conversionId: found.conversionId, buyAmountCents: found.buyAmountCents, sellAmountCents: found.sellAmountCents, status: found.status, adopted: true };
         if (retry) {
           // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
-          await exclusive(async () => {
+          await exclusive(db, async () => {
             const fresh = await rail.balancesAll();
             if (freeCents(db, fresh, c.sell_currency, undefined, proposalId) - toCents(c.sell_amount) < 0) throw new Error(`${c.sell_currency} would now drop under its floor; a new proposal is needed`);
             hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
@@ -143,7 +143,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         }
       }, now);
       // Recorded, and the hold moved onto the balance it is now in, before any other payment reads the balances.
-      await exclusive(() => db.transaction(() => {
+      await exclusive(db, () => db.transaction(() => {
         const added = db.prepare("INSERT OR IGNORE INTO fx_conversions (conversion_id, quote_id, request_id, buy_amount, sell_amount, status, approval_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .run(conv.conversionId, c.quote_id, c.request_id, fromCents(conv.buyAmountCents), fromCents(conv.sellAmountCents), conv.status, sha);
         if (added.changes === 1) {
@@ -259,7 +259,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     if (keyStopped) throw new Error(`the approval key that signed ${proposalId} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
   }
   // Nothing at Airwallex under this request_id: the floor on fresh balances, and the row written, as one step.
-  await exclusive(async () => {
+  await exclusive(db, async () => {
     const fresh = await rail.balancesAll();
     // After the fresh balance read: a hold set since the execution began (the emergency stop, a pause, a revocation, a
     // blocked payee) stops it before anything is written (outside audit, 22 November).
@@ -324,7 +324,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
  * adoption, recorded it first).
  */
 function record(db: DB, t: SupplierPaymentTerms, tr: Transfer, sha: string): Promise<boolean> {
-  return exclusive(() => {
+  return exclusive(db, () => {
     const r = db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ? AND status = 'SUBMITTING' AND transfer_id IS NULL")
       .run(tr.id, tr.status, new Date().toISOString(), t.transfer_request_id);
     if (r.changes === 1) return true;
