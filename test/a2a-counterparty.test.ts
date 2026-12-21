@@ -4,8 +4,11 @@
 // key cannot make one; another company's or another supplier's task is not found; an invoice in another supplier's name,
 // a replayed messageId with other content, injected text, a field that would approve or set a status, a real IBAN and
 // a revoked key are refused; nothing over A2A approves, proposes or pays, and the amount shown is the company's record.
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { A2A_ERRORS, centsOf, COUNTERPARTY_SKILLS, NO_APPROVAL, supplierInvoiceView, supplierRef } from "../cloud/src/a2aCounterparty.js";
+import { A2A_SKILLS } from "../cloud/src/agentPassRoutes.js";
+import { agentCard, AGENT_SKILLS } from "../cloud/src/discovery.js";
 import { intakeUsage } from "../cloud/src/pilot.js";
 import type { InvoiceView } from "../cloud/src/engine/api.js";
 import { stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -227,5 +230,20 @@ describe("what a supplier sees of an invoice", () => {
   it("reads amounts in integer cents and refs from names", () => {
     expect([centsOf("890.00"), centsOf("0.5"), centsOf("-12.34"), centsOf("12"), centsOf("1,000.00"), centsOf("1e3")]).toEqual([89_000, 50, -1234, 1200, null, null]);
     expect([supplierRef("Stockline Data GmbH"), supplierRef("Café Société S.A."), supplierRef("St\u043eckline"), supplierRef("——")]).toEqual(["stockline-data-gmbh", "cafe-societe-s-a", "st-ckline", null]);
+  });
+});
+
+describe("the card, the code and the integrator's guide say the same", () => {
+  it("names the supplier's skills on the card with their own scheme, and every A2A skill and error in docs/integrations/a2a.md", () => {
+    const card = agentCard("https://cloud.test") as { additionalInterfaces: { url: string }[]; supportsAuthenticatedExtendedCard: boolean; securitySchemes: Record<string, unknown> };
+    const supplierSkills = AGENT_SKILLS.filter((s) => JSON.stringify(s.security ?? []).includes("supplierAgentKey"));
+    expect(supplierSkills.map((s) => s["x-purser"].a2a)).toEqual([...COUNTERPARTY_SKILLS]);
+    for (const s of supplierSkills) expect(s["x-purser"].operations).toEqual(["counterpartyAgentMessage"]);
+    expect(card.additionalInterfaces.map((i) => i.url)).toEqual(["https://cloud.test/v1/agents/a2a", "https://cloud.test/v1/a2a"]);
+    expect(card.supportsAuthenticatedExtendedCard).toBe(true);
+    const doc = readFileSync("docs/integrations/a2a.md", "utf8");
+    for (const k of [...COUNTERPARTY_SKILLS, ...A2A_SKILLS, ...supplierSkills.map((s) => s.id), "supplierAgentKey", "agent/getAuthenticatedExtendedCard", "tasks/get", "tasks/cancel"]) expect(doc, k).toContain(`\`${k}\``);
+    for (const code of Object.values(A2A_ERRORS).filter((n) => n <= -32001 && n >= -32004)) expect(doc, String(code)).toContain(`\`${code}\``);
+    for (const status of ["received", "in_review", "awaiting_cfo", "ready_to_pay", "paid", "rejected"]) expect(doc, status).toContain(`| \`${status}\` |`);
   });
 });
