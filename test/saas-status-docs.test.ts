@@ -292,7 +292,8 @@ describe("/docs on the site", () => {
     const n = nav(DOCS_PAGE);
     expect({ more: /<details class="pmore"><summary class="on">More<\/summary>/.test(n), here: n.includes('<a href="docs" aria-current="page">Docs</a>'), tabs: (n.match(/class="on" aria-current="page"/g) ?? []).length }).toEqual({ more: true, here: true, tabs: 0 });
     expect(nav(pages.home!)).toContain('<a href="docs">Docs</a>');
-    expect(/<footer class="foot">[\s\S]*?<\/footer>/.exec(pages.home!)![0]).toMatch(/<a class="flink" href="docs">Docs<\/a>/);
+    // 21 Dec 2026: the site footer is the shared column navigation (src/ui/footerNav.ts): Docs is under Developers.
+    expect(/<nav class="fnav" aria-label="Footer">[\s\S]*?<\/nav>/.exec(pages.home!)![0]).toMatch(/<a class="flink" href="\/docs">Docs<\/a>/);
   });
 
   it("links only to repository files that exist, and to headings those files have", () => {
