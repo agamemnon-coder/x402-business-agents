@@ -64,7 +64,7 @@ ol.bl-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-templa
 .bl-st { position: relative; display: grid; gap: 6px; align-content: start; padding: 16px; border-radius: 16px; background: var(--sunken); border: 1px solid var(--border); min-width: 0; }
 .bl-st .n { position: absolute; top: 12px; right: 14px; font-size: 14px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bl-st .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-.bl-st.t0 .ic { background: #0b0d12; color: var(--text); border-color: #0b0d12; font-weight: 600; font-size: 14px; letter-spacing: -.02em; }
+.bl-st.t0 .ic { background: #0b0d12; color: #fff; border-color: #0b0d12; font-weight: 600; font-size: 14px; letter-spacing: -.02em; }
 .bl-st.ok .ic { color: var(--ok); }
 :root[data-theme="dark"] .bl-st.t0 .ic { background: #fff; color: #0b0d12; border-color: #fff; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bl-st.t0 .ic { background: #fff; color: #0b0d12; border-color: #fff; } }

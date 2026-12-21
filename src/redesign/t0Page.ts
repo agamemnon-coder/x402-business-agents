@@ -100,7 +100,7 @@ export const T0_CSS = `${T0_CLOSE_CSS}
 .t0s { padding: 20px; display: grid; gap: 14px; min-width: 0; }
 .t0s .t0hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .t0s .t0hd h2 { margin: 0; font-size: 18px; line-height: 1.25; letter-spacing: -.01em; }
-.t0mark { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 9px; background: #0b0d12; color: var(--text); font-weight: 600; font-size: 16px; letter-spacing: -.02em; flex: none; }
+.t0mark { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 9px; background: #0b0d12; color: #fff; font-weight: 600; font-size: 16px; letter-spacing: -.02em; flex: none; }
 :root[data-theme="dark"] .t0mark { background: #fff; color: #0b0d12; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .t0mark { background: #fff; color: #0b0d12; } }
 .t0s .t0what { margin: 0; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 50em; }

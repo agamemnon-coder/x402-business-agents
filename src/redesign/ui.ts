@@ -3,6 +3,7 @@
 // <script> per page, so the pages keep the dashboard's hash-based CSP. Icons are Lucide (src/ui/icons.ts) plus a few
 // drawn here in the same style.
 
+import { OPEN_CSS } from "./openLook.js";
 import { ALTERNATE_LINKS, withContactPoints } from "./agentDiscovery.js";
 import { SITE_BASE_CSS, SITE_LAST_CSS, SITE_TOKENS, siteFontFace } from "../ui/siteLook.js";
 import { formerlyMetal } from "../ui/formerly.js";
@@ -545,7 +546,7 @@ ${ALTERNATE_LINKS}
 ${FOOTER_NAV_CSS}
 ${MOTION_CSS}
 ${o.css}${tour ? TOUR_CSS : ""}
-${SITE_LAST_CSS}${o.invite ? INVITE_CSS : ""}</style>
+${SITE_LAST_CSS}${OPEN_CSS}${o.invite ? INVITE_CSS : ""}</style>
 </head>
 <body>
 ${header(o.tab)}

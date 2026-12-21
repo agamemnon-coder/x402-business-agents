@@ -18,9 +18,9 @@ export function navHtml(current: NavKey | null, id?: string, cls?: string): stri
 
 /** The redesign's row (src/redesign/ui.ts), the same on every page; colours from the page's own tokens. */
 export const NAV_CSS = `.pnav { display: flex !important; align-items: center; gap: 28px !important; flex-wrap: nowrap !important; margin-left: auto !important; background: none !important; border: 0 !important; padding: 0 !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; width: auto !important; }
-.pnav > a { display: inline-flex !important; align-items: center; min-height: 44px; padding: 0 !important; text-decoration: none; color: var(--muted, #5d6068) !important; background: none !important; font: 400 16px/1.2 Inter, system-ui, sans-serif !important; white-space: nowrap; }
+.pnav > a { display: inline-flex !important; align-items: center; min-height: 44px; padding: 0 !important; text-decoration: none; color: var(--text, #17181b) !important; background: none !important; font: 560 16px/1.2 "Mona Sans", Inter, system-ui, sans-serif !important; white-space: nowrap; }
 .pnav > a:hover, .pnav > a.on { color: var(--text, #17181b) !important; }
-.pnav-pilot { display: inline-flex; align-items: center; flex: none; height: 44px; padding: 0 18px; border-radius: 22px; background: var(--raise, rgba(127,127,127,.14)); color: var(--text, #17181b) !important; text-decoration: none; font: 600 16px/1 Inter, system-ui, sans-serif; white-space: nowrap; }
+.pnav-pilot { display: inline-flex; align-items: center; flex: none; height: 46px; padding: 0 20px; border-radius: 12px; background: var(--text, #17181b); color: var(--bg, #fff) !important; text-decoration: none; font: 600 16px/1 Inter, system-ui, sans-serif; white-space: nowrap; }
 ${MENU_CSS}
 @media (max-width: 860px) { header.top nav.pnav.pnav { display: none !important; } .pnav-pilot { margin-left: auto; } }`;
 
@@ -30,11 +30,11 @@ const MARK = '<span class="mark"><svg viewBox="0 0 24 24" width="16" height="16"
 /** One header for every page (design review, 1 Nov): the same height, gutter, brand and order, whatever each page's own
  *  stylesheet said; it wins by selector weight (header.top), so each page keeps its own extra chips and buttons. */
 export const TOP_CSS = `header.top { position: relative; z-index: 50; display: flex; align-items: center; flex-wrap: nowrap; gap: 12px 28px; min-height: 72px; height: auto; padding: 0 max(32px, calc((100% - 1200px) / 2 + 32px)) !important; background: var(--bg, var(--surface, #fff)); border: 0; }
-header.top .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 600 18px/1 Inter, system-ui, sans-serif; letter-spacing: 0; color: var(--text, #17181b); text-decoration: none; white-space: nowrap; }
+header.top .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 650 21px/1 "Mona Sans", Inter, system-ui, sans-serif; letter-spacing: 0; color: var(--text, #17181b); text-decoration: none; white-space: nowrap; }
 header.top .brand .mark { width: 30px; height: 30px; border-radius: 9px; background: var(--text, #17181b); color: var(--bg, #fff); display: inline-grid; place-items: center; flex: none; }
 header.top .brand .mark svg { width: 20px; height: 20px; }
 @media (max-width: 860px) { header.top { min-height: 64px; padding: 0 18px !important; gap: 8px 12px; } }
-@media (max-width: 430px) { header.top button.real { min-height: 44px; } }`;
+@media (max-width: 560px) { header.top button.real { min-height: 44px; } header.top .pnav-pilot { display: none; } header.top > :last-child { margin-left: auto; } }`;
 
 /** Replaces a page's own navigation with the shared one and adds its style (before the page's CSP hash is taken). */
 export function withNav(page: string, current: NavKey | null): string {

@@ -142,7 +142,7 @@ export interface ProofSamples { paid: unknown; refused: unknown }
 
 /** The page, its links and assets absolute. */
 export function verifyBundlePage(samples: ProofSamples): string {
-  const body = `<main><div class="wrap">
+  const body = `<main class="vfy"><div class="wrap">
 <section class="intro">
   <p class="eyebrow">Verify it yourself</p>
   <h1 class="h-sec">Check a payment's signature</h1>
