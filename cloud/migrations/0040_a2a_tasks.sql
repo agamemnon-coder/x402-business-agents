@@ -7,8 +7,10 @@
 -- id and the SHA-256 of what it asked (unique per supplier: the same messageId again answers the same task and files
 -- nothing more; another message under it is refused), its state (filing before the engine is called and while it is not
 -- certain whether the engine filed it, then filed, or failed when nothing was certainly filed), the invoice it filed and
--- its number (to find and adopt it after a lost answer), and how. Each row counts against the supplier's caps (per day,
--- and its share of the company's allowance), written in one statement with them. No invoice text is kept here: the
+-- its number, and the SHA-256 of the document the engine files for it (the task's own key is printed in it, so it is
+-- one task's alone: after a lost answer or a crash the invoice is found and adopted by that hash, never by its number), and how. Each row counts against the supplier's caps (per day,
+-- and its share of the company's allowance), written in one statement with them; a failed task tried again is reserved
+-- again in the same way, counted on the day and in the period it is tried (created_at is when it was last reserved). No invoice text is kept here: the
 -- invoice is the company's own record, read from the engine on every answer; `failure` keeps a refusal's detail for the
 -- company, never told to the supplier.
-CREATE TABLE IF NOT EXISTS a2a_tasks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, counterparty TEXT NOT NULL, key_id TEXT NOT NULL, message_id TEXT NOT NULL, request_sha256 TEXT NOT NULL, skill TEXT NOT NULL CHECK (skill IN ('invoice_submit')), state TEXT NOT NULL CHECK (state IN ('filing', 'filed', 'failed')), invoice_id TEXT, invoice_no TEXT NOT NULL, filed_kind TEXT, failure TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, counterparty, message_id));
+CREATE TABLE IF NOT EXISTS a2a_tasks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, counterparty TEXT NOT NULL, key_id TEXT NOT NULL, message_id TEXT NOT NULL, request_sha256 TEXT NOT NULL, skill TEXT NOT NULL CHECK (skill IN ('invoice_submit')), state TEXT NOT NULL CHECK (state IN ('filing', 'filed', 'failed')), invoice_id TEXT, invoice_no TEXT NOT NULL, doc_sha256 TEXT NOT NULL CHECK (length(doc_sha256) = 64), filed_kind TEXT, failure TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, counterparty, message_id));

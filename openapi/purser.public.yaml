@@ -8140,7 +8140,7 @@ paths:
       operationId: listSupplierAgentKeys
       tags:
         - Agent passports (A2A)
-      summary: "The company's supplier agent keys (never their secrets): each one's id, the supplier's name and binding, when made, its end, when revoked and last used, and how many A2A tasks its supplier started. Reads only."
+      summary: "The company's supplier agent keys (never their secrets), newest first, at most 500 (truncated: true when there are more): each one's id, the supplier's name and binding, when made, its end, when revoked and last used, and how many A2A tasks its supplier started (every one counted). Reads only."
       security:
         - bearer:
             - read

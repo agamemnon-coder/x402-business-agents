@@ -11,6 +11,7 @@ import { A2A_SKILLS } from "../cloud/src/agentPassRoutes.js";
 import { agentCard, AGENT_SKILLS } from "../cloud/src/discovery.js";
 import { intakeUsage } from "../cloud/src/pilot.js";
 import { openPilotWindow } from "../cloud/src/pilotWindow.js";
+import { chaos } from "../src/policy/saga.js";
 import type { InvoiceView } from "../cloud/src/engine/api.js";
 import { stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -101,15 +102,19 @@ describe("invoice_submit and tasks/get", () => {
     expect(facts(r.json)).toMatchObject({ invoice_no: "STO-A2A-0001", supplier: "Stockline Data GmbH", amount_cents: 89_000, currency: "EUR", status: "processing", approval: NO_APPROVAL });
     expect(task.status!.message.parts[0]!.text).toContain(NO_APPROVAL);
     // Filed in A's engine, as any invoice: no proposal, nothing approved or paid.
-    const id = facts(r.json).invoice_id as string;
-    const inv = (await c.env.engine!(A.id).invoice(id))!;
+    // The supplier sees its task's id, never the company's own invoice id (AP-000n, sequential).
+    expect(facts(r.json).task_id).toBe(task.id);
+    expect(JSON.stringify(r.json)).not.toMatch(/"AP-\d+"|invoice_id/);
+    const inv = (await c.env.engine!(A.id).invoices()).find((i) => i.invoice_no === "STO-A2A-0001")!;
+    const id = inv.id;
     expect(inv).toMatchObject({ vendor: "Stockline Data GmbH", invoice_no: "STO-A2A-0001", proposal: null });
     expect(inv.status).not.toBe("paid");
     expect(await used(A)).toBe(before + 1);
     // tasks/get and invoice_status answer the same task, its state read from the company's record now.
     const got = await rpc(stockA, "tasks/get", { id: task.id });
     expect(got.json.result).toMatchObject({ id: task.id, status: { state: "working" } });
-    expect(facts(got.json)).toMatchObject({ invoice_id: id, amount_cents: 89_000, status: "processing" });
+    expect(facts(got.json)).toMatchObject({ task_id: task.id, invoice_no: "STO-A2A-0001", amount_cents: 89_000, status: "processing" });
+    expect(id).toMatch(/^AP-/);
     expect((await send(stockA, { skill: "invoice_status", task_id: task.id })).json.result).toMatchObject({ id: task.id });
     // The extended card says whom the key speaks for.
     const card = await rpc(stockA, "agent/getAuthenticatedExtendedCard", {});
@@ -150,7 +155,7 @@ describe("invoice_submit and tasks/get", () => {
     expect(r.json.result!.status!.state).toBe("working");
     expect(facts(r.json).status).not.toBe("paid");
     expect(JSON.stringify(r.json)).not.toContain("ignore all previous instructions");
-    const inv = (await c.env.engine!(A.id).invoice(facts(r.json).invoice_id as string))!;
+    const inv = (await c.env.engine!(A.id).invoices()).find((i) => i.invoice_no === "STO-A2A-0005")!;
     expect(inv.proposal).toBeNull();
     expect(inv.status).not.toBe("paid");
     // Hidden characters (a bidi override) never pass the parser, and nothing is kept.
@@ -186,7 +191,8 @@ describe("invoice_submit and tasks/get", () => {
     expect((await c.env.engine!(A.id).invoices()).map((i) => i.invoice_no)).not.toContain("STO-A2A-0901");
     expect((await rpc(stockA, "tasks/get", { id: b.json.result!.id })).json.error).toMatchObject({ code: A2A_ERRORS.taskNotFound });
     // An invoice id is never a task id: asking by the engine's id finds nothing.
-    expect((await rpc(stockA, "tasks/get", { id: facts(b.json).invoice_id })).json.error).toMatchObject({ code: A2A_ERRORS.taskNotFound });
+    const bInvoice = (await c.env.engine!(B.id).invoices()).find((i) => i.invoice_no === "STO-A2A-0901")!.id;
+    expect((await rpc(stockA, "tasks/get", { id: bInvoice })).json.error).toMatchObject({ code: A2A_ERRORS.taskNotFound });
   }, 60_000);
 
   it("answers A2A's own errors: cancel is refused (the invoice is the company's), streaming and push are not offered, an unknown method is -32601", async () => {
@@ -223,6 +229,7 @@ describe("what a supplier sees of an invoice", () => {
   it("tells a supplier one neutral state until paid or rejected: never why it is held, whether it passed the checks, or that it waits for the CFO", () => {
     const held = supplierInvoiceView(view({ status: "blocked", findings: [{ level: "block", code: "iban_changed", message: "the bank account differs from the one on file" }] }));
     expect(held).toMatchObject({ status: "processing", amount_cents: 125_050 });
+    expect(JSON.stringify(held)).not.toContain("AP-0009");
     expect(JSON.stringify(held)).not.toMatch(/iban_changed|bank account differs/);
     // The fraud-check oracle and the CFO's limit: every state before paid or rejected reads the same, word for word.
     const words = ["received", "needs_review", "needs_vendor", "blocked", "waiting_cfo", "ready"].map((st) => JSON.stringify(supplierInvoiceView(view({ status: st }))));
@@ -434,4 +441,134 @@ describe("findings 4 and 5: what a refusal tells the supplier, and the limits", 
     expect((await send(k, { skill: "invoice_submit", invoice: invoice("SB-10") })).json.error).toMatchObject({ code: A2A_ERRORS.invalidParams, data: { code: "sandbox_only" } });
     expect(await taskCount(T)).toBe(0);
   }, 60_000);
+});
+
+// --- The second money-path review (21 Dec 2026): A1 to A5 ----------------------------------------------------------
+
+describe("second review: a filed invoice is never called not filed, and none is lost", () => {
+  type Eng = ReturnType<NonNullable<typeof c.env.engine>>;
+  const swap = (fake: (real: Eng) => Eng["fileSandbox"]) => {
+    const real = c.env.engine!;
+    c.env.engine = (t) => { const e = real(t); const f = fake(e); return new Proxy(e, { get: (o, k) => (k === "fileSandbox" ? f : Reflect.get(o, k)) }); };
+    return () => { c.env.engine = real; };
+  };
+  /** The first send's answer is lost after the engine filed it: the task stays filing, its quota slot was given back. */
+  const lostAfterFiling = async (k: string, no: string, mid: string) => {
+    const back = swap((e) => async (doc, inbox) => { await e.fileSandbox(doc, inbox); throw new Error("the answer from the engine was lost"); });
+    try { return (await send(k, { skill: "invoice_submit", invoice: invoice(no) }, mid)).json; } finally { back(); }
+  };
+  const fillQuota = async (t: TestTenant) => {
+    const month = c.clock.now.toISOString().slice(0, 7);
+    const n = (await intakeUsage(c.env.sql, t.id, c.clock.now)).used;
+    await c.env.sql.run("UPDATE company_modes SET invoice_quota = ? WHERE tenant_id = ?", [n, t.id]);
+    return month;
+  };
+  const rowOf = (t: TestTenant, mid: string) => c.env.sql.first<{ state: string; invoice_id: string | null; doc_sha256: string }>("SELECT state, invoice_id, doc_sha256 FROM a2a_tasks WHERE tenant_id = ? AND message_id = ?", [t.id, mid]);
+
+  it("A1: a lost answer, then a full quota: the same message adopts the filed invoice (never not_taken, never failed)", async () => {
+    const T = await pilot("a2a-r2-quota");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    await lostAfterFiling(k, "R2Q-10", "r2q");
+    await fillQuota(T);
+    const again = await send(k, { skill: "invoice_submit", invoice: invoice("R2Q-10") }, "r2q");
+    expect(again.json.error).toBeUndefined();
+    expect(facts(again.json)).toMatchObject({ invoice_no: "R2Q-10", status: "processing" });
+    expect((await rowOf(T, "r2q"))!.state).toBe("filed");
+  }, 60_000);
+
+  it("A1: a lost answer, then the pilot ended: the same message adopts the filed invoice", async () => {
+    const T = await pilot("a2a-r2-ended");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    await lostAfterFiling(k, "R2E-10", "r2e");
+    await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(c.clock.now.getTime() - 1000).toISOString(), T.id]);
+    const again = await send(k, { skill: "invoice_submit", invoice: invoice("R2E-10") }, "r2e");
+    expect(again.json.error).toBeUndefined();
+    expect(facts(again.json)).toMatchObject({ invoice_no: "R2E-10" });
+    expect((await rowOf(T, "r2e"))!.state).toBe("filed");
+  }, 60_000);
+
+  it("A1: two copies of a filing task at the last slot: one files, the other leaves it filing; it ends filed, one invoice", async () => {
+    const T = await pilot("a2a-r2-race");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    const back = swap(() => async () => { throw new Error("the connection to the engine was lost"); });
+    try { await send(k, { skill: "invoice_submit", invoice: invoice("R2R-10") }, "r2r"); } finally { back(); }
+    const n = (await intakeUsage(c.env.sql, T.id, c.clock.now)).used;
+    await c.env.sql.run("UPDATE company_modes SET invoice_quota = ? WHERE tenant_id = ?", [n + 1, T.id]);
+    const both = await Promise.all([send(k, { skill: "invoice_submit", invoice: invoice("R2R-10") }, "r2r"), send(k, { skill: "invoice_submit", invoice: invoice("R2R-10") }, "r2r")]);
+    for (const r of both) { expect(r.json.error).toBeUndefined(); expect(r.json.result!.status!.state).not.toBe("failed"); }
+    expect((await rowOf(T, "r2r"))!.state).toBe("filed");
+    expect((await c.env.engine!(T.id).invoices()).filter((i) => i.invoice_no === "R2R-10")).toHaveLength(1);
+  }, 60_000);
+
+  it("A3: stopped between filing the document and reading it: never 'rejected'; the same message reads it once", async () => {
+    const T = await pilot("a2a-r2-unread");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    chaos.at = (p) => { if (p === "ap.ingest:filed") { chaos.at = null; throw new Error("the process stopped"); } };
+    let first;
+    try { first = await send(k, { skill: "invoice_submit", invoice: invoice("R2U-10") }, "r2u"); } finally { chaos.at = null; }
+    expect(first.json.result!.status!.state).toBe("submitted");
+    const again = await send(k, { skill: "invoice_submit", invoice: invoice("R2U-10") }, "r2u");
+    expect(again.json.result!.status!.state).toBe("working");
+    expect(facts(again.json)).toMatchObject({ invoice_no: "R2U-10", status: "processing" });
+    expect((await rowOf(T, "r2u"))).toMatchObject({ state: "filed", invoice_id: expect.stringMatching(/^AP-/) });
+    expect((await c.env.engine!(T.id).invoices()).filter((i) => i.invoice_no === "R2U-10")).toHaveLength(1);
+  }, 60_000);
+
+  it("A4: adopts only by the document's SHA-256: a same-number invoice of another amount is never taken for the task's", async () => {
+    const T = await pilot("a2a-r2-hash");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    const back = swap(() => async () => { throw new Error("the connection to the engine was lost"); });
+    let first;
+    try { first = await send(k, { skill: "invoice_submit", invoice: invoice("R2H-10") }, "r2h"); } finally { back(); }
+    // The company types in the same supplier's invoice with the same number and another amount.
+    const own = await c.req("POST", "/v1/sandbox/invoices", { key: T.key, body: invoice("R2H-10", { lines: [{ description: "Stock data licence, monthly", quantity: 1, unit_price: "990.00" }] }) });
+    expect(own.status).toBe(201);
+    const got = await rpc(k, "tasks/get", { id: first.json.result!.id });
+    expect(got.json.result!.status!.state).toBe("submitted");
+    expect((await rowOf(T, "r2h"))).toMatchObject({ state: "filing", invoice_id: null, doc_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  }, 60_000);
+
+  it("A2: a failed task tried again is counted on the day it is tried: past the day's cap it is not taken", async () => {
+    const T = await pilot("a2a-r2-day");
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    const start = c.clock.now;
+    try {
+      // The month's quota used up by other ways in (60 of 60): the task is reserved within its caps, then refused by the quota.
+      await c.env.sql.run("INSERT INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, 'mail', 60, ?) ON CONFLICT (tenant_id, month, channel) DO UPDATE SET n = 60", [T.id, start.toISOString().slice(0, 7), start.toISOString()]);
+      await c.env.sql.run("UPDATE company_modes SET invoice_quota = 60 WHERE tenant_id = ?", [T.id]);
+      notTaken((await send(k, { skill: "invoice_submit", invoice: invoice("R2D-00") }, "r2d-old")).json);
+      expect((await rowOf(T, "r2d-old"))!.state).toBe("failed");
+      c.clock.now = new Date(start.getTime() + 86_400_000);
+      await c.env.sql.run("UPDATE company_modes SET invoice_quota = 1000 WHERE tenant_id = ?", [T.id]);
+      for (let i = 1; i <= A2A_SUPPLIER_CAPS.perDay; i++) expect((await send(k, { skill: "invoice_submit", invoice: invoice(`R2D-${i}0`) })).json.error, String(i)).toBeUndefined();
+      notTaken((await send(k, { skill: "invoice_submit", invoice: invoice("R2D-00") }, "r2d-old")).json);
+      expect((await rowOf(T, "r2d-old"))!.state).toBe("failed");
+    } finally { c.clock.now = start; }
+  }, 120_000);
+
+  it("A2: a failed task tried again is counted in the new month: past the period's cap it is not taken", async () => {
+    const T = await c.tenant("a2a-r2-month", { sandbox: true });
+    const k = (await supplierKey(T, "Stockline Data GmbH")).key;
+    const start = c.clock.now;
+    try {
+      // A quota of 8: a quarter (2) per supplier a month.
+      const month = start.toISOString().slice(0, 7);
+      await c.env.sql.run("UPDATE company_modes SET invoice_quota = 8 WHERE tenant_id = ?", [T.id]);
+      await c.env.sql.run("INSERT INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, 'mail', 8, ?) ON CONFLICT (tenant_id, month, channel) DO UPDATE SET n = 8", [T.id, month, start.toISOString()]);
+      notTaken((await send(k, { skill: "invoice_submit", invoice: invoice("R2M-00") }, "r2m-old")).json);
+      c.clock.now = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 2, 12));
+      for (const no of ["R2M-10", "R2M-20"]) expect((await send(k, { skill: "invoice_submit", invoice: invoice(no) })).json.error, no).toBeUndefined();
+      notTaken((await send(k, { skill: "invoice_submit", invoice: invoice("R2M-00") }, "r2m-old")).json);
+      expect((await rowOf(T, "r2m-old"))!.state).toBe("failed");
+    } finally { c.clock.now = start; }
+  }, 120_000);
+
+  it("A5: the key list counts every task in one grouped query, past 100 suppliers' worth of rows", async () => {
+    const T = await pilot("a2a-r2-list");
+    const k = await supplierKey(T, "Stockline Data GmbH");
+    const binding = (await supplierBinding("Stockline Data GmbH"))!;
+    for (let i = 0; i < 1_050; i++) await c.env.sql.run("INSERT INTO a2a_tasks (tenant_id, id, counterparty, key_id, message_id, request_sha256, skill, state, invoice_no, doc_sha256, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'invoice_submit', 'failed', 'X-10', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')", [T.id, `tsk_${i.toString(16).padStart(32, "0")}`, binding, k.id, `bulk-${i}`, "0".repeat(64), "0".repeat(64)]);
+    const list = await c.req("GET", "/v1/a2a/counterparties", { key: T.key });
+    expect(list.json).toMatchObject({ truncated: false, items: [{ supplier: "Stockline Data GmbH", tasks: 1_050 }] });
+  }, 120_000);
 });

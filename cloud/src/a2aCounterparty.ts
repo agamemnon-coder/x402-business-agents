@@ -42,6 +42,7 @@ import { pilotWindow } from "./pilotWindow.js";
 import { BadRequest } from "./read.js";
 import { intakeOne } from "./sandboxRoutes.js";
 import { SubmitInvoice, submittedInvoice } from "./sandboxSubmit.js";
+import type { A2aCaps } from "./tenant.js";
 import type { SandboxInvoice } from "../../src/sandbox/generator.js";
 
 /** The skills only a supplier's agent key asks, at POST /v1/a2a (the card's counterparty skills name these). */
@@ -106,7 +107,7 @@ const CounterpartySkill = z.discriminatedUnion("skill", [
   z.object({ skill: z.literal("invoice_status"), task_id: TASK_ID }).strict(),
 ]);
 
-interface TaskRow { id: string; counterparty: string; key_id: string; message_id: string; request_sha256: string; skill: string; state: "filing" | "filed" | "failed"; invoice_id: string | null; invoice_no: string; filed_kind: string | null; failure: string | null; created_at: string; updated_at: string }
+interface TaskRow { id: string; counterparty: string; key_id: string; message_id: string; request_sha256: string; skill: string; state: "filing" | "filed" | "failed"; invoice_id: string | null; invoice_no: string; doc_sha256: string; filed_kind: string | null; failure: string | null; created_at: string; updated_at: string }
 
 /** What this module needs of a request: the passport routes' context, the engine and the company's mail domain. */
 export interface CounterpartyCtx extends AgentPassCtx {
@@ -141,32 +142,35 @@ const STATUS_WORDS: Record<SupplierStatus, string> = {
 const statusOf = (s: string): SupplierStatus => (s === "paid" ? "paid" : s === "rejected" ? "rejected" : "processing");
 const stateOf = (s: SupplierStatus): "working" | "completed" | "rejected" => (s === "paid" ? "completed" : s === "rejected" ? "rejected" : "working");
 
-/** The invoice as its sender may read it, from the company's record (never from the message that filed it). */
+/** The invoice as its sender may read it, from the company's record (never from the message that filed it); no internal id. */
 export function supplierInvoiceView(v: InvoiceView): Record<string, unknown> {
   const status = statusOf(v.status);
   return {
-    invoice_id: v.id, invoice_no: v.invoice_no, supplier: v.vendor, amount_cents: centsOf(v.total), currency: v.currency, due_date: v.due_date,
+    invoice_no: v.invoice_no, supplier: v.vendor, amount_cents: centsOf(v.total), currency: v.currency, due_date: v.due_date,
     status, status_words: STATUS_WORDS[status], ...(status === "paid" && v.paid_at ? { paid_at: v.paid_at } : {}),
   };
 }
 
 const message = (taskId: string, contextId: string, text: string) => ({ kind: "message", role: "agent", messageId: `msg_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, taskId, contextId, parts: [{ kind: "text", text }] });
 
+/** Every state change of a task: only from the state the caller read (money-path review A1), so no answer overwrites another. */
+async function move(c: CounterpartyCtx, id: string, from: TaskRow["state"], set: Record<string, string | null>): Promise<boolean> {
+  return (await c.db!.change(c.db!.update("a2a_tasks", { id, state: from }, { ...set, updated_at: c.now.toISOString() }))) === 1;
+}
+const reread = async (c: CounterpartyCtx, id: string): Promise<TaskRow> => (await c.db!.one<TaskRow>("a2a_tasks", { id }))!;
+
 /**
- * A task still filing (a lost answer, a crash between the engine and the row): its invoice adopted when the engine holds
- * exactly one of this supplier's with this number that no other task claims. Otherwise it stays filing: never failed.
+ * A task still filing (a lost answer, a crash): its invoice adopted when the engine holds one read from exactly this
+ * task's document (its SHA-256; the task's key is printed in it, so no other task or channel files those bytes). Never
+ * by its number or name. Otherwise it stays filing: never failed.
  */
 async function adopt(c: CounterpartyCtx, row: TaskRow): Promise<TaskRow> {
   const engine = c.env.engine?.(c.db!.tenantId);
   if (!engine || row.state !== "filing") return row;
-  const same = (await engine.invoices()).filter((v) => v.invoice_no === row.invoice_no);
-  const hers: InvoiceView[] = [];
-  for (const v of same) if ((await supplierBinding(v.vendor)) === row.counterparty) hers.push(v);
-  const claimed = new Set((await c.db!.select<{ invoice_id: string }>("a2a_tasks", { invoice_id: { in: hers.map((v) => v.id) } }, { limit: 50 })).map((r) => r.invoice_id));
-  const free = hers.filter((v) => !claimed.has(v.id));
-  if (free.length !== 1) return row;
-  await c.db!.change(c.db!.update("a2a_tasks", { id: row.id, state: "filing" }, { state: "filed", invoice_id: free[0]!.id, filed_kind: "adopted", updated_at: c.now.toISOString() }));
-  return (await c.db!.one<TaskRow>("a2a_tasks", { id: row.id }))!;
+  const held = (await engine.invoices()).filter((v) => v.doc_sha256 === row.doc_sha256);
+  if (held.length !== 1) return row;
+  await move(c, row.id, "filing", { state: "filed", invoice_id: held[0]!.id, filed_kind: "adopted" });
+  return reread(c, row.id);
 }
 
 /** One task as A2A 0.3 shapes it, its state read from the company's record now. */
@@ -177,7 +181,7 @@ async function taskView(c: CounterpartyCtx, given: TaskRow): Promise<Record<stri
   const at = c.now.toISOString();
   if (row.state === "failed") return { ...base, status: { state: "failed", timestamp: row.updated_at, message: message(row.id, contextId, NOT_TAKEN) } };
   if (row.state === "filing") return { ...base, status: { state: "submitted", timestamp: row.updated_at, message: message(row.id, contextId, UNSURE) } };
-  if (!row.invoice_id) return { ...base, status: { state: "rejected", timestamp: row.updated_at, message: message(row.id, contextId, "The company's Purser found no invoice it could take in this document; nothing waits for payment.") } };
+  if (!row.invoice_id) return { ...base, status: { state: "rejected", timestamp: row.updated_at, message: message(row.id, contextId, "The company's Purser read this document and found no invoice in it; nothing waits for payment.") } };
   const engine = c.env.engine?.(c.db!.tenantId);
   const inv = engine ? await engine.invoice(row.invoice_id) : null;
   if (!inv) return { ...base, status: { state: "working", timestamp: at, message: message(row.id, contextId, "Filed; the company's record cannot be read right now. Ask again later.") } };
@@ -186,7 +190,7 @@ async function taskView(c: CounterpartyCtx, given: TaskRow): Promise<Record<stri
   return {
     ...base,
     status: { state: stateOf(status), timestamp: at, message: message(row.id, contextId, `${STATUS_WORDS[status]} ${NO_APPROVAL}`) },
-    artifacts: [{ artifactId: `inv_${row.id.slice(4)}`, name: "invoice", description: "The invoice as the company's record has it now. Amounts are integer cents.", parts: [{ kind: "data", data: { ...facts, approval: NO_APPROVAL } }] }],
+    artifacts: [{ artifactId: `inv_${row.id.slice(4)}`, name: "invoice", description: "The invoice as the company's record has it now. Amounts are integer cents.", parts: [{ kind: "data", data: { task_id: row.id, ...facts, approval: NO_APPROVAL } }] }],
   };
 }
 
@@ -209,7 +213,7 @@ async function ownTask(c: CounterpartyCtx, supplier: string, id: string): Promis
 }
 
 /** The supplier's caps now: a day, and the company's period (its pilot window or month) against its allowance. */
-async function capsOf(c: CounterpartyCtx, tenantId: string): Promise<{ day: string; since: string; perDay: number; perPeriod: number; total: number }> {
+async function capsOf(c: CounterpartyCtx, tenantId: string): Promise<A2aCaps> {
   const iso = c.now.toISOString();
   const mode = await companyMode(c.env.sql, tenantId);
   const win = mode?.pilot ? await pilotWindow(c.env.sql, tenantId, c.now) : null;
@@ -224,27 +228,32 @@ async function capsOf(c: CounterpartyCtx, tenantId: string): Promise<{ day: stri
   };
 }
 
-/** One try at filing a reserved task's invoice. Failed only when nothing was certainly filed; else it stays filing. */
-async function attempt(c: CounterpartyCtx, engine: EngineApi, id: string, inv: SandboxInvoice): Promise<Record<string, unknown>> {
-  const db = c.db!;
+/**
+ * One try at filing a filing task's invoice. `again`: an earlier try may have filed it (the task was already filing when
+ * this request came), so a refusal now proves nothing was filed and the task stays filing (money-path review A1). Only a
+ * first try refused before the engine was asked says failed. Every state change only from filing.
+ */
+async function attempt(c: CounterpartyCtx, engine: EngineApi, row: TaskRow, inv: SandboxInvoice, again: boolean): Promise<Record<string, unknown>> {
   try {
     // "upload": a document handed in through the API, counted against the monthly quota like any other.
     const out = await intakeOne(c, engine, inv, "upload");
     await engine.sync().catch(() => undefined);
-    // The document carries this task's own key (a2a-<task id>): a duplicate is this task's document, filed by an earlier try.
-    await db.apply([db.update("a2a_tasks", { id }, { state: "filed", invoice_id: out.invoice?.id ?? null, filed_kind: out.kind.slice(0, 40), updated_at: c.now.toISOString() })]);
+    // A duplicate with no invoice is this task's document filed and not yet read (A3): never recorded as filed. The
+    // engine reads such a document again on the next try (src/engine/host.ts fileSandbox, resumeUnread).
+    if (out.kind === "duplicate_document" && !out.invoice) return taskView(c, await reread(c, row.id));
+    await move(c, row.id, "filing", { state: "filed", invoice_id: out.invoice?.id ?? null, filed_kind: out.kind.slice(0, 40) });
   } catch (e) {
-    const certain = e instanceof PilotRefused || (e instanceof Error && /nothing was filed$/.test(e.message));
-    if (!certain) {
-      // Not known whether the engine filed it: the task stays filing, and the same message again (or tasks/get) finds out.
-      logEvent("warn", "a2a.filing_unsure", { task: id, error: e instanceof Error ? e.message.slice(0, 120) : "unknown" }, c.now);
-      return taskView(c, (await db.one<TaskRow>("a2a_tasks", { id }))!);
+    const refusedFirst = !again && (e instanceof PilotRefused || (e instanceof Error && /nothing was filed$/.test(e.message)));
+    if (!refusedFirst) {
+      // Not known whether a try filed it: the task stays filing, and the same message again (or tasks/get) finds out.
+      logEvent("warn", "a2a.filing_unsure", { task: row.id, again, error: e instanceof Error ? e.message.slice(0, 120) : "unknown" }, c.now);
+      return taskView(c, await reread(c, row.id));
     }
     // The detail is the company's (its quota, its pilot): kept on the row, never told to the supplier.
-    await db.apply([db.update("a2a_tasks", { id }, { state: "failed", failure: (e as Error).message.slice(0, 300), updated_at: c.now.toISOString() })]);
+    await move(c, row.id, "filing", { state: "failed", failure: (e as Error).message.slice(0, 300) });
     throw notTaken();
   }
-  return taskView(c, (await db.one<TaskRow>("a2a_tasks", { id }))!);
+  return taskView(c, await reread(c, row.id));
 }
 
 /** invoice_submit: the supplier's own invoice into the company's inbox, once per messageId. */
@@ -258,9 +267,17 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, a
   const seen = await db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId });
   if (seen && seen.request_sha256 !== sha) throw new RpcRefused(A2A_ERRORS.invalidParams, "message_replayed", "this messageId was already used for another message; nothing was filed. A new invoice needs a new messageId");
   if (seen?.state === "filed") return taskView(c, seen);
+  // A task still filing: its own document looked for first, before any quota or pilot check (A1).
+  if (seen?.state === "filing") {
+    const adopted = await adopt(c, seen);
+    if (adopted.state !== "filing") return taskView(c, adopted);
+  }
   // The key speaks for one supplier, by its exact name: another name (a look-alike, another script) is refused.
   if ((await supplierBinding(parsed.data.supplier.name)) !== supplier) throw new RpcRefused(A2A_ERRORS.invalidParams, "another_supplier", "this key speaks for one supplier: the invoice names another; nothing was filed");
-  if (!(await companyMode(c.env.sql, caller.tenantId))?.sandbox) throw new RpcRefused(A2A_ERRORS.invalidParams, "sandbox_only", "this company takes invoices over A2A in its sandbox or pilot only (test money); nothing was filed");
+  if (!(await companyMode(c.env.sql, caller.tenantId))?.sandbox) {
+    if (seen?.state === "filing") return taskView(c, seen);
+    throw new RpcRefused(A2A_ERRORS.invalidParams, "sandbox_only", "this company takes invoices over A2A in its sandbox or pilot only (test money); nothing was filed");
+  }
   const engine = c.env.engine?.(caller.tenantId);
   if (!engine) throw new RpcRefused(A2A_ERRORS.invalidParams, "sandbox_only", "the engine is not switched on for this cloud; nothing was filed");
   const id = seen?.id ?? `tsk_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`;
@@ -269,22 +286,35 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, a
     if (e instanceof PilotRefused || e instanceof BadRequest) throw new RpcRefused(A2A_ERRORS.invalidParams, e instanceof PilotRefused ? e.code : "invalid_invoice", `${e.message}; nothing was filed`);
     throw e;
   }
-  if (seen) {
-    // A try that certainly filed nothing is tried again under its own task; one still filing is tried again too (its
-    // document is the same file, so the engine answers with the invoice it already holds).
-    if (seen.state === "failed" && (await db.change(db.update("a2a_tasks", { id, state: "failed" }, { state: "filing", failure: null, updated_at: c.now.toISOString() }))) !== 1) return taskView(c, (await db.one<TaskRow>("a2a_tasks", { id }))!);
-    return attempt(c, engine, id, inv);
+  // The document's SHA-256 as the engine will file it (deterministic; the task's key is in it): what a later try adopts by.
+  const doc = await engine.sandboxDocument(inv);
+  if (seen?.state === "filing") {
+    // The same task's document must be the same bytes; if it is not (the company renamed meanwhile), filing it would make a
+    // second document: it stays filing, and tasks/get adopts the first one when it is read.
+    if (doc.sha256 !== seen.doc_sha256) return taskView(c, seen);
+    return attempt(c, engine, seen, inv, true);
+  }
+  const caps = await capsOf(c, caller.tenantId);
+  if (seen?.state === "failed") {
+    // A failed try certainly filed nothing: tried again under its own task, reserved again against today's and this
+    // period's caps in one statement (A2), and only by one request at a time.
+    if (!(await db.rereserveA2aTask(id, supplier, c.now.toISOString(), caps))) {
+      const now = await reread(c, id);
+      if (now.state === "failed") throw notTaken();
+      return taskView(c, now);
+    }
+    return attempt(c, engine, await reread(c, id), inv, false);
   }
   // The task and the supplier's caps in one statement, before the engine is called: two at once file one invoice, and
   // no supplier takes more than its share of the company's invoices.
-  const got = await db.reserveA2aTask({ id, counterparty: supplier, key_id: caller.principal, message_id: messageId, request_sha256: sha, invoice_no: parsed.data.invoice_no, at: c.now.toISOString() }, await capsOf(c, caller.tenantId));
+  const got = await db.reserveA2aTask({ id, counterparty: supplier, key_id: caller.principal, message_id: messageId, request_sha256: sha, invoice_no: parsed.data.invoice_no, doc_sha256: doc.sha256, at: c.now.toISOString() }, caps);
   if (got === "capped") throw notTaken();
   if (got === "conflict") {
     const other = await db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId });
     if (other && other.request_sha256 === sha) return taskView(c, other);
     throw new RpcRefused(A2A_ERRORS.invalidParams, "message_replayed", "this messageId was already used for another message; nothing was filed");
   }
-  return attempt(c, engine, id, inv);
+  return attempt(c, engine, await reread(c, id), inv, false);
 }
 
 /** The authenticated extended card (A2A 0.3): the public card, and whom this key speaks for. */
@@ -370,11 +400,12 @@ export function counterpartyRoutes<C extends CounterpartyCtx>(kit: CounterpartyK
       const k = await newApiKey(c.db!, { name: label, scopes: ["read"], caller: who, purpose, expiresInDays: b.expires_in_days ?? A2A_SUPPLIER_KEY_MAX_DAYS, now: c.now });
       return kit.json(201, { id: k.id, api_key: k.key, supplier: name, supplier_id: binding, endpoint: `${c.env.origin}/v1/a2a`, agent_card: `${c.env.origin}/.well-known/agent-card.json`, skills: [...COUNTERPARTY_SKILLS], expires_at: k.expires_at, approves_payments: false, note: "shown once: hand it to the supplier's agent over a channel you trust" });
     } },
-    { method: "GET", path: "/v1/a2a/counterparties", summary: "The company's supplier agent keys (never their secrets): each one's id, the supplier's name and binding, when made, its end, when revoked and last used, and how many A2A tasks its supplier started. Reads only.", need: "read", run: async (c) => {
-      const keys = await c.db!.select<{ id: string; name: string; purpose: string; created_at: string; expires_at: string | null; revoked_at: string | null; last_used_at: string | null }>("api_keys", { purpose: { op: "<", v: "a2a-supplier;" } }, { order: ["created_at"], desc: true, limit: 500 });
+    { method: "GET", path: "/v1/a2a/counterparties", summary: "The company's supplier agent keys (never their secrets), newest first, at most 500 (truncated: true when there are more): each one's id, the supplier's name and binding, when made, its end, when revoked and last used, and how many A2A tasks its supplier started (every one counted). Reads only.", need: "read", run: async (c) => {
+      const keys = await c.db!.select<{ id: string; name: string; purpose: string; created_at: string; expires_at: string | null; revoked_at: string | null; last_used_at: string | null }>("api_keys", { purpose: { op: "<", v: "a2a-supplier;" } }, { order: ["created_at"], desc: true, limit: 1000 });
       const own = keys.filter((k) => supplierOfA2aKey(k.purpose) !== null);
-      const tasks = await c.db!.select<{ counterparty: string }>("a2a_tasks", { counterparty: { in: [...new Set(own.map((k) => supplierOfA2aKey(k.purpose)!))] } }, { limit: 1000 });
-      return kit.json(200, { endpoint: `${c.env.origin}/v1/a2a`, items: own.map((k) => { const s = supplierOfA2aKey(k.purpose)!; return { id: k.id, supplier: k.name.replace(/^A2A: /, ""), supplier_id: s, created_at: k.created_at, expires_at: k.expires_at, revoked_at: k.revoked_at, last_used_at: k.last_used_at, tasks: tasks.filter((t) => t.counterparty === s).length }; }) });
+      // One grouped count for the company (its id bound, invariant 4): no parameter per supplier, no cap on the counts.
+      const counts = new Map((await c.env.sql.all<{ counterparty: string; n: number }>("SELECT counterparty, COUNT(*) AS n FROM a2a_tasks WHERE tenant_id = ? GROUP BY counterparty", [c.db!.tenantId])).map((r) => [r.counterparty, Number(r.n)]));
+      return kit.json(200, { endpoint: `${c.env.origin}/v1/a2a`, truncated: own.length > 500 || keys.length === 1000, items: own.slice(0, 500).map((k) => { const s = supplierOfA2aKey(k.purpose)!; return { id: k.id, supplier: k.name.replace(/^A2A: /, ""), supplier_id: s, created_at: k.created_at, expires_at: k.expires_at, revoked_at: k.revoked_at, last_used_at: k.last_used_at, tasks: counts.get(s) ?? 0 }; }) });
     } },
   ];
 }
