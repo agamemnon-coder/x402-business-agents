@@ -130,8 +130,8 @@ export interface PilotOptions {
   adminToken: string;
   /**
    * The owner's inbox key (14 Dec 2026, the owner: "our own platform to receive these requests on the website"): the
-   * Worker secret PILOT_INBOX_KEY, read by /inbox. It reads the requests only, as the relay token does here; at least
-   * INBOX_KEY_MIN characters, else it opens nothing.
+   * Worker secret PILOT_INBOX_KEY, read by /inbox. It reads the requests only. At least INBOX_KEY_MIN
+   * characters, else it opens nothing; with one, the relay token no longer reads them.
    */
   inboxKey?: string;
   now?: () => Date;
@@ -410,7 +410,7 @@ export class PilotDesk {
     return form ? htmlAnswer(status, "Received", [message]) : json(status, { received: true, reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message });
   }
 
-  /** The owner's key (the relay token or the inbox key), or the refusal; a wrong key counts toward FAILS_MAX. */
+  /** The owner's key (the inbox key; the relay token only while there is none), or the refusal; a wrong key counts toward FAILS_MAX. */
   private async refuseUnlessOwner(req: Request): Promise<Response | null> {
     const fail = `fail:${this.addr(req)}`;
     if (this.count(fail) >= FAILS_MAX) return json(429, { error: "too many failed attempts from this address; wait ten minutes" });
@@ -420,7 +420,9 @@ export class PilotDesk {
     // the minimum length counts the key itself, never the whitespace around it.
     const key = this.o.inboxKey?.trim() ?? "";
     const inbox = key.length >= INBOX_KEY_MIN ? key : null;
-    if (!given || !((await sameSecret(given, this.o.adminToken)) || (inbox !== null && (await sameSecret(given, inbox))))) {
+    // 21 Dec 2026 (security audit): once there is an inbox key, only it reads people's requests; the relay token, which
+    // sits on the runner's machine, does so only on a deployment without one.
+    if (!given || !(await sameSecret(given, inbox ?? this.o.adminToken))) {
       this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", fail, this.now().getTime());
       return json(401, { error: "the key is missing or wrong" });
     }

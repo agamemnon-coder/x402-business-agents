@@ -96,7 +96,7 @@ describe("a pilot request's data-subject rights (Arts. 15, 17, 20)", () => {
     expect((await ask(d, { action: "erase", email: "ada@northwind.example" }, "wrong-key")).status).toBe(401);
     expect(count(db, "pilot_requests")).toBe(1);
     for (const bad of [{ action: "export" }, { action: "export", email: "ada@northwind.example", reference: "PR-AAAAAAAAA1" }, { action: "delete", email: "ada@northwind.example" }, { action: "export", email: "ada@northwind.example", extra: 1 }, { action: "export", email: "%" }]) {
-      expect((await ask(d, bad, TOKEN)).status, JSON.stringify(bad)).toBe(400);
+      expect((await ask(d, bad, INBOX)).status, JSON.stringify(bad)).toBe(400);
     }
     expect(PilotSubjectBody.safeParse({ action: "erase", reference: "PR-AAAAAAAAA1" }).success).toBe(true);
     // Never by GET: the address would travel in a URL.

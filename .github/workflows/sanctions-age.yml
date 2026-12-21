@@ -1,0 +1,40 @@
+# The committed sanctions list must stay under 7 days old (sanctions.max_age_days): older, and Purser holds every payment
+# above the limit to pay alone, the public demo's too. This check turns red from day 5, two days before that, and
+# GitHub tells the owner. The fix: npm run sanctions:update, a pull request with its two files, merge, deploy
+# (docs/security/sanctions-screening.md). It reads one committed file: no secret, no write, no install.
+name: sanctions-age
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  age:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # read the committed record
+    steps:
+      - name: Harden the runner (block all but GitHub)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The list's age (red from day 5; payments are held from day 7)
+        run: |
+          node -e '
+            const r = JSON.parse(require("node:fs").readFileSync("docs/evidence/sanctions/record.json", "utf8"));
+            const days = (Date.now() - Date.parse(r.built_at)) / 86400000;
+            if (!(days >= 0)) { console.log("::error::the record has no readable date"); process.exit(1); }
+            const held = new Date(Date.parse(r.built_at) + 7 * 86400000).toISOString().slice(0, 16);
+            console.log(`${r.version}: ${days.toFixed(1)} days old; payments above the limit are held from ${held} UTC`);
+            if (days >= 5) { console.log(`::error title=sanctions list almost too old::run npm run sanctions:update, merge and deploy before ${held} UTC`); process.exit(1); }
+          '
