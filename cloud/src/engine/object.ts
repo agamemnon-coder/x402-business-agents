@@ -29,6 +29,8 @@ import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
 import type { ResumeReport } from "../../../src/engine/host.js";
+// The one runtime import beside the engine's types: every line goes through the cloud's redaction (../log.ts).
+import { logEvent } from "../log.js";
 
 /** retry_ms: the object asks to be read less often (its limit on the events); come back after that many milliseconds. */
 export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number };
@@ -162,7 +164,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       done = await run;
     } catch (e) {
       // Tried again in an hour, as any reconciliation.
-      console.error(`the engine's reconciliation failed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_reconcile_failed", { error: e });
       sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
       return;
     } finally { this.running.delete(run); }
@@ -184,7 +186,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?)", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
       await this.nextAlarm();
     } catch (e) {
-      console.error(`the engine's reconciliation could not be armed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_reconcile_arm_failed", { error: e });
     }
   }
 
@@ -216,7 +218,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       report = await run;
     } catch (e) {
       // The row "again" stays: the next try is at the backoff's time.
-      console.error(`the engine's resume failed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_resume_failed", { error: e });
       return;
     } finally { this.running.delete(run); }
     if (!report) {
@@ -324,7 +326,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     if (!this.host) {
       const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId)).then(async (h: EngineHandle) => {
         // Open item A: what a crash left unfinished is resumed on the alarm. Arming it never stops the engine from opening.
-        try { await this.started(h); } catch (e) { console.error(`the engine's resume could not be armed: ${e instanceof Error ? e.message : String(e)}`); }
+        try { await this.started(h); } catch (e) { logEvent("error", "engine_resume_arm_failed", { error: e }); }
         return h;
       });
       this.host = host;

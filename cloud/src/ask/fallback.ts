@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { AI_EVENTS, aiUnavailable, breakerFailed, breakerState, breakerSucceeded, type AiLog } from "../../../src/lib/aiChain.js";
 import { minimiseForModel } from "../../../src/lib/modelMinimise.js";
+import { logEvent } from "../log.js";
 import { askCostMicros, type ApiMessage, type AskModel, type AskRequest, type AskStream, type AskTurnEnd, type Block } from "./model.js";
 
 /** The words every fallback answer starts with. */
@@ -28,7 +29,7 @@ export interface WorkersAi { run(model: string, input: Record<string, unknown>):
 const ModelId = z.string().trim().regex(/^@cf\/[a-z0-9-]{1,40}\/[a-z0-9._-]{1,100}$/);
 const Answer = z.object({ response: z.string().max(40_000), usage: z.object({ prompt_tokens: z.number().int().nonnegative().optional(), completion_tokens: z.number().int().nonnegative().optional() }).partial().optional() }).passthrough();
 
-const defaultLog: AiLog = (event, fields) => console.warn(JSON.stringify({ level: "warn", event, ...(fields ?? {}) }));
+const defaultLog: AiLog = (event, fields) => logEvent("warn", event, fields ?? {});
 
 /** The fallback model from the env, or null (off): the binding and a model id of the form @cf/<owner>/<model>. */
 export function workersAiFrom(env: { AI?: WorkersAi | undefined; AI_FALLBACK_WORKERS_AI_MODEL?: string | undefined }, log: AiLog = defaultLog): { ai: WorkersAi; model: string } | null {
