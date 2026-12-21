@@ -88,7 +88,8 @@ function memoryDocs(): DocStore {
   };
 }
 
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string> }
+/** trial: a trial company (../try/pilotFiveCompany.ts): no Airwallex sandbox transfer of its payments (the simulated bank alone). */
+interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null; revocations: Set<string>; trial: boolean }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -131,7 +132,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known };
+  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, trial: "maxDocuments" in pilotFive };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -166,9 +167,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
         const out = await (await acts()).propose(invoiceId, via);
-        const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
+        const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
-          company: tenantId, proposalId, termsSha256, terms, source: env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
+          company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
           keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } },
         }));
       },
@@ -232,7 +233,8 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         const h0 = await host();
         const out = await (await acts()).runAt(id, () => h0.paySigned(id, sent, credential, pq));
         if (!env.livePayout || !out || "bad" in out || (out.outcome !== "paid" && out.outcome !== "paid_once")) return out;
-        const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
+        const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
+        if (trial) return out;
         const t = h.terms(id);
         if (!t) return out;
         const note = await sandboxPayout({

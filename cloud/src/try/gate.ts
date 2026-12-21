@@ -86,7 +86,7 @@ export const PILOT_FIVE_ROUTES: readonly string[] = ["GET /v1/pilot/state", "POS
  */
 export async function tryGate(sql: Sql, tenantId: string, method: string, pattern: string, now: Date): Promise<void> {
   const row = await sql.first<{ expires_at: string; wiped_at: string | null }>("SELECT expires_at, wiped_at FROM try_companies WHERE tenant_id = ?", [tenantId]);
-  if (!row || row.wiped_at || row.expires_at <= now.toISOString()) throw new TryRefused(410, "gone", "Your test company was deleted after 24 hours.");
+  if (!row || row.wiped_at || row.expires_at <= now.toISOString()) throw new TryRefused(410, "gone", "Your test company was deleted: its time was up, or it was deleted on request.");
   const route = `${method} ${pattern}`;
   if (TRY_ROUTES.includes(route)) return;
   if ((route === UPLOAD_ROUTE || PILOT_FIVE_ROUTES.includes(route)) && (await isPilotFive(sql, tenantId))) return;

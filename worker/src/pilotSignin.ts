@@ -107,7 +107,9 @@ export async function signinKey(secret: string): Promise<CryptoKey> {
 
 const Provider = z.enum(SIGNIN_PROVIDERS);
 const Flow = z.strictObject({ k: z.literal("flow"), p: Provider, s: z.string().regex(/^[A-Za-z0-9_-]{43}$/), v: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/), n: z.string().regex(/^[A-Za-z0-9_-]{22,64}$/), exp: z.number().int(), r: z.literal("pilot").optional() });
-const Identity = z.strictObject({ k: z.literal("id"), p: Provider, name: z.string().max(PILOT_LIMITS.name), email: z.string().max(PILOT_LIMITS.email).regex(EMAIL_SHAPE), exp: z.number().int() });
+// sid: the account's fixed id at its provider (Google's sub, Microsoft's tid:oid, GitHub's numeric id), the trial's only
+// notion of who someone is (a provider may name any e-mail address; the account's id it issues itself).
+const Identity = z.strictObject({ k: z.literal("id"), p: Provider, name: z.string().max(PILOT_LIMITS.name), email: z.string().max(PILOT_LIMITS.email).regex(EMAIL_SHAPE), sid: z.string().regex(/^[A-Za-z0-9:_.-]{1,200}$/).optional(), exp: z.number().int() });
 const Ticket = z.strictObject({ k: z.literal("ticket"), p: Provider, email: z.string().max(PILOT_LIMITS.email).regex(EMAIL_SHAPE), exp: z.number().int() });
 type Sealable = z.infer<typeof Flow> | z.infer<typeof Identity> | z.infer<typeof Ticket>;
 
@@ -163,9 +165,10 @@ const IdClaims = z.object({
   iss: z.string().max(300), aud: z.union([z.string().max(300), z.array(z.string().max(300)).min(1).max(10)]), azp: z.string().max(300).optional(),
   exp: z.number(), iat: z.number(), nonce: z.string().max(200).optional(), tid: z.string().max(64).optional(),
   email: z.string().max(400).optional(), email_verified: z.union([z.boolean(), z.enum(["true", "false"])]).optional(),
+  sub: z.string().max(200).optional(), oid: z.string().max(64).optional(),
   name: z.string().max(400).optional(), given_name: z.string().max(200).optional(), family_name: z.string().max(200).optional(),
 });
-const GitHubUser = z.object({ login: z.string().max(100), name: z.string().max(400).nullable().optional() });
+const GitHubUser = z.object({ login: z.string().max(100), name: z.string().max(400).nullable().optional(), id: z.number().int().positive().optional() });
 const GitHubEmails = z.array(z.object({ email: z.string().max(400), primary: z.boolean(), verified: z.boolean() })).max(100);
 
 /** One line of a name: control characters as spaces, runs of spaces as one, trimmed, capped. */
@@ -174,7 +177,13 @@ const cleanEmail = (s: string): string | null => { const e = s.trim().toLowerCas
 
 /** Why a sign-in did not finish (in the log, never more than this word). */
 export type SigninFault = "cross-site" | "state" | "denied" | "code" | "exchange" | "issuer" | "audience" | "expired" | "nonce" | "email" | "unverified" | "network";
-type Who = { ok: true; name: string; email: string } | { ok: false; fault: SigninFault };
+type Who = { ok: true; name: string; email: string; sid?: string } | { ok: false; fault: SigninFault };
+const SID = /^[A-Za-z0-9:_.-]{1,200}$/;
+/** The account's fixed id, as the provider issues it: Google's sub, Microsoft's tenant and object id, GitHub's numeric id. */
+const sidOf = (p: SigninProvider, t: { sub?: string | undefined; oid?: string | undefined; tid?: string | undefined }): string | undefined => {
+  const v = p === "microsoft" ? (t.tid && t.oid ? `${t.tid}:${t.oid}` : undefined) : t.sub;
+  return v && SID.test(v) ? v : undefined;
+};
 
 /** The id_token's claims, checked: issuer, audience (and azp), expiry, issue time, nonce, and a verified e-mail. */
 export function checkIdToken(p: SigninProvider, idToken: string, clientId: string, nonce: string, now: number): Who {
@@ -195,7 +204,8 @@ export function checkIdToken(p: SigninProvider, idToken: string, clientId: strin
   // Google says whether the address is verified, and it must be. Microsoft says so only in some tenants: a "false" is refused.
   const verified = t.email_verified === true || t.email_verified === "true";
   if ((p === "google" && !verified) || t.email_verified === false || t.email_verified === "false") return { ok: false, fault: "unverified" };
-  return { ok: true, name: cleanName(t.name ?? [t.given_name, t.family_name].filter(Boolean).join(" ")), email };
+  const sid = sidOf(p, t);
+  return { ok: true, name: cleanName(t.name ?? [t.given_name, t.family_name].filter(Boolean).join(" ")), email, ...(sid ? { sid } : {}) };
 }
 
 type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
@@ -210,8 +220,9 @@ export interface SigninDeps {
   log?: (line: Record<string, unknown>) => void;
 }
 
-const keys = new Map<string, Promise<CryptoKey>>();
-const keyFor = (secret: string) => { let k = keys.get(secret); if (!k) { k = signinKey(secret); keys.set(secret, k); } return k; };
+// The derived key itself is kept, never a promise of it: nothing pending is shared between requests in a Worker.
+const keys = new Map<string, CryptoKey>();
+const keyFor = async (secret: string): Promise<CryptoKey> => { const had = keys.get(secret); if (had) return had; const k = await signinKey(secret); keys.set(secret, k); return k; };
 
 async function exchange(p: SigninProvider, client: { id: string; secret: string }, code: string, redirectUri: string, flow: z.infer<typeof Flow>, deps: SigninDeps, now: number): Promise<Who> {
   const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
@@ -235,7 +246,7 @@ async function exchange(p: SigninProvider, client: { id: string; secret: string 
   if (!primary.verified) return { ok: false, fault: "unverified" };
   const email = cleanEmail(primary.email);
   if (!email) return { ok: false, fault: "email" };
-  return { ok: true, name: cleanName(user.data.name || user.data.login), email };
+  return { ok: true, name: cleanName(user.data.name || user.data.login), email, ...(user.data.id ? { sid: String(user.data.id) } : {}) };
 }
 
 /**
@@ -274,7 +285,9 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
     const ticket = await seal(key, { k: "ticket", p: id.p, email: id.email, exp: now + TICKET_TTL_MS });
     // The pilot in 5 minutes: its own ticket, only while the shared secret is set (src/business/pilotTicket.ts).
     const pilotKey = env.PILOT_TICKET_KEY;
-    const pilot = usableTicketKey(pilotKey) ? { pilot_ticket: await sealPilotTicket(pilotKey, { provider: id.p, email: id.email, now, terms: deps.terms ?? null }), ...(deps.terms ? { terms: { version: deps.terms.version, sha256: deps.terms.sha256 } } : {}) } : {};
+    // The trial's ticket names the account by its fixed id at the provider (never the e-mail, which a provider may let
+    // anyone name): without that id there is no ticket, and no trial.
+    const pilot = usableTicketKey(pilotKey) && id.sid ? { pilot_ticket: await sealPilotTicket(pilotKey, { provider: id.p, subject: id.sid, now, terms: deps.terms ?? null }), ...(deps.terms ? { terms: { version: deps.terms.version, sha256: deps.terms.sha256 } } : {}) } : {};
     // Read once: the cookie goes with this answer.
     return json(200, { providers, profile: { provider: id.p, name: id.name, email: id.email, ticket, ...pilot } }, [["set-cookie", clearCookie(IDENTITY_COOKIE)]]);
   }
@@ -321,7 +334,7 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   let who: Who;
   try { who = await exchange(provider, client, code, redirectUri, flow, deps, now); } catch { who = { ok: false, fault: "network" }; }
   if (!who.ok) return fail(who.fault);
-  const id = await seal(key, { k: "id", p: provider, name: who.name, email: who.email, exp: now + IDENTITY_TTL_MS });
+  const id = await seal(key, { k: "id", p: provider, name: who.name, email: who.email, ...(who.sid ? { sid: who.sid } : {}), exp: now + IDENTITY_TTL_MS });
   log({ level: "info", event: "pilot_signin", provider, ok: true });
   const out = redirect(toPilot ? PILOT_FIVE_DONE : SIGNIN_DONE, [["set-cookie", clearCookie(FLOW_COOKIE)], ["set-cookie", setCookie(IDENTITY_COOKIE, id, Math.floor(IDENTITY_TTL_MS / 1000))]]);
   return out;

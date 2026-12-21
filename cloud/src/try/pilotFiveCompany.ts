@@ -41,11 +41,12 @@ export const centsToAmount = (cents: number): string => `${Math.floor(cents / 10
  * The engine's options for a pilot company, laid over a try company's: its document cap, no seeded history (the
  * visitor's own invoices only), and the visitor's limit to pay alone, written once by the engine's seed and labelled as
  * a test company's default the CFO did not sign (src/policy/aloneLimit.ts). Raising it later is a policy change the
- * CFO signs with the passkey, as in every company. Any other company: nothing. A row that cannot be read: the try
- * company's own options stand (its limit is the demo's EUR 500.00).
+ * CFO signs with the passkey, as in every company. Any other company: nothing. A row that cannot be read throws, and no
+ * engine opens.
  */
 export async function pilotFiveEngineOptions(sql: Sql, tenantId: string, trialDefaults: CompanyDefaults): Promise<{ maxDocuments: number; seedPaid: false; aloneLimit: { currency: "EUR"; amount: string; trial: true }; companyDefaults: CompanyDefaults; demoCompany: false } | Record<string, never>> {
-  const row = await pilotFiveOf(sql, tenantId).catch(() => null);
+  // A row that cannot be read fails the engine's open (money-path review, M1): never the demo's limit in its place.
+  const row = await pilotFiveOf(sql, tenantId);
   // Not the public demo's ledger: its first passkey turns "require Face ID and a post-quantum key" on, as a real
   // company's does (src/passkey/pqLegGuard.ts markNewCompanyHybrid), in force from its first post-quantum leg.
   return row ? { maxDocuments: PILOT_FIVE_DOCUMENTS * 2, seedPaid: false, aloneLimit: { currency: "EUR", amount: centsToAmount(row.limit_cents), trial: true }, companyDefaults: trialDefaults, demoCompany: false } : {};

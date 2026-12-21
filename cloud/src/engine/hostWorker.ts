@@ -198,7 +198,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     : null;
   const rail = fx ? fx.rail : bank;
   storage.sql.exec(PAYOUT_NOTES);
-  const payoutOn = !!env.AWX_FX && tenantId.startsWith("t_try_");
+  // A trial (../try/pilotFiveCompany.ts) is read once here: its options below, and no Airwallex sandbox transfer of its
+  // test copies (money-path review, L6: a trial's data stays where its erasure reaches; the simulated bank pays it).
+  const pilotFive = await pilotFiveEngineOptions(sql, tenantId, TRIAL_DEFAULTS);
+  const payoutOn = !!env.AWX_FX && tenantId.startsWith("t_try_") && !("maxDocuments" in pilotFive);
   const payoutKit = {
     company: tenantId, source: env.AWX_FX ?? null, db,
     allowed: async () => on(await readSwitches(sql), "awx_payout"),
@@ -224,7 +227,6 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const defaults = companyDefaultsFor(tenantId, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS);
   // A sandbox company (../pilot.ts): test IBANs only, also on what is uploaded or mailed. Read when the engine opens;
   // a company never leaves the sandbox, so what was read stays true.
-  const pilotFive = await pilotFiveEngineOptions(sql, tenantId, TRIAL_DEFAULTS);
   const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
     ...sandbox,

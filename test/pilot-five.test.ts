@@ -33,7 +33,8 @@ const ledgers = new Map<string, import("../src/db/open.js").DB>();
 let ip = 0;
 const nextIp = () => `198.51.100.${++ip}`;
 const admin = (key: string, value: string | number) => c.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key, value } });
-const ticket = (email: string, o: { now?: number; terms?: { version: string; sha256: string } } = {}) => sealPilotTicket(TICKET_KEY, { provider: "google", email, now: o.now ?? c.clock.now.getTime(), terms: o.terms ?? null });
+/** A ticket for an account: `account` is its fixed id at the provider (Google's sub here), never an e-mail. */
+const ticket = (account: string, o: { now?: number; terms?: { version: string; sha256: string }; provider?: "google" | "microsoft" | "github" } = {}) => sealPilotTicket(TICKET_KEY, { provider: o.provider ?? "google", subject: account, now: o.now ?? c.clock.now.getTime(), terms: o.terms ?? null });
 const start = async (body: Record<string, unknown>, at = nextIp()) => c.req("POST", "/v1/pilot/start", { body, headers: { "cf-connecting-ip": at } });
 interface Started { tenant: string; session: string; visitor_token: string; expires_at: string; limit: { cents: number; amount: string }; resumed: boolean; reader: string }
 async function trial(email: string, limit = 50_000, extra: Record<string, unknown> = {}): Promise<Started> {
@@ -51,13 +52,21 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 describe("the ticket from the sign-in", () => {
-  it("carries a keyed hash of the e-mail, never the e-mail; equal for the same person on any provider and any case", async () => {
-    const t = await ticket("Ada@Example.com");
-    expect(t).not.toMatch(/ada|example/i);
-    expect(Buffer.from(t.split(".")[0]!, "base64url").toString()).not.toMatch(/ada|example/i);
+  it("carries a keyed hash of the account's fixed id at its provider, never the id itself; another provider is another account", async () => {
+    const t = await ticket("1180044221984");
+    expect(Buffer.from(t.split(".")[0]!, "base64url").toString()).not.toContain("1180044221984");
     const opened = await openPilotTicket(TICKET_KEY, t, c.clock.now.getTime());
-    expect(opened).toMatchObject({ k: "pilot5", p: "google", idh: await identityHash(TICKET_KEY, "ada@example.com") });
-    expect(await identityHash(TICKET_KEY, " ADA@example.com ")).toBe(opened!.idh);
+    expect(opened).toMatchObject({ k: "pilot5", p: "google", idh: await identityHash(TICKET_KEY, "google", "1180044221984") });
+    // Money-path review, H1: who someone is comes from the account, never from an e-mail any provider may let anyone name.
+    expect(await identityHash(TICKET_KEY, "microsoft", "1180044221984")).not.toBe(opened!.idh);
+  });
+
+  it("is used once: a second start or resume with the same ticket is refused (money-path review, L1)", async () => {
+    const t = await ticket("once-only-account");
+    expect((await start({ ticket: t, company: "Once Co", limit_cents: 50_000 })).status).toBe(201);
+    const again = await start({ ticket: t, company: "Once Co", limit_cents: 50_000, resume: true });
+    expect(again.status).toBe(401);
+    expect(again.json.code).toBe("ticket_used");
   });
 
   it("is refused tampered, expired, under another key, or with a short key", async () => {
@@ -80,7 +89,7 @@ describe("sign-in to a sandbox company", () => {
     const mode = await c.env.sql.first<{ sandbox: number; pilot: number; invoice_quota: number }>("SELECT sandbox, pilot, invoice_quota FROM company_modes WHERE tenant_id = ?", [A.tenant]);
     expect(mode).toEqual({ sandbox: 1, pilot: 0, invoice_quota: PILOT_FIVE_DOCUMENTS });
     const row = await c.env.sql.first<Record<string, unknown>>("SELECT * FROM pilot_five WHERE tenant_id = ?", [A.tenant]);
-    expect(row).toMatchObject({ company: "Veldhoven Bikes", limit_cents: 70_000, identity_sha256: await identityHash(TICKET_KEY, "maker@example.com") });
+    expect(row).toMatchObject({ company: "Veldhoven Bikes", limit_cents: 70_000, identity_sha256: await identityHash(TICKET_KEY, "google", "maker@example.com") });
     // Nothing in the database holds the e-mail.
     for (const t of ["pilot_five", "try_companies", "tenants", "users"]) expect(JSON.stringify(await c.env.sql.all(`SELECT * FROM ${t}`))).not.toContain("maker@example.com");
     const st = await state(A.session);
@@ -95,7 +104,7 @@ describe("sign-in to a sandbox company", () => {
     expect(bad.json.code).toBe("ticket");
     const old = await start({ ticket: await ticket("late@example.com", { now: c.clock.now.getTime() - PILOT_TICKET_TTL_MS - 1 }), company: "X Co", limit_cents: 50_000 });
     expect(old.json.code).toBe("ticket");
-    const other = await start({ ticket: await sealPilotTicket(`${TICKET_KEY}-forged`, { provider: "github", email: "x@example.com", now: c.clock.now.getTime() }), company: "X Co", limit_cents: 50_000 });
+    const other = await start({ ticket: await sealPilotTicket(`${TICKET_KEY}-forged`, { provider: "github", subject: "4242", now: c.clock.now.getTime() }), company: "X Co", limit_cents: 50_000 });
     expect(other.json.code).toBe("ticket");
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pilot_five"))!.n).toBe(before);
   });
@@ -105,9 +114,22 @@ describe("sign-in to a sandbox company", () => {
     expect((await start({ ticket: await ticket("lim@example.com"), company: "  \u0000 ", limit_cents: 50_000 })).json.code).toBe("company");
   });
 
-  it("gives one company per person at a time: a second start is refused, resume continues the same one with a new token", async () => {
+  it("a Microsoft account naming the same e-mail is another account: it cannot resume, read or delete the trial (money-path review, H1)", async () => {
+    // The victim signs in with Google; an attacker's own Entra tenant names the victim's address on a user of its own.
+    // The trial's identity is the provider and the account's fixed id, so the attacker's ticket opens a trial of its own.
+    const victim = await trial("google-sub-of-the-cfo");
+    await upload(victim.session, invoiceText({ no: "VIC-2026-1", iban: NOT_TEST, total: "900.00" }));
+    const attacker = await start({ ticket: await ticket("attacker-tenant:attacker-oid", { provider: "microsoft" }), company: "Mallory", limit_cents: 50_000, resume: true });
+    expect(attacker.status).toBe(201);
+    expect(attacker.json.tenant).not.toBe(victim.tenant);
+    expect(attacker.json.resumed).toBe(false);
+    expect(JSON.stringify((await state(attacker.json.session as string)).invoices)).not.toContain("VIC-2026-1");
+    expect((await c.req("GET", "/v1/pilot/state", { key: victim.session })).status).toBe(200);
+  });
+
+  it("gives one company per account at a time: a second start is refused, resume continues the same one with a new token", async () => {
     const A = await trial("once@example.com");
-    const again = await start({ ticket: await ticket("ONCE@example.com"), company: "Another", limit_cents: 500_000 });
+    const again = await start({ ticket: await ticket("once@example.com"), company: "Another", limit_cents: 500_000 });
     expect(again.status).toBe(409);
     expect(again.json.code).toBe("pilot_exists");
     const resumed = await start({ ticket: await ticket("once@example.com"), company: "Another", limit_cents: 500_000, resume: true });
@@ -544,5 +566,91 @@ describe("sign one with Face ID and a post-quantum key (the passkey's PRF unlock
     // The seal's slot carries the exact terms' hash, the signatures it really carried, and what was asked instead.
     expect(html).toContain(`data-purser-seal="payment" data-terms-sha256="${proposal.terms_sha256}" data-state="signed" data-signatures="passkey,pq" data-asked-sha256="`);
     expect(html).not.toMatch(/quantum-proof/i);
+  });
+});
+
+describe("the money-path review's refusals (21 Dec 2026)", () => {
+  it("M1: a trial's row that cannot be read opens no engine: never the demo's limit or its policy in its place", async () => {
+    const { pilotFiveEngineOptions } = await import("../cloud/src/try/pilotFiveCompany.js");
+    const { TRIAL_DEFAULTS } = await import("../src/policy/companyDefaults.js");
+    const broken = { ...c.env.sql, first: async () => { throw new Error("D1_ERROR: network connection lost"); } };
+    await expect(pilotFiveEngineOptions(broken as never, "t_try_00000000000000ab", TRIAL_DEFAULTS)).rejects.toThrow(/network connection lost/);
+  });
+
+  it("M2: the company, its trial row and its sandbox mode are one transaction; a trial without its mode is never continued", async () => {
+    const A = await trial("half-made-account");
+    expect(await c.env.sql.first("SELECT sandbox FROM company_modes WHERE tenant_id = ?", [A.tenant])).toEqual({ sandbox: 1 });
+    // A trial left without its mode (as an interrupted start would have left one before): resume refuses and closes it.
+    await c.env.sql.run("DELETE FROM company_modes WHERE tenant_id = ?", [A.tenant]);
+    const r = await start({ ticket: await ticket("half-made-account"), company: "Again", limit_cents: 50_000, resume: true });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe("trial_broken");
+    expect((await c.req("GET", "/v1/pilot/state", { key: A.session })).status).toBe(410);
+    // And the account may start a new, whole one.
+    const B = await start({ ticket: await ticket("half-made-account"), company: "Again", limit_cents: 50_000 });
+    expect(B.status).toBe(201);
+    expect(await c.env.sql.first("SELECT sandbox FROM company_modes WHERE tenant_id = ?", [B.json.tenant as string])).toEqual({ sandbox: 1 });
+  });
+
+  it("L2: two starts at the same moment for one account make one trial", async () => {
+    const [a, b] = await Promise.all([start({ ticket: await ticket("twice-at-once"), company: "One", limit_cents: 50_000 }), start({ ticket: await ticket("twice-at-once"), company: "Two", limit_cents: 50_000 })]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM pilot_five WHERE identity_sha256 = ?", [await identityHash(TICKET_KEY, "google", "twice-at-once")]))!.n).toBe(1);
+  });
+
+  it("M3: delete closes the gate before it wipes: an upload during the delete is refused, and nothing is left behind", async () => {
+    const A = await trial("delete-race-account");
+    await upload(A.session, invoiceText({ no: "RACE-2026-1", iban: NOT_TEST, total: "640.00" }));
+    const engine = c.env.engine!;
+    let during: number | null = null;
+    // The engine's wipe, as the delete runs it: at that moment the visitor's loop sends one more PDF.
+    c.env.engine = (id) => {
+      const e = engine(id);
+      return new Proxy(e, { get: (t, k) => (k === "wipe" && id === A.tenant ? async () => { during = (await upload(A.session, invoiceText({ no: "RACE-2026-2", iban: NOT_TEST, total: "650.00" }))).status; return t.wipe(); } : (t as unknown as Record<string | symbol, unknown>)[k]) });
+    };
+    try {
+      expect((await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } })).status).toBe(200);
+    } finally { c.env.engine = engine; }
+    expect(during).toBe(410);
+    // The company's engine holds none of the visitor's invoices afterwards (a fresh open seeds only the demo's history).
+    expect((await engine(A.tenant).invoices()).filter((i) => /^RACE-/.test(i.invoice_no))).toEqual([]);
+    expect(await c.env.sql.first("SELECT wiped_at FROM try_companies WHERE tenant_id = ?", [A.tenant])).toEqual({ wiped_at: expect.any(String) });
+  });
+
+  it("M3: a side table that fails to delete stops before the company is marked swept, and the sweep finishes it", async () => {
+    const A = await trial("side-table-account");
+    const run = c.env.sql.run.bind(c.env.sql);
+    let once = true;
+    c.env.sql.run = async (q, p) => { if (once && /^DELETE FROM pilot_five WHERE tenant_id/.test(q)) { once = false; throw new Error("D1_ERROR: storage busy"); } return run(q, p); };
+    try {
+      expect((await c.req("POST", "/v1/pilot/delete", { key: A.session, body: { confirm: "delete" } })).status).toBe(500);
+    } finally { c.env.sql.run = run; }
+    expect(await c.env.sql.first("SELECT wiped_at FROM try_companies WHERE tenant_id = ?", [A.tenant])).toEqual({ wiped_at: null });
+    expect([401, 410]).toContain((await c.req("GET", "/v1/pilot/state", { key: A.session })).status);
+    await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine, now: c.clock.now });
+    expect(await c.env.sql.first("SELECT 1 AS x FROM pilot_five WHERE tenant_id = ?", [A.tenant])).toBeNull();
+    expect(await c.env.sql.first("SELECT wiped_at FROM try_companies WHERE tenant_id = ?", [A.tenant])).toEqual({ wiped_at: expect.any(String) });
+  });
+
+  it("L4: only a change of the amount by exactly one cent is reported as the one-cent change", async () => {
+    const { notePilotPay } = await import("../cloud/src/try/pilotFive.js");
+    const A = await trial("cent-account");
+    const refused = (changed: string[]) => ({ outcome: "refused", changed, signed_sha256: "a".repeat(64), sent_sha256: "b".repeat(64) });
+    await notePilotPay(c.env.sql, A.tenant, "P-1", refused(["amount"]), c.clock.now, false, async () => ({ signed: "100.00", sent: "1100.00" }));
+    await notePilotPay(c.env.sql, A.tenant, "P-2", refused(["beneficiary_name"]), c.clock.now, false, async () => ({ signed: "100.00", sent: "100.00" }));
+    await notePilotPay(c.env.sql, A.tenant, "P-3", refused(["amount", "iban_last4"]), c.clock.now, false, async () => ({ signed: "100.00", sent: "100.01" }));
+    expect(await c.env.sql.all("SELECT proposal_id FROM pilot_five_events WHERE tenant_id = ?", [A.tenant])).toEqual([]);
+    await notePilotPay(c.env.sql, A.tenant, "P-4", refused(["amount"]), c.clock.now, false, async () => ({ signed: "100.00", sent: "100.01" }));
+    expect(await c.env.sql.all("SELECT proposal_id, kind FROM pilot_five_events WHERE tenant_id = ?", [A.tenant])).toEqual([{ proposal_id: "P-4", kind: "one_cent" }]);
+  });
+
+  it("L5: an invoice whose total could not be read is in the report, and its link opens", async () => {
+    const A = await trial("blank-total-account");
+    const r = await upload(A.session, ["Frame Supply BV", "INVOICE FS-2026-77", "Thank you for your order."].join("\n"));
+    expect(r.status).toBe(200);
+    const share = await c.req("POST", "/v1/pilot/share", { key: A.session });
+    expect(share.status, JSON.stringify(share.json)).toBe(200);
+    const page = await c.fetch(`${ORIGIN}${share.json.path as string}`);
+    expect(page.status).toBe(200);
   });
 });

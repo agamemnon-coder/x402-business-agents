@@ -53,7 +53,7 @@ const fakeFetch: SigninDeps["fetch"] = async (url, init) => {
   if (url !== PROVIDERS.google.token) return new Response("", { status: 404 });
   const code = new URLSearchParams(String(init.body)).get("code") ?? "";
   const t = Math.floor(Date.now() / 1000);
-  return Response.json({ id_token: `${b64u('{"alg":"RS256"}')}.${b64u(JSON.stringify({ iss: "https://accounts.google.com", aud: SIGNIN_ENV.OAUTH_GOOGLE_CLIENT_ID, email: who, email_verified: true, name: "Ada", iat: t, exp: t + 600, nonce: nonces.get(code) }))}.c2ln` });
+  return Response.json({ id_token: `${b64u('{"alg":"RS256"}')}.${b64u(JSON.stringify({ iss: "https://accounts.google.com", aud: SIGNIN_ENV.OAUTH_GOOGLE_CLIENT_ID, sub: `sub-${who.replace(/[^A-Za-z0-9]/g, "")}`, email: who, email_verified: true, name: "Ada", iat: t, exp: t + 600, nonce: nonces.get(code) }))}.c2ln` });
 };
 const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];

@@ -21,9 +21,9 @@ import { LAZY_TENANT_TABLES } from "../privacy.js";
 const SIDE_TABLES = ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations", "company_modes", "company_claude", "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports", ...LAZY_TENANT_TABLES];
 
 /**
- * One test company erased: its documents and archive out of the document store, its rows out of every tenant table,
- * the company marked swept (its visitor token and any session answer 410 from then on). The engine is wiped before
- * (by the caller). Throws when a delete fails.
+ * One test company erased: its documents and archive out of the document store, its rows out of every tenant table and
+ * the side tables, then the company marked swept (its visitor token and any session answer 410 from then on). The engine
+ * is wiped before (by the caller). Throws when a delete fails, before the mark, so a later sweep finishes it.
  */
 export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; now: Date }): Promise<void> {
   const { sql, blobs, id, now } = a;
@@ -33,14 +33,21 @@ export async function wipeTryCompany(a: { sql: Sql; blobs: Blobs; id: string; no
     ...TENANT_TABLES.filter((t) => t !== "users").map((t) => ({ sql: `DELETE FROM ${t} WHERE tenant_id = ?`, params: [id] })),
     { sql: "DELETE FROM challenges WHERE tenant_id = ?", params: [id] },
     { sql: "DELETE FROM users WHERE tenant_id = ?", params: [id] },
+  ]);
+  // The security review's tables (30 Nov), on a database that may not have them yet: the engine's placement, its
+  // checkpoint resets and keys, and any waiting alert target; each one on its own. Only a table that does not exist yet
+  // is passed by; any other failure stops here, before the company is marked swept, so the next sweep tries again
+  // (money-path review, M3).
+  for (const table of [...new Set(SIDE_TABLES)]) {
+    try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [id]); } catch (e) {
+      if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    }
+  }
+  // Last: marked swept. Until here every step may be run again.
+  await sql.batch([
     { sql: "UPDATE tenants SET name = '[swept]', closed_at = ? WHERE id = ?", params: [now.toISOString(), id] },
     { sql: "UPDATE try_companies SET wiped_at = ? WHERE tenant_id = ?", params: [now.toISOString(), id] },
   ]);
-  // The security review's tables (30 Nov), on a database that may not have them yet: the engine's placement, its
-  // checkpoint resets and keys, and any waiting alert target; each one on its own.
-  for (const table of [...new Set(SIDE_TABLES)]) {
-    try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [id]); } catch { /* no such table yet */ }
-  }
 }
 
 /** Shared trial reports past their end (./pilotFive.ts): deleted. */

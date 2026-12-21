@@ -2,7 +2,8 @@
 // Purser working on their own invoices, self-serve, sandbox only. In the legal sense a TRIAL, not a pilot: a sandbox
 // company, test money, 7 days, then erased; no KYB, no bank, no agreement (a real pilot runs under a written agreement:
 // /business). The page is ./pilotFivePage.ts; the site's Worker signs the visitor in (worker/src/pilotSignin.ts) and
-// passes this deployment a ticket with a keyed hash of the verified e-mail, never the e-mail (src/business/pilotTicket.ts).
+// passes this deployment a ticket with a keyed hash of the account's fixed id at that provider, never the e-mail
+// (src/business/pilotTicket.ts).
 //
 //   POST /v1/pilot/start    public, with the ticket: the visitor's sandbox company (a try company, t_try_..., with a
 //                           pilot_five row), the company name typed, the limit chosen once, Claude or the parser alone.
@@ -35,7 +36,7 @@ import type { Blobs, Sql } from "../store.js";
 import { openPilotTicket, usableTicketKey } from "../../../src/business/pilotTicket.js";
 import type { InvoiceView } from "../../../src/engine/host.js";
 import { claudeReadsUsed, companyClaudeOff } from "../pilotReads.js";
-import { setCompanyMode } from "../pilot.js";
+import { companyMode, PILOT_DEFAULTS } from "../pilot.js";
 import type { TryEngineCtx } from "./engineRoutes.js";
 import { addressKey, TRY_PREFIX, TryRefused, type TryConfig } from "./start.js";
 import { on, readSwitches } from "./switches.js";
@@ -191,10 +192,21 @@ export async function startPilotFive(a: {
   if (!t) throw new TryRefused(401, "ticket", "Your sign-in has expired or couldn't be read. Please sign in again.");
   if (t.t !== undefined && !(typeof body.terms_accepted === "string" && sameString(body.terms_accepted, t.t))) throw new TryRefused(400, "terms", "Please accept the terms of the trial first.");
   if ((await bump(sql, `pilot5-id:${t.idh}`, day, 1)) > PILOT_FIVE_STARTS.per_person_day) throw new TryRefused(429, "limit", "You started enough trials today. Please try again tomorrow.");
+  // A ticket opens one start or one resume: its nonce is spent on the first that gets this far (money-path review, L1).
+  const spend = async () => {
+    if ((await bump(sql, `pilot5-ticket:${t.n}`, Math.floor(t.exp / 1000), 1)) > 1) throw new TryRefused(401, "ticket_used", "This sign-in was used already. Please sign in again.");
+  };
   const running = await runningFor(sql, t.idh, now);
   const visitorToken = randomToken(32);
   if (running) {
     if (!body.resume) throw new TryRefused(409, "pilot_exists", `You already have a trial running until ${running.expires_at.slice(0, 10)}. Continue it, or delete it first.`);
+    // A trial that is not a sandbox (a start interrupted before its mode was written) is never continued: closed now,
+    // so the sweep erases it and the person can start again (money-path review, M2).
+    if (!(await companyMode(sql, running.tenant_id))?.sandbox) {
+      await sql.run("UPDATE try_companies SET expires_at = ? WHERE tenant_id = ?", [now.toISOString(), running.tenant_id]);
+      throw new TryRefused(409, "trial_broken", "Your trial wasn't set up completely, so it was closed. Please start a new one.");
+    }
+    await spend();
     // The same company, a fresh visitor token: the old tab's token and sessions stop working.
     await sql.run("UPDATE try_companies SET visitor_sha256 = ? WHERE tenant_id = ?", [await sha256Hex(visitorToken), running.tenant_id]);
     const u = await sql.first<{ id: string; session_gen: number }>("SELECT id, session_gen FROM users WHERE tenant_id = ? AND role = 'owner' AND erased_at IS NULL ORDER BY created_at LIMIT 1", [running.tenant_id]);
@@ -213,21 +225,33 @@ export async function startPilotFive(a: {
     throw new TryRefused(400, "limit_cents", `Pick a limit from ${euro(L.min_cents)} to ${euro(L.max_cents)}.`);
   }
   if ((await bump(sql, "pilot5-day", day, 1)) > PILOT_FIVE_STARTS.per_day) throw new TryRefused(429, "limit", "Today's trials are all taken. Please try again tomorrow.");
+  await spend();
 
   const hex = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const tenant = `${TRY_PREFIX}${hex}`, user = `u_visitor_${hex}`, iso = now.toISOString();
   const expiresAt = new Date(now.getTime() + PILOT_FIVE_DAYS * DAY_MS).toISOString();
-  await sql.batch([
-    { sql: "INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, ?, 'en', ?)", params: [tenant, tenant, `${company} (sandbox)`, iso] },
-    { sql: "INSERT INTO users (tenant_id, id, display_name, email, role, created_at) VALUES (?, ?, ?, NULL, 'owner', ?)", params: [tenant, user, VISITOR, iso] },
-    { sql: "INSERT INTO try_companies (tenant_id, created_at, expires_at, pool, addr, visitor_sha256) VALUES (?, ?, ?, 'public', ?, ?)", params: [tenant, iso, expiresAt, addr, await sha256Hex(visitorToken)] },
-    { sql: "INSERT OR IGNORE INTO engine_placements (tenant_id, jurisdiction, at) VALUES (?, ?, ?)", params: [tenant, a.placement ?? DEFAULT_PLACEMENT, iso] },
-    { sql: "INSERT INTO pilot_five (tenant_id, identity_sha256, company, limit_cents, created_at, expires_at, terms_version, terms_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", params: [tenant, t.idh, company, body.limit_cents, iso, expiresAt, t.tv ?? null, t.t ?? null] },
-    // The visitor's choice: read by Claude, or by Purser's parser alone (nothing sent to Anthropic).
-    ...(body.claude === false ? [{ sql: "INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', ?, ?)", params: [tenant, user, iso] }] : []),
-  ]);
-  // A sandbox company (../pilot.ts): a real IBAN is never paid, and the visitor's own invoices are counted (not a pilot: no KYB).
-  await setCompanyMode(sql, tenant, { sandbox: true, pilot: false, invoice_quota: PILOT_FIVE_DOCUMENTS }, "trial", now);
+  const caps = PILOT_DEFAULTS;
+  // The account's earlier trial, gone or past its days, leaves its row to the sweep's erasure: it no longer counts.
+  await sql.run("DELETE FROM pilot_five WHERE identity_sha256 = ? AND tenant_id IN (SELECT tenant_id FROM try_companies WHERE wiped_at IS NOT NULL OR expires_at <= ?)", [t.idh, iso]);
+  try {
+    // One transaction: the company, its trial row and its sandbox mode together, or nothing (money-path review, M2). The
+    // trial row's unique account hash makes a second start at the same moment fail whole (L2).
+    await sql.batch([
+      { sql: "INSERT INTO pilot_five (tenant_id, identity_sha256, company, limit_cents, created_at, expires_at, terms_version, terms_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", params: [tenant, t.idh, company, body.limit_cents, iso, expiresAt, t.tv ?? null, t.t ?? null] },
+      { sql: "INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, ?, 'en', ?)", params: [tenant, tenant, `${company} (sandbox)`, iso] },
+      { sql: "INSERT INTO users (tenant_id, id, display_name, email, role, created_at) VALUES (?, ?, ?, NULL, 'owner', ?)", params: [tenant, user, VISITOR, iso] },
+      { sql: "INSERT INTO try_companies (tenant_id, created_at, expires_at, pool, addr, visitor_sha256) VALUES (?, ?, ?, 'public', ?, ?)", params: [tenant, iso, expiresAt, addr, await sha256Hex(visitorToken)] },
+      { sql: "INSERT OR IGNORE INTO engine_placements (tenant_id, jurisdiction, at) VALUES (?, ?, ?)", params: [tenant, a.placement ?? DEFAULT_PLACEMENT, iso] },
+      // A sandbox company (../pilot.ts): a real IBAN is never paid, and the visitor's own invoices are counted (not a pilot: no KYB).
+      { sql: `INSERT INTO company_modes (tenant_id, id, sandbox, pilot, invoice_quota, invoice_max_cents, day_cents, month_cents, budget_cents, set_at, set_by)
+        VALUES (?, 'main', 1, 0, ?, ?, ?, ?, ?, ?, 'trial')`, params: [tenant, PILOT_FIVE_DOCUMENTS, caps.invoice_max_cents, caps.day_cents, caps.month_cents, caps.budget_cents, iso] },
+      // The visitor's choice: read by Claude, or by Purser's parser alone (nothing sent to Anthropic).
+      ...(body.claude === false ? [{ sql: "INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', ?, ?)", params: [tenant, user, iso] }] : []),
+    ]);
+  } catch (e) {
+    if (/UNIQUE constraint failed: pilot_five\.identity_sha256/i.test(e instanceof Error ? e.message : String(e))) throw new TryRefused(409, "pilot_exists", "You already have a trial running. Continue it, or delete it first.");
+    throw e;
+  }
   await a.engine(tenant).seed();
   return {
     tenant, session: await sessionToken(a.secret, { tenantId: tenant, userId: user, role: "owner", gen: 0 }, now), visitor_token: visitorToken,
@@ -376,10 +400,18 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
  * The pay route's outcome on a trial's test copy (./engineRoutes.ts POST /v1/engine/proposals/{id}/pay), kept for its
  * report: the first change refused (kind one_cent), and the signed payment paid. Never fails the request.
  */
-export async function notePilotPay(sql: Sql, tenantId: string, proposalId: string, out: { outcome: string; changed: string[]; signed_sha256?: string; sent_sha256?: string } | { bad: string } | null, now: Date, pq = false): Promise<void> {
+export async function notePilotPay(sql: Sql, tenantId: string, proposalId: string, out: { outcome: string; changed: string[]; signed_sha256?: string; sent_sha256?: string } | { bad: string } | null, now: Date, pq = false,
+  amounts?: () => Promise<{ signed: unknown; sent: unknown }>): Promise<void> {
   try {
     if (!out || "bad" in out || !(await pilotFiveOf(sql, tenantId))) return;
-    const kind = out.outcome === "paid" ? "paid" : out.outcome === "refused" && out.changed.length > 0 ? "one_cent" : null;
+    // "One cent" only when it was one cent (money-path review, L4): the amount alone changed, by exactly EUR 0.01.
+    const oneCent = async () => {
+      if (out.outcome !== "refused" || out.changed.length !== 1 || out.changed[0] !== "amount" || !amounts) return false;
+      const m = await amounts();
+      const a1 = typeof m.signed === "string" ? toCents(m.signed) : null, a2 = typeof m.sent === "string" ? toCents(m.sent) : null;
+      return a1 !== null && a2 !== null && Math.abs(a1 - a2) === 1;
+    };
+    const kind = out.outcome === "paid" ? "paid" : (await oneCent()) ? "one_cent" : null;
     if (!kind) return;
     await sql.run("INSERT OR IGNORE INTO pilot_five_events (tenant_id, proposal_id, kind, outcome, signed_sha256, sent_sha256, changed, pq, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [tenantId, proposalId, kind, out.outcome, out.signed_sha256 ?? null, out.sent_sha256 ?? null, out.changed.filter((c) => /^[a-z_0-9]{1,40}$/.test(c)).slice(0, 6).join(","), pq ? 1 : 0, now.toISOString()]);
@@ -394,7 +426,8 @@ export const ReportBody = z.strictObject({
   made_at: z.string().max(40),
   limit: z.string().regex(/^\d{1,9}\.\d{2}$/),
   reader: z.enum(["claude", "parser"]),
-  invoices: z.array(z.strictObject({ label: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), due_date: z.string().max(10).nullable(), verdict: z.enum(["would_pay", "needs_you", "held", "signed", "paid_sandbox"]), why: z.string().max(300) })).max(PILOT_FIVE_DOCUMENTS),
+  // An invoice whose total or currency could not be read is listed with them blank (money-path review, L5).
+  invoices: z.array(z.strictObject({ label: z.string().max(40), currency: z.string().regex(/^(?:[A-Z]{3})?$/), total: z.string().regex(/^(?:\d{1,12}\.\d{2})?$/), due_date: z.string().max(10).nullable(), verdict: z.enum(["would_pay", "needs_you", "held", "signed", "paid_sandbox"]), why: z.string().max(300) })).max(PILOT_FIVE_DOCUMENTS),
   totals: z.strictObject({ would_pay: z.number().int().nonnegative(), needs_you: z.number().int().nonnegative(), held: z.number().int().nonnegative() }),
   signed: z.strictObject({ of: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), total: z.string().regex(/^\d{1,12}\.\d{2}$/), terms_sha256: z.string().regex(/^[0-9a-f]{64}$/), asked_sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(), account_ending: z.string().regex(/^[A-Z0-9]{4}$/).nullable(), signed_at: z.string().max(40).nullable(), one_cent_refused: z.boolean(), paid_sandbox: z.boolean(), signatures: z.enum(["passkey_and_pq", "passkey"]).nullable() }).nullable(),
 });
@@ -416,17 +449,15 @@ export function reportOf(st: PilotFiveState, now: Date): ReportBody {
 const verdictWhyForReport = (i: PilotFiveInvoice) => (i.code ? wordsOf(i.code) : i.why);
 
 const enc = new TextEncoder();
-const shareKeys = new Map<string, Promise<CryptoKey>>();
-function shareKey(secret: string): Promise<CryptoKey> {
-  let k = shareKeys.get(secret);
-  if (!k) {
-    k = (async () => {
-      const base = await crypto.subtle.importKey("raw", enc.encode(secret.trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-      const raw = await crypto.subtle.sign("HMAC", base, enc.encode("purser/pilot-five/report/v1"));
-      return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-    })();
-    shareKeys.set(secret, k);
-  }
+// The derived key itself is kept, never a promise of it: nothing pending is shared between requests in a Worker.
+const shareKeys = new Map<string, CryptoKey>();
+async function shareKey(secret: string): Promise<CryptoKey> {
+  const had = shareKeys.get(secret);
+  if (had) return had;
+  const base = await crypto.subtle.importKey("raw", enc.encode(secret.trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const raw = await crypto.subtle.sign("HMAC", base, enc.encode("purser/pilot-five/report/v1"));
+  const k = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+  shareKeys.set(secret, k);
   return k;
 }
 const b64u = (b: ArrayBuffer) => { let s = ""; for (const x of new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -449,7 +480,10 @@ export async function openShareToken(secret: string | undefined, token: string, 
 export async function shareReport(sql: Sql, engine: EngineApi, secret: string | undefined, tenantId: string, now: Date): Promise<{ path: string; expires_at: string }> {
   if (!usableTicketKey(secret)) throw new TryRefused(503, "not_set_up", "Sharing isn't set up on this deployment yet.");
   const state = await pilotFiveState(sql, engine, tenantId);
-  const body = reportOf(state, now);
+  // Checked before it is kept: a link is given only for a report its page can show (money-path review, L5).
+  const parsed = ReportBody.safeParse(reportOf(state, now));
+  if (!parsed.success) throw new TryRefused(409, "report_unreadable", "The report couldn't be made from what was read. Please try again later.");
+  const body = parsed.data;
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
   // The link ends with the trial: its own end, never later (the sweep and a delete erase the report too).
   const exp = Math.floor(Date.parse(state.expires_at) / 1000);
@@ -476,11 +510,16 @@ export async function sharedReport(sql: Sql, secret: string | undefined, token: 
 
 // ---- Delete --------------------------------------------------------------------------------------------------------
 
+/**
+ * Delete now (money-path review, M3): the gate closes first (the company's time is up: every session and upload answers
+ * 410 from here on), then the engine is wiped and the rows erased. Anything that fails leaves the company past its time
+ * and not yet swept, so the hourly sweep finishes it.
+ */
 export async function deletePilotFive(a: { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; tenantId: string; now: Date }): Promise<void> {
   await trialOf(a.sql, a.tenantId);
+  await a.sql.run("UPDATE try_companies SET expires_at = ? WHERE tenant_id = ? AND wiped_at IS NULL", [a.now.toISOString(), a.tenantId]);
   await a.engine(a.tenantId).wipe();
   await wipeTryCompany({ sql: a.sql, blobs: a.blobs, id: a.tenantId, now: a.now });
-  await a.sql.run("DELETE FROM pilot_five_reports WHERE tenant_id = ?", [a.tenantId]);
 }
 
 // ---- Routes ----------------------------------------------------------------------------------------------------------

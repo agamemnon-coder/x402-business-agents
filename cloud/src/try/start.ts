@@ -242,13 +242,13 @@ export async function renewSession(a: { sql: Sql; secret: string; tenantId: stri
   };
   const row = TRY_ID.test(a.tenantId) ? await sql.first<{ expires_at: string; wiped_at: string | null; visitor_sha256: string }>("SELECT expires_at, wiped_at, visitor_sha256 FROM try_companies WHERE tenant_id = ?", [a.tenantId]) : null;
   if (!row) return unknown();
-  if (row.wiped_at || row.expires_at <= now.toISOString()) throw new TryRefused(410, "gone", "Your test company was deleted after 24 hours.");
+  if (row.wiped_at || row.expires_at <= now.toISOString()) throw new TryRefused(410, "gone", "Your test company was deleted: its time was up, or it was deleted on request.");
   if (!sameString(await sha256Hex(a.visitorToken), row.visitor_sha256)) {
     await bump(sql, `trytoken-fail:${a.tenantId}`, minute, 1);
     throw new TryRefused(401, "unauthorized", "This test company or its visitor token is not known here.");
   }
   if ((await bump(sql, `trysession:${a.tenantId}`, minute, 1)) > SESSIONS_PER_MINUTE) throw new TryRefused(429, "limit", "Too many renewals for this test company; wait a minute.");
   const u = await sql.first<{ id: string; session_gen: number }>("SELECT id, session_gen FROM users WHERE tenant_id = ? AND role = 'owner' AND erased_at IS NULL ORDER BY created_at LIMIT 1", [a.tenantId]);
-  if (!u) throw new TryRefused(410, "gone", "Your test company was deleted after 24 hours.");
+  if (!u) throw new TryRefused(410, "gone", "Your test company was deleted: its time was up, or it was deleted on request.");
   return { session: await sessionToken(a.secret, { tenantId: a.tenantId, userId: u.id, role: "owner", gen: u.session_gen }, now), expires_at: sessionEnd(now), company_expires_at: row.expires_at };
 }

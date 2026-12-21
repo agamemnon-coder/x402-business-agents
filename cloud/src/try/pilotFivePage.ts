@@ -36,7 +36,7 @@ export const COPY = {
   realPilot: "What a real pilot adds",
   realPilotLine: "Your own bank account in Airwallex's sandbox, your team, 30 days with us, under a written agreement.",
   signIn: "Sign in to start",
-  signInLine: "We use your sign-in only to keep one trial per person. Purser keeps a keyed hash of your e-mail, not the e-mail.",
+  signInLine: "We use your sign-in only to keep one trial per account. Purser keeps a keyed hash of your account's id at Google, Microsoft or GitHub, never your e-mail.",
   signinFailed: "That sign-in didn't finish. Please try again.",
   noProviders: "Sign-in isn't available here. Open purseragent.com/pilot.",
   limitHead: "Your limit",
@@ -182,7 +182,7 @@ const el=(tag,cls,kids)=>{const n=document.createElement(tag);if(cls)n.className
 const icon=(k)=>{const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ic');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
   for(const [tag,attrs] of I[k]){const n=document.createElementNS(NS,tag);for(const [a,v] of Object.entries(attrs))n.setAttribute(a,v);svg.append(n)}return svg};
 const btn=(cls,text,fn,ic)=>{const b=el('button','b '+cls,ic?[icon(ic),text]:text);b.type='button';if(fn)b.addEventListener('click',fn);return b};
-const money=(cur,amt)=>{const n=Number(amt);if(!isFinite(n))return cur+' '+amt;const s=n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return cur==='EUR'?'€'+s:cur==='USD'?'$'+s:cur+' '+s};
+const money=(cur,amt)=>{if(!amt)return 'Total not read';const n=Number(amt);if(!isFinite(n))return cur+' '+amt;const s=n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return cur==='EUR'?'€'+s:cur==='USD'?'$'+s:cur+' '+s};
 const eur0=(c)=>'€'+(c/100).toLocaleString('en-US',{minimumFractionDigits:c%100?2:0});
 const day=(iso)=>{if(!iso)return '';const d=new Date(String(iso).length===10?iso+'T00:00:00Z':iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'})};
 const KEY='purser.trial',PKEY='purser.trial-profile';
@@ -205,7 +205,7 @@ async function api(method,path,body){
   return r;
 }
 const words=(j,fb)=>j&&typeof j.message==='string'&&j.message?j.message:j&&typeof j.error==='string'&&j.error?j.error:fb;
-function gone(){S={};write(KEY,null)}
+function gone(){S={};write(KEY,null);write(PKEY,null)}
 
 function drawSide(k){
   side.replaceChildren(el('p','',${"`Step ${k+1} of 5: ${CFG.steps[k]}`"}));
@@ -278,9 +278,11 @@ function step2(){
     busy=true;create.disabled=true;
     const r=await call('POST','/v1/pilot/start',{ticket:P.ticket,company:company||'x',limit_cents:cents,claude:main.querySelector('input[name=reader]:checked').value==='claude',...(tick?{terms_accepted:P.terms.sha256}:{}),...(resume?{resume:true}:{})});
     busy=false;create.disabled=false;
-    if(r.status===201){S={tenant:r.json.tenant,session:r.json.session,visitor_token:r.json.visitor_token,expires_at:r.json.expires_at,company:r.json.company.name,limit:r.json.limit.cents};write(KEY,S);if(P.name||P.email)write('purser.pilot-prefill',{name:P.name||'',email:P.email||''});return go(2)}
+    if(r.status===201){S={tenant:r.json.tenant,session:r.json.session,visitor_token:r.json.visitor_token,expires_at:r.json.expires_at,company:r.json.company.name,limit:r.json.limit.cents};write(KEY,S);if(P.name||P.email)write('purser.pilot-prefill',{name:P.name||'',email:P.email||''});
+      // The ticket is spent: the sign-in's profile leaves this tab's storage at once.
+      P=null;write(PKEY,null);return go(2)}
     if(r.json.code==='pilot_exists'){msg.replaceChildren(el('div','x',[el('div','',[el('b','',C.exists),el('div','m s',words(r.json,''))]),btn('',C.resume,()=>start(true))]));return}
-    if(r.json.code==='ticket'){P=null;write(PKEY,null);msg.replaceChildren(note(words(r.json,C.signinFailed),true),btn('',C.signIn,()=>go(0)));return}
+    if(r.json.code==='ticket'||r.json.code==='ticket_used'){P=null;write(PKEY,null);msg.replaceChildren(note(words(r.json,C.signinFailed),true),btn('',C.signIn,()=>go(0)));return}
     msg.replaceChildren(note(words(r.json,'That didn\'t work. Please try again.'),true));
   }
 }
@@ -464,7 +466,7 @@ ${FOOTER}</div><p class="sr" id="say" role="status" aria-live="polite"></p>
 </body></html>`;
 }
 
-const money = (cur: string, amt: string) => { const v = Number(amt); const s = Number.isFinite(v) ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : amt; return cur === "EUR" ? `€${s}` : cur === "USD" ? `$${s}` : `${cur} ${s}`; };
+const money = (cur: string, amt: string) => { if (!amt) return "Total not read"; const v = Number(amt); const s = Number.isFinite(v) ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : amt; return cur === "EUR" ? `€${s}` : cur === "USD" ? `$${s}` : `${cur} ${s}`; };
 const eur0 = (c: number) => `€${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0 })}`;
 const longDay = (iso: string) => { const d = new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); };
 

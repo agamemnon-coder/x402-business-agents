@@ -18,6 +18,9 @@ const ENV: Record<string, string> = {
   PILOT_TICKET_KEY,
 };
 const TID = "9188040d-6c67-4c5b-b112-36a304b66dad";
+const OID = "00000000-0000-0000-66f3-3332eca7ea81";
+/** Each provider's fixed id for the account: Google's sub, Microsoft's tenant and object id, GitHub's numeric id. */
+const SUBJECT: Record<SigninProvider, string> = { google: "108833419987654321", microsoft: `${TID}:${OID}`, github: "4242" };
 const b64u = (s: string) => Buffer.from(s).toString("base64url");
 const idToken = (claims: Record<string, unknown>) => `${b64u(JSON.stringify({ alg: "RS256" }))}.${b64u(JSON.stringify(claims))}.c2ln`;
 
@@ -27,9 +30,10 @@ function world(env: Record<string, string> = ENV, terms: SigninDeps["terms"] = n
     const p = (Object.keys(PROVIDERS) as SigninProvider[]).find((k) => PROVIDERS[k].token === url);
     const t = Math.floor(now / 1000);
     if (p === "github") return Response.json({ access_token: "gh-token-for-tests" });
-    if (p === "google") return Response.json({ id_token: idToken({ iss: "https://accounts.google.com", aud: ENV.OAUTH_GOOGLE_CLIENT_ID, email: "Ada@Northwind.example", email_verified: true, name: "Ada", iat: t, exp: t + 600, nonce }) });
-    if (p === "microsoft") return Response.json({ id_token: idToken({ iss: `https://login.microsoftonline.com/${TID}/v2.0`, aud: ENV.OAUTH_MICROSOFT_CLIENT_ID, tid: TID, email: "ada@northwind.example", name: "Ada", iat: t, exp: t + 600, nonce }) });
-    if (url.endsWith("/user")) return Response.json({ login: "ada", name: "Ada" });
+    if (p === "google") return Response.json({ id_token: idToken({ iss: "https://accounts.google.com", aud: ENV.OAUTH_GOOGLE_CLIENT_ID, sub: "108833419987654321", email: "Ada@Northwind.example", email_verified: true, name: "Ada", iat: t, exp: t + 600, nonce }) });
+    // Microsoft names an e-mail it has not verified (any tenant may name any address): the same as Google's here.
+    if (p === "microsoft") return Response.json({ id_token: idToken({ iss: `https://login.microsoftonline.com/${TID}/v2.0`, aud: ENV.OAUTH_MICROSOFT_CLIENT_ID, tid: TID, oid: OID, sub: "pairwise-sub", email: "ada@northwind.example", name: "Ada", iat: t, exp: t + 600, nonce }) });
+    if (url.endsWith("/user")) return Response.json({ login: "ada", name: "Ada", id: 4242 });
     if (url.endsWith("/user/emails")) return Response.json([{ email: "ada@northwind.example", primary: true, verified: true }]);
     return new Response("", { status: 404 });
   };
@@ -46,8 +50,21 @@ function world(env: Record<string, string> = ENV, terms: SigninDeps["terms"] = n
 }
 
 describe("a sign-in from /pilot", () => {
+  it("the same e-mail at another provider is another account (money-path review, H1): Microsoft's unverified address opens nothing of Google's", async () => {
+    const hashes: string[] = [];
+    for (const p of ["google", "microsoft"] as const) {
+      const w = world();
+      const s = await w.begin(p);
+      const back = await w.ask(`${signinCallbackPath(p)}?code=c0de&state=${s.state}`, { cookie: `${FLOW_COOKIE}=${s.flow}` });
+      const read = await (await w.ask(PILOT_SIGNIN_PATH, { cookie: `${IDENTITY_COOKIE}=${w.cookie(back, IDENTITY_COOKIE)}`, "sec-fetch-site": "same-origin" })).json() as { profile: { email: string; pilot_ticket: string } };
+      expect(read.profile.email).toBe("ada@northwind.example");
+      hashes.push((await openPilotTicket(PILOT_TICKET_KEY, read.profile.pilot_ticket, T0))!.idh);
+    }
+    expect(hashes[0]).not.toBe(hashes[1]);
+  });
+
   for (const p of SIGNIN_PROVIDERS) {
-    it(`${p}: the code flow with PKCE to the right redirect_uri, back to /pilot, and a ticket with no e-mail`, async () => {
+    it(`${p}: the code flow with PKCE to the right redirect_uri, back to /pilot, and a ticket for the account's fixed id, never the e-mail`, async () => {
       const w = world();
       const s = await w.begin(p);
       expect(s.res.status).toBe(302);
@@ -60,7 +77,7 @@ describe("a sign-in from /pilot", () => {
       const read = await w.ask(PILOT_SIGNIN_PATH, { cookie: `${IDENTITY_COOKIE}=${id}`, "sec-fetch-site": "same-origin" });
       const body = await read.json() as { profile: { pilot_ticket: string } };
       const t = await openPilotTicket(PILOT_TICKET_KEY, body.profile.pilot_ticket, T0);
-      expect(t).toMatchObject({ p, idh: await identityHash(PILOT_TICKET_KEY, "ada@northwind.example") });
+      expect(t).toMatchObject({ p, idh: await identityHash(PILOT_TICKET_KEY, p, SUBJECT[p]) });
       expect(Buffer.from(body.profile.pilot_ticket.split(".")[0]!, "base64url").toString()).not.toMatch(/northwind|ada/i);
     });
   }
