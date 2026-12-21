@@ -4,6 +4,7 @@
 // interface (cloud/src/engine/api.ts). The CFO's phone is a software passkey. Nothing reaches the network.
 import { createHash } from "node:crypto";
 import { build } from "esbuild";
+import { BOUND_ACTION_ROUTES } from "../cloud/src/stepUp.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { SlowDown } from "../cloud/src/engine/api.js";
@@ -616,6 +617,8 @@ describe("a cloud with no engine wired", () => {
           // A supplier contact (X-PLAN-062) is a signed-in owner's with a fresh passkey assertion: the router's step-up gate
           // (cloud/src/stepUp.ts ASSERTION_ROUTES, SESSION_ONLY_ROUTES) refuses a key and a session without one before the engine is asked.
           if (r.path === "/v1/engine/supplier-contacts") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
+          // Round 7's routes that end a hold refuse a key at the router too (cloud/src/stepUp.ts BOUND_ACTION_ROUTES).
+          if (key === t.key && BOUND_ACTION_ROUTES.has(`${r.method} ${r.path}`)) { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
           expect(res.status, `${r.method} ${r.path}`).toBe(404);
           expect(res.json.code).toBe("not_found");
         }

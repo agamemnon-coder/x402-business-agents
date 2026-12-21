@@ -158,6 +158,13 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alert
  * release or change a supplier; a key is refused whatever its scopes, as on SESSION_ONLY_ROUTES.
  */
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import"]);
+/**
+ * Round 7 (./holdActions.ts): the routes that end a possible invoice clone's hold or ask the payee's bank again, and
+ * the one-time confirmation they take. Session-only, an owner's (admin); instead of a five-minute step-up, each action
+ * takes the person's passkey over that one action's bound, one-time challenge, checked in the route. The router refuses
+ * a key here too (requireStepUp).
+ */
+export const BOUND_ACTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engine/hold-actions/challenge", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank"]);
 /** Whether no key may call a route at all: a session-only step-up route or a session write. */
 export const sessionOnly = (routeKey: string): boolean => SESSION_ONLY_ROUTES.has(routeKey) || SESSION_WRITE_ROUTES.has(routeKey);
 /**
@@ -261,6 +268,7 @@ export const CONTROL_APPROVER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/e
  */
 export async function requireStepUp(sql: Sql, secret: string, routeKey: string, req: Request, caller: Caller, now: Date): Promise<void> {
   if (SESSION_WRITE_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in person records this; a key cannot");
+  if (BOUND_ACTION_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in owner does this, with their passkey over this one action; a key cannot");
   const always = ALWAYS_STEP_UP_ROUTES.has(routeKey) || (CONTROL_APPROVER_ROUTES.has(routeKey) && caller.kind === "session" && !caller.tenantId.startsWith(TRY_TENANT_PREFIX));
   if (!STEP_UP_ROUTES.has(routeKey) && !always) return;
   if (caller.kind === "key") {
