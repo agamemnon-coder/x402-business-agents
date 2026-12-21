@@ -53,7 +53,16 @@ Only what the check needs (GDPR minimisation): the company's name, registration 
 the e-mail domain and whether it matched, the screening (result, list version and SHA-256, the listed names and ids of
 any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when. Kept until 31 December
 of the seventh year after the check, with the pilot agreement, then deleted by the daily job (`pruneKyb`;
-[retention](../privacy/retention.md)).
+[retention](../privacy/retention.md)). It stays when the company is purged, for that period (`KEPT_PAST_PURGE` in
+[cloud/src/privacy.ts](../../cloud/src/privacy.ts)).
+
+**In the company's export** (since 21 December; `EXPORT_EXTRA_COLUMNS` in
+[cloud/src/privacy.ts](../../cloud/src/privacy.ts)): only what the company supplied, its name, registration number,
+country, domain, the signatory's name and e-mail domain. Purser's own compliance notes stay out: the screening, the
+owner's words for a potential hit or a domain mismatch, whether the domain matched, and who confirmed it when. That is
+the engineering team's default, not legal advice: the owner may decide otherwise after legal advice (for example on a
+signatory's access request under GDPR Art. 15, weighed against the confidentiality an anti-money-laundering check may
+ask), and then changes that list.
 
 The screening is run where the list is, on the owner's machine, because Purser Cloud's Worker does not carry the list;
 Purser Cloud checks that the record is of these names, of the deployed list, fresh, and refuses an exact hit. How the

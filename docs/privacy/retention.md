@@ -95,8 +95,11 @@ keeps the company's address from being given to anyone else. Every table with th
 [cloud/src/privacy.ts](../../cloud/src/privacy.ts); since 21 December also Sentinel Guard's records, the agents' cards and
 their actions, the autopilot's digests, revoked approval keys and the key log's anchors), except the few that go by a
 rule of their own, named with it in `KEPT_PAST_PURGE`: a legal hold, the business identity check's legal period, the
-platform's security log and the demo's companies. `test/privacy-coverage.test.ts` reads every table the code creates, so
-a new one with a company's data fails until it has its place. During the grace period nobody can sign in (the account
+platform's security log and the demo's companies; the daily Airwallex spend caps, keyed by a `tenant` column, go too
+(`PURGE_BY_TENANT_COLUMN`). Everything is deleted first and the company is marked purged last, in the same write as its
+main tables: a failure half way leaves it unmarked, logged (`purge_company_failed`), and the next run takes it again,
+while the other companies are purged all the same. `test/privacy-coverage.test.ts` reads every table the code creates,
+so a new one with a company's data fails until it has its place. During the grace period nobody can sign in (the account
 is closed); a company that finds a fault in its export writes to the privacy contact before the grace period ends.
 There is no route yet for the platform administrator to export a closed company again; until there is, the books
 are still there for the 30 days and the administrator can delay the purge by hand (an open item below).

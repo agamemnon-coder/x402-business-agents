@@ -361,6 +361,12 @@ export const EDGE_TENANT_TABLES = ["autopilot_runs", "engine_companies", "compan
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
 
+/**
+ * Tables that name the company in a column called `tenant`, not `tenant_id` (review, 21 Dec): the deployment's daily
+ * Airwallex spend caps (./pilot.ts SPEND_TABLE). Purged with the company like the others (each may not exist yet).
+ */
+export const PURGE_BY_TENANT_COLUMN = ["awx_act_spend"] as const;
+
 /** Tables with a company's id that the purge leaves, and why: each one goes by its own rule. */
 export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
   legal_holds: "a hold outlives nothing: while it is set the purge passes the company by; the platform releases it, and the row goes then",
@@ -378,9 +384,20 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
  */
 export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "pilot_kyb"] as const;
 
+/**
+ * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the
+ * company supplied (its name, registration, country, domain, the signatory's name and e-mail domain), never Purser's
+ * own compliance notes (the screening, the review of a potential hit, why a domain did not match, who confirmed it).
+ * The owner may decide otherwise after legal advice (docs/pilot/kyb.md). A table not named here leaves whole.
+ */
+export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_TABLES)[number], readonly string[]>>> = {
+  pilot_kyb: ["tenant_id", "company_name", "registration_number", "country", "signatory_name", "signatory_email_domain", "company_domain"],
+};
+
 /** One extra table's rows for the company's export, or none when the table was never made. */
 export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
-  try { return await sql.all<Record<string, unknown>>(`SELECT * FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
+  const cols = EXPORT_EXTRA_COLUMNS[table]?.join(", ") ?? "*";
+  try { return await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     return [];
   }
@@ -408,19 +425,28 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
         continue;
       }
     }
-    for (const key of await blobs.list(`t/${t.id}/`)) await blobs.delete(key);
-    for (const key of await blobs.list(`exports/${t.id}/`)) await blobs.delete(key);
-    await sql.batch([
-      ...TENANT_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
-      // Its keys, challenges and connections, and its data keys (./tenantDek.ts): with them goes anything still sealed under them.
-      ...PURGE_ACCESS_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
-      // The address stays taken (red team round 5): a purged company's inbox address is never given to someone else.
-      { sql: "UPDATE tenants SET name = '[purged]' WHERE id = ?", params: [t.id] },
-    ]);
-    for (const table of [...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES]) {
-      try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [t.id]); } catch (e) {
-        if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    // Review, 21 Dec: everything is deleted first and the "[purged]" marker is written last, in the same write as the
+    // main tables, so a failure half way leaves the company unmarked and the next run takes it again from the start
+    // (each deletion may run twice). One company's failure is logged and stops only that company.
+    try {
+      for (const key of await blobs.list(`t/${t.id}/`)) await blobs.delete(key);
+      for (const key of await blobs.list(`exports/${t.id}/`)) await blobs.delete(key);
+      const lazy = [...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES].map((table) => `DELETE FROM ${table} WHERE tenant_id = ?`).concat(PURGE_BY_TENANT_COLUMN.map((table) => `DELETE FROM ${table} WHERE tenant = ?`));
+      for (const q of lazy) {
+        try { await sql.run(q, [t.id]); } catch (e) {
+          if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+        }
       }
+      await sql.batch([
+        ...TENANT_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
+        // Its keys, challenges and connections, and its data keys (./tenantDek.ts): with them goes anything still sealed under them.
+        ...PURGE_ACCESS_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
+        // Last: the address stays taken (red team round 5), a purged company's inbox address is never given to someone else.
+        { sql: "UPDATE tenants SET name = '[purged]' WHERE id = ?", params: [t.id] },
+      ]);
+    } catch (e) {
+      logEvent("error", "purge_company_failed", { tenant: t.id, error: e }, now);
+      continue;
     }
     purged.push(t.id);
   }
