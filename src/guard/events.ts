@@ -22,7 +22,8 @@ export function auditRowEvent(tenant: string, r: AuditRowIn): GuardEvent | null 
     id: `audit:${r.seq}`, tenant, at: iso(r.ts), source: "audit", kind: r.event.toLowerCase(),
     credential: str(p.credential_id) ?? str(p.credential), proposal: str(p.proposal_id) ?? (subjectIsProposal ? r.subject : null),
     agent: str(p.agent) ?? (r.event.startsWith("velocity.") ? r.subject : null), payee: str(p.vendor) ?? str(p.payee),
-    reason: str(p.code) ?? str(p.reason_code), score: typeof p.score === "number" ? p.score : null, severity: str(p.severity),
+    // A blocked payment's check (src/policy/blocked.ts blockedCheck: terms_changed, unsigned, ...) is its reason code.
+    reason: str(p.code) ?? str(p.reason_code) ?? str(p.check), score: typeof p.score === "number" ? p.score : null, severity: str(p.severity),
   });
 }
 
@@ -35,7 +36,7 @@ export function securityLogEvent(tenant: string, r: SecurityLogRowIn): GuardEven
   return toGuardEvent({
     id: `seclog:${r.seq}`, tenant, at: iso(r.at), source: "security_log", kind,
     credential: str(d.credential_id) ?? str(d.credential) ?? str(d.key_id), proposal: str(d.proposal) ?? str(d.proposal_id),
-    agent: str(d.agent), reason: str(d.code),
+    agent: str(d.agent), reason: str(d.code), geo: str(d.country),
   });
 }
 

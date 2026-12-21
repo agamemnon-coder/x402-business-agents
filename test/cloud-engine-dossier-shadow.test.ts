@@ -4,13 +4,12 @@
 // reads another's payment. The engine is the Node one on test money; nothing reaches the network.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sessionToken } from "../cloud/src/auth.js";
 import { verifyDossier } from "../src/dossier/verify.js";
 import type { PaymentDossier } from "../src/dossier/dossier.js";
 import type { ShadowReport } from "../src/shadow/replay.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { listedSession, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud;
 let A: TestTenant;
@@ -30,7 +29,7 @@ beforeAll(async () => {
   expect((await c.req("POST", "/v1/company", { key: A.session, body: { language: "en" } })).status).toBe(200);
   reader = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
   const v = await c.req("POST", "/v1/users", { key: A.session, body: { display_name: "Vera Viewer", role: "viewer" } });
-  viewer = await sessionToken(c.env.sessionSecret, { tenantId: A.id, userId: v.json.id as string, role: "viewer", gen: 0 }, c.clock.now);
+  viewer = await listedSession(c, { tenantId: A.id, userId: v.json.id as string, role: "viewer" });
   const up = await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } });
   expect(up.status, JSON.stringify(up.json)).toBe(200);
   const pay = await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: A.session });

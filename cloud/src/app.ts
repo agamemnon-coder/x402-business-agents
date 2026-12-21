@@ -2,6 +2,8 @@
 // the OpenAPI document (/v1/openapi.json), so the two cannot disagree. Every tenant route works through the caller's
 // TenantDb; a route never names a tenant itself.
 
+import { edgeKey } from "./netKey.js";
+import { freezeState, FROZEN_CODE, FROZEN_WORDS, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
@@ -135,6 +137,8 @@ export interface CloudEnv {
   edgeLimit?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** HMAC key for session tokens (a Worker secret). */
   sessionSecret: string;
+  /** The session secret before a rotation (SESSION_SECRET_PREVIOUS): sessions it signed still verify until they end. */
+  sessionSecretPrevious?: string;
   /**
    * The legacy platform admin token's SHA-256 (hex; the Worker secret ADMIN_TOKEN_SHA256): every scope, logged as
    * platform:legacy, until the secret is deleted. Empty: no legacy token.
@@ -307,12 +311,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 /** The routes that exist for the demo's samples only (ASVS V14.2.2): 404 in a production deployment. */
 export const SAMPLE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/auth/guest"]);
 
-/** The address a rate limit counts: an IPv4 address as is, an IPv6 address by its /64 (one subscriber gets a /64). */
-export function edgeKey(ip: string): string {
-  if (!ip.includes(":")) return ip;
-  const full = ip.includes("::") ? (() => { const [a, b] = ip.split("::"); const l = a ? a.split(":") : [], r = b ? b.split(":") : []; return [...l, ...Array(8 - l.length - r.length).fill("0"), ...r]; })() : ip.split(":");
-  return `${full.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
-}
+/** The address a rate limit counts: an IPv4 address as is, an IPv6 address by its /64 (./netKey.ts; every D1 limit too). */
+export { edgeKey };
 
 const CODES: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large", 415: "unsupported_media_type", 422: "unprocessable", 429: "rate_limited", 500: "internal", 502: "upstream" };
 // A 429 says when to come back (security scan, 14 Nov).
@@ -1052,8 +1052,15 @@ export const ROUTES: Route[] = [
       return json(200, { step_up: up.token, expires_at: up.expires_at, expires_in: ADMIN_STEP_UP_TTL_MS / 1000, header: ADMIN_STEP_UP_HEADER });
     } catch (e) { return adminRefusal(e); }
   } },
+  { method: "GET", path: "/v1/admin/freeze", summary: "The platform freeze (21 Dec 2026): { on, since, by, reason }. While it stands every write of Purser Cloud answers 503 platform_frozen (reads, the sign-in and the admin's routes excepted) and the bank gateways send nothing.", need: "platform", run: async (c) => json(200, await freezeState(c.env.sql)) },
+  { method: "POST", path: "/v1/admin/freeze", summary: "Set or lift the platform freeze: { on: true|false, reason }. A named admin with a fresh passkey step-up (x-purser-admin-step-up), in every deployment. It only stops: it approves, releases and pays nothing; lifting it lets each request meet its own checks again. A security event, admin.action.", need: "platform", run: async (c) => {
+    const b = await body(c, z.object({ on: z.boolean(), reason: z.string().min(3).max(300) }).strict());
+    const st = await setFreeze(c.env.sql, { on: b.on, by: c.audit.admin ?? "admin", reason: b.reason, now: c.now });
+    logEvent("warn", b.on ? "platform.frozen" : "platform.unfrozen", { admin: c.audit.admin ?? null }, c.now);
+    return json(200, st);
+  } },
   { method: "POST", path: "/v1/admin/signin/challenge", summary: "A platform admin signs in with their passkey alone (18 Dec 2026): a challenge no admin owns yet, five minutes, used once. The admin key is needed once, to register the passkey; never here.", need: "public", run: async (c) => {
-    try { return json(200, await adminSignInChallenge(c.env.sql, c.now)); } catch (e) { return adminRefusal(e); }
+    try { return json(200, await adminSignInChallenge(c.env.sql, c.now, c.env.sessionSecret)); } catch (e) { return adminRefusal(e); }
   } },
   { method: "POST", path: "/v1/admin/signin", summary: "The passkey's answer to a sign-in challenge: { challenge_id, credential_id, assertion }. The passkey names its admin, whose admin key must still be live in ADMIN_KEYS. Answers { admin, session (send it as the bearer, eight hours, ended at once if that key is removed, replaced or expires), step_up (five minutes, as x-purser-admin-step-up), header }.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ challenge_id: z.string().max(80), credential_id: z.string().max(400),
@@ -1265,10 +1272,10 @@ export const ROUTES: Route[] = [
     const b = await body(c, z.object({ tenant: SLUG }).strict());
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
     // No such company, or a closed one: the same answer as a company's, a challenge stored nowhere that no sign-in can
-    // take (./auth.ts decoyChallenge), so a request or a few cannot tell which companies exist. Not hidden: a flood past
-    // a company's open-challenge cap (its 429), and a small timing difference (decoyChallenge says which).
-    if (!t || t.closed_at) return json(200, await decoyChallenge(c.env.sql, c.now));
-    return json(200, await newChallenge(c.env.sql, t.id, c.now));
+    // take (./auth.ts decoyChallenge), so a request or a few cannot tell which companies exist. Both are stateless since
+    // 21 Dec (no row, no cap: a flood can neither lock a CFO out nor tell the two apart); a small timing difference stays.
+    if (!t || t.closed_at) return json(200, await decoyChallenge(c.env.sql, c.now, c.env.sessionSecret));
+    return json(200, await newChallenge(c.env.sql, t.id, c.now, "sign-in", c.env.sessionSecret));
   } },
   { method: "POST", path: "/v1/auth/login", summary: "Finish a passkey sign-in; returns a session token that lasts 15 minutes idle for an owner or CFO and 30 for an accountant, viewer or clerk (expires_in), each request moving its end on, and 8 hours at most (absolute_expires_in). Every answer to a request with it says the seconds left in x-purser-session-left.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, challenge_id: z.string().max(80), credential_id: z.string().max(400),
@@ -1601,7 +1608,7 @@ export const ROUTES: Route[] = [
     const view = c.params[0]!;
     if (!isAwxLiveView(view) && view !== "events") return notFound("such Airwallex view");
     // Its own cap per visitor (one network, or one key), under the route's own: the gateway also caps all visitors together.
-    const who = isDemoTenant(c.caller!.tenantId) ? `ip:${c.req.headers.get("cf-connecting-ip") ?? "unknown"}` : `${c.caller!.kind}:${c.caller!.principal}`;
+    const who = isDemoTenant(c.caller!.tenantId) ? `ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}` : `${c.caller!.kind}:${c.caller!.principal}`;
     if (!(await withinRate(c.env.sql, `awx-live:${who}`, c.now, { windowSec: 60, max: AWX_VISITOR_PER_MINUTE }))) return err(429, "too many Airwallex reads; wait a minute");
     // The demo company reads its pages as of the month's end; the sandbox is read now, and says when.
     // "events": what Airwallex sent the site's webhook, signature verified, four fields each (worker/src/awxEvents.ts).
@@ -2224,6 +2231,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // ASVS V14.2.2: a production deployment carries no samples; the guest sign-in to the demo company is not there.
     if (env.noSamples && SAMPLE_ROUTES.has(`${hit.r.method} ${hit.r.path}`)) return err(404, "no such route");
     const ctx: Ctx = { env, req, url, now, params: hit.p!, caller: null, db: null, audit };
+    // The platform freeze (./platformFreeze.ts): while it stands, nothing but a read, the sign-in and the admin's own routes.
+    if (!passesFreeze(req.method, hit.r.path) && (await freezeState(env.sql)).on) return json(503, { error: FROZEN_WORDS, code: FROZEN_CODE });
     audit.platform = hit.r.need === "platform";
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
     // The caller's address: Cloudflare's edge sets cf-connecting-ip and overwrites any value a client sends; behind any
@@ -2239,7 +2248,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (hit.r.need === "public") {
       // The consent page, where a person pastes a token, is held to the sign-in limit per address. OAuth's registration and
       // token requests come from a client's servers (claude.ai's share addresses) and carry nothing guessable.
-      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path === "/oauth/authorize") && !(await withinRate(env.sql, `ip:${ip}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
+      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
     } else if (hit.r.need === "platform") {
       // Named, scoped, expiring admin keys (./adminKeys.ts), or the legacy token while it is set. No lockout: a flood of
       // wrong tokens from an address must never lock the right one out (test/try-redteam.test.ts; a key is 256 random
@@ -2263,14 +2272,14 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         const text = await readCapped(req, 100_000);
         const pub = await mcpPublicAnswer(env.origin, text, req.headers, now);
         if (pub) {
-          if (!(await withinRate(env.sql, `mcp-public:${ip}`, now, { windowSec: 60, max: MCP_PUBLIC_PER_MINUTE }))) return err(429, "too many requests; wait a minute");
+          if (!(await withinRate(env.sql, `mcp-public:${edgeKey(ip)}`, now, { windowSec: 60, max: MCP_PUBLIC_PER_MINUTE }))) return err(429, "too many requests; wait a minute");
           return pub.status === 202 ? new Response(null, { status: 202 }) : json(pub.status, pub.body);
         }
       }
       let caller: Caller;
       try {
         // A page's own poll in the background (x-purser-background: 1) leaves a session's idle end where it was (./auth.ts).
-        caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now, { slide: req.headers.get(BACKGROUND_HEADER) !== "1" });
+        caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now, { slide: req.headers.get(BACKGROUND_HEADER) !== "1", previous: env.sessionSecretPrevious ?? null });
       } catch (e) {
         // A planted honeytoken (./auth.ts HoneytokenUsed): answered as an unknown key; its event names it, with the address.
         if (e instanceof HoneytokenUsed) audit.honeytoken = e.tokenId;
@@ -2307,7 +2316,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // per address, on the demo company as seeded. Refused before anything else of the route is asked.
       if (caller.purpose === DEMO_API_PURPOSE) {
         if (req.method !== "GET" || !isReadRoute(hit.r)) return err(403, "the demo company's public, read-only key reads the /v1 read API only (GET): it never writes, proposes or pays; make your own key in Purser Cloud");
-        if (!(await withinRate(env.sql, `demo-api:${ip}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
+        if (!(await withinRate(env.sql, `demo-api:${edgeKey(ip)}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
       }
       // A Sentinel posture key (./auth.ts POSTURE_KEY_PURPOSE) reads Sentinel's posture and nothing else: refused every
       // other route before the route's own scope check.

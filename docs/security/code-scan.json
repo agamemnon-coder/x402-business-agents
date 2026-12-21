@@ -5,7 +5,7 @@
   "process": 147,
   "file-write": 475,
   "dynamic-code": 15,
-  "time-literal": 53,
+  "time-literal": 55,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -911,6 +911,9 @@
   },
   "src/redesign/t0CloseTile.ts": {
    "network": 1
+  },
+  "src/redteam/agenticAttacks.ts": {
+   "time-literal": 2
   },
   "src/redteam/corpus.ts": {
    "file-write": 1

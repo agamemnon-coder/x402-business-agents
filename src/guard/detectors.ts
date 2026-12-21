@@ -37,6 +37,14 @@ export const SIGNALS = {
   silencing: ["alert.target_removed", "chat_hook.removed"],
   tamper: ["tamper.alarm"],
   checkpointReset: ["audit.checkpoint_reset"],
+  // 21 Dec: refusals that mean the signed terms were changed after the signature (invariant 2), the approval behind them
+  // has no signature, or the ledger under them no longer verifies; and the submit seal at the create (src/policy/submitSeal.ts).
+  tamperedTerms: ["execution.refused_unsigned", "execution.refused_ledger_tampered"],
+  tamperedChecks: ["terms_changed", "unsigned", "ledger_tampered", "submit_seal"],
+  // A passkey that verified: a sign-in, a step-up, an approval (cloud/src/securityAudit.ts passkey.success, with its country).
+  passkeyUse: ["passkey.success"],
+  // Who can do what, and who hears about it (cloud/src/securityAudit.ts and the runner's audit names).
+  control: ["passkey.enrolled", "passkey.removed", "key.created", "key.revoked", "approval_key.added", "approval_key.removed", "person.added", "role.changed", "alert.target_removed", "chat_hook.removed", "policy.change_proposed"],
 } as const;
 
 const MIN = 60_000;
@@ -57,6 +65,8 @@ export const THRESHOLDS = {
   api: [[50, "medium"], [200, "high"], [1000, "critical"]],
   webhook: [[1, "low"], [10, "medium"], [50, "high"]],
   injection: [[1, "medium"], [3, "high"]],
+  tamperedTerms: [[1, "high"], [3, "critical"]],
+  offHours: [[1, "medium"], [3, "high"]],
 } as const satisfies Record<string, readonly (readonly [number, GuardSeverity])[]>;
 
 function level(n: number, t: readonly (readonly [number, GuardSeverity])[]): GuardSeverity | null {
@@ -214,6 +224,61 @@ const injection: Detector = (tenant, all) => {
   return [f];
 };
 
+/**
+ * Refused because what was signed was changed (21 Dec): an execution refused for changed terms, a missing signature or a
+ * rewritten ledger, or the submit seal at the create. One is already high (it never happens in honest use), three critical.
+ */
+const signedTermsTamper: Detector = (tenant, all) => {
+  const xs = all.filter((e) => has(SIGNALS.tamperedTerms, e.kind) || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create")));
+  const s = xs.length ? level(xs.length, THRESHOLDS.tamperedTerms) : null;
+  return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${xs.length} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
+};
+
+/** Two countries for one passkey within this long: no one travels that fast (a flight between neighbours is longer). */
+export const IMPOSSIBLE_TRAVEL_MS = 60 * MIN;
+
+/**
+ * One approver's passkey (its credential) used from two countries within IMPOSSIBLE_TRAVEL_MS (21 Dec): high, the session
+ * or the device is not where its person is. Three countries or more in that time: critical.
+ */
+const impossibleTravel: Detector = (tenant, all) => {
+  const out: GuardFinding[] = [];
+  const uses = all.filter((e) => has(SIGNALS.passkeyUse, e.kind) && e.geo && e.credential).sort((a, b) => (a.at < b.at ? -1 : 1));
+  for (const [cred, xs] of groupBy(uses, (e) => e.credential)) {
+    let worst: { countries: Set<string>; es: GuardEvent[] } | null = null;
+    for (let i = 0; i < xs.length; i++) {
+      const win = xs.filter((e) => e.at >= xs[i]!.at && Date.parse(e.at) - Date.parse(xs[i]!.at) <= IMPOSSIBLE_TRAVEL_MS);
+      const countries = new Set(win.map((e) => e.geo!));
+      if (countries.size > 1 && (!worst || countries.size > worst.countries.size)) worst = { countries, es: win };
+    }
+    if (worst) out.push(finding("impossible-travel", tenant, `credential:${cred}`, worst.countries.size > 2 ? "critical" : "high", worst.es, { credential: cred },
+      `passkey ${cred} used from ${worst.countries.size} countries (${[...worst.countries].sort().join(", ")}) within an hour`));
+  }
+  return out;
+};
+
+/** A company's working hours, as its adapter hands them: its offset from UTC, and the hours a day starts and ends. */
+export interface WorkHours { utcOffsetMinutes: number; start: number; end: number }
+
+/**
+ * Who can do what changed outside the company's working hours (21 Dec): a passkey or key added or removed, a person or
+ * role added or changed, an alert target removed, before `start` or from `end` local time, or on a weekend. One: medium
+ * (the owners are told); three or more: high, and the next approval needs a fresh passkey check. It changes no limit and
+ * blocks nothing by itself. Only for a company whose hours its adapter gives (runDetectors' workHours): guessed hours
+ * (UTC for everyone) would alarm on every company set up in the evening.
+ */
+export const offHoursControlChange = (hours: WorkHours | null): Detector => (tenant, all) => {
+  if (!hours) return [];
+  const off = (e: GuardEvent) => {
+    const local = new Date(Date.parse(e.at) + hours.utcOffsetMinutes * MIN);
+    const h = local.getUTCHours(), d = local.getUTCDay();
+    return d === 0 || d === 6 || h < hours.start || h >= hours.end;
+  };
+  const xs = all.filter((e) => has(SIGNALS.control, e.kind) && off(e));
+  const s = xs.length ? level(xs.length, THRESHOLDS.offHours) : null;
+  return s ? [finding("off-hours-control-change", tenant, "all", s, xs, {}, `${xs.length} change(s) to who can do what outside working hours (${[...new Set(xs.map((e) => e.kind))].slice(0, 4).join(", ")})`)] : [];
+};
+
 export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
   "signature-burst": signatureBurst,
   "payment-refusals": paymentRefusals,
@@ -241,16 +306,22 @@ export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
     ...countRule("tamper-alarm", SIGNALS.tamper, [[1, "critical"]], "tamper alarm(s) on the audit chain")(tenant, all, now),
     ...(all.some((e) => has(SIGNALS.tamper, e.kind)) ? [] : countRule("tamper-alarm", SIGNALS.checkpointReset, [[1, "high"]], "audit checkpoint chain(s) started afresh")(tenant, all, now)),
   ],
+  "signed-terms-tamper": signedTermsTamper,
+  "impossible-travel": impossibleTravel,
+  // Dormant here: runDetectors runs it with the company's hours when its adapter gives them.
+  "off-hours-control-change": offHoursControlChange(null),
 };
 
 /**
  * Every detector over every company's events: split by company first, so each finding holds one company's evidence.
  * Events of another shape are dropped before (toGuardEvent); the order of the output is stable.
  */
-export function runDetectors(events: readonly GuardEvent[], now: Date): GuardFinding[] {
+export function runDetectors(events: readonly GuardEvent[], now: Date, o: { workHours?: (tenant: string) => WorkHours | null } = {}): GuardFinding[] {
   const out: GuardFinding[] = [];
   for (const [tenant, es] of [...groupBy(events, (e) => e.tenant)].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    for (const d of Object.values(DETECTORS)) out.push(...d(tenant, es, now).filter((f) => f.tenant === tenant && f.evidence.every((id) => es.some((e) => e.id === id))));
+    const hours = o.workHours?.(tenant) ?? null;
+    const ds = Object.entries(DETECTORS).map(([k, d]) => (k === "off-hours-control-change" ? offHoursControlChange(hours) : d));
+    for (const d of ds) out.push(...d(tenant, es, now).filter((f) => f.tenant === tenant && f.evidence.every((id) => es.some((e) => e.id === id))));
   }
   return out;
 }

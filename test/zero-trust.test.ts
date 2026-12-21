@@ -118,6 +118,14 @@ vi.mock("../src/policy/hashFirst.js", async (orig) => {
   return { ...real, hashFirst, signedHashRefusal };
 });
 
+// The same for the submit seal (src/policy/submitSeal.ts, 21 Dec), the executors' second check of the signed terms right
+// before the create: it is Purser's own decision code too, so forced, it refuses nothing.
+vi.mock("../src/policy/submitSeal.js", async (orig) => {
+  const real = await orig<typeof import("../src/policy/submitSeal.js")>();
+  const submitSealRefusal: typeof real.submitSealRefusal = (db, t, sha) => (forced.pay ? null : real.submitSealRefusal(db, t, sha));
+  return { ...real, submitSealRefusal };
+});
+
 // The same for the check before an on-chain payment is signed: forced, it reserves nothing and refuses nothing.
 vi.mock("../src/policy/holds.js", async (orig) => {
   const real = await orig<typeof import("../src/policy/holds.js")>();

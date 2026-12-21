@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -226,10 +226,15 @@
         {
           "fn": "createProposal",
           "file": "src/policy/approvals.ts"
+        },
+        {
+          "fn": "submitSealRefusal",
+          "file": "src/policy/submitSeal.ts"
         }
       ],
       "tests": [
         "test/one-cent-three-locks.test.ts",
+        "test/submit-seal.test.ts",
         "test/notary-execution.test.ts",
         "test/browser/judge-try.check.ts",
         "test/terms-v3.test.ts"
@@ -270,7 +275,12 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "release": null
+        },
+        {
+          "file": "src/policy/submitSeal.ts",
+          "last_commit": null,
           "release": null
         },
         {
@@ -320,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -330,8 +340,8 @@
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         }
       ],
       "shipped": false
@@ -388,8 +398,8 @@
       "files": [
         {
           "file": "src/claude/reader.ts",
-          "last_commit": "fdd450a0f08791bfa14c71fbf8244121770ecc98",
-          "release": "v1.8.0"
+          "last_commit": "3487be1d1594d7a5aed260a7c73c4b45378ef118",
+          "release": null
         },
         {
           "file": "src/claude/tools.ts",
@@ -397,7 +407,7 @@
           "release": "v1.5.4"
         }
       ],
-      "shipped": true
+      "shipped": false
     },
     {
       "invariant": "A canary account is never paid, proposed or added, and raises the alert.",
@@ -489,12 +499,12 @@
         },
         {
           "file": "src/ops/health.ts",
-          "last_commit": "470870010cee88c0d770a4a8279e448ae34461fb",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -546,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "824811866348482b357c08ec413d846d9b16eb34",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -676,8 +686,8 @@
         },
         {
           "file": "src/policy/companyDefaults.ts",
-          "last_commit": "2e8c87c904caeac3d2620a1cbe3002f46304ebc6",
-          "release": "v1.9.0"
+          "last_commit": "2fbea6efeee4b7bd1840beea0462adda17470249",
+          "release": null
         },
         {
           "file": "src/policy/fraud.ts",
@@ -798,16 +808,16 @@
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         },
         {
           "file": "src/policy/rules.ts",
-          "last_commit": "21044abc45ec37d79ba5e815b686b637b90b7c48",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         }
       ],
-      "shipped": true
+      "shipped": false
     }
   ]
 }

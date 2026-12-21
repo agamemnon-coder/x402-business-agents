@@ -30,6 +30,7 @@ export const ALARM_PAUSE_TRIGGERS = {
   "key-log-event": "the approval key log raised its alarm: an approval key may have been added or replaced outside the ceremony",
   "injection-campaign": "a canary account was found (critical only then): someone holds data no supplier should, and is trying to be paid with it",
   "tamper-alarm": "the audit chain's tamper alarm: the record of who approved what may have been changed, so nothing should rest on it",
+  "signed-terms-tamper": "three or more payments refused because what the CFO signed was changed after the signature: someone is rewriting approved terms, approvals or payees",
 } as const;
 export type AlarmTrigger = keyof typeof ALARM_PAUSE_TRIGGERS;
 

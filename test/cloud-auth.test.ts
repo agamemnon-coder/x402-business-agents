@@ -155,7 +155,8 @@ describe("a company that does not exist, to the caller", () => {
     const r2 = await c.req("POST", "/v1/auth/login", { body: { tenant: "nobody-here", challenge_id: real.challenge_id, credential_id: cred.credential_id, assertion: assertionOf(a) } });
     expect(r2.status).toBe(401);
     expect(r2.json.session).toBeUndefined();
-    expect((await c.env.sql.first<{ used_at: string | null }>("SELECT used_at FROM challenges WHERE id = ?", [real.challenge_id]))!.used_at).toBeNull();
+    // Since 21 Dec a sign-in challenge is stateless: no row was written for it, and the refused attempt wrote none either.
+    expect(await c.env.sql.first("SELECT used_at FROM challenges WHERE id = ?", [real.challenge_id])).toBeFalsy();
   });
 
   it("fails the sign-in with the same status and words as a real company's failed sign-in", async () => {
