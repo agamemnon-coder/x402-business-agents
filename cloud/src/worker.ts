@@ -37,6 +37,7 @@ import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, aiStatus } from "../../src/lib/aiChain.js";
 import { askWithFallback, workersAiAskModel, workersAiFrom, type WorkersAi } from "./ask/fallback.js";
 import { expireStale } from "./engine/spend.js";
+import { dropClosedKeys } from "./closing.js";
 import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
@@ -441,6 +442,14 @@ export default {
         if (r.tried) logEvent(r.revoked < r.tried ? "error" : "info", "recovery_revocations_retried", r);
       } catch (e) { logEvent("error", "recovery_revocations_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // The approval keys of companies that closed while their engine was away (./closing.ts): only removes, so also
+    // during the platform freeze.
+    const closedKeys = async () => {
+      try {
+        const r = await dropClosedKeys(env, new Date());
+        if (r.tried) logEvent(r.done < r.tried ? "error" : "info", "closing_keys_retried", r);
+      } catch (e) { logEvent("error", "closing_keys_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The pilot programme's drip (./pilotProgram.ts): each pilot company's invoices that are due, into its inbox, on every
     // cron (the five-minute one paces 10x and "now"); one company that fails is logged and keeps no other from its turn.
     const drip = async () => {
@@ -461,9 +470,10 @@ export default {
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); if (!frozen) await drip(); return; }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
     if (!frozen) await drip();
     await recoveryRevocations();
+    await closedKeys();
     await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.

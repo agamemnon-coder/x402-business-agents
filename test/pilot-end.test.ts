@@ -95,7 +95,7 @@ describe("the close", () => {
     expect(await run(200 + CLOSE_DAYS)).toMatchObject({ closed: 1 });
   });
 
-  it("not when extended meanwhile, not under a legal hold, not once it is no longer a pilot, and not if the engine cannot drop the approval keys", async () => {
+  it("not when extended meanwhile, not under a legal hold, and not once it is no longer a pilot (an engine that is away: test/company-closing.test.ts)", async () => {
     await run(30);
     await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [new Date(t0 + 99 * DAY).toISOString(), p.id]);
     expect(await run(30 + CLOSE_DAYS)).toMatchObject({ closed: 0 });
@@ -105,8 +105,6 @@ describe("the close", () => {
     await c.env.sql.run("INSERT INTO legal_holds (tenant_id, set_at, set_by, reason) VALUES (?, 'x', 'x', 'x')", [p.id]);
     expect(await run(100)).toMatchObject({ closed: 0 });
     await c.env.sql.run("DELETE FROM legal_holds", []);
-    const broken = { ...env(), engine: (() => ({ forgetPasskey: async () => { throw new Error("no engine"); } })) as unknown as PilotEndEnv["engine"] };
-    expect(await runPilotEnds(broken, at(101))).toMatchObject({ closed: 0 });
     await c.env.sql.run("UPDATE company_modes SET pilot = 0 WHERE tenant_id = ?", [p.id]);
     expect(await run(102)).toMatchObject({ closed: 0 });
     expect((await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [p.id]))!.closed_at).toBeNull();

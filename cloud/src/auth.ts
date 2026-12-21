@@ -758,6 +758,9 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   // What changed in the company's access lately, for the owners to check after a recovery (red team 6: a thief of the
   // passkey could add an owner, a key or a webhook before the recovery; the recovery event names them all).
   const recent = recovery ? await recentAccessChanges(db, a.now) : null;
+  // The accounts linked to this owner (Google, Microsoft, GitHub, Apple) go too (review of 21 Dec 2026): whoever held the
+  // lost passkey could have linked their own and would go on reading. The owner is told which, and links again.
+  const linked = recovery ? (await db.select<{ provider: string }>("identity_links", { user_id: e.user_id }, { order: ["provider"] })).map((l) => l.provider) : [];
   try {
     await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso),
       ...(owner && !e.by_owner && !recovery ? [db.noOwnerPasskeyGuard(iso)] : []),
@@ -773,16 +776,19 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
         db.update("api_keys", { created_by_user: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("api_keys", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("enrolments", { created_by_user: e.user_id, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        db.delete("identity_links", { user_id: e.user_id }),
+        // A link or an invite acceptance they had open at a provider cannot finish afterwards.
+        { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [a.tenantId, e.user_id] },
         db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "recovery.completed", actor: e.user_id,
           detail_json: JSON.stringify({ owner: e.user_id, recovery_key: e.created_by, new_passkey: a.credentialId.slice(0, 12),
-            ended: "the owner's other passkeys and sessions, every key behind the owner (and the keys those made), and every open invite the owner or those keys started",
+            ended: "the owner's other passkeys and sessions, every key behind the owner (and the keys those made), every open invite the owner or those keys started, and every sign-in account linked to the owner", accounts_unlinked: linked,
             check_these: recent }) }),
       ] : [])]);
   } catch (err) {
     if (err instanceof WriteConflict) throw new AuthError(401, "this enrolment no longer holds: whoever started it lost access, or an owner already has a passkey; ask an owner for a new invite");
     throw err;
   }
-  return { user_id: e.user_id, credential_id: a.credentialId, ...(recovery ? { recovery: true as const } : {}) };
+  return { user_id: e.user_id, credential_id: a.credentialId, ...(recovery ? { recovery: true as const, accounts_unlinked: linked } : {}) };
 }
 
 /** How far back a recovery lists the company's access changes. */

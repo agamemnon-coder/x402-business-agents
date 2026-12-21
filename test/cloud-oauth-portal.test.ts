@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { OIDC_WRITES } from "../cloud/src/auth.js";
-import { forgetJwks, GITHUB_ISSUER } from "../cloud/src/oidc.js";
+import { forgetJwks, GITHUB_ISSUER, OPEN_STARTS_FROM } from "../cloud/src/oidc.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { oidcOf } from "../cloud/src/worker.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -294,6 +294,31 @@ describe("an invite accepted with an account", () => {
     expect((await c.req("POST", "/v1/auth/invite", { body: { enrolment_id: i.enrolment_id, token: i.token } })).status).toBe(200);
   });
 
+  it("that would replace an account linked before asks first: on the start, and at the finish, with the invite left good", async () => {
+    const first = await invite(a);
+    expect((await finish("github", await atProvider("github", await start("github", inviteBody(first))))).status).toBe(200);
+    const again = await c.req("POST", `/v1/users/${first.id}/enrolment`, { key: a.session });
+    const i = { id: first.id, enrolment_id: again.json.enrolment_id as string, token: again.json.token as string };
+    const links = () => c.env.sql.all("SELECT subject FROM identity_links WHERE tenant_id = ? AND user_id = ? AND provider = 'github'", [a.id, first.id]);
+    const asked = await c.req("POST", "/v1/auth/oidc/github/start", { body: inviteBody(i) });
+    expect(asked.status).toBe(409);
+    expect(asked.json.code).toBe("replaces_link");
+    expect((await c.req("POST", "/v1/auth/oidc/github/start", { body: { ...inviteBody(i), replace: "yes" } })).status).toBe(400);
+    // Another provider's account takes no one's place: no question.
+    expect((await c.req("POST", "/v1/auth/oidc/google/start", { body: inviteBody(i) })).status).toBe(200);
+    // Linked meanwhile (a start from before the link, or one that never asked): the finish refuses, the invite is good.
+    const s = await start("github", { ...inviteBody(i), replace: true });
+    await c.env.sql.run("UPDATE oidc_states SET replaces = 0");
+    const late = await finish("github", await atProvider("github", s, {}, { sub: "999" }));
+    expect(late.status).toBe(409);
+    expect(late.json.code).toBe("replaces_link");
+    expect(await links()).toEqual([{ subject: SUB.github }]);
+    // Confirmed: the new account takes the old one's place.
+    const done = await finish("github", await atProvider("github", await start("github", { ...inviteBody(i), replace: true }), {}, { sub: "999" }));
+    expect(done.status, JSON.stringify(done.json)).toBe(200);
+    expect(await links()).toEqual([{ subject: "999" }]);
+  });
+
   it("an owner's recovery link takes a passkey only", async () => {
     const i = await invite(a, "owner");
     await c.env.sql.run("UPDATE enrolments SET recovery = 1 WHERE id = ?", [i.enrolment_id]);
@@ -357,6 +382,36 @@ describe("the company", () => {
     await c.env.sql.run("INSERT INTO credentials (tenant_id, credential_id, user_id, x, y, counter, created_at) SELECT ?, credential_id, ?, x, y, 0, created_at FROM credentials WHERE tenant_id = ? AND credential_id = ?", [b.id, b.owner, a.id, a.ownerPasskey.credential_id]);
     const ch4 = (await c.req("POST", "/v1/auth/challenge", { body: {} })).json;
     expect((await login(a.ownerPasskey, { challenge_id: ch4.challenge_id, assertion: signInAssertion(a.ownerPasskey, ch4.challenge as string) })).status).toBe(401);
+  });
+});
+
+describe("a few addresses cannot take the sign-in of everyone who names no company", () => {
+  const from = (ip: string, path: string, body: unknown = {}) => c.req("POST", path, { headers: { "cf-connecting-ip": ip }, body });
+  it("an account's sign-in: each network has its own share, an IPv6 network as one; the next network still starts", async () => {
+    let ok = 0, refused = 0;
+    for (let n = 0; n < OPEN_STARTS_FROM + 5; n++) {
+      // One /64: a different host each time is still one network. The clock moves so that the per-minute limit is not what refuses.
+      c.clock.now = new Date(c.clock.now.getTime() + 5_000);
+      const r = await from(`2001:db8:1:2::${(n + 1).toString(16)}`, "/v1/auth/oidc/google/start");
+      if (r.status === 200) ok++; else { refused++; expect(r.status).toBe(409); expect(r.json.code).toBe("busy"); }
+    }
+    expect([ok, refused]).toEqual([OPEN_STARTS_FROM, 5]);
+    expect((await from("192.0.2.7", "/v1/auth/oidc/google/start")).status).toBe(200);
+    // Kept as a keyed hash, never the address.
+    expect(JSON.stringify(await c.env.sql.all("SELECT * FROM oidc_states"))).not.toMatch(/2001:db8|192\.0\.2/);
+    // Ten minutes later the first network starts again.
+    c.clock.now = new Date(c.clock.now.getTime() + 11 * 60_000);
+    expect((await from("2001:db8:1:2::1", "/v1/auth/oidc/google/start")).status).toBe(200);
+  });
+
+  it("a passkey's sign-in: its challenge fills no table, and one address meets its own limit, not everyone's", async () => {
+    c.env.rate = { perMinute: 600, signInPerMinute: 30 };
+    const before = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges"))!.n;
+    const codes: number[] = [];
+    for (let n = 0; n < 60; n++) codes.push((await from("198.51.100.9", "/v1/auth/challenge")).status);
+    expect(codes).toContain(429);
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges"))!.n).toBe(before);
+    expect((await from("198.51.100.10", "/v1/auth/challenge")).status).toBe(200);
   });
 });
 
@@ -425,6 +480,12 @@ describe("read only until the passkey", () => {
 });
 
 describe("the database", () => {
+  it("looks up a passkey and an account that name no company by an index, not by reading every row", async () => {
+    const plan = async (q: string, p: string[]) => (await c.env.sql.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${q}`, p)).map((r) => r.detail).join("; ");
+    expect(await plan("SELECT tenant_id FROM credentials WHERE credential_id = ?", ["x"])).toContain("credentials_by_credential");
+    expect(await plan("SELECT tenant_id FROM identity_links WHERE provider = ? AND issuer = ? AND subject = ?", ["a", "b", "c"])).toContain("identity_links_by_account");
+  });
+
   it("one made before GitHub takes the migration, keeps its links, and then takes GitHub and an invite", async () => {
     const { readFileSync } = await import("node:fs");
     const { sqliteSql } = await import("../cloud/src/node.js");

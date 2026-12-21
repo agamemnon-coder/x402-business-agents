@@ -1371,6 +1371,7 @@ const EN = {
   "cs.off.step4": "This cannot be undone. You and everyone else in the company are signed out at once.",
   "cs.off.go": "Close and offboard {name}",
   "cs.off.done": "{name} is offboarded: its account is closed.",
+  "cs.off.keys_pending": "The approval keys are still being removed: Purser tries again every five minutes. The company is closed, so nobody can sign.",
   "cs.off.kept": "Kept unchanged until {day}, then deleted: the books, the documents and both hash chains.",
   "cs.off.kept_archive": "Archived on your instruction, unchanged until {day}, then deleted: the books, the documents and both hash chains.",
   "cs.off.archive": "Archive our books with Purser for seven years (our instruction; without it they are deleted 30 days after offboarding)",
@@ -1457,6 +1458,7 @@ const EN = {
   "cs.state.err_h": "This page did not load", "cs.state.retry": "Try again", "cs.state.home": "Back to the overview",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.pf.pilot_runs": "Pilot until {end} · {u} of {l} invoices", "cs.pf.pilot_ended": "Pilot ended · {end} · {u} of {l} invoices", "cs.pf.pilot_extend": "Extend 30 days",
+  "cs.pf.not_told": "These pilots ended, but no notice reached their owners. They stay open until one does: reach the owner, or fix the e-mail address.", "cs.pf.not_told_row": "{name} ({slug}): ended {end}, tried {n} times",
   "cs.pf.new.mail_ok": "Invoices by e-mail:", "cs.pf.new.mail_no": "No mail address made yet: {why}.",
   "cs.pf.face": "Sign in with Face ID", "cs.pf.face_or": "First time on this cloud: paste your admin key once below; it sets up your Face ID. After that, Face ID alone.", "cs.pf.face_unknown": "This passkey is no platform admin's yet: paste your admin key once below to set it up.",
   "cs.mailpop.h": "New invoice by e-mail",
@@ -3861,6 +3863,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.off.step4": "Dit kan niet ongedaan worden gemaakt. Jij en iedereen in het bedrijf worden meteen uitgelogd.",
   "cs.off.go": "{name} sluiten en vertrekken",
   "cs.off.done": "{name} is vertrokken: het account is gesloten.",
+  "cs.off.keys_pending": "De goedkeuringssleutels worden nog verwijderd: Purser probeert het elke vijf minuten opnieuw. Het bedrijf is gesloten, dus niemand kan tekenen.",
   "cs.off.kept": "Ongewijzigd bewaard tot {day}, daarna verwijderd: de boekhouding, de documenten en beide hashketens.",
   "cs.off.kept_archive": "Op jouw instructie gearchiveerd, ongewijzigd tot {day}, daarna verwijderd: de boekhouding, de documenten en beide hashketens.",
   "cs.off.archive": "Archiveer onze boekhouding zeven jaar bij Purser (onze instructie; zonder deze instructie wordt ze 30 dagen na het vertrek verwijderd)",
@@ -3947,6 +3950,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.state.err_h": "Deze pagina laadde niet", "cs.state.retry": "Opnieuw", "cs.state.home": "Terug naar het overzicht",
   // --- the console of a cloud with an engine: upload an invoice, and what the engine does (src/ui/engineEvents.ts) ----
   "cs.pf.pilot_runs": "Pilot tot {end} · {u} van {l} facturen", "cs.pf.pilot_ended": "Pilot afgelopen · {end} · {u} van {l} facturen", "cs.pf.pilot_extend": "30 dagen verlengen",
+  "cs.pf.not_told": "Deze pilots zijn afgelopen, maar geen bericht bereikte de eigenaren. Ze blijven open tot dat wel lukt: bereik de eigenaar, of herstel het e-mailadres.", "cs.pf.not_told_row": "{name} ({slug}): afgelopen op {end}, {n} keer geprobeerd",
   "cs.pf.new.mail_ok": "Facturen per e-mail:", "cs.pf.new.mail_no": "Nog geen mailadres gemaakt: {why}.",
   "cs.pf.face": "Inloggen met Face ID", "cs.pf.face_or": "Eerste keer op deze cloud: plak hieronder één keer je beheerderssleutel; die stelt je Face ID in. Daarna alleen Face ID.", "cs.pf.face_unknown": "Deze passkey hoort nog bij geen platformbeheerder: plak hieronder één keer je beheerderssleutel om hem in te stellen.",
   "cs.mailpop.h": "Nieuwe factuur per e-mail",

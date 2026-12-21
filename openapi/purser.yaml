@@ -1617,7 +1617,7 @@ paths:
       operationId: getV1AdminCompanies
       tags:
         - Platform
-      summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number)."
+      summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number); and pilots_not_told, the ended pilots that stay open because no notice of the end has reached anyone."
       security:
         - platformAdmin: []
       x-purser-needs: platform
@@ -2197,7 +2197,7 @@ paths:
       operationId: startOidcSignIn
       tags:
         - Access
-      summary: "Start signing in with a linked account: { tenant }, or {} to let the account say which company. Or accept an invite with an account: { invite: { enrolment_id, token }, privacy_notice }, which links it to the person the invite is for. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes."
+      summary: "Start signing in with a linked account: { tenant }, or {} to let the account say which company. Or accept an invite with an account: { invite: { enrolment_id, token }, privacy_notice, replace }, which links it to the person the invite is for. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes."
       parameters:
         - name: provider
           in: path
@@ -5056,7 +5056,7 @@ paths:
       operationId: offboardCompany
       tags:
         - Company
-      summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged."
+      summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the approval keys in its engine go right after (approval_keys: removed, or pending when the engine is away: Purser tries again, and no one can sign in or sign meanwhile); the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged."
       requestBody:
         required: true
         content:
@@ -8178,7 +8178,7 @@ paths:
       operationId: getPilotSummary
       tags:
         - Company
-      summary: "Where a pilot company stands: { days, days_left, ends_on, ended (null, days or invoices), invoices: { used, limit, left } (its own), practice: { used, quota } (the generated ones, apart), claude: { used, allowance, practice: { used, at_most } }, payment_max_cents, report, warned (its end is five days away or past), closes_on and receipt (once ended: when Purser closes it unless extended, and the page that confirms the deletion) }. { pilot: false } for any other company. Reads only. Test money."
+      summary: "Where a pilot company stands: { days, days_left, ends_on, ended (null, days or invoices), invoices: { used, limit, left } (its own), practice: { used, quota } (the generated ones, apart), claude: { used, allowance, practice: { used, at_most } }, payment_max_cents, report, warned (its end is five days away or past), closes_on and receipt (once ended: when Purser closes it unless extended, null while nobody could be told yet, and the page that confirms the deletion) }. { pilot: false } for any other company. Changes nothing but this: an owner who opens it after the notice of the end has been told. Test money."
       security:
         - bearer:
             - read

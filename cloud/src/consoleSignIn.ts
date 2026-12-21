@@ -31,6 +31,9 @@ export const SIGNIN_WORDS = {
     bad_token: "{p}'s answer did not check out, so nobody was logged in. Try again.", no_access: "You no longer have access to this company. Ask one of its owners.",
     linked_elsewhere: "Someone else in this company already uses this {p} account. Choose another account.", provider_off: "Logging in with {p} is off right now. Use your passkey.",
     wrong_person: "That link was started by someone else. Start again.", busy: "Too many log-ins at once. Try again in a few minutes.",
+    replaces_link: "You already log in to this company with another {p} account. Nothing changed. Open your invite again and choose to replace it, or pick the same account.",
+    rep_q: "You already linked a {p} account to this company. The one you choose now takes its place, and the old one stops logging you in.", rep_go: "Replace it", rep_no: "Keep the old one",
+    unlinked: "Your passkey is made. The accounts linked to you before ({list}) no longer log you in. Link your own again in Settings.",
     invite_spent: "This invite was used, replaced or has expired. Ask an owner of your company for a new one.",
     pk_failed: "That passkey did not work. Use one you made for Purser Cloud, or type your company's address under More ways to log in.",
     inv_h: "You're invited to {company}", inv_p: "You'll join as {person}. Choose how you want to log in.", inv_check: "Checking your invite…", inv_pk: "Make a passkey",
@@ -57,6 +60,9 @@ export const SIGNIN_WORDS = {
     bad_token: "Het antwoord van {p} klopte niet, dus niemand is ingelogd. Probeer het opnieuw.", no_access: "Je hebt geen toegang meer tot dit bedrijf. Vraag het een van de eigenaren.",
     linked_elsewhere: "Iemand anders in dit bedrijf gebruikt dit {p}-account al. Kies een ander account.", provider_off: "Inloggen met {p} staat nu uit. Gebruik je passkey.",
     wrong_person: "Die koppeling is door iemand anders gestart. Begin opnieuw.", busy: "Te veel inlogpogingen tegelijk. Probeer het over een paar minuten.",
+    replaces_link: "Je logt bij dit bedrijf al in met een ander {p}-account. Er is niets veranderd. Open je uitnodiging opnieuw en kies voor vervangen, of kies hetzelfde account.",
+    rep_q: "Je hebt al een {p}-account aan dit bedrijf gekoppeld. Het account dat je nu kiest komt daarvoor in de plaats, en met het oude kun je niet meer inloggen.", rep_go: "Vervangen", rep_no: "Het oude houden",
+    unlinked: "Je passkey is gemaakt. Met de accounts die aan je gekoppeld waren ({list}) kun je niet meer inloggen. Koppel je eigen account opnieuw in Instellingen.",
     invite_spent: "Deze uitnodiging is gebruikt, vervangen of verlopen. Vraag een eigenaar van je bedrijf om een nieuwe.",
     pk_failed: "Die passkey werkte niet. Gebruik er een die je voor Purser Cloud maakte, of typ het adres van je bedrijf onder Andere manieren om in te loggen.",
     inv_h: "Je bent uitgenodigd voor {company}", inv_p: "Je doet mee als {person}. Kies hoe je wilt inloggen.", inv_check: "Je uitnodiging wordt gecontroleerd…", inv_pk: "Maak een passkey",
@@ -190,10 +196,18 @@ function enrolView(q){
     const status=el('div','si-st');status.setAttribute('role','status');const how={phone:false};
     const b=btn(si('inv_pk'),'primary big wide','scan-face');b.id='make-passkey';
     b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone});
-      status.replaceChildren(note(t('cs.passkey_saved'),'ok'));history.replaceState(null,'','#/sign-in');await signIn(inv.tenant,status);await siDone(inv.tenant)}
+      const made=await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone});
+      status.replaceChildren(note(t('cs.passkey_saved'),'ok'));history.replaceState(null,'','#/sign-in');await signIn(inv.tenant,status);
+      // An owner's recovery: the accounts linked before are gone, and the Overview says so.
+      if(made&&made.accounts_unlinked&&made.accounts_unlinked.length)idNote=[si('unlinked',{list:made.accounts_unlinked.map(provName).join(', ')}),'ok'];await siDone(inv.tenant)}
       catch(x){b.disabled=false;if(!(x instanceof Expired))status.replaceChildren(...passkeyFail(x,b,how))}};
-    const idps=idpsOn().map((p)=>idpBtn(p,si('with',{p:provName(p)}),()=>idpGo(p,{invite:{enrolment_id:e,token:k},privacy_notice:CFG.privacyNotice},{purpose:'invite'}),status));
+    // An account of this provider is linked already: the page asks before the new one takes its place.
+    const accept=async(p,replace)=>{try{await idpGo(p,Object.assign({invite:{enrolment_id:e,token:k},privacy_notice:CFG.privacyNotice},replace?{replace:true}:{}),{purpose:'invite'})}
+      catch(x){if(replace||!x||x.code!=='replaces_link')throw x;const again=$('#oidc-'+p);if(again)again.disabled=false;
+        const yes=btn(si('rep_go'),'primary'),no=btn(si('rep_no'));yes.id='replace-link';no.onclick=()=>status.replaceChildren();
+        yes.onclick=async()=>{yes.disabled=true;try{await accept(p,true)}catch(y){status.replaceChildren(note(siWhy(y,p),'bad'))}};
+        status.replaceChildren(note(si('rep_q',{p:provName(p)}),'warn'),el('div','row2',[yes,no]));yes.focus()}};
+    const idps=idpsOn().map((p)=>idpBtn(p,si('with',{p:provName(p)}),()=>accept(p,false),status));
     const all=[...idps,b];const c=consentBox({set disabled(v){for(const x of all)x.disabled=v||(x===b&&!hasPasskeys())},get disabled(){return false}});
     if(!hasPasskeys())status.append(note(t('cs.no_passkeys_short'),'bad'));
     siCard([el('h1','',si('inv_h',{company:inv.company})),el('p','m',[si('inv_p',{person:inv.person})]),c,...idps,idps.length?el('div','or',si('or')):null,b,status,idps.length?el('p','m s',si('inv_note')):null],'enrol');

@@ -38,7 +38,7 @@ personal and financial information"). What is stored, where and on which legal b
 | Export links | A spent download link's nonce | 15 minutes | Swept by the daily job |
 | Sign-in challenges | Single-use passkey challenges | A day after expiry | Daily job |
 | Owner recovery requests | Two platform admins' recovery of an owner | Unapproved: a day after expiry. Approved: a year | Daily job (`pruneRecoveryRequests`) |
-| A pilot that ended and was not extended (since 21 December 2026) | Everything of the pilot company | Its owners are told five days before the end and at the end. 14 days after that (`CLOSE_DAYS`, [cloud/src/pilotEnd.ts](../../cloud/src/pilotEnd.ts)) Purser closes it as offboarding does: sign-ins, passkeys and keys at once | Books and documents after the 30 days' grace, by the daily job. Never under a legal hold. The owners' receipt then says when it was deleted; it holds nothing of the company |
+| A pilot that ended and was not extended (since 21 December 2026) | Everything of the pilot company | Its owners are told five days before the end and at the end; the notice of the end is sent again every day until an owner's e-mail or another alert channel took it, or an owner opened the portal. 14 days after it reached someone (`CLOSE_DAYS`, [cloud/src/pilotEnd.ts](../../cloud/src/pilotEnd.ts)) Purser closes it as offboarding does: sign-ins, passkeys and keys at once | Books and documents after the 30 days' grace, by the daily job. Never under a legal hold. The owners' receipt then says when it was deleted; it holds nothing of the company |
 | The company's security events | Who changed what in its security settings | Until the purge | Purged with the company |
 | The platform's security log | Sign-in failures, refusals, admin actions (IP cut to its network) | A year; a database trigger refuses an earlier delete | Daily job (`pruneSecurityLog`) |
 | Rate counters | Requests per key, person or network | A day | Daily job |
@@ -82,8 +82,10 @@ words it. The same request works without the console.
    archive (`archive_years: 7`; in the console, the box in step 4), 31 December of the seventh year after the company's
    last record (`purgeDay`). Any other period is refused. The instruction is recorded with who gave it and when.
 2. Each person's name becomes `Former member <id>` and their e-mail is removed; their passkeys, linked sign-in accounts,
-   sessions, open invites and owner recovery requests are deleted. The company's engine first revokes each person's
-   approval passkey.
+   sessions, open invites and owner recovery requests are deleted. Right after this write the company's engine revokes
+   each person's approval passkey: never before it, so a legal hold or a refusal changes nothing there. An engine that
+   does not answer is asked again every five minutes until it has
+   ([cloud/src/closing.ts](../../cloud/src/closing.ts)); the company is closed meanwhile, so nobody can sign.
 3. The webhook, alert targets and chat hooks are deleted; the alert log's masked targets become `[removed]`.
 4. The bookkeeping is not touched: every row of the statutory tables, the documents and the e-mails stay as they were,
    and both hash chains still verify.
@@ -125,7 +127,8 @@ owner cannot be erased; the company is offboarded instead.
 When a court, a regulator or an auditor asks for a company's records to be kept, the platform operator puts them on
 legal hold (`POST /v1/admin/tenants/{id}/legal-hold` with the reason; P15-017). While it holds, the retention purge
 passes the company by, closed or not, and no person's data is erased (`POST /v1/users/{id}/erase` and
-`POST /v1/offboarding` answer 409). The
+`POST /v1/offboarding` answer 409; the hold is checked again in the write itself, so one set at the same moment wins).
+An ended pilot under a hold is not closed and keeps its approval keys. The
 hold is released with `DELETE` on the same address; the purge and erasures then go on as the rules above say. The
 reason names the order or request, never personal data. `test/cloud-legal-hold.test.ts`.
 
@@ -175,6 +178,9 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
 - [test/console-offboarding.test.ts](../../test/console-offboarding.test.ts): the console's screen shows only to an owner's
   passkey session, opens its steps in the API's order, shows the API's refusal as it comes, and downloads the export
   against the API.
+- [test/company-closing.test.ts](../../test/company-closing.test.ts): under a hold, after an extension and for a company
+  that is no pilot any more nothing closes and no approval key is dropped; a failed engine is asked again; no pilot is
+  closed before someone was told.
 - [test/cloud-offboarding.test.ts](../../test/cloud-offboarding.test.ts): only a signed-in owner with a fresh passkey
   offboards, and only after a downloaded export; offboarding one company leaves another's rows and R2 objects exactly
   as they were; the bookkeeping and its documents are kept byte for byte and both hash chains still verify; the purge

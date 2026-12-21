@@ -3,8 +3,9 @@
 -- 1. identity_links takes the provider 'github' and `account`, the provider's own name for the account (GitHub's @login),
 --    shown to the person and never matched on. SQLite cannot change a CHECK in place, so the table is copied once into
 --    the wider one, every link kept as it was, then renamed back.
--- 2. oidc_states takes the purpose 'invite' and the invite it is for. Its rows live ten minutes: made anew, so a sign-in
---    open at that moment starts again.
+-- 2. oidc_states takes the purpose 'invite', the invite it is for, `replaces` (the person confirmed that this account
+--    replaces the one they had linked) and a keyed hash of the network it came from, for the limit per network. Its
+--    rows live ten minutes: made anew, so a sign-in open at that moment starts again.
 
 DROP TABLE IF EXISTS identity_links_next;
 CREATE TABLE identity_links_next (
@@ -35,5 +36,7 @@ CREATE TABLE oidc_states (
   nonce TEXT NOT NULL,
   verifier TEXT,
   browser_sha256 TEXT NOT NULL,
+  replaces INTEGER NOT NULL DEFAULT 0,
+  from_sha256 TEXT,
   expires_at INTEGER NOT NULL
 );

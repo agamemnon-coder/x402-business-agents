@@ -34,7 +34,7 @@ import { TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
-import { closeTenant, eraseUser, exportTenant, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
+import { closeTenant, eraseUser, exportTenant, isTombstoneName, offboardTenant, personalDataOf, PrivacyRefused, PRIVACY_NOTICE, rectifyPerson } from "./privacy.js";
 import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
@@ -96,7 +96,7 @@ import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatch
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
-import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, decoyOidcStart, unlink, type IdpName, type OidcEnv } from "./oidc.js";
+import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startFrom, startOidc, decoyOidcStart, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
@@ -110,7 +110,8 @@ import { pilotProgress } from "./pilotProgress.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { sandboxRoutes } from "./sandboxRoutes.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
-import { pilotEndRoutes } from "./pilotEnd.js";
+import { dropClosedKeys } from "./closing.js";
+import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
 import { portalHomeRoutes } from "./portalHome.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
 import { AGENT_PASS_BODIES, agentPassRoutes, isCompanyDidPath } from "./agentPassRoutes.js";
@@ -1091,7 +1092,7 @@ export const ROUTES: Route[] = [
       return adminRefusal(e);
     }
   } },
-  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number).", need: "platform", run: async (c) => json(200, await platformCompanies(c.env.sql, c.now)) },
+  { method: "GET", path: "/v1/admin/companies", summary: "The companies on this cloud for the platform operator: each one's Airwallex account and status, the supplier payouts that moved and those waiting, and Purser's fees taken, from what the runners pushed (never a key or an account number); and pilots_not_told, the ended pilots that stay open because no notice of the end has reached anyone.", need: "platform", run: async (c) => json(200, { ...(await platformCompanies(c.env.sql, c.now)), pilots_not_told: await pilotsNotTold(c.env.sql) }) },
   { method: "GET", path: "/v1/admin/security-log", summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks only; never a secret.", need: "platform", run: async (c) => {
     const since = c.url.searchParams.get("since");
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");
@@ -1107,6 +1108,7 @@ export const ROUTES: Route[] = [
     // 21 Dec 2026: a pilot only with its business identity check, checked here before the company exists (./pilotKyb.ts).
     if (b.pilot && !b.kyb) throw new PilotRefused(409, "pilot_kyb", "a pilot company is made only with its completed business identity check (kyb; docs/pilot/kyb.md): nothing was made");
     const kyb = b.kyb ? checkKyb(b.kyb, `platform:${c.audit.admin ?? "legacy"}`, c.now, undefined, await kybScreen(c.env)) : null;
+    if (isTombstoneName(b.name)) return err(400, "that name is the one Purser gives a company whose data is gone: choose another");
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
     const id = `t_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
     const iso = c.now.toISOString();
@@ -1344,7 +1346,7 @@ export const ROUTES: Route[] = [
     await td.apply([td.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "privacy.accepted", actor: r.user_id, detail_json: JSON.stringify({ notice: PRIVACY_NOTICE.path, version: PRIVACY_NOTICE.version }) })]);
     // The recovery.completed event is written with the enrolment itself (./auth.ts); every owner is told of it here.
     if (!r.recovery) return json(201, r);
-    await tellEveryOwner(c.env, t.id, { kind: "recovery.completed", actor: r.user_id, hook: "security.recovery_completed", detail: { owner: r.user_id }, event: false }, c.now);
+    await tellEveryOwner(c.env, t.id, { kind: "recovery.completed", actor: r.user_id, hook: "security.recovery_completed", detail: { owner: r.user_id, ...(r.accounts_unlinked ? { sign_in_accounts_unlinked: r.accounts_unlinked.join(" ") } : {}) }, event: false }, c.now);
     // P08-030: the lost owner's approval keys live in the engine, not with the sign-in passkeys this enrolment ended: the
     // lost phone could still sign a payment. Every approval key of the owner from before the recovery is revoked (the
     // recovered owner has none yet: one is enrolled after sign-in, and cools off), and what they approved that has not run
@@ -1374,15 +1376,17 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/auth/oidc", summary: "Which sign-in providers this cloud offers besides the passkey (google, microsoft, github, apple), for the sign-in page. A person links one to their own membership first, with an owner's invite or in Settings while signed in with the passkey; a sign-in with it reads only, and their passkey raises it (POST /v1/auth/step-up).", need: "public", run: async (c) =>
     json(200, { providers: idpsOffered(c.env.oidc), read_only: true, note: "Signing in with Google, Microsoft, GitHub or Apple reads only. Settings and approving money need your passkey." }) },
-  { method: "POST", path: "/v1/auth/oidc/{provider}/start", summary: "Start signing in with a linked account: { tenant }, or {} to let the account say which company. Or accept an invite with an account: { invite: { enrolment_id, token }, privacy_notice }, which links it to the person the invite is for. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes.", need: "public", run: async (c) => {
-    const b = await body(c, z.union([z.object({ tenant: SLUG.optional() }).strict(), z.object({ invite: z.object({ enrolment_id: z.string().max(80), token: z.string().min(40).max(80) }).strict(), privacy_notice: z.string().max(40).optional() }).strict()]), 1_000);
-    const start = { provider: idpOf(c), origin: c.env.origin, now: c.now };
+  { method: "POST", path: "/v1/auth/oidc/{provider}/start", summary: "Start signing in with a linked account: { tenant }, or {} to let the account say which company. Or accept an invite with an account: { invite: { enrolment_id, token }, privacy_notice, replace }, which links it to the person the invite is for. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes.", need: "public", run: async (c) => {
+    const b = await body(c, z.union([z.object({ tenant: SLUG.optional() }).strict(), z.object({ invite: z.object({ enrolment_id: z.string().max(80), token: z.string().min(40).max(80) }).strict(), privacy_notice: z.string().max(40).optional(), replace: z.literal(true).optional() }).strict()]), 1_000);
+    const start = { provider: idpOf(c), origin: c.env.origin, now: c.now, from: await startFrom(c.env.sessionSecret, c.req.headers.get("cf-connecting-ip")) };
     if ("invite" in b) {
       if (b.privacy_notice !== PRIVACY_NOTICE.version) return err(400, `accept the privacy notice first (${PRIVACY_NOTICE.path}, version ${PRIVACY_NOTICE.version}): send privacy_notice "${PRIVACY_NOTICE.version}" with the invite`);
       const i = await openInvite(c.env.sql, { enrolmentId: b.invite.enrolment_id, token: b.invite.token, now: c.now });
       if (i.recovery) throw new AuthError(403, "this link restores an owner's passkey: make the passkey with it, no other sign-in can take its place");
       c.audit.tenant = i.tenantId;
-      return json(200, await startOidc(c.env.sql, c.env.oidc, { ...start, purpose: "invite", tenantId: i.tenantId, userId: i.userId, enrolmentId: b.invite.enrolment_id }));
+      // A person who linked an account of this provider before: the new one takes its place only when they say so.
+      if (!b.replace && (await new TenantDb(c.env.sql, i.tenantId).one("identity_links", { user_id: i.userId, provider: start.provider }))) return json(409, { error: `you already linked a ${start.provider} account; accepting with one again replaces it, and the old one stops signing you in. Confirm with replace: true`, code: "replaces_link" });
+      return json(200, await startOidc(c.env.sql, c.env.oidc, { ...start, purpose: "invite", replaces: b.replace === true, tenantId: i.tenantId, userId: i.userId, enrolmentId: b.invite.enrolment_id }));
     }
     if (b.tenant === undefined) return json(200, await startOidc(c.env.sql, c.env.oidc, { ...start, purpose: "sign-in", tenantId: "", userId: null }));
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
@@ -1539,6 +1543,7 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/company", summary: "Change the company's display name (its address, the slug, stays) or the pages' language for everyone (nl or en).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ name: z.string().trim().min(1).max(200).optional(), language: z.enum(["nl", "en"]).optional() }).strict().refine((x) => x.name !== undefined || x.language !== undefined, "send a name or a language"));
+    if (b.name !== undefined && isTombstoneName(b.name)) return err(400, "that name is the one Purser gives a company whose data is gone: choose another");
     if (b.name !== undefined) await c.env.sql.run("UPDATE tenants SET name = ? WHERE id = ?", [b.name, c.caller!.tenantId]);
     if (b.language !== undefined) await c.env.sql.run("UPDATE tenants SET language = ? WHERE id = ?", [b.language, c.caller!.tenantId]);
     const t = await c.env.sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [c.caller!.tenantId]);
@@ -2041,22 +2046,17 @@ export const ROUTES: Route[] = [
     return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
   { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7).", need: "admin", run: async (c) => json(200, await closeTenant(c.env.sql, c.caller!.tenantId, c.now)) },
-  { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the approval keys in its engine go right after (approval_keys: removed, or pending when the engine is away: Purser tries again, and no one can sign in or sign meanwhile); the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged.", need: "admin", run: async (c) => {
     const caller = c.caller!;
     if (caller.kind !== "session" || caller.role !== "owner" || caller.via) throw new AuthError(403, "only a signed-in owner offboards the company, with their passkey");
     const b = await body(c, OffboardBody);
-    // The company's engine holds each person's approval passkey: those go first. If that fails, nothing is closed yet.
-    if (c.env.engine) {
-      const people = await db(c).select<{ id: string }>("users", {}, { order: ["id"] });
-      try { for (const p of people) await c.env.engine(caller.tenantId).forgetPasskey(p.id); } catch (e) {
-        logEvent("error", "offboard_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
-        return err(502, "the engine could not remove the approval passkeys yet; nothing was closed: send it again");
-      }
-    }
-    const out = await offboardTenant(c.env.sql, { tenantId: caller.tenantId, by: caller.principal, confirm: b.confirm, exportId: b.export_id, now: c.now, ...(b.archive_years ? { archiveYears: b.archive_years } : {}) });
+    const out = await offboardTenant(c.env.sql, { tenantId: caller.tenantId, by: caller.principal, confirm: b.confirm, exportId: b.export_id, now: c.now, engine: Boolean(c.env.engine), ...(b.archive_years ? { archiveYears: b.archive_years } : {}) });
+    // The company's engine holds each person's approval passkey: dropped now that the company is closed, never before (a
+    // legal hold or a refusal above leaves them as they are). An engine that fails is asked again by the job (./closing.ts).
+    const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, caller.tenantId) : null;
     // The platform's security log (./securityAudit.ts) records the offboarding with these counts; never a name.
     c.audit.detail = { offboarding: true, export_id: out.export_id, purge_after: out.purge_after, archive_years: out.archive?.years ?? null, people_pseudonymised: out.people_pseudonymised, keys_revoked: out.keys_revoked };
-    return json(200, out);
+    return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}) });
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.

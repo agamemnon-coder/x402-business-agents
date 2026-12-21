@@ -3,6 +3,7 @@
 // data around the books at once, keeps the bookkeeping (rows, documents, e-mails) byte for byte so both hash chains still
 // verify, records itself in the security log, and touches no other company's rows or documents; the daily job purges the
 // company only after its retention day. Expired owner-recovery requests are pruned by the daily job too.
+import { dropClosedKeys } from "../cloud/src/closing.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -177,7 +178,7 @@ describe("offboarding a company", () => {
     expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId })).status).toBe(401);
   });
 
-  it("revokes every person's approval passkey in the company's engine first; if the engine fails, nothing is closed", async () => {
+  it("closes first, then revokes every person's approval passkey in the company's engine; an engine that fails is asked again", async () => {
     const a = await company("northwind");
     const exportId = await downloadedExport(a);
     const asked: string[] = [];
@@ -189,11 +190,15 @@ describe("offboarding a company", () => {
         return { revoked: 1 };
       },
     }) as unknown as EngineApi;
-    const failed = await offboard(a, a.session, { confirm: "northwind", export_id: exportId });
-    expect(failed.status).toBe(502);
-    expect((await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [a.id]))!.closed_at).toBeNull();
+    const r = await offboard(a, a.session, { confirm: "northwind", export_id: exportId });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ approval_keys: "pending" });
+    expect((await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [a.id]))!.closed_at).toBe(NOW.toISOString());
+    // Closed: nobody signs in or signs meanwhile (test/company-closing.test.ts has the refusals and the retries).
+    expect((await c.req("GET", "/v1/me", { key: a.session })).status).toBe(401);
+    expect(asked).toEqual([]);
     fail = false;
-    expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId })).status).toBe(200);
+    expect(await dropClosedKeys(c.env, NOW)).toEqual({ tried: 1, done: 1 });
     const people = (await c.env.sql.all<{ id: string }>("SELECT id FROM users WHERE tenant_id = ? ORDER BY id", [a.id])).map((p) => `${a.id}:${p.id}`);
     expect(asked).toEqual(people);
   });
