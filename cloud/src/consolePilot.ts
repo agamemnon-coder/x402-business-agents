@@ -39,6 +39,8 @@ export const PILOT_WORDS = {
     sign_done: "The CFO has signed {n} with the passkey: each is in the approvals register.", reg: "Approvals register", practice_tag: "practice invoice", yours_tag: "your invoice",
     checks_h: "Purser's checks", checks_sub: "The same figures as on Shadow mode and the pilot report.",
     t_yours: "Your invoices", t_practice: "Practice invoices", t_measured: "median {m} · {n} measured", t_unmeasured: "time not measured yet",
+    pace_realtime: "In real time: over 30 days", pace_10x: "Ten times faster: over 3 days", pace_now: "Now: the rest at once",
+    a_label: "An assumption, change it if yours differs", a_how: "Reading, matching and preparing the approval. Time saved is the invoices handled times these minutes, less the time Purser measured. A group without a measurement counts nothing, and an invoice held for a person still takes that person's time.", a_clock: "Measured from the moment an invoice came in until it was filed, read and checked.",
     t_saved: "Time saved", t_saved_s: "{min} minutes at {a} minutes an invoice by hand (assumption)", t_saved_none: "no measured invoice yet",
     flow_from: "From this company's {n} invoices as they stand now; above the limit nothing is paid without the CFO's passkey over the exact terms.",
   },
@@ -64,6 +66,8 @@ export const PILOT_WORDS = {
     sign_done: "De CFO tekende er {n} met de passkey: elk staat in het register van goedkeuringen.", reg: "Register goedkeuringen", practice_tag: "oefenfactuur", yours_tag: "je eigen factuur",
     checks_h: "De controles van Purser", checks_sub: "Dezelfde cijfers als in de schaduwmodus en het pilotrapport.",
     t_yours: "Uw facturen", t_practice: "Oefenfacturen", t_measured: "mediaan {m} · {n} gemeten", t_unmeasured: "tijd nog niet gemeten",
+    pace_realtime: "In echte tijd: in 30 dagen", pace_10x: "Tien keer sneller: in 3 dagen", pace_now: "Nu: de rest in één keer",
+    a_label: "Een aanname, pas die aan als het bij jou anders is", a_how: "Lezen, vergelijken en de goedkeuring voorbereiden. Bespaarde tijd is het aantal verwerkte facturen keer deze minuten, min de tijd die Purser heeft gemeten. Een groep zonder meting telt niet mee, en een factuur die voor een persoon wordt vastgehouden kost die persoon nog steeds tijd.", a_clock: "Gemeten vanaf het moment dat een factuur binnenkwam tot ze was opgeslagen, gelezen en gecontroleerd.",
     t_saved: "Tijd bespaard", t_saved_s: "{min} minuten bij {a} minuten per factuur met de hand (aanname)", t_saved_none: "nog geen gemeten factuur",
     flow_from: "Uit de {n} facturen van dit bedrijf zoals ze nu staan; boven de limiet wordt niets betaald zonder de passkey van de CFO over de exacte voorwaarden.",
   },
@@ -85,7 +89,7 @@ function ppTimeline(P){
   return el('div','',[cols,el('ul','klegend pp-lg',[el('li','',[el('i','sch'),t('cs.pp.scheduled')]),el('li','',[el('i','rel'),t('cs.pp.released')])]),tbl])}
 const ppSecs=(ms)=>ms==null?'–':ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s';
 const PPW=` + json(PILOT_WORDS) + String.raw`;
-const ppw=(k,v)=>vxw(PPW,k,v);
+const ppw=(k,v)=>vxw(PPW,k,v),paceW=(v)=>ppw('pace_'+v);
 // The pilot's steps for a real company, each with where it stands and a link; the first one not done is the next.
 // The pilot, step by step (18 Dec 2026, the owner: "less text, visuals that move"): five tiles, each a small line drawing
 // that moves, one number and a few words, joined by a line that flows from one step to the next. Each tile is a link.
@@ -163,15 +167,15 @@ async function pilotView(){
   // The drip: start it, or where it stands, and the pace.
   const drip=[];
   if(!P.started){
-    const pace=el('select','field');for(const v of ['realtime','10x']){const o=el('option','',P.pace_words[v]);o.value=v;pace.append(o)}
+    const pace=el('select','field');for(const v of ['realtime','10x']){const o=el('option','',paceW(v));o.value=v;pace.append(o)}
     const go=btn(t('cs.pp.start'),'primary','sparkles');go.onclick=()=>act(go,'/v1/pilot/program/start',{pace:pace.value});
     drip.push(el('p','',t('cs.pp.not_started')),may?el('div','form-row',[fld(t('cs.pp.pace'),pace)]):null,may?el('div','row2',[go]):note(t('cs.pp.who')));
   }else{
     drip.push(el('p','pp-big',[el('b','num',String(P.released)),' / '+P.total]),ppBar(P.released,P.total,t('cs.pp.released_a11y',{n:P.released,max:P.total})),
-      el('p','sub',vxReleased(P)),el('p','sub',vxPeriod(P.period)),el('p','sub',P.pace_words[P.pace]||P.pace));
+      el('p','sub',vxReleased(P)),el('p','sub',vxPeriod(P.period)),el('p','sub',paceW(P.pace)));
     if(P.stopped_words)drip.push(note(P.stopped_words,P.stopped==='failed'?'bad':'warn'));
     if(may&&P.released<P.total){const seg=el('div','ml-seg pp-pace');seg.setAttribute('role','group');seg.setAttribute('aria-label',t('cs.pp.pace'));
-      for(const v of P.paces){const b=el('button','',P.pace_words[v]);b.type='button';b.setAttribute('aria-pressed',String(P.pace===v));b.onclick=()=>act(b,'/v1/pilot/program/pace',{pace:v});seg.append(b)}
+      for(const v of P.paces){const b=el('button','',paceW(v));b.type='button';b.setAttribute('aria-pressed',String(P.pace===v));b.onclick=()=>act(b,'/v1/pilot/program/pace',{pace:v});seg.append(b)}
       drip.push(fld(t('cs.pp.pace'),seg))}
     else if(!may)drip.push(el('p','sub',t('cs.pp.who')));
   }
@@ -189,7 +193,7 @@ async function pilotView(){
     tile(vfw('held_for_review'),'shield-check',String(P.checks.all.held_for_review),vfw('stopped')+': '+P.checks.all.stopped,'k-wait'),
     tile(ppw('t_saved'),'sparkles',hours,T.minutes_saved==null?ppw('t_saved_none'):ppw('t_saved_s',{min:T.minutes_saved,a:A.manual_minutes_per_invoice}),'k-vio')]);
   const codes=Object.entries(P.checks.all.by_code||{});
-  const saved=[tiles,el('div','pp-assume',[el('span','pill tmoney',A.label),fld(t('cs.pp.assume'),mins),may?save:null]),el('p','fine',A.what+'. '+T.how+'.'),el('p','fine',T.measured.how+'.')];
+  const saved=[tiles,el('div','pp-assume',[el('span','sub',ppw('a_label')),fld(t('cs.pp.assume'),mins),may?save:null]),el('p','fine',ppw('a_how')),el('p','fine',ppw('a_clock'))];
   // 18 Dec 2026 (the owner: no raw codes): each check by its short name, a bar for how often it held an invoice.
   const top=Math.max(1,...codes.map(([,n])=>Number(n)));
   const checks=[vxChecks(P.checks),codes.length?el('ul','plain pp-codes',codes.sort((a,b)=>b[1]-a[1]).map(([c,n])=>{const fill=el('i','');fill.setAttribute('data-w',String(Math.round(n/top*100)));const bar=el('span','pp-cbar',[fill]);

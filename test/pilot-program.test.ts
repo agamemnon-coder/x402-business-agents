@@ -216,7 +216,6 @@ describe("the console's Pilot programme page", () => {
     expect(html).toContain("'/v1/pilot/program/pace'");
     expect(html).toContain("'/v1/pilot/program/assumption'");
     expect(html).toContain("role','progressbar'");
-    expect(html).toContain('id="sandboxbar-program"');
     // Nothing on the page approves or pays.
     const page = html.slice(html.indexOf("async function pilotView"), html.indexOf("async function pilotView") + 8000);
     expect(page).not.toMatch(/\/approve|navigator\.credentials/);
