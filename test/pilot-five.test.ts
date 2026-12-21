@@ -142,7 +142,7 @@ describe("sign-in to a sandbox company", () => {
     expect((await start({ ticket: t, company: "Terms Co", limit_cents: 50_000, terms_accepted: "cd".repeat(32) })).json.code).toBe("terms");
     const ok = await start({ ticket: t, company: "Terms Co", limit_cents: 50_000, terms_accepted: terms.sha256 });
     expect(ok.status).toBe(201);
-    expect(await c.env.sql.first("SELECT terms_version, terms_sha256 FROM pilot_five WHERE tenant_id = ?", [ok.json.tenant])).toEqual({ terms_version: terms.version, terms_sha256: terms.sha256 });
+    expect(await c.env.sql.first("SELECT terms_version, terms_sha256 FROM pilot_five WHERE tenant_id = ?", [ok.json.tenant as string])).toEqual({ terms_version: terms.version, terms_sha256: terms.sha256 });
   });
 });
 
@@ -405,5 +405,45 @@ describe("the page", () => {
     const html = await r.text();
     for (const w of ["Sign in", "Your limit", "Your invoices", "Sign one", "Report", "Anthropic in the United States", "Read without AI", "test copy"]) expect(html, w).toContain(w);
     expect(html).not.toMatch(/—/);
+  });
+});
+
+describe("Claude's reads in a trial", () => {
+  it("counts the trial's own invoices to its allowance; the test copies Purser writes are never read by Claude nor counted", async () => {
+    const { sqliteSql } = await import("../cloud/src/node.js");
+    const { ensureSchema } = await import("../cloud/src/app.js");
+    const { withPilotAllowance, claudeReadsUsed } = await import("../cloud/src/pilotReads.js");
+    const { PILOT_FIVE_READS, PILOT_FIVE_READS_USED } = await import("../cloud/src/try/pilotFiveCompany.js");
+    const sql = sqliteSql();
+    await ensureSchema(sql);
+    let asked = 0;
+    const access = { reserve: async () => { asked++; return { ok: true as const, reservation: { micros: 1, settle: async () => {} } }; }, reader: () => { throw new Error("unused"); }, status: async () => ({ on: true, cap_micros: null, spent_micros: null }) };
+    const held = withPilotAllowance(access as never, sql, "t_try_00000000000000aa", () => new Date("2026-12-21T10:00:00Z"), async () => ({ limit: PILOT_FIVE_READS, usedWords: PILOT_FIVE_READS_USED }));
+    for (let i = 0; i < PILOT_FIVE_READS; i++) {
+      const r = await held.reserve({ task: `engine.upload:${i.toString(16).padStart(16, "0")}` });
+      expect(r.ok).toBe(true);
+      if (r.ok) await r.reservation.settle(5);
+    }
+    expect(await held.reserve({ task: `engine.upload:${"f".repeat(16)}` })).toEqual({ ok: false, reason: "pilot_allowance" });
+    expect(await claudeReadsUsed(sql, "t_try_00000000000000aa")).toBe(PILOT_FIVE_READS);
+    // A test copy (the compose path) is never handed to Claude, used up or not.
+    const before = asked;
+    expect(await held.reserve({ task: `engine.compose:${"a".repeat(16)}` })).toEqual({ ok: false, reason: "pilot_allowance" });
+    expect(asked).toBe(before);
+  });
+
+  it("a visitor who chose to read without AI sends nothing to Claude, and may change it only before anything is filed", async () => {
+    const A = await trial("noai@example.com", 50_000, { claude: false });
+    expect(A.reader).toBe("parser");
+    expect((await state(A.session)).reader.mode).toBe("parser");
+    const { withPilotAllowance } = await import("../cloud/src/pilotReads.js");
+    let asked = 0;
+    const access = { reserve: async () => { asked++; return { ok: true as const, reservation: { micros: 1, settle: async () => {} } }; }, reader: () => { throw new Error("unused"); }, status: async () => ({ on: true, cap_micros: null, spent_micros: null }) };
+    const r = await withPilotAllowance(access as never, c.env.sql, A.tenant, () => c.clock.now, async () => ({ limit: 10, usedWords: "x" })).reserve({ task: `engine.upload:${"b".repeat(16)}` });
+    expect(r).toEqual({ ok: false, reason: "company_off" });
+    expect(asked).toBe(0);
+    expect((await c.req("POST", "/v1/pilot/reader", { key: A.session, body: { claude: true } })).json).toEqual({ reader: "claude" });
+    await upload(A.session, invoiceText({ no: "AI-2026-1", iban: NOT_TEST }));
+    expect((await c.req("POST", "/v1/pilot/reader", { key: A.session, body: { claude: false } })).json.code).toBe("reader_set");
   });
 });
