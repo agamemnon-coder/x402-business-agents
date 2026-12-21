@@ -40,11 +40,14 @@ assertion, in Purser Cloud:
 
 ```
 POST /v1/a2a/counterparties   { "supplier_name": "Stockline Data GmbH", "expires_in_days": 90 }
--> 201 { "id", "api_key": "pck_…", "supplier": "stockline-data-gmbh", "endpoint": "https://<host>/v1/a2a", "expires_at", "approves_payments": false }
+-> 201 { "id", "api_key": "pck_…", "supplier": "Stockline Data GmbH", "supplier_id": "<sha256>", "endpoint": "https://<host>/v1/a2a", "expires_at", "approves_payments": false }
 ```
 
-- Bound to one supplier: its ref is made from the name (Latin letters and digits, every other run one dash). An invoice
-  whose supplier name makes another ref is refused, a look-alike too (another script's letter for a Latin one).
+- Bound to one supplier by its exact name in NFC (`supplier_id`, the SHA-256 of that name), never a slug: "Müller GmbH"
+  and "Muller GmbH", "北京 Trading Co" and "上海 Trading Co", another case or a look-alike letter are each another
+  supplier. An invoice whose supplier name is not exactly the key's is refused (`another_supplier`); the same name in
+  another Unicode form (a decomposed ü) is the same supplier. A new key whose binding already belongs to a key under
+  another name is refused (409 `binding_taken`).
 - The read scope, at most 90 days, shown once, kept as a hash. It calls `POST /v1/a2a` and nothing else: the books, the
   engine, MCP, keys and every approval route answer 403. That route takes no other caller: not the company's own keys,
   not a session.
@@ -80,13 +83,28 @@ The answer is an A2A Task:
   "status": { "state": "working", "timestamp": "…", "message": { "role": "agent", "parts": [{ "kind": "text", "text": "Checked and ready to pay; … Nothing sent over A2A approves, proposes or pays. …" }] } },
   "artifacts": [{ "artifactId": "inv_…", "name": "invoice", "parts": [{ "kind": "data", "data": {
     "invoice_id": "AP-0001", "invoice_no": "INV-2026-0042", "supplier": "Stockline Data GmbH", "amount_cents": 89000,
-    "currency": "EUR", "due_date": "2026-12-02", "status": "ready_to_pay", "status_words": "…", "approval": "…" } }] }],
+    "currency": "EUR", "due_date": "2026-12-02", "status": "processing", "status_words": "…", "approval": "…" } }] }],
   "metadata": { "skill": "invoice_submit", "message_id": "inv-2026-0042-v1", "test_money": true, "approves_payments": false } }
 ```
 
-Once per `messageId`: the same messageId with the same invoice answers the same task and files nothing (a retry is
-safe); the same messageId with anything changed (one cent) is refused, `message_replayed`. A new invoice needs a new
-messageId. The task row is written before the engine is called, so two copies at once file one invoice.
+Once per `messageId`: the same messageId with the same invoice answers the same task and files nothing more (a retry
+is always safe); the same messageId with anything changed (one cent) is refused, `message_replayed`. A new invoice needs
+a new messageId. The task row is written before the engine is called, so two copies at once file one invoice, and the
+task's document carries the task's own key, so the engine holds at most one document per task.
+
+After a lost answer or a crash, send the same message again (the same messageId), or ask with `tasks/get`: the invoice
+the engine filed is found and adopted. A task reads `submitted` while Purser cannot tell whether it was filed, and
+`failed` only when nothing was certainly filed; then the same message again tries once more under the same task.
+
+### Caps, and what a refusal says
+
+One supplier never uses up the company's invoices. Each supplier files at most 10 a day and a quarter of the company's
+allowance (its pilot's invoices or its monthly quota, whichever is less; at most 25) in the company's period, and all
+suppliers together at most half of it. The cap is reserved in the same statement that writes the task, so two at once
+cannot pass it. Past a cap, the quota or the pilot's end, the answer is `-32000` `not_taken` with one fixed sentence,
+whatever the reason (the reason stays with the company):
+
+> The company cannot take this invoice over A2A right now; nothing was filed. Send the same message again later, or send the invoice to the company another way.
 
 ### 3. Ask how it stands: `tasks/get` or `invoice_status`
 
@@ -96,14 +114,13 @@ messageId. The task row is written before the engine is called, so two copies at
   "parts": [{ "kind": "data", "data": { "skill": "invoice_status", "task_id": "tsk_…" } }] } } }
 ```
 
-Read from the company's record each time; the amount is the record's, in integer cents, never the message's.
+Read from the company's record each time; the amount is the record's, in integer cents, never the message's. A
+supplier is told one state until its invoice is paid or rejected: whether Purser's checks passed it, held it, or it waits
+for the CFO is the company's (told to a sender, it would show how to get past a fraud check, and the CFO's limit).
 
 | `status` | Task `state` | Means |
 | --- | --- | --- |
-| `received` | working | Purser's checks are reading it |
-| `in_review` | working | the company is reviewing it; Purser does not say why (a fraud finding is the company's) |
-| `awaiting_cfo` | working | above the company's limit: the CFO approves with a passkey over the exact terms |
-| `ready_to_pay` | working | checked; paid within the company's limits or once its CFO approves |
+| `processing` | working | the company has it, from the moment it is filed until it is paid or rejected |
 | `paid` | completed | paid (test money), with `paid_at` |
 | `rejected` | rejected | the company rejected it |
 
@@ -118,7 +135,8 @@ or an invoice id is `-32001` task not found, never "forbidden". A new key for th
 - Any public skill (below) in a data part: answered as the public endpoint answers it.
 - Another method: `-32601`; a part that does not read, an unknown skill or field: `-32602`, with `error.data.code`
   (`invalid_invoice`, `another_supplier`, `message_replayed`, `sandbox_real_iban`, `sandbox_only`, `unknown_skill`).
-- At most 30 requests a minute per key (`rate_limited`).
+- At most 30 requests a minute per key (`rate_limited`); a body over 40,000 bytes is refused before it is read.
+- `-32000` `not_taken`: a cap, the quota or the pilot (above); `sandbox_only`: the company is no longer a sandbox or pilot.
 
 ## A buyer's or a shop's agent: the public skills
 
@@ -135,7 +153,7 @@ one message; the endpoint keeps no task, so `tasks/get` there is `-32001`. In de
 | 1. Only the CFO's passkey approves above the limit | no skill, field or method approves, proposes or pays; every answer says so |
 | 4. One company never sees another's data | every query through the tenant-scoped data layer; a task is found only under its key's supplier |
 | 6. Untrusted text is data | the JSON-RPC envelope, the message and the invoice parsed with zod; invoice text never echoed |
-| 7. No secret in what is sent | the key is shown once and kept as a hash; answers carry no secret and no fraud finding |
+| 7. No secret in what is sent | the key is shown once and kept as a hash; answers carry no secret, no fraud finding and no check's outcome |
 
 Not built yet: a PDF file part (`kind: file`) as an invoice, OAuth client credentials for a supplier's agent, and the
 console page that makes and lists the keys (the API does).

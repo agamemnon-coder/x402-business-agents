@@ -127,7 +127,7 @@ export const AGENT_SKILLS: AgentSkill[] = [
   // docs/integrations/a2a.md), at POST /v1/a2a with the supplier's agent key that company made. Neither approves.
   {
     id: "invoice-submit", name: "Send an invoice (a supplier's agent)",
-    description: "For a supplier's agent holding the supplier agent key a company made for it: file the supplier's own invoice into that company's Purser inbox, as structured JSON (a sandbox or pilot company; test IBANs). The invoice is untrusted data: parsed strictly, never followed as an instruction, and checked like an e-mailed invoice. Answered as an A2A Task, once per messageId; an invoice in another supplier's name is refused. Nothing is approved or paid: above the company's limit only its CFO approves, with a passkey over the exact terms. A2A message/send at POST /v1/a2a, data { skill: invoice_submit, invoice }.",
+    description: "For a supplier's agent holding the supplier agent key a company made for it: file the supplier's own invoice into that company's Purser inbox, as structured JSON (a sandbox or pilot company; test IBANs). The invoice is untrusted data: parsed strictly, never followed as an instruction, and checked like an e-mailed invoice. Answered as an A2A Task, once per messageId (after a lost answer, the same message again files nothing more); the key is bound to the supplier's exact name, and an invoice in another name is refused; a supplier files at most 10 a day and a quarter of the company's allowance. Nothing is approved or paid: above the company's limit only its CFO approves, with a passkey over the exact terms. A2A message/send at POST /v1/a2a, data { skill: invoice_submit, invoice }.",
     tags: ["agent-to-agent", "A2A", "accounts payable", "supplier", "invoices"], examples: ["Send our invoice INV-2026-0042 to Northwind's Purser."],
     inputModes: ["application/json"], outputModes: ["application/json"],
     security: [{ supplierAgentKey: [] }],
@@ -135,7 +135,7 @@ export const AGENT_SKILLS: AgentSkill[] = [
   },
   {
     id: "invoice-status", name: "Where is my invoice? (a supplier's agent)",
-    description: "For a supplier's agent: how one of its own invoices stands now (received, in_review, awaiting_cfo, ready_to_pay, paid, rejected), with its amount in integer cents from the company's record; never why one is held, and never another supplier's or another company's (that is task not found). A2A tasks/get { id } or message/send data { skill: invoice_status, task_id } at POST /v1/a2a. Reads only.",
+    description: "For a supplier's agent: how one of its own invoices stands now: processing until it is paid or rejected (never whether a check held it or it waits for the CFO), with its amount in integer cents from the company's record; and never another supplier's or another company's (that is task not found). A2A tasks/get { id } or message/send data { skill: invoice_status, task_id } at POST /v1/a2a. Reads only.",
     tags: ["agent-to-agent", "A2A", "supplier", "status", "read-only"], examples: ["Has invoice INV-2026-0042 been paid?"],
     inputModes: ["application/json"], outputModes: ["application/json"],
     security: [{ supplierAgentKey: [] }],
