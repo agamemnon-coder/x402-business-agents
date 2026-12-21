@@ -271,25 +271,27 @@ export function partnerTierOf(p: PartnersDoc | undefined, currency: string, term
 export const bandOf = (currency: string, t: PartnerTier): string => `${currency}>${t.above}`;
 
 /** The operators (distinct) whose stored co-signatures count for this payment in `tier`, and the first problem. */
-export function countedPartnerOperators(standing: PartnerStanding[], stored: string[], tier: PartnerTier, expected: Omit<PartnerExpectation, "tenant" | "enrolment_sha256">, now: Date): { operators: Set<string>; problem: string | null } {
+export function countedPartnerOperators(standing: PartnerStanding[], stored: string[], tier: PartnerTier, expected: Omit<PartnerExpectation, "tenant" | "enrolment_sha256">, now: Date): { operators: Set<string>; problem: string | null; forged: boolean } {
   const operators = new Set<string>();
   let problem: string | null = null;
+  // Unreadable, an unknown or revoked key, a signature that fails, a date in the future: a forgery, not an outage (review C4).
+  let forged = false;
   for (const json of stored) {
     let c: PartnerCosignature;
-    try { c = JSON.parse(json) as PartnerCosignature; } catch { problem ??= "a stored partner co-signature cannot be read"; continue; }
+    try { c = JSON.parse(json) as PartnerCosignature; } catch { problem ??= "a stored partner co-signature cannot be read"; forged = true; continue; }
     const p = standing.find((x) => x.key_id === c.key_id);
-    if (!p) { problem ??= `a partner co-signature is from key ${String(c.key_id).slice(0, 16)}, which the policy in force does not register as an active partner (unknown or revoked)`; continue; }
+    if (!p) { problem ??= `a partner co-signature is from key ${String(c.key_id).slice(0, 16)}, which the policy in force does not register as an active partner (unknown or revoked)`; forged = true; continue; }
     if (!tier.from.includes(p.name)) { problem ??= `${p.name} does not count in this partner tier`; continue; }
     if (now.getTime() < Date.parse(p.counts_from)) { problem ??= `${p.name} is in its cooling-off until ${p.counts_from}`; continue; }
     const v = verifyPartnerCosignature(c, p, { ...expected, tenant: p.tenant, enrolment_sha256: p.enrolment_sha256 });
-    if (!v.ok) { problem ??= `${p.name}: ${v.reason}`; continue; }
+    if (!v.ok) { problem ??= `${p.name}: ${v.reason}`; forged = true; continue; }
     const at = Date.parse(c.notarized_at);
     if (at < Date.parse(p.counts_from)) { problem ??= `${p.name} co-signed during its cooling-off`; continue; }
-    if (!(at <= now.getTime() + SKEW_MS)) { problem ??= `${p.name}'s co-signature is dated in the future`; continue; }
+    if (!(at <= now.getTime() + SKEW_MS)) { problem ??= `${p.name}'s co-signature is dated in the future`; forged = true; continue; }
     if (!(at < Date.parse(expected.expires_at))) { problem ??= `${p.name} co-signed after the terms expired`; continue; }
     operators.add(p.operator); // once per operator, however many keys or rows it has
   }
-  return { operators, problem };
+  return { operators, problem, forged };
 }
 
 /** A passkey assertion cut down to what its signature covers: no user handle, no extension results. */

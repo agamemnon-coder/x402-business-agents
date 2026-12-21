@@ -200,12 +200,32 @@ describe("the platform freeze's refusal before the bank is HeldBeforeCreate (rev
     await s.rail.within("airwallex", async () => {
       await expect(s.rail.createPayoutTransfer(payout("req-frozen-2", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate);
     });
-    expect(s.guard.released).toContain("req-frozen-2");
+    // The test guard's spend returns nothing (not "newly counted"), so a hold frees nothing (review C2).
+    expect(s.guard.released).not.toContain("req-frozen-2");
     // Any other gateway refusal is not a freeze and stays what it was.
     s.awx.fail.next = new GatewayRefused("payee writes are off");
     await s.rail.within("airwallex", async () => {
       await expect(s.rail.createPayoutTransfer(payout("req-other", ben.id))).rejects.toBeInstanceOf(GatewayRefused);
     });
+  });
+});
+
+describe("a hold before the bank frees the amount only when this call newly counted it (review C2)", () => {
+  it("newly counted: freed; a key counted before (a retry): kept", async () => {
+    const s = setup();
+    const counted = new Set<string>();
+    s.guard.g.spend = async (a) => { const fresh = !counted.has(a.key); counted.add(a.key); return fresh; };
+    const ben = await s.rail.within("airwallex", () => s.rail.createPayoutBeneficiary(payee));
+    s.guard.g.blockedNow = null;
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => { await expect(s.rail.createPayoutTransfer(payout("req-c2", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate); });
+    expect(s.guard.released).toEqual(["req-c2"]);
+    // The same key again, counted before: held again, and its amount stays counted.
+    s.guard.released.length = 0;
+    counted.add("req-c2b");
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => { await expect(s.rail.createPayoutTransfer(payout("req-c2b", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate); });
+    expect(s.guard.released).toEqual([]);
   });
 });
 

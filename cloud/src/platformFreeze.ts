@@ -64,8 +64,15 @@ export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
   "POST /v1/cards/actions", "POST /v1/cards/actions/{id}/sign",
 ]);
 
-/** Whether a request passes a standing freeze: a read, or a write on FREEZE_THROUGH (by its route's pattern). */
+/**
+ * Reads that do not pass a standing freeze (review C5, the owner's decision): the company's runner fetching a fresh access
+ * token for its connected bank account would let it act at the bank while the platform is frozen.
+ */
+export const FREEZE_BLOCKED_READS: ReadonlySet<string> = new Set(["GET /v1/connect/{provider}/token"]);
+
+/** Whether a request passes a standing freeze: a read (but FREEZE_BLOCKED_READS), or a write on FREEZE_THROUGH (by its route's pattern). */
 export function passesFreeze(method: string, pattern: string): boolean {
+  if (FREEZE_BLOCKED_READS.has(`${method} ${pattern}`)) return false;
   return method === "GET" || method === "HEAD" || method === "OPTIONS" || FREEZE_THROUGH.has(`${method} ${pattern}`);
 }
 

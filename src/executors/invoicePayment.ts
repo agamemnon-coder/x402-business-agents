@@ -352,12 +352,18 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   try {
     ({ transfer: tr, adopted } = await createWithFeeRetry(db, rail, t, sha, create, now, feeRetry, () => attempts++));
   } catch (err) {
-    // Held back at the rail (Purser Cloud's last ask of the emergency stop): nothing was sent, the row is closed.
-    if (firstSend && err instanceof HeldBeforeCreate) { closeHeldRow(db, t.transfer_request_id, err.reason, new Date()); throw err; }
+    // Held back at the rail (the stop, the platform freeze): nothing was sent by THIS attempt. After one attempt only the
+    // row is closed at once; after earlier attempts (a fee retry's resends) one of them may have landed, so the strict
+    // look-up decides (review C1): what it finds is adopted, the row is closed only on "nothing there", and a look-up that
+    // fails or is refused leaves the row SUBMITTING, to be looked up again.
+    const heldFound = firstSend && err instanceof HeldBeforeCreate && attempts > 1 ? await lookUpAfterResends(db, rail, t, create, attempts, err) : null;
+    if (firstSend && err instanceof HeldBeforeCreate && !heldFound) { closeHeldRow(db, t.transfer_request_id, err.reason, new Date()); throw err; }
     const refused = firstSend && err instanceof AirwallexError && err.status === 400 && REFUSED_AT_CREATE.has(err.code ?? "");
     // After the fee retry's resends (attempts > 1), Airwallex's refusal alone does not show that nothing exists.
     const afterResends = refused && attempts > 1 ? await lookUpAfterResends(db, rail, t, create, attempts, err) : null;
-    if (afterResends) {
+    if (heldFound) {
+      ({ transfer: tr, adopted } = { transfer: heldFound, adopted: true });
+    } else if (afterResends) {
       ({ transfer: tr, adopted } = { transfer: afterResends, adopted: true });
     } else if (refused && err instanceof AirwallexError) {
       // Airwallex refused the first create outright (contract tests), and any retries too, with nothing found under the

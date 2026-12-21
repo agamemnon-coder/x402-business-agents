@@ -6,7 +6,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { readFileSync } from "node:fs";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
-import { AirwallexAmbiguous } from "../src/airwallex/client.js";
+import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { HeldBeforeCreate } from "../src/airwallex/routedRail.js";
 import { openDb } from "../src/db/open.js";
@@ -22,7 +22,7 @@ import { cardActionThroughFreeze, freezeState, passesFreeze, setFreeze } from ".
 import { CARD_OPS_THROUGH_FREEZE, FROZEN_PREFIX, kitFrozen } from "../src/lib/platformFreeze.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { AwxGatewayDesk } from "../worker/src/awxGateway.js";
-import { freezePlan } from "../scripts/freeze.js";
+import { freezePlan, runFreeze } from "../scripts/freeze.js";
 import { ADMIN_TOKEN, ORIGIN, RP, signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts: () => undefined }));
@@ -78,6 +78,8 @@ describe("while it stands", () => {
     expect((await c.req("DELETE", "/v1/keys/k_nonexistent", { key: A.session })).status).not.toBe(503);
     expect((await c.req("GET", "/v1/invoices", { key: A.session })).status).toBe(200);
     expect((await c.req("POST", "/v1/auth/challenge", { body: { tenant: "alpha" } })).status).toBe(200);
+    const token = await c.req("GET", "/v1/connect/airwallex/token", { key: A.key });
+    expect([token.status, token.json.code]).toEqual([503, "platform_frozen"]);
     expect((await c.req("GET", "/v1/admin/freeze", { key: a.key, headers: { [ADMIN_STEP_UP_HEADER]: await a.up() } })).json).toMatchObject({ on: true });
     expect((await freeze(a.key, false, await a.up())).json).toMatchObject({ on: false });
     expect((await c.req("POST", "/v1/keys", { key: A.session, body: { name: "after the freeze", scopes: ["read"] } })).status).toBe(201);
@@ -99,6 +101,8 @@ describe("while it stands", () => {
     for (const [m, p] of [["POST", "/v1/auth/enrol"], ["POST", "/v1/auth/invite"], ["POST", "/v1/admin/tenants"], ["POST", "/v1/admin/tenants/{id}/recovery/{request}/approve"], ["POST", "/v1/admin/passkey"], ["POST", "/v1/engine/proposals/{id}/release"], ["POST", "/v1/engine/invoices/{id}/pay"], ["POST", "/v1/keys"]] as const) expect(passesFreeze(m, p), `${m} ${p}`).toBe(false);
     for (const [m, p] of [["GET", "/v1/invoices"], ["POST", "/v1/auth/login"], ["POST", "/v1/admin/freeze"], ["POST", "/v1/engine/emergency-stop"], ["POST", "/v1/engine/proposals/{id}/cancel"], ["POST", "/v1/engine/passkeys/{credential}/revoke"], ["POST", "/v1/recovery/{request}/cancel"], ["DELETE", "/v1/keys/{id}"], ["DELETE", "/v1/sessions/{id}"], ["POST", "/v1/security/devices/lost"]] as const) expect(passesFreeze(m, p), `${m} ${p}`).toBe(true);
     expect([cardActionThroughFreeze("freeze"), cardActionThroughFreeze("unfreeze"), cardActionThroughFreeze("limits")]).toEqual([true, false, false]);
+    // Review C5: a connected bank account's access token is not handed out while the freeze stands.
+    expect(passesFreeze("GET", "/v1/connect/{provider}/token")).toBe(false);
   });
 
   it("the cloud's side of the bank gateway sends nothing", async () => {
@@ -129,6 +133,28 @@ describe("kit11's gateways", () => {
 });
 
 describe("scripts/freeze.ts", () => {
+  it("freezing tries both sides: with the Cloud unreachable kit11 is still set, each is reported, and the run is not ok (review C3)", async () => {
+    const plan = freezePlan(["on", "bank", "incident"], "https://cloud.example");
+    const kit: string[] = [];
+    const r = await runFreeze(plan, { cloud: async () => { throw new Error("fetch failed"); }, kit11: () => { kit.push(plan.kit11.input); } });
+    expect(kit).toEqual(["on"]);
+    expect(r).toMatchObject({ ok: false, kit11: "done", cloud: expect.stringMatching(/^the Cloud could not be reached/) });
+    // And kit11 failing still has the Cloud asked.
+    let asked = 0;
+    const r2 = await runFreeze(plan, { cloud: async () => { asked++; return { ok: true, status: 200 }; }, kit11: () => { throw new Error("wrangler failed"); } });
+    expect([asked, r2.ok, r2.cloud]).toEqual([1, false, "done"]);
+  });
+
+  it("lifting lifts kit11 first, and the Cloud only once kit11 is lifted", async () => {
+    const plan = freezePlan(["off", "all", "clear"], "https://cloud.example");
+    let asked = 0;
+    const r = await runFreeze(plan, { cloud: async () => { asked++; return { ok: true, status: 200 }; }, kit11: () => { throw new Error("wrangler failed"); } });
+    expect([asked, r.ok]).toEqual([0, false]);
+    const order: string[] = [];
+    expect((await runFreeze(plan, { cloud: async () => { order.push("cloud"); return { ok: true, status: 200 }; }, kit11: () => { order.push("kit11"); } })).ok).toBe(true);
+    expect(order).toEqual(["kit11", "cloud"]);
+  });
+
   it("is exactly on|off with a reason and the cloud's https origin; kit11's secret follows it", () => {
     expect(freezePlan(["on", "bank", "incident"], "https://cloud.example")).toMatchObject({ on: true, reason: "bank incident", cloud: { url: "https://cloud.example/v1/admin/freeze" }, kit11: { input: "on" } });
     expect(freezePlan(["off", "all clear"], "https://cloud.example").kit11.input).toBe("off");
@@ -189,9 +215,19 @@ describe("with a company's engine: the CFO can still tighten while the freeze st
 describe("a payout the freeze stopped before the bank: the row's end state (review 1.5)", () => {
   /** Airwallex behind a frozen rail: the next creates answer as RoutedRail does for a freeze (HeldBeforeCreate), after an optional lost answer. */
   class FrozenRail extends FakeAirwallex {
-    plan: ("lost" | "frozen")[] = [];
+    plan: ("lost" | "frozen" | "fee" | "feeMade")[] = [];
+    /** The strict look-up fails once a create has been tried (the ledger-behind check before it still answers). */
+    lookUpFails = false;
+    creates = 0;
+    override async findTransferByRequestIdStrict(id: string) {
+      if (this.lookUpFails && this.creates > 0) throw new Error("look-up unavailable");
+      return super.findTransferByRequestIdStrict(id);
+    }
     override async createTransfer(t: NewTransfer): Promise<Transfer> {
+      this.creates++;
       const n = this.plan.shift();
+      if (n === "fee") throw new AirwallexError(400, "fee_unknown", { code: "fee_unknown" }, "/transfers/create");
+      if (n === "feeMade") { await super.createTransfer(t); throw new AirwallexError(400, "fee_unknown", { code: "fee_unknown" }, "/transfers/create"); }
       if (n === "lost") throw new AirwallexAmbiguous("/transfers/create", new Error("socket hang up"));
       if (n === "frozen") throw new HeldBeforeCreate(`${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`);
       return super.createTransfer(t);
@@ -217,6 +253,32 @@ describe("a payout the freeze stopped before the bank: the row's end state (revi
     await expect(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), FAST)).rejects.toBeInstanceOf(HeldBeforeCreate);
     expect(w.row()).toEqual({ status: "CANCELLED", transfer_id: null });
     expect(w.awx.transfers).toEqual([]);
+  });
+
+  // Review C1: held by the freeze after an earlier attempt (a fee refusal, then the resend): the row is closed only when a
+  // strict look-up finds nothing; what it finds is adopted; a look-up that fails leaves the row SUBMITTING.
+  const RETRY = { delaysMs: [0], sleep: async () => {} };
+  it("after a fee refusal, a resend held by the freeze: nothing at Airwallex, so the row is closed", async () => {
+    const w = await approvedPayment();
+    w.awx.plan = ["fee", "frozen"];
+    await expect(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), RETRY)).rejects.toBeInstanceOf(HeldBeforeCreate);
+    expect(w.row()).toEqual({ status: "CANCELLED", transfer_id: null });
+  });
+
+  it("after a fee refusal whose create had landed, a resend held by the freeze: the look-up finds it and it is adopted", async () => {
+    const w = await approvedPayment();
+    w.awx.plan = ["feeMade", "frozen"];
+    await executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), RETRY);
+    expect(w.awx.transfers).toHaveLength(1);
+    expect(w.row().transfer_id).toBe(w.awx.transfers[0]!.id);
+  });
+
+  it("after a fee refusal, a resend held by the freeze and a look-up that fails: the row stays SUBMITTING", async () => {
+    const w = await approvedPayment();
+    w.awx.plan = ["fee", "frozen"];
+    w.awx.lookUpFails = true;
+    await expect(executeInvoicePayment(w.db, w.awx, w.awx, w.id, () => new Date(), RETRY)).rejects.toBeInstanceOf(HeldBeforeCreate);
+    expect(w.row()).toEqual({ status: "SUBMITTING", transfer_id: null });
   });
 
   it("after a lost answer, a resend held by the freeze leaves the row SUBMITTING, to be looked up", async () => {

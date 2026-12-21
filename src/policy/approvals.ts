@@ -29,7 +29,7 @@ import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
-import { notaryRefusal } from "../notary/guard.js";
+import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
@@ -714,11 +714,12 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // 4 Dec: above the first tier of the company's notary policy, the co-signatures of enough distinct approval
         // notaries over exactly these terms too (src/notary/guard.ts; off unless the company adopted a notary policy).
         const sig = approvalSignatureRefusal(db, proposalId);
-        const unsigned = sig ?? notaryRefusal(db, proposalId, now);
+        const notary = sig ? null : notaryRefusalDetail(db, proposalId, now);
+        const unsigned = sig ?? notary?.reason ?? null;
         if (unsigned) {
           // Its check code says which (src/policy/blocked.ts): a missing or bad approval signature, or notaries that did not
           // co-sign (an outage looks the same), so Sentinel Guard does not read a notary outage as tampering.
-          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : "notary_unsigned" }, now);
+          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : notary!.check }, now);
           return { unsigned };
         }
         // Again inside the write lock, so nothing can change between the gate and the transition.

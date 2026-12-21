@@ -189,11 +189,14 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
   /** A money call at Airwallex: spoken for first; freed only when Airwallex refused it outright (or it was never sent). */
   private async money<T>(key: string, kind: SpendKind, currency: string, cents: number, fn: () => Promise<T>): Promise<T> {
     if (!ACT_CURRENCIES.has(currency)) { const e = new ActOff(`${currency} is not moved at the Airwallex sandbox from Cloud (EUR, USD, GBP only)`); this.ctx.failure ??= e.reason; throw e; }
-    try { await this.guard.spend({ key, kind, currency, cents }); } catch (e) { this.ctx.failure ??= failureWords(e); throw e; }
+    let fresh: boolean;
+    try { fresh = (await this.guard.spend({ key, kind, currency, cents })) === true; } catch (e) { this.ctx.failure ??= failureWords(e); throw e; }
     try {
       return await fn();
     } catch (e) {
-      if (refusedOutright(e) || e instanceof HeldBeforeCreate) await this.guard.release(key);
+      // Held back before the bank: the amount is freed only when THIS call newly counted it (review C2), as the batch
+      // path does. A retry of a key spoken for before (an earlier attempt that may have landed) keeps it counted.
+      if (refusedOutright(e) || (e instanceof HeldBeforeCreate && fresh)) await this.guard.release(key);
       throw e;
     }
   }

@@ -228,13 +228,17 @@ const injection: Detector = (tenant, all) => {
  * Refused because what was signed was changed (21 Dec): an execution refused for changed terms, a missing approval
  * signature or a rewritten ledger, or the submit seal at the create. Counted by PAYMENT (distinct proposals), never by log
  * row: one refusal writes two rows and a retry adds more. Notaries that did not co-sign (check notary_unsigned, an outage
- * looks the same) are not tampering and are not counted. One payment: high; three or more payments: critical.
+ * looks the same) are not tampering and are not counted; a notary refusal for something wrong on record (notary_tampered:
+ * a forged or unpinned co-signature, a broken policy chain) is, and is critical at once. One payment: high; three: critical.
  */
 const signedTermsTamper: Detector = (tenant, all) => {
   const xs = all.filter((e) => (has(SIGNALS.tamperedTerms, e.kind) && e.reason !== "notary_unsigned")
     || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create" || e.kind === "transfer.retry_stopped")));
   const payments = new Set(xs.map((e) => e.proposal ?? `event:${e.id}`));
-  const s = payments.size ? level(payments.size, THRESHOLDS.tamperedTerms) : null;
+  // A notary co-signature on record that is forged, from an unpinned key, or a policy chain that does not stand: critical
+  // at once (review C4), whatever the count.
+  const forged = xs.some((e) => e.reason === "notary_tampered");
+  const s = forged ? "critical" : payments.size ? level(payments.size, THRESHOLDS.tamperedTerms) : null;
   return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${payments.size} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
 };
 

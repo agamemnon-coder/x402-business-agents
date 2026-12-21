@@ -179,23 +179,26 @@ function storedCosignatures(db: DB, proposalId: string, sha: string, rid: string
 }
 
 /** The notaries (by name) whose stored co-signature verifies for these terms and count in `tier`, and the first problem. */
-export function countedNotaries(s: NotarySetting, stored: string[], tier: QuorumTier, expected: { terms_sha256: string; request_id: string; expires_at: string }, now: Date): { names: Set<string>; problem: string | null } {
+export function countedNotaries(s: NotarySetting, stored: string[], tier: QuorumTier, expected: { terms_sha256: string; request_id: string; expires_at: string }, now: Date): { names: Set<string>; problem: string | null; forged: boolean } {
   const names = new Set<string>();
   let problem: string | null = null;
+  // A co-signature that cannot be read, is from a key outside the pinned set, does not verify, or is dated in the future:
+  // not an outage, a forgery or a tamper (Sentinel Guard's signed-terms-tamper counts it: review C4).
+  let forged = false;
   for (const json of stored) {
     let c: Cosignature;
-    try { c = JSON.parse(json) as Cosignature; } catch { problem ??= "a stored co-signature cannot be read"; continue; }
+    try { c = JSON.parse(json) as Cosignature; } catch { problem ??= "a stored co-signature cannot be read"; forged = true; continue; }
     const n = s.doc.quorum.notaries.find((x) => x.key_id === c.key_id);
-    if (!n) { problem ??= `a co-signature is from notary key ${String(c.key_id).slice(0, 16)}, which is not in the pinned set`; continue; }
+    if (!n) { problem ??= `a co-signature is from notary key ${String(c.key_id).slice(0, 16)}, which is not in the pinned set`; forged = true; continue; }
     if (!tier.from.includes(n.name)) { problem ??= `${n.name} does not count above ${s.doc.policy.currency} ${tier.above}`; continue; }
     const v = verifyCosignature(c, n, { terms_sha256: expected.terms_sha256, request_id: expected.request_id, policy_sha256: s.policySha256 });
-    if (!v.ok) { problem ??= `${n.name}: ${v.reason}`; continue; }
+    if (!v.ok) { problem ??= `${n.name}: ${v.reason}`; forged = true; continue; }
     const at = Date.parse(c.notarized_at);
-    if (!(at <= now.getTime() + SKEW_MS)) { problem ??= `${n.name}'s co-signature is dated in the future`; continue; }
+    if (!(at <= now.getTime() + SKEW_MS)) { problem ??= `${n.name}'s co-signature is dated in the future`; forged = true; continue; }
     if (!(at < Date.parse(expected.expires_at))) { problem ??= `${n.name} co-signed after the terms expired`; continue; }
     names.add(n.name); // once per notary (one pinned key each), however many co-signatures it gave
   }
-  return { names, problem };
+  return { names, problem, forged };
 }
 
 /**
@@ -244,7 +247,7 @@ function deviceRefusal(t: DeviceTrust, keyId: string, now: Date): string | null 
  * laptop's key while that laptop is unattested, is not counted (and is named as the problem). What notaryRefusal and
  * the notary client count.
  */
-export function countedQuorum(db: DB, s: NotarySetting, stored: string[], tier: QuorumTier, expected: { terms_sha256: string; request_id: string; expires_at: string }, now: Date): { names: Set<string>; problem: string | null } {
+export function countedQuorum(db: DB, s: NotarySetting, stored: string[], tier: QuorumTier, expected: { terms_sha256: string; request_id: string; expires_at: string }, now: Date): { names: Set<string>; problem: string | null; forged: boolean } {
   const t = deviceTrust(db);
   let problem: string | null = null;
   const kept = stored.filter((json) => {
@@ -257,7 +260,7 @@ export function countedQuorum(db: DB, s: NotarySetting, stored: string[], tier: 
     return false;
   });
   const r = countedNotaries(s, kept, tier, expected, now);
-  return { names: r.names, problem: problem ?? r.problem };
+  return { names: r.names, problem: problem ?? r.problem, forged: r.forged };
 }
 
 const DEVICE_NAME = /^[a-z0-9-]{1,64}$/;
@@ -306,35 +309,49 @@ export function recordDeviceAttestation(db: DB, a: { device: string; ok: boolean
  * the policy in force). `replacement`: a second payout of the same terms, which no notary co-signed. Writes nothing.
  */
 export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: { replacement?: boolean } = {}): string | null {
+  return notaryRefusalDetail(db, proposalId, now, o)?.reason ?? null;
+}
+
+/**
+ * The refusal of notaryRefusal with its check code (review C4): `notary_unsigned` when the notaries simply have not
+ * co-signed (none on record, too few, not yet counting: an outage looks the same), `notary_tampered` when something on
+ * record is wrong (the policy chain does not stand, stored terms cannot be read, a co-signature from an unpinned key, one
+ * that does not verify or is dated in the future). Sentinel Guard counts the second as tampering, never the first.
+ */
+export type NotaryCheck = "notary_unsigned" | "notary_tampered";
+export function notaryRefusalDetail(db: DB, proposalId: string, now = new Date(), o: { replacement?: boolean } = {}): { reason: string; check: NotaryCheck } | null {
+  const U = (reason: string) => ({ reason, check: "notary_unsigned" as const });
+  const T = (reason: string) => ({ reason, check: "notary_tampered" as const });
   const s = notaryRequirement(db);
   if (!s) return null;
   const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
-  if (!p) return `${proposalId}: no such proposal`;
+  if (!p) return T(`${proposalId}: no such proposal`);
   let terms: Terms & { action?: unknown; amount?: unknown; currency?: unknown; transfer_request_id?: unknown };
   let sha: string;
   try {
     terms = JSON.parse(p.terms_json) as typeof terms;
     sha = termsHash(terms);
   } catch {
-    return `${proposalId}: the stored terms cannot be read, so the notaries' co-signatures cannot be checked`;
+    return T(`${proposalId}: the stored terms cannot be read, so the notaries' co-signatures cannot be checked`);
   }
   const kind = String(terms.kind);
   if (movesNoMoneyOut(terms)) return null;
   // A policy on record that does not stand decides nothing, not even that a payment is below its tiers: fail closed.
   const policy = policyRefusal(s, now);
-  if (policy) return `${proposalId}: a notary policy is on record, and ${policy}; no payment out runs until it stands, and no notary co-signature counts`;
+  if (policy) { const r = `${proposalId}: a notary policy is on record, and ${policy}; no payment out runs until it stands, and no notary co-signature counts`; return s.problem ? T(r) : U(r); }
   const need = notaryNeed(s, terms);
   if (!need) return null;
-  if (!NOTARIZED_KINDS.has(kind)) return `${proposalId}: ${need}, where the notaries must co-sign these exact terms, and no notary co-signs a ${kind}; pay it as single payments, or below the first tier`;
-  if (o.replacement) return `${proposalId}: ${need}: the notaries co-signed the first payout only (its request id), so a replacement above the first tier is a person's decision`;
+  if (!NOTARIZED_KINDS.has(kind)) return U(`${proposalId}: ${need}, where the notaries must co-sign these exact terms, and no notary co-signs a ${kind}; pay it as single payments, or below the first tier`);
+  if (o.replacement) return U(`${proposalId}: ${need}: the notaries co-signed the first payout only (its request id), so a replacement above the first tier is a person's decision`);
   const rid = terms.transfer_request_id;
-  if (typeof rid !== "string") return `${proposalId}: the terms name no request id for the notaries to co-sign`;
+  if (typeof rid !== "string") return T(`${proposalId}: the terms name no request id for the notaries to co-sign`);
   const tier = tierOf(s, terms)!;
   const stored = storedCosignatures(db, proposalId, sha, rid);
-  const { names, problem } = countedQuorum(db, s, stored, tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now);
+  const { names, problem, forged } = countedQuorum(db, s, stored, tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now);
   if (names.size < Number(tier.k)) {
     const did = names.size === 0 ? "none did" : `only ${[...names].sort().join(" and ")} did`;
-    return `${proposalId}: ${need}, where ${tier.k} distinct notar${tier.k === "1" ? "y" : "ies"} of ${tier.from.join(", ")} must co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}`;
+    const r = `${proposalId}: ${need}, where ${tier.k} distinct notar${tier.k === "1" ? "y" : "ies"} of ${tier.from.join(", ")} must co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}`;
+    return forged ? T(r) : U(r);
   }
   return partnerRefusal(db, s, proposalId, terms, sha, rid, now);
 }
@@ -361,14 +378,15 @@ export const PARTNER_LIVENESS = "the payment waits until enough partner notaries
  * Above a partner tier's threshold, on top of the owner notaries: k distinct OPERATORS among the tier's partners must
  * have co-signed exactly these terms (./partners.ts countedPartnerOperators). Why not, or null.
  */
-function partnerRefusal(db: DB, s: NotarySetting, proposalId: string, terms: { amount?: unknown; currency?: unknown; expires_at: string }, sha: string, rid: string, now: Date): string | null {
+function partnerRefusal(db: DB, s: NotarySetting, proposalId: string, terms: { amount?: unknown; currency?: unknown; expires_at: string }, sha: string, rid: string, now: Date): { reason: string; check: NotaryCheck } | null {
   const need = partnerNeed(s, terms);
   if (!need) return null;
   const stored = storedPartnerCosignatures(db, proposalId, sha, rid);
-  const { operators, problem } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now);
+  const { operators, problem, forged } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now);
   if (operators.size >= Number(need.tier.k)) return null;
   const did = operators.size === 0 ? "none did" : `only ${[...operators].sort().join(" and ")} did`;
-  return `${proposalId}: above the partner threshold (${need.band}), ${need.tier.k} distinct partner operator${need.tier.k === "1" ? "" : "s"} of ${need.tier.from.join(", ")} must also co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}; ${PARTNER_LIVENESS}`;
+  const reason = `${proposalId}: above the partner threshold (${need.band}), ${need.tier.k} distinct partner operator${need.tier.k === "1" ? "" : "s"} of ${need.tier.from.join(", ")} must also co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}; ${PARTNER_LIVENESS}`;
+  return { reason, check: forged ? "notary_tampered" : "notary_unsigned" };
 }
 
 /**
