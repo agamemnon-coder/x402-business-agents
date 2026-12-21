@@ -11,7 +11,7 @@ import { sqlOver } from "./support/trySign.js";
 import { FLOW_COOKIE, GITHUB_API, IDENTITY_COOKIE, PROVIDERS, SIGNIN_DONE, SIGNIN_FAILED, configuredProviders, pilotSigninResponse, signinTicketCheck, type SigninDeps } from "../worker/src/pilotSignin.js";
 import { PilotDesk } from "../worker/src/pilotDesk.js";
 import { PILOT_REQUESTS_ADMIN_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, SIGNIN_PROVIDERS, pilotNoticeWords, signinCallbackPath, signinStartPath, type SigninProvider } from "../src/business/pilotRequest.js";
-import { PILOT_JS, PILOT_LEAD, PILOT_TITLE } from "../src/redesign/business.js";
+import { PILOT_JS, PILOT_LEAD, PILOT_SIGNIN_NOTE, PILOT_TITLE } from "../src/redesign/business.js";
 import { BUSINESS_PAGE } from "../src/servers/dashboard.js";
 
 const ORIGIN = "https://purseragent.com";
@@ -323,11 +323,13 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
   });
 
   /** The page's script over stand-in elements: what it shows for the Worker's answer to the sign-in path. */
-  async function run(answer: unknown) {
+  async function run(answer: unknown, valid = true) {
     const el = (o: Record<string, unknown> = {}) => ({ hidden: true, textContent: "", value: "", ...o });
     const els: Record<string, ReturnType<typeof el>> = { "pilot-sso": el(), "pilot-github": el(), "pilot-google": el(), "pilot-microsoft": el(), "pilot-who": el(), "pilot-who-t": el(), "pilot-status": el() };
     const fields: Record<string, ReturnType<typeof el>> = { name: el(), email: el(), signin: el(), idempotency_key: el() };
-    const form = { elements: { namedItem: (n: string) => fields[n] ?? null }, querySelector: () => ({ disabled: false }), classList: { add: () => undefined }, addEventListener: () => undefined };
+    const sent: string[] = [];
+    const form = { elements: { namedItem: (n: string) => fields[n] ?? null }, querySelector: () => ({ disabled: false }), classList: { add: () => undefined }, addEventListener: () => undefined,
+      checkValidity: () => valid, requestSubmit: () => { sent.push(fields.email!.value); } };
     const asked: string[] = [];
     const sandbox: Record<string, unknown> = {
       document: { getElementById: (id: string) => (id === "pilot-form" ? form : els[id] ?? null) },
@@ -338,7 +340,7 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
     sandbox.globalThis = sandbox;
     runInNewContext(PILOT_JS, sandbox);
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
-    return { els, fields, asked };
+    return { els, fields, asked, sent };
   }
 
   it("shows only the providers the Worker names; none named, the form is today's", async () => {
@@ -352,9 +354,27 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
   it("fills in the name and e-mail the provider gave, as text, with the ticket in the hidden field", async () => {
     const r = await run({ providers: ["github"], profile: { provider: "github", name: "<b>Ada</b>", email: "ada@northwind.example", ticket: "t.k" } });
     expect([r.fields.name!.value, r.fields.email!.value, r.fields.signin!.value]).toEqual(["<b>Ada</b>", "ada@northwind.example", "t.k"]);
-    expect([r.els["pilot-who"]!.hidden, r.els["pilot-who-t"]!.textContent, r.els["pilot-sso"]!.hidden]).toEqual([false, "Filled in from GitHub", true]);
+    expect([r.els["pilot-who"]!.hidden, r.els["pilot-who-t"]!.textContent, r.els["pilot-sso"]!.hidden]).toEqual([false, "Signed in with GitHub", true]);
     // A provider the page does not know is ignored.
     const odd = await run({ providers: [], profile: { provider: "evil", name: "x", email: "x@y.example", ticket: "t" } });
     expect([odd.fields.email!.value, odd.els["pilot-who"]!.hidden]).toEqual(["", true]);
+  });
+
+  it("sends the request by itself after a sign-in, once, when the fields pass the browser's checks", async () => {
+    const r = await run({ providers: ["google"], profile: { provider: "google", name: "Ada", email: "ada@northwind.example", ticket: "t.k" } });
+    expect(r.sent).toEqual(["ada@northwind.example"]);
+  });
+
+  it("does not send by itself without a sign-in, for an unknown provider, or when a field fails the browser's checks", async () => {
+    expect((await run({ providers: ["google"], profile: null })).sent).toEqual([]);
+    expect((await run({ providers: [], profile: { provider: "evil", name: "x", email: "x@y.example", ticket: "t" } })).sent).toEqual([]);
+    const bad = await run({ providers: ["github"], profile: { provider: "github", name: "", email: "ada@northwind.example", ticket: "t.k" } }, false);
+    expect(bad.sent).toEqual([]);
+    expect(bad.els["pilot-who"]!.hidden).toBe(false);
+  });
+
+  it("says before the buttons that signing in sends the request, name and e-mail only", () => {
+    expect(pop).toContain(`<p class="pr-sso-note">${PILOT_SIGNIN_NOTE}</p>`);
+    expect(PILOT_SIGNIN_NOTE).toBe("Signing in sends your request: your name and e-mail only.");
   });
 });
