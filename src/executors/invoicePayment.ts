@@ -391,7 +391,16 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
       const found = listed && await withPayee(rail, listed);
       if (found && !sameTransfer(found, create)) throw new Error(`Airwallex holds a transfer under ${t.transfer_request_id} that is not this payout; nothing is sent, a person checks it`, { cause: err });
       if (found) ({ transfer: tr, adopted } = { transfer: found, adopted: true });
-      else ({ transfer: tr, adopted } = await createOrAdopt(rail, create));
+      else {
+        // The resend after a lost answer: the submit seal first. Refused, nothing is sent and the row stays SUBMITTING
+        // (the first send may be at Airwallex), to be looked up by its request id.
+        const sealed = submitSealRefusal(db, t, sha);
+        if (sealed) {
+          audit(db, "awx-executor", "transfer.held_before_create", t.transfer_request_id, { before: "resend", reason: sealed, code: SUBMIT_SEAL, proposal_id: t.proposal_id, request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, approval_sha256: sha });
+          throw new Error(sealed, { cause: err });
+        }
+        ({ transfer: tr, adopted } = await createOrAdopt(rail, create));
+      }
       audit(db, "awx-executor", "transfer.ambiguous", t.transfer_request_id, { resolved: adopted ? "adopted" : "resent with the same request_id" });
     }
   }
@@ -556,9 +565,11 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       // After the wait: still before the expiry, no hold set meanwhile (the emergency stop, a pause, a blocked payee),
       // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance.
       const late = now().getTime() >= expires ? `the approved terms expired at ${t.expires_at} during the wait` : null;
-      const held = late ?? holdReason(db, t, now()) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t);
+      // The submit seal too (src/policy/submitSeal.ts): the terms, the approval and the signed payee, again before the resend.
+      const sealed = submitSealRefusal(db, t, sha);
+      const held = late ?? sealed ?? holdReason(db, t, now()) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t);
       if (held) {
-        audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha });
+        audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha, ...(sealed && held === sealed ? { code: SUBMIT_SEAL, proposal_id: t.proposal_id } : {}) });
         throw err;
       }
     }
