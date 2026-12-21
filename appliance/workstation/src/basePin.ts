@@ -245,7 +245,7 @@ export function prBody(previous: BasePin | null, next: BasePin, diff: PackageDif
   }
   lines.push("### Before merging", "",
     "- [ ] `workstation-image` built this branch (the full profile) and `bootc container lint` passed",
-    "- [ ] Nothing the Containerfile removes or checks for moved (Firefox, Ptyxis, `nodejs24-bin`, the shape of `gdm-password`)",
+    "- [ ] Nothing the Containerfile removes or checks for moved (the removed browser and terminal, `nodejs24-bin`, the shape of `gdm-password`)",
     "- [ ] A person merges; the robot never does",
     "", "Test money only: this changes the operating system's base image, not the money path.");
   return `${lines.join("\n")}\n`;

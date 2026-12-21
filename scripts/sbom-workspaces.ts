@@ -12,6 +12,7 @@
 // are resolved when mkosi builds it, and a bill of them comes from that build (docs/security/sbom.md says so).
 // A workspace with no dependencies has no Cargo.lock and so no SBOM here: the Cardputer board target
 // (hardware/purser-key/firmware/targets/cardputer/purser-cardputer) is one since commit d4283fd9; it is only its own code.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -136,7 +137,12 @@ export function uncoveredLockfiles(root = ROOT): string[] {
     }
   };
   walk(root);
-  return found.filter((f) => !RUST_LOCKFILES.some((w) => w.lock === f)).sort();
+  // A lockfile git ignores is a local build's, not the repository's: the Cardputer target ignores its own (it has no
+  // dependencies), and a local `cargo test` there writes one. Without git, nothing is treated as ignored.
+  const candidates = found.filter((f) => !RUST_LOCKFILES.some((w) => w.lock === f));
+  const r = candidates.length ? spawnSync("git", ["check-ignore", "--stdin"], { cwd: root, input: candidates.join("\n"), encoding: "utf8" }) : null;
+  const ignored = new Set(r && r.status === 0 ? r.stdout.split("\n").filter(Boolean) : []);
+  return candidates.filter((f) => !ignored.has(f)).sort();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
