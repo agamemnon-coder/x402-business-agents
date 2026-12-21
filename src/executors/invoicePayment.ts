@@ -40,6 +40,7 @@ import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
+import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { withRationale } from "../payouts/rationale.js";
 
@@ -247,7 +248,10 @@ function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conv
   // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
   // Sanctions screening too (src/compliance/sanctions/gate.ts): a FAILED re-run after an ambiguous answer was let through the
   // execution guard to look up and adopt; if it must send anew, a hit, a close match approved by code or a stale list stops it here.
-  const held = holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
+  // The submit seal first (src/policy/submitSeal.ts, 21 Dec): the terms about to be sent, the ledger's proposal and
+  // approval, and the signed payee on file, checked again independently of the execution guard.
+  const sealed = submitSealRefusal(db, t, sha);
+  const held = sealed ?? holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -255,7 +259,7 @@ function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conv
         .run(`not sent: ${held}`.slice(0, 300), at.toISOString(), t.transfer_request_id);
     }
     const ref = before === "transfer" ? t.transfer_request_id : t.conversion?.request_id ?? t.transfer_request_id;
-    audit(db, "awx-executor", "transfer.held_before_create", ref, { before, reason: held, proposal_id: t.proposal_id, request_id: ref, amount: `EUR ${t.amount}`, approval_sha256: sha }, at);
+    audit(db, "awx-executor", "transfer.held_before_create", ref, { before, reason: held, proposal_id: t.proposal_id, request_id: ref, amount: `EUR ${t.amount}`, approval_sha256: sha, ...(sealed ? { code: SUBMIT_SEAL } : {}) }, at);
   })();
   throw new Error(held);
 }
