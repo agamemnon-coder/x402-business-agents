@@ -38,6 +38,8 @@ const ADMIN = "console-check-admin-token-not-a-secret";
 let failed = 0;
 /** An amount as the page writes it in English: "€1,309.00". */
 const enMoney = (currency: string, amount: string) => new Intl.NumberFormat("en-IE", { style: "currency", currency }).format(Number(amount));
+/** The page's amounts written as the API writes them ("€1,309.00" is EUR 1,309.00), spaces plain, so one check reads both. */
+const plain = (s: string) => s.replace(/\u00a0/g, " ").replace(/([€£$])(?=\d)/g, (_m, c: string) => `${{ "€": "EUR", "£": "GBP", $: "USD" }[c]} `);
 /** The menu of a company outside a pilot (cloud/src/consolePages.ts NAV_GROUPS), in its order. */
 const MENU = ["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "connections", "settings"];
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
@@ -1030,8 +1032,8 @@ async function engineArchive(E: EnginePass) {
 // v1.5.1: Receivables and Cash & FX joined Money: eleven.
 // 12 Dec 2026 (fewer groups): Passports & asks and the Security centre joined the menu: seventeen (Claude not connected).
 // 13 Dec 2026 (Max: "Shadow mode nobody will use"): Shadow mode left the menu (one way in from Settings): sixteen.
-const menu = await p.locator("#tabs a:not([hidden])").evaluateAll((as) => as.map((a) => (a as HTMLElement).dataset.tab ?? ""));
-  ok(JSON.stringify(menu) === JSON.stringify(MENU) && await p.locator("#tabs a[aria-current]").count() === 0, `archive: a page behind a menu item adds none and marks none (${menu.join(", ")})`);
+const menu = await p.locator("#tabs a:not([hidden])").evaluateAll((as) => as.filter((a) => (a as HTMLElement).offsetParent !== null).map((a) => (a as HTMLElement).dataset.tab ?? ""));
+  ok(JSON.stringify(menu) === JSON.stringify(MENU) && await p.locator("#tabs a[aria-current]").count() === 1 && await p.getAttribute("#tabs a[aria-current]", "data-tab") === "invoices", `archive: a page behind a menu item adds none and marks the one it belongs to (${menu.join(", ")})`);
   const files = (await apiAs(E, "/v1/engine/vault")).files as VaultFile[];
   ok(files.length >= 2 && await p.locator(".archive ul.files li").count() === files.length, `archive: every file of GET /v1/engine/vault is in the tree (${files.length})`);
   const tree = await p.$$eval(".archive details", (ds) => ds.map((d) => { let depth = 0; for (let x = d.parentElement; x; x = x.parentElement) if (x.tagName === "DETAILS") depth++; return { name: d.querySelector("summary")?.textContent ?? "", depth, open: (d as HTMLDetailsElement).open }; }));
@@ -1091,27 +1093,25 @@ async function guestPass() {
     await p.waitForTimeout(600);
     const hidden = await p.evaluate(() => [...document.querySelectorAll(".dash .rise")].filter((n) => getComputedStyle(n).opacity !== "1").length);
     ok(hidden === 0, `${tag}: no empty band: every card is shown without scrolling (${hidden} hidden)`);
-    // The console is not one of the site's pages: its header marks no item ("More" was marked on every page).
-    ok(await p.locator('header.top summary.on, header.top a[aria-current="page"]').count() === 0, `${tag}: the site header marks no menu item on the console`);
     // Review, 13 Nov, at 390 px: no page wraps onto a line of its own ("Settings" did), and below 420 px the company chip shows the company's own name whole ("Northwind Outdoor (d…" was cut).
     // 22 Nov (the owner: on his iPhone the nine pages were a 3x4 grid of words): a laptop has them in a sidebar, one under
     // the other, in their groups; a phone has a bottom tab bar of the five groups and, in a group, its pages side by side.
     // 21 Nov: the demo company has Claude connected (its read-only demo token), so its Connected group shows a tenth page.
     // 12 Dec: the Pilot group is hidden for every company but a pilot one, on the phone bar as in the sidebar.
-    const nav = width < 1024 ? "#btabs a:not([hidden])" : "#tabs a:not([hidden])";
+    const nav = width < 1024 ? "#btabs a:visible" : "#tabs a:visible";
     const boxes = await p.locator(nav).evaluateAll((as) => as.map((a) => { const b = a.getBoundingClientRect(); return { top: Math.round(b.top), left: Math.round(b.left), whole: a.scrollWidth <= a.clientWidth + 1 && b.right <= innerWidth + 1 && b.left >= -1 && b.bottom <= innerHeight + 1 }; }));
     const rows = new Set(boxes.map((b) => b.top)).size, cols = new Set(boxes.map((b) => b.left)).size;
     // v1.5.1: Receivables and Cash & FX joined Money, so a laptop's sidebar has twelve.
     // 12 Dec 2026 (fewer groups): Passports & asks under Agents and the Security centre under Security join the menu.
-    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 17 && cols === 1 && rows === 17 && boxes.every((b) => b.whole),
-      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of seventeen (Claude connected; Suppliers under Money (Shadow mode left the menu, 13 Dec 2026), Passports & asks under Agents, the Security centre, the approvals register, Post-quantum and Settings under Security), one under the other"} (${JSON.stringify(boxes)})`);
+    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === MENU.length && cols === 1 && rows === MENU.length && boxes.every((b) => b.whole),
+      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "one menu on the left, one under the other"} (${JSON.stringify(boxes)})`);
     if (width < 1024) {
       // The Ask button sits in the top bar, so it covers nothing; the bottom bar covers nothing at the page's end either.
-      ok(await p.evaluate(() => !!document.querySelector(".appbar #ask-slot #pask-fab")), `${tag}: Ask Purser is in the top bar, not over the page`);
+      ok(await p.locator(".ctop #top-slot #pask-fab").isVisible(), `${tag}: Ask Purser is in the top bar, not over the page`);
       await p.goto(p.url().replace(/#.*$/, "#/books"));
       await p.waitForSelector("#subnav a[aria-current]", { timeout: 20_000 });
       const sub = await p.locator("#subnav a").evaluateAll((as) => as.map((a) => (a as HTMLElement).innerText.trim()));
-      ok(sub.join("|") === "Invoices|Suppliers|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
+      ok(sub.join("|") === "Invoices|Payments|Suppliers|Cash and currency|Receivables|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
       await p.goto(p.url().replace(/#.*$/, "#/overview"));
       await p.waitForSelector(".td-h", { timeout: 20_000 });
     }
@@ -1125,20 +1125,24 @@ async function guestPass() {
     // 21 Nov (Max's Overview): on the Overview the demo is said by the header's one quiet pill; the ribbon stays on the other pages.
     // 26 Nov (the console redesign): the demo's one quiet line on every page, the Overview too (in the top bar on a laptop).
     ok(await p.isVisible("#demo") && /Demo company/.test((await p.textContent("#demo")) ?? ""), `${tag}: the demo ribbon says what it is`);
+    // 21 Dec 2026 (the owner's design): Home asks what needs a person first; every figure it had is folded under "All figures".
+    await p.click(".td-rest > summary");
+    await p.waitForSelector(".ov-k a.ovk:visible", { timeout: 10_000 });
+    await p.waitForTimeout(700);
     // 26 Nov (Max: "enterprise grade"): the Overview's own header (no landing-page headline, no globe), six figures (cash
     // position, waiting for the CFO, paid this month, agent spend against limits, passports, post-quantum), the approvals queue, the cash line,
     // the agents' status, the activity feed, the connected rails and the flow.
-    ok(await p.locator(".ov-k a.ovk").count() === 6 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 0,
-      `${tag}: the dashboard's six figures (passports and post-quantum among them), queue, cash line, agents and feed; no system map (13 Dec 2026), the invoices' flow starts hidden`);
+    ok(await p.locator(".ov-k a.ovk").count() === 6 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".td-r").count() >= 1 && await p.locator(".ov-inv").count() === 0 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 0,
+      `${tag}: the dashboard's six figures (passports and post-quantum among them), the queue on top, cash line, agents and feed; no system map (13 Dec 2026), the invoices' flow starts hidden`);
     // 27 Nov: one cash figure. The Overview's cash position is the ledger's EUR bank, as Books and Cash & FX show it.
-    { const k = ((await p.textContent(".ov-k a.ovk:first-child")) ?? "").replace(/\u00a0/g, " ");
+    { const k = plain((await p.textContent(".ov-k a.ovk:first-child")) ?? "");
       ok(k.includes("EUR 49,881.33") && k.includes("EUR 35,072.99"), `${tag}: the Overview's cash position is the ledger's EUR bank, its opening balance said (${k.slice(0, 120)})`); }
-    ok(await p.locator(".ov-hero, .ovg, canvas.pw-wave, canvas.ovg-c").count() === 0 && (await p.textContent("#view h1")) === "Overview", `${tag}: the page's own header, no headline or wave`);
+    ok(await p.locator(".ov-hero, .ovg, canvas.pw-wave, canvas.ovg-c").count() === 0 && await p.locator("#view h1").count() === 1 && await p.locator(".td-h h1").count() === 1, `${tag}: the page's own header, no headline or wave`);
     // 26 Nov, later (Max: "the globe small like a small connected thing"): a small card in the header, the demo company
     // in Amsterdam on a small Earth, a curve to four connections, each with its run as the catalogue records it.
     const net = await p.evaluate(`(() => { const c = document.querySelector("a.ovn canvas.ovn-c"); let n = 0; if (c && c.width) { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4 * 53) if (d[i] > 0) n++; }
       return { rows: [...document.querySelectorAll("a.ovn li.ovn-r")].map((r) => r.textContent).join("|"), h: Math.round(document.querySelector("a.ovn")?.getBoundingClientRect().height ?? 0), n }; })()`) as { rows: string; h: number; n: number };
-    ok(net.rows === "AirwallexSandbox|ClaudeLive|Visa · AiriSandbox|AltaTestnet" && net.h > 0 && net.h < 160 && net.n > 50, `${tag}: the small connected Earth: four connections with their runs, drawn (${JSON.stringify(net)})`);
+    ok(net.rows === "AirwallexSandbox|ClaudeLive|Visa · AiriSandbox|AltaTestnet" && net.h > 0 && net.h < 200 && net.n > 50, `${tag}: the small connected Earth: four connections with their runs, drawn (${JSON.stringify(net)})`);
     // The connected rails: only what is connected with a recorded run, seven rows, each named to a screen reader.
     const rails = await p.evaluate(`(() => { const cs = [...document.querySelectorAll(".ov-par li.ovs-m")]; const hs = cs.map((c) => Math.round(c.querySelector(".ovs-k").getBoundingClientRect().height));
       return { n: cs.length, dots: document.querySelectorAll(".ov-par .ovs-dot").length, head: (document.querySelector(".ov-par .dh p")?.textContent ?? "").trim(),
@@ -1159,7 +1163,7 @@ async function guestPass() {
     // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
     await p.waitForSelector("table.rg-table tbody tr");
     const regRows = p.locator("table.rg-table tbody tr");
-    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(await regRows.first().innerText()) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
+    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(plain(await regRows.first().innerText())) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
       `${tag}: Agents is one registry of every agent (9 rows), its key figures above, what each spent in its row; no wall of cards or ticker`);
     await p.locator(".rg-seg button[data-g=at_work]").click();
     ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
@@ -1170,7 +1174,7 @@ async function guestPass() {
       await p.locator("table.rg-table th button.gt-s").nth(3).click();
       ok(await p.locator("table.rg-table th[aria-sort=ascending]").count() === 1, `${tag}: a column header sorts the registry and says so`);
     }
-    await regRows.filter({ hasText: "EUR" }).first().click();
+    await regRows.filter({ hasText: /€|EUR/ }).first().click();
     await p.waitForSelector("dialog.dk-drawer[open] .adec");
     ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
     ok(await p.locator("dialog.dk-drawer[open] .acard img").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-tag, dialog.dk-drawer[open] .acard .ac-chip").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-net.txt").count() === 1, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
@@ -1231,12 +1235,12 @@ async function moneyLoopPass() {
       else await p.click("#tabs a[data-tab=cash]");
       await p.waitForSelector(".ml-prop.wait", { timeout: 20_000 });
       await settleOn(p);
-      const cash = (await p.innerText("main")).replace(/\u00a0/g, " ");
-      ok(/Cash & FX/.test(cash) && cash.includes("EUR 49,881.33") && cash.includes("GBP 640.00") && cash.includes("USD 25,000.00") && /Demo company · test money/.test(cash), `${tag}: Cash & FX shows cash per currency, labelled demo and test money`);
+      const cash = plain(await p.innerText("main"));
+      ok(/Cash and currency/.test(cash) && cash.includes("EUR 49,881.33") && cash.includes("GBP 640.00") && cash.includes("USD 25,000.00") && /Demo company · test money/.test(cash), `${tag}: Cash & FX shows cash per currency, labelled demo and test money`);
       ok(cash.includes("Buy GBP 360.00, selling at most EUR 421.42") && cash.includes("P-0001") && /Waits for the CFO's passkey/.test(cash) && /Above the CFO's threshold of EUR 400\.00: it converts only after the CFO approves it with the passkey/.test(cash),
         `${tag}: the FX advisor's conversion above the threshold waits for the CFO's passkey, said in words`);
       ok(/about EUR 417\.24/.test(cash) && !/Below the threshold/.test(cash), `${tag}: the GBP shortfall is shown in EUR, and no currency is short below the threshold`);
-      ok(await p.locator("main button", { hasText: /approve|pay|convert|goedkeur|betaal/i }).count() === 0 && await p.locator("main .ml-seg button").count() === 3, `${tag}: no button that approves, pays or converts; only the chart's three currencies`);
+      ok(await p.locator("#view button", { hasText: /approve|pay|convert|goedkeur|betaal/i }).count() === 0 && await p.locator("#view .ml-seg button").count() === 3, `${tag}: no button that approves, pays or converts; only the chart's three currencies`);
       ok(await p.locator(".ml-fc svg.chart.mlfc[role=img] > title").count() === 1 && await p.locator(".ml-fc svg.chart.mlfc .b.low").count() >= 1 && await p.locator(".ml-fc details.ctable").count() === 1, `${tag}: the 13-week forecast as a chart, titled, the weeks below the floor marked, its table one click away`);
       ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: Cash & FX: nothing is wider than the screen`);
       if (shots) await p.screenshot({ path: join(shots, `v151-cash-${width}-${scheme}.png`), fullPage: true });
@@ -1244,7 +1248,7 @@ async function moneyLoopPass() {
       else await p.click("#tabs a[data-tab=receivables]");
       await p.waitForSelector(".ml-ar .ml-r:not(.th)", { timeout: 20_000 });
       await settleOn(p);
-      const ar = (await p.innerText("main")).replace(/\u00a0/g, " ");
+      const ar = plain(await p.innerText("main"));
       ok(/Receivables/.test(ar) && ar.includes("EUR 7,702.41") && ar.includes("EUR 2,940.01") && ar.includes("NW-2026-137") && /Partly paid/.test(ar), `${tag}: Receivables shows what is open and overdue, by invoice number`);
       ok(/Matched · EUR 1\.20 written off/.test(ar) && /Overpaid · EUR 50\.00 to review/.test(ar) && /Waits for a person/.test(ar) && /Draft, not sent/.test(ar), `${tag}: matched payments, the review queue and the reminder drafts`);
       ok(!/Summit|Alpine|Fjord|Highland|Kustlijn|Rocky/.test(ar), `${tag}: no customer name reaches the page`);

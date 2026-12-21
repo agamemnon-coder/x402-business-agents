@@ -526,6 +526,10 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
       "src/engine/host.ts": "the engine's status, and whether the CFO's stop is already as asked before it is proposed",
       "cloud/src/engine/routes.ts": "tells the owners the stop changed after an approval",
       "cloud/src/console.ts": "the console's stop bar",
+      // 21 Dec 2026, the portal: its stop button and the Security centre show the stop (and the alarm pause); they let nothing spend.
+      "cloud/src/consoleOverviewPlus.ts": "the Overview's folded figures: says the stop is on",
+      "cloud/src/consoleShell.ts": "the stop button's state on every page",
+      "cloud/src/consoleSecurity.ts": "the Security centre's first part: shows the stop, and the alarm pause beside it",
       // 13 Dec 2026, Headless Purser: the CFO app's Stats and brief show the stop and the alarm pause; they let nothing spend.
       "cloud/src/headless/stats.ts": "the CFO app's Stats and Daily brief: shows the stop, and the alarm pause beside it",
       "cloud/src/pilotProgress.ts": "counts the emergency_stop.on security event for the pilot's walkthrough step; reads no stop",

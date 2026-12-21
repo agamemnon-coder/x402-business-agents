@@ -138,7 +138,7 @@ describe("FACTS are the records' and the code's", () => {
     const all = toolsFor({ purpose: "claude-propose" } as unknown as Caller);
     expect({ read: READ_TOOLS.length, propose: all.length - READ_TOOLS.length }).toEqual({ read: FACTS.enterprise.readTools, propose: FACTS.enterprise.proposeTools });
     const en = SHELL_WORDS.en as Record<string, string>;
-    expect(NAV_GROUPS.map(([g]) => en[`b_${g}`])).toEqual([...FACTS.enterprise.groups]);
+    expect(NAV_GROUPS.map(([g]) => en[`g_${g}`])).toEqual([...FACTS.enterprise.groups]);
     for (const ch of ["email", "slack", "teams"]) expect(ALERT_CHANNELS).toContain(ch);
     expect(read("docs/cloud.md")).toMatch(/\| E-mail \|[^\n]*not yet sent live \|\n\| Slack, Teams \|[^\n]*not yet sent live \|/);
   });

@@ -29,7 +29,8 @@ describe("the pilot's pages after the owner's own run", () => {
 
   it("the first run sets the company's language to the page's, so a payment's terms read in the language of the page", () => {
     const start = between("function startView(q){", "function enrolView(q){");
-    expect(start).toContain("await api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});");
+    expect(start).toContain("const nameIt=()=>api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});");
+    expect(start.split("await nameIt()").length - 1, "before either way in").toBe(2);
   });
 
   it("the first run of a sandbox company goes straight to its five minutes: no inbox note, no paragraph", () => {

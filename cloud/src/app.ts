@@ -500,6 +500,8 @@ function securityOwner(c: Ctx): void {
   if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner opens Purser Security's command centre");
 }
 /** The signals' window in hours (?hours=, 1 to a week; 24 by default). */
+/** The company's posture, as its owner's page and its workstation's app both read it: its own signals, and what its integrity alarms were. */
+const postureOf = async (c: Ctx) => ({ ...centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))), integrity: await integrityWhats(c.env.sql, c.caller!.tenantId, c.now, signalHours(c)) });
 function signalHours(c: Ctx): number {
   const v = c.url.searchParams.get("hours");
   if (v === null) return 24;
@@ -1726,11 +1728,11 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/security/posture", summary: "Purser Security's command centre: Purser Sentinel's design score (built and tested) and operation score (switched on and verified live), each security layer's status as its evidence gives it, the drift alarms and the advisor's advice (security/record/sentinel.json, advice only); each defence layer's score and status under one rule (src/sentinel/layers.ts), the open findings with their evidence and the person who approves each proposal, the post-quantum coverage of the CBOM and Purser Sentinel's latest briefing, as recorded in the repository (security/record/), with this company's runtime layer scored now from its own signals (?hours=, 24 by default, at most 168). A signed-in owner only; never another company's signals; it changes nothing.", need: "admin", run: async (c) => {
     securityOwner(c);
-    return json(200, { ...centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))), integrity: await integrityWhats(c.env.sql, c.caller!.tenantId, c.now, signalHours(c)) });
+    return json(200, await postureOf(c));
   } },
   { method: "GET", path: "/v1/security/posture/device", summary: "Purser Sentinel's posture for the workstation's Purser Cloud app: what GET /v1/security/posture answers, read with a Sentinel posture key (POST /v1/security/posture-keys), which reads this and nothing else, for its own company only; or by a signed-in owner. It changes nothing.", need: "read", run: async (c) => {
     if (c.caller!.purpose !== POSTURE_KEY_PURPOSE) securityOwner(c);
-    return json(200, centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))));
+    return json(200, await postureOf(c));
   } },
   { method: "POST", path: "/v1/security/posture-keys", summary: "Make a Sentinel posture key for the workstation's Purser Cloud app: { name, expires_in_days? (at most 90) }. The key has the read scope and reads GET /v1/security/posture/device only, for this company only; it never writes, pays, approves or reads anything else. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; every owner is told. Returned once; revoked with DELETE /v1/keys/{id}.", need: "admin", run: async (c) => {
     securityOwner(c);

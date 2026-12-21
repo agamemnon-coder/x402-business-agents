@@ -65,7 +65,7 @@ function opSuppliers(){
     if(!top.length){box.replaceChildren(chartEmpty(t('cs.op.sup_none')));return}
     const max=Math.max(1,...top.map((s)=>s.c));
     box.replaceChildren(el('ul','sbars',top.map((s)=>{const f=el('span','sf');f.style.width=(s.c/max*100).toFixed(1)+'%';
-      const a=el('a','opsrow m'+hue(s.k),[el('div','sl',[el('span','',[av(s.k),s.k]),el('b','num','EUR '+cents(s.c))]),el('span','strk',[f]),el('span','ss',s.n===1?t('cs.op.sup_1'):t('cs.op.sup_n',{n:s.n}))]);a.href='#/transactions';return el('li','',[a])})));
+      const a=el('a','opsrow m'+hue(s.k),[el('div','sl',[el('span','',[av(s.k),s.k]),el('b','num',mc('EUR',s.c))]),el('span','strk',[f]),el('span','ss',s.n===1?t('cs.op.sup_1'):t('cs.op.sup_n',{n:s.n}))]);a.href='#/transactions';return el('li','',[a])})));
     requestAnimationFrame(()=>{const c=box.closest('.rise');if(c)c.classList.add('in')});
   }).catch(()=>box.replaceChildren(chartEmpty(t('cs.op.sup_none'))));
   return box}
@@ -206,11 +206,13 @@ async function overviewNext(){
   // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
   // A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere).
   if(phone){const off=wgState(m).hidden;dash.append(...W.filter((w)=>!off.includes(w[0])).map((w)=>w[1]),...(net?[net]:[]))}
-  else wgMount(dash,m,W);
+  else{wgMount(dash,m,W);if(net)dash.append(net)}
   // What was on this page before stays, folded under its own line: open or closed as this person left it.
   const rest=items.length||m.demo?el('details','td-rest',[el('summary','',td('rest')),dash,awlOverview()]):dash;
   if(rest!==dash){const k='purser.cloud.rest';try{rest.open=localStorage.getItem(k)==='1'}catch(e){}rest.addEventListener('toggle',()=>{try{localStorage.setItem(k,rest.open?'1':'')}catch(e){}})}
-  view().replaceChildren(...today1,rest);PurserSeal.slots(view());if(m.demo)ovGlobe();
+  view().replaceChildren(...today1,rest);PurserSeal.slots(view());
+  // The small Earth measures its card, so it is drawn once the card shows.
+  if(m.demo){if(rest!==dash&&!rest.open)rest.addEventListener('toggle',()=>ovGlobe(),{once:true});else ovGlobe()}
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
 }
 

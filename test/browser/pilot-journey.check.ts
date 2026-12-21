@@ -145,7 +145,7 @@ try {
     if (pop) { await full("10m-mail-pop"); ok(/^#\/invoices\/AP-\d+$/.test((await C.page.getAttribute(".mailpop", "href")) ?? ""), "the pop-up opens the invoice"); }
   }
   // --- The pilot desk (18 Dec 2026): the button on every pilot page; report, ask Purser, my reports --------------------
-  await C.page.click("#fbfab");
+  await C.page.click("#helpbtn"); await C.page.click("#fbfab");
   await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
   await snap(C.page, "10a-desk-report");
   await C.page.fill("#fbx-text", "The pilot page is clear, but I missed a back button.");
@@ -217,8 +217,8 @@ try {
     ok(blocks.every((b) => b.icon && b.title.length > 1 && b.text === 0), `${lang}: every block is a drawing with a title and no words (${blocks.map((b) => b.title).join(", ")})`);
     ok(await C.page.$$eval(".pp-arch animateMotion", (m) => m.length) === 6, `${lang}: six dots move along the lines`);
     for (const h of more) { await C.page.goto(`${ORIGIN}/${h}`); await C.page.waitForTimeout(1800); ok(!(await C.page.$("text=/This page did not load|Deze pagina laadde niet/")), `${lang}: ${h} opens`); }
-    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { timeout: 15_000 });
-    await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
+    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { state: "attached", timeout: 15_000 });
+    await C.page.click("#helpbtn"); await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
     for (const k of ["report", "ask", "mine"]) { await C.page.click(`#fbpanel [role=tab][data-k=${k}]`); await C.page.waitForTimeout(500); ok(!!(await C.page.$("#fbpanel .fb-pane")), `${lang}: desk tab ${k} shows`); }
     await snap(C.page, `18-${lang}-desk`);
     await C.page.keyboard.press("Escape");

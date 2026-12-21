@@ -105,6 +105,7 @@ describe("6.6: images and caching", () => {
     const pages = buildPages();
     const files: Record<string, Buffer> = {
       "inter.woff2": readFileSync("src/ui/inter.woff2"),
+      "mona-sans.woff2": readFileSync("src/ui/mona-sans.woff2"),
       "logo-airwallex.png": readFileSync(AIRWALLEX_LOGO_FILE),
       "logo-claude-slate.svg": readFileSync("docs/assets/logos/claude-logo-slate.svg"),
     };

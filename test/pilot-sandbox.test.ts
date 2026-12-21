@@ -147,6 +147,10 @@ describe("a sandbox company", () => {
     for (let i = before.used; i < 100; i++) await reserveIntake(c.env.sql, S.id, (["manual", "ai"] as const)[i % 2]!, c.clock.now);
     const full = await c.req("GET", "/v1/usage", { key: S.key });
     expect(full.json).toMatchObject({ used: 100, quota: 100, remaining: 0, percent: 100, milestones_reached: [25, 50, 75, 100] });
+    // The pilot's own limit is the same 100, so it is what a pilot company hears first; with a wider one (an extension), the quota.
+    const over = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "101.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-903", "DE89370400440532013000"))) } });
+    expect(over).toMatchObject({ status: 403, json: { code: "pilot_ended" } });
+    await c.env.sql.run("UPDATE pilot_window SET invoice_limit = 1000 WHERE tenant_id = ?", [S.id]);
     const refused = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "101.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-903", "DE89370400440532013000"))) } });
     expect(refused.status).toBe(429);
     expect(refused.json.code).toBe("invoice_quota");

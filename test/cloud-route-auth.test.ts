@@ -52,6 +52,7 @@ const PUBLIC: Record<string, string> = {
   "POST /v1/auth/enrol": "a passkey enrolment: its single-use secret is the credential",
   "POST /v1/auth/invite": "an invite's secret is the credential",
   "POST /v1/auth/guest": "the demo company's read-only guest session: made-up data",
+  "GET /v1/pilot/deletion/{receipt}": "an ended pilot's deletion receipt: its address (192 random bits, given to the owners) is the credential; days only, never whose",
   "GET /v1/auth/oidc": "which sign-in providers are on: no company's data",
   "POST /v1/auth/oidc/{provider}/start": "a sign-in's first step (rate limited per address); it signs in only an account a person linked while signed in with their passkey",
   "GET /v1/auth/oidc/{provider}/callback": "the provider's redirect: stores nothing, forwards the code to the console's fragment",
