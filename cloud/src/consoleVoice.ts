@@ -11,7 +11,9 @@
 //     fixed grammar as a typed message, parsed with zod (src/headless/terms.ts). A transcript is untrusted text.
 //   - Voice never approves. "Approve" or "pay" said aloud makes, at most, an ask the CFO then signs with Face ID over the
 //     exact terms; a person who may only read is told so (the propose scope, POST /v1/talk).
-//   - Spoken answers use the browser's speechSynthesis, on the device; a tap on the orb while it speaks stops it.
+//   - Spoken answers use the browser's speechSynthesis, on the device; a tap on the orb while it speaks stops it. The orb
+//     says so (EU AI Act Art. 50, 21 Dec 2026): Purser's code writes every answer and the voice is synthetic, not a person;
+//     when an optional model read the sentence (read_by "model", POST /v1/talk) the caption says that too.
 //     Nothing is stored in the browser.
 //   - Without speech recognition (Firefox), the orb opens one text line: the same talk, typed.
 //   - Under prefers-reduced-motion the dots stand still and only their brightness says the state.
@@ -20,11 +22,13 @@
 
 const WORDS = {
   en: {
-    fab: "Talk to Purser", orb: "Tap and speak. Your browser turns speech into text, on this device when it can, otherwise with its own speech service; Purser receives the text only. Voice can ask and read; only your Face ID approves.",
+    fab: "Talk to Purser", orb: "Tap and speak. Your browser turns speech into text, on this device when it can, otherwise with its own speech service; Purser receives the text only. Voice can ask and read; only your Face ID approves. Purser's code writes every answer, and the voice you hear is your browser's synthetic voice, not a person.",
+    byModel: "Understood with an AI model: ", first: "Purser's code answers. The voice is synthetic, not a person.",
     typed: "Ask Purser", signin: "Sign in first.", failed: "Purser could not answer. Try again.",
   },
   nl: {
-    fab: "Praat met Purser", orb: "Tik en spreek. Je browser maakt tekst van je stem, op dit apparaat als dat kan, anders met zijn eigen spraakdienst; Purser krijgt alleen de tekst. Met je stem kun je vragen en lezen; alleen jouw Face ID keurt goed.",
+    fab: "Praat met Purser", orb: "Tik en spreek. Je browser maakt tekst van je stem, op dit apparaat als dat kan, anders met zijn eigen spraakdienst; Purser krijgt alleen de tekst. Met je stem kun je vragen en lezen; alleen jouw Face ID keurt goed. De code van Purser schrijft elk antwoord, en de stem die je hoort is de synthetische stem van je browser, geen mens.",
+    byModel: "Begrepen met een AI-model: ", first: "De code van Purser antwoordt. De stem is synthetisch, geen mens.",
     typed: "Vraag het Purser", signin: "Log eerst in.", failed: "Purser kon niet antwoorden. Probeer het opnieuw.",
   },
 } as const;
@@ -65,7 +69,7 @@ if (!document.getElementById('pvoice-fab')) {
   // The orb: dots on a turning sphere, Purser's agents' look. State: idle, listening, thinking, speaking.
   const canvas = mk('canvas'); canvas.setAttribute('aria-hidden', 'true');
   const orb = mk('button', 'pv-orb', canvas); orb.type = 'button'; orb.setAttribute('aria-label', VW.orb); orb.title = VW.orb;
-  const cap = mk('p', 'pv-cap'); cap.setAttribute('role', 'status'); cap.setAttribute('aria-live', 'polite');
+  const cap = mk('p', 'pv-cap'); cap.setAttribute('role', 'status'); cap.setAttribute('aria-live', 'polite'); cap.textContent = VW.first;
   const input = mk('input'); input.type = 'text'; input.maxLength = 500; input.placeholder = VW.typed; input.setAttribute('aria-label', VW.typed);
   const form = mk('form', '', input);
   const panel = mk('div', '', [SR ? orb : null, cap, SR ? null : form]);
@@ -98,7 +102,7 @@ if (!document.getElementById('pvoice-fab')) {
     const m = String(message || '').trim().slice(0, 500); if (!m) { set('idle'); return; }
     if (!S || !S.token) { show(m, VW.signin); set('idle'); return; }
     set('thinking'); show(m, '');
-    try { const j = await api('/v1/talk', { method: 'POST', body: { message: m } }); const text = (j && typeof j.text === 'string') ? j.text : VW.failed; show(m, text); say(text); }
+    try { const j = await api('/v1/talk', { method: 'POST', body: { message: m } }); const text = (j && typeof j.text === 'string') ? j.text : VW.failed; show(m, (j && j.read_by === 'model' ? VW.byModel : '') + text); say(text); }
     catch (e) { show(m, (e && e.message && !/signed out/.test(e.message)) ? e.message : VW.failed); set('idle'); }
   }
   form.addEventListener('submit', (e) => { e.preventDefault(); const v = input.value; input.value = ''; talk(v); });

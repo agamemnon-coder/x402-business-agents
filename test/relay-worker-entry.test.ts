@@ -40,7 +40,9 @@ const { X402_PATH } = await import("../worker/src/x402.js");
 const { METAL_INSPECTOR_PATH } = await import("../worker/src/metalInspector.js");
 const { AWX_BOOKS_JSON_PATH, AWX_BOOKS_SVG_PATH } = await import("../worker/src/awxBooks.js");
 
-const BASE = "https://kit11.example.workers.dev";
+// The site's public host: on a workers.dev host the public pages and the pilot form's steps answer elsewhere
+// (worker/src/canonicalHost.ts, test/canonical-host.test.ts).
+const BASE = "https://purseragent.com";
 type Call = { instance: string; path: string; method?: string };
 
 /** The RELAY namespace: an instance per name; each records what reaches it and answers with its own name. */
@@ -88,10 +90,22 @@ describe("the Worker routes each outside path to its own instance", () => {
     const ns = namespace();
     const where = async (p: string) => ((await (await worker.fetch(go(p), env(ns))).json()) as { instance: string }).instance;
     expect(await where(X402_PATH)).toBe("x402");
+    // /api is the same x402 desk (worker/src/x402.ts), where an agent-readiness scan looks; /api/... stays the relay's.
+    expect(await where("/api")).toBe("x402");
     expect(await where(METAL_INSPECTOR_PATH)).toBe("metal-inspector");
     expect(await where("/api/try")).toBe("try");
     expect(await where(AWX_BOOKS_JSON_PATH)).toBe("awx-books");
     expect(await where(AWX_BOOKS_SVG_PATH)).toBe("awx-books");
+  });
+
+  it("answers /openapi.json and /.well-known/x402 itself, with no instance called (worker/src/agentCommerce.ts)", async () => {
+    const ns = namespace();
+    for (const p of ["/openapi.json", "/.well-known/x402"]) {
+      const res = await worker.fetch(go(p), env(ns));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    }
+    expect(ns.calls).toEqual([]);
   });
 
   it("sends /try/sign's paths to its own instance only when the feature is built in; otherwise each is a 404 the relay never sees", async () => {
@@ -120,7 +134,7 @@ describe("the Worker routes each outside path to its own instance", () => {
   it("sends plain http to https first, before any instance is reached (v1.7.0); never a local host", async () => {
     const ns = namespace();
     for (const [p, method, code] of [["/", "GET", 301], ["/api/approve", "POST", 308], ["/health", "HEAD", 301]] as const) {
-      const res = await worker.fetch(new Request(`http://kit11.example.workers.dev${p}?q=1`, { method, headers: { "x-forwarded-proto": "http" } }), env(ns));
+      const res = await worker.fetch(new Request(`http://purseragent.com${p}?q=1`, { method, headers: { "x-forwarded-proto": "http" } }), env(ns));
       expect({ p, status: res.status, location: res.headers.get("location") }).toEqual({ p, status: code, location: `${BASE}${p}?q=1` });
     }
     expect(ns.calls).toEqual([]);
@@ -299,13 +313,27 @@ describe("inside one instance, the desk for the path", () => {
     const ns = namespace({ fetch: async (instance) => (instance === "try-sign" ? Response.json({ usd: 0.12, budget_usd: 5 }) : new Response("", { status: 500 })) });
     const { obj } = object({}, ns);
     const health = (await (await obj.fetch(go("/health"))).json()) as { status: string; runner: string; live_agents_today: unknown };
-    expect(health.status).toBe("recorded_demo");
-    expect(health.runner).toBe("off");
+    // RUNNER_EXPECTED unset (the default since the demo runner retired, 14 Nov 2026): the runner is retired, no alarm.
+    expect(health.status).toBe("ok");
+    expect(health.runner).toBe("retired");
     expect(health.live_agents_today).toEqual({ usd: 0.12, budget_usd: 5 });
     expect(ns.calls).toEqual([{ instance: "try-sign", path: LIVE_AGENTS_PATH }]);
+    expect((await obj.fetch(go("/health/live"))).status).toBe(200);
     // A runner sync without the token is refused by the relay's own desk.
     const sync = await obj.fetch(go("/api/runner/sync", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
     expect(sync.status).toBe(401);
+  });
+
+  it("RUNNER_EXPECTED=on (or LIVE_RUN=on) expects a runner again: /health between runs, /health/live the runner's alarm", async () => {
+    const live = (over: Record<string, unknown>) => object(over, namespace({ fetch: async () => new Response("", { status: 500 }) })).obj;
+    const expected = live({ RUNNER_EXPECTED: "on" });
+    expect(await (await expected.fetch(go("/health"))).json()).toMatchObject({ status: "recorded_demo", runner: "off" });
+    expect(await (await expected.fetch(go("/health/live"))).json()).toMatchObject({ status: "alert", runner: "unknown" });
+    expect((await expected.fetch(go("/health/live"))).status).toBe(503);
+    const declared = live({ LIVE_RUN: "on" });
+    expect((await declared.fetch(go("/health"))).status).toBe(503);
+    // Any other value is off.
+    expect((await live({ RUNNER_EXPECTED: "yes" }).fetch(go("/health/live"))).status).toBe(200);
   });
 
   it("/health shows no live agents' spend when the try-sign instance does not answer", async () => {

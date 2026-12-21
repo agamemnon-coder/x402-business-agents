@@ -94,7 +94,7 @@ describe("where a question goes, said under the input", () => {
     for (const [lang, copy] of [["en", ASK_PAGE_COPY], ["nl", ASK_PAGE_COPY_NL]] as const) {
       const on = askPage("bm9uY2U=", { embed: true, live: true, lang });
       expect(on).toContain(`<p class="foot" id="ainote">${copy.aiNotice.replace(/'/g, "&#39;")}</p>`);
-      expect(on).toContain('aria-describedby="foot ainote"');
+      expect(on).toContain('aria-describedby="aiwho foot ainote"');
       expect(askPage("bm9uY2U=", { embed: true, live: false, lang })).not.toContain('id="ainote"');
     }
     expect(ASK_PAGE_COPY.privacy).toContain("nothing stored by Purser");

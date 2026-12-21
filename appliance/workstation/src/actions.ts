@@ -18,6 +18,7 @@ export const CALL_IDS = [
   "settings.set", "settings.seal_secret", "settings.list_models", "system.read", "system.set", "system.panel", "signin.remove", "update.check", "update.stage", "update.rollback", "update.view", "update.restart", "update.health",
   "lockdown.on", "lockdown.off", "sentinel.read", "redteam.run", "redteam.export", "selfaudit.read", "selfaudit.probe", "honey.plant", "tamper.read","agents.board", "agents.pause", "agents.resume", "migrate.scan", "migrate.import", "migrate.inventory", "migrate.progress", "welcome.skip", "welcome.check", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
   "turnstone.status", "turnstone.stop", "turnstone.resume",
+  "dns.status", "dns.filter",
   "paydemo.run",
 ] as const;
 export type CallId = (typeof CALL_IDS)[number];
@@ -242,6 +243,8 @@ const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
   "turnstone.status": { label: "Turnstone's sandbox", app: "settings", roles: ALL, gate: "none", hint: "Running or not, the app's recorded SHA-256 and its changes, the hosts it may reach, the read tools it may call" },
   "turnstone.stop": { label: "Stop Turnstone now", app: "settings", roles: ALL, gate: "none", hint: "At once, no key: it only takes away; start it again from its launcher" },
   "turnstone.resume": { label: "Let Turnstone start again (PIN and key)", app: "settings", roles: OP, gate: "pin+key", hint: "After Lockdown Mode (or root) stopped it: the gate lifts the stop on the secure screen" },
+  "dns.status": { label: "Filtered DNS (Cloudflare Gateway)", app: "settings", roles: ALL, gate: "none", hint: "On or off, and the Gateway location's hostname, masked" },
+  "dns.filter": { label: "Filtered DNS on or off (PIN and key)", app: "settings", roles: OP, gate: "pin+key", hint: "Every lookup over TLS to your Cloudflare Gateway DNS location (its blocks apply; Cloudflare sees the names), or back to the image's default" },
 };
 
 export const ACTIONS: readonly Action[] = [...OPEN, ...TASKS, ...(Object.keys(CALLS) as CallId[]).map((id) => ({ id: `call.${id}`, kind: "call" as const, ...CALLS[id] }))];

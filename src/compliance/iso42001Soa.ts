@@ -10,7 +10,7 @@ import { HONEST_LINE } from "./controls.js";
 export type Decision = "applied" | "excluded" | "gap";
 export interface SoaRow { id: string; title: string; decision: Decision; controls: string[]; how: string; docs: string[] }
 
-export const SOA_AS_OF = "2026-12-02";
+export const SOA_AS_OF = "2026-12-21";
 
 const a = (id: string, title: string, decision: Decision, controls: string[], how: string, docs: string[] = []): SoaRow => ({ id, title, decision, controls, how, docs });
 
@@ -28,7 +28,7 @@ export const SOA: readonly SoaRow[] = [
   a("A.4.3", "Data resources", "applied", ["PC-18", "PC-16"], "Each table classified; each model reading logged with a hash of its input. No data is used to train a model.", ["docs/security/data-classification.md"]),
   a("A.4.4", "Tooling resources", "applied", ["PC-37", "PC-32"], "The SDK, models and evals per agent (docs/evals/manifest.json), and the software bill of materials.", ["docs/evals/manifest.json"]),
   a("A.4.5", "System and computing resources", "applied", ["PC-30"], "The outside services the system runs on, with criticality and an exit plan each.", ["docs/compliance/third-parties.md", "docs/compliance/exit-plans.md"]),
-  a("A.4.6", "Human resources", "gap", ["PC-24", "PC-27", "PC-37"], "The roles and the competences each needs are written, but no one's competences or training are recorded (the AI literacy record is empty).", ["docs/compliance/ai-literacy.md", "docs/compliance/ai-literacy-record.md"]),
+  a("A.4.6", "Human resources", "gap", ["PC-24", "PC-27", "PC-37"], "The roles and the competences each needs are written, with a self-check, but no one's competences or training are recorded (the AI literacy record is empty).", ["docs/compliance/ai-literacy.md", "docs/compliance/ai-literacy-record.md"]),
   // A.5 Assessing impacts of AI systems
   a("A.5.2", "AI system impact assessment process", "applied", ["PC-27", "PC-23"], "An impact assessment per agent and feature, with a risk register; assessed by the maintainer alone.", ["docs/compliance/ai-impact-assessment.md"]),
   a("A.5.3", "Documentation of AI system impact assessments", "applied", ["PC-27"], "The assessment is a versioned document with owners and a review date.", ["docs/compliance/ai-impact-assessment.md"]),
@@ -41,7 +41,7 @@ export const SOA: readonly SoaRow[] = [
   a("A.6.2.3", "Documentation of AI system design and development", "applied", ["PC-37"], "The technical documentation in Annex IV's order, drawn from the repository.", ["docs/compliance/ai-technical-documentation.md"]),
   a("A.6.2.4", "AI system verification and validation", "applied", ["PC-19"], "Evals per agent and model, the red team, the tamper matrix, the nightly agent run with regression bands.", ["docs/agent-evals.md", "docs/runs/agents-nightly.md"]),
   a("A.6.2.5", "AI system deployment", "applied", ["PC-28", "PC-21"], "The agents are off by default and switched on per flag after their evals; signed releases; instructions for use for a deployer.", ["docs/compliance/instructions-for-use.md"]),
-  a("A.6.2.6", "AI system operation and monitoring", "applied", ["PC-15", "PC-11", "PC-13"], "Refusals, holds and reconciliation in the ledger; the AI incident monitors on the health page.", ["docs/compliance/incident-response.md"]),
+  a("A.6.2.6", "AI system operation and monitoring", "applied", ["PC-15", "PC-11", "PC-13"], "Refusals, holds and reconciliation in the ledger; the AI incident monitors on the health page; a written monitoring plan and AI incident path.", ["docs/compliance/incident-response.md", "docs/compliance/qms.md"]),
   a("A.6.2.7", "AI system technical documentation", "applied", ["PC-37"], "The technical documentation and the system card, generated from the code and the eval manifest.", ["docs/compliance/ai-technical-documentation.md", "docs/system-card.md"]),
   a("A.6.2.8", "AI system recording of event logs", "applied", ["PC-10", "PC-16", "PC-01"], "A hash-chained audit log; each agent run and reading with its model, request id and the hashes of its request.", ["docs/compliance/retention.md"]),
   // A.7 Data for AI systems
@@ -51,7 +51,7 @@ export const SOA: readonly SoaRow[] = [
   a("A.7.5", "Data provenance", "applied", ["PC-16"], "Each document a model read, by its hash per reading; Purser trains no model.", []),
   a("A.7.6", "Data preparation", "applied", ["PC-17", "PC-13"], "Before a document reaches a model, secrets are redacted and its own tags are taken out so it cannot end its block early.", ["docs/fraud-and-injection.md"]),
   // A.8 Information for interested parties of AI systems
-  a("A.8.2", "System documentation and information for users", "applied", ["PC-22", "PC-12"], "Pages say who wrote each line (Claude or code), machine-readably too; the system card and the instructions for use.", ["docs/compliance/instructions-for-use.md", "docs/system-card.md"]),
+  a("A.8.2", "System documentation and information for users", "applied", ["PC-22", "PC-12"], "Pages say who wrote each line (Claude or code), machine-readably too, and a chat says it is an AI before the first message; the system card and the instructions for use.", ["docs/compliance/instructions-for-use.md", "docs/system-card.md", "docs/compliance/ai-act-classification.md"]),
   a("A.8.3", "External reporting", "applied", ["PC-29", "PC-22"], "Interested parties report adverse impacts through the security route or an issue; no external report has been made.", ["SECURITY.md"]),
   a("A.8.4", "Communication of incidents", "applied", ["PC-29", "PC-20"], "A communication plan per class; one person holds the incident roles today, with no deputy.", ["docs/compliance/incident-response.md"]),
   a("A.8.5", "Information for interested parties", "applied", ["PC-28", "PC-22"], "What the system is, does and cannot do, for deployers and approvers, in the instructions for use and the system card.", ["docs/compliance/instructions-for-use.md", "docs/system-card.md"]),

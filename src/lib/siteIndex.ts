@@ -5,7 +5,11 @@
 // approval, enrolment and policy pages, /try/sign's test worlds, the installed app, every JSON, script, stylesheet,
 // font and image, the redirects and the 404. test/site-index.test.ts holds both lists.
 
+import { LEGAL_ROUTES } from "./legalEntity.js";
 import { SITE_URL } from "../ui/siteUrl.js";
+import { HREFLANG_PAGES, HREFLANG_PATHS } from "./seo.js";
+import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
+import { ANSWER_PATHS } from "./answerPaths.js";
 
 /** The Kit 11 agents, each with a public page at /agents/<id> (src/redesign/agents.ts). */
 export const AGENT_PAGE_IDS = ["sourcing", "support", "treasury"] as const;
@@ -29,6 +33,13 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/partners/airwallex", "/pilot-scope", "/press",
   // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).
   "/trust",
+  // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record, and the public policies
+  // in English and Dutch (src/lib/legalEntity.ts LEGAL_ROUTES, those not gated).
+  ...LEGAL_ROUTES.filter((r) => !r.gated).map((r) => r.path),
+  // 21 Dec 2026 (the owner: found in English and Dutch): the Dutch landing page (src/redesign/nl.ts), Home's hreflang pair.
+  "/nl",
+  // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
+  ...ANSWER_PATHS,
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
@@ -47,17 +58,34 @@ export function canonicalUrl(path: string): string {
   return `${SITE_URL}${path === "/" ? "/home" : path}`;
 }
 
+/**
+ * The binding legal pages (src/redesign/legal.ts): public only while the site's Worker has PURSER_LEGAL_ENTITY
+ * (src/lib/legalEntity.ts). Without it they answer 404 and are in no list; with it they are indexed and in the sitemap.
+ */
+export const LEGAL_GATED_PATHS: readonly string[] = LEGAL_ROUTES.filter((r) => r.gated).map((r) => r.path);
+
 /** The pages /sitemap.xml lists: each canonical address once (/ and /home are one page). */
 export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(canonicalUrl))];
 
-/** /sitemap.xml (sitemaps.org 0.9): the canonical addresses, nothing else. */
-export const SITEMAP_XML = [
-  '<?xml version="1.0" encoding="UTF-8"?>',
-  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-  ...SITEMAP_URLS.map((u) => `  <url><loc>${u}</loc></url>`),
-  "</urlset>",
-  "",
-].join("\n");
+/**
+ * /sitemap.xml (sitemaps.org 0.9): the canonical addresses, each with its <lastmod> (the day its renderer last changed,
+ * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for Home and /nl, their language alternates (hreflang, as
+ * Google reads them in a sitemap: xhtml:link, each page naming every alternate including itself); the binding legal
+ * pages (/terms, /dpa) only while they are live.
+ */
+const HREFLANG_URLS = new Set([...HREFLANG_PATHS].map(canonicalUrl));
+const alternates = (u: string) => (HREFLANG_URLS.has(u) ? HREFLANG_PAGES.map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
+export function sitemapXml(legalLive = false): string {
+  const urls = legalLive ? [...SITEMAP_URLS, ...LEGAL_GATED_PATHS.map(canonicalUrl)] : SITEMAP_URLS;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...urls.map((u) => `  <url><loc>${u}</loc>${SITEMAP_LASTMOD[u] ? `<lastmod>${SITEMAP_LASTMOD[u]}</lastmod>` : ""}${alternates(u)}</url>`),
+    "</urlset>",
+    "",
+  ].join("\n");
+}
+export const SITEMAP_XML = sitemapXml();
 
 /**
  * The paths no crawler should fetch (RFC 9309): the APIs and webhooks, the CFO's phone pages, /try/sign's test worlds,
@@ -72,14 +100,27 @@ export const ROBOTS_DISALLOW: readonly string[] = ["/api/", "/hooks/", "/v1/", "
  */
 export const AI_CRAWLERS: readonly string[] = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "CCBot", "Amazonbot", "meta-externalagent", "DuckAssistBot", "MistralAI-User"];
 
-/** /robots.txt: every crawler, then the AI crawlers by name, each with the private paths disallowed; the sitemap named. */
+/**
+ * Content Signals (contentsignals.org, Cloudflare; read by its Agent Readiness scan): what crawlers may do with the
+ * public pages once fetched, one line in each user-agent group. The owner, 21 Dec 2026: maximum visibility in search
+ * and in AI answers, so search=yes and ai-input=yes; ai-train=yes is the owner's choice too.
+ */
+export const CONTENT_SIGNAL = "Content-Signal: search=yes, ai-input=yes, ai-train=yes";
+
+/** /robots.txt: the content signals, every crawler, then the AI crawlers by name, each with the private paths disallowed; the sitemap named. */
 export const ROBOTS_TXT = [
+  "# Content Signals (https://contentsignals.org/): search = building a search index and showing links and snippets;",
+  "# ai-input = using the content as input to an AI model's answer (grounding, retrieval); ai-train = training or fine-tuning AI models.",
+  "# yes allows that use of the public pages. ai-train=yes is the site owner's choice: Purser's public pages may be used to train AI models.",
+  "",
   "User-agent: *",
+  CONTENT_SIGNAL,
   ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
   "Allow: /",
   "",
-  "# AI assistants and agents: welcome to the public pages. Start at /for-agents, /llms.txt and /facts.json; the agent card is /.well-known/agent-card.json, the MCP card /.well-known/mcp.json.",
+  "# AI assistants and agents: welcome to the public pages. Start at /for-agents, /llms.txt and /facts.json; the agent card is /.well-known/agent-card.json, the MCP card /.well-known/mcp.json, the API catalog /.well-known/api-catalog, how to authenticate /auth.md.",
   ...AI_CRAWLERS.map((ua) => `User-agent: ${ua}`),
+  CONTENT_SIGNAL,
   ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
   "Allow: /",
   "",

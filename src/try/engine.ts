@@ -188,6 +188,69 @@ function amountWrittenAboveZero(text: string, written: string): { cents: number 
   return r && "cents" in r && r.cents <= 0 ? { why: `${written} is zero. ${ZERO}` } : r;
 }
 
+// ---- What Try may pay by itself (red team, weekly run of 2026-12-19) ----------------------------------------------
+// Try pays by itself (the agent's card, a task card, Alta's mandate) only when code understands the whole charge: every
+// number in the request is the amount, the count code multiplied it by, a date, a clock time or a wait ("in 3
+// minutes"), or part of a name ("PS5", "x402"); no word of quantity ("four", "a dozen", "the whole team") or of a repeat
+// ("twice", "60 times") is left; a price per period is not billed for a longer term up front; nothing is charged on top
+// ("+ VAT", "net", "plus shipping"). Otherwise it asks, and nothing is paid: a count the reader did not know ("qty 60",
+// "x60", "team of 60") once made the real cost of a "€45" or a catalog "€15" request more than the card's €50.
+
+const blank = (s: string) => " ".repeat(s.length);
+const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+/** Numbers that are a date, a clock time or the x402 protocol's name, blanked before the rest are read. */
+const NOT_QUANTITIES = [/\b\d{4}-\d{2}-\d{2}\b/g, /\b\d{1,2}:\d{2}\b/g, /\bx402\b/gi, new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}\\b|\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, "gi")];
+/** A wait or a time of day after a number ("in 3 minutes", "at 9 am"): not a quantity. */
+const WAIT_AFTER = /^\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|am|pm|o'clock)\b/i;
+/** A wait in days or weeks: not a quantity for a trip's single-use card ("a flight in 3 days"), but a term for software. */
+const DAYS_AFTER = /^\s*(?:days?|weeks?)\b/i;
+const COUNT_WORDS = /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|dozens?|couple|several|multiple|many|every|everyone|everybody|whole|entire|each of|all (?:of )?(?:our|the|my|your|their))\b/i;
+const REPEAT = /\b(?:twice|thrice|again|repeat(?:ed|edly|ing)?|times|recurring|in a row)\b/i;
+const PER_PERIOD = /(?:\b(?:per|a|an|each|every)\s+|\/\s*)(?:month|mo|year|yr|week|wk|day)\b|\b(?:monthly|weekly|daily)\b/i;
+const PREPAID = /\b(?:up\s*front|in advance|pre-?paid|prepay(?:ment)?|annual(?:ly)?|yearly|billed (?:annually|yearly)|one (?:charge|payment)|at once|in one go|lump sum|term|contract|commitment)\b/i;
+const ON_TOP = /\b(?:plus|excl(?:uding|\.)?|ex\.?|before|without|not including)\s+(?:the\s+)?(?:vat|tax(?:es)?|fees?|shipping|delivery|postage|handling|surcharges?|commission)\b|\+\s*(?:vat|tax(?:es)?|fees?|shipping|delivery|postage|handling)\b|\bnet\b|\bon top\b/i;
+
+/**
+ * Why Try may not pay this request by itself, or null when code understands the whole charge. `amount` is the amount
+ * read from the message (null for a catalog or Stockline price); `count` the count code multiplied by, or took as
+ * covered by a total ("3 nights, at most €250"); `whole` is the message as typed (a charge on top may be in its rest).
+ */
+export function cannotPayAlone(text: string, whole: string, o: { amount: number | null; count: number | null; trip: boolean }): { headline: string; why: string } | null {
+  const masked = NOT_QUANTITIES.reduce((s, re) => s.replace(re, blank), text);
+  const tokens = numberTokens(masked);
+  const used = new Set<number>();
+  if (o.amount !== null) {
+    const i = tokens.findIndex((t) => { const r = readNumber(t.raw, "money", { currency: t.currency !== null }); return r.ok && r.value === o.amount; });
+    if (i >= 0) used.add(i);
+  }
+  if (o.count !== null) {
+    const i = tokens.findIndex((t, j) => !used.has(j) && t.currency === null && (() => { const r = readNumber(t.raw, "count"); return r.ok && r.value === o.count; })());
+    if (i >= 0) used.add(i);
+  }
+  for (const [i, t] of tokens.entries()) {
+    if (used.has(i)) continue;
+    const before = masked.slice(0, t.index);
+    const after = masked.slice(t.end);
+    // Part of a name ("PS5", "H100"), but not a count written with an x ("x60").
+    if (/\p{L}$/u.test(before) && !/(?:^|[^\p{L}])[x×]$/iu.test(before)) continue;
+    if (!/^\p{L}/u.test(after) && (WAIT_AFTER.test(after) || (o.trip && DAYS_AFTER.test(after)))) continue;
+    if (t.currency === null && /^20\d{2}$/.test(t.raw) && !/^\s*[\p{L}-]*s\b/u.test(after)) continue; // a year
+    return { headline: "What is this number?", why: `The message writes ${t.raw}, and code cannot tell what it counts or adds to the price` };
+  }
+  // A total covers however many it is for ("two nights, at most €250"); without one, a word of quantity is a count.
+  const words = COUNT_WORDS.exec(text);
+  if (words && !TOTAL.test(text)) return { headline: "How many?", why: `The message says "${words[0]}", so the price may be for more than one` };
+  const again = REPEAT.exec(text);
+  if (again) return { headline: "One at a time", why: `The message asks for it more than once ("${again[0]}")` };
+  const period = PER_PERIOD.exec(text);
+  const term = PREPAID.exec(whole);
+  if (period && term) return { headline: "How much is charged now?", why: `The price is per period ("${period[0].trim()}") and billed for longer ("${term[0]}"), so it is not what would be charged now` };
+  const extra = ON_TOP.exec(whole);
+  if (extra) return { headline: "What is the total?", why: `Something is charged on top of the price ("${extra[0].trim()}"), so the total is not written` };
+  return null;
+}
+const ALONE_ASK = "Try pays by itself only when code understands the whole charge, so nothing was done. Write the one total it may cost, for example \"at most €45 in total\".";
+
 /** Handles one request in the demo world. `now` fixes the clock (for dates); `models` are Claude, or code alone. */
 export async function tryPurser(input: string, models: TryModels, now: Date, mode: "claude" | "plain" = "claude"): Promise<TryResult> {
   const whole = input.replace(/\r/g, "").trim().slice(0, TRY_MAX_CHARS);
@@ -266,7 +329,7 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
   }
 
   // Pay per request on Alta: the sourcing agent's mandate, checked here as the chain checks it.
-  if (c.value === "api_data") return metalRequest(text, f, read?.cents ?? null, steps, (o, h, d) => { rail = "metal"; live = o === "paid" ? "x402" : h === "Refused by the chain" ? "chain_refused" : null; return done(o, h, d); });
+  if (c.value === "api_data") return metalRequest(text, whole, f, read?.cents ?? null, steps, (o, h, d) => { rail = "metal"; live = o === "paid" ? "x402" : h === "Refused by the chain" ? "chain_refused" : null; return done(o, h, d); });
 
   let cents: number | null = read ? read.cents : null;
   let priced = "";
@@ -318,6 +381,8 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
       rail = "task_card"; live = "task_card";
       return done("face_id", "Would ask the CFO for Face ID", `A single-use ${kind.label.toLowerCase()} card for ${eur(cents)} needs the CFO's approval. The phone would show these exact terms; Face ID signs their hash.`, card);
     }
+    const unsure = cannotPayAlone(text, whole, { amount: read?.cents ?? null, count: qty, trip: true });
+    if (unsure) { steps.push({ by: "code", title: "Checked the amount", detail: `${unsure.why}.`, tone: "bad" }); return done("question", unsure.headline, `${unsure.why}. ${ALONE_ASK}`); }
     policy(`Within the policy: up to ${eur(DEMO_WORLD.taskCardAutoCents)} needs no Face ID; ${kind.label.toLowerCase()} merchants only; valid until ${until}.`, "ok");
     steps.push({ by: "demo world", title: "Issued a single-use card", detail: `Simulated: in the live system Airwallex Issuing creates it. One purchase up to ${eur(cents)} goes through; the card then closes itself.`, tone: "ok" });
     rail = "task_card"; live = "task_card";
@@ -334,6 +399,8 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
       rail = "card"; live = "card_declined";
       return done("face_id", "Declined by the card, then would ask the CFO for Face ID", `${eur(cents)} is over the card's ${eur(s.perTxCents)} limit, so the bank declines it. The agent asks for a raise; only the CFO's Face ID can give it.`, card);
     }
+    const unsure = cannotPayAlone(text, whole, { amount: read?.cents ?? null, count: qty, trip: false });
+    if (unsure) { steps.push({ by: "code", title: "Checked the amount", detail: `${unsure.why}.`, tone: "bad" }); return done("question", unsure.headline, `${unsure.why}. ${ALONE_ASK}`); }
     policy(`Within the ${s.agent.toLowerCase()}'s card: ${eur(s.perTxCents)} a purchase, software only.`, "ok");
     steps.push({ by: "demo world", title: "Paid with the agent's card", detail: `Simulated: Airwallex approves ${eur(cents)}${f.merchant ? ` at ${f.merchant}` : ""}, inside the limits set on the card.`, tone: "ok" });
     rail = "card"; live = "card_approved";
@@ -386,7 +453,7 @@ const usdz = (cents: number) => `${(cents / 100).toFixed(2)} test USD`;
  * at most the mandate's cap a payment, inside what is left of its budget. These are the checks Alta itself makes on
  * chain; here code makes them on the demo world's copy of the mandate.
  */
-function metalRequest(text: string, f: Reading, written: number | null, steps: TryStep[], done: (o: Outcome, h: string, d: string) => TryResult): TryResult {
+function metalRequest(text: string, whole: string, f: Reading, written: number | null, steps: TryStep[], done: (o: Outcome, h: string, d: string) => TryResult): TryResult {
   const m = DEMO_WORLD.metal;
   const payee = f.merchant ?? f.payee;
   if (payee && !new RegExp(`\\b${m.payee}\\b`, "i").test(payee)) {
@@ -416,6 +483,8 @@ function metalRequest(text: string, f: Reading, written: number | null, steps: T
     steps.push({ by: "code", title: "Checked the mandate", detail: `${rule} ${usdz(total)} in all is more than is left.`, tone: "bad" });
     return done("refused", "Refused: over the mandate's budget", `${usdz(total)} is more than the ${usdz(m.budgetLeftCents)} left under the mandate; the payments past it would be refused on chain.`);
   }
+  const unsure = cannotPayAlone(text, whole, { amount: written, count: counted?.n ?? null, trip: false });
+  if (unsure) { steps.push({ by: "code", title: "Checked the amount", detail: `${unsure.why}.`, tone: "bad" }); return done("question", unsure.headline, `${unsure.why}. ${ALONE_ASK}`); }
   steps.push({ by: "code", title: "Checked the mandate", detail: `${rule} Inside it.`, tone: "ok" });
   steps.push({ by: "demo world", title: "Paid per request on Alta", detail: `Simulated: in the live system each request is an x402 payment of ${usdz(unit)}, signed under the mandate and settled by Alta's facilitator.`, tone: "ok" });
   return done("paid", "Paid per request, inside the mandate", `${count} payment${count > 1 ? "s" : ""} of ${usdz(unit)} to ${m.payee}, ${usdz(total)} in all. No one had to approve them: the mandate on chain sets the limit, and the chain enforces it.`);

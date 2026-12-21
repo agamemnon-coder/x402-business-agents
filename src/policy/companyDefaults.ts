@@ -39,6 +39,7 @@ import { COOLDOWN_KEY } from "./cooldownRule.js";
 import { CALLBACK_KEY, DEMO_CALLBACK_DEFAULT, REAL_COMPANY_CALLBACK_DEFAULT } from "./fraudDefenseRule.js";
 import { DEMO_PQ_REQUIRED_DEFAULT, PQ_REQUIRED_KEY, REAL_COMPANY_PQ_REQUIRED_DEFAULT } from "./pqPolicyRule.js";
 import { signedPolicyValue } from "./signedPolicyValue.js";
+import { SANCTIONS_STALE_HOLD_KEY } from "../compliance/sanctions/rule.js";
 /** src/policy/fourEyes.ts FOUR_EYES_KEY (not imported: that module reads the policy, and this one is read by the seed). */
 const FOUR_EYES_KEY = "approval.four_eyes_eur";
 
@@ -78,7 +79,10 @@ export function withoutPqRequirement(values: Record<string, string>): Record<str
  */
 export const TEST_RUN_DEFAULTS: CompanyDefaults = {
   label: "a test run's own values (ENGINE_TEST_DEFAULTS=on; never set by a deployment), not Purser Cloud's defaults",
-  values: withoutPqRequirement(TRY_DEMO_DEFAULTS.values),
+  // 21 Dec 2026: a run of the real Worker has no sanctions list unless the test uploads the committed one, which is stale
+  // a week after it was built; a stale or missing list then only warns in a test run (sanctions.stale_hold "off"), so a
+  // payment approved there is paid. Purser Cloud's own defaults keep "above_limit" (src/compliance/sanctions/rule.ts).
+  values: { ...withoutPqRequirement(TRY_DEMO_DEFAULTS.values), [SANCTIONS_STALE_HOLD_KEY]: "off" },
 };
 /** A /try visitor's test company: its id starts with this (cloud/src/try/start.ts TRY_PREFIX), on test money only. */
 export const DEMO_TENANT_PREFIX = "t_try_";

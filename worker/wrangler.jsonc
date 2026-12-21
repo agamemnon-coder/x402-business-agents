@@ -21,13 +21,24 @@
   "services": [{ "binding": "TRY_ENGINE", "service": "purser-try" }],
   // The Airwallex gateway's own cap (worker/src/awxGateway.ts, 20 Nov): 120 calls a minute to the sandbox for Purser
   // Cloud's actions and the read-only Code Mode MCP together, on top of Purser Cloud's caps per token.
-  "ratelimits": [{ "name": "AWX_GATEWAY_LIMIT", "namespace_id": "4402", "simple": { "limit": 120, "period": 60 } }],
+  // The rate limits per network address in front of the pilot form, the sign-in, x402 and the Markdown twin
+  // (worker/src/edgeLimit.ts, 21 Dec 2026): each key an HMAC of the address under a daily key, never the address; the
+  // isolate's own token buckets hold the same numbers when a binding is missing. Namespaces of their own (4406 to 4409).
+  "ratelimits": [{ "name": "AWX_GATEWAY_LIMIT", "namespace_id": "4402", "simple": { "limit": 120, "period": 60 } },
+    { "name": "EDGE_LIMIT_PILOT", "namespace_id": "4406", "simple": { "limit": 20, "period": 60 } },
+    { "name": "EDGE_LIMIT_SIGNIN", "namespace_id": "4407", "simple": { "limit": 30, "period": 60 } },
+    { "name": "EDGE_LIMIT_X402", "namespace_id": "4408", "simple": { "limit": 60, "period": 60 } },
+    { "name": "EDGE_LIMIT_MARKDOWN", "namespace_id": "4409", "simple": { "limit": 120, "period": 60 } }],
   // Each stored pilot request by e-mail to the owner (15 Dec 2026; worker/src/pilotMail.ts): Cloudflare's Email Sending,
   // no other provider. By name only: the owner's address is the secret PILOT_EMAIL_TO, a verified destination address.
   "send_email": [{ "name": "PILOT_EMAIL" }],
   // Workers Logs (ASVS V1.7.2): every log line, the request lines and the security.* events among them, leaves the
   // isolate for Cloudflare's log store, every request kept; queried in the dashboard (test/workers-observability.test.ts).
-  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": true } },
+  // No invocation logs (21 Dec 2026, GDPR data minimisation): each recorded the full URL with its query (the pilot
+  // sign-in's one-time code), the request's headers and Cloudflare's location fields for the visitor (request.cf: city,
+  // postal code, latitude, longitude). The Worker's own request line (src/requestLine.ts) names the method, the path
+  // without its query, the status and the time, and nothing of the visitor; every request still has one.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } },
   // Hourly, at minute 41: the synthetic checks behind /status and /status.json (worker/src/statusDesk.ts), stored in the
   // "status" instance of RELAY. Nothing runs until the first deploy with this trigger: /status says no check has run yet.
   // Every five minutes (5 Dec): the uptime monitor (worker/src/uptimeDesk.ts, src/ops/uptime.ts) in the "uptime"

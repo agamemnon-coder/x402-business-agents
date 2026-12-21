@@ -101,3 +101,12 @@ path = "mpctls/wasm/purser_mpctls_verify.wasm"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Max Geurtsen", "The TLSNotary Developers (tlsn, mpz, tlsn-utils)", "Brian Smith (ring, rustls-webpki, untrusted)", "The BoringSSL Authors (ring)", "The Rust Project Developers", "Mozilla and the webpki-roots contributors (webpki-roots, webpki-root-certs)", "The respective authors of the crates listed in mpctls/wasm/THIRD-PARTY.txt"]
 SPDX-License-Identifier = "MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND CC0-1.0 AND CDLA-Permissive-2.0 AND Unicode-3.0"
+
+# The official sanctions list as Purser keeps it (npm run sanctions:update, src/compliance/sanctions/list.ts): names,
+# list ids, types and countries from the EU consolidated financial sanctions list, reused under the Commission's reuse
+# policy (Commission Decision 2011/833/EU; CC BY 4.0, Decision C(2019) 1655); its record says what was fetched and when.
+[[annotations]]
+path = ["docs/evidence/sanctions/sanctions-list.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "European Union (the consolidated list of persons, groups and entities subject to EU financial sanctions)"
+SPDX-License-Identifier = "CC-BY-4.0"

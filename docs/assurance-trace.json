@@ -154,7 +154,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -226,10 +226,15 @@
         {
           "fn": "createProposal",
           "file": "src/policy/approvals.ts"
+        },
+        {
+          "fn": "submitSealRefusal",
+          "file": "src/policy/submitSeal.ts"
         }
       ],
       "tests": [
         "test/one-cent-three-locks.test.ts",
+        "test/submit-seal.test.ts",
         "test/notary-execution.test.ts",
         "test/browser/judge-try.check.ts",
         "test/terms-v3.test.ts"
@@ -270,7 +275,12 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
+          "release": null
+        },
+        {
+          "file": "src/policy/submitSeal.ts",
+          "last_commit": "35be86cf287569d3c8e220cdc3aa6229cf934b49",
           "release": null
         },
         {
@@ -320,7 +330,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -330,8 +340,8 @@
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         }
       ],
       "shipped": false
@@ -388,8 +398,8 @@
       "files": [
         {
           "file": "src/claude/reader.ts",
-          "last_commit": "fdd450a0f08791bfa14c71fbf8244121770ecc98",
-          "release": "v1.8.0"
+          "last_commit": "3487be1d1594d7a5aed260a7c73c4b45378ef118",
+          "release": null
         },
         {
           "file": "src/claude/tools.ts",
@@ -397,7 +407,7 @@
           "release": "v1.5.4"
         }
       ],
-      "shipped": true
+      "shipped": false
     },
     {
       "invariant": "A canary account is never paid, proposed or added, and raises the alert.",
@@ -474,12 +484,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
           "release": null
         },
         {
           "file": "src/ap/vendors.ts",
-          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
         },
         {
@@ -489,12 +499,12 @@
         },
         {
           "file": "src/ops/health.ts",
-          "last_commit": "470870010cee88c0d770a4a8279e448ae34461fb",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -514,7 +524,7 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
         }
       ],
@@ -546,7 +556,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "last_commit": "598ae4046ffd3be52e846089fcdbdbb2d7359d27",
           "release": null
         },
         {
@@ -626,27 +636,14 @@
           "file": "src/policy/vop.ts"
         },
         {
-          "fn": "askPayeeBankAgain",
-          "file": "src/policy/vop.ts"
-        },
-        {
           "fn": "codeFindings",
           "file": "src/ap/checkerCore.ts"
-        },
-        {
-          "fn": "cloneHoldRefusal",
-          "file": "src/policy/cloneHold.ts"
-        },
-        {
-          "fn": "releaseCloneMatch",
-          "file": "src/ap/inbox.ts"
         }
       ],
       "tests": [
         "test/invoice-duplicate-key.test.ts",
         "test/ap-cloned-invoice.test.ts",
         "test/payee-change-verification.test.ts",
-        "test/payee-add-verification.test.ts",
         "test/vop-wired.test.ts",
         "test/fraud.test.ts",
         "test/payee-change.test.ts",
@@ -674,12 +671,7 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
-          "release": null
-        },
-        {
-          "file": "src/ap/inbox.ts",
-          "last_commit": "e6d68584da776aaf7940f39c5bd503e1635a5f23",
+          "last_commit": "cdb0137779c0cee456c7bb7d134bd64ecbe23d90",
           "release": null
         },
         {
@@ -689,18 +681,13 @@
         },
         {
           "file": "src/policy/changeVerification.ts",
-          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
-          "release": null
-        },
-        {
-          "file": "src/policy/cloneHold.ts",
-          "last_commit": "68f3e9070c63d86e8abb7e5d56251ed3eacc4d99",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
         },
         {
           "file": "src/policy/companyDefaults.ts",
-          "last_commit": "2e8c87c904caeac3d2620a1cbe3002f46304ebc6",
-          "release": "v1.9.0"
+          "last_commit": "2fbea6efeee4b7bd1840beea0462adda17470249",
+          "release": null
         },
         {
           "file": "src/policy/fraud.ts",
@@ -709,7 +696,7 @@
         },
         {
           "file": "src/policy/payeeChange.ts",
-          "last_commit": "deb5440f2bbf2d6f3a92d05eff54a8da86b82cda",
+          "last_commit": "d0f36eea4d5f1539e8530f8180b9da2d675d6a60",
           "release": null
         },
         {
@@ -719,7 +706,7 @@
         },
         {
           "file": "src/policy/vop.ts",
-          "last_commit": "291a1883698fa14d6dc678469a9304539e12f783",
+          "last_commit": "9b52713a30e63e296428a974c5351d19c92a7eff",
           "release": null
         }
       ],
@@ -796,8 +783,8 @@
         },
         {
           "file": "src/guard/guard.ts",
-          "last_commit": "9f29259c724db6972dc3d64d4f387616b13f32e1",
-          "release": "v1.9.0"
+          "last_commit": "83a22d012140fc640b31c0884330c5bfca44ca8a",
+          "release": null
         },
         {
           "file": "src/guard/runner.ts",
@@ -821,16 +808,16 @@
         },
         {
           "file": "src/policy/holds.ts",
-          "last_commit": "dcc1d80ba3a0c702530a296ff148219f250ce330",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         },
         {
           "file": "src/policy/rules.ts",
-          "last_commit": "21044abc45ec37d79ba5e815b686b637b90b7c48",
-          "release": "v1.9.0"
+          "last_commit": "a62689896f9b950c27fb72f7d076951216724084",
+          "release": null
         }
       ],
-      "shipped": true
+      "shipped": false
     }
   ]
 }

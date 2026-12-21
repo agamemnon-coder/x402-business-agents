@@ -39,7 +39,7 @@ import type { HiddenText } from "./pdfHidden.js";
 import { documentText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
-import { EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
+import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanRefusal, type ScanResult } from "./scan.js";
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
@@ -293,7 +293,11 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const cls = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: `claude-scan:${scan.model}` } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
-  const { reading, readBy } = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: `claude-scan:${scan.model}` } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
+  const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: `claude-scan:${scan.model}` } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
+  const { reading, readBy } = got;
+  // 21 Dec 2026 (src/lib/aiChain.ts): Claude was asked and gave no usable reading (unreachable on every configured
+  // route, declined, or the wrong shape): the parser's reading is filed, held for a person (src/ap/read.ts AiHold).
+  const aiHold = "aiHold" in got ? got.aiHold : undefined;
   // A scan has no text layer: its checks run on the model's transcription of the pages (red team 6: credit-note words,
   // a bracketed total or a bank-change line on a scan were never seen by any check).
   const checkText = scan ? scan.transcription : text;
@@ -318,6 +322,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const codeChecks = (): CodeChecks => {
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
     const findings = c ? [...codeFindings(c)] : [...notAnInvoice(cls.kind).findings];
+    if (aiHold && readFully) findings.push(aiHoldFinding(aiHold));
     if (scan && readFully) findings.push(scanFinding(scan));
     const sent = senderFinding(meta?.sender_auth);
     if (sent) findings.push(sent);
@@ -491,6 +496,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Who sent it does not change on a second look: an unverified sender stays a hold.
       const sent = inv.findings.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);
+      // 21 Dec 2026: nor does who read it: a reading the parser made in place of Claude (src/ap/read.ts AiHold) stays a
+      // hold on every check, so a second look never makes it payable on the parser's reading alone.
+      for (const held of inv.findings.filter((x) => x.code === AI_HOLD_CODE.unavailable || x.code === AI_HOLD_CODE.refused)) findings.push(held);
       // Text hidden on the page is in the document itself: found again on every check.
       const unseen = hiddenFinding(hidden);
       if (unseen) findings.push(unseen);

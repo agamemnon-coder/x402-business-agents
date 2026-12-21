@@ -33,6 +33,7 @@ lists equal):
 | `code-transparency-mismatch` | a served script is not the one in the transparency log, so the approval page may show the CFO other terms than it signs |
 | `key-log-event` (the alarm) | the approval key log raised its alarm: an approval key may have been added or replaced outside the ceremony |
 | `injection-campaign` (critical only when a canary account was found) | someone holds data no supplier should have, and is trying to be paid with it |
+| `signed-terms-tamper` (critical at three refusals; 21 Dec) | three or more payments refused because what the CFO signed was changed after the signature: someone is rewriting approved terms, approvals or payees |
 
 Each of these says that the checks a payment relies on may be broken. That is when pausing everything for an hour,
 while a person looks, is worth the cost.

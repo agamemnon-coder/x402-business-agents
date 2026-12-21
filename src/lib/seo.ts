@@ -1,0 +1,117 @@
+// Search and answer engines (21 Dec 2026, the owner: purseragent.com should come up first when people or AI assistants
+// search for Purser, its founder or its category, in English and Dutch). One table of the public pages' search titles,
+// their short names for breadcrumbs, and the renderer files each is built from (for the sitemap's lastmod, written by
+// `npm run seo:lastmod`). No imports but the site's origin: the site's Worker reads it through src/lib/siteIndex.ts.
+//
+// "Purser" alone is a common English word (a ship's officer), so the brand is said as "Purser AI" where a title needs
+// it, and every title leads with the category a person searches for and ends with the brand. Nothing in this file is a
+// figure: the pages' own descriptions, read from their records, stay as they are (src/redesign/seoHead.ts).
+
+import { SITE_URL } from "../ui/siteUrl.js";
+
+export interface SeoPage {
+  /** The <title>: the category first, the brand last ("· Purser" or "· Purser AI"). */
+  title: string;
+  /** The page's short name, as a breadcrumb says it. */
+  name: string;
+  /** The parent page's path in the breadcrumb (default: Home). */
+  parent?: string;
+  /** A meta description in place of the page's own, only where the page's own does not say what Purser is. */
+  description?: string;
+  /** The page's language (default English). */
+  lang?: "en" | "nl";
+  /** The files the page is rendered from, for its lastmod (scripts/seo-lastmod.ts). */
+  sources: readonly string[];
+}
+
+/** The brand as search results should read it, and the names it also goes by. */
+export const BRAND = "Purser";
+export const BRAND_ALIASES: readonly string[] = ["Purser AI", "Purser Agent"];
+/** The one-line disambiguation, said in llms.txt, /facts.json, /for-agents' JSON-LD and /nl. */
+export const BRAND_DISAMBIGUATION = "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.";
+/** The category phrases people and assistants search for, in English and in Dutch. */
+export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: readonly string[] } = {
+  en: ["agentic banking", "AI agents that pay supplier invoices", "AI accounts payable with CFO approval", "AI agent payments with passkey approval", "accounts payable automation with AI agents", "spending limits for AI agents"],
+  nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "AI-boekhouding met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
+};
+
+/** The Dutch landing page and Home: each the other's language alternate (hreflang). */
+export const NL_PATH = "/nl";
+export const HOME_PATH = "/home";
+export const HREFLANG_PAGES: readonly { lang: "en" | "nl" | "x-default"; path: string }[] = [
+  { lang: "en", path: HOME_PATH }, { lang: "nl", path: NL_PATH }, { lang: "x-default", path: HOME_PATH },
+];
+/** The pages that carry the hreflang alternates (both ends of every pair). */
+export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH]);
+
+const R = "src/redesign/";
+/** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
+export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
+  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeStory.ts`],
+    description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
+  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeStory.ts`],
+    description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
+  "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
+  "/try": { title: "Try AI accounts payable agents with test money · Purser", name: "Try it", sources: ["cloud/src/tryPage.ts", "src/servers/dashboard.ts"] },
+  "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
+  "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
+  "/verify": { title: "Verify an AI agent payment's passkey signature · Purser", name: "Verify a payment", sources: ["src/proof/verifyPage.ts"] },
+  "/runs": { title: "Live runs of AI agent payments, newest first · Purser", name: "Live runs", parent: "/proof", sources: [`${R}runs.ts`] },
+  "/trace": { title: "Trace an AI agent payment, step by step · Purser", name: "Trace a payment", parent: "/proof", sources: [`${R}trace.ts`] },
+  "/security": { title: "Security for AI agent payments: limits, passkeys, audit · Purser", name: "Security", sources: [`${R}security.ts`] },
+  "/docs": { title: "Docs and API for AI agent payments: MCP, REST, A2A · Purser", name: "Docs and API", sources: [`${R}docs.ts`] },
+  "/books": { title: "AI bookkeeping: agent payments booked to the ledger · Purser", name: "Books", sources: [`${R}booksPage.ts`] },
+  "/status": { title: "Service status and latest live runs · Purser", name: "Status", sources: [`${R}status.ts`] },
+  "/airwallex": { title: "AI agent payments on Airwallex: cards, FX, payouts · Purser", name: "Airwallex", sources: [`${R}partners.ts`] },
+  "/airwallex/calls": { title: "Every Airwallex sandbox API call by AI agents · Purser", name: "Airwallex API calls", parent: "/airwallex", sources: [`${R}awxTrailPage.ts`] },
+  "/alta": { title: "On-chain spending mandates for AI agents on Alta · Purser", name: "Alta", sources: [`${R}partners.ts`] },
+  "/visa": { title: "Agent card payments: Visa Intelligent Commerce via Airi · Purser", name: "Visa", sources: [`${R}partners.ts`] },
+  "/claude": { title: "Claude AI agents that decide payment exceptions · Purser", name: "Claude", sources: [`${R}claudePage.ts`] },
+  "/business": { title: "AI accounts payable pilot for companies, free for 30 days · Purser AI", name: "For companies", sources: [`${R}business.ts`] },
+  "/one-pager": { title: "AI agents pay suppliers, the CFO stays in control: one-pager · Purser", name: "One-pager", parent: "/business", sources: [`${R}business.ts`] },
+  "/privacy": { title: "Privacy and GDPR for AI agent payments, built in the EU · Purser", name: "Privacy", sources: [`${R}privacy.ts`] },
+  "/for-agents": { title: "Guide for AI assistants and buying agents · Purser AI", name: "For agents", sources: [`${R}forAgents.ts`] },
+  "/partners/airwallex": { title: "Airwallex partnership: agent payments built on Airwallex · Purser", name: "Purser on Airwallex", parent: "/airwallex", sources: [`${R}partnersAirwallex.ts`] },
+  "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
+  "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
+  "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },
+  // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
+  "/answers": { title: "Answers: AI agents paying supplier invoices · Purser AI", name: "Answers", sources: [`${R}answers.ts`, "src/lib/answerPaths.ts"] },
+  "/answers/ai-agents-pay-supplier-invoices-safely": { title: "How can AI agents pay supplier invoices safely? · Purser AI", name: "Paying invoices safely", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agents-pay-supplier-invoices-safely.md"] },
+  "/answers/what-is-agentic-accounts-payable": { title: "What is agentic accounts payable? · Purser AI", name: "Agentic accounts payable", sources: [`${R}answers.ts`, "docs/growth/answers/what-is-agentic-accounts-payable.md"] },
+  "/answers/cfo-passkey-signature-ai-payment": { title: "How a CFO signs an AI payment with a passkey · Purser AI", name: "CFO passkey signature", sources: [`${R}answers.ts`, "docs/growth/answers/cfo-passkey-signature-ai-payment.md"] },
+  "/answers/ai-agent-spending-limits": { title: "AI agent spending limits: how they work · Purser AI", name: "Spending limits", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agent-spending-limits.md"] },
+  "/answers/x402-vs-card-payments-for-agents": { title: "x402 vs card payments for AI agents · Purser AI", name: "x402 vs cards", sources: [`${R}answers.ts`, "docs/growth/answers/x402-vs-card-payments-for-agents.md"] },
+  "/answers/ai-agent-facturen-veilig-betalen": { title: "Hoe laat je een AI-agent veilig facturen betalen? · Purser AI", name: "Facturen veilig betalen", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agent-facturen-veilig-betalen.md"] },
+  // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record; /terms and /dpa only while live.
+  "/legal": { title: "Legal: privacy, sub-processors, retention, incidents · Purser", name: "Legal", sources: [`${R}legal.ts`] },
+  "/subprocessors": { title: "Sub-processors: who processes data for Purser · Purser", name: "Sub-processors", sources: [`${R}legal.ts`, "docs/compliance/third-parties.json"] },
+  "/retention": { title: "Data retention: what Purser keeps and for how long · Purser", name: "Retention", sources: [`${R}legal.ts`, "docs/privacy/retention.md", "src/compliance/retention.ts"] },
+  "/incidents": { title: "Security incidents and data breaches: how Purser responds · Purser", name: "Incidents", sources: [`${R}legal.ts`, "docs/compliance/incident-response.md", "docs/compliance/breach-register.md"] },
+  "/terms": { title: "Terms of service for Purser Cloud (B2B) · Purser", name: "Terms", sources: [`${R}legal.ts`, "docs/compliance/templates/terms-of-service.md"] },
+  "/dpa": { title: "Data processing agreement (GDPR Art. 28) · Purser", name: "DPA", sources: [`${R}legal.ts`, "docs/compliance/templates/dpa.md"] },
+  "/subprocessor-changes": { title: "Sub-processor changes: what changed and when · Purser", name: "Sub-processor changes", sources: [`${R}legal.ts`, "docs/compliance/templates/subprocessor-changes.md"] },
+  "/acceptable-use": { title: "Acceptable use policy for Purser Cloud · Purser", name: "Acceptable use", sources: [`${R}legal.ts`, "docs/compliance/templates/acceptable-use.md"] },
+  "/responsible-disclosure": { title: "Responsible disclosure: report a vulnerability · Purser", name: "Responsible disclosure", sources: [`${R}legal.ts`, "docs/compliance/templates/responsible-disclosure.md"] },
+  "/cookies": { title: "Cookie statement: no tracking cookies · Purser", name: "Cookies", sources: [`${R}legal.ts`, "docs/compliance/templates/cookie-statement.md"] },
+  "/nl/aanvaardbaar-gebruik": { title: "Aanvaardbaar gebruik van Purser Cloud · Purser", name: "Aanvaardbaar gebruik", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/aanvaardbaar-gebruik.md"] },
+  "/nl/kwetsbaarheid-melden": { title: "Kwetsbaarheid melden (coordinated vulnerability disclosure) · Purser", name: "Kwetsbaarheid melden", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/kwetsbaarheid-melden.md"] },
+  "/nl/cookies": { title: "Cookieverklaring: geen trackingcookies · Purser", name: "Cookieverklaring", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/cookieverklaring.md"] },
+  "/pilot-agreement": { title: "Pilot agreement for Purser Cloud (test money) · Purser", name: "Pilot agreement", sources: [`${R}legal.ts`, "docs/compliance/templates/pilot-agreement.md"] },
+  "/service-levels": { title: "Service levels for Purser Cloud · Purser", name: "Service levels", sources: [`${R}legal.ts`, "docs/compliance/templates/service-levels.md"] },
+  "/nl/voorwaarden": { title: "Algemene voorwaarden van Purser Cloud (B2B) · Purser", name: "Algemene voorwaarden", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/algemene-voorwaarden.md"] },
+  "/nl/verwerkersovereenkomst": { title: "Verwerkersovereenkomst (art. 28 AVG) · Purser", name: "Verwerkersovereenkomst", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/verwerkersovereenkomst.md"] },
+  "/nl/pilotovereenkomst": { title: "Pilotovereenkomst voor Purser Cloud (testgeld) · Purser", name: "Pilotovereenkomst", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/pilotovereenkomst.md"] },
+  "/nl/serviceniveau": { title: "Serviceniveau van Purser Cloud · Purser", name: "Serviceniveau", lang: "nl", sources: [`${R}legal.ts`, "docs/compliance/templates/serviceniveau.md"] },
+  "/agents/sourcing": { title: "Sourcing agent: AI spending limits and payments · Purser", name: "Sourcing agent", sources: [`${R}agents.ts`] },
+  "/agents/support": { title: "Support agent: AI spending limits and payments · Purser", name: "Support agent", sources: [`${R}agents.ts`] },
+  "/agents/treasury": { title: "Treasury agent: AI spending limits and payments · Purser", name: "Treasury agent", sources: [`${R}agents.ts`] },
+};
+
+/** A public page's search entry; undefined for a path that is not a public page. */
+export const seoPage = (path: string): SeoPage | undefined => (Object.hasOwn(SEO_PAGES, path) ? SEO_PAGES[path] : undefined);
+
+/** The <link rel="alternate" hreflang> tags for Home and /nl (each names both, and x-default). */
+export function hreflangLinks(site = SITE_URL): string {
+  return HREFLANG_PAGES.map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
+}

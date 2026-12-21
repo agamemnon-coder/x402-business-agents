@@ -6,6 +6,7 @@
 // has no ML-DSA-65, so that half is shown NOT CHECKED (never a pass), and npm run verify-bundle checks both.
 
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
+import { webMcpJs } from "../redesign/webMcp.js";
 import { REPO_URL } from "../submission/deck.js";
 import { PROOF_BUNDLE_MAX_BYTES, PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_SIGNED_MEANS, PROOF_VERIFY_JS, proofSamplePath } from "./bundle.js";
 
@@ -69,6 +70,14 @@ details.more > ul { margin: 4px 0 0; }
 code { font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .box { padding: 14px; } .btn { width: 100%; justify-content: center; white-space: normal; height: auto; min-height: 48px; } .pick { width: 100%; } .pick label { width: 100%; } dl.terms { grid-template-columns: 96px minmax(0, 1fr); } ol.checks li { grid-template-columns: 20px minmax(0, 1fr); } ol.checks li b { grid-column: 2; } ol.checks li span { grid-column: 1 / -1; } }`;
 
+/**
+ * /verify's WebMCP tools (21 Dec 2026, src/redesign/webMcp.ts), inside the page's function: verify_payment_proof checks
+ * the file's text an agent passes with this page's own verifyProofBundle, shows the result here as a dropped file's
+ * would be, and sends nothing anywhere (the page's policy allows no connection).
+ */
+export const VERIFY_WEBMCP_JS = webMcpJs({ tools: ["verify_payment_proof", "get_facts"],
+  hooks: `{ verify: verifyProofBundle, verdict: function (ok, b) { return verdictWords(ok, b, D.verdict); }, show: function (b) { show(b, "the file your AI agent passed"); } }` });
+
 const JS = `
 (function () {
   "use strict";
@@ -126,6 +135,7 @@ const JS = `
   ["dragenter", "dragover"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add("over"); }); });
   ["dragleave", "drop"].forEach(function (e) { drop.addEventListener(e, function () { drop.classList.remove("over"); }); });
   drop.addEventListener("drop", function (ev) { ev.preventDefault(); var f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then(function (t) { load(t, f.name); }); });
+  ${VERIFY_WEBMCP_JS}
 })();`;
 
 export interface ProofSamples { paid: unknown; refused: unknown }

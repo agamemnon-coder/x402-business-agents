@@ -20,6 +20,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
+import { seedCleanSanctionsListSync } from "./support/sanctionsCloud.js";
 
 vi.mock("pdfkit", async (orig) => ({ ...(await orig<object>()), registerStdFonts: () => undefined }));
 const { openHost } = await import("../cloud/src/engine/hostWorker.js");
@@ -67,6 +68,9 @@ function cloud() {
   const db = new Database(":memory:");
   for (const f of readdirSync("cloud/migrations").sort()) db.exec(readFileSync(`cloud/migrations/${f}`, "utf8"));
   for (const t of [A, B]) db.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, 'Check Co', 'en', '2026-11-01')").run(t, t.replace(/_/g, "-"));
+  // The sanctions list the engines screen against (cloud/src/engine/sanctionsLoad.ts): without one every payment above
+  // the limit to pay alone is held as for a missing list, which is not what these tests are about.
+  seedCleanSanctionsListSync(db);
   return db;
 }
 function object(raw = new Database(":memory:")) {

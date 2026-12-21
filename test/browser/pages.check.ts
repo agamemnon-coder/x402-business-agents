@@ -12,6 +12,7 @@ import { TRY_URL, pageTitle } from "../../src/redesign/ui.js";
 import { WATCH_IN_MENU } from "../../src/config/film.js";
 import { VISA_ICC_LINE } from "../../src/config/brand.js";
 import { VISA_ENTRY_LINE, VISA_H1, VISA_TAP_HEADING, VISA_TITLE } from "../../src/redesign/partners.js";
+import { SEO_PAGES } from "../../src/lib/seo.js";
 import { AWX_PAGE_LABEL } from "../../src/redesign/airwallexProducts.js";
 import { MORE_LABEL, moreLinks, tabLabel, tabLinks } from "../../src/ui/more.js";
 import { agentTools } from "../../src/redesign/docs.js";
@@ -92,6 +93,20 @@ const wordsOf = (t: string) => t.split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test
 // 2 Dec (site audit): 125 as served, the lead saying what is live and what is a dated record.
 // 13 Dec 2026 (the owner: an enterprise status page): 250 as served, with the eight components and what checks each.
 const statusBudget = (nowText: string) => 250 + Math.max(0, wordsOf(nowText) - wordsOf((/<article class="pc card[^"]*" id="now"[\s\S]*?<\/article>/.exec(statusPage())?.[0] ?? "").replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ")));
+
+// Firefox refuses a screenshot taller than 32,767 px (Page.screenshot: "Cannot take screenshot larger than 32767"); a long
+// page with every fold open at 360 px can pass that (21 Dec 2026, /security with the footer's site map). The picture is
+// for a person to look at, not a check: a full-page shot of such a page keeps its first 32,000 px.
+const SHOT_MAX = 32_000;
+function capShots(page: Page): Page {
+  const take = page.screenshot.bind(page);
+  page.screenshot = (async (o: Parameters<Page["screenshot"]>[0] = {}) => {
+    if (!o.fullPage || o.clip) return take(o);
+    const { w, h } = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
+    return take(h > SHOT_MAX ? { ...o, clip: { x: 0, y: 0, width: w, height: SHOT_MAX } } : o);
+  }) as Page["screenshot"];
+  return page;
+}
 
 async function look(page: Page, name: string, width: number): Promise<void> {
   const text = await page.evaluate(() => document.body.innerText);
@@ -284,7 +299,7 @@ console.log(`info  browser: ${BROWSER}`);
 for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const) {
   for (const scheme of ["light", "dark"] as const) {
     const context = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, isMobile: w < 500, hasTouch: w < 500 });
-    const page = await context.newPage();
+    const page = capShots(await context.newPage());
     const tag = `${w}-${scheme}`;
     // The 404 page's own status is the one console error expected (Chromium logs every 404 document).
     page.on("console", (m) => { if (m.type() === "error" && !(/\/no\/such\/page$/.test(page.url()) && /status of 404/.test(m.text()))) fail(`${tag} ${page.url()}: console error: ${m.text()}`); });
@@ -737,7 +752,11 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       const pt = await page.evaluate(() => document.body.innerText);
       // The footer's "Built on" strip (owner, 12 Nov) is the frame's, not the page's: its words are not counted.
       const strip = await page.locator("footer .builton").innerText().catch(() => "");
-      const words = pt.split(/\s+/).filter((x) => /\w/.test(x)).length - strip.split(/\s+/).filter((x) => /\w/.test(x)).length - await skipWords(page);
+      // 21 Dec 2026 (the owner: "a much richer footer, full with everything"): the footer's site map (src/ui/footerNav.ts)
+      // is the frame's too, the same list on every page: its words are not counted either.
+      const fnav = await page.locator("footer nav.fnav").innerText().catch(() => "");
+      const count = (t: string) => t.split(/\s+/).filter((x) => /\w/.test(x)).length;
+      const words = count(pt) - count(strip) - count(fnav) - await skipWords(page);
       // /airwallex carries Airwallex read back (section B, 6 Nov; cards folded) and awx-1 (7 Nov, its steps folded):
       // budget 210 there (test/site-v4.test.ts), plus the frame; 235 since the Airi run (7 Nov) joined it; 345 since the
       // Airi run's block in the owner's copy (7 Nov), which also tops /visa (275 there; 375 with the VIC flow under it,
@@ -779,7 +798,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
             title: document.title, facts: [...document.querySelectorAll("#vic-facts li")].filter((li) => !li.closest("details:not(.sumd)")).length,
             amounts: amounts ? [...amounts.querySelectorAll("code")].map((x) => x.textContent) : [], foot: (() => { const f = document.querySelector("footer").cloneNode(true); f.querySelector("ul.builton")?.remove(); return f.textContent; })() };
         })()`) as { open: boolean; tapTop: number; above: string; title: string; facts: number; amounts: string[]; foot: string };
-        if (c.title !== pageTitle(VISA_TITLE)) fail(`/visa ${tag}: the title is "${c.title}"`);
+        // 21 Dec 2026: the search title of src/lib/seo.ts (SEO_PAGES) replaces the page's own where it sets one.
+        if (c.title !== (SEO_PAGES["/visa"]?.title ?? pageTitle(VISA_TITLE))) fail(`/visa ${tag}: the title is "${c.title}"`);
         // Visa judge, 14 Nov: TAP shown openly, after the VIC story: an open section headed as outside the entry; above it
         // TAP is named only in the agent identity row that points to it; it starts below the first screen.
         if (!c.open) fail(`/visa ${tag}: the TAP section is missing, folded or hidden`);
@@ -1151,7 +1171,11 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await look(page, `/books ${tag}`, w);
       const pt = await page.evaluate(() => document.body.innerText);
       const strip = await page.locator("footer .builton").innerText().catch(() => "");
-      const words = pt.split(/\s+/).filter((x) => /\w/.test(x)).length - strip.split(/\s+/).filter((x) => /\w/.test(x)).length - await skipWords(page);
+      // 21 Dec 2026 (the owner: "a much richer footer, full with everything"): the footer's site map (src/ui/footerNav.ts)
+      // is the frame's too, the same list on every page: its words are not counted either.
+      const fnav = await page.locator("footer nav.fnav").innerText().catch(() => "");
+      const count = (t: string) => t.split(/\s+/).filter((x) => /\w/.test(x)).length;
+      const words = count(pt) - count(strip) - count(fnav) - await skipWords(page);
       // 1080 since 21 Nov (Max: "When you open the tab you should see more: everything sorted into your balance sheet,
       // and a PDF" and "merge them"): the books, the demo, the rails and T:0 on one page (about 1,030 as built).
       // 1130 since 13 Dec 2026 (the owner: "upgrade the books page"): the ledger flow and the close drawn, with their words (1121 as built).
@@ -1180,7 +1204,9 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.goto(`${base}/metal`, { waitUntil: "load" });
       await look(page, `/metal with an invoice-token record ${tag}`, w);
       const stripWords = (await page.locator("footer .builton").innerText().catch(() => "")).split(/\s+/).filter((x) => /\w/.test(x)).length;
-      const words = (await page.evaluate(() => document.body.innerText)).split(/\s+/).filter((x) => /\w/.test(x)).length - stripWords - await skipWords(page);
+      // The footer's site map is the frame's, not counted (21 Dec 2026, as above).
+      const fnavWords = (await page.locator("footer nav.fnav").innerText().catch(() => "")).split(/\s+/).filter((x) => /\w/.test(x)).length;
+      const words = (await page.evaluate(() => document.body.innerText)).split(/\s+/).filter((x) => /\w/.test(x)).length - stripWords - fnavWords - await skipWords(page);
       // 375 since the 12 Nov wire-in ("Face ID signs on chain", +50; test/site-v4.test.ts).
       // +8, partner and judge scans 14 Nov: the Metal Award line and which mandate each figure is (529 on screen as built).
       // +110, Metal Award 15 Nov: /alta opens with three facts (refused on chain, two passkey owners, the anchor), each with its tx and record, and the main run's count.
@@ -1514,7 +1540,7 @@ if (relay) {
   for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     for (const scheme of ["light", "dark"] as const) {
       const context = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, isMobile: w < 500, hasTouch: w < 500 });
-      const page = await context.newPage();
+      const page = capShots(await context.newPage());
       const tag = `${w}-${scheme}`;
       page.on("console", (m) => { if (m.type() === "error") fail(`/status live ${tag}: console error: ${m.text()}`); });
       page.on("pageerror", (e) => fail(`/status live ${tag}: page error: ${e.message}`));

@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/agamemnon-coder/x402-business-agents/discussions
     about: Ask how something works, or share how you use it.
   - name: Try it first (/try)
-    url: https://kit11.max-31b.workers.dev/try
+    url: https://purseragent.com/try
     about: Pay a test invoice, sign above the limit with a passkey, and download the proof; test money only.

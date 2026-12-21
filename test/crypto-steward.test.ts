@@ -107,7 +107,18 @@ describe("findings from facts (deterministic, no model)", () => {
     // A hybrid host measured too long ago is stale: low, measure again.
     const stale = computeFindings(facts({ tls: freshTls(new Date(NOW.getTime() - 20 * 86_400_000)) }), NOW);
     expect(stale.map((x) => `${x.kind} ${x.severity}`)).toEqual(Array(stale.length).fill("tls-unmeasured low"));
-    expect(stale).toHaveLength(TLS_RULES.ownHosts.length + TLS_RULES.partnerHosts.length);
+    // Every host watched on NOW (4 Dec): a partner host added later (its `since`) is not yet.
+    expect(stale).toHaveLength(TLS_RULES.ownHosts.length + TLS_RULES.partnerHosts.filter((p) => !("since" in p)).length);
+  });
+
+  it("a partner host added later (AI Gateway, 21 Dec) is watched from its day on: unmeasured then, absent from an earlier day's record", () => {
+    const gw = "gateway.ai.cloudflare.com";
+    expect(TLS_RULES.partnerHosts.find((p) => p.host === gw)).toMatchObject({ since: "2026-12-21" });
+    const DEC21 = new Date("2026-12-21T00:00:00.000Z");
+    const without = (now: Date) => freshTls(now).filter((t) => t.host !== gw);
+    expect(computeFindings(facts({ tls: without(new Date("2026-12-13T00:00:00.000Z")) }, new Date("2026-12-13T00:00:00.000Z")), new Date("2026-12-13T00:00:00.000Z")).filter((x) => x.subject === gw)).toEqual([]);
+    expect(computeFindings(facts({ tls: without(DEC21) }, DEC21), DEC21).find((x) => x.subject === gw)).toMatchObject({ kind: "tls-unmeasured", severity: "medium", proposal: { action: "add-pq-tls-host" } });
+    expect(computeFindings(facts({}, DEC21), DEC21).filter((x) => x.subject === gw)).toEqual([]);
   });
 
   it("an ECDSA P-256 CA key in our own host's chain (policy v2): high until 15 March 2027, critical from then; a partner's is not ours", () => {

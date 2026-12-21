@@ -151,6 +151,10 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/agents/verify": "verifyAgentPassport",
   "GET /v1/agents/asks": "listAgentAsks",
   "POST /v1/agents/a2a": "agentToAgentMessage",
+  // A2A for a company's counterparties (21 Dec 2026, cloud/src/a2aCounterparty.ts).
+  "POST /v1/a2a": "counterpartyAgentMessage",
+  "POST /v1/a2a/counterparties": "createSupplierAgentKey",
+  "GET /v1/a2a/counterparties": "listSupplierAgentKeys",
   "GET /v1/agents/receipts": "getAgentReceipt",
   "POST /v1/agents/asks/{id}/approve": "approveAgentAsk",
   "POST /v1/agents/asks/{id}/reject": "rejectAgentAsk",
@@ -241,6 +245,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/auth/oidc/apple/callback": "appleOidcCallback",
   "POST /v1/auth/oidc/{provider}/finish": "finishOidcSignIn",
   "GET /v1/me/identities": "listMyIdentities",
+  "GET /v1/me/data": "getMyData",
   "POST /v1/me/identities/{provider}/start": "startIdentityLink",
   "POST /v1/me/identities/{provider}/finish": "finishIdentityLink",
   "DELETE /v1/me/identities/{provider}": "unlinkIdentity",
@@ -259,6 +264,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "DELETE /v1/sessions/{id}": "endSession",
   "POST /v1/company": "updateCompany",
   "POST /v1/me/language": "setMyLanguage",
+  "POST /v1/me/name": "setMyName",
   "GET /v1/invoices/{id}/document": "getInvoiceDocument",
   "GET /v1/vendors": "listVendors",
   "GET /v1/payments": "listPayments",
@@ -346,6 +352,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "DELETE /v1/users/{id}/passkeys/{credential}": "removeUserPasskey",
   "POST /v1/users": "addUser",
   "POST /v1/users/{id}/erase": "eraseUser",
+  "POST /v1/users/{id}/profile": "correctUser",
   "GET /v1/export": "exportCompany",
   "POST /v1/export/staged": "stageExport",
   "GET /v1/export/staged/{id}": "getStagedExport",
@@ -447,7 +454,7 @@ export function tagOf(path: string, need: string): string {
   if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
   if (path === "/mcp" || path === "/mcp/airwallex" || path === "/mcp/headless" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
   // A company's did:web document (/companies/{company}/did.json), the issuer of its agents' credentials (20 Dec 2026).
-  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/") || path.startsWith("/companies/")) return "Agent passports (A2A)";
+  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/") || path.startsWith("/companies/") || path === "/v1/a2a" || path.startsWith("/v1/a2a/")) return "Agent passports (A2A)";
   if (path.startsWith("/.well-known/agent") || path === "/openapi.json" || path === "/api" || path.startsWith("/v1/openapi")) return "Discovery";
   if (!path.startsWith("/v1/")) return "Site";
   return "Company";

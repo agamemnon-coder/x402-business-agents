@@ -13,7 +13,6 @@ import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CALLBACK_CONTACT_SOURCES, CALLBACK_OUTCOME_CODES } from "../cloud/src/engine/routes.js";
 import { ASSERTION_ROUTES, SESSION_ONLY_ROUTES } from "../cloud/src/stepUp.js";
-import { sessionToken } from "../cloud/src/auth.js";
 import { consolePage } from "../cloud/src/console.js";
 import type { DB } from "../src/db/open.js";
 import { CALLBACK_OUTCOMES, CALLBACK_TAG, CONTACT_SOURCES, callbackChallenge } from "../src/policy/callbackVerify.js";
@@ -23,7 +22,7 @@ import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { addSupplierContact, openCallbackTask } from "../src/policy/callbackVerify.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { listedSession, addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const invoice = (vendor: string, no: string, iban: string, bic: string) => `${vendor}
 BTW-nummer: NL123456789B01
@@ -69,7 +68,7 @@ async function later(min: number): Promise<void> {
   s1 = await signIn(c, "northwind", A.ownerPasskey);
   s2 = await signIn(c, "northwind", olga.passkey);
   clerk.session = await signIn(c, "northwind", clerk.passkey);
-  viewer = await sessionToken(c.env.sessionSecret, { tenantId: A.id, userId: viewerId, role: "viewer", gen: 0 }, c.clock.now);
+  viewer = await listedSession(c, { tenantId: A.id, userId: viewerId, role: "viewer" });
   B.session = await signIn(c, "bravo", B.ownerPasskey);
 }
 

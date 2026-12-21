@@ -158,6 +158,45 @@ describe("every workflow parses", () => {
 
 // 30 Nov: Harden-Runner blocks (egress-policy: block) every job of ours that releases, publishes or deploys, each with
 // its own list of hosts. The one exception, publish.yml's pypi job, stays on audit and says why in the workflow.
+describe("a check piped into tee still fails its step", () => {
+  type Step = { name?: string; run?: string; shell?: string; "continue-on-error"?: boolean };
+  type Wf = { defaults?: { run?: { shell?: string } }; jobs: Record<string, { defaults?: { run?: { shell?: string } }; steps?: Step[] }> };
+  /** GitHub's own shell is `bash -e`, without pipefail: `check | tee` then passes whatever `check` said. */
+  const unguarded = (step: Step, shell?: string): string[] => {
+    const run = step.run ?? "";
+    if ((step.shell ?? shell) === "bash" || /set -[a-z]*o pipefail/.test(run) || step["continue-on-error"]) return [];
+    return run
+      .replace(/\\\n/g, " ")
+      .split("\n")
+      .filter((l) => /\b(?:npx|npm|node|gh|python3?|scripts\/|fuzz\/|oasdiff)\b.*\| *tee\b/.test(l) && !/^\s*(?:#|(?:if .*then )?echo |\{ echo )/.test(l))
+      .filter((l) => !/\}? ?\| *tee\b.*$/.test(l) || !run.slice(run.indexOf(l) + l.length).trimStart().match(/^(?:code="\$\{PIPESTATUS\[0\]\}"|exit "\$\{PIPESTATUS\[0\]\}")/));
+  };
+
+  it("in every workflow: pipefail is on, or the first command's own exit code is read right after", () => {
+    const open: string[] = [];
+    let piped = 0;
+    for (const f of workflows) {
+      const wf = parseYaml(read(`${WF}/${f}`)) as Wf;
+      for (const [name, j] of Object.entries(wf.jobs))
+        for (const s of j.steps ?? []) {
+          if (/\| *tee\b/.test(s.run ?? "")) piped++;
+          for (const l of unguarded(s, j.defaults?.run?.shell ?? wf.defaults?.run?.shell)) open.push(`${f} ${name}: ${l.trim().slice(0, 90)}`);
+        }
+    }
+    expect(piped).toBeGreaterThan(20);
+    expect(open).toEqual([]);
+  });
+
+  it("finds one without it, and accepts each of the ways to be safe", () => {
+    const run = "npx tsx scripts/scan.ts | tee -a out";
+    expect(unguarded({ run })).toHaveLength(1);
+    expect(unguarded({ run, shell: "bash" })).toEqual([]);
+    expect(unguarded({ run: `set -o pipefail\n${run}` })).toEqual([]);
+    expect(unguarded({ run: `${run}\nexit "\${PIPESTATUS[0]}"` })).toEqual([]);
+    expect(unguarded({ run: 'echo "npm done" | tee -a out' })).toEqual([]);
+  });
+});
+
 describe("egress blocked where the release, the packages and the deploys are made", () => {
   const GITHUB = ["github.com:443", "api.github.com:443"];
   const ARTIFACTS = ["pipelines.actions.githubusercontent.com:443", "results-receiver.actions.githubusercontent.com:443"];

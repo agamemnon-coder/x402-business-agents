@@ -135,7 +135,8 @@ describe("with a token: the beacon on each counted public page, nowhere else", (
   it("is read from WEB_ANALYTICS_TOKEN by the Worker for both of its page answers", () => {
     const entry = readFileSync("worker/src/index.ts", "utf8");
     expect(entry).toMatch(/^\s+WEB_ANALYTICS_TOKEN\?: string;$/m);
-    expect(entry.match(/pageResponse\(req, [^\n]*webAnalyticsToken: env\.WEB_ANALYTICS_TOKEN \?\? null \}\)/g)).toHaveLength(2);
+    // 21 Dec 2026: the legal entity rides in the same options (src/lib/legalEntity.ts).
+    expect(entry.match(/pageResponse\(req, [^\n]*webAnalyticsToken: env\.WEB_ANALYTICS_TOKEN \?\? null(?:, legalEntity: env\.PURSER_LEGAL_ENTITY \?\? null, now: new Date\(\))? \}\)/g)).toHaveLength(2);
     expect(entry.match(/pageResponse\(/g)).toHaveLength(2);
   });
 });

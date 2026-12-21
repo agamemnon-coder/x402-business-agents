@@ -47,6 +47,7 @@ import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
+import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { resendEmail } from "../alerts.js";
 import { docChunks } from "./docChunks.js";
 import { SAMPLES } from "./samples.gen.js";
@@ -73,6 +74,8 @@ export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
 export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
   DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
+  /** The Worker's static files: the committed sanctions list is taken from there after a deploy (./sanctionsLoad.ts). */
+  ASSETS?: { fetch(req: Request): Promise<Response> };
   /**
    * The notary policies' genesis pins, per company (a Worker secret): {"<tenant id>": ["<sha256 hex>", ...]}. Each
    * company's engine gets its own entry only (src/notary/policyChain.ts notaryGenesisFor). Unset: no company has one.
@@ -84,6 +87,12 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key, a secret of the Worker (wrangler secret put); never in a file or a log. */
   KIT11_ANTHROPIC_API_KEY?: string;
+  /** Optional, not a secret: the owner's AI Gateway for Claude (src/lib/anthropicBase.ts); unset: api.anthropic.com. */
+  ANTHROPIC_GATEWAY_URL?: string;
+  /** Optional, off unless all three are set (src/lib/aiChain.ts): Claude through Amazon Bedrock when Anthropic's API is down. Plain vars, and one secret. */
+  AI_BEDROCK_REGION?: string;
+  AI_BEDROCK_MODELS?: string;
+  AWS_BEARER_TOKEN_BEDROCK?: string;
   /**
    * /try's live FX quote (./liveFx.ts): a service binding to the kit11 Worker's AwxFx entrypoint, which holds the
    * Airwallex sandbox key (cloud/wrangler.try.jsonc). purser-try only; never the product's deployment.
@@ -139,6 +148,12 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
+  // 21 Dec 2026: the official sanctions list the engine's gates screen against (src/compliance/sanctions/gate.ts), from
+  // the cloud's D1, stored there from this deployment's own file or by the platform owner (./sanctionsLoad.ts), checked
+  // before every action below; with none, the list counts as missing and payments above the limit to pay alone are held (fail closed).
+  const files = env.ASSETS;
+  const sanctions = cloudSanctionsList(sql, Date.now, files ? (path) => files.fetch(new Request(new URL(path, env.ORIGIN))) : undefined);
+  await sanctions.ensure();
   // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
   // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
   if (hasMlDsaKey(db)) await loadPasskeyMlDsa();
@@ -310,6 +325,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
     fileSandbox: async (doc, inbox) => host.fileSandbox(doc, inbox),
+    sandboxDocument: async (doc) => host.sandboxDocument(doc),
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
     sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).
@@ -363,12 +379,17 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // account found in it (src/policy/canary.ts) is this company's tamper alarm in the security log (./canaryAlarm.ts).
   // After each action too, the key log's new heads go to the witness and D1, and its new events and alarms to the owners.
   // And after each action, any revocation it made is mirrored to D1 before it answers (fail closed when D1 refuses).
-  return { api: canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
+  // Every action, the resume and the reconciliation run after the sanctions list in force was checked (./sanctionsLoad.ts).
+  const screened = withSanctionsList(restart, sanctions);
+  return { api: withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
 function withClaude(env: HostEnv, sql: ReturnType<typeof d1Sql>, tenantId: string) {
   // The demo's own switches and the company's pool (./tryClaude.ts), the ones the start answer's mode is read from.
-  const claude = tryClaudeAccess({ ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY }, sql, tenantId);
+  const claude = tryClaudeAccess({
+    ENGINE_CLAUDE: env.ENGINE_CLAUDE, KIT11_ANTHROPIC_API_KEY: env.KIT11_ANTHROPIC_API_KEY ?? process.env.KIT11_ANTHROPIC_API_KEY, ANTHROPIC_GATEWAY_URL: env.ANTHROPIC_GATEWAY_URL ?? process.env.ANTHROPIC_GATEWAY_URL,
+    AI_BEDROCK_REGION: env.AI_BEDROCK_REGION ?? process.env.AI_BEDROCK_REGION, AI_BEDROCK_MODELS: env.AI_BEDROCK_MODELS ?? process.env.AI_BEDROCK_MODELS, AWS_BEARER_TOKEN_BEDROCK: env.AWS_BEARER_TOKEN_BEDROCK ?? process.env.AWS_BEARER_TOKEN_BEDROCK,
+  }, sql, tenantId);
   return claude ? { claude } : {};
 }

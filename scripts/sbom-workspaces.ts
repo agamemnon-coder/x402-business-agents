@@ -1,7 +1,7 @@
 // npm run sbom:workspaces [-- --check]
 // Bills of materials (CycloneDX 1.6) for what the release's npm SBOM (docs/security/sbom.cdx.json) leaves out (P17-010):
 //   - every Rust workspace in the repository, one file each, from its Cargo.lock: the Purser Key firmware and its
-//     probes and board target, the verified guard core and its WASM build, the zero-knowledge host, guest, statement and
+//     probes, the verified guard core and its WASM build, the zero-knowledge host, guest, statement and
 //     verifier, the STARK prover, the MPC-TLS notary, the post-quantum key host and the ML-DSA WASM build. Each crate
 //     with its package URL (pkg:cargo), its registry SHA-256 where Cargo.lock has one, its source, and its dependencies;
 //   - the Python SDK (sdk/python): purser-client, standard library only (no runtime component), and the build tools
@@ -10,6 +10,9 @@
 // from the file's own content, so the same lockfiles give the same bytes; --check fails when a committed file is not what
 // the lockfiles give now (test/sbom-workspaces.test.ts runs it). The Purser OS image is not here: its package versions
 // are resolved when mkosi builds it, and a bill of them comes from that build (docs/security/sbom.md says so).
+// A workspace with no dependencies has no Cargo.lock and so no SBOM here: the Cardputer board target
+// (hardware/purser-key/firmware/targets/cardputer/purser-cardputer) is one since commit d4283fd9; it is only its own code.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -23,7 +26,6 @@ export const RUST_LOCKFILES: readonly { name: string; lock: string }[] = [
   { name: "purser-key-firmware", lock: "hardware/purser-key/firmware/Cargo.lock" },
   { name: "purser-key-size-probe", lock: "hardware/purser-key/firmware/size-probe/Cargo.lock" },
   { name: "purser-key-stack-probe", lock: "hardware/purser-key/firmware/stack-probe/Cargo.lock" },
-  { name: "purser-key-cardputer", lock: "hardware/purser-key/firmware/targets/cardputer/purser-cardputer/Cargo.lock" },
   { name: "mpctls", lock: "mpctls/Cargo.lock" },
   { name: "pq-key-host", lock: "node-linux/pq-key-host/Cargo.lock" },
   { name: "stark", lock: "stark/Cargo.lock" },
@@ -135,7 +137,12 @@ export function uncoveredLockfiles(root = ROOT): string[] {
     }
   };
   walk(root);
-  return found.filter((f) => !RUST_LOCKFILES.some((w) => w.lock === f)).sort();
+  // A lockfile git ignores is a local build's, not the repository's: the Cardputer target ignores its own (it has no
+  // dependencies), and a local `cargo test` there writes one. Without git, nothing is treated as ignored.
+  const candidates = found.filter((f) => !RUST_LOCKFILES.some((w) => w.lock === f));
+  const r = candidates.length ? spawnSync("git", ["check-ignore", "--stdin"], { cwd: root, input: candidates.join("\n"), encoding: "utf8" }) : null;
+  const ignored = new Set(r && r.status === 0 ? r.stdout.split("\n").filter(Boolean) : []);
+  return candidates.filter((f) => !ignored.has(f)).sort();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

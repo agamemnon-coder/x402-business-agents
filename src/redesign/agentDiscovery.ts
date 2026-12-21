@@ -7,6 +7,8 @@
 //                      e-mail only (src/business/pilotRequest.ts) and a person sends it.
 //   CONTACT_POINTS     the same steps as schema.org ContactPoints, added to every page's Organization (src/redesign/ui.ts).
 //   mcpCard()          /.well-known/mcp.json: where the read-only MCP server is, read from server.json (the registry entry).
+//   serverCard()       /.well-known/mcp/server-card.json: the same server as an MCP Server Card (SEP-2127, the
+//                      ext-server-card schema v1), which /.well-known/mcp.json also carries beside its own fields.
 //   ALTERNATE_LINKS    <link rel="alternate"> to llms.txt and the agent card, in every page's head.
 //
 // An agent can read, judge and recommend. It never signs a company up, approves or pays: a person decides. No personal
@@ -73,11 +75,54 @@ export function withContactPoints<T extends Record<string, unknown> | Record<str
 /** The Organization node for a page that has none of its own (/for-agents). */
 export const organizationLd = (site = SITE_URL) => ({ "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: site, logo: `${site}/icon.png`, sameAs: [REPO], contactPoint: contactPoints(site) });
 
-/** The MCP server, where an agent looks for one (/.well-known/mcp.json): read from server.json, the registry entry. */
-export function mcpCard(site = SITE_URL, server: Pick<typeof serverJson, "name" | "title" | "description" | "version" | "remotes"> = serverJson) {
+/** The MCP Server Card schema (SEP-2127; github.com/modelcontextprotocol/ext-server-card, v1). */
+export const SERVER_CARD_SCHEMA = "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json";
+/** The MCP revisions Purser Cloud's server speaks, newest first (cloud/src/claude/mcp.ts PROTOCOL_VERSIONS; a test holds them equal). */
+export const MCP_PROTOCOL_VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
+
+type ServerEntry = Pick<typeof serverJson, "name" | "title" | "description" | "version" | "remotes"> & Partial<Pick<typeof serverJson, "websiteUrl" | "repository" | "icons">>;
+
+/** server.json's streamable-http remote, which must be Purser Cloud's MCP address. */
+function cloudRemote(server: ServerEntry) {
   const remote = server.remotes.find((r) => r.type === "streamable-http");
   if (!remote || remote.url !== PURSER_CLOUD_MCP) throw new Error("server.json's remote is not Purser Cloud's MCP address");
+  return remote;
+}
+
+/**
+ * The MCP Server Card (/.well-known/mcp/server-card.json): identity and the remote, from server.json, so the card and
+ * the registry entry cannot differ. Tools are not listed (a card never lists them: a client asks tools/list).
+ */
+export function serverCard(site = SITE_URL, server: ServerEntry = serverJson) {
+  const remote = cloudRemote(server);
   return {
+    $schema: SERVER_CARD_SCHEMA,
+    name: server.name,
+    version: server.version,
+    description: server.description,
+    title: server.title,
+    ...(server.websiteUrl ? { websiteUrl: server.websiteUrl } : {}),
+    ...(server.repository ? { repository: server.repository } : {}),
+    ...(server.icons ? { icons: server.icons } : {}),
+    remotes: [{ ...remote, supportedProtocolVersions: [...MCP_PROTOCOL_VERSIONS] }],
+    _meta: {
+      "com.purseragent/discovery": {
+        cannot: "approve, pay, change a limit or write to the books: every payment above the limit needs the CFO's passkey (Face ID)",
+        money: "test money only",
+        auth: "Optional bearer token (a Purser connector token, or purser-demo-read-only for the made-up demo company); without one the client signs in by OAuth at the server's own host (RFC 9728 metadata there).",
+        documentation: [`${REPO}/blob/main/docs/mcp.md`, `${site}/docs#connect-ai`, `${site}/for-agents`],
+      },
+    },
+  };
+}
+
+/** The MCP server, where an agent looks for one (/.well-known/mcp.json): read from server.json, the registry entry. */
+export function mcpCard(site = SITE_URL, server: ServerEntry = serverJson) {
+  const remote = cloudRemote(server);
+  return {
+    // 21 Dec 2026: the Server Card's fields first ($schema, name, version, description, remotes), so a reader of the
+    // SEP-2127 shape finds them here too; Purser's own fields after, as before.
+    ...serverCard(site, server),
     schema: "purser.mcp-card/v1",
     name: server.name,
     title: server.title,

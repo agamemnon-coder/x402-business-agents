@@ -16,14 +16,14 @@
 
 | Owner | Version | Written | Review by | Reviewed by an adviser |
 |---|---|---|---|---|
-| The maintainer; for R1, R2 and R5, the deploying company (the controller) adopts or replaces it | 1.0 | 30 November 2026 | 30 May 2027, and when an activity's purpose, data or recipients change | No |
+| The owner of Purser (eenmanszaak, KvK 99470160); for R1, R2 and R5, the deploying company (the controller) adopts or replaces it | 1.1 (21 December 2026: R12 after the logs change, R16 added) | 30 November 2026 | 30 May 2027, and when an activity's purpose, data or recipients change | No |
 
 > [!IMPORTANT]
 > **A draft, not legal advice; not reviewed by an adviser.** Test money only: no real company's data is held. The
 > activities and their interests are those of the record of processing
 > ([gdpr.md](gdpr.md#record-of-processing-activities-art-30), from
 > [`src/compliance/gdpr.ts`](../../src/compliance/gdpr.ts)); `test/compliance-gdpr.test.ts` fails when an activity on
-> Art. 6(1)(f) has no assessment here. Where Purser is controller (R6, R8, R11, R12) these are Purser's own; where
+> Art. 6(1)(f) has no assessment here. Where Purser is controller (R6, R8, R11, R12, R14, R16) these are Purser's own; where
 > the company using Purser is controller (R1, R2, R5) they are a starting point for that company, which must make its
 > own.
 
@@ -145,15 +145,30 @@ Controller: Purser.
 | Step | Assessment |
 |---|---|
 | **Purpose test** | Delivering the pages a visitor asks for, finding faults and abuse in the logs of those requests, and, when switched on, knowing how many people read the public pages. A real interest in a working, safe site that its owner can judge by its readers. |
-| **Necessity test** | The request's URL and method and the request metadata Cloudflare's Workers Logs record. A page cannot be served without the request; a fault cannot be found without its log. No cookie is used. Counting readers: Cloudflare's own request counts include crawlers, so a count of people needs the page to report its view. Cloudflare Web Analytics does that with the least data on offer: no cookie, no browser storage, the address and referrer without query or fragment, the user agent and load timings; it runs only when the owner sets `WEB_ANALYTICS_TOKEN`, only on the public pages, never on the CFO's dashboard, the phone pages, `/inbox`, `/verify` or `/pilot-scope` ([worker/src/webAnalytics.ts](../../worker/src/webAnalytics.ts)). |
-| **Balancing test** | Visitors expect a website to log requests for operations. The logs are kept for the period of Cloudflare's plan, which the owner has **not checked yet**; a shorter, known period would weigh better. A cookieless page count by the host that already serves every request adds no new recipient and no profile across sites; Cloudflare says it does not fingerprint visitors. Whether it needs consent under the Dutch Telecommunicatiewet (Art. 11.7a, the ePrivacy rule on reading from a device) has **not been checked by counsel**; /privacy says it is used, and it is off unless set. |
-| **Outcome** | Passes, on the condition that the owner checks and records the Workers Logs period ([data-inventory.md](../privacy/data-inventory.md#purser-cloud-logs)) and considers switching the site Worker's invocation logs off as Purser Cloud's are. |
+| **Necessity test** | One log line per request: the method, the path without its query, the status and the time taken (`worker/src/requestLine.ts`; Purser Cloud's line names the route's pattern and the network cut short). A page cannot be served without the request; a fault cannot be found without its log. Since 21 December 2026 Cloudflare's invocation logs are off in every Worker's configuration (`worker/wrangler.jsonc`, as Purser Cloud's since 30 November; `test/workers-observability.test.ts`): they held the full URL with its query, the request's headers and Cloudflare's location fields for the visitor (city, postal code, latitude and longitude), none of which running the site needs. No cookie is used. Counting readers: Cloudflare's own request counts include crawlers, so a count of people needs the page to report its view. Cloudflare Web Analytics does that with the least data on offer: no cookie, no browser storage, the address and referrer without query or fragment, the user agent and load timings; it runs only when the owner sets `WEB_ANALYTICS_TOKEN`, only on the public pages, never on the CFO's dashboard, the phone pages, `/inbox`, `/verify` or `/pilot-scope` ([worker/src/webAnalytics.ts](../../worker/src/webAnalytics.ts)). |
+| **Balancing test** | Visitors expect a website to log requests for operations. The lines hold nothing of the visitor (no address, no browser, no location) and Workers Logs keep them at most 7 days (Cloudflare's documented maximum, read 21 December 2026). A cookieless page count by the host that already serves every request adds no new recipient and no profile across sites; Cloudflare says it does not fingerprint visitors. Whether it needs consent under the Dutch Telecommunicatiewet (Art. 11.7a, the ePrivacy rule on reading from a device) is weighed in [gdpr.md](gdpr.md#cookies-and-device-storage-telecommunicatiewet-117a) (Counsel: open); /privacy says it is used, and it is off unless set. |
+| **Outcome** | Passes. Conditions met since 30 November: the logs hold no visitor's address or location and are short-lived. Left: the owner confirms the plan's own Workers Logs period in the dashboard ([owner-checklist.md](../privacy/owner-checklist.md)). |
+
+<a id="r16"></a>
+
+## R16: security reports
+
+Controller: Purser. The security contact (`security@purseragent.com` in `/.well-known/security.txt`), routed by
+Cloudflare Email Routing to the owner's mailbox, and GitHub's private vulnerability reports ([SECURITY.md](../../SECURITY.md)).
+
+| Step | Assessment |
+|---|---|
+| **Purpose test** | Hearing about a weakness from the person who found it, fixing it, and answering or crediting them. Recital 49 names network and information security as a legitimate interest, and a vulnerability contact is what RFC 9116 and the EU's vulnerability-handling rules expect of a product. |
+| **Necessity test** | The reporter's address or GitHub account, the name they choose to give and the report. Without an address there is no answer; nothing else is asked for. |
+| **Balancing test** | The reporter chooses to write and expects to be answered and, if they wish, credited. A report may describe someone else's data only if the reporter puts it in; it is read by the owner alone and not shared, except a fix's advisory, which names the reporter only with their consent. |
+| **Outcome** | Passes. Kept while the report is open and a year after it is closed (proposed; the owner to confirm), then only the published advisory. |
 
 ## Not on (f)
 
 - **R3, R4, R7, R9** (the company's books, payments, alerts and receivables): contract (b) and bookkeeping (c).
 - **R10** (pilot requests): steps at the person's request before a contract (b) ([src/business/pilotRequest.ts](../../src/business/pilotRequest.ts)).
 - **R13** (privacy questions and requests): answering a request under Arts. 12 to 22, a legal obligation (c).
+- **R15** (legal holds): a legal obligation to keep the records (c).
 
 ## See also
 

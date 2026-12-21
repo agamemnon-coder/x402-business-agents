@@ -6,6 +6,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { INDEXABLE_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, isIndexable } from "../src/lib/siteIndex.js";
 import { SITE_URL } from "../src/ui/meta.js";
 import { pageResponse } from "../worker/src/core.js";
+import { AGENT_LINKS } from "../src/lib/agentReadiness.js";
 import { TRY_CANONICAL_LINK } from "../cloud/src/tryPage.js";
 
 const BASE = "https://relay.example.test";
@@ -19,13 +20,15 @@ describe("the site's index", () => {
       expect(res.status, path).toBe(200);
       expect(res.headers.get("content-type"), path).toMatch(/^text\/html/);
       expect(res.headers.get("x-robots-tag"), path).toBeNull();
-      expect(res.headers.get("link"), path).toBe(`<${canonicalUrl(path)}>; rel="canonical"`);
+      // The canonical address, the page's Markdown twin (worker/src/core.ts markdownResponse), then the agent links.
+      const md = new URL(canonicalUrl(path)).pathname;
+      expect(res.headers.get("link"), path).toBe(`<${canonicalUrl(path)}>; rel="canonical", <${md}.md>; rel="alternate"; type="text/markdown", ${AGENT_LINKS}`);
     }
     // 21 Nov: /t0 is merged into /books and answers 301 there.
     expect(get("/t0")!.status).toBe(301);
     expect(get("/t0")!.headers.get("location")).toBe("/books");
     // Home's canonical is /home, as its own <link rel="canonical">.
-    expect(get("/")!.headers.get("link")).toBe(`<${SITE_URL}/home>; rel="canonical"`);
+    expect(get("/")!.headers.get("link")).toBe(`<${SITE_URL}/home>; rel="canonical", </home.md>; rel="alternate"; type="text/markdown", ${AGENT_LINKS}`);
     expect(pages.home).toContain(`<link rel="canonical" href="${SITE_URL}/home">`);
   });
 
@@ -64,7 +67,8 @@ describe("the site's index", () => {
     const robots = get("/robots.txt")!;
     expect(robots.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(await robots.text()).toBe(ROBOTS_TXT);
-    expect(ROBOTS_TXT).toMatch(/^User-agent: \*\n/);
+    // The content signals' explanation comes first (comments), then the group for every crawler.
+    expect(ROBOTS_TXT.split("\n").find((l) => l && !l.startsWith("#"))).toBe("User-agent: *");
     expect(ROBOTS_TXT).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
     for (const p of ["/api/", "/approve/", "/enrol", "/policy", "/try/sign"]) expect(ROBOTS_TXT).toContain(`Disallow: ${p}\n`);
     for (const p of INDEXABLE_PATHS) expect(ROBOTS_TXT.split("\n").filter((l) => l.startsWith("Disallow: ")).some((l) => p.startsWith(l.slice("Disallow: ".length))), p).toBe(false);

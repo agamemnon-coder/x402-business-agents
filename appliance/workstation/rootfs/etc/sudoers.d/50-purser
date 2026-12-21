@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Purser OS Workstation: sudo, tightened (ROADMAP #795 until run0 replaces it). The owner still updates with
+# `sudo bootc upgrade`; what changes is how long a password lasts and what a command run through sudo can reach.
+#   use_pty              every command gets its own pseudo-terminal: a program run as root cannot push keystrokes back
+#                        into the owner's shell after sudo returns (TIOCSTI-style injection)
+#   timestamp_timeout=5  the password is asked again after 5 idle minutes (Fedora's default is 5 too, said here so an
+#                        update cannot lengthen it); timestamp_type=tty keeps it to the terminal it was typed in
+#   passwd_tries=3       three tries, then sudo stops (and pam_faillock counts them where it is on)
+#   !pwfeedback          no asterisks while the password is typed: its length is not shown on screen
+#   logfile              each sudo command is also written to /var/log/sudo.log (root only), besides the journal
+#   !visiblepw           never ask for a password where it would be echoed
+Defaults use_pty
+Defaults timestamp_timeout=5
+Defaults timestamp_type=tty
+Defaults passwd_tries=3
+Defaults !pwfeedback
+Defaults !visiblepw
+Defaults logfile="/var/log/sudo.log"

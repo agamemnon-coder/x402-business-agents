@@ -12,9 +12,12 @@ import { loadRecord } from "../redesign/run.js";
 import { proofData, RECEIPT_SAMPLE_FILE } from "../redesign/agentData.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import ts from "typescript";
-import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, homeWithTrySign, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS } from "../servers/dashboard.js";
+import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, homeWithTrySign, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
+import { legalRouteFor } from "../lib/legalEntity.js";
 import { agentCard, llmsFull, pilotOffer } from "../redesign/forAgents.js";
-import { mcpCard } from "../redesign/agentDiscovery.js";
+import { mcpCard, serverCard } from "../redesign/agentDiscovery.js";
+import { agentSkills } from "../redesign/agentSkills.js";
+import { aiCatalog } from "../lib/aiCatalog.js";
 import { agentFiles } from "../redesign/agentFiles.js";
 import type { Pages } from "../../worker/src/core.js";
 import { trySignOn } from "../try/sign.js";
@@ -30,8 +33,18 @@ import { APP_ICON_PNGS } from "../pwa/icons.gen.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
 import type { AppFiles } from "../../worker/src/pwa.js";
 import { inlinePhonePage } from "../approve/integrity.js";
+import { readIndexNowKey } from "../lib/indexNow.js";
+import { htmlToMarkdown } from "../lib/htmlMarkdown.js";
+import { INDEXABLE_PATHS, canonicalUrl } from "../lib/siteIndex.js";
+import { SITE_URL } from "../ui/siteUrl.js";
+import { tryPage as cloudTryPage } from "../../cloud/src/tryPage.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+/** The Agent Skills discovery index and the SKILL.md files it names (src/redesign/agentSkills.ts), from the repository. */
+const SKILLS_BUILT = (() => { const k = agentSkills((p) => read(`../../${p}`)); return { index: JSON.stringify(k.index, null, 2), files: k.files, list: k.index.skills }; })();
+const AGENT_SKILLS = { index: SKILLS_BUILT.index, files: SKILLS_BUILT.files };
+/** /.well-known/ai-catalog.json (src/lib/aiCatalog.ts): every agent surface, each skill with the index's own digest. */
+const AI_CATALOG = JSON.stringify(aiCatalog(SKILLS_BUILT.list), null, 2);
 
 /**
  * The installed app's start page loads its script and stylesheet from the Worker itself; nothing inline, nothing else.
@@ -145,7 +158,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
   const phone = phonePages(client, css);
   // The month-end pack (DOWNLOADS) rides with the images: served the same way, at /assets/<name>, under its own type.
   const images = { ...Object.fromEntries(Object.entries({ ...LOGOS, ...FILM_STILLS, ...DOWNLOADS }).map(([name, l]) => [name, { type: l.type, data: l.body.toString("base64") }])), ...APP_IMAGES };
-  return {
+  const pages: Pages = {
     // Every public page carries the same link-preview tags and favicon (jury QA, 6 Nov, Q5): the pages built in
     // src/servers/dashboard.ts carry them already (src/ui/meta.ts withMeta), the redesign's write their own.
     // The installed app's tags (src/pwa/manifest.ts) on the relay's dashboard only: the runner's local page has no manifest.
@@ -159,8 +172,10 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     proofJson: JSON.stringify(proofData(), null, 2),
     // For AI assistants and buying agents (12 Dec 2026; src/redesign/forAgents.ts): the guide, the A2A card, the pilot
     // offer, the checkable facts and llms-full.txt.
-    agentGuide: { page: flow(FOR_AGENTS_PAGE), csp: FOR_AGENTS_CSP, card: JSON.stringify(agentCard(), null, 2), pilot: JSON.stringify(pilotOffer(), null, 2), facts: read("../../docs/evidence/agent-facts.json"), mcp: JSON.stringify(mcpCard(), null, 2), files: agentFiles(), ...(LLMS ? { llmsFull: llmsFull(LLMS) } : {}) },
+    agentGuide: { page: flow(FOR_AGENTS_PAGE), csp: FOR_AGENTS_CSP, card: JSON.stringify(agentCard(), null, 2), pilot: JSON.stringify(pilotOffer(), null, 2), facts: read("../../docs/evidence/agent-facts.json"), mcp: JSON.stringify(mcpCard(), null, 2), serverCard: JSON.stringify(serverCard(), null, 2), skills: AGENT_SKILLS, aiCatalog: AI_CATALOG, files: agentFiles(), ...(LLMS ? { llmsFull: llmsFull(LLMS) } : {}) },
     receiptSample: RECEIPT_SAMPLE,
+    // IndexNow (src/lib/indexNow.ts): the site's key, public by design, served at /<key>.txt.
+    indexNowKey: readIndexNowKey(),
     ...(T0_READBACK ? { t0Readback: T0_READBACK } : {}),
     tryAgentsRecorded: TRY_AGENTS_RECORDED,
     month: monthPage(),
@@ -186,6 +201,14 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     press: flow(PRESS_PAGE),
     // /trust (16 Dec 2026, src/redesign/trust.ts): a buyer's privacy and security questions, each routed to its record.
     trust: flow(TRUST_PAGE),
+    // The legal pages (21 Dec 2026, src/redesign/legal.ts): /terms and /dpa ride along; the Worker serves them only with
+    // PURSER_LEGAL_ENTITY (src/lib/legalEntity.ts).
+    legal: Object.fromEntries(Object.entries(LEGAL_PAGES).map(([k, v]) => [k, { page: flow(v.page), csp: v.csp }])) as NonNullable<Pages["legal"]>,
+    // /nl (21 Dec 2026, src/redesign/nl.ts): Purser in Dutch, Home's hreflang pair.
+    nl: flow(NL_PAGE),
+    // The answer pages (21 Dec 2026, src/redesign/answers.ts): /answers and /answers/<slug>, each from docs/growth/answers/.
+    answers: Object.fromEntries(Object.entries(ANSWER_PAGES).map(([k, v]) => [k, { page: flow(v.page), csp: v.csp }])),
+    legalTerms: LEGAL_TERMS,
     status: flow(STATUS_PAGE),
     books: flow(BOOKS_PAGE),
     home: flow(home.page),
@@ -220,8 +243,44 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     images,
     versions: assetVersions(FONT, images),
     app: appFiles(css, images),
-    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, press: PRESS_CSP, trust: TRUST_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: home.csp, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
+    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: home.csp, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
   };
+  // 21 Dec 2026 (Markdown for agents): each public page as Markdown, from the page the site serves (src/lib/htmlMarkdown.ts).
+  pages.markdown = publicMarkdown(pages);
+  return pages;
+}
+
+/** The Pages key of each public page that is one of the bundle's own strings (the rest: below). */
+const PUBLIC_KEYS: Readonly<Record<string, keyof Pages>> = {
+  "/home": "home", "/watch": "watch", "/proof": "proof", "/verify": "verify", "/runs": "runs", "/trace": "trace", "/security": "security", "/docs": "docs",
+  "/books": "books", "/status": "status", "/airwallex": "airwallex", "/airwallex/calls": "awxCalls", "/alta": "metal", "/visa": "visa", "/claude": "claude",
+  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope",
+  "/press": "press", "/trust": "trust", "/nl": "nl",
+};
+
+/**
+ * Each public page as Markdown, by canonical path (Markdown for agents; worker/src/core.ts markdownResponse): from the
+ * HTML the site serves for it. /try is Purser Cloud's page in production (the site passes it on), so its Markdown is
+ * read from that page (its no-script content: what the demo is and its sample invoice), not the site's old copy.
+ */
+export function publicMarkdown(p: Pages): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const path of new Set(INDEXABLE_PATHS.map((x) => new URL(canonicalUrl(x)).pathname))) {
+    const agent = /^\/agents\/([a-z]+)$/.exec(path)?.[1];
+    // The always-public legal pages (src/redesign/legal.ts) are their own entries; /terms and /dpa are not indexed here.
+    // The always-public legal pages and policies (src/lib/legalEntity.ts LEGAL_ROUTES); the gated agreements are not indexed here.
+    const legalKey = legalRouteFor(path, false)?.key;
+    const answerKey = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]+)$/.exec(path)?.[1];
+    const html = legalKey ? p.legal?.[legalKey]?.page
+      : answerKey ? p.answers?.[answerKey]?.page
+      : path === "/try" ? cloudTryPage("markdown", { origin: SITE_URL, rpId: new URL(SITE_URL).hostname })
+      : path === "/for-agents" ? p.agentGuide?.page
+      : agent ? p.agents?.[agent]?.page
+      : (p[PUBLIC_KEYS[path]!] as string | undefined);
+    if (!html) throw new Error(`${path}: no page in the bundle for its Markdown`);
+    out[path] = htmlToMarkdown(html, { url: canonicalUrl(path) });
+  }
+  return out;
 }
 
 /**

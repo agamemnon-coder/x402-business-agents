@@ -127,8 +127,8 @@ describe("the call: Opus with the runner's tools, effort medium, 8 s, the reques
   it("gives up after 8 s a call on the Worker, and after its deadline for the run; an error carries none of the API's words", async () => {
     expect(AGENT_LINE_TIMEOUT_MS).toBe(8_000);
     expect(ADVICE_DEADLINE_MS).toBe(15_000);
-    expect(readFileSync(new URL("../worker/src/agentLine.ts", import.meta.url), "utf8")).toContain("claudeAgentAsk(env.ANTHROPIC_API_KEY, fetcher, AGENT_LINE_TIMEOUT_MS)");
-    expect(readFileSync(new URL("../worker/src/index.ts", import.meta.url), "utf8")).toContain("advisor: treasuryAdvisorSource(this.env, fetch)");
+    expect(readFileSync(new URL("../worker/src/agentLine.ts", import.meta.url), "utf8")).toContain("claudeAgentAsk(env.ANTHROPIC_API_KEY, fetcher, AGENT_LINE_TIMEOUT_MS, anthropicBaseUrl(env))");
+    expect(readFileSync(new URL("../worker/src/index.ts", import.meta.url), "utf8")).toContain("advisor: treasuryAdvisorSource(this.env, aiFetch(this.env)),");
     const slow = await adviseTry(claudeAgentAsk("k", fakeApi({ hang: true }).f, 30), FACTS, []);
     expect(slow).toMatchObject({ advice: null, why: "the live agent did not answer in time, or not in the expected shape" });
     const late = await adviseTry(() => new Promise(() => undefined), FACTS, [], { deadlineMs: 20 });

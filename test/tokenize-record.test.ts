@@ -3,6 +3,7 @@
 // source ledger, with no request; the block shows only when a record exists, and every number and link in it is read
 // from that record. Both states of the page are held here: without a record it is byte for byte the page it was.
 // The run recorded here ran on the in-memory chain (test/support/tokenizeWorld.ts); it is never written to docs/runs.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import Database from "better-sqlite3";
@@ -256,8 +257,8 @@ describe("/metal: the invoice-token block, only with a run record", () => {
     const style = (html: string) => /<style>([\s\S]*?)<\/style>/.exec(html)![1];
     expect(style(withRecord())).toBe(style(without()));
     // No record is committed until a live run is recorded: the page the site serves is the one without.
-    if (!tokenizeRunFile()) { expect(tokenizeRun()).toBeNull(); expect(METAL_PAGE).toBe(without()); }
-    else expect(METAL_PAGE).toBe(metalPage(run, tokenizeRun()));
+    if (!tokenizeRunFile()) { expect(tokenizeRun()).toBeNull(); expect(METAL_PAGE).toBe(withSeo(without(), "/alta")); }
+    else expect(METAL_PAGE).toBe(withSeo(metalPage(run, tokenizeRun()), "/alta")); // 21 Dec 2026: the served page carries its search head (src/redesign/seoHead.ts)
     // 275 without the block since the jury panel of 12 Nov (the four mandates in one table; test/site-v4.test.ts). +50, 12 Nov wire-in: "Face ID signs on chain".
     expect(visibleWords(without())).toBeLessThanOrEqual(330); // 21 Nov, the owner (Max): "a supplier raises its price, and you see it refused on chain. That has to go at the top, not so much text": the price-rise scene first, the rest folded (293 as built; 680 before). +17, 19 Nov (the owner: "lead with the strongest live-proven result"): the opening facts from the newest records, the 19 Nov series (21 paid inside the mandate, all 3 attempts outside it refused on chain, a tx each) and the 19 Nov anchor with its MATCH (test/site-v4.test.ts); // +70, 19 Nov (owner: "show the evidence where judges look"): the "Live on Alta" strip, the wall's own tiles (as test/browser/pages.check.ts); // +17, 15 Nov: /alta says why the Sourcing cap is higher after #24; +110, Metal Award 15 Nov: /alta opens with three facts (refused on chain, two passkey owners, the anchor), each with its tx and record, and the main run's count; +11, judge scan 14 Nov: each figure's mandate said ("at #24, the first bind", "the terms as the main run ended (3 Nov)"); +6, partner scan 14 Nov: "Purser's entry for the Metal Award." under the heading; +15, the final review 13 Nov (FACEID_SEPARATE_RUN, the recorded snapshot); +95 (owner's redesign, 13 Nov: one picture of a paid and a refused payment, three charts with their direct labels, four mandate cards and the replace in three steps; the table of the four mandates moved into a fold); +5, jury check 12 Nov: "Since 12 Nov it does"; +5, jury 13 Nov: "the cap at the time" (333 as built)
   });

@@ -114,6 +114,13 @@ No other release branches. The submission tags are lightweight tags on GitHub: `
 every release since v1.5.0 carries SLSA Build Level 3 provenance and an attested SBOM, signed with Sigstore by the
 release workflow).
 
+## Security support periods
+
+Each product's security support period (the Cyber Resilience Act's, at least five years for a product on the market) is
+declared in [docs/security/support-periods.md](docs/security/support-periods.md) and on the `/security` page. Nothing of
+Purser is on the market yet: Purser OS, the Purser Key firmware, the npm packages and Purser Cloud are each pre-release,
+with no support period running; at each product's first release it gets 5 years of security updates.
+
 ## Scope
 
 | ✅ In scope | ❌ Out of scope |

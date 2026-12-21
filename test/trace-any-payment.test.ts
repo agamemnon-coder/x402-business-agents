@@ -3,6 +3,7 @@
 // transfer went through a proposal); every chain is complete or says which step it lacks and why; every id and link
 // matches the main run's record; the companion record (docs/demo/main-run-trace.json) agrees with the record and with
 // reconcile, carries its label, and holds nothing private.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { doubleEntry, trialBalance } from "../src/accounting/books.js";
@@ -253,7 +254,7 @@ describe("/trace: the page and its links", () => {
     expect(TRACE_CSP).toMatch(/^default-src 'none'; style-src 'sha256-[^']+'; font-src 'self'/);
     expect(TRACE_CSP).not.toMatch(/script-src|unsafe-inline/);
     const pages = buildPages();
-    expect(pages.trace).toBe(tracePage());
+    expect(pages.trace).toBe(withSeo(tracePage(), "/trace")); // 21 Dec 2026: with its search head (src/redesign/seoHead.ts)
     const res = pageResponse(new Request("https://kit11.example/trace"), pages)!;
     expect([res.status, res.headers.get("content-security-policy")]).toEqual([200, TRACE_CSP]);
   });

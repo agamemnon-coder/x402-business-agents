@@ -9,6 +9,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { isStandIn, markStandIn } from "../claude/models.js";
 import type { Asker } from "../ap/read.js";
 import { PRICES } from "../claude/pricing.js";
+import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
+import { aiFetch, type AiChainEnv } from "../lib/aiChain.js";
 import type { DB } from "../db/open.js";
 
 /** What an action may still spend on Claude, in micro-USD. */
@@ -70,10 +72,15 @@ export function worstCaseMicros(model: string, maxTokens: number, promptChars: n
 
 /**
  * The Anthropic client of a visitor's company (the engine in the cloud): a call that takes more than 30 seconds is a
- * labelled fallback, and the SDK retries nothing (a retry would be a second call outside the action's budget).
+ * labelled fallback, and the SDK retries nothing (a retry would be a second call outside the action's budget). `baseURL`:
+ * Anthropic's API, or the owner's AI Gateway in front of it (../lib/anthropicBase.ts); always stated, so the SDK never
+ * takes one from the environment.
  */
-export function tryClaudeClient(apiKey: string): Anthropic {
-  return new Anthropic({ apiKey, timeout: 30_000, maxRetries: 0 });
+export function tryClaudeClient(apiKey: string, baseURL: string = ANTHROPIC_DIRECT, chain?: AiChainEnv): Anthropic {
+  // 21 Dec 2026, `chain` (the Worker's env; src/lib/aiChain.ts): an answer of 429/5xx/529 (not billed) is tried again a
+  // bounded number of times, then on Claude through Bedrock where the owner configured it. A timeout or a broken
+  // connection may have been billed, so it stops there (unsure "stop"): the action's budget keeps counting it once.
+  return new Anthropic({ apiKey, baseURL, timeout: 30_000, maxRetries: 0, ...(chain ? { fetch: aiFetch(chain, { unsure: "stop" }) } : {}) });
 }
 
 /** The most an agent's answer may hold in a visitor's company (task A6). */

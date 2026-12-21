@@ -30,6 +30,10 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 21 Dec 2026, later (the tap-target check): pageSha256 renewed: the footer's links are 44 px tall up to 430 px wide.
+    // 21 Dec 2026 (the owner: "a footer full with everything"): pageSha256 renewed: the footer carries the site's
+    // navigation in columns (src/ui/footerNav.ts, its style after CSS), the legal regions and the year's slot; CSS, the
+    // header, More and nav are byte for byte as before.
     // 13 Dec 2026, later (the design pass: green only for money gained, amber only for built-not-live, mono micro-labels):
     // pageSha256 renewed; the header, More, nav and their CSS are byte for byte as before.
     // 13 Dec 2026 (the owner: "no green anywhere"): cssSha256 and pageSha256 renewed: the tokens --ok and --metal (and their
@@ -63,6 +67,7 @@ describe("the site's header, byte for byte as before", () => {
     // cards' lit edge and the primary button's glow; header(), HEADER_CSS, NAV_CSS and MORE_CSS are byte for byte as before.
     // 21 Nov: header, More and pageSha256 renewed: "For companies" (/business) leads the More menu and the footer.
     // 20 Nov: pageSha256 renewed: "Privacy" joined the More menu and the footer (outside audit, finding 3.4).
+    // 21 Dec 2026: pageSha256 renewed: the footer's Legal column links the acceptable use policy, responsible disclosure and cookies.
     // 15 Dec 2026: pageSha256 renewed: the site's address is purseragent.com (src/ui/siteUrl.ts); with it put back, the old hash.
     // 15 Nov: pageSha256 renewed: "Agents negotiate" left the More menu (Max; /try/negotiate has a card on Home).
     // 13 Dec 2026 (the owner: Claude out of the menu): header, More and pageSha256 renewed; nothing else moved.

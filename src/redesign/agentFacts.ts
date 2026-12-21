@@ -4,9 +4,21 @@
 // docs/evidence/agent-facts.json; test/agent-guide.test.ts holds it to what the records give now.
 
 import { createHash } from "node:crypto";
+import { BRAND, BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, NL_PATH } from "../lib/seo.js";
+import { SITE_URL } from "../ui/siteUrl.js";
 
 export interface AgentFact { id: string; claim: string; value: string | number; record: string; record_sha256: string }
-export interface AgentFacts { schema: "purser.agent-facts/v1"; version: string; how_to_verify: string; facts: AgentFact[]; bundle_sha256: string }
+/**
+ * Who Purser is (21 Dec 2026, search and answer engines): its name and the names it goes by, what it is not (the ship's
+ * officer), the words people search for it with in English and Dutch, and its pages. No figure: the facts carry those.
+ */
+export interface AgentAbout { name: string; alternate_names: string[]; disambiguation: string; categories: { en: string[]; nl: string[] }; pages: Record<string, string> }
+export interface AgentFacts { schema: "purser.agent-facts/v1"; version: string; how_to_verify: string; about: AgentAbout; facts: AgentFact[]; bundle_sha256: string }
+
+/** The facts' "about": src/lib/seo.ts's brand and category words, and the pages an assistant should link. */
+export const agentAbout = (site = SITE_URL): AgentAbout => ({ name: BRAND, alternate_names: [...BRAND_ALIASES], disambiguation: BRAND_DISAMBIGUATION,
+  categories: { en: [...CATEGORY_PHRASES.en], nl: [...CATEGORY_PHRASES.nl] },
+  pages: { home: `${site}/home`, dutch: `${site}${NL_PATH}`, press: `${site}/press`, for_agents: `${site}/for-agents`, try: `${site}/try`, pilot: `${site}/business#pilot`, llms: `${site}/llms.txt` } });
 
 type Read = (path: string) => string;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -32,8 +44,14 @@ export function buildAgentFacts(read: Read): AgentFacts {
   const tr = JSON.parse(read("docs/security/master-checklist/tracker.json")) as { items?: { status: string }[] } | { status: string }[];
   const items = Array.isArray(tr) ? tr : tr.items ?? [];
   add("checklist-done", "Security and business checklist items done, of all tracked", `${items.filter((i) => i.status === "done").length} of ${items.length}`, "docs/security/master-checklist/tracker.json");
+  // 21 Dec 2026: the brand's disambiguation (said in llms.txt) and the awards, from Airwallex's announcement as committed.
+  add("brand", "What Purser is, and what it is not", BRAND_DISAMBIGUATION, "llms.txt");
+  const aw = JSON.parse(read("docs/evidence/airwallex-hackathon-2026.json")) as { event: string; awards: string[]; prize_usd: number; source: { published: string } };
+  add("awards", "Awards Purser won, as the organiser announced them", `${aw.awards.join(", ")} at the ${aw.event} (announced ${aw.source.published})`, "docs/evidence/airwallex-hackathon-2026.json");
+  add("award-prize-usd", "Prize money across those awards, in US dollars", aw.prize_usd, "docs/evidence/airwallex-hackathon-2026.json");
   add("money", "Money in Purser so far", "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet", "llms.txt");
   const body = { schema: "purser.agent-facts/v1" as const, version: pkg.version,
+    about: agentAbout(),
     how_to_verify: "Fetch each record from https://github.com/agamemnon-coder/x402-business-agents at the version's tag (or main), hash its bytes with SHA-256 and compare with record_sha256; bundle_sha256 is SHA-256 of the facts array in canonical JSON (keys sorted, no spaces).",
     facts };
   return { ...body, bundle_sha256: sha(canonical(facts)) };

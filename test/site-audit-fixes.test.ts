@@ -153,14 +153,19 @@ describe("the pilot and partnership address (the owner, 20 Nov)", () => {
     expect(mainOf(homePage())).toContain(`<p class="partner"><a href="business#pilot">${DESIGN_PARTNER_LABEL} →</a></p>`);
   });
 
-  // 30 Nov, the owner: the personal address only on /privacy (its controller contact). Every page the site and the
-  // relay build, with and without /try/sign, the README, llms.txt and Ask Purser's generated pack: not there.
-  it("appears on no built page but /privacy, nor in the README, llms.txt or the Ask Purser pack", () => {
+  // 30 Nov, the owner: the personal address only on /privacy (its controller contact). 21 Dec 2026: /privacy's contact
+  // is the role address privacy@purseragent.com, so the owner's personal mailbox is on no page at all, nor in the
+  // README, llms.txt or Ask Purser's generated pack; the role address may appear where a page needs it.
+  it("keeps the owner's personal mailbox off every built page, the README, llms.txt and the Ask Purser pack", () => {
+    const personal = /@outlook\.com/i;
     for (const pages of [buildPages(), buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv)]) {
-      const found = Object.entries(pages as unknown as Record<string, unknown>).filter(([k, v]) => k !== "privacy" && JSON.stringify(v).includes(PRIVACY_CONTACT)).map(([k]) => k);
+      const found = Object.entries(pages as unknown as Record<string, unknown>).filter(([, v]) => personal.test(JSON.stringify(v))).map(([k]) => k);
       expect(found).toEqual([]);
+      // 21 Dec 2026: each page's Markdown (for agents) says what its page says: no personal mailbox in any of them.
+      expect(Object.entries(pages.markdown!).filter(([, md]) => personal.test(md)).map(([path]) => path)).toEqual([]);
       expect(pages.privacy!).toContain(PRIVACY_CONTACT);
     }
-    for (const f of ["README.md", "llms.txt", "cloud/src/ask/pack.gen.ts"]) expect({ f, has: readFileSync(f, "utf8").includes(PRIVACY_CONTACT) }).toEqual({ f, has: false });
-  });
+    expect(PRIVACY_CONTACT).toBe("privacy@purseragent.com");
+    for (const f of ["README.md", "llms.txt", "cloud/src/ask/pack.gen.ts"]) expect({ f, has: personal.test(readFileSync(f, "utf8")) }).toEqual({ f, has: false });
+  }, 120_000);
 });

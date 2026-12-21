@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { secretsIn } from "../../src/demo/runLedger.js";
 import { TRACE_FILE } from "../../src/demo/runTrace.js";
 import { EXPLORER_TX } from "../../src/metal/network.js";
+import { REPO_URL } from "../../src/ui/footerNav.js";
 
 const leaves = (v: unknown, key = ""): [string, string][] => Array.isArray(v) ? v.flatMap((x) => leaves(x, key)) : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => leaves(x, k)) : [[key, String(v)]];
 
@@ -37,7 +38,11 @@ const PATTERNS: [string, RegExp][] = [
 // purseragent.com (15 Dec 2026): the site's own domain, the same Worker as kit11.
 const HOSTS = ["testnet.metalntwx.com", "purseragent.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "www.w3.org", "schema.org"];
 
-export function privateFindings(text: string, o: { known64: Set<string>; known40: Set<string>; record?: boolean }): string[] {
+export function privateFindings(page: string, o: { known64: Set<string>; known40: Set<string>; record?: boolean }): string[] {
+  // 21 Dec 2026 (the full site footer and the per-page JSON-LD's sameAs): a page links the project's public repository.
+  // That exact address is cut out as plain text, like the explorer's prefix below; any other GitHub address, or the
+  // repository's address in a record, is still found.
+  const text = o.record ? page : page.split(REPO_URL).join(" ");
   const found: string[] = [];
   for (const [what, re] of PATTERNS) { const m = re.exec(text); if (m) found.push(`${what}: ${m[0].slice(0, 60)}`); }
   // A CSV's column names (its first lines: the pack's label, then the header).

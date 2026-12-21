@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-export const ZK_VERIFY_WASM_SHA256 = "a0ebc1ca2ace74caad2d10c49ee17636d3700cf5e96aa25b7ca8f964e4ec70c6";
+export const ZK_VERIFY_WASM_SHA256 = "bf0ab82ece8b34790815ce38ce642735bf3340a06a9f4af79ccb3950c2beacb6";
 export const ZK_GUARD_IMAGE_ID = "f56af81df78abb8afd4c021c17498e7276527cf08eda686561c6c524ee3a65d8";
 export const ZK_VERIFY_WASM_URL = new URL("../../verified/zk/verify-wasm/purser_zk_verify.wasm", import.meta.url);
 

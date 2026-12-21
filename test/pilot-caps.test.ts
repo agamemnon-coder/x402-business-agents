@@ -23,6 +23,7 @@ import { isTestIban } from "../src/config/testIbans.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import type { Sql } from "../cloud/src/store.js";
+import { recordTestKyb } from "./support/pilotKyb.js";
 
 const NOW = new Date("2026-12-10T10:00:00Z");
 
@@ -32,8 +33,8 @@ async function cloudSql() {
   await sql.exec(SCHEMA);
   const set = (k: string, v: string) => sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, checkSwitch(k, v)]);
   await set("awx_act", "on"); await set("awx_act_company_cents_day", "100000"); await set("awx_act_global_cents_day", "500000");
-  const pilot = (tenantId: string, eur: { invoice: number; day: number; month: number; budget: number }) =>
-    setCompanyMode(sql, tenantId, { sandbox: true, pilot: true, caps: { invoice_max_cents: eur.invoice * 100, day_cents: eur.day * 100, month_cents: eur.month * 100, budget_cents: eur.budget * 100 } }, "platform:test", NOW);
+  const pilot = async (tenantId: string, eur: { invoice: number; day: number; month: number; budget: number }) =>
+    (await recordTestKyb(sql, tenantId, NOW), setCompanyMode(sql, tenantId, { sandbox: true, pilot: true, caps: { invoice_max_cents: eur.invoice * 100, day_cents: eur.day * 100, month_cents: eur.month * 100, budget_cents: eur.budget * 100 } }, "platform:test", NOW));
   return { sql, pilot };
 }
 

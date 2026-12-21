@@ -3,6 +3,7 @@
 // protocol), the command and the variable names from package.json and the code, and links only to files that exist.
 // /status starts neutral and turns positive only on a well-formed answer of the site's own /health; a failed or odd
 // answer says so, and the page can never show a false "all good". Its list of runs is /runs' own.
+import { withSeo } from "../src/redesign/seoHead.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
@@ -269,7 +270,7 @@ describe("/docs on the site", () => {
 
   // 14 Nov (Max: "more clear and concrete"): one small script, the copy buttons, under a hash-based policy.
   it("is built once and served as it is, by the Worker's bundle and the judge server, its one script the copy buttons under a hash-based policy", () => {
-    expect(DOCS_PAGE).toBe(docsPage());
+    expect(DOCS_PAGE).toBe(withSeo(docsPage(), "/docs")); // 21 Dec 2026: with its search head (src/redesign/seoHead.ts)
     expect(pages.docs).toBe(DOCS_PAGE);
     expect(scriptBlocks(DOCS_PAGE).length).toBe(1);
     expect(scriptBlocks(DOCS_PAGE)[0]).toContain(COPY_JS);
@@ -278,7 +279,8 @@ describe("/docs on the site", () => {
     expect(pages.csp.docs).toBe(DOCS_CSP);
     const res = pageResponse(new Request("https://x.test/docs"), pages)!;
     expect({ status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ status: 200, type: "text/html; charset=utf-8", csp: DOCS_CSP });
-    expect(DOCS_PAGE.match(/<(?:img|script|link)[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
+    // (The canonical link names the page's own address: nothing is loaded from it; 21 Dec 2026.)
+    expect(DOCS_PAGE.match(/<(?:img|script|link)(?![^>]*rel="(?:canonical|alternate)")[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
     expect(CHECK_PATHS).toContain("/docs");
     expect(HEADER_PATHS.filter((h) => h.path === "/docs")).toEqual([{ path: "/docs", kind: "page", status: 200 }]);
     // An older bundle without the page answers nothing for it (the Worker then serves the clean 404).
@@ -290,7 +292,8 @@ describe("/docs on the site", () => {
     const n = nav(DOCS_PAGE);
     expect({ more: /<details class="pmore"><summary class="on">More<\/summary>/.test(n), here: n.includes('<a href="docs" aria-current="page">Docs</a>'), tabs: (n.match(/class="on" aria-current="page"/g) ?? []).length }).toEqual({ more: true, here: true, tabs: 0 });
     expect(nav(pages.home!)).toContain('<a href="docs">Docs</a>');
-    expect(/<footer class="foot">[\s\S]*?<\/footer>/.exec(pages.home!)![0]).toMatch(/<a class="flink" href="docs">Docs<\/a>/);
+    // 21 Dec 2026: the site footer is the shared column navigation (src/ui/footerNav.ts): Docs is under Developers.
+    expect(/<nav class="fnav" aria-label="Footer">[\s\S]*?<\/nav>/.exec(pages.home!)![0]).toMatch(/<a class="flink" href="\/docs">Docs<\/a>/);
   });
 
   it("links only to repository files that exist, and to headings those files have", () => {
@@ -506,6 +509,35 @@ describe("/status against the relay's own logic at other times (worker/src/core.
   });
 });
 
+// 21 Dec 2026: the demo runner retired on 14 Nov; with RUNNER_EXPECTED off the relay says so, and the page says it plainly.
+describe("/status with no runner expected (the demo runner retired 14 Nov 2026)", () => {
+  const html = statusPage();
+  const retired = { status: "ok", runner: "retired", words: "x", alerts: [], alerts_at_last_sync: [], checked_at: "2026-11-14T12:00:00.000Z", last_sync: "2026-11-14T12:00:00.000Z" };
+
+  it("calm, with the retirement and the last sync as a dated record", async () => {
+    expect(await shown(html, answer(200, retired))).toEqual({ tone: "quiet", head: "Site up; the demo runner is retired, its runs are recorded", site: "Up", runner: "Retired 14 Nov 2026", sync: "Last synced 14 Nov 2026, 12:00 UTC (a dated record, not live)", alarms: "None", agents: null, good: ["st-site", "st-alarms"], bad: [] });
+    expect(await shown(html, answer(200, { ...retired, last_sync: null, checked_at: null }))).toMatchObject({ tone: "quiet", sync: "None on record" });
+    expect(await shown(html, answer(200, { ...retired, alerts_at_last_sync: ["ledger_mismatch"] }))).toMatchObject({ tone: "quiet", alarms: "None now; ledger_mismatch at the runner's last sync", good: ["st-site"] });
+  });
+
+  it("a security alarm is an alarm, never 'None'", async () => {
+    expect(await shown(html, answer(503, { ...retired, status: "alert", alerts: ["security_alarm"] }))).toEqual({ tone: "alarm", head: "Site up, with a security alarm in the last 24 hours", site: "Up", runner: "Retired 14 Nov 2026", sync: "Last synced 14 Nov 2026, 12:00 UTC (a dated record, not live)", alarms: "security_alarm", agents: null, good: ["st-site"], bad: ["st-alarms"] });
+  });
+
+  it("against the relay's own logic: its answer, read by the page", async () => {
+    const relay = new Relay(sqlOver(new Database(":memory:")), { relayToken: "status-retired-token", runnerExpected: false });
+    const live = () => relay.fetch(new Request("https://x.test/health/live"));
+    expect((await live()).status).toBe(200);
+    expect(await shown(html, () => relay.fetch(new Request("https://x.test/health")))).toMatchObject({ tone: "quiet", runner: "Retired 14 Nov 2026", sync: "None on record", alarms: "None" });
+  });
+
+  it("anything else with a retired runner is not read as good", async () => {
+    for (const [status, body] of [[503, retired], [200, { ...retired, status: "alert", alerts: ["security_alarm"] }], [200, { ...retired, alerts: ["security_alarm"] }], [503, { ...retired, status: "alert" }], [200, { ...retired, last_sync: "yesterday" }], [200, { ...retired, alerts_at_last_sync: ["<b>x</b>"] }]] as [number, unknown][]) {
+      expect({ status, body, shown: await shown(html, answer(status, body)) }).toEqual({ status, body, shown: COULD_NOT });
+    }
+  });
+});
+
 describe("/status when /health fails or answers something unexpected", () => {
   const html = statusPage();
   const ok = { status: "ok", runner: "up", alerts: [], checked_at: "2026-11-12T09:30:00.000Z" };
@@ -633,12 +665,13 @@ describe("/status on the site", () => {
   afterAll(() => judge?.close());
 
   it("is built once and served by the Worker's bundle with its script, under its own policy", () => {
-    expect(STATUS_PAGE).toBe(statusPage());
+    expect(STATUS_PAGE).toBe(withSeo(statusPage(), "/status"));
     expect(pages.status).toBe(STATUS_PAGE);
     expect(pages.csp.status).toBe(STATUS_CSP);
     const res = pageResponse(new Request("https://x.test/status"), pages)!;
     expect({ status: res.status, type: res.headers.get("content-type"), csp: res.headers.get("content-security-policy") }).toEqual({ status: 200, type: "text/html; charset=utf-8", csp: STATUS_CSP });
-    expect(STATUS_PAGE.match(/<(?:img|script|link)[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
+    // (The canonical link names the page's own address: nothing is loaded from it; 21 Dec 2026.)
+    expect(STATUS_PAGE.match(/<(?:img|script|link)(?![^>]*rel="(?:canonical|alternate)")[^>]*(?:src|href)="https?:[^"]*"/g) ?? []).toEqual([]);
     expect(CHECK_PATHS).toContain("/status");
     expect(HEADER_PATHS.filter((h) => h.path === "/status")).toEqual([{ path: "/status", kind: "page", status: 200 }]);
     const { status: _s, ...older } = pages;
@@ -670,7 +703,7 @@ describe("/status on the site", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toBe(STATUS_PAGE_OFFLINE);
-    expect(STATUS_PAGE_OFFLINE).toBe(statusPage("offline"));
+    expect(STATUS_PAGE_OFFLINE).toBe(withSeo(statusPage("offline"), "/status"));
     expect(res.headers.get("content-security-policy")).toBe(STATUS_OFFLINE_CSP);
     expect(STATUS_OFFLINE_CSP).toMatch(STYLE_ONLY);
     expect(scriptBlocks(html)).toEqual([]);

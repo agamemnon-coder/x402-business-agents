@@ -20,6 +20,7 @@ import { buildRelayState, stateHash } from "../src/relay/state.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { HOME_PAGE } from "../src/servers/dashboard.js";
 import { TRY_SIGN_LABEL } from "../src/try/sign.js";
+import { REPO_URL } from "../src/ui/footerNav.js";
 import { notFoundResponse, pageResponse, Relay } from "../worker/src/core.js";
 import { TrySignDesk } from "../worker/src/trySign.js";
 import { call, challengeOf, desk, signBody, sqlOver, TEST_RATE, withPasskey } from "./support/trySign.js";
@@ -165,12 +166,13 @@ describe("/try/sign in the bundle (TRY_SIGN_ENABLED)", () => {
     expect(html).not.toMatch(/\son[a-z]+=/i);
     // Nothing is loaded from another origin. The Try tab opens the hands-on demo at the site's own /try (TRY_URL, the
     // owner, 12 Nov: "No jump to purser-try"); the only absolute link goes to the project's own Purser Cloud deployment,
-    // under More. Navigations, not resources.
+    // under More, and since 21 Dec 2026 the full site footer links the project's public repository (REPO_URL), that one
+    // address exactly. Navigations, not resources.
     expect(html).not.toMatch(/src="https?:/);
     expect(TRY_URL).toBe("/try");
     expect(html).toContain(`href="${TRY_URL}"`);
     const abs = [...html.matchAll(/href="(https?:[^"]*)"/g)].map((m) => m[1]!);
-    expect(abs.filter((u) => new URL(u).origin !== "https://purser-try.max-31b.workers.dev")).toEqual([]);
+    expect(abs.filter((u) => new URL(u).origin !== "https://purser-try.max-31b.workers.dev" && u !== REPO_URL)).toEqual([]);
     expect(res.headers.get("permissions-policy")).toContain("publickey-credentials-create=(self)");
     // The label, first thing in the body.
     expect(html).toMatch(new RegExp(`<body>\\n<div class="testband" role="note"><div class="row"><span class="tl">.*${TRY_SIGN_LABEL}</span>`));

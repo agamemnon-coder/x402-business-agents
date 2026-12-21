@@ -68,10 +68,14 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/users": "access.change",
   "POST /v1/users/{id}/enrolment": "access.change",
   "POST /v1/users/{id}/erase": "access.change",
+  // 21 Dec 2026 (GDPR Art. 16): an owner's correction of a person's name or e-mail is a change to who is reached.
+  "POST /v1/users/{id}/profile": "access.change",
   "POST /v1/users/{id}/deactivate": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
   "GET /v1/access-review.csv": "data.export",
+  // 21 Dec 2026 (GDPR Arts. 15, 20): a person downloading their own data.
+  "GET /v1/me/data": "data.export",
   "POST /v1/connect/{provider}/finish": "access.change",
   "DELETE /v1/connect/{provider}": "access.change",
   "POST /v1/close": "access.change",
@@ -144,6 +148,12 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   const requestId = res.headers.get("x-request-id");
   if (requestId) detail.request_id = requestId.slice(0, 64);
   if (audit.honeytoken) detail.honeytoken_id = audit.honeytoken;
+  // Where a passkey was used or added, by country only (Cloudflare's cf-ipcountry; never more than the address already
+  // logged): what Sentinel Guard's impossible-travel detector reads (src/guard/detectors.ts, 21 Dec 2026).
+  if (kind === "passkey.success" || kind === "passkey.enrolled") {
+    const cc = req.headers.get("cf-ipcountry");
+    if (cc && /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1") detail.country = cc;
+  }
   if (kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited") {
     detail.credential_kind = tokenKind(req.headers.get("authorization"));
     const keyId = keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);

@@ -13,6 +13,7 @@ export const ASK_PAGE_COPY_NL = {
   scope: "Alleen lezen · testgeld · met bronnen",
   privacy: "Alleen lezen · testgeld · niets bewaard door Purser · kan zich vergissen",
   aiNotice: "Je vraag en een eventueel bestand gaan naar Anthropic (Claude) in de Verenigde Staten om ze te beantwoorden; upload geen echte persoonsgegevens of echte facturen.",
+  aiWho: "Je chat met een AI (Claude, gemaakt door Anthropic), niet met een mens. Zijn antwoorden kunnen fout zijn; hij kan niets goedkeuren of betalen.",
   placeholder: "Vraag naar Purser of de demoboeken",
   label: "Je vraag",
   send: "Vraag",

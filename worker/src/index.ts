@@ -1,10 +1,11 @@
 // The Worker entry: pages are served straight from the bundle; every /api/ request goes to the one Durable Object
 // that holds the relay's state (the runner's last push, the queue, the tickets), so all of them see it in order.
 
+import { CARD_OPS_THROUGH_FREEZE, KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
-import { COMMON_HEADERS, notFoundResponse, pageResponse, Relay } from "./core.js";
+import { COMMON_HEADERS, markdownResponse, notFoundResponse, pageResponse, Relay } from "./core.js";
 import { goResponse } from "./go.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { TryDesk } from "./try.js";
@@ -17,8 +18,12 @@ import type { CardsAnswer, CardsAsk } from "../../src/airwallex/cardGate.js";
 import { AwxPayoutDesk, SandboxPayouts, type PayoutAnswer, type PayoutAsk, type SimulateAnswer } from "./awxPayout.js";
 import { invoiceReaderSource, treasuryAdvisorSource } from "./agentLine.js";
 import { talkSource } from "./talkRound.js";
+import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
+import { aiFetch } from "../../src/lib/aiChain.js";
 import { PAGES } from "./pages.gen.js";
-import { X402Desk, X402_PATH } from "./x402.js";
+import { parseLegalEntity } from "../../src/lib/legalEntity.js";
+import { X402Desk, isX402Path } from "./x402.js";
+import { agentCommerceResponse } from "./agentCommerce.js";
 import { METAL_INSPECTOR_PATH, MetalInspector, inspectorOff } from "./metalInspector.js";
 import { AltaTxDesk, altaTxOff, isAltaTxPath } from "./altaTx.js";
 import { tryEngineResponse } from "./tryEngine.js";
@@ -37,9 +42,14 @@ import { withWorkerBuild } from "./healthBuild.js";
 import { NOTIFY_TIMEOUT_MS, PilotDesk, isPilotPath, pilotChannelReport, pilotNotifier } from "./pilotDesk.js";
 import { pilotConfirm } from "./pilotMail.js";
 import { pilotSigninResponse, signinTicketCheck } from "./pilotSignin.js";
+import { canonicalHostResponse } from "./canonicalHost.js";
+import { cfErrorResponse } from "./cfErrors.js";
 import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { instrumentFetch } from "../../src/lib/tlsFailures.js";
+import { withRequestLine } from "./requestLine.js";
+import { addressKey, edgeLimit, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
+import { directoryResponse, signedFetch } from "./webBotAuth.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
 instrumentFetch((event, f) => console.warn(JSON.stringify({ level: "warn", event, ...f })));
@@ -58,6 +68,12 @@ export interface Env extends GatewayEnv {
    *  Max sets himself; no script in this repo sets it (test/try-fx.test.ts). Without it the pages read by code alone,
    *  show a recorded output or fixed text, labelled. */
   ANTHROPIC_API_KEY?: string;
+  /** Optional, not a secret: the owner's Cloudflare AI Gateway for Claude (../../src/lib/anthropicBase.ts); unset: api.anthropic.com. */
+  ANTHROPIC_GATEWAY_URL?: string;
+  /** Optional, off unless all three are set (../../src/lib/aiChain.ts): Claude through Amazon Bedrock when Anthropic's API is down. Plain vars, and one secret. */
+  AI_BEDROCK_REGION?: string;
+  AI_BEDROCK_MODELS?: string;
+  AWS_BEARER_TOKEN_BEDROCK?: string;
   /** /try/sign's emergency switch for every live agent call (Sonnet and Opus): "off" (any case, trimmed) stops them;
    *  any other value, or none, leaves them on. Max sets it himself when needed (dashboard or wrangler); no script or
    *  config here does. */
@@ -93,6 +109,14 @@ export interface Env extends GatewayEnv {
   PILOT_TELEGRAM_BOT_TOKEN?: string;
   /** The owner's inbox key for /inbox (worker/src/pilotDesk.ts inboxKey): a Worker secret, at least 32 characters. */
   PILOT_INBOX_KEY?: string;
+  /** Who may open /inbox through Cloudflare Access (./inboxSession.ts ownerEmail), comma-separated: a secret, as it names people. */
+  PILOT_OWNER_EMAILS?: string;
+  /**
+   * The key pilot requests' sample invoices and optional fields are sealed under at rest (./pilotSeal.ts, 21 Dec 2026):
+   * a Worker secret of at least 32 characters the owner sets with wrangler secret put. Unset: the relay token is used,
+   * under its own salt; nothing is stored plain either way.
+   */
+  PILOT_SEAL_KEY?: string;
   /** /inbox opened by the owner's Cloudflare Access login (./inboxSession.ts): the team domain and the app's audience tag. */
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
@@ -117,11 +141,38 @@ export interface Env extends GatewayEnv {
   /** "on" declares a live run (a plain var, off by default): /health then keeps the alarm however long the runner is silent. */
   LIVE_RUN?: string;
   /**
+   * "on" when a runner is expected to sync to the relay (a plain var, off by default): /health/live then raises
+   * runner_down when it stops. Off, the demo runner (retired 14 Nov 2026) is reported as retired and its silence is no
+   * alarm; a security alarm still is (src/ops/publicHealth.ts retiredHealth). LIVE_RUN=on implies it.
+   */
+  RUNNER_EXPECTED?: string;
+  /**
    * Cloudflare Web Analytics' site token (./webAnalytics.ts): public by design, it is in every counted page. Set by the
    * owner (worker/README.md); no script or config here sets it. Unset, empty or not 32 hex characters: no beacon and
    * every page's CSP unchanged.
    */
   WEB_ANALYTICS_TOKEN?: string;
+  /**
+   * Who runs Purser (src/lib/legalEntity.ts, 21 Dec 2026): a JSON object, not a secret, that the owner sets
+   * (worker/README.md); never committed. Parsed with zod: the footer's imprint line, /legal's imprint and /terms and
+   * /dpa appear only while it parses. Unset or malformed: none of them, and /terms and /dpa answer 404.
+   */
+  PURSER_LEGAL_ENTITY?: string;
+  /**
+   * Web Bot Auth (./webBotAuth.ts): an Ed25519 private JWK that signs the hourly status checks and is published, public
+   * part only, at /.well-known/http-message-signatures-directory; the _NEXT key while one is rotated in. Worker secrets the
+   * owner makes with scripts/web-bot-auth-key.ts; no script or config here sets them. Unset: nothing signed, directory 404.
+   */
+  WEB_BOT_AUTH_KEY?: string;
+  WEB_BOT_AUTH_KEY_NEXT?: string;
+  /**
+   * The rate limits per network address (./edgeLimit.ts): Cloudflare's rate limiting bindings (wrangler.jsonc
+   * "ratelimits"), one per bucket. Absent (a test, a local run): the isolate's own token buckets alone.
+   */
+  EDGE_LIMIT_PILOT?: RateLimitBinding;
+  EDGE_LIMIT_SIGNIN?: RateLimitBinding;
+  EDGE_LIMIT_X402?: RateLimitBinding;
+  EDGE_LIMIT_MARKDOWN?: RateLimitBinding;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
   GIT_SHA?: string;
   BUILT_AT?: string;
@@ -211,18 +262,22 @@ export class RelayObject extends DurableObject<Env> {
 
   /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
   private pilotDesk(): PilotDesk {
-    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
+    // The terms (src/lib/legalEntity.ts): asked for only while PURSER_LEGAL_ENTITY parses, as /terms is served only then.
+    const terms = parseLegalEntity(this.env.PURSER_LEGAL_ENTITY) && PAGES.legalTerms ? PAGES.legalTerms : null;
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN, botCheck: true, terms, signin: signinTicketCheck(this.env.RELAY_TOKEN), confirm: pilotConfirm(this.env as unknown as Record<string, unknown>, NOTIFY_TIMEOUT_MS), ...(this.env.PILOT_INBOX_KEY ? { inboxKey: this.env.PILOT_INBOX_KEY } : {}), ...(this.env.PILOT_SEAL_KEY ? { sealKey: this.env.PILOT_SEAL_KEY } : {}), notify: pilotNotifier(this.env as unknown as Record<string, unknown>, (url, init) => fetch(url, init)), channels: pilotChannelReport(this.env as unknown as Record<string, unknown>) }));
   }
-  /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
-  async pilotPrune(): Promise<{ requests: number }> {
-    return this.pilotDesk().prune();
+  /** The hourly job's deletion of pilot requests past their 12 months, and sealing of rows stored plain (RPC from the cron trigger only). */
+  async pilotPrune(): Promise<{ requests: number; sealed: { files: number; fields: number } }> {
+    const desk = this.pilotDesk();
+    const pruned = desk.prune();
+    return { ...pruned, sealed: await desk.sealPending() };
   }
 
   /** The "status" instance's desk (./statusDesk.ts): the hourly checks' rows, in this instance's own tables. */
   private statusDesk(): StatusDesk {
     // The Worker's global fetch: with global_fetch_strictly_public (wrangler.jsonc) it goes over the public internet,
     // as a visitor's request does, even to this Worker's own address.
-    return (this.status ??= new StatusDesk(this.ctx.storage.sql, { fetch: (url, init) => fetch(url, init) }));
+    return (this.status ??= new StatusDesk(this.ctx.storage.sql, { fetch: signedFetch((url, init) => fetch(url, init), this.env.WEB_BOT_AUTH_KEY) }));
   }
   /** One round of the hourly checks, by RPC from the cron trigger only (no HTTP path reaches it). */
   async statusRun(): Promise<{ checks: number; passed: number }> {
@@ -301,10 +356,10 @@ export class RelayObject extends DurableObject<Env> {
       fx: id && key ? new SandboxQuotes({ clientId: id, apiKey: key }) : null,
       // Section 6: the runner's invoice reader (Sonnet), live; spec 6b: the Treasury agent's advice (Opus). Only
       // functions that make those calls: the desk never holds the key itself. Both under the switch and the budget.
-      reader: invoiceReaderSource(this.env, fetch),
-      advisor: treasuryAdvisorSource(this.env, fetch),
+      reader: invoiceReaderSource(this.env, aiFetch(this.env)),
+      advisor: treasuryAdvisorSource(this.env, aiFetch(this.env)),
       // "Talk the agent round" (worker/src/talkRound.ts): only with TRY_TALK=on; under the same switch and budget.
-      ...(this.env.TRY_TALK === "on" ? { talk: talkSource(this.env, fetch) } : {}),
+      ...(this.env.TRY_TALK === "on" ? { talk: talkSource(this.env, aiFetch(this.env)) } : {}),
       // The recorded real outputs, built into the bundle, for when a live agent is unavailable.
       recorded: PAGES.tryAgentsRecorded ?? null,
       // 1.1: the main run's recorded rate, built in with the pages, for step 0's worst case.
@@ -320,7 +375,7 @@ export class RelayObject extends DurableObject<Env> {
     // /business's pilot requests (./pilotDesk.ts): their own instance, their own tables.
     if (isPilotPath(path)) return this.pilotDesk().fetch(req);
     if (isTrySignPath(path)) return this.trySignDesk().fetch(req);
-    if (path === X402_PATH) return (this.x402 ??= new X402Desk(this.ctx.storage.sql, { settle: this.env.X402_TESTNET_SETTLE, payTo: this.env.X402_PAY_TO })).fetch(req);
+    if (isX402Path(path)) return (this.x402 ??= new X402Desk(this.ctx.storage.sql, { settle: this.env.X402_TESTNET_SETTLE, payTo: this.env.X402_PAY_TO })).fetch(req);
     // The mandate inspector's own instance holds only the RPC URL and the switch, inside the desk.
     if (path === METAL_INSPECTOR_PATH) return (this.metal ??= new MetalInspector(this.ctx.storage.sql, { rpcUrl: this.env.METAL_RPC_URL, off: inspectorOff(this.env.METAL_INSPECTOR) ? "switched off" : null, recorded: PAGES.metalRecorded ?? null })).fetch(req);
     // "Check it on chain" (./altaTx.ts): its own instance holds the same RPC URL, its own cache and count of calls.
@@ -330,12 +385,12 @@ export class RelayObject extends DurableObject<Env> {
     // The reconciliation badge on /proof and Home (./awxBooks.ts): the same instance's reads, kept 5 minutes.
     // Its own instance ("awx-books"): it can only ask the gateway's instance for the financial view, and answers counts.
     if (isAwxBooksPath(path)) return awxBooksResponse(req, (this.awxBooks ??= booksCache(async () => (await this.env.RELAY.get(this.env.RELAY.idFromName("awx-read")).fetch(`https://relay.internal${AWX_READ_PATH}?view=financial`)).json())));
-    if (path === "/api/try") return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY })).fetch(req);
+    if (path === "/api/try") return (this.tryDesk ??= new TryDesk(this.ctx.storage.sql, { anthropicKey: this.env.ANTHROPIC_API_KEY, anthropicBase: anthropicBaseUrl(this.env), fetcher: aiFetch(this.env) })).fetch(req);
     const vapid = vapidFromEnv(this.env);
     return (this.relay ??= new Relay(this.ctx.storage.sql, {
       // The private key goes into the sender only; the relay holds the public key.
       ...(vapid ? { push: { publicKey: vapid.publicKey, send: pushSender(vapid) } } : {}),
-      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
+      relayToken: this.env.RELAY_TOKEN, ...(this.env.RELAY_TOKEN_NEXT ? { relayTokenNext: this.env.RELAY_TOKEN_NEXT } : {}), webhookSecret: this.env.AIRWALLEX_WEBHOOK_SECRET, mfa: this.env.MFA_SESSIONS === "on", liveRun: this.env.LIVE_RUN === "on", runnerExpected: this.env.RUNNER_EXPECTED === "on" || this.env.LIVE_RUN === "on", build: { sha: this.env.GIT_SHA ?? null, built_at: this.env.BUILT_AT ?? null },
       ...(this.env.SECURITY_ALARMS ? { securityAlarms: this.env.SECURITY_ALARMS } : {}),
       // /health's live agents: read from the try-sign instance, where their spend is kept (code review, 13 Nov).
       liveAgents: async () => {
@@ -378,10 +433,13 @@ export class AwxFx extends WorkerEntrypoint<Env> {
   }
   /** Step 2: one sandbox transfer for a test company's signed payment (worker/src/awxPayout.ts), or a fixed reason. */
   async payout(a: PayoutAsk): Promise<PayoutAnswer> {
+    // The platform freeze (src/lib/platformFreeze.ts): nothing is sent.
+    if (kitFrozen(this.env.PLATFORM_FREEZE)) return { ok: false, reason: "switched_off" };
     return this.payoutStub().awxPayoutCreate(a);
   }
   /** Step 2's labelled "Sandbox: move to PAID": the sandbox's own simulation of the company's transfer. */
   async payoutSimulate(a: { company: string; terms_sha256: string }): Promise<SimulateAnswer> {
+    if (kitFrozen(this.env.PLATFORM_FREEZE)) return { ok: false, reason: "switched_off" };
     return this.payoutStub().awxPayoutSimulate(a);
   }
 }
@@ -398,7 +456,7 @@ export class AwxGateway extends WorkerEntrypoint<Env> {
     // Purser Cloud's switch and caps stay the locks either way. The key is read here and handed to the desk only.
     const id = this.env.AWX_ACT_CLIENT_ID ?? this.env.AIRWALLEX_CLIENT_ID;
     const key = this.env.AWX_ACT_API_KEY ?? this.env.AIRWALLEX_API_KEY;
-    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT })).call(r);
+    return (this.desk ??= new AwxGatewayDesk({ AWX_ACT_CLIENT_ID: id, AWX_ACT_API_KEY: key, AWX_GATEWAY_WRITE: this.env.AWX_GATEWAY_WRITE, AWX_GATEWAY_LIMIT: this.env.AWX_GATEWAY_LIMIT, PLATFORM_FREEZE: this.env.PLATFORM_FREEZE })).call(r);
   }
 }
 
@@ -410,6 +468,7 @@ export class AwxGateway extends WorkerEntrypoint<Env> {
 let cardsDesk: AwxCardsDesk | undefined;
 export class AwxCards extends WorkerEntrypoint<Env> {
   async ask(a: CardsAsk): Promise<CardsAnswer> {
+    if (kitFrozen(this.env.PLATFORM_FREEZE) && !CARD_OPS_THROUGH_FREEZE.has(String((a as { op?: unknown }).op))) return { ok: false, code: "writes_off", reason: KIT_FROZEN_WORDS, status: 503 };
     cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: this.env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: this.env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: this.env.AWX_CARDS_WRITE });
     return cardsDesk.ask(a);
   }
@@ -424,62 +483,95 @@ export default {
     // Pilot requests are kept 12 months (src/business/pilotRequest.ts): the hourly job deletes the older ones.
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("pilot")).pilotPrune().then(() => undefined));
   },
-  async fetch(req, env): Promise<Response> {
-    // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
-    const toHttps = httpsRedirect(req);
-    if (toHttps) return toHttps;
-    // mta-sts.purseragent.com: the MTA-STS policy and nothing else (../../src/lib/mtaSts.ts).
-    const mtaSts = mtaStsResponse(req);
-    if (mtaSts) return mtaSts;
-    // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
-    const go = goResponse(req, env.TRY_GO_URL);
-    if (go) return go;
-    // /airwallex's live block: the agents' cards at the Airwallex sandbox, read only, last four digits only (./agentCardsLive.ts).
-    if (new URL(req.url).pathname === AGENT_CARDS_PATH && req.method === "GET") {
-      cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: env.AWX_CARDS_WRITE });
-      const desk = cardsDesk;
-      const body = await agentCardsLive((a) => desk.ask(a), { off: (env.AWX_READ ?? "").trim().toLowerCase() === "off" });
-      return Response.json(body, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
-    }
-    // /try and its page's calls, to purser-try when the binding is there (./tryEngine.ts): the request as it came.
-    const tryEngine = tryEngineResponse(req, env.TRY_ENGINE);
-    if (tryEngine) return tryEngine;
-    // /status and /status.json: the hourly checks, read from their own instance (./statusDesk.ts).
-    const status = await statusResponse(req, env);
-    if (status) return status;
-    // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
-    const uptime = await uptimeResponse(req, env);
-    if (uptime) return uptime;
-    const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null });
-    // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
-    if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
-    const path = new URL(req.url).pathname;
-    // /try/sign's test worlds (TRY_SIGN_ENABLED, baked into the bundle): their own instance, their own tables; with
-    // the feature off every one of its paths is a 404, before the relay sees it.
-    const trySign = trySignRoute(path, PAGES);
-    if (trySign) return trySign === "desk" ? env.RELAY.get(env.RELAY.idFromName("try-sign")).fetch(req) : trySignNotFound();
-    if (path === X402_PATH) return env.RELAY.get(env.RELAY.idFromName("x402")).fetch(req);
-    // /metal's mandate inspector in its own instance: its cache and its daily count of calls stay apart.
-    if (path === METAL_INSPECTOR_PATH) return env.RELAY.get(env.RELAY.idFromName("metal-inspector")).fetch(req);
-    // /proof's "Check it on chain" in its own instance: its cache and its daily count stay apart.
-    if (isAltaTxPath(path)) return env.RELAY.get(env.RELAY.idFromName("alta-tx")).fetch(req);
-    // Try Purser runs in its own instance: its storage and its load stay apart from the approvals.
-    if (path === "/api/try") return env.RELAY.get(env.RELAY.idFromName("try")).fetch(req);
-    // /health and /health/live are the relay's too: it knows when the runner last synced (B7).
-    // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
-    if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
-    // Sign-in to fill in the pilot form (./pilotSignin.ts): stateless, its state in a signed cookie; no Durable Object.
-    const signin = await pilotSigninResponse(req, env as unknown as Record<string, unknown>, { secret: env.RELAY_TOKEN, fetch: (url, init) => fetch(url, init) });
-    if (signin) return signin;
-    // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
-    // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
-    if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()));
-    // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
-    if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
-    if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
-    return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null });
+  /** Every request, with one request line of Purser's own (./requestLine.ts): method, path without its query, status,
+   *  time. Cloudflare's invocation logs are off (wrangler.jsonc), so no URL query, header or visitor location is logged. */
+  fetch(req, env): Promise<Response> {
+    return withRequestLine(req, () => siteFetch(req, env));
   },
 } satisfies ExportedHandler<Env>;
+
+/** The site's routing, behind the request line. */
+async function siteFetch(req: Request, env: Env): Promise<Response> {
+  // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
+  const toHttps = httpsRedirect(req);
+  if (toHttps) return toHttps;
+  // mta-sts.purseragent.com: the MTA-STS policy and nothing else (../../src/lib/mtaSts.ts).
+  const mtaSts = mtaStsResponse(req);
+  if (mtaSts) return mtaSts;
+  // Purser's pages for Cloudflare's own error screens, the templates the zone's Error Pages read (./cfErrors.ts).
+  const cfError = await cfErrorResponse(req);
+  if (cfError) return cfError;
+  // On the workers.dev address, where the zone's WAF, rate limit and Page Shield do not run: a public page answers 301
+  // to purseragent.com and the pilot form's steps 421; machine endpoints and the passkey pages stay (./canonicalHost.ts).
+  const offZone = canonicalHostResponse(req);
+  if (offZone) return offZone;
+  // Rate limits per network address, before the route runs (./edgeLimit.ts): the pilot form, the sign-in, x402 and the
+  // Markdown twin; the counters' keys are an HMAC of the address under a daily key, never the address.
+  const limit = await edgeLimit(req, { secret: env.RELAY_TOKEN, env: env as unknown as Record<string, unknown> });
+  if (limit.refused) return limit.refused;
+  // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
+  const go = goResponse(req, env.TRY_GO_URL);
+  if (go) return go;
+  // /airwallex's live block: the agents' cards at the Airwallex sandbox, read only, last four digits only (./agentCardsLive.ts).
+  if (new URL(req.url).pathname === AGENT_CARDS_PATH && req.method === "GET") {
+    cardsDesk ??= new AwxCardsDesk({ AIRWALLEX_CLIENT_ID: env.AIRWALLEX_CLIENT_ID, AIRWALLEX_API_KEY: env.AIRWALLEX_API_KEY, AWX_CARDS_WRITE: env.AWX_CARDS_WRITE });
+    const desk = cardsDesk;
+    const body = await agentCardsLive((a) => desk.ask(a), { off: (env.AWX_READ ?? "").trim().toLowerCase() === "off" });
+    // The Worker's baseline on every answer (./core.ts COMMON_HEADERS); surface review, 21 Dec 2026: it had only two of them.
+    return Response.json(body, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
+  }
+  // A public page as Markdown to an agent that asks for it (./core.ts markdownResponse), /try's included.
+  const markdown = markdownResponse(req, PAGES);
+  if (markdown) return markdown;
+  // /try and its page's calls, to purser-try when the binding is there (./tryEngine.ts): the request as it came.
+  const tryEngine = tryEngineResponse(req, env.TRY_ENGINE);
+  if (tryEngine) return tryEngine;
+  // /status and /status.json: the hourly checks, read from their own instance (./statusDesk.ts).
+  const status = await statusResponse(req, env);
+  if (status) return status;
+  // /status/uptime.json: the five-minute uptime monitor and its objectives, read from its instance (./uptimeDesk.ts).
+  const uptime = await uptimeResponse(req, env);
+  if (uptime) return uptime;
+  // /openapi.json and /.well-known/x402: where an agent finds the paid x402 endpoints, test money (./agentCommerce.ts).
+  const commerce = agentCommerceResponse(req);
+  if (commerce) return commerce;
+  // Web Bot Auth's key directory, signed by its keys at request time (./webBotAuth.ts); 404 while no key is set.
+  const botKeys = await directoryResponse(req, env);
+  if (botKeys) return botKeys;
+  const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
+  // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
+  if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
+  const path = new URL(req.url).pathname;
+  // /try/sign's test worlds (TRY_SIGN_ENABLED, baked into the bundle): their own instance, their own tables; with
+  // the feature off every one of its paths is a 404, before the relay sees it.
+  const trySign = trySignRoute(path, PAGES);
+  if (trySign) return trySign === "desk" ? env.RELAY.get(env.RELAY.idFromName("try-sign")).fetch(req) : trySignNotFound();
+  // /x402/proof and /api: one x402 desk, one nonce table (./x402.ts).
+  if (isX402Path(path)) return env.RELAY.get(env.RELAY.idFromName("x402")).fetch(req);
+  // /metal's mandate inspector in its own instance: its cache and its daily count of calls stay apart.
+  if (path === METAL_INSPECTOR_PATH) return env.RELAY.get(env.RELAY.idFromName("metal-inspector")).fetch(req);
+  // /proof's "Check it on chain" in its own instance: its cache and its daily count stay apart.
+  if (isAltaTxPath(path)) return env.RELAY.get(env.RELAY.idFromName("alta-tx")).fetch(req);
+  // Try Purser runs in its own instance: its storage and its load stay apart from the approvals.
+  if (path === "/api/try") return env.RELAY.get(env.RELAY.idFromName("try")).fetch(req);
+  // /health and /health/live are the relay's too: it knows when the runner last synced (B7).
+  // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
+  if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
+  // Sign-in to fill in the pilot form (./pilotSignin.ts): stateless, its state in a signed cookie; no Durable Object.
+  const signin = await pilotSigninResponse(req, env as unknown as Record<string, unknown>, { secret: env.RELAY_TOKEN, fetch: (url, init) => fetch(url, init) });
+  if (signin) return signin;
+  // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
+  // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
+  // Its own ten-minute window counts the address key (./edgeLimit.ts), never the network address itself.
+  if (isPilotPath(path)) {
+    const ipKey = limit.key ?? await addressKey(req.headers.get("cf-connecting-ip"), env.RELAY_TOKEN, Date.now());
+    return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(withAddressKey(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()), ipKey));
+  }
+  // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
+  if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
+  if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
+  return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
+}
 
 /** The Access team's public keys, read at most hourly (./inboxSession.ts). */
 const accessKeys = accessCerts((url, init) => fetch(url, init));
@@ -518,5 +610,5 @@ async function statusResponse(req: Request, env: Env): Promise<Response | null> 
       ? Response.json(summary, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } })
       : Response.json({ error: "the hourly checks could not be read just now" }, { status: 503, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   }
-  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null }) : null;
+  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() }) : null;
 }

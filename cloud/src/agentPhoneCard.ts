@@ -177,7 +177,10 @@ export const phoneCardCsp = (n: string) => `default-src 'none'; style-src 'nonce
 /** GET /card/{link}: the view while the link is good; a plain 404 otherwise. */
 export async function phoneCardResponse(url: URL, env: { sql: Sql; sessionSecret: string; origin: string; walletPass?: PassConfig }, now: Date): Promise<Response> {
   const notFound = () => new Response("This card link is not valid or has expired. Open the agent's card in Purser Cloud for a new one.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
-  const open = await phoneCardLinkOpen(env.sessionSecret, decodeURIComponent(url.pathname.slice("/card/".length)), now);
+  // A link that is not even valid percent-encoding (a scanner's /card/%ZZ) opens nothing: the same 404, never a URIError.
+  let link: string;
+  try { link = decodeURIComponent(url.pathname.slice("/card/".length)); } catch { return notFound(); }
+  const open = await phoneCardLinkOpen(env.sessionSecret, link, now);
   if (!open) return notFound();
   const d = await phoneCardData(env.sql, open.tenantId, open.agent);
   if (!d) return notFound();

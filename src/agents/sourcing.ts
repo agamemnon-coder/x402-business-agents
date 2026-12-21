@@ -391,7 +391,7 @@ export class SourcingAgent {
       // Purser refuses it anyway: then Purser's refusal is the one recorded. Nothing is reserved for a policy refusal.
       alsoOverPolicy = maxCents !== null && cents > maxCents;
       if (alsoOverPolicy && !purserFirst(cents)) return overPolicy(cents);
-      const refused = reserveSpend(this.db, { agent: "sourcing", rail: "metal", cents, ref, payee: "supplier" });
+      const refused = reserveSpend(this.db, { agent: "sourcing", rail: "metal", cents, ref, payee: "supplier", ...(typeof payTo === "string" ? { payeeAddress: payTo } : {}) });
       held = refused === null;
       // Armed, and Purser refused over a cap: the arm is used now, by this attempt, whatever comes of it.
       if (refused && /^(mandate_cap_exceeded|policy_cap_exceeded):/.test(refused) && this.takeLetThrough()) {

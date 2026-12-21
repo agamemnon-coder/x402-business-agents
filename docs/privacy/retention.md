@@ -43,7 +43,13 @@ personal and financial information"). What is stored, where and on which legal b
 | Rate counters | Requests per key, person or network | A day | Daily job |
 | Hands-on demo companies | Made-up data | 24 hours | Swept (`sweepTry`) |
 | Hands-on demo feedback | A choice and an optional note (up to 200 characters), the hour it came in; no address | 180 days, by the hour it came in | Deleted by the hourly sweep (`sweepTry`, `pruneFeedback`) |
-| Pilot requests (the site's Worker, since 30 November) | Name and work e-mail address (since 10 December; before it also the company and an optional message), the time it came in ([data-inventory.md](data-inventory.md#pilot-requests-the-sites-worker)) | 12 months | Deleted by the site Worker's hourly job (`pilotPrune`) and before every request to its desk; its duplicate keys and rate window after ten minutes |
+| Pilot customers' business identity checks (since 21 December; [docs/pilot/kyb.md](../pilot/kyb.md)) | The company's name, registration number as given, country, the signatory's name, the signatory's e-mail domain (never the address) and whether it matched the company's, the sanctions screening (result, list version and SHA-256, listed names of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when | Until 31 December of the seventh year after the check | Deleted by the daily job (`pruneKyb`, [cloud/src/pilotKyb.ts](../../cloud/src/pilotKyb.ts)); a platform record, kept with the pilot agreement whatever happens to the company's own account |
+| Pilot requests (the site's Worker, since 30 November) | Name and work e-mail address (since 10 December; before it also the company and an optional message), the time it came in, and the optional phone number, place and comment, sealed at rest ([data-inventory.md](data-inventory.md#pilot-requests-the-sites-worker)) | 12 months | Deleted by the site Worker's hourly job (`pilotPrune`) and before every request to its desk; its duplicate keys and rate window after ten minutes |
+| Pilot sample invoices (since 15 December) | The PDF a person chose to send with a pilot request, sealed at rest (AES-256-GCM, a key per request) | 90 days, or as long as its request if shorter | Deleted by the same hourly job and before every request to the desk (`prune`) |
+| A pilot request erased on request (21 December 2026) | The request and every row beside it: status, optional fields, sign-in provider, sample invoice, duplicate key | Until the person asks | At once, by the owner, `POST /api/pilot-requests/subject` (`erase`); copies in the owner's own channels by hand ([data-subject-requests.md](data-subject-requests.md)) |
+| A pilot request's sample invoice (since 15 December) | One PDF, up to 2 MB | 90 days, or as long as its request if shorter | `prune` |
+| Request logs (Workers Logs, every Worker) | One line per request: method, path or route, status, time; Purser Cloud's also the network cut short (no invocation logs since 21 December 2026 for the site, 30 November for Purser Cloud) | At most 7 days (Cloudflare's documented maximum; the plan's own period to be confirmed) | Cloudflare deletes them |
+| Privacy and security messages (`privacy@`, `security@`) | The sender's address and message, what was done | Proposed: until answered or closed, and a year after (R13, R16; the owner to confirm) | Deleted by the owner from the mailbox |
 
 ## Offboarding a company
 
@@ -84,7 +90,13 @@ words it. The same request works without the console.
 
 **Afterwards.** The export's parts stay downloadable for the rest of their day, by the links already issued. On the
 day after the purge day the daily job deletes every row and document of the company and wipes its engine; a tombstone
-keeps the company's address from being given to anyone else. During the grace period nobody can sign in (the account
+keeps the company's address from being given to anyone else. Every table with the company's id is purged
+(`TENANT_TABLES`, `LAZY_TENANT_TABLES`, `EDGE_TENANT_TABLES` and `PURGE_ACCESS_TABLES` in
+[cloud/src/privacy.ts](../../cloud/src/privacy.ts); since 21 December also Sentinel Guard's records, the agents' cards and
+their actions, the autopilot's digests, revoked approval keys and the key log's anchors), except the few that go by a
+rule of their own, named with it in `KEPT_PAST_PURGE`: a legal hold, the business identity check's legal period, the
+platform's security log and the demo's companies. `test/privacy-coverage.test.ts` reads every table the code creates, so
+a new one with a company's data fails until it has its place. During the grace period nobody can sign in (the account
 is closed); a company that finds a fault in its export writes to the privacy contact before the grace period ends.
 There is no route yet for the platform administrator to export a closed company again; until there is, the books
 are still there for the 30 days and the administrator can delay the purge by hand (an open item below).
@@ -134,9 +146,11 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
 
 ## Open items
 
-- The period Cloudflare's Workers Logs keep request lines is the account plan's; the owner should check it. Since 30
-  November Purser Cloud's Workers keep no invocation logs (full URLs, which can carry an OAuth code or an export link's
-  signature: [data-inventory.md](data-inventory.md#purser-cloud-logs)); those kept before stay until that period ends.
+- The period Cloudflare's Workers Logs keep request lines is the account plan's, at most 7 days (Cloudflare's documented
+  maximum, read 21 December 2026); the owner should confirm it. Since 30 November Purser Cloud's Workers, and since 21
+  December 2026 the site's Worker, keep no invocation logs (full URLs, which can carry an OAuth code or an export link's
+  signature, headers and the visitor's location: [data-inventory.md](data-inventory.md#purser-cloud-logs)); those kept
+  before stay until that period ends.
 - The 180 days for the demo's feedback (closed 30 November; it had no automatic deletion) are the engineering team's
   choice, to be confirmed with the adviser like the other periods.
 - The 12 months for a pilot request (30 November) are the owner's decision, to be confirmed with the adviser too.
@@ -170,6 +184,16 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
   hooks are sealed at rest, masked by the API, sent to the real target; older plain rows are sealed by the daily job
   without losing or overwriting a value; without the key nothing new is stored.
 - [test/cloud-worker-entry.test.ts](../../test/cloud-worker-entry.test.ts): the daily job runs every prune.
+- [test/pilot-subject-rights.test.ts](../../test/pilot-subject-rights.test.ts): the owner exports or erases one person's
+  pilot requests by address or reference, never another person's; a wrong key is refused; the address never in a log.
+- [test/cloud-subject-rights.test.ts](../../test/cloud-subject-rights.test.ts): a person's own copy and name correction;
+  an owner's correction of a name or e-mail; never another company's person, an erased person or under a legal hold.
+- [test/privacy-coverage.test.ts](../../test/privacy-coverage.test.ts): every Purser Cloud table with a company's id is
+  purged with it or kept by a named rule; every Restricted one is in the export or says why not; every one with a
+  person's column is handled by an erasure or says why not; the pilot desk's tables are erased on a request and pruned;
+  and the page's pilot periods are the code's (`PILOT_RETENTION_DAYS`, `PILOT_INVOICE_KEEP_DAYS`).
+- [test/pilot-seal.test.ts](../../test/pilot-seal.test.ts): the pilot desk stores no sample invoice or optional field in
+  the clear; a changed bit, a value moved to another request or column, or a changed SHA-256 is refused, never served.
 - [test/pilot-request.test.ts](../../test/pilot-request.test.ts): a pilot request keeps only its two fields (name, work
   e-mail) and the time, refuses any other, is deleted after 12 months (by the hourly job and before any read), and
   only the relay's token reads it.

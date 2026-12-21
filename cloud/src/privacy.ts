@@ -58,6 +58,8 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     out.device_revocations = [];
   }
+  // The company's records outside TenantDb (21 Dec 2026, privacy round): Guard, autopilot, cards, revoked keys, its KYB.
+  for (const t of EXPORT_EXTRA_TABLES) out[t] = (await exportExtraRows(sql, tenantId, t)).map((r) => dlpExportRow(t, { ...r }));
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
   return out;
@@ -132,6 +134,62 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
     throw new PrivacyRefused("the last owner cannot be erased: add another owner first, or close the company's account (another owner was erased at the same time)");
   }
   return { erased: userId, credentials_removed: creds, keys_revoked: keys, sessions_removed: sessions, alert_targets_removed: targets.ids.length };
+}
+
+/** How many of a person's own security events their copy carries (the newest first): the log keeps a year. */
+export const OWN_EVENTS_MAX = 500;
+
+/**
+ * One person's own data, for that person (21 Dec 2026, GDPR Arts. 15 and 20: GET /v1/me/data): their account, their
+ * linked sign-in accounts, their passkeys (ids and dates, never a key), their sessions (when, the network cut short, the
+ * browser) and the security events their own actions wrote. Read from this company only (TenantDb carries the tenant id
+ * on every query): another company's rows, and another person's in this company, are never read. The company's books,
+ * which the company controls, are answered by an owner's export (GET /v1/export), not here.
+ */
+export async function personalDataOf(sql: Sql, tenantId: string, userId: string, now: Date): Promise<Record<string, unknown>> {
+  const db = new TenantDb(sql, tenantId);
+  const user = await db.one<{ id: string; display_name: string; email: string | null; role: string; created_at: string | null; erased_at: string | null; language: string | null }>("users", { id: userId });
+  if (!user) throw new PrivacyRefused(`no person ${userId}`);
+  const identities = await db.select<{ provider: string; issuer: string; subject: string; email: string | null; linked_at: string }>("identity_links", { user_id: userId }, { order: ["linked_at"] });
+  const passkeys = await db.select<{ credential_id: string; created_at: string }>("credentials", { user_id: userId }, { order: ["created_at"] });
+  await ensureSessionsTable(sql);
+  const sessions = await sql.all<{ created_at: string; expires_at: string; ended_at: string | null; user_agent: string; ip: string }>("SELECT created_at, expires_at, ended_at, user_agent, ip FROM sessions WHERE tenant_id = ? AND user_id = ? ORDER BY created_at", [tenantId, userId]);
+  let access: { deactivated_at: string | null; last_sign_in_at: string | null } | null = null;
+  try { access = await sql.first("SELECT deactivated_at, last_sign_in_at FROM people_access WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]); } catch (e) {
+    if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+  }
+  const events = await db.select<{ at: string; kind: string; detail_json: string }>("security_events", { actor: userId }, { order: ["at"], desc: true, limit: OWN_EVENTS_MAX });
+  return {
+    format: "purser-cloud-person/v1", generated_at: now.toISOString(), controller: "the company you work for (Purser Cloud processes this for it)",
+    person: { id: user.id, display_name: user.display_name, email: user.email, role: user.role, language: user.language, created_at: user.created_at, erased_at: user.erased_at },
+    access: { deactivated_at: access?.deactivated_at ?? null, last_sign_in_at: access?.last_sign_in_at ?? null },
+    identities: identities.map((i) => ({ provider: i.provider, issuer: i.issuer, subject: i.subject, email: i.email, linked_at: i.linked_at })),
+    passkeys: passkeys.map((k) => ({ credential_id: k.credential_id, created_at: k.created_at })),
+    sessions,
+    security_events: events.map((e) => ({ at: e.at, kind: e.kind, detail: e.detail_json })),
+    security_events_capped_at: OWN_EVENTS_MAX,
+    not_here: "The company's books (invoices, payments, approvals that name you) are the company's records: an owner exports them (GET /v1/export). Ask an owner of your company, or write to the company.",
+  };
+}
+
+/**
+ * Rectification (21 Dec 2026, GDPR Art. 16): a person's display name and e-mail address, corrected. A person corrects
+ * their own name (POST /v1/me/name); an owner corrects a person's name or e-mail (POST /v1/users/{id}/profile, a control
+ * route: a session's passkey checked in the last five minutes, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
+ * as it is. A supplier's bank details are never corrected here: only by the payee-change procedure.
+ */
+export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }): Promise<{ id: string; display_name: string; email: string | null; changed: string[] }> {
+  const db = new TenantDb(sql, tenantId);
+  const user = await db.one<{ display_name: string; email: string | null; erased_at: string | null }>("users", { id: userId });
+  if (!user) throw new PrivacyRefused(`no person ${userId}`);
+  if (user.erased_at) throw new PrivacyRefused(`${userId} was erased: there is nothing of theirs left to correct`);
+  if (await legalHold(sql, tenantId)) throw new PrivacyRefused("the company's records are under a legal hold: nothing is changed until the platform releases it");
+  const set: Record<string, SqlValue> = {};
+  if (change.display_name !== undefined && change.display_name !== user.display_name) set.display_name = change.display_name;
+  if (change.email !== undefined && change.email !== user.email) set.email = change.email;
+  const changed = Object.keys(set);
+  if (changed.length) await db.apply([db.update("users", { id: userId, erased_at: null }, set)]);
+  return { id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
 }
 
 /** A real calendar day YYYY-MM-DD at the start of the text (2027-02-31 is not one). */
@@ -292,6 +350,42 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   return { closed_at: iso, ...detail, kept_until_purge: STATUTORY_TABLES };
 }
 
+/**
+ * Tables beside TenantDb's that hold a company's rows, made by their own module or migration: purged with the company
+ * (each may not exist yet). Since 21 Dec 2026 (privacy round): before, the purge left them, so a purged company's
+ * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
+ * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
+ */
+export const EDGE_TENANT_TABLES = ["autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs"] as const;
+
+/** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
+export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
+
+/** Tables with a company's id that the purge leaves, and why: each one goes by its own rule. */
+export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
+  legal_holds: "a hold outlives nothing: while it is set the purge passes the company by; the platform releases it, and the row goes then",
+  pilot_kyb: "the business identity check has its own retention, to 31 December of the seventh year after the check (keep_until), deleted by the daily job (pruneKyb)",
+  security_log: "the platform's own security log, kept a year by a database trigger and pruned by the daily job (pruneSecurityLog), never per company",
+  try_companies: "the hands-on demo's made-up companies, wiped by their own sweep after 24 hours (sweepTry); never a real company",
+  try_resv: "the hands-on demo's reservations, counts only, swept with the demo (sweepTry); never a real company",
+};
+
+/**
+ * The company's own records outside TenantDb that its export carries too (GET /v1/export and the staged export), beside
+ * TENANT_TABLES: what Sentinel Guard did and found, the nightly autopilot's digests, the agents' cards and their
+ * approved actions, the revoked approval keys, and the business identity check (its signatory's name). Each may not
+ * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
+ */
+export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "pilot_kyb"] as const;
+
+/** One extra table's rows for the company's export, or none when the table was never made. */
+export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
+  try { return await sql.all<Record<string, unknown>>(`SELECT * FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
+    if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    return [];
+  }
+}
+
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
 export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "sandbox_generated", "tenant_pq_policy", "security_checkpoints"] as const;
 
@@ -318,18 +412,12 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
     for (const key of await blobs.list(`exports/${t.id}/`)) await blobs.delete(key);
     await sql.batch([
       ...TENANT_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
-      { sql: "DELETE FROM api_keys WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM challenges WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM oauth_connections WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM oauth_states WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM books_connections WHERE tenant_id = ?", params: [t.id] },
-      { sql: "DELETE FROM oidc_states WHERE tenant_id = ?", params: [t.id] },
-      // The company's data keys (./tenantDek.ts): with them goes anything still sealed under them.
-      { sql: "DELETE FROM tenant_deks WHERE tenant_id = ?", params: [t.id] },
+      // Its keys, challenges and connections, and its data keys (./tenantDek.ts): with them goes anything still sealed under them.
+      ...PURGE_ACCESS_TABLES.map((table) => ({ sql: `DELETE FROM ${table} WHERE tenant_id = ?`, params: [t.id] })),
       // The address stays taken (red team round 5): a purged company's inbox address is never given to someone else.
       { sql: "UPDATE tenants SET name = '[purged]' WHERE id = ?", params: [t.id] },
     ]);
-    for (const table of LAZY_TENANT_TABLES) {
+    for (const table of [...LAZY_TENANT_TABLES, ...EDGE_TENANT_TABLES]) {
       try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [t.id]); } catch (e) {
         if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
       }

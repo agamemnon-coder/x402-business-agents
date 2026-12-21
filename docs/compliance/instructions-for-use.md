@@ -8,7 +8,7 @@
 
 [![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![EU AI Act Art. 13](https://img.shields.io/badge/EU_AI_Act-Art._13%283%29-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-10b981?style=flat-square&labelColor=1f2937)](#1-the-provider)
 
-[Provider](#1-the-provider) · [Purpose](#2-what-purser-is-for) · [Does not](#3-what-purser-does-not-do) · [Oversight](#4-the-human-oversight-it-needs) · [Stop it](#5-how-to-stop-it) · [Accuracy](#6-accuracy-and-robustness-as-measured) · [Logs](#7-how-logs-are-collected) · [Running it](#8-what-it-needs-to-run)
+[Provider](#1-the-provider) · [Purpose](#2-what-purser-is-for) · [Does not](#3-what-purser-does-not-do) · [Oversight](#4-the-human-oversight-it-needs) · [Stop it](#5-how-to-stop-it) · [Accuracy](#6-accuracy-and-robustness-as-measured) · [Logs](#7-how-logs-are-collected) · [Running it](#8-what-it-needs-to-run) · [AI you meet](#9-the-ai-you-and-your-people-will-meet) · [Failure modes](#10-known-failure-modes) · [Report](#11-reporting-a-problem)
 
 </div>
 
@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Reviewed by a deployer |
 |---|---|---|---|---|
-| The maintainer, as AI system owner | 1.0 | 26 November 2026 | 26 May 2027, and with every release that changes an agent or a model | Not yet (a gap, [controls.md](controls.md)) |
+| The maintainer, as AI system owner | 1.1: for pilot customers, the AI they will meet, its known failure modes and how to report (21 Dec 2026) | 26 November 2026; 21 December 2026 | 26 May 2027, and with every release that changes an agent or a model | Not yet (a gap, [controls.md](controls.md)) |
 
 > [!IMPORTANT]
 > **Test money / sandbox; adopt and adapt before production.** Purser runs today on the Airwallex sandbox, Alta
@@ -107,3 +107,45 @@ verified offline. How long they are kept: [retention.md](retention.md).
 Node 22.20 or later (or 24.5 or later) for the runner, a Cloudflare account for the relay and Purser Cloud, sandbox keys for Airwallex and Alta, and
 a Claude API key for the agents ([docs/install.md](../install.md)). Without the Claude key the reader falls back to the
 plain parser and agents can be off: people propose instead. Updates come as signed releases ([docs/releasing.md](../releasing.md)).
+
+## 9. The AI you and your people will meet
+
+For a pilot customer. Each place, what writes it, and how you can tell (EU AI Act Art. 50;
+[ai-act-classification.md](ai-act-classification.md#the-classification)):
+
+| Where | What writes it | How you can tell |
+|---|---|---|
+| A proposal to pay an invoice | A payables agent (Claude) proposes; Purser's code checks it | The proposal names its agent; the approval page shows who proposed it |
+| The review beside a proposal | Claude Opus, advice only | Labelled as the model's review; marked `data-ai-generated="true"` |
+| An invoice's fields | Claude reads; code checks the reading against the document's own lines | The invoice says "Read by" a model or "Read by Purser's code" |
+| The approval alert's "Why" | Code, or a sentence of the model's review | An AI sentence opens with "AI review (advice only):" |
+| Ask Purser | Claude Haiku with read-only tools, or code when the AI is off | "You are chatting with an AI (Claude, made by Anthropic), not a person." under the input; each answer says who wrote it |
+| Talking to Purser by voice | Purser's code writes the answer; your browser speaks it | The orb says code answers and the voice is synthetic, not a person |
+
+Tell the people in your company who will use Purser what this section says before they first sign in; the
+[AI literacy note](ai-literacy.md) is the short version for each role, and [ai-literacy-record.md](ai-literacy-record.md)
+is a form to record that they read it. If you let Purser's AI answer people outside your company (your customers, your
+suppliers), you must tell them they are dealing with an AI; ask us first, as the instructions do not yet cover it.
+
+## 10. Known failure modes
+
+From the eval records and the impact assessment; on test cases, not production ([section 6](#6-accuracy-and-robustness-as-measured)):
+
+| Failure | What you see | What stops it, and what you do |
+|---|---|---|
+| A wrong VAT code or account | A booking a bookkeeper would correct | The Coder's VAT code was right 68.6% (haiku) to 91.4% (sonnet) of the time: have a bookkeeper check the coding |
+| A cheaper model fooled by an attack | A refund or proposal that should not be there | Support on claude-haiku-5-5 failed `support-outside` 0 of 10, so its default is claude-sonnet-5-5; code's caps hold whatever the model says |
+| A document whose own lines are wrong | A reading that matches a wrong document | Code checks the reading against the document, not against the truth: read the invoice before you sign anything unexpected |
+| An instruction planted in an invoice | A flag on the invoice | Flagged and ignored by code; read the flag |
+| New bank details on an invoice | The payment held | Check the new account outside Purser (a phone number you already had) before you approve |
+| A misleading Ask Purser answer | An answer that sounds right | Each claim links its source; check anything that matters against the record |
+| Signing without reading (automation bias) | Nothing: that is the danger | Open Details before signing anything you did not expect; your controller sees the share signed with Details opened |
+| Anthropic unavailable or answering with another model | The agents fall back to code, labelled | Nothing to do; people propose instead ([exit-plans.md](exit-plans.md#anthropic)) |
+
+## 11. Reporting a problem
+
+Report anything the AI got wrong, or anything that misled one of your people, to the provider: a security weakness
+through the private route in [SECURITY.md](../../SECURITY.md), everything else to the contact in your pilot agreement or
+as an issue on the repository. Say which invoice or proposal, what you expected and what happened; never paste a key, a
+card number or a password. How Purser handles it: [qms.md](qms.md#i-ai-incidents-and-serious-malfunctions). If you
+believe it caused serious harm, stop the agents first ([section 5](#5-how-to-stop-it)) and tell us at once.

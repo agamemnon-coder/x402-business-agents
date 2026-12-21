@@ -9,7 +9,8 @@ export function scriptBlocks(html: string): string[] {
     if (a < 0) return out;
     const b = low.indexOf("</script", a);
     const end = b < 0 ? html.length : low.indexOf(">", b) + 1 || html.length;
-    if (!low.startsWith('<script type="application/ld+json">', a)) out.push(html.slice(a, end));
+    // (With or without a nonce: Purser Cloud's pages give their JSON-LD block the page's nonce, 21 Dec 2026.)
+    if (!low.startsWith('<script type="application/ld+json"', a)) out.push(html.slice(a, end));
     i = end;
   }
 }

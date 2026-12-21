@@ -7,6 +7,7 @@
 // header row exists, and the header is written after its last part: a put that fails half way leaves no document to
 // read or list (its stray parts are cleared by the next put or delete of that key). Keys are the cloud's own,
 // prefixed t/<tenant>/ as in R2; the tables are made here, on first use, like the cloud's schema (CREATE ... IF NOT EXISTS).
+import { oncePerDb } from "./oncePerDb.js";
 import type { Blobs, Sql } from "./store.js";
 
 /** Raw bytes per part: 600,000 bytes are 800,000 base64 characters, well under D1's limit on one value. */
@@ -17,15 +18,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS cloud_blob_parts (key TEXT NOT NULL, n INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (key, n))",
 ];
 
-const ready = new WeakMap<Sql, Promise<void>>();
-function tables(sql: Sql): Promise<void> {
-  let p = ready.get(sql);
-  if (!p) {
-    p = (async () => { for (const s of SCHEMA) await sql.run(s); })().catch((e: unknown) => { ready.delete(sql); throw e; });
-    ready.set(sql, p);
-  }
-  return p;
-}
+const tables = oncePerDb(SCHEMA);
 
 function toBase64(u: Uint8Array): string {
   let s = "";

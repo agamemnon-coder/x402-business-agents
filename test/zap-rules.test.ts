@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse } from "../worker/src/core.js";
 
@@ -15,7 +16,8 @@ const rows = lines.map((l) => l.split("\t"));
 const outOfScope = (rule: string) => rows.filter((r) => r[0] === rule && r[1] === "OUTOFSCOPE").map((r) => r[2]!);
 /** As ZAP's alert filter matches a URL regex: the whole URL. */
 const filtered = (rule: string, url: string) => outOfScope(rule).some((p) => new RegExp(`^(?:${p})$`).test(url));
-const KIT11 = "https://kit11.max-31b.workers.dev";
+// The kit11 Worker as the nightly scan reads it: on its public address (its workers.dev address answers 301 since 21 Dec 2026).
+const KIT11 = "https://purseragent.com";
 
 describe("the nightly ZAP rules file", () => {
   it("has a rule id, a level and a description or URL regex on every line, tab-separated", () => {
@@ -55,23 +57,36 @@ describe("the nightly ZAP rules file", () => {
     expect(rows.find((r) => r[0] === "10098")?.[1]).toBe("IGNORE");
     const pages = buildPages();
     const acao = (p: string) => pageResponse(new Request(`${KIT11}${p}`), pages)?.headers.get("access-control-allow-origin") ?? null;
-    for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate"]) expect(acao(p), p).toBe("*");
+    for (const p of ["/.well-known/agent-card.json", "/.well-known/agent.json", "/pilot.json", "/facts.json", "/for-agents/fit?bank=airwallex", "/for-agents/simulate", "/.well-known/api-catalog", "/auth.md", "/.well-known/ai-catalog.json"]) expect(acao(p), p).toBe("*");
     for (const p of ["/", "/business", "/for-agents", "/proof", "/policy", "/proof.json", "/receipt-sample.json", "/llms.txt", "/llms-full.txt", "/assets/approve.js"]) expect(acao(p), p).toBeNull();
-    // Only two files in the Worker set the header, and none sends credentials with it (so no cookie rides a cross-origin read).
+    // Only three files in the Worker set the header (agentCommerce.ts: the public x402 discovery files), and none sends credentials with it (so no cookie rides a cross-origin read).
     const worker = readdirSync("worker/src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
     const setters = worker.filter((f) => /access-control-allow-origin/i.test(readFileSync(join("worker/src", f), "utf8"))).sort();
-    expect(setters).toEqual(["core.ts", "x402.ts"]);
+    expect(setters).toEqual(["agentCommerce.ts", "core.ts", "x402.ts"]);
     for (const f of worker) expect(readFileSync(join("worker/src", f), "utf8"), f).not.toMatch(/access-control-allow-credentials/i);
-    // In core.ts the header sits in json() alone, inside the agent-guide block.
+    // In core.ts the header is in ANY_ORIGIN alone: the agent guide's json() (the AI Catalog too), the API catalog and /auth.md spread it.
     expect(readFileSync("worker/src/core.ts", "utf8").match(/access-control-allow-origin/gi)).toHaveLength(1);
   });
 
-  it("10112 (the public demo token in quickstart.json): only that file, and the token is the public demo one", () => {
-    expect(filtered("10112", `${KIT11}/agents/quickstart.json`)).toBe(true);
-    expect(filtered("10112", `${KIT11}/agents/other.json`)).toBe(false);
-    expect(filtered("10112", `${KIT11}/api/session`)).toBe(false);
+  it("10112 (session identified): ignored in ZAP; in code the token is the public demo one and the sign-in cookie is locked down", () => {
+    expect(rows.find((r) => r[0] === "10112")?.[1]).toBe("IGNORE");
     expect(readFileSync("src/redesign/agentFiles.ts", "utf8")).toMatch(/token: DEMO_CONNECTOR_TOKEN/);
     expect(readFileSync("src/ui/more.ts", "utf8")).toContain('DEMO_CONNECTOR_TOKEN = "purser-demo-read-only"');
+    const signin = readFileSync("worker/src/pilotSignin.ts", "utf8");
+    expect(signin).toContain("Path=/; Max-Age=${maxAgeS}; HttpOnly; Secure; SameSite=Lax");
+    expect([...signin.matchAll(/_COOKIE = "([^"]+)"/g)].map((m) => m[1]!.startsWith("__Host-"))).toEqual([true, true]);
+  });
+
+  it("10017 and 90003 (a script from another host, without an integrity hash): only the analytics beacon, on any public page", () => {
+    for (const id of ["10017", "90003"]) expect(rows.find((r) => r[0] === id)?.[1], id).toBe("IGNORE");
+    const pages = buildPages() as never;
+    for (const path of INDEXABLE_PATHS) for (const token of [null, "ab".repeat(16)]) {
+      const res = pageResponse(new Request(`${KIT11}${path}`), pages, { webAnalyticsToken: token });
+      if (!res) continue;
+      const csp = res.headers.get("content-security-policy") ?? "";
+      const hosts = (/script-src ([^;]*)/.exec(csp)?.[1] ?? "").split(" ").filter((x) => /^https?:|^\*|^wss?:/.test(x));
+      expect(hosts.filter((h) => h !== "https://static.cloudflareinsights.com"), path).toEqual([]);
+    }
   });
 
   it("puts nothing out of scope for every rule ('*'), and every regex compiles", () => {

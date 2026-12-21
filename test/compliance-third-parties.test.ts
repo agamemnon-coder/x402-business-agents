@@ -18,12 +18,25 @@ function files(dir: string, out: string[] = []): string[] {
 
 /** Hosts written in the code that it does not call, each with why. */
 const NOT_CALLED: Record<string, string> = {
+  // 21 Dec 2026 (agent readiness): spec and schema names in public agent files, never fetched by Purser.
+  "agenticresourcediscovery.org": "the AI Catalog spec named in /.well-known/ai-catalog.json, never fetched",
+  "contentsignals.org": "the Content Signals spec named in a robots.txt comment, never fetched",
+  "static.modelcontextprotocol.io": "the MCP server card's $schema URL, never fetched",
+  "schemas.agentskills.io": "the Agent Skills index's $schema URL, never fetched",
+  "webmachinelearning.github.io": "the WebMCP draft named in a comment and on /for-agents, never fetched",
   "github.com": "links to the repository and its records",
   "json.schemastore.org": "the SARIF schema's name in a written SARIF file ($schema), never fetched",
   // 30 Nov (the owner: JSON-LD on every page): the vocabulary's name in each page's structured data, never fetched.
   "schema.org": "the JSON-LD vocabulary named in each page's structured data (@context), never fetched",
   // 20 Dec 2026: the DID document's JSON-LD contexts (src/agentpass/did.ts), named so verifiers know the terms; never fetched.
   "w3id.org": "the security vocabularies named in a company's DID document (@context), never fetched",
+  // 21 Dec 2026 (sanctions screening): each official list's human-readable page beside the file the update script
+  // downloads (src/compliance/sanctions/list.ts SOURCES); the script fetches only the files' hosts, which are registered.
+  "data.europa.eu": "the EU sanctions list's page on the EU open data portal, named beside its file; never fetched",
+  "main.un.org": "the UN Security Council list's page, named beside its file; never fetched",
+  "ofac.treasury.gov": "OFAC's page of the SDN list, named beside its file; never fetched",
+  // 21 Dec 2026: IndexNow's documentation, named in a comment of src/lib/indexNow.ts; the code calls api.indexnow.org only.
+  "www.indexnow.org": "a link to IndexNow's documentation, in a comment",
   "docs.sigstore.dev": "a link to Sigstore's documentation, in a comment",
   "www.airwallex.com": "links to Airwallex's documentation and products",
   "airwallexdev.com": "a link to Airwallex's builder guide, in a comment",

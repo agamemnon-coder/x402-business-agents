@@ -43,6 +43,15 @@ describe("admin key removal: only the newest complete configuration removes", ()
     expect((await t.ask(`serial:3 ${t.b.entry}`, t.b.key)).ok).toBe(true);
   });
 
+  it("REFUSES a removed key also where another request marked it first, at the same moment", async () => {
+    const t = await setup();
+    await t.observe(`serial:1 ${t.a.entry} ${t.b.entry}`);
+    // Two requests see serial 2 at once: only one of them writes the removal, both must know of it.
+    const both = await Promise.all([t.observe(`serial:2 ${t.b.entry}`), t.observe(`serial:2 ${t.b.entry}`)]);
+    expect(both.map((r) => r.size)).toEqual([1, 1]);
+    expect(await t.ask(`serial:2 ${t.b.entry}`, t.a.key)).toMatchObject({ ok: false, status: 401 });
+  });
+
   it("REFUSES to remove a key whose entry was skipped as malformed (a typo in the secret)", async () => {
     const t = await setup();
     await t.observe(`serial:1 ${t.a.entry} ${t.b.entry}`);

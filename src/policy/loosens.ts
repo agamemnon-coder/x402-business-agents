@@ -15,6 +15,7 @@ import { bankKeyQuorumLoosens } from "../bankkey/rule.js";
 import { fraudDefenseLoosens } from "./fraudDefenseRule.js";
 import { syncPqLoosens } from "../config/syncPqRule.js";
 import { corridorLoosens } from "./corridorRule.js";
+import { sanctionsLoosens } from "../compliance/sanctions/rule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -66,6 +67,10 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // and the anomaly model. Off, "allow", or anything unreadable loosens; checked before the generic "approval." rule.
   const fraud = fraudDefenseLoosens(c.key, c.from, c.to);
   if (fraud !== null) return fraud;
+  // Sanctions screening (src/compliance/sanctions/rule.ts): a higher threshold, an older list allowed, or a stale list
+  // holding less, loosens; anything unreadable loosens.
+  const sanctions = sanctionsLoosens(c.key, c.from, c.to);
+  if (sanctions !== null) return sanctions;
   // AP2 mandate chains (src/ap2/setting.ts): required ("on") to anything else loosens; to "on" tightens.
   if (c.key === MANDATE_CHAIN_KEY) return mandateChainLoosens(c.from, c.to);
   // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.

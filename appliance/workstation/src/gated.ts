@@ -18,6 +18,7 @@ import { RadioTarget } from "./radios.js";
 import { lockdownRefusal, type LockdownState } from "./lockdown.js";
 import { ControlState, onlyTightens } from "./agentControl.js";
 import { planSigninRemoval, removalParams, SigninHelperResult, type SigninRemoval } from "./signin.js";
+import { DotHost, GATEWAY_DOT_IPS, maskHost } from "./filteredDns.js";
 
 const GATED_KINDS = (Object.keys(CATALOGUE) as TaskKind[]).filter((k) => CATALOGUE[k].gate === "pin+key");
 
@@ -45,6 +46,10 @@ export const Outward = z.union([
   // Lifting Lockdown Mode's (or root's) stop on Turnstone's sandbox (turnstone.ts): the gate removes the mark itself.
   // Stopping needs no gate.
   z.strictObject({ kind: z.literal("turnstone.resume") }),
+  // Filtered DNS through Cloudflare Gateway (filteredDns.ts): on with the owner's DNS over TLS hostname, or off. Both
+  // asked here: on sends every lookup to that account's resolver; off takes a filter away.
+  z.strictObject({ kind: z.literal("dns.filter"), host: DotHost }),
+  z.strictObject({ kind: z.literal("dns.unfilter") }),
 ]);
 export type Outward = z.infer<typeof Outward>;
 
@@ -88,6 +93,9 @@ export function describe(a: Outward, content?: Content): { title: string; rows: 
   if (a.kind === "turnstone.resume") return { title: "Let Turnstone start again", rows: [["effect", "Lockdown Mode's (or root's) stop is lifted; Turnstone starts again only when you start it, in its sandbox"], ["reaches", "only the hosts on its allowlist and Purser's read tools"]], params: a };
   if (a.kind === "agents.resume") return { title: a.agent === "all" ? "Resume every agent" : "Resume one agent", rows: [["agent", a.agent], ["effect", "it may start runs again, within its registry entry and budget"]], params: a };
   if (a.kind === "connectors.enable") return { title: `Turn the ${a.connector === "grok" ? "Grok" : a.connector === "turnstone" ? "Turnstone" : "Claude"} connector on`, rows: [["connector", a.connector], ["scopes", "read only: it writes nothing, approves nothing, pays nothing"]], params: a };
+  // The hostname is shown in full on the secure screen (the owner confirms what they pasted); the audit keeps it masked.
+  if (a.kind === "dns.filter") return { title: "Filter DNS through Cloudflare Gateway", rows: [["DNS over TLS", a.host], ["servers", GATEWAY_DOT_IPS.join(", ")], ["effect", "every name this machine looks up goes to your Gateway location, over TLS; Cloudflare sees the names, and blocks what your rules block"]], params: { kind: a.kind, host: maskHost(a.host) } };
+  if (a.kind === "dns.unfilter") return { title: "Stop filtering DNS", rows: [["effect", "lookups go back to the image's default resolver; Gateway's blocks no longer apply"]], params: a };
   if (a.kind === "radio.on") return { title: a.radio === "all" ? "Leave airplane mode: turn every radio on" : `Turn ${a.radio === "wlan" ? "Wi-Fi" : a.radio === "wwan" ? "mobile data" : "Bluetooth"} on`, rows: [["radio", a.radio], ["effect", "the machine is reachable over the air again"]], params: a };
   const c = CATALOGUE[a.kind];
   return { title: c.label, rows: [["does", c.does.slice(0, 150)], ...Object.entries(a).filter(([k]) => k !== "kind").map(([k, v]): [string, string] => [k, String(v).slice(0, 150)])], params: a };

@@ -24,13 +24,14 @@ type Listed = { requests: { reference: string; email: string; status: string; st
 const NOTICE: Notice = { id: "pilot:PX-1", key: "pilot", kind: "info", at: "2026-12-14T09:00:00.000Z", subject: "New pilot request PX-1", text: "Ada Jansen <ada@northwind.example>" };
 
 describe("the owner's inbox key", () => {
-  it("opens the requests, as the relay token does", async () => {
+  it("opens the requests; the relay token no longer does once there is one, and does without", async () => {
     const d = desk(INBOX);
     await post(d);
     const r = await read(d, INBOX);
     expect(r.status).toBe(200);
     expect(((await r.json()) as { requests: { email: string }[] }).requests.map((x) => x.email)).toEqual([GOOD.email]);
-    expect((await read(d, TOKEN)).status).toBe(200);
+    expect((await read(d, TOKEN)).status).toBe(401);
+    expect((await read(desk(), TOKEN)).status).toBe(200);
   });
 
   it("refuses a wrong key, no key, and an inbox key shorter than the minimum (it opens nothing)", async () => {
@@ -132,7 +133,7 @@ describe("the owner's status for each request", () => {
       expect([listed.requests[0]!.status, listed.counts[status]]).toEqual([status, 1]);
     }
     // The relay token marks too.
-    expect((await mark(d, TOKEN, { reference: ref, status: "done" })).status).toBe(200);
+    expect((await mark(d, INBOX, { reference: ref, status: "done" })).status).toBe(200);
   });
 
   it("refuses a wrong key (and counts it), a status it does not know, another field, a reference not stored and a body that is not JSON", async () => {

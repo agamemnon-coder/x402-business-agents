@@ -27,6 +27,7 @@
 import { isTestIban, plainIban, REAL_IBAN_REFUSED, TEST_IBANS } from "../../src/config/testIbans.js";
 import type { Sql } from "./store.js";
 import { OWN_CHANNELS, pilotWindow, requireOpenPilot } from "./pilotWindow.js";
+import { kybOf } from "./pilotKyb.js";
 
 /** A pilot company's defaults; the platform owner sets others per company (POST /v1/admin/tenants/{id}/pilot). */
 export const PILOT_DEFAULTS = {
@@ -52,7 +53,7 @@ export interface CompanyMode { sandbox: boolean; pilot: boolean; invoice_quota: 
 
 /** A refusal of the sandbox or the pilot, with its own status and stable code (cloud/src/app.ts answers it as { error, code }). */
 export class PilotRefused extends Error {
-  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "pilot_role" | "pilot_started" | "pilot_not_started", message: string) { super(message); this.name = "PilotRefused"; }
+  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "pilot_role" | "pilot_started" | "pilot_not_started" | "pilot_kyb", message: string) { super(message); this.name = "PilotRefused"; }
 }
 
 type ModeRow = { sandbox: number; pilot: number; invoice_quota: number | null; invoice_max_cents: number | null; day_cents: number | null; month_cents: number | null; budget_cents: number | null; set_at: string; set_by: string };
@@ -85,6 +86,9 @@ export async function setCompanyMode(sql: Sql, tenantId: string, m: { sandbox: b
   const was = await companyMode(sql, tenantId);
   if (was?.sandbox && !m.sandbox) throw new PilotRefused(409, "not_sandbox", "a sandbox company stays a sandbox: a company on real money is a new company, made without sandbox");
   if (m.pilot && !m.sandbox) throw new PilotRefused(409, "not_sandbox", "a pilot company is always a sandbox company");
+  // 21 Dec 2026 (docs/pilot/kyb.md): no company becomes a pilot without its completed business identity check (company,
+  // registration number, country, signatory, e-mail domain, sanctions screening), confirmed by the platform owner.
+  if (m.pilot && !was?.pilot && !(await kybOf(sql, tenantId))) throw new PilotRefused(409, "pilot_kyb", "this company has no completed business identity check (KYB): record it first (POST /v1/admin/tenants/{id}/kyb, or kyb when the company is made; docs/pilot/kyb.md); it is not a pilot");
   const caps = { ...PILOT_DEFAULTS, ...(was?.caps ?? {}), ...(m.caps ?? {}) };
   const quota = m.invoice_quota !== undefined ? m.invoice_quota : was ? was.invoice_quota : PILOT_DEFAULTS.invoice_quota;
   await sql.run(`INSERT INTO company_modes (tenant_id, id, sandbox, pilot, invoice_quota, invoice_max_cents, day_cents, month_cents, budget_cents, set_at, set_by)

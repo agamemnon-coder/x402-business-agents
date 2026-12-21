@@ -87,7 +87,23 @@ const COLUMNS = {
   headless_auditor_links: ["id", "label", "created_by", "created_at", "expires_at", "revoked_at"],
   headless_push_subs: ["id", "user_id", "endpoint", "p256dh", "auth", "created_at", "removed_at"],
   headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
+  // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
+  // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
+  a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "invoice_no", "doc_sha256", "filed_kind", "failure", "created_at", "updated_at"],
 } as const;
+
+/** A supplier's A2A caps (cloud/src/a2aCounterparty.ts capsOf): since the day's and the period's start. */
+export interface A2aCaps { day: string; since: string; perDay: number; perPeriod: number; total: number }
+/** The caps as one condition, the task itself (by id) left out of its counts. */
+function a2aCapSql(t: string, counterparty: string, id: string, caps: A2aCaps): Stmt {
+  for (const n of [caps.perDay, caps.perPeriod, caps.total]) if (!Number.isSafeInteger(n) || n < 0) throw new Error("bad cap");
+  return {
+    sql: `(SELECT COUNT(*) FROM a2a_tasks WHERE tenant_id = ? AND counterparty = ? AND id <> ? AND created_at >= ?) < ?
+      AND (SELECT COUNT(*) FROM a2a_tasks WHERE tenant_id = ? AND counterparty = ? AND id <> ? AND created_at >= ?) < ?
+      AND (SELECT COUNT(*) FROM a2a_tasks WHERE tenant_id = ? AND id <> ? AND created_at >= ?) < ?`,
+    params: [t, counterparty, id, caps.day, caps.perDay, t, counterparty, id, caps.since, caps.perPeriod, t, id, caps.since, caps.total],
+  };
+}
 
 export type Table = keyof typeof COLUMNS;
 export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
@@ -385,6 +401,40 @@ export class TenantDb {
       if (CONSTRAINT.test(m)) return "conflict";
       throw e;
     }
+  }
+
+  /**
+   * A supplier's A2A task, reserved against its caps in one statement (money-path review, 21 Dec 2026): created_at is
+   * NULL, and the insert fails, when the supplier already has `perDay` tasks since `day`, or `perPeriod` since `since`, or
+   * all suppliers together `total` since `since`; counted at commit, so two at once cannot both pass. "capped": a cap
+   * holds. "conflict": the same messageId was reserved meanwhile.
+   */
+  async reserveA2aTask(r: { id: string; counterparty: string; key_id: string; message_id: string; request_sha256: string; invoice_no: string; doc_sha256: string; at: string }, caps: A2aCaps): Promise<"inserted" | "capped" | "conflict"> {
+    const t = this.tenantId;
+    const cond = a2aCapSql(t, r.counterparty, r.id, caps);
+    try {
+      await this.sql.run(`INSERT INTO a2a_tasks (tenant_id, id, counterparty, key_id, message_id, request_sha256, skill, state, invoice_id, invoice_no, doc_sha256, filed_kind, failure, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'invoice_submit', 'filing', NULL, ?, ?, NULL, NULL, (SELECT ? WHERE ${cond.sql}), ?)`,
+      [t, r.id, r.counterparty, r.key_id, r.message_id, r.request_sha256, r.invoice_no, r.doc_sha256, r.at, ...cond.params, r.at]);
+      return "inserted";
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (/NOT NULL constraint failed: a2a_tasks\.created_at/i.test(m)) return "capped";
+      if (CONSTRAINT.test(m)) return "conflict";
+      throw e;
+    }
+  }
+
+  /**
+   * A failed A2A task tried again (money-path review A2): back to filing only while it is still failed and the supplier's
+   * caps hold with it counted today and in this period (created_at becomes now), in one statement. False: capped, or
+   * another request took it first.
+   */
+  async rereserveA2aTask(id: string, counterparty: string, at: string, caps: A2aCaps): Promise<boolean> {
+    const t = this.tenantId;
+    const cond = a2aCapSql(t, counterparty, id, caps);
+    const r = await this.sql.run(`UPDATE a2a_tasks SET state = 'filing', failure = NULL, created_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND counterparty = ? AND state = 'failed' AND ${cond.sql}`, [at, at, t, id, counterparty, ...cond.params]);
+    return r.changes === 1;
   }
 
   // Guard rows: a statement put first in a batch whose NOT NULL column is filled by a condition read at commit time.

@@ -122,7 +122,7 @@ describe("the owner paths with a session", () => {
   const env = { RELAY_TOKEN: SECRET, PILOT_INBOX_KEY: INBOX_KEY };
 
   it("carry the inbox key inside the Worker only, on the three owner paths", async () => {
-    const cookie = (await mintSession(SECRET, NOW)).split(";")[0]!;
+    const cookie = (await mintSession(INBOX_KEY, NOW)).split(";")[0]!;
     for (const [path, method] of [["/api/pilot-requests", "GET"], ["/api/pilot-requests", "POST"], ["/api/pilot-requests/test", "POST"], ["/api/pilot-requests/invoice?ref=PR-1", "GET"]] as const) {
       const out = await inboxSessionRequest(new Request(`https://purseragent.com${path}`, { method, headers: { cookie, "sec-fetch-site": "same-origin" } }), env, NOW);
       expect(out.headers.get("authorization")).toBe(`Bearer ${INBOX_KEY}`);
@@ -130,7 +130,7 @@ describe("the owner paths with a session", () => {
   });
 
   it("add nothing without a valid session, on a public path, cross-site, or without an inbox key", async () => {
-    const cookie = (await mintSession(SECRET, NOW)).split(";")[0]!;
+    const cookie = (await mintSession(INBOX_KEY, NOW)).split(";")[0]!;
     const at = (path: string, headers: Record<string, string>, e: Record<string, string | undefined> = env) =>
       inboxSessionRequest(new Request(`https://purseragent.com${path}`, { headers }), e, NOW).then((r) => r.headers.get("authorization"));
     expect(await at("/api/pilot-requests", {})).toBeNull();
@@ -142,8 +142,16 @@ describe("the owner paths with a session", () => {
     expect(await at("/api/pilot-requests", { cookie }, { RELAY_TOKEN: SECRET, PILOT_INBOX_KEY: "short" })).toBeNull();
   });
 
+  it("refuse a session made with the relay token (the runner's), or with an inbox key since replaced", async () => {
+    for (const secret of [SECRET, `${INBOX_KEY}-old`]) {
+      const cookie = (await mintSession(secret, NOW)).split(";")[0]!;
+      const out = await inboxSessionRequest(new Request("https://purseragent.com/api/pilot-requests", { headers: { cookie } }), env, NOW);
+      expect(out.headers.get("authorization")).toBeNull();
+    }
+  });
+
   it("keep a key the page sent itself", async () => {
-    const cookie = (await mintSession(SECRET, NOW)).split(";")[0]!;
+    const cookie = (await mintSession(INBOX_KEY, NOW)).split(";")[0]!;
     const out = await inboxSessionRequest(new Request("https://purseragent.com/api/pilot-requests", { headers: { cookie, authorization: "Bearer typed" } }), env, NOW);
     expect(out.headers.get("authorization")).toBe("Bearer typed");
   });
@@ -155,7 +163,7 @@ describe("the /inbox page", () => {
   it("sets the session cookie when Access vouches for the visitor", async () => {
     const { kp, jwk } = await keyPair();
     const req = new Request("https://purseragent.com/inbox", { headers: { "cf-access-jwt-assertion": await token(kp.privateKey) } });
-    const res = await withInboxSession(req, page(), { RELAY_TOKEN: SECRET, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD }, async () => [jwk], NOW);
+    const res = await withInboxSession(req, page(), { PILOT_INBOX_KEY: INBOX_KEY, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD }, async () => [jwk], NOW);
     expect(res.headers.get("set-cookie")).toMatch(new RegExp(`^${INBOX_SESSION_COOKIE}=`));
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
@@ -163,13 +171,28 @@ describe("the /inbox page", () => {
   it("sets nothing without a token, with a bad one, without config, or on another page", async () => {
     const { kp, jwk } = await keyPair();
     const keys = async () => [jwk];
-    const env = { RELAY_TOKEN: SECRET, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
+    const env = { PILOT_INBOX_KEY: INBOX_KEY, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
     const good = await token(kp.privateKey);
     const run = (url: string, headers: Record<string, string>, e: Record<string, string | undefined> = env) =>
       withInboxSession(new Request(url, { headers }), page(), e, keys, NOW).then((r) => r.headers.get("set-cookie"));
     expect(await run("https://purseragent.com/inbox", {})).toBeNull();
     expect(await run("https://purseragent.com/inbox", { "cf-access-jwt-assertion": good.slice(0, -4) + "AAAA" })).toBeNull();
-    expect(await run("https://purseragent.com/inbox", { "cf-access-jwt-assertion": good }, { RELAY_TOKEN: SECRET })).toBeNull();
+    expect(await run("https://purseragent.com/inbox", { "cf-access-jwt-assertion": good }, { PILOT_INBOX_KEY: INBOX_KEY })).toBeNull();
     expect(await run("https://purseragent.com/business", { "cf-access-jwt-assertion": good })).toBeNull();
+  });
+
+  it("with PILOT_OWNER_EMAILS set, only a login named there gets a session", async () => {
+    const { kp, jwk } = await keyPair();
+    const run = async (email: string | undefined, owners: string | undefined) => {
+      const req = new Request("https://purseragent.com/inbox", { headers: { "cf-access-jwt-assertion": await token(kp.privateKey, { email }) } });
+      const env = { PILOT_INBOX_KEY: INBOX_KEY, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ...(owners === undefined ? {} : { PILOT_OWNER_EMAILS: owners }) };
+      return (await withInboxSession(req, page(), env, async () => [jwk], NOW)).headers.get("set-cookie") !== null;
+    };
+    expect(await run("Owner@Example.test", "other@example.test, owner@example.test")).toBe(true);
+    expect(await run("someone@example.test", "owner@example.test")).toBe(false);
+    expect(await run("owner@example.test.evil.test", "owner@example.test")).toBe(false);
+    expect(await run(undefined, "owner@example.test")).toBe(false);
+    expect(await run("owner@example.test", " , ")).toBe(false);
+    expect(await run("someone@example.test", undefined)).toBe(true);
   });
 });

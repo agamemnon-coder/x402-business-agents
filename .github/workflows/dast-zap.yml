@@ -1,5 +1,6 @@
 # DAST (19 November): the OWASP ZAP baseline scan, weekly and on demand, against our own public test sites only: the
-# relay Worker (kit11.max-31b.workers.dev) and the hosted /try (purser-try.max-31b.workers.dev). Test money only; no
+# relay Worker on its public address (purseragent.com; its workers.dev address answers 301 for every public page since
+# 21 Dec 2026, worker/src/canonicalHost.ts) and the hosted /try (purser-try.max-31b.workers.dev). Test money only; no
 # partner system is scanned. The baseline is passive: a one-minute spider, then ZAP's passive rules read every response;
 # it sends no attack payloads.
 # The scanner is ZAP's own image, pinned by digest (ghcr.io/zaproxy/zaproxy 2.17.0, which is also `stable`; digest read
@@ -27,7 +28,7 @@ jobs:
       matrix:
         include:
           - site: kit11
-            url: https://kit11.max-31b.workers.dev
+            url: https://purseragent.com
           - site: purser-try
             url: https://purser-try.max-31b.workers.dev
     env:

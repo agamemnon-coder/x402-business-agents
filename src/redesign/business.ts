@@ -24,6 +24,7 @@ import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
+import { TERMS_FIELD, legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN_CSS, PILOT_START, chainPanelHtml } from "./businessVisuals.js";
 import { STORY_CSS, passportPanel } from "./homeStory.js";
@@ -32,6 +33,7 @@ import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/bra
 import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
 import { picon } from "./proofIcons.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
+import { webMcpJs } from "./webMcp.js";
 
 /** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there; 11 Dec 2026
  * (the owner: "far less text") two words. */
@@ -153,7 +155,11 @@ export const PILOT_MISSING = "Please fill in the fields marked in red.";
 export const PILOT_FAILED = "Not sent. Please try again, or use the contact on the privacy page (the link below).";
 export const PILOT_SIGNIN_FAILED = "Sign-in did not finish. Please fill in the form.";
 /** Said under the sign-in buttons (21 Dec 2026, the owner): a sign-in is the request, so the person knows before clicking. */
+/** How long the page's one-tab sign-in marker holds: the sign-in's own ten minutes (worker/src/pilotSignin.ts FLOW_TTL_MS). */
+export const SIGNIN_MARK_TTL_MS = 10 * 60_000;
 export const PILOT_SIGNIN_NOTE = "Signing in sends your request: your name and e-mail only.";
+/** Said after a sign-in while the terms are live and their box is not ticked yet (Art. 6:234 BW: accepted before it sends). */
+export const PILOT_TERMS_TICK = "Tick the box to accept the terms, then send your request.";
 /**
  * The page's one script (the globe after it): on submit (after the browser's own validation) it posts the two fields,
  * the honeypot and the form's own key to PILOT_REQUEST_PATH, same origin, and shows the Worker's answer ("Received", the reference)
@@ -205,11 +211,27 @@ export const PILOT_JS = `(function () {
   form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
+  // The terms' box (21 Dec 2026, src/lib/legalEntity.ts consentHtml): only in the page once the terms are live; then the
+  // request carries the hash of the set it accepts, and only when ticked. Without the box nothing changes.
+  var terms = form.elements.namedItem(${JSON.stringify(TERMS_FIELD)});
   // Sign in to fill in the form (20 Dec 2026, worker/src/pilotSignin.ts): the Worker says which providers are set (only
   // those buttons show) and, once after a sign-in, the name and email the provider gave, as text; its ticket goes with
   // the request so the desk can note the provider. Nothing else of the account reaches the page.
   var sso = document.getElementById("pilot-sso"), PROVIDERS = ${JSON.stringify(SIGNIN_PROVIDERS)}, LABELS = ${JSON.stringify(SIGNIN_LABEL)};
+  // The one-tab marker (surface review, 21 Dec 2026): a click on a provider's button in this tab notes the provider and
+  // the time in sessionStorage, which no other site and no other tab can write. The request is sent by itself only when
+  // the sign-in that comes back is the one this tab started, within the sign-in's ten minutes; read once. Without it
+  // (a sign-in another site opened, storage blocked) the fields are filled and the person presses Send.
+  var MARK = "purser.pilot-signin";
+  function mark(p) { try { sessionStorage.setItem(MARK, p + " " + Date.now()); } catch (x) {} }
+  function marked(p) {
+    var m = null;
+    try { m = sessionStorage.getItem(MARK); sessionStorage.removeItem(MARK); } catch (x) { return false; }
+    var parts = typeof m === "string" ? m.split(" ") : [], at = Number(parts[1]);
+    return parts.length === 2 && parts[0] === p && isFinite(at) && Date.now() - at >= 0 && Date.now() - at < ${SIGNIN_MARK_TTL_MS};
+  }
   if (sso) {
+    PROVIDERS.forEach(function (p) { var a = document.getElementById("pilot-" + p); if (a && a.addEventListener) a.addEventListener("click", function () { mark(p); }); });
     if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad");
     fetch(${JSON.stringify(PILOT_SIGNIN_PATH)}, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
       if (!b || !Array.isArray(b.providers)) return;
@@ -229,7 +251,9 @@ export const PILOT_JS = `(function () {
         // A sign-in is the request (21 Dec 2026, the owner; the note under the buttons says so): sent at once when the
         // fields pass the browser's own checks, through the same submit (bot check, one key, one request); otherwise the
         // person finishes the form as before.
-        if (form.checkValidity && form.requestSubmit && form.checkValidity()) { try { form.requestSubmit(); } catch (x) {} }
+        // Only for the sign-in this tab started (the marker above): one another site opened only fills the fields.
+        if (marked(me.provider) && form.checkValidity && form.requestSubmit && form.checkValidity()) { try { form.requestSubmit(); } catch (x) {} }
+        else if (terms && !terms.checked) say(${JSON.stringify(PILOT_TERMS_TICK)}, "wait");
       }
       sso.hidden = !any;
     }).catch(function () {});
@@ -277,7 +301,9 @@ export const PILOT_JS = `(function () {
     }
     var sendFile = null;
     function send(pow, again) {
-    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined }) })
+    var sent = { name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined };
+    if (terms) sent[${JSON.stringify(TERMS_FIELD)}] = terms.checked ? terms.value : "";
+    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
       .then(function (x) {
         // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
@@ -294,6 +320,13 @@ export const PILOT_JS = `(function () {
   });
 })();`;
 
+
+/**
+ * /business's WebMCP tools (21 Dec 2026, src/redesign/webMcp.ts), after the form's script: request_pilot fills in the
+ * name and work e-mail and opens the form, and only the person's click on "Request a pilot" sends it, through
+ * PILOT_JS's own submit (its bot check and request key); with the facts and the payment dry run.
+ */
+export const BUSINESS_WEBMCP_JS = webMcpJs({ tools: ["request_pilot", "simulate_policy", "get_facts"] });
 
 /** /business's own style (its sky's with it): the site's base comes from page(). */
 const STORY_PAGE_CSS = `
@@ -434,6 +467,11 @@ button.bzx:hover { color: var(--text); background: color-mix(in srgb, var(--text
 p.pr-or { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
 p.pr-or::before, p.pr-or::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--text) 12%, transparent); }
 p.pr-sso-note { margin: 2px 0 0; font-size: 13px; line-height: 1.4; text-align: center; color: var(--faint); }
+/* The terms' box (21 Dec 2026): only once the terms are live (src/lib/legalEntity.ts consentHtml); unticked, required. */
+label.pr-terms { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); cursor: pointer; }
+label.pr-terms input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+label.pr-terms a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+form.tried label.pr-terms input:invalid { outline: 2px solid #f43f5e; outline-offset: 2px; }
 /* Signed in (21 Dec 2026, the owner): a crisp check, no tinted box. */
 p.pr-who { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font-size: 14px; font-weight: 550; color: var(--text); }
 p.pr-who svg { flex: none; width: 20px; height: 20px; padding: 3px; border-radius: 50%; color: #04210f; background: #34d399; stroke-width: 3; box-shadow: 0 0 0 4px rgba(52, 211, 153, .14); }
@@ -658,6 +696,7 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
 <input type="hidden" name="idempotency_key" value="">
 <input type="hidden" name="signin" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
+${legalRegion("consent")}
 <div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form>
@@ -670,9 +709,9 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
 </main>`;
   // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, then Contact (30
   // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
-  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a>${FOOTER_COMMIT}</p></div></footer>`;
+  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a><a href="legal">${esc("Legal")}</a>${legalRegion("footer")}${FOOTER_COMMIT}</p></div></footer>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: PILOT_JS, stage: false, footer: foot, flow: { invite: false },
+    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: `${PILOT_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot, flow: { invite: false },
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
     source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: ${MONEY_FLOW_RECORDS.join(", ")}, ${RAILS_RECORD}, the run records behind the proof tiles, and the /try demo's own limits (cloud/src/try/agentsDemo.ts).`,
