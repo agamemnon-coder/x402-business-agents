@@ -16,8 +16,6 @@ import { SITE_ORIGIN } from "../cloud/src/siteHeader.js";
 import { INTER_WOFF2_SHA256 } from "../cloud/src/font.gen.js";
 import { EVENT_LINE_JS } from "../src/ui/engineEvents.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { svg } from "../src/ui/payablesKit.js";
-import { icon } from "../src/redesign/ui.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
 import { ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 
