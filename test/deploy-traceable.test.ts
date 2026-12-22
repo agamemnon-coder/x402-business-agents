@@ -138,14 +138,14 @@ describe("the deploy on GitHub (scripts/deploy.ts recordDeployments)", () => {
 });
 
 describe("the deploy's targets (--only)", () => {
-  it("purser-cloud: its D1 migrations are applied before the deploy, the other targets have none", () => {
+  it("purser-cloud: its D1 migrations are applied before the deploy; kit11, which has no D1, gets none (test/deploy-migrations.test.ts)", () => {
     const cloud = TARGETS.find((t) => t.name === "purser-cloud")!;
     const steps = deploySteps(cloud, "/b", ["--var", "GIT_SHA:0123456789ab"], undefined, "node");
     expect(steps.map((x) => x.args.slice(1, 4).join(" "))).toEqual(["d1 migrations apply", "deploy /b/purser-cloud/worker/entry.js --no-bundle"]);
     expect(steps[0]!.args).toEqual(expect.arrayContaining(["purser-cloud", "--remote", "-c", "cloud/wrangler.jsonc"]));
     expect(steps[1]!.args).toEqual(expect.arrayContaining(["--assets", "/b/purser-cloud/assets", "-c", "cloud/wrangler.jsonc"]));
-    const tryT = TARGETS.find((t) => t.name === "purser-try")!;
-    expect(deploySteps(tryT, "/b", [], undefined, "node").some((x) => x.args.includes("migrations"))).toBe(false);
+    const kit = TARGETS.find((t) => t.name === "kit11")!;
+    expect(deploySteps(kit, "/b", [], "relay-token", "node").some((x) => x.args.includes("migrations"))).toBe(false);
   });
   it("deploys both by default, one with --only, and refuses a name it does not know", () => {
     expect(selectTargets([]).map((t) => t.name)).toEqual(["purser-try", "kit11", "purser-cloud"]);
@@ -180,7 +180,7 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
 
   it("deploys the bundle's script with --no-bundle and the commit stamp; kit11's relay token goes on stdin only", () => {
     const stamp = stampArgs(SHA, new Date("2026-11-30T10:00:00Z"));
-    expect(deploySteps(tryT, "/b", stamp, undefined, node)).toEqual([
+    expect(deploySteps(tryT, "/b", stamp, undefined, node).slice(1)).toEqual([
       { cmd: node, args: [WRANGLER, "deploy", "/b/purser-try/worker/entry.js", "--no-bundle", "--assets", "/b/purser-try/assets", "-c", "cloud/wrangler.try.jsonc", ...stamp] },
     ]);
     const token = "r".repeat(64);

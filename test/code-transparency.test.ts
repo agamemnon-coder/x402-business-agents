@@ -344,7 +344,7 @@ describe("the deploy gate", () => {
     expect(readFileSync(join(s2, "_headers"), "utf8")).toMatch(new RegExp(`^${reEscape(CODE_MANIFEST_PATH)}\\n {2}Content-Type: application/json`));
     const stamp = ["--var", "GIT_SHA:x"];
     expect(deploySteps(kit11, "/b", stamp, "r".repeat(64), "/node", s2)[0]!.args).toEqual(["worker/node_modules/wrangler/bin/wrangler.js", "deploy", "/b/kit11/worker/index.js", "--no-bundle", "--assets", s2, "-c", "worker/wrangler.jsonc", ...stamp]);
-    expect(deploySteps(tryT, "/b", stamp, undefined, "/node", s1)[0]!.args).toContain(s1);
+    expect(deploySteps(tryT, "/b", stamp, undefined, "/node", s1).at(-1)!.args).toContain(s1);
   });
 });
 

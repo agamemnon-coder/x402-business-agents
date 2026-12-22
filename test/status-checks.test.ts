@@ -29,7 +29,7 @@ const HTML: Answer = { status: 200, type: "text/html; charset=utf-8", body: "<!d
 const GOOD: Record<string, Answer> = {
   [`${STATUS_PAGES}/`]: { ...HTML, ms: 120 },
   [`${STATUS_PAGES}/proof`]: { ...HTML, ms: 140 },
-  [`${STATUS_PAGES}/try`]: { ...HTML, ms: 300 },
+  [`${STATUS_PAGES}/try/full`]: { ...HTML, ms: 300 },
   [`${STATUS_SITE}/health`]: { status: 200, type: "application/json", body: JSON.stringify({ status: "recorded_demo", runner: "off", alerts: [] }), ms: 90 },
   [`${STATUS_SITE}/v1/try/stage/stats`]: { status: 200, type: "application/json", body: JSON.stringify({ live: false, counts: { started: 0 } }), ms: 200 },
   [`${STATUS_CLOUD}/mcp`]: { status: 200, type: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: { serverInfo: { name: "purser" } } }), ms: 250 },
@@ -59,7 +59,7 @@ describe("a round of checks", () => {
     const { fetchFn, asked } = fakeFetch(clock);
     const rows = await runChecks(fetchFn, clock.now);
     expect(asked.map((a) => `${a.init.method} ${a.url}`)).toEqual([
-      `GET ${STATUS_PAGES}/`, `GET ${STATUS_PAGES}/proof`, `GET ${STATUS_PAGES}/try`, `GET ${STATUS_SITE}/health`, `GET ${STATUS_SITE}/v1/try/stage/stats`, `POST ${STATUS_CLOUD}/mcp`,
+      `GET ${STATUS_PAGES}/`, `GET ${STATUS_PAGES}/proof`, `GET ${STATUS_PAGES}/try/full`, `GET ${STATUS_SITE}/health`, `GET ${STATUS_SITE}/v1/try/stage/stats`, `POST ${STATUS_CLOUD}/mcp`,
       `GET ${STATUS_APP}/`, `GET ${STATUS_APP}/v1/health`, `GET ${STATUS_CLOUD}/`, `GET ${STATUS_CLOUD}/v1/health`,
     ]);
     // MCP: initialize, with the demo company's public read-only token, nothing else.
@@ -96,7 +96,7 @@ describe("a round of checks", () => {
 
   it("a network error or no answer in time is a failed check with status 0, said in words", async () => {
     const clock = fakeClock("2026-11-19T19:41:00.000Z");
-    const { fetchFn } = fakeFetch(clock, { ...GOOD, [`${STATUS_PAGES}/`]: "network", [`${STATUS_PAGES}/try`]: "hang" });
+    const { fetchFn } = fakeFetch(clock, { ...GOOD, [`${STATUS_PAGES}/`]: "network", [`${STATUS_PAGES}/try/full`]: "hang" });
     const rows = await runChecks(fetchFn, clock.now, CHECK_TARGETS, 20);
     expect(rows.find((r) => r.target === "home")).toMatchObject({ status: 0, ok: false, error: "network error: fetch failed" });
     expect(rows.find((r) => r.target === "try")).toMatchObject({ status: 0, ok: false, error: "no answer within 0.02 s" });
