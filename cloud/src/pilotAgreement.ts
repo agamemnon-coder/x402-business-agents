@@ -10,18 +10,22 @@
 //                before a byte is stored or shown to a model. It also asks whether the third-party register records the
 //                services that would touch them (docs/compliance/third-parties.json; ../../src/compliance/transferRecord.ts).
 //
-// Closed on any doubt: no row, no table, a row that cannot be read. Practice invoices, the made-up mailbox, the demo and
-// the hands-on trial's companies are not asked. Nothing is deleted and nothing already in is hidden: a company from before
-// this gate keeps all it has, and takes in nothing new of its own until its agreement is recorded.
+// Closed on any doubt: no row, no table, a row that cannot be read. Practice invoices, the made-up mailbox and the demo
+// are not asked. Neither are the public trial and the pilot in 5 minutes (./try/), which can take a visitor's own files
+// with no agreement and, while PURSER_LEGAL_ENTITY is not set, no terms either: the owner decides about those. Nothing is
+// deleted and nothing already in is hidden: a company from before this gate keeps all it has, and takes in nothing new of
+// its own until its agreement is recorded.
 import { z } from "zod";
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
 import { kybKeepUntil } from "../../src/compliance/kyb.js";
 import { transferCheckOld, transferGaps, type TransferRow } from "../../src/compliance/transferRecord.js";
+import { randomToken } from "./crypto.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { logEvent } from "./log.js";
 import { PilotRefused } from "./pilot.js";
 import { companyClaudeOff } from "./pilotReads.js";
 import type { Sql } from "./store.js";
+import { TenantDb } from "./tenant.js";
 import { isTryTenant } from "./try/start.js";
 
 const oneLine = (max: number) => z.string().trim().min(2).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, "plain text on one line");
@@ -61,16 +65,21 @@ export async function agreementsByCompany(sql: Sql): Promise<Map<string, { versi
   }
 }
 
-/** Records (or replaces) the company's agreement. A day still to come is refused: an agreement is recorded once signed. */
+/**
+ * Records (or replaces) the company's agreement, and the event its owners read, both or neither: a gate opened without a
+ * word in the company's own log would be one nobody can explain later. A day still to come is refused: an agreement is
+ * recorded once signed. The event says the version and the day, never who signed.
+ */
 export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBody, by: string, now: Date): Promise<{ agreement: AgreementRow; replaced: string | null }> {
   // Two hours ahead of UTC: just after midnight in the Netherlands the day signed is not tomorrow.
   if (b.signed_on > new Date(now.getTime() + 2 * 3_600_000).toISOString().slice(0, 10)) throw new PilotRefused(400, "agreement_day", "the day signed is still to come: record the agreement once it is signed; nothing was recorded");
   const was = await agreementOf(sql, tenantId);
   const r: AgreementRow = { version: b.version, signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
-  await sql.run(`INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  await sql.batch([{ sql: `INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, signed_on = excluded.signed_on, signatory_name = excluded.signatory_name, signatory_role = excluded.signatory_role,
       recorded_by = excluded.recorded_by, recorded_at = excluded.recorded_at, keep_until = excluded.keep_until`,
-  [tenantId, r.version, r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until]);
+  params: [tenantId, r.version, r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until] },
+  new TenantDb(sql, tenantId).insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: r.recorded_at, kind: "pilot.agreement_recorded", actor: by, detail_json: JSON.stringify({ version: r.version, signed_on: r.signed_on, replaced: was?.version ?? "none" }) })]);
   return { agreement: r, replaced: was?.version ?? null };
 }
 
@@ -119,7 +128,8 @@ const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; tran
 
 /** A way in for a company's own invoices or files. Anything else (a practice invoice) is not asked. */
 export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Date, rows: TransferRows = DEPLOYED): Promise<void> {
-  // The demo company and the hands-on trial's companies (their own terms, their own clock) are not customers.
+  // Not asked: the demo company, and the public trial's and the pilot in 5 minutes' companies (t_try_). Those can bring a
+  // visitor's own files with no agreement recorded (docs/pilot/agreement-gate.md, "Not asked here"): the owner's decision.
   if (isDemoTenant(tenantId) || isTryTenant(tenantId)) return;
   if (!(await agreementOf(sql, tenantId))) throw new PilotRefused(403, "agreement_missing", AGREEMENT_MISSING);
   for (const id of await servicesTouching(sql, tenantId)) {
@@ -132,5 +142,5 @@ export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Da
   }
 }
 
-/** Whether a refusal is this gate's: for good until a person records something, so a queued e-mail is not tried again. */
+/** Whether a refusal is this gate's: it stands until a person records something, so a queued e-mail waits and is not retried. */
 export const isGateRefusal = (e: unknown): e is PilotRefused => e instanceof PilotRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");

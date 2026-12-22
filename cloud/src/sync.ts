@@ -110,6 +110,19 @@ export async function newDocument(db: TenantDb, sha256: readonly string[]): Prom
   return false;
 }
 
+/**
+ * Whether a push writes another invoice over one the cloud holds: another supplier, number, currency, amount or file. A
+ * push that only brings a new status, or what the runner worked out since, does not.
+ */
+export async function invoiceRewritten(db: TenantDb, invoices: SyncBatch["invoices"]): Promise<boolean> {
+  const same = ["vendor", "invoice_no", "currency", "total", "doc_sha256"] as const;
+  for (const i of invoices) {
+    const held = await db.one<Record<(typeof same)[number], string>>("invoices", { id: i.id });
+    if (held && same.some((k) => held[k] !== i[k])) return true;
+  }
+  return false;
+}
+
 /** Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds (GET /v1/sync/state). */
 export async function syncState(db: TenantDb): Promise<{ audit: { seq: number; hash: string | null }; ledger: { entry_id: number; hash: string | null }; documents: string[] }> {
   const a = (await db.select<{ seq: number; row_hash: string }>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];

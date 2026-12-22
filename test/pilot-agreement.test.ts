@@ -7,13 +7,16 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
-import { fileMail } from "../cloud/src/edge/inbox.js";
+import { consumeMail, fileMail, requeueWaitingMail, type MailJob } from "../cloud/src/edge/inbox.js";
 import { receiveAskMail } from "../cloud/src/headless/channels.js";
 import { receiveEmail } from "../cloud/src/mail.js";
 import { AGREEMENT_MISSING, pruneAgreements, requireOwnInvoicesOpen, servicesTouching, TRANSFER_MISSING, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { PILOT_JS, PILOT_WORDS } from "../cloud/src/consolePilot.js";
+import { NOTICE_WORDS } from "../cloud/src/ownerNotice.js";
 import { platformCompanies } from "../cloud/src/platformView.js";
 import { transferGaps, type TransferRow } from "../src/compliance/transferRecord.js";
+import { subprocessorsPage } from "../src/redesign/legal.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
@@ -91,17 +94,29 @@ describe("without a recorded agreement, every way in is refused before anything 
     }
   });
 
-  it("an e-mail that was waiting before the gate: refused for good, never handed to the engine; the runner does not get it either", async () => {
+  it("an e-mail that was waiting before the gate: never handed to the engine or the runner; it stays waiting and is filed once the record is there", async () => {
     await c.env.blobs.put(`t/${O.id}/mail/old.eml`, new Uint8Array(emlWith(pdf)));
     await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status, note) VALUES (?, 'm_old', ?, ?, 10, ?, 'queued', NULL)", [O.id, `t/${O.id}/mail/old.eml`, "a".repeat(64), c.clock.now.toISOString()]);
     refused(await c.req("GET", "/v1/mail", { key: O.key }));
     refused(await c.req("GET", "/v1/mail/m_old/raw", { key: O.key }));
     let asked = 0;
     const engine = () => ({ upload: () => { asked += 1; return Promise.reject(new Error("never")); } }) as never;
-    expect(await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine }, { tenant_id: O.id, mail_id: "m_old" }, 1)).toMatchObject({ outcome: "refused", note: expect.stringMatching(/agreement/) });
+    expect(await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine }, { tenant_id: O.id, mail_id: "m_old" }, 1)).toMatchObject({ outcome: "waiting", note: expect.stringMatching(/agreement/) });
+    // The supplier was told it arrived, so it is not refused for good: the row still waits, and the message is taken off the queue.
+    const status = async () => (await c.env.sql.first<{ status: string }>("SELECT status FROM inbound_mail WHERE tenant_id = ? AND id = 'm_old'", [O.id]))!.status;
+    const said: string[] = [];
+    await consumeMail({ sql: c.env.sql, blobs: c.env.blobs, engine }, [{ body: { tenant_id: O.id, mail_id: "m_old" }, attempts: 9, ack: () => { said.push("ack"); }, retry: () => { said.push("retry"); } }]);
+    expect(said).toEqual(["ack"]);
+    expect(await status()).toBe("queued");
     expect(asked).toBe(0);
-    // Refused, not deleted: the stored mail stays until retention takes it.
     expect(await c.env.blobs.get(`t/${O.id}/mail/old.eml`)).not.toBeNull();
+    // The daily job leaves it alone while the gate is shut, and puts it on the queue once the agreement is recorded.
+    const sent: MailJob[] = [], queue = { send: (b: MailJob) => { sent.push(b); return Promise.resolve(); } }, later = new Date(c.clock.now.getTime() + 2 * 3_600_000);
+    expect(await requeueWaitingMail(c.env.sql, queue, later)).toBe(0);
+    await recordTestAgreement(c.env.sql, O.id, c.clock.now);
+    expect(await requeueWaitingMail(c.env.sql, queue, later)).toBe(1);
+    expect(sent).toEqual([{ tenant_id: O.id, mail_id: "m_old" }]);
+    await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [O.id]);
   });
 
   it("an e-mail to the ask address", async () => {
@@ -123,6 +138,18 @@ describe("without a recorded agreement, every way in is refused before anything 
     expect(await count("invoices", O)).toBe(0);
     // A push with neither (statuses, the books) goes on: an existing company's record is not cut off.
     expect((await c.req("POST", "/v1/sync", { key: O.key, body: {} })).status).toBe(200);
+  });
+
+  it("a push that writes another invoice over one already here; its status alone goes on", async () => {
+    const T = await c.tenant("gate-rewrite"), sha256 = createHash("sha256").update(pdf).digest("hex"), at = (n: number) => new Date(c.clock.now.getTime() + n * 60_000).toISOString();
+    const inv = (over: Record<string, unknown> = {}) => ({ id: "AP-0001", vendor: "V", invoice_no: "1", due_date: "2026-12-02", currency: "EUR", total: "10.00", status: "ready", doc_sha256: sha256, received_at: at(0), updated_at: at(0), body: { v: 1 }, ...over });
+    const push = (over: Record<string, unknown>) => c.req("POST", "/v1/sync", { key: T.key, body: { invoices: [inv(over)] } });
+    expect((await c.req("POST", "/v1/sync", { key: T.key, body: { documents: [{ sha256, filename: "i.pdf", mime: "application/pdf", base64: pdf.toString("base64") }], invoices: [inv()] } })).status).toBe(200);
+    await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [T.id]);
+    for (const over of [{ vendor: "W" }, { invoice_no: "2" }, { total: "99.00" }, { currency: "USD" }]) refused(await push({ ...over, updated_at: at(1), body: { v: 2 } }));
+    expect(await c.env.sql.first("SELECT vendor, invoice_no, total, version FROM invoices WHERE tenant_id = ? AND id = 'AP-0001'", [T.id])).toEqual({ vendor: "V", invoice_no: "1", total: "10.00", version: 1 });
+    expect((await push({ status: "paid", updated_at: at(2), body: { v: 3 } })).status).toBe(200);
+    expect((await c.env.sql.first<{ status: string }>("SELECT status FROM invoices WHERE tenant_id = ? AND id = 'AP-0001'", [T.id]))!.status).toBe("paid");
   });
 
   it("the company's own files: past payments, supplier list, back-test, bank statement; and connecting its own systems", async () => {
@@ -221,6 +248,19 @@ describe("recording the agreement", () => {
     await c.env.sql.run("UPDATE tenants SET closed_at = NULL WHERE id = ?", [O.id]);
   }, 120_000);
 
+  it("the company's own log says so, or nothing is recorded", async () => {
+    const T = await c.tenant("gate-event", { agreement: false });
+    const A = await person(c, "agreement-event");
+    await c.env.sql.run("CREATE TRIGGER no_agreement_event BEFORE INSERT ON security_events WHEN NEW.kind = 'pilot.agreement_recorded' BEGIN SELECT RAISE(ABORT, 'the log is away'); END");
+    try {
+      expect((await put(c, T.id, A.session, A.sessionUp)).status).toBeGreaterThanOrEqual(500);
+      expect(await count("pilot_agreement", T)).toBe(0);
+    } finally { await c.env.sql.run("DROP TRIGGER no_agreement_event"); }
+    expect((await put(c, T.id, A.session, A.sessionUp)).status).toBe(201);
+    // The owners' notice promises nothing more than the record: the services' own rows can still refuse an invoice.
+    expect(NOTICE_WORDS["pilot.agreement_recorded"]).not.toMatch(/come in|can now|invoice/i);
+  }, 60_000);
+
   it("is kept to the end of the seventh year and as long as the company is open", async () => {
     const T = await c.tenant("gate-keep", { bare: true });
     const kept = async () => (await c.env.sql.first<{ keep_until: string }>("SELECT keep_until FROM pilot_agreement WHERE tenant_id = ?", [T.id]))?.keep_until ?? null;
@@ -242,6 +282,29 @@ describe("recording the agreement", () => {
     expect(m.said).toEqual([]);
     expect((await c.req("GET", "/v1/mail/forwarding-confirmations", { key: P.session })).json.items).toMatchObject([{ code: "123456789" }]);
     expect(await count("inbound_mail", P)).toBe(0);
+  });
+
+  it("a flood of forwarding codes is held to the company's daily mail quota, and a code already shown is not noted twice", async () => {
+    const T = await c.tenant("gate-flood", { agreement: false }), quota = { messagesPerDay: 3, bytesPerDay: 1_000_000 };
+    const code = (n: number, auth = "") => Buffer.from(`${auth}From: forwarding-noreply@google.com\r\nTo: x\r\nSubject: (#${900_000 + n}) Gmail Forwarding Confirmation - Receive Mail from a@gmail.com\r\n\r\nconfirm\r\n`);
+    const send = async (raw: Buffer) => { const m = mail("gate-flood", raw, "forwarding-noreply@google.com"); await receiveEmail(c.env.sql, c.env.blobs, m.msg, { domain: DOMAIN, now: c.clock.now, quota }); return m.said; };
+    const noted = async (t = T) => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM security_events WHERE tenant_id = ? AND kind = 'mail.forwarding_confirmation'", [t.id]))!.n;
+    const last: string[] = [];
+    for (let i = 1; i < 10; i++) last.push(...(await send(code(i))));
+    expect(await noted()).toBe(3);
+    expect(last).toHaveLength(6);
+    expect(last[0]).toMatch(/daily quota/);
+    // At once, too: the count is taken before it is checked.
+    const U = await c.tenant("gate-flood-b", { agreement: false });
+    await Promise.all(Array.from({ length: 12 }, (_, i) => receiveEmail(c.env.sql, c.env.blobs, mail("gate-flood-b", code(i), "forwarding-noreply@google.com").msg, { domain: DOMAIN, now: c.clock.now, quota })));
+    expect(await noted(U)).toBeLessThanOrEqual(3);
+    // A message a trusted server says Google did not send: no code of it is shown.
+    const V = await c.tenant("gate-spoof", { agreement: false });
+    await receiveEmail(c.env.sql, c.env.blobs, mail("gate-spoof", code(1, "ARC-Authentication-Results: i=1; mx.cloudflare.net; dkim=none; spf=fail; dmarc=fail\r\n"), "forwarding-noreply@google.com").msg, { domain: DOMAIN, now: c.clock.now, quota });
+    expect(await noted(V)).toBe(0);
+    // One code sent three times is noted once.
+    for (let i = 0; i < 3; i++) await receiveEmail(c.env.sql, c.env.blobs, mail("gate-spoof", code(2), "forwarding-noreply@google.com").msg, { domain: DOMAIN, now: c.clock.now, quota });
+    expect(await noted(V)).toBe(1);
   });
 });
 
@@ -305,13 +368,40 @@ describe("the third-party register's rows", () => {
 });
 
 describe("no way around the check", () => {
-  it("every place in the cloud that hands the engine a document reserves its place first (the public trial has its own terms)", () => {
+  it("every place in the cloud that hands the engine a document reserves its place first (the public trial is not asked: docs/pilot/agreement-gate.md)", () => {
     const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith(".ts") ? [join(d, e.name)] : []));
     const callers = files("cloud/src").filter((f) => !f.startsWith(join("cloud", "src", "try"))).filter((f) => /\.(?:upload|fileSandbox)\(/.test(readFileSync(f, "utf8")));
     // The two hosts pass the call on to the engine; they decide nothing.
     const hosts = [join("cloud", "src", "engine", "hostWorker.ts"), join("cloud", "src", "engine", "node.ts")];
     expect(callers.filter((f) => !hosts.includes(f) && !readFileSync(f, "utf8").includes("await reserveIntake("))).toEqual([]);
     expect(callers.length).toBeGreaterThan(4);
+  });
+
+  it("the public page and the inventory name what the check does not cover", () => {
+    for (const s of [subprocessorsPage(), readFileSync("docs/privacy/data-inventory.md", "utf8"), readFileSync("docs/pilot/agreement-gate.md", "utf8")].map((x) => x.replace(/\s+/g, " "))) {
+      expect(s).toMatch(/pilot in 5 minutes/);
+      expect(s).toMatch(/24 hours/);
+      expect(s).toMatch(/7 days/);
+    }
+    for (const f of ["docs/pilot/agreement-gate.md", "cloud/src/pilotAgreement.ts"]) expect(readFileSync(f, "utf8"), f).not.toMatch(/their\s+own\s+terms/);
+  });
+
+  it("the register names no documents bucket while the Worker binds none", () => {
+    expect(readFileSync("cloud/wrangler.jsonc", "utf8")).not.toMatch(/"r2_buckets"/);
+    const cf = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; location: string }[] }).providers.find((p) => p.id === "cloudflare")!;
+    expect(cf.location).toMatch(/no R2 bucket/);
+    for (const f of ["docs/compliance/third-parties.json", "docs/compliance/transfers.md", "docs/compliance/third-parties.md", "docs/compliance/gdpr.md", "docs/compliance/dora.md", "docs/compliance/dora-register-of-information.md", "docs/compliance/vendor-questionnaire.md", "docs/compliance/dpia-purser-cloud.md", "docs/compliance/templates/dpa.md", "docs/compliance/templates/ict-contract-clauses.md", "docs/privacy/data-inventory.md", "src/redesign/trust.ts"]) {
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/the R2 bucket created in|its R2 bucket in the EU|R2 bucket in the EU jurisdiction;|documents in R2 in the EU|\(Cloudflare D1 and R2\)|\(D1 and R2,|R2, EU jurisdiction/);
+    }
+  });
+
+  it("the pilot page's first steps do not ask for a file the check refuses", async () => {
+    const T = await c.tenant("gate-steps", { pilot: true, agreement: false });
+    expect((await c.req("GET", "/v1/pilot/program", { key: T.session })).json.steps).toMatchObject({ own_open: false });
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+    expect((await c.req("GET", "/v1/pilot/program", { key: T.session })).json.steps).toMatchObject({ own_open: true });
+    expect(PILOT_JS).toContain("S.own_open===false");
+    for (const lang of ["en", "nl"] as const) for (const k of ["v1_wait", "v2_wait"] as const) expect(PILOT_WORDS[lang][k]).toBeTruthy();
   });
 
   it("says it in Dutch too", () => {

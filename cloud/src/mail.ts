@@ -7,6 +7,7 @@ import { isDemoTenant } from "./guest/guest.js";
 import { bump } from "./auth.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
+import { senderAuthOf } from "./mailAuth.js";
 import { isGateRefusal, requireOwnInvoicesOpen } from "./pilotAgreement.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
@@ -50,12 +51,20 @@ export async function receiveEmail(sql: Sql, blobs: Blobs, msg: InboundEmail, op
   if (msg.rawSize > MAX_MAIL_BYTES) return refuse("message too large (25 MB at most)");
   // 22 Dec 2026: before the company's signed agreement is recorded (./pilotAgreement.ts) nothing of its mail is kept. The
   // sender is a supplier, so the bounce says that the mailbox is closed, not why; Gmail's forwarding code, which an
-  // owner needs to set up the mailbox, still reaches them, and that message is not stored either.
+  // owner needs to set up the mailbox, still reaches them, and that message is not stored either. Anyone can write that
+  // address on an envelope, so each new code counts against the same daily quota as stored mail does below.
   try { await requireOwnInvoicesOpen(sql, tenant.id, opts.now); } catch (e) {
     if (!isGateRefusal(e)) throw e;
     const confirmation = await bytesOf(msg.raw);
     if (confirmation.length <= MAX_MAIL_BYTES && forwardingConfirmation(confirmation, msg.from)) {
-      await noteForwardingConfirmation(new TenantDb(sql, tenant.id), confirmation, msg.from, opts.now);
+      const db = new TenantDb(sql, tenant.id);
+      if (!(await newForwardingCode(db, confirmation, msg.from, opts.now))) return { queued: false, reason: "nothing new in it was kept" };
+      const today = Math.floor(opts.now.getTime() / 86_400_000) * 86_400;
+      if ((await bump(sql, `mail:${tenant.id}`, today, 1)) > (opts.quota ?? MAIL_QUOTA).messagesPerDay) {
+        await bump(sql, `mail:${tenant.id}`, today, -1);
+        return refuse("this address's daily quota is used up; try again tomorrow");
+      }
+      await noteForwardingConfirmation(db, confirmation, msg.from, opts.now);
       return { queued: false, reason: "only the forwarding code was kept" };
     }
     logEvent("warn", "mail_refused_gate", { tenant: tenant.id, code: e.code }, opts.now);
@@ -122,8 +131,18 @@ export function forwardingConfirmation(raw: Uint8Array, from: string): { code: s
   return m ? { code: m[1]!, gmail: m[2]!.toLowerCase() } : null;
 }
 
-async function noteForwardingConfirmation(db: TenantDb, raw: Uint8Array, from: string, now: Date): Promise<void> {
+/**
+ * The code a message brings, when it is worth noting: not one the owner's page already shows, and not from a message that
+ * a trusted server says Google did not send (./mailAuth.ts). A code that newer ones pushed off the page is noted again.
+ */
+async function newForwardingCode(db: TenantDb, raw: Uint8Array, from: string, now: Date): Promise<{ code: string; gmail: string } | null> {
   const c = forwardingConfirmation(raw, from);
+  if (!c || senderAuthOf(raw).verdict === "fail") return null;
+  return (await forwardingConfirmations(db, now)).some((x) => x.code === c.code && x.gmail === c.gmail) ? null : c;
+}
+
+async function noteForwardingConfirmation(db: TenantDb, raw: Uint8Array, from: string, now: Date): Promise<void> {
+  const c = await newForwardingCode(db, raw, from, now);
   if (!c) return;
   await db.apply([db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind: "mail.forwarding_confirmation", actor: "mail", detail_json: JSON.stringify({ code: c.code, gmail: c.gmail }) })]);
 }

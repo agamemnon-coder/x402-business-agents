@@ -23,7 +23,7 @@ import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, 
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
 import { splitScript, type Blobs, type Sql } from "./store.js";
-import { applySync, newDocument, SyncBatch, SyncRefused, syncState } from "./sync.js";
+import { applySync, invoiceRewritten, newDocument, SyncBatch, SyncRefused, syncState } from "./sync.js";
 import { readAuthorityMap } from "./authorityMap.js";
 import { readCompliance } from "./compliance.js";
 import { receivablesOf, treasuryOf } from "./moneyLoop.js";
@@ -1221,8 +1221,9 @@ export const ROUTES: Route[] = [
     const { agreement, replaced } = await recordAgreement(c.env.sql, tenantId, b, by, c.now);
     logEvent("info", "pilot_agreement_recorded", { tenant: tenantId, version: agreement.version, replaced: replaced ?? "none", by }, c.now);
     c.audit.detail = { agreement_version: agreement.version, replaced: replaced ?? "none" };
-    // The signer's name stays in the record: the event and the owners' notice say the version and the day.
-    await tellEveryOwner(c.env, tenantId, { kind: "pilot.agreement_recorded", actor: by, hook: "pilot.agreement_recorded", detail: { version: agreement.version, signed_on: agreement.signed_on, replaced: replaced ?? "none" } }, c.now);
+    // The event every owner reads was written with the row (recordAgreement); this sends the webhook and the e-mails. The
+    // signer's name stays in the record: the event and the notice say the version and the day.
+    await tellEveryOwner(c.env, tenantId, { kind: "pilot.agreement_recorded", actor: by, hook: "pilot.agreement_recorded", detail: { version: agreement.version, signed_on: agreement.signed_on, replaced: replaced ?? "none" }, event: false }, c.now);
     return json(201, { agreement, replaced });
   } },
   { method: "GET", path: "/v1/admin/tenants/{id}/agreement", summary: "For the platform owner: a company's pilot agreement as recorded (docs/pilot/agreement-gate.md), or 404.", need: "platform", run: async (c) => {
@@ -1713,10 +1714,11 @@ export const ROUTES: Route[] = [
     // and books.closed (cloud/src/connections.ts), once, for a change this push made.
     const before = await statusesBefore(db(c), b);
     // 22 Dec 2026: an invoice or a file the cloud does not hold yet is a way in like any other (./pilotAgreement.ts): the
-    // whole push is refused before anything of it is stored. A push about what is already here goes on.
+    // whole push is refused before anything of it is stored, and so is one that writes another invoice over one already
+    // here. A push about what is already here goes on.
     if (b.invoices.length || b.documents.length) {
       try { await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now); } catch (e) {
-        if (!isGateRefusal(e) || b.invoices.some((i) => !before.has(i.id)) || await newDocument(db(c), b.documents.map((d) => d.sha256))) throw e;
+        if (!isGateRefusal(e) || b.invoices.some((i) => !before.has(i.id)) || await newDocument(db(c), b.documents.map((d) => d.sha256)) || await invoiceRewritten(db(c), b.invoices)) throw e;
       }
     }
     const head = (await syncState(db(c))).ledger.entry_id;
