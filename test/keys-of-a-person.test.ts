@@ -51,6 +51,7 @@ function world(): World {
 const setting = (w: World, key: string, value: string) => w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, w.clock.now.toISOString());
 const status = (w: World, id: string) => (w.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 const count = (w: World, table: string, id: string) => (w.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE proposal_id = ?`).get(id) as { n: number }).n;
+const transfers = (w: World) => (w.db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
 const keyRow = (w: World, table: "passkeys" | "security_keys", id: string) => w.db.prepare(`SELECT status, label FROM ${table} WHERE credential_id = ?`).get(id) as { status: string; label: string };
 
 function sign(w: World, key: FakeAuthenticator, challenge: string): AuthenticationResponseJSON {
@@ -128,11 +129,11 @@ describe("two people, two keys each, and post-quantum signatures (findings 3 and
     expect(last, JSON.stringify(last)).toMatchObject({ status: "approved" });
     expect(count(w, "pq_leg_assertions", p.id)).toBe(2);
     expect(status(w, p.id)).toBe("EXECUTED");
-    expect(count(w, "transfers", p.id)).toBe(1);
+    expect(transfers(w)).toBe(1);
     // And what ran reads back as signed by both, with all six signatures.
     expect(approvalSignatureRefusal(w.db, p.id)).toBeNull();
     expect(await approve(w, p, dirk.hw, DIRK, dirk.leg)).toMatchObject({ status: "already" });
-    expect(count(w, "transfers", p.id)).toBe(1);
+    expect(transfers(w)).toBe(1);
   });
 
   it.each([["carla", "deleted"], ["carla", "altered"], ["dirk", "deleted"]] as const)("nothing runs when %s's stored post-quantum signature is %s before it is paid", async (whose, what) => {
