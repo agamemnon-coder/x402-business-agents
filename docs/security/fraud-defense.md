@@ -501,6 +501,10 @@ the confirmation and again when it is used; the page works the hash out from the
   stale list, the caps, the clone hold, the payee checks, the call-back, the stop of all payments.
 - One new reason, or a changed document or reading, makes it void at the next check: every reason is a hold again, and a
   person looks again (`ap.hold_clearance_ended`). An old confirmation never comes back.
+- A possible copy of an earlier invoice (the same supplier and total under another number) is answered for that pair, in
+  `ap_duplicate_clearances` with who, why and when, and read from both sides: the earlier invoice is not held for it either.
+  Another invoice of the same total is another pair. When the cleared invoice changes, the pair is asked again; a change of
+  the earlier one alone does not reopen it.
 - Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
   level review. It never clears:
   - a changed bank account, possible fraud, or a change of bank announced by a supplier not on file: the call-back;

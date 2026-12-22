@@ -25,7 +25,7 @@ import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
-import { ownAccountProblem } from "../../../src/payouts/ownBank.js";
+import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";

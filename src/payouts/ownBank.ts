@@ -18,8 +18,9 @@ import { closedPayoutRefusal, type NegotiatedPayment } from "../agents/euroBill.
 import type { AirwallexRail } from "../airwallex/port.js";
 import type { FraudFinding } from "../policy/fraud.js";
 import { INVOICE_PROPOSAL_TTL_MS } from "../config/policy.js";
-import { isTestIban, plainIban } from "../config/testIbans.js";
+import { plainIban } from "../config/testIbans.js";
 import { ibanValid } from "../lib/iban.js";
+import { BANK_FILE_BIC, ownAccountProblem, sepaText } from "../lib/sepaAccount.js";
 import type { BankAnswer, FlaggedLine, OwnBankStateName } from "../lib/ownBankWords.js";
 import { fromCents } from "../lib/money.js";
 import { maybeThisFile } from "./unmatchedLines.js";
@@ -28,7 +29,7 @@ import type { ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
 import { payeeCheckOnRecord } from "../policy/vop.js";
-import { BANK_FILE_BIC, bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, sepaText, type BankFileTerms } from "./bankFile.js";
+import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileTerms } from "./bankFile.js";
 import { outsideOf, ownBankRefusal } from "./outside.js";
 import { payoutBeneficiary } from "./plan.js";
 import { planRequestId } from "./requestId.js";
@@ -57,15 +58,6 @@ export function ownAccountView(db: DB): OwnAccountView {
   if (!d.ok) return { set: false, name: null, iban_last4: null, bic: null, set_at: null, waiting: 0 };
   const at = db.prepare("SELECT updated_at FROM settings WHERE key = ?").get(DEBTOR_KEYS.iban) as { updated_at: string | null } | undefined;
   return { set: true, name: d.debtor.name, iban_last4: d.debtor.iban.slice(-4), bic: d.debtor.bic, set_at: at?.updated_at ?? null, waiting: waitingFiles(db) };
-}
-
-/** Why these three values are not taken as the company's own account, or null: read before anyone is asked for a passkey, and again when it is set. */
-export function ownAccountProblem(a: { name: string; iban: string; bic: string }): string | null {
-  const iban = plainIban(a.iban);
-  if (!sepaText(a.name, 70)) return "the account's name is missing: letters and digits, as your bank has it";
-  if (!ibanValid(iban)) return "this is not a valid IBAN: check the number";
-  if (!isTestIban(iban)) return "Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved";
-  return BANK_FILE_BIC.test(plainIban(a.bic)) ? null : "this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A";
 }
 
 /**

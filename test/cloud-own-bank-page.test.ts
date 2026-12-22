@@ -141,7 +141,7 @@ describe("what happened, from the engine's own events", () => {
 });
 
 it("every refusal of the own bank route has its Dutch, word for word as the engine writes it", () => {
-  const src = readFileSync(new URL("../src/payouts/ownBank.ts", import.meta.url), "utf8") + readFileSync(new URL("../cloud/src/auth.ts", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/payouts/ownBank.ts", import.meta.url), "utf8") + readFileSync(new URL("../src/lib/sepaAccount.ts", import.meta.url), "utf8") + readFileSync(new URL("../cloud/src/auth.ts", import.meta.url), "utf8");
   const said = Object.keys(NL_EXACT).filter((k) => /^(the account's name is missing|this is not a (valid IBAN|BIC)|Purser takes test IBANs only|your company's own bank account is not set|this bill was agreed by negotiation|the invoice asks to pay your company's own|this payment's exact terms hold)/.test(k));
   expect(said).toHaveLength(8);
   for (const k of said) expect(src.includes(k), k).toBe(true);

@@ -689,7 +689,7 @@
         },
         {
           "file": "src/ap/inbox.ts",
-          "last_commit": "5a4d2683ad3ad3a39a2b91aedf897c2c99983d42",
+          "last_commit": "0176d7310828a9ab56ecd0decef92838f8bda427",
           "release": null
         },
         {
@@ -794,7 +794,7 @@
           "file": "src/lib/holdClear.ts"
         },
         {
-          "fn": "clearHold",
+          "fn": "clearReasons",
           "file": "src/ap/inbox.ts"
         },
         {
@@ -816,17 +816,55 @@
       "files": [
         {
           "file": "src/ap/holdClearance.ts",
-          "last_commit": "5a4d2683ad3ad3a39a2b91aedf897c2c99983d42",
+          "last_commit": "0176d7310828a9ab56ecd0decef92838f8bda427",
           "release": null
         },
         {
           "file": "src/ap/inbox.ts",
-          "last_commit": "5a4d2683ad3ad3a39a2b91aedf897c2c99983d42",
+          "last_commit": "0176d7310828a9ab56ecd0decef92838f8bda427",
           "release": null
         },
         {
           "file": "src/lib/holdClear.ts",
           "last_commit": "3a92d181f15f137f28de520253912acf4fc5f1e7",
+          "release": null
+        }
+      ],
+      "shipped": false
+    },
+    {
+      "invariant": "A payment file is not handed out again once the bank's statement shows the payment.",
+      "enforced": [
+        {
+          "fn": "fileReadRefusal",
+          "file": "src/payouts/ownBank.ts"
+        },
+        {
+          "fn": "clearOwnBankCheck",
+          "file": "src/payouts/ownBank.ts"
+        },
+        {
+          "fn": "importBankStatement",
+          "file": "src/payouts/statementRecon.ts"
+        }
+      ],
+      "tests": [
+        "test/camt053.test.ts",
+        "test/cloud-own-bank.test.ts"
+      ],
+      "ci_jobs": [
+        "test"
+      ],
+      "records": [],
+      "files": [
+        {
+          "file": "src/payouts/ownBank.ts",
+          "last_commit": "fb545926d3135cd16c11b6be0e0d0b01256af35c",
+          "release": null
+        },
+        {
+          "file": "src/payouts/statementRecon.ts",
+          "last_commit": "fb545926d3135cd16c11b6be0e0d0b01256af35c",
           "release": null
         }
       ],

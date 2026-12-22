@@ -7,7 +7,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { holdChallengeOf, holdStatementSha256 } from "../cloud/src/holdActions.js";
 import { SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES } from "../cloud/src/stepUp.js";
+import { invoiceCase } from "../src/ap/checks.js";
 import { recheck } from "../src/ap/inbox.js";
+import { apInvoice } from "../src/ap/store.js";
 import { listState, useSanctionsList } from "../src/compliance/sanctions/screen.js";
 import type { DB } from "../src/db/open.js";
 import { CLEARABLE_HOLDS, holdClearText, holdWays, type HeldFinding, type HoldReason } from "../src/lib/holdClear.js";
@@ -211,6 +213,55 @@ describe("\"I checked it, carry on\" ends the hold and nothing else", { timeout:
       const p = await pay(inv.id);
       expect([p.status, String(p.json.error)]).toEqual([409, expect.stringMatching(/sanction/i)]);
     } finally { useSanctionsList(null); }
+  });
+});
+
+describe("\"I checked it, carry on\" about a possible copy of an earlier invoice", { timeout: 60_000 }, () => {
+  const SAME = { net: "731.00", vat: "138.89", total: "869.89" };
+  const pairs = (db: DB, id: string) => db.prepare("SELECT invoice_id, twin_id, cleared_by, note FROM ap_duplicate_clearances WHERE invoice_id = ? OR twin_id = ? ORDER BY rowid").all(id, id);
+  /** The pairs the checks count as answered when this invoice is looked at. */
+  const answered = (db: DB, id: string) => { const i = apInvoice(db, id)!; return invoiceCase(db, i.reading, "", { docSha: i.doc_sha256, now: new Date(), selfId: id }).clearedTwins; };
+  const twinOf = (i: Inv) => (i.findings as unknown as { code: string; twin_of?: string }[]).filter((f) => f.code === "possible_duplicate").map((f) => f.twin_of);
+
+  it("answers that pair from both sides, and no other pair, reason or changed invoice", async () => {
+    const db = ledgers.get(A.id)!;
+    const a = await upload(bill("BTX-T-01", SAME)), b = await upload(bill("BTX-T-02", SAME));
+    expect([a.status, b.status]).toEqual(["ready", "needs_review"]);
+    expect(twinOf(await read(b.id))).toEqual([a.id]);
+    expect(answered(db, a.id)).toEqual([]);
+    expect((await clear(b.id, await prove(b.id))).status).toBe(200);
+    // Who, and their words, per pair: and A meets B as answered too.
+    expect(pairs(db, a.id)).toEqual([{ invoice_id: b.id, twin_id: a.id, cleared_by: A.owner, note: NOTE }]);
+    expect([answered(db, a.id), answered(db, b.id)]).toEqual([[b.id], [a.id]]);
+    expect(events(b.id, "ap.hold_cleared")).toMatchObject([{ twins: [a.id] }]);
+    const [againA, againB] = await recheck(db, {}, [a.id, b.id]);
+    expect([againA!.status, againB!.status]).toEqual(["ready", "ready"]);
+    // The pair is answered, the person's note stays: B is never paid without the approver's own signature.
+    expect(againB!.findings.map((f) => f.code)).toContain("cleared_by_person");
+
+    // A third one of the same total is another pair: held, and its own to answer.
+    const third = await upload(bill("BTX-T-03", SAME));
+    expect(third.status).toBe("needs_review");
+    expect(answered(db, third.id)).toEqual([]);
+    expect(answered(db, a.id)).toEqual([b.id]);
+
+    // B changed: the answer was about another invoice, so the pair is asked again, from both sides.
+    db.prepare("UPDATE ap_invoices SET reading_json = json_set(reading_json, '$.reference', 'CHANGED') WHERE id = ?").run(b.id);
+    const [changed] = await recheck(db, {}, [b.id]);
+    expect(changed!.status).toBe("needs_review");
+    expect(changed!.findings.some((f) => f.code === "possible_duplicate" && f.level === "review")).toBe(true);
+    expect([pairs(db, a.id), answered(db, a.id), answered(db, b.id)]).toEqual([[], [], []]);
+  });
+
+  it("a clearance refused, or for other reasons, answers no pair", async () => {
+    const db = ledgers.get(A.id)!, SUM = { net: "732.00", vat: "139.08", total: "871.08" };
+    const a = await upload(bill("BTX-T-11", SUM)), b = await upload(bill("BTX-T-12", SUM));
+    expect((await clear(b.id, await prove(b.id), "another note than the one signed")).status).toBe(403);
+    expect((await clear(b.id, {}, NOTE)).status).toBe(400);
+    const words = await upload(bill("BTX-T-13", { words: STEER, net: "733.00", vat: "139.27", total: "872.27" }));
+    expect((await clear(words.id, await prove(words.id))).status).toBe(200);
+    for (const x of [a, b, words]) expect(pairs(db, x.id)).toEqual([]);
+    expect((await read(b.id)).status).toBe("needs_review");
   });
 });
 
