@@ -20,6 +20,8 @@ const at = (days: number) => new Date(START.getTime() + days * 86_400_000);
 async function pilotDb(pilot = true) {
   const sql = sqliteSql(":memory:");
   await sql.exec(SCHEMA);
+  // The company the guard acts for (since 22 Dec 2026 it reads its closed mark before anything is sent).
+  await sql.run("INSERT INTO tenants (id, slug, name, language, created_at) VALUES ('t_pilot_w', 't_pilot_w', 'Window Co', 'en', '2026-12-01')");
   const set = (k: string, v: string) => sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, checkSwitch(k, v)]);
   await set("awx_act", "on"); await set("awx_act_company_cents_day", "100000"); await set("awx_act_global_cents_day", "500000");
   if (pilot) await recordTestKyb(sql, "t_pilot_w", START);

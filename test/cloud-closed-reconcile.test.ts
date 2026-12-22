@@ -14,6 +14,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import type { EngineAnswer } from "../cloud/src/engine/object.js";
 import { cloudGuard } from "../cloud/src/engine/awxGuard.js";
+import { sqliteSql } from "../cloud/src/node.js";
+import { RoutedRail, type Rails3 } from "../src/airwallex/routedRail.js";
+import { memoryActStore } from "../src/engine/awxActions.js";
 import { closeTenant } from "../cloud/src/privacy.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -71,7 +74,7 @@ const value = <T>(a: EngineAnswer): T => { if (!a.ok) throw new Error(a.error); 
 let counter = 0;
 
 /** Up to the signed payment at Airwallex, whose create is accepted and never answered (the object died there); then closed. */
-async function submittingThenDied(bank: FakeAirwallexGateway) {
+async function submittingThenDied(bank: FakeAirwallexGateway, o: { closedBeforeSend?: boolean } = {}) {
   const db = cloud();
   const kept = keptStorage();
   const env = { RP_ID: RP, ORIGIN, DB: d1(db), AWX_GATEWAY: bank, PURSER_CLOUD_CHECKPOINT_KEY: "test-only-cloud-checkpoint-secret-0123456789ABCDEFabcdef" };
@@ -113,6 +116,12 @@ async function submittingThenDied(bank: FakeAirwallexGateway) {
   expect(signed.status).toBe("approved");
   expect(value<{ state: string }>(await a.call(CO, "confirmation", [{ proposal_id: planned.proposal.id, delivered: true }])).state).toBe("delivered");
   vi.setSystemTime(new Date(Date.parse(signed.cooldown_until!) + 1_000));
+  if (o.closedBeforeSend) {
+    // Closed while the signed payment waited in its window: the alarm's first send of it is refused before the bank.
+    await closeTenant(d1Sql(env.DB), CO, new Date());
+    await a.alarm();
+    return { db, kept, env };
+  }
   bank.dieOnNextCreate();
   // The alarm pays it: Airwallex's create accepts the transfer and the object dies there (its alarm never settles).
   void a.alarm();
@@ -153,9 +162,20 @@ describe("a closed company's payout SUBMITTING at Airwallex, its engine not load
     await alarmsOver(w.kept, w.env, 3);
     expect(bank.creates, bank.calls.join("\n")).toBe(created);
     expect(bank.transfers).toEqual([]);
-    // Nothing paid in the books either: the payout is not PAID, and the refusal says the company is closed.
-    expect(w.kept.raw.prepare("SELECT status FROM transfers").all()).not.toContainEqual({ status: "PAID" });
+    // A resend refused: its row stays SUBMITTING (the first send may be at the bank), and the refusal says why.
+    expect(w.kept.raw.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "SUBMITTING", transfer_id: null }]);
     expect(JSON.stringify(w.kept.raw.prepare("SELECT payload_json FROM audit_log ORDER BY seq DESC LIMIT 40").all())).toContain("this company is closed: nothing more is sent to Airwallex");
+  });
+});
+
+describe("a closed company's first send", () => {
+  it("is refused before the bank: its payout row CANCELLED, not sent; the bank is asked nothing", { timeout: 60_000 }, async () => {
+    vi.setSystemTime(T0);
+    const bank = new FakeAirwallexGateway();
+    const w = await submittingThenDied(bank, { closedBeforeSend: true });
+    await alarmsOver(w.kept, w.env, 1);
+    expect(bank.creates, bank.calls.join("\n")).toBe(0);
+    expect(w.kept.raw.prepare("SELECT status, failure_type, failure_reason FROM transfers").all()).toEqual([{ status: "CANCELLED", failure_type: "held_by_purser", failure_reason: "not sent: this company is closed: nothing more is sent to Airwallex" }]);
   });
 });
 
@@ -170,5 +190,49 @@ describe("the Cloud's guard for a closed company", () => {
     await expect(g.spend({ key: "closed-1", kind: "transfer", currency: "EUR", cents: 100 })).rejects.toThrow("this company is closed: nothing more is sent to Airwallex");
     const broken = { ...sql, first: async (q: string, p?: unknown[]) => { if (/SELECT closed_at FROM tenants/.test(q)) throw new Error("D1_ERROR: no answer"); return sql.first(q, p as never); } } as typeof sql;
     await expect(cloudGuard({ sql: broken, tenantId: CO, gateway: true, cacheMs: 0 }).spend({ key: "closed-2", kind: "transfer", currency: "EUR", cents: 100 })).rejects.toThrow("could not be read; nothing is sent");
+    // No row for the company, or no tenants table at all: nothing is sent either.
+    await expect(cloudGuard({ sql, tenantId: "t_notthere01", gateway: true, cacheMs: 0 }).spend({ key: "x-1", kind: "transfer", currency: "EUR", cents: 100 })).rejects.toThrow("no such company; nothing is sent");
+    const bare = sqliteSql(":memory:");
+    await bare.exec("CREATE TABLE try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)");
+    for (const [k, v] of [["awx_act", "on"], ["awx_act_company_cents_day", "100000"], ["awx_act_global_cents_day", "100000"]] as const) await bare.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '')", [k, v]);
+    await expect(cloudGuard({ sql: bare, tenantId: CO, gateway: true, cacheMs: 0 }).spend({ key: "x-2", kind: "transfer", currency: "EUR", cents: 100 })).rejects.toThrow("could not be read; nothing is sent");
+  });
+
+  it("a batch: closed after its lines were added, no submit; a DRAFTING batch taken up again after closing, no submit; reads and deleting stay open", async () => {
+    const db = cloud();
+    const sql = d1Sql(d1(db));
+    const asked: string[] = [];
+    const batches = {
+      createBatch: async () => { asked.push("create"); return { id: "b-1", status: "DRAFTING" }; },
+      findBatchByRequestId: async () => { asked.push("find"); return { id: "b-1", status: "DRAFTING" }; },
+      getBatch: async () => { asked.push("get"); return { id: "b-1", status: "DRAFTING" }; },
+      addItems: async () => { asked.push("add"); return { id: "b-1", status: "DRAFTING" }; },
+      quoteBatch: async () => ({}), listItems: async () => { asked.push("list"); return []; },
+      submitBatch: async () => { asked.push("submit"); return { id: "b-1", status: "SUBMITTED" }; },
+      deleteBatch: async () => { asked.push("delete"); },
+    };
+    const store = memoryActStore();
+    store.set("ben:awx-ben-1", { bank: "airwallex", twin: null });
+    const rail = () => new RoutedRail({} as Rails3, {} as Rails3, store, cloudGuard({ sql, tenantId: CO, gateway: true, cacheMs: 0 }), batches as never);
+    const line = { requestId: "q-1", beneficiaryId: "awx-ben-1", amountCents: 1000, currency: "EUR", sourceCurrency: "EUR", method: "LOCAL" as const, reference: "r", reason: "x", metadata: {} };
+    const first = rail();
+    await first.within("airwallex", async () => {
+      await first.batches!.createBatch({ requestId: "batch-1" } as never);
+      await first.batches!.addItems("b-1", [line]);
+    });
+    await closeTenant(sql, CO, new Date());
+    await first.within("airwallex", async () => {
+      await expect(first.batches!.submitBatch("b-1")).rejects.toThrow("this company is closed: nothing more is sent to Airwallex");
+      await expect(first.batches!.createBatch({ requestId: "batch-2" } as never)).rejects.toThrow("this company is closed");
+    });
+    // Taken up again by a new engine (its rail anew): found, read, still not submitted; deleting it stays open.
+    const again = rail();
+    await again.within("airwallex", async () => {
+      expect(await again.batches!.findBatchByRequestId("batch-1")).toMatchObject({ status: "DRAFTING" });
+      expect(await again.batches!.getBatch("b-1")).toMatchObject({ status: "DRAFTING" });
+      await expect(again.batches!.submitBatch("b-1")).rejects.toThrow("this company is closed");
+      await again.batches!.deleteBatch("b-1");
+    });
+    expect(asked).toEqual(["create", "add", "find", "get", "list", "delete"]);
   });
 });

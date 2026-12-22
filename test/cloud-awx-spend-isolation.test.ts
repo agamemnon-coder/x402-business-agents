@@ -16,6 +16,9 @@ const OTHERS_CENTS = 123_457; // another company's payment today: EUR 1,234.57, 
 async function guardDb() {
   const sql = sqliteSql(":memory:");
   await sql.exec("CREATE TABLE try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)");
+  // The companies the guard acts for (since 22 Dec 2026 it reads each one's closed mark before anything is sent).
+  await sql.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, closed_at TEXT)");
+  for (const id of ["t_mine", "t_other"]) await sql.run("INSERT INTO tenants (id) VALUES (?)", [id]);
   const set = (k: string, v: string) => sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, checkSwitch(k, v)]);
   await set("awx_act", "on"); await set("awx_act_company_cents_day", "200000"); await set("awx_act_global_cents_day", "200000");
   return sql;

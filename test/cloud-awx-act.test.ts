@@ -92,6 +92,9 @@ describe("the Cloud's guard: the kill switch and the daily caps", () => {
   const cloudSql = async () => {
     const sql = sqliteSql(":memory:");
     await sql.exec("CREATE TABLE try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)");
+    // The companies the guard acts for (since 22 Dec 2026 it reads each one's closed mark before anything is sent).
+    await sql.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, closed_at TEXT)");
+    for (const id of ["t_a", "t_b"]) await sql.run("INSERT INTO tenants (id) VALUES (?)", [id]);
     const set = (k: string, v: string) => sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, checkSwitch(k, v)]);
     return { sql, set };
   };
