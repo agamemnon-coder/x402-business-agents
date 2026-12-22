@@ -43,9 +43,9 @@ export interface ActGuard {
   /**
    * Whether money may be sent for this company at all (Purser Cloud, 22 Dec 2026: a closed company sends nothing more):
    * throws CompanyClosed when it is closed or that cannot be read. Asked by spend() and before a batch is created or
-   * submitted; reads and a batch's deletion stay open. Optional: a guard without it has no such companies.
+   * submitted; reads and a batch's deletion stay open. Required: every guard says it, even one with no such companies.
    */
-  sendable?(): Promise<void>;
+  sendable(): Promise<void>;
 }
 
 export class ActCapReached extends Error {
@@ -383,7 +383,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     const routes = this.routes;
     return {
       payingAccount: b.payingAccount ?? null,
-      createBatch: async (a) => { await open(); await guard.sendable?.(); return b.createBatch(a); },
+      createBatch: async (a) => { await open(); await guard.sendable(); return b.createBatch(a); },
       findBatchByRequestId: async (id) => { await open(); return b.findBatchByRequestId(id); },
       getBatch: async (id) => { await open(); return b.getBatch(id); },
       addItems: async (id: string, items: BatchItemIn[]): Promise<AwxBatch> => {
@@ -416,7 +416,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
       listItems: async (id): Promise<AwxBatchItem[]> => { await open(); return b.listItems(id); },
       // A closed company submits nothing, also a batch made before it closed (its lines spoken for): the mark is read
       // right before the submission. Reading the batch and deleting it stay open.
-      submitBatch: async (id) => { await open(); await guard.sendable?.(); this.halt("batch", id); return b.submitBatch(id); },
+      submitBatch: async (id) => { await open(); await guard.sendable(); this.halt("batch", id); return b.submitBatch(id); },
       deleteBatch: async (id) => {
         await open();
         // Deleted before submit: nothing it held was paid, so its lines are free again.
