@@ -24,7 +24,7 @@ import { setSystemDefaultAloneLimit } from "../policy/aloneLimit.js";
 import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
-import { docStoreOf } from "../ap/docStore.js";
+import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IngestResult } from "../ap/inbox.js";
 import { cloneHoldWarnings } from "../policy/cloneHold.js";
 import { askPayeeBankAgain, vopProviderFromEnv } from "../policy/vop.js";
@@ -2325,10 +2325,13 @@ export class EngineHost {
    * filed through the inbox exactly as any upload or mail is (read, checked, held or ready). Nothing here trusts what the
    * invoice says: the inbox reads the document it was given, as it reads every other one.
    */
-  fileSandbox(inv: SandboxInvoice, inbox?: string): Promise<UploadResult> {
+  fileSandbox(inv: SandboxInvoice, inbox?: string, expectSha?: string): Promise<UploadResult> {
     return this.act(async () => {
       const filename = fileNameOf(inv);
       const pdf = await sandboxPdf(inv, this.deps.company.name);
+      // The caller wrote down which document this is (an A2A task): other bytes (the company was renamed in between) would
+      // be a second document of it.
+      if (expectSha !== undefined && sha256(pdf) !== expectSha) throw new Error(`${filename} is not the document it was; nothing was filed`);
       // An A2A task's own document (its key printed in it: cloud/src/a2aCounterparty.ts) filed by an earlier try that
       // stopped before it was read is read now, never answered as a duplicate with no invoice (money-path review A3).
       if (!inv.email) return this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {});
@@ -2351,6 +2354,20 @@ export class EngineHost {
       const has = (x: string) => !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(x);
       const row = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
       return { sha256: sha, filed: has(sha), earlier_filed: earlierSha !== undefined && has(earlierSha), invoice: row ? this.invoice(row.id) : null };
+    });
+  }
+
+  /**
+   * A document filed already, by its SHA-256: its invoice; when it was filed and never read (a stop in between), it is
+   * read now, from the bytes kept, whatever the company is called today. Files nothing new.
+   */
+  readFiled(sha: string): Promise<{ filed: boolean; kind: string; invoice: InvoiceView | null }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const d = db.prepare("SELECT filename, mime, path FROM ap_documents WHERE sha256 = ?").get(sha) as { filename: string; mime: string; path: string } | undefined;
+      if (!d) return { filed: false, kind: "not_filed", invoice: null };
+      const out = await this.ingest({ bytes: readDoc(db, d.path), filename: d.filename, mime: d.mime }, { resumeUnread: true });
+      return { filed: true, kind: out.kind, invoice: out.invoice };
     });
   }
 

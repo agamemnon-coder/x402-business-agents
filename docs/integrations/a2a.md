@@ -102,9 +102,10 @@ try, never answered as rejected. A task reads `submitted` while Purser cannot te
 only when its first try was refused before the engine was asked, the engine, asked again just before, does not hold its
 document, and no other copy of the message was let through to try it; the same message again then tries once more under the
 same task, reserved again against today's and this period's caps. The document carries the company's name: when that
-changed in between, the new document's SHA-256 is kept with the new try, unless the engine already holds the first one
-(then nothing more is filed). Every change of a task's state is made only from the state it was read in, so one answer
-never overwrites another. The answer names the task (`task_id`), never the company's
+changed in between, the new document's SHA-256 is kept with the new try, unless the engine already holds the first one:
+then that one is read, and nothing more is filed. Each change of a task's stage is one guarded update from the stage it
+was read in (the list is in the header of `STAGE`, `cloud/src/a2aCounterparty.ts`), and only the request that made the
+change tries the filing, so one answer never overwrites another. The answer names the task (`task_id`), never the company's
 own invoice number.
 
 ### Caps, and what a refusal says
@@ -168,11 +169,10 @@ one message; the endpoint keeps no task, so `tasks/get` there is `-32001`. In de
 | 6. Untrusted text is data | the JSON-RPC envelope, the message and the invoice parsed with zod; invoice text never echoed |
 | 7. No secret in what is sent | the key is shown once and kept as a hash; answers carry no secret, no fraud finding and no check's outcome |
 
-Known limit, the company's monthly quota count after an interruption (the invoices themselves are exact: one per task):
-when the engine filed the invoice but its answer was lost, the slot is given back and the adopted invoice is not counted
-again (one too low); when the process stops after the engine filed it, before anything is given back, the count is right;
-when it stops after the slot was taken and before the engine had the invoice, the slot is never given back (one too
-many). The supplier's own caps count every task either way.
+The company's monthly quota counts each filed invoice once, in the month it was filed: the request that writes the task
+down as filed counts it, also when the invoice is found later, after a lost answer. Known limit: when the process stops
+after a try took its slot in the quota and before it could give it back, that slot stays taken (one too many, never one
+too few). The supplier's own caps count every task either way.
 
 Not built yet: a PDF file part (`kind: file`) as an invoice, OAuth client credentials for a supplier's agent, and the
 console page that makes and lists the keys (the API does).
