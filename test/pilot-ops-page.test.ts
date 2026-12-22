@@ -46,7 +46,7 @@ type Again = { state: string; by?: string; check?: string; why?: string };
 interface Said { h: string; b: string; by: string | null; why: string | null; go: string | null; who: string | null }
 /** The block (opsAgain) and the page's top line (payState) for one state, in one language. */
 const say = (NL: boolean) => {
-  const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL }) as { opsAgain(a: object | undefined, write: boolean, bank?: string | null): Said | null };
+  const { opsAgain } = runInNewContext(`${OPS_JS};({opsAgain})`, { NL }) as { opsAgain(a: object | undefined, write: boolean, bank?: string | null, over?: boolean): Said | null };
   const lang = NL ? "nl" : "en";
   const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};({payState})`,
     { L: { lang, m: MESSAGES[lang], data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) }) as { payState(i: object, p: object | null): string };
@@ -90,16 +90,21 @@ describe("what the payment's page says of an approved payment that did not go th
     expect(EN.top(a)).toBe("Not sent. Another payment for this invoice exists.");
   });
   it("the payment's card, wherever it stands, offers no second try for any check that one cannot pass", () => {
-    const shown = (q: object, above: boolean) => {
+    const shown = (q: object, above: boolean, eng: object = {}) => {
       let kids: unknown[] = [];
       const node = (x: object) => ({ classList: { add: () => undefined }, childNodes: [], ...x });
       const { decidedCard } = runInNewContext(`${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${HELD_JS};({decidedCard})`, { NL: false, Date, setTimeout, L: { lang: "en" },
         el: (tag: string, _c: string, k: unknown) => node({ tag, k }), btn: (k: string) => node({ button: k }), note: (k: string) => node({ note: k }), dl: () => node({}), ic: () => ({}), t: (k: string) => k, cur: String, stamp: String }) as { decidedCard(q: object, eng: object, o: object): boolean };
-      expect(decidedCard({ id: "P-1", status: "APPROVED", facts: [], ...q }, {}, { draw: (k: unknown[]) => { kids = k; }, said: {}, approve: true, admin: true, above, moved: async () => undefined })).toBe(true);
+      expect(decidedCard({ id: "P-1", status: "APPROVED", facts: [], ...q }, eng, { draw: (k: unknown[]) => { kids = k; }, said: {}, approve: true, admin: true, above, moved: async () => undefined })).toBe(true);
       return JSON.stringify(kids);
     };
     expect(shown({ blocked: { check: "policy_hold" } }, false)).toContain("cs.eng.blocked_again");
     for (const check of CANNOT_RUN_AS_SIGNED) expect(shown({ blocked: { check } }, false), check).not.toContain("cs.eng.blocked_again");
+    // Nor after a pilot's last day, when nothing is paid; a day before it, the button is there.
+    const ends = (ms: number) => ({ pilot_ends_at: new Date(Date.now() + ms).toISOString() });
+    expect(shown({ blocked: { check: "policy_hold" } }, false, ends(-1000))).not.toContain("cs.eng.blocked_again");
+    expect(shown({ blocked: { check: "policy_hold" } }, false, ends(-1000))).toContain("Your pilot has ended");
+    expect(shown({ blocked: { check: "policy_hold" } }, false, ends(86_400_000))).toContain("cs.eng.blocked_again");
     // On the payment's own page the block above says it, once: the card keeps the terms and the cancel button.
     const under = shown({ blocked: { check: "policy_hold" }, again: { state: "stopped" } }, true);
     expect(under).not.toMatch(/cs\.eng\.blocked/);
@@ -126,6 +131,14 @@ describe("what the payment's page says of an approved payment that did not go th
     expect(EN.opsAgain({ state: "expired" }, false)!.go).toBeNull();
     for (const L of [EN, NL]) expect(L.all({ state: "expired" })).not.toMatch(SIGNED);
     expect(EN.top({ state: "expired" })).toBe("Not paid. The time to pay it has passed.");
+  });
+  it("after a pilot's last day: no Try again and nothing to make payable; another payment or a tamper still says so", () => {
+    for (const state of ["not_started", "stopped", "expired"]) for (const L of [EN, NL]) {
+      expect(L.opsAgain({ state, by: "person" }, true, "simulated", true), state).toMatchObject({ go: null, who: null, b: expect.stringMatching(/Your pilot has ended|Je pilot is afgelopen/) });
+      expect(L.opsAgain({ state, by: "person" }, true, "simulated", true)!.b).not.toMatch(PAY_AGAIN);
+      expect(L.opsAgain({ state, by: "person" }, true, "simulated", false)!.go, state).not.toBeNull();
+    }
+    for (const a of [{ state: "dead", check: "already_paid" }, { state: "dead", check: "unsigned" }, { state: "unknown" }, { state: "mismatch" }]) expect(EN.opsAgain(a, true, "simulated", true)).toEqual(EN.opsAgain(a, true, "simulated", false));
   });
   it("no answer: the test bank is named only when it was the test bank, Airwallex is looked up, and an unknown bank is called unknown", () => {
     const b = (bank: string | null | undefined) => EN.opsAgain({ state: "unknown" }, true, bank)!;

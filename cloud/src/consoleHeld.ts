@@ -44,9 +44,9 @@ function decidedCard(q,eng,o){
     // The payment's own page says why above this card, and offers the one second try there (./consolePilotOps.ts opsAgain).
     if(o.above&&q.again){P.draw([...P.terms(),P.cancel()]);return true}
     // Never where running the same terms again cannot help, another payment of the invoice first of all.
-    const again=o.admin&&!q.batch&&!OP_ANEW.concat(OP_OTHER).includes(q.blocked.check)&&TD_STOP[q.blocked.check]!=='b_terms'?btn(t('cs.eng.blocked_again'),'primary'):null;
+    const over=opsOver(eng),again=o.admin&&!q.batch&&!over&&!OP_ANEW.concat(OP_OTHER).includes(q.blocked.check)&&TD_STOP[q.blocked.check]!=='b_terms'?btn(t('cs.eng.blocked_again'),'primary'):null;
     if(again)P.act(again,async()=>{const r=await engineCall(P.path+'/retry',{method:'POST'});await decidedAfter(q,r,o)});
-    P.draw([note(t('cs.eng.blocked',{why:stoppedWhy(q.blocked.check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):o.admin||OP_OTHER.includes(q.blocked.check)?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
+    P.draw([note(t('cs.eng.blocked',{why:stoppedWhy(q.blocked.check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):over?el('p','fine',opw('over_b')):o.admin||OP_OTHER.includes(q.blocked.check)?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
   return false}
 function heldView(q,eng,h,o,P){
   const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{o.said.replaceChildren();
