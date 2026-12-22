@@ -56,9 +56,11 @@ const IN_ENGLISH: readonly (readonly [RegExp, string])[] = [
   [/^(?:proef|pilot)/, "pilot"], [/^afloop|^einde/, "ends"], [/^versleutel/, "encrypted"], [/^bewaar|^bewaren/, "kept"], [/^echt/, "real"], [/^geld/, "money"], [/^btw$/, "vat"], [/^noodstop/, "emergency stop"], [/^rekeningnummer|^iban/, "iban account"], [/^(?:duurt|lang)$/, "days"],
 ];
 const NL_SMALL = new Set("aan als ben bij dan dat de deze die dit doe doen een eens en er gaat geen graag had heb hebben heeft het hier hoe hoeveel hij hun ik in is ja je jij jou jouw jullie kan kun kunnen kunt laat later maar me meer met mij mijn moet moeten na naar nee niet nog nu of om ons onze ook op over te tot uit uw van veel via voor waar waarom wanneer want wat we wel welke werkt werken wie wij wil willen word worden wordt zal ze zelf zich zij zijn zo zonder zou".split(" "));
+/** A Dutch question without its small words: "de" and "van" are in every Dutch page and say nothing about which one answers. */
+export const dutchWords = (question: string): string[] => question.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NL_SMALL.has(w));
 export function lookFor(question: string, lang: Lang): string {
   if (lang === "en") return question;
-  return question.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NL_SMALL.has(w)).map((w) => IN_ENGLISH.find(([re]) => re.test(w))?.[1] ?? w).join(" ");
+  return dutchWords(question).map((w) => IN_ENGLISH.find(([re]) => re.test(w))?.[1] ?? w).join(" ");
 }
 
 // ── The answer ──

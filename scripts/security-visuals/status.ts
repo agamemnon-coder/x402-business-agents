@@ -108,7 +108,7 @@ const WRITTEN: Layer[] = [
   {
     id: "rails", n: 7, name: "Bank rails", role: "Test money only: Airwallex sandbox, Alta testnet", icon: "bank", zone: "bank",
     items: [
-      { text: "X25519MLKEM768 into Purser's public hosts, measured nightly", status: "live", source: { doc: PQ, anchor: "tls-key-exchange", quote: "measured 30 Nov 2026, nightly" } },
+      { text: "X25519MLKEM768 into Purser's workers.dev hosts, measured nightly", status: "live", source: { doc: PQ, anchor: "tls-key-exchange", quote: "measured 30 Nov 2026, nightly" } },
       { text: "Offered first to partners: 7 of 7 hosts accepted (4 Dec 2026)", status: "integrated", source: { doc: PQ, quote: "all 7 partner hosts accepted it" } },
       { text: "Code-based KEM (HQC, Classic McEliece) beside ML-KEM", status: "planned", source: {} },
     ],

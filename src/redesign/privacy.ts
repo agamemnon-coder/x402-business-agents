@@ -21,6 +21,7 @@ import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from ".
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { esc, icon } from "./ui.js";
 import { legalRegion } from "../lib/legalEntity.js";
+import { CLOUD_RUNS_LINE } from "../ui/more.js";
 
 /** What Anthropic itself says about how long it keeps what the API receives (read 22 Dec 2026). */
 export const ANTHROPIC_KEPT_URL = "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data";
@@ -146,16 +147,24 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
   // same database; a bucket, when one is bound again, must be in the EU jurisdiction too.
   must(cloud.includes("--jurisdiction eu"), "cloud/wrangler.jsonc no longer creates its D1 database in the EU jurisdiction (--jurisdiction eu)");
   must(!/"r2_buckets"/.test(cloud) || /"jurisdiction":\s*"eu"/.test(cloud), "cloud/wrangler.jsonc binds a documents bucket outside the EU jurisdiction");
+  // cloud/src/engine/placement.ts: a new company's engine is made in the EU jurisdiction unless this var says otherwise.
+  must(!/"ENGINE_JURISDICTION"/.test(cloud), "cloud/wrangler.jsonc sets where a new company's engine is made: read it before saying the EU");
   must(demo.includes("--location weur"), "the demo's D1 database is no longer created in western Europe (--location weur)");
+  // 22 Dec 2026: a location hint is no promise. A demo database made in the EU jurisdiction would make the page's caution untrue.
+  must(!demo.includes("--jurisdiction eu"), "the demo's database is in the EU jurisdiction now: say so on the page");
   must(/"region":\s*"aws:eu-central-1"/.test(demo), "cloud/wrangler.try.jsonc no longer places the demo's Worker in eu-central-1");
   return [
-    { id: "db", icon: "database", what: "Database", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
-    { id: "docs", icon: "folder", what: "Documents", where: "In the database (EU)", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "db", icon: "database", what: "A company's database", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "docs", icon: "folder", what: "Its documents", where: "In the same database", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "engine_eu", icon: "settings-2", what: "Its engine, since 30 November", where: "EU jurisdiction", zone: "eu", src: "cloud/src/engine/placement.ts" },
     { id: "run", icon: "zap", what: "Demo's code runs", where: "Next to its database (eu-central-1)", zone: "eu", src: "cloud/wrangler.try.jsonc" },
-    { id: "engine", icon: "settings-2", what: "Each company's engine, logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
-    // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser (cloud/wrangler.try.jsonc ENGINE_CLAUDE);
-    // for a company's own data, Claude and the alerts only when switched on.
-    { id: "ai", icon: "sparkles", what: "Claude, e-mail and WhatsApp alerts", where: "United States: Claude on for the public demo's Ask Purser; for your company only when switched on", zone: "out", src: INVENTORY_DOC },
+    // 22 Dec 2026: the demo and the trial share a database made with a location hint only (cloud/wrangler.try.jsonc).
+    { id: "try", icon: "play", what: "The demo and the trial", where: "Western Europe asked for, not guaranteed", zone: "open", src: "cloud/wrangler.try.jsonc" },
+    { id: "engine", icon: "settings-2", what: "Older engines, and logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
+    // 22 Dec 2026: Claude is on for a pilot and preselected in the trial, until the company says no (cloud/src/pilotReads.ts
+    // companyClaudeOff); the page had it opt-in. The alerts are opt-in.
+    { id: "ai", icon: "sparkles", what: "Claude", where: "United States: reads the invoices of a pilot and the trial, unless switched off; answers Ask Purser", zone: "out", src: INVENTORY_DOC },
+    { id: "alerts", icon: "mail", what: "E-mail and WhatsApp alerts", where: "United States: only when switched on", zone: "out", src: INVENTORY_DOC },
   ];
 }
 
@@ -245,6 +254,20 @@ export const WRITTEN_TO_LINES: readonly string[] = [
 /** What Purser's servers log (21 Dec 2026, worker/src/requestLine.ts; every Worker's invocation logs off). */
 export const LOGS_LINE = "Our servers log one line per request: the method, the page's path without its query, the status and the time taken; no network address, no browser, no location. Kept at most 7 days at Cloudflare. Attacks are logged with the network address cut short, a year (security).";
 /**
+ * The trial (/pilot, cloud/src/try/pilotFive.ts; 22 Dec 2026): its days and its most invoices, held equal to the code by
+ * test/claims-true.test.ts, and what the notice says of the invoices a visitor uploads there.
+ */
+export const TRIAL_DAYS = 7, TRIAL_INVOICES = 10;
+/** Whose data Purser holds today, in one sentence (/privacy and the legal pages; the DPIA and the interests' assessments repeat it). */
+export const HELD_LINE = `No customer's books are held yet. The trial keeps the invoices a visitor uploads for ${TRIAL_DAYS} days.`;
+export const TRIAL_PRIVACY_LINES: readonly string[] = [
+  `What we keep: at most ${TRIAL_INVOICES} invoices (PDF) you add, what Purser reads in them, the company name you type, your limit and your signatures. Of your sign-in only a sealed fingerprint of the account's number, never your e-mail address.`,
+  `How long: ${TRIAL_DAYS} days, or until you press Delete now. A legal hold can keep it longer. Cloudflare's own backups of the database last up to 30 days more.`,
+  "Who reads them: Claude (Anthropic, United States), unless you choose Read without AI; then no invoice text goes to Anthropic.",
+  "Where: in the demo's database (western Europe is asked for, not guaranteed) and in the trial's own engine, a separate store made in the EU.",
+  "Once the nightly off-site copy is switched on, a sealed copy is kept at a second place too. Purser's code never deletes that copy, and how long it stays is not fixed yet.",
+];
+/**
  * The Dutch summary (21 Dec 2026, the owner's request: a Dutch section). Plain words, the same facts as the page; the
  * English page and the record (docs/compliance/gdpr.md) are the full text.
  */
@@ -252,6 +275,8 @@ export const DUTCH_SUMMARY: readonly string[] = [
   "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
   "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
+  `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. Staat de nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
+  "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
   "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
   "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen locatie; hooguit 7 dagen.",
@@ -269,11 +294,11 @@ const sec = (id: string, ic: string, title: string, inner: string) => `<section 
 // the rest of the page: the third-party register (what each service receives, where), the retention rules and the code.
 
 /** What goes where, as the register and the inventory say it; the drawing's own label repeats it for a screen reader. */
-const FLOW_LABEL = "What data goes where: your browser keeps your sign-in and settings, no tracking cookie, and talks to Purser Cloud. Purser Cloud keeps the books and documents in its database in the EU jurisdiction. Claude (Anthropic, United States) reads invoice text and Ask Purser's questions: on for the public demo, for your company only when switched on. The Airwallex sandbox receives payees, amounts and the hash of the terms the CFO signed. The Alta testnet receives agents' addresses and amounts, public for good. Never sent in the clear: keys and secrets, held as hashes or sealed and never in an export. Purser asks for no card number; a supplier's document is read as it was sent.";
+const FLOW_LABEL = "What data goes where: your browser keeps your sign-in and settings, no tracking cookie, and talks to Purser Cloud. Purser Cloud keeps a company's books and documents in its database in the EU jurisdiction. Claude (Anthropic, United States) reads the invoice text of a pilot and the trial, unless the company switches it off, and Ask Purser's questions. The Airwallex sandbox receives payees, amounts and the hash of the terms the CFO signed. The Alta testnet receives agents' addresses and amounts, public for good. Never sent in the clear: keys and secrets, held as hashes or sealed and never in an export. Purser asks for no card number; a supplier's document is read as it was sent.";
 const FLOW: Record<string, Omit<DNode, "x" | "y" | "w" | "h">> = {
   browser: { id: "browser", icon: "globe", title: "Your browser", sub: ["Sign-in, settings;", "no tracking cookie"] },
-  cloud: { id: "cloud", icon: "database", title: "Purser Cloud", sub: ["Books, documents:", "EU jurisdiction"], tone: "key" },
-  claude: { id: "claude", icon: "sparkles", title: "Claude, United States", sub: ["Invoice text, Ask Purser;", "yours only if switched on"], tone: "quiet" },
+  cloud: { id: "cloud", icon: "database", title: "Purser Cloud", sub: ["A company's books:", "EU jurisdiction"], tone: "key" },
+  claude: { id: "claude", icon: "sparkles", title: "Claude, United States", sub: ["Invoice text, Ask Purser;", "you can switch it off"], tone: "quiet" },
   awx: { id: "awx", icon: "landmark", title: "Airwallex sandbox", sub: ["Payees, amounts,", "the signed terms' hash"], tone: "rail" },
   alta: { id: "alta", icon: "link-2", title: "Alta testnet", sub: ["Addresses, amounts:", "public, for good"], tone: "rail" },
   keys: { id: "keys", icon: "lock", title: "Keys and secrets", sub: ["Hashes or sealed;", "never in an export"], tone: "never" },
@@ -302,7 +327,7 @@ export function dataFlowLayouts(): { wide: Layout; narrow: Layout } {
 /** The principles, each a card: a fact the page states further down, from its source. */
 export const PRINCIPLES: readonly { icon: string; title: string; line: string }[] = [
   { icon: "globe", title: "Built in the Netherlands (EU)", line: "" },
-  { icon: "database", title: "Data placed in the EU", line: "Database and documents" },
+  { icon: "database", title: "Data placed in the EU", line: "A company's database and documents" },
   { icon: "shield-check", title: "GDPR rights in the product", line: "Access, export and erasure, each a route" },
   { icon: "ban", title: "No tracking", line: "No tracking cookies, cookieless counting" },
   { icon: "lock", title: "Secrets never in the clear", line: "Hashes or sealed; never in an export" },
@@ -355,8 +380,8 @@ export function privacyPage(): string {
 <section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
   const zones = residency();
   const zone = (z: Residency["zone"], title: string) => `<div class="pv-zone ${z}"><h3>${esc(title)}</h3><ul>${zones.filter((x) => x.zone === z).map((x) => `<li>${icon(x.icon, 18)}<span>${esc(x.what)}<small>${esc(x.where)}</small></span></li>`).join("")}</ul></div>`;
-  const where = sec("where", "globe", "Where the data lives", `<div class="pv-map">${zone("eu", "European Union")}${zone("open", "Not pinned yet")}${zone("out", "Outside the EU, opt-in")}</div>
-    ${foldHtml("Where this is set", [`${esc("Database and documents:")} ${outLink(repoHref("cloud/wrangler.jsonc"), "cloud/wrangler.jsonc")}`, `${esc("The demo's placement:")} ${outLink(repoHref("cloud/wrangler.try.jsonc"), "cloud/wrangler.try.jsonc")}`, `${esc("Every service and its location:")} ${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "the data inventory")}`])}`);
+  const where = sec("where", "globe", "Where the data lives", `<div class="pv-map">${zone("eu", "European Union")}${zone("open", "Not pinned yet")}${zone("out", "Outside the EU")}</div>
+    ${foldHtml("Where this is set", [`${esc("Database and documents:")} ${outLink(repoHref("cloud/wrangler.jsonc"), "cloud/wrangler.jsonc")}`, `${esc("The demo's placement, where the demo and the trial are asked to be in western Europe, which is no guarantee:")} ${outLink(repoHref("cloud/wrangler.try.jsonc"), "cloud/wrangler.try.jsonc")}`, `${esc("Every service and its location:")} ${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "the data inventory")}`])}`);
   const rights = sec("rights", "users", "Your rights, built in", `<div class="pv-rights">${RIGHTS.map((r) => `<article id="r-${r.id}"><h3>${icon(r.icon, 20)}${esc(r.right)}</h3><small class="art">${esc(r.art)}</small><p>${esc(r.line)}</p><code>${esc(r.route)}</code></article>`).join("")}</div>
     ${foldHtml("The legal basis of every table (GDPR Art. 6(1))", [outLink(repoHref(INVENTORY_DOC, LEGAL_BASES_ANCHOR), "Legal bases, in the data inventory")])}`);
   // 30 Nov (compliance review item 4): the books are the company's; Purser keeps them seven years only on its instruction.
@@ -376,6 +401,7 @@ export function privacyPage(): string {
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
     ${foldHtml("Signing in to the pilot form", PILOT_SIGNIN_LINES.map((l) => esc(l)))}
+    ${foldHtml("The trial", TRIAL_PRIVACY_LINES.map((l) => esc(l)))}
     ${foldHtml("When we wrote to you", WRITTEN_TO_LINES.map((l) => esc(l)))}
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
   // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing
@@ -395,7 +421,7 @@ export function privacyPage(): string {
       esc("In Purser Cloud you do it yourself: download your own data (GET /v1/me/data) and correct your name (POST /v1/me/name); an owner of your company corrects your e-mail address or erases you. For your company's books, your company decides: Purser processes them for it."),
       esc(`A vulnerability: ${SECURITY_CONTACT} (security.txt).`),
       `${esc("A complaint: to the Dutch supervisory authority, the Autoriteit Persoonsgegevens.")} ${outLink(AP_URL, "autoriteitpersoonsgegevens.nl")}`,
-      esc("Outside the EEA: Ask Purser's questions go to Anthropic in the United States, on the standard contractual clauses in Anthropic's own terms; our assessment of that transfer is a draft no lawyer has read yet. Where a service's country is not recorded, the table says so."),
+      esc("Outside the EEA: Ask Purser's questions, and the invoices Claude reads for a pilot or the trial, go to Anthropic in the United States, on the standard contractual clauses in Anthropic's own terms; our assessment of that transfer is a draft no lawyer has read yet. Where a service's country is not recorded, the table says so."),
       `${outLink(repoHref("docs/compliance/gdpr.md", "#purser-as-controller-art-301-and-art-13"), "The record")} ${outLink(repoHref("docs/compliance/legitimate-interest.md"), "How each interest was weighed")}`,
     ])}
     ${foldHtml("Cookies, browser storage and logs", [
@@ -417,9 +443,9 @@ export function privacyPage(): string {
     body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${dutch}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
-      "Test money only: no real company's data is held yet.",
+      `Test money only. ${HELD_LINE}`,
       `${NOT_LEGAL_ADVICE}: the retention periods are to be confirmed with an adviser, and no data processing agreement with the services above is recorded yet.`,
-      "Purser Cloud's production deployment is configured, not live; the hands-on demo runs on its own deployment with test data.",
+      CLOUD_RUNS_LINE,
     ],
   });
 }

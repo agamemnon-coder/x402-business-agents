@@ -59,7 +59,7 @@ export function pilotOffer(site = SITE_URL) {
 export function agentCard(site = SITE_URL) {
   return {
     name: "Purser",
-    description: "Agentic banking for a company's money out: AI agents read supplier invoices and propose payments within the CFO's limits; above a limit the CFO signs SHA-256 of the exact terms with a passkey. Post-quantum signatures beside the passkey. Test money only.",
+    description: "Agentic banking for a company's money out: AI agents read supplier invoices and propose payments within the CFO's limits; above a limit the CFO signs SHA-256 of the exact terms with a passkey. On devices that support it, an approval also carries a second, post-quantum signature (ML-DSA-87) beside the passkey's; Purser Cloud requires both from a company's first such key on. Test money only.",
     supportedInterfaces: [{ url: A2A_URL, protocolBinding: "JSONRPC", protocolVersion: A2A_PROTOCOL_VERSION }],
     url: A2A_URL,
     preferredTransport: "JSONRPC",
@@ -100,7 +100,7 @@ export const QA: [string, string][] = [
   ["What is Purser?", "Agentic banking for money out. AI agents read supplier invoices and propose payments; Purser's code checks every proposal; above the CFO's limit, the CFO signs SHA-256 of the exact terms (payee, amount, account, FX quote, fee ceiling) with a passkey, and one changed cent is refused."],
   ["Who is it for?", "A small or mid-size company that pays many supplier invoices, often in more than one currency, with a CFO, owner or finance team who approves. Its first rail is Airwallex."],
   ["Is it live with real money?", "No. Test money only: the Airwallex sandbox and the Alta testnet. There are no customers yet; the pilot runs in a sandbox."],
-  ["How is it different from a bank's own approvals?", "Purser signs the exact terms before the bank is called, enforces each agent's limits across rails, never pays twice (the payout is recorded before the call), and keeps every company's data apart. Approvals carry a post-quantum ML-DSA leg beside the passkey."],
+  ["How is it different from a bank's own approvals?", "Purser signs the exact terms before the bank is called, enforces each agent's limits across rails, never pays twice (the payout is recorded before the call), and keeps every company's data apart. On devices that support it, an approval also carries a second, post-quantum signature (ML-DSA-87) beside the passkey's; Purser Cloud requires both from a company's first such key on."],
   ["Can an AI agent sign a company up or pay?", "No. An agent can read, judge and recommend. Signing up, approving and paying are a person's: the pilot request is a form a person sends; payments above the limit need the CFO's passkey."],
   ["How do I check a company's fit?", "Call /for-agents/fit with a few facts (invoices a month, currencies, bank, who approves). It answers with a fit, a score, the reasons and the next step."],
   ["What is an agent passport?", "The CFO's signed spending limits for one AI agent: per payment, per day and per month, in one currency, until a date, optionally only to listed payees. The company signs it with Ed25519 + ML-DSA-65 (post-quantum) and the CFO with a passkey (Face ID). The agent carries it and shows it to whoever it pays."],

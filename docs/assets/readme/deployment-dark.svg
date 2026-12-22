@@ -117,7 +117,7 @@
 <path d="M858,332 L882,332 L882,468 L920,468" fill="none" stroke="#ef9a76" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ahc)"/>
 <path d="M858,494 L920,494" fill="none" stroke="#ef9a76" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ahc)"/>
 <rect x="32" y="632" width="842" height="30" rx="15" fill="#22274a" stroke="#85b4ff" stroke-width="1.3"/>
-<text x="453" y="652" font-size="13.5" font-weight="700" fill="#eef1f6" text-anchor="middle">Only the passkey's public key and signatures reach Purser; private keys never leave the device.</text>
+<text x="453" y="652" font-size="13.5" font-weight="700" fill="#eef1f6" text-anchor="middle">Only the passkey's public key and signatures reach Purser; it never gets the private key.</text>
 <rect x="32" y="676" width="1140" height="84" rx="16" fill="#10182a" stroke="#2b3654" stroke-width="1.2"/>
 <text x="50" y="704" font-size="15" font-weight="800" fill="#eef1f6">GitHub Actions CI</text>
 <text x="50" y="723" font-size="12" font-weight="500" fill="#a4adbd">on every push; it checks,</text>

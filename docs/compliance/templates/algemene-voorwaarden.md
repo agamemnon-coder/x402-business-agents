@@ -100,7 +100,8 @@ U:
 
 1. Een pilot is kosteloos, tenzij schriftelijk anders afgesproken. Hij loopt **30 dagen** vanaf de dag dat uw pilot in
    Purser Cloud begint, voor ten hoogste **100 van uw eigen facturen**.
-2. Na de 30 dagen, of zodra de 100 facturen zijn gebruikt, neemt uw onderneming geen nieuwe factuur meer in en wordt
+2. Zijn de 100 facturen gebruikt, dan neemt uw onderneming geen nieuwe eigen factuur meer in; oefenfacturen en
+   betalingen gaan door tot het einde van de 30 dagen. Na de 30 dagen neemt zij geen nieuwe factuur meer in en wordt
    geen betaling meer ingediend of verstuurd; zij blijft leesbaar (facturen, betalingen, de boekhouding, het audittrail
    en het rapport). Op uw verzoek kunnen wij de pilot verlengen; wij beslissen of wij verlengen. Uw eigenaren horen het
    vijf dagen voor het einde van de 30 dagen en opnieuw bij dat einde.

@@ -121,7 +121,7 @@ describe("the site after v4", () => {
     // 30 Nov (the owner): +20 for "What this site collects" (the pilot request; test/privacy-page.test.ts, 357 as built).
     // 30 Nov, review: +30 for the controller said truthfully (no company registered yet) and the Ask Purser line (386 as built).
     // 30 Nov, compliance review: +60 for "When Purser decides" (the Art. 13 notice, mostly folded), the leaving line and the accessibility statement (448 as built).
-    Object.assign(budget, { privacy: 540 /* +90, 13 Dec 2026 (the owner: "upgrade the privacy page"): the hero, six principles and the table of what is kept (532 as built) */ });
+    Object.assign(budget, { privacy: 570 /* +5, 22 Dec 2026 (finding 10): where a new company's engine is; +25, 22 Dec 2026 (findings 2 and 10): where the trial's data is, Claude apart from the alerts, the trial's fold (561 as built); +90, 13 Dec 2026 (the owner: "upgrade the privacy page"): the hero, six principles and the table of what is kept (532 as built) */ });
     // 21 Nov (Max: "commercially strong"): /business carries the problem, who it is for, the calculator (its labels and
     // the example result), the 30-Day Founding Partner Pilot (Max's decision: its card, the four onboarding steps,
     // eligibility, scope and terms), the plans unchanged, and six questions as folded summaries (820 as built); 850 since

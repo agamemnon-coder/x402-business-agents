@@ -151,7 +151,7 @@ describe("/docs: docs and API", () => {
     // statement on Purser Cloud everywhere), and the page says what the doc says.
     expect([...api.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!).filter((h) => !h.startsWith(REPO))).toEqual([TRY_URL]);
     expect(read("docs/cloud.md").replace(/\*\*/g, "").replace(/\s+/g, " ")).toContain(CLOUD_PREVIEW_LINE);
-    expect(plain(api)).toContain("It runs publicly as a test preview: test companies, test money on a simulated bank.");
+    expect(plain(api)).toContain("It runs at app.purseragent.com for pilot companies: test money on a simulated bank.");
     expect(html).toBe(docsPage({ cloudDemoUrl: null }));
   });
 
@@ -254,7 +254,7 @@ describe("/docs: docs and API", () => {
     expect(numbers(ours(`${text} over 40 customers`))).toEqual([String(readToolCount()), "40"]);
   });
 
-  it("says what is real in its own words: sandbox and testnet only, and that the preview is private", () => {
+  it("says what is real in its own words: sandbox and testnet only, and where Purser Cloud runs", () => {
     const real = decode(/<details class="real" id="real">([\s\S]*?)<\/details>/.exec(html)?.[1] ?? "");
     expect(real).toContain("Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.");
     // 12 Nov (jury check): one statement on Purser Cloud everywhere (src/redesign/docs.ts CLOUD_PREVIEW_LINE).

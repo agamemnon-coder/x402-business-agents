@@ -77,7 +77,7 @@ People who may approve are the CFOs, or every owner in a company that has no CFO
 A recovery code would be one more way into approval. It is weaker than the passkey it backs up:
 
 - **It is a bearer secret.** Whoever holds the text holds the power. It can be photographed, copied from a password
-  manager or a printout, and pasted anywhere. A passkey's private key never leaves its authenticator.
+  manager or a printout, and pasted anywhere. A passkey's private key is never shown to anyone, its owner included.
 - **It can be phished.** A code typed into a look-alike page works for the attacker. A passkey is bound to Purser's
   origin by the browser: on another site it does not sign at all.
 - **It cannot sign the exact terms.** Purser's approval is a signature over the SHA-256 of the exact terms. If one cent

@@ -1,8 +1,8 @@
 {
  "note": "npm run config-integrity -- --write (scripts/config-integrity.ts)",
  "files": {
-  "cloud/wrangler.jsonc": "b1f266240f69dc89247dfb096d709923e95031ac7a518ac752064e7eabda81dd",
-  "cloud/wrangler.try.jsonc": "a1f8007321f83b199d6cee908b615ee6bafbfb7a1f52fd264febf928ffbb59ec",
+  "cloud/wrangler.jsonc": "45f4b57a5c6bfa20c901aa8af65e0260859a8081b28ac37d52853239e5c8dbf8",
+  "cloud/wrangler.try.jsonc": "9bda8829b21b8b4023eabcbe30de2740308c259441d0c57949630773ec897945",
   "worker/wrangler.jsonc": "d30987b6e412a9dba0412d9768b2aa36101f1fb46727869950d311300e24730d",
   "cloud/public/_headers": "ce01464a54ac39ed9add320d506bfb742359448fb85e059ed425f97c6c6aea1d",
   ".github/workflows/accessibility.yml": "2f66fdfff841ecd8929e936072ac534b3c8eda8624283ce4ae5b8ab91e7aa0dd",

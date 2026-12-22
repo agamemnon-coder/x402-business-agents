@@ -56,7 +56,7 @@ export function securityCategories(o: CategoryInputs): SecCategory[] {
       points: [
         { text: "Terms re-hashed before any call", to: "src/policy/hashFirst.ts" },
         { text: "Changed terms raise an alarm", to: "src/ops/health.ts" },
-        { text: "The private key stays on the phone", to: "docs/security/key-management.md#roles" },
+        { text: "Purser never gets the private key", to: "docs/security/key-management.md#roles" },
         { text: "Check a proof file yourself", to: "verify" },
       ],
       folds: [{ id: "unavailable", summary: "If the approver is unavailable", html: `<ul class="pl">${[...o.away.map((l) => esc(l)), o.awayLink].map((l) => `<li>${l}</li>`).join("")}</ul>` }],
@@ -84,7 +84,7 @@ export function securityCategories(o: CategoryInputs): SecCategory[] {
         { text: "A pause revokes the mandate", to: "src/policy/pause.ts" },
         { text: "Keys rotated and revoked", to: "docs/security/key-management.md#rotation" },
       ],
-      folds: [{ summary: "Least privilege, in the docs' words", html: `<ul class="pl"><li>${says("docs/security.md", "No agent has or can use an owner key", "#least-privilege")}</li><li>${says("docs/security.md", "Models: no key, URL, credential or tool.", "#least-privilege")}</li><li>${says("docs/security/key-management.md", "Each person: their passkey's private key, which never leaves their device; Purser holds the public key only.", "#roles")}</li><li>${says("docs/security/key-management.md", "API keys, admin keys and enrolment secrets as SHA-256 only", "#storage-and-distribution")}</li></ul>` }],
+      folds: [{ summary: "Least privilege, in the docs' words", html: `<ul class="pl"><li>${says("docs/security.md", "No agent has or can use an owner key", "#least-privilege")}</li><li>${says("docs/security.md", "Models: no key, URL, credential or tool.", "#least-privilege")}</li><li>${says("docs/security/key-management.md", "Each person: their passkey's private key, which Purser never gets; Purser holds the public key only.", "#roles")}</li><li>${says("docs/security/key-management.md", "API keys, admin keys and enrolment secrets as SHA-256 only", "#storage-and-distribution")}</li></ul>` }],
     },
     {
       id: "c-money", icon: "arrow-left-right", nav: "Money", title: "Money movement", pill: "Test money only",

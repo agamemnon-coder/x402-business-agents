@@ -59,7 +59,7 @@ export function securityDefences(groups: EvGroup[] = securityEvidence(), f: PqFa
         { doc: PQ_DOC, quote: "A hybrid record verifies only when both do", anchor: "#hybrid-signatures-on-the-record" },
         { doc: PQ_DOC, quote: `A host passes only when both say ${f.tlsGroup}.`, anchor: PQ_TLS_ANCHOR },
       ],
-      fig: { fig: countOf(f.tlsHosts, f.tlsOf), label: `public hosts measured on ${f.tlsGroup}; audit checkpoints signed ${f.schemeWords}`, tag: "Measured", href: repoHref(PQ_DOC, PQ_TLS_ANCHOR), rec: PQ_DOC },
+      fig: { fig: countOf(f.tlsHosts, f.tlsOf), label: `workers.dev hosts measured on ${f.tlsGroup}; audit checkpoints signed ${f.schemeWords}`, tag: "Measured", href: repoHref(PQ_DOC, PQ_TLS_ANCHOR), rec: PQ_DOC },
       evidence: [
         { text: "Post-quantum, in full", to: PQ_DOC },
         // 4 Dec 2026, later (owner: post-quantum shown on the site): the ES256 + ML-DSA-87 passkey leg, within the page's 1650.

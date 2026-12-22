@@ -129,8 +129,10 @@ export const NEW_SECURITY: readonly { h: string; p: string; doc: string; anchor?
   { h: "Hard limits", p: "No list answers more than 200 items; one post-quantum verification per request; WebCrypto keys never extractable.", doc: "docs/security.md", anchor: "#limits-on-every-external-call" },
   { h: "Agentic AI Top 10", p: "OWASP's ten risks for AI agents, each mapped to what stops it and the test that shows it.", doc: "docs/security/SECURITY-MAPPING.md" },
 ];
+/** The day of that list, said on the page: a "this week" that nobody updates is untrue a week later. */
+export const NEW_SECURITY_DAY = "11 December 2026";
 function newHtml(): string {
-  return `<section class="sec-new" aria-labelledby="h-secnew"><h2 id="h-secnew">What changed this week</h2>${rowsHtml(NEW_SECURITY.map((x) => ({ title: x.h, text: x.p, href: repoHref(x.doc, x.anchor ?? ""), external: true })))}</section>`;
+  return `<section class="sec-new" aria-labelledby="h-secnew"><h2 id="h-secnew">${esc(`What changed on ${NEW_SECURITY_DAY}`)}</h2>${rowsHtml(NEW_SECURITY.map((x) => ({ title: x.h, text: x.p, href: repoHref(x.doc, x.anchor ?? ""), external: true })))}</section>`;
 }
 
 /** A line of the list that opens in place. */
@@ -140,7 +142,7 @@ const detailHtml = (cats: SecCategory[]) => `<section class="two" id="detail" ar
 <div class="sx-list">${lineHtml("How a payment is guarded", "Five layers, and what stands between every two.", archHtml())}
 ${lineHtml("Four layers of defence", "In the documents' own words, each with a figure from its record.", defencesHtml())}
 ${lineHtml("Every defence layer, scored", "Code sets the scores. The weakest layer is the overall score.", sentinelHtml(), "layers-more")}
-${lineHtml("What changed this week", "Six changes, each with its document.", newHtml())}
+${lineHtml(`What changed on ${NEW_SECURITY_DAY}`, "Six changes, each with its document.", newHtml())}
 ${cats.map(categoryHtml).join("\n")}</div></section>`;
 
 export function securityPage(): string {

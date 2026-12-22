@@ -4583,7 +4583,7 @@ paths:
       operationId: eraseUser
       tags:
         - Access
-      summary: "Erase a person's personal data (bookkeeping records are kept for 7 years)."
+      summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive)."
       parameters:
         - name: id
           in: path

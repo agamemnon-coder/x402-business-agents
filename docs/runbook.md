@@ -424,10 +424,10 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
 
 ## Purser Cloud (added 9 November)
 
-Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company and one R2
-bucket for documents, raw mail and staged exports. Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. The runner's ledger
-stays the source, and the cloud holds a copy the runner pushes. **The cloud is not in production:** Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted
-preview exists but is private (behind an access key), and no customer uses it. No step below is recorded as exercised against
+Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company, the
+documents, raw mail and staged exports in it too while there is no R2 bucket. Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. The runner's ledger
+stays the source, and the cloud holds a copy the runner pushes. **No real money yet:** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
+No step below is recorded as exercised against
 Cloudflare. Each step says whether it is **tested** (an automated test against the Worker's own handler, on SQLite
 and, with `npm run test:d1`, on local D1 under workerd) or **not yet exercised**.
 
@@ -581,7 +581,7 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
 2b. **Register the admin's passkey** (production requires it for every platform action): on the phone or laptop that
    will hold it, open https://app.purseragent.com/tools/admin-passkey (the cloud's own page,
    `cloud/src/adminPasskeyPage.ts`), paste the admin key, press **Register with Face ID** and confirm twice. The key is
-   used for two calls to that site and not kept; the passkey stays on the device. Once per admin id: a second one is
+   used for two calls to that site and not kept; Purser never gets the passkey's private key. Once per admin id: a second one is
    refused (a new passkey comes with a new admin key). Browser check: `test/browser/admin-passkey.check.ts`.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
    `ADMIN_KEYS` again, each time with `serial:<n>` raised by one (e.g. `serial:7` on its own line). An expired key
@@ -886,7 +886,7 @@ Two layers, different purposes.
   (both chains of every company and every table's rows checked), then load the SQL into a new D1 database
   (`npx wrangler d1 execute <new> --remote --file <the opened SQL>`, from `worker/`'s wrangler).
 - **One company** (its rows are wrong or gone): its export.
-  1. Make or keep a backup: `POST /v1/export/staged` (admin and read) builds it into R2 in parts behind 15-minute
+  1. Make or keep a backup: `POST /v1/export/staged` (admin and read) builds it into the document store (D1 today) in parts behind 15-minute
      signed links; download the manifest and each part, and each document from `/v1/documents/{sha256}`. Check each
      part against the SHA-256 in the manifest. (Small companies: `GET /v1/export` in one response.)
   2. Join a staged export back with `joinStagedExport` (`cloud/src/restore.ts`) into the one-object form.
@@ -894,7 +894,7 @@ Two layers, different purposes.
      writing anything. Owners then make new API keys and set the webhook again (secrets are never in an export).
   Tested: `test/cloud-restore.test.ts`, `test/cloud-export-staging.test.ts`, on SQLite and on local D1. **No route or
   command runs a restore in production yet**: it needs a one-off Worker or a script with the D1 binding.
-- **Documents in R2** are written once under their SHA-256 and never changed; the export lists them, so a lost
+- **Documents** (in D1 today) are written once under their SHA-256 and never changed; the export lists them, so a lost
   document is found by its hash in any earlier download.
 
 ### Restore drill

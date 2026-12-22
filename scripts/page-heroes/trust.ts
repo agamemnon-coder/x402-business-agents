@@ -322,7 +322,7 @@ export const HEADERS: Record<string, string> = {
     "What a future quantum computer would break here, what Purser already signs and encrypts against it, measured, and where it stops.",
     [CI_BADGE,
       badge("signatures", "Ed25519 + ML-DSA-65", "10b981", "Audit signatures: Ed25519 and ML-DSA-65, both must verify", "#hybrid-signatures-on-the-record"),
-      badge("TLS", `${PQ.tlsGroup} · ${PQ.tlsHosts.length} of ${PQ.tlsHosts.length} hosts`, "2563eb", `TLS: ${PQ.tlsGroup} measured on ${PQ.tlsHosts.length} of ${PQ.tlsHosts.length} public hosts`, "#tls-key-exchange"),
+      badge("TLS", `${PQ.tlsGroup} · ${PQ.tlsHosts.length} of ${PQ.tlsHosts.length} hosts`, "2563eb", `TLS: ${PQ.tlsGroup} measured on ${PQ.tlsHosts.length} of ${PQ.tlsHosts.length} workers.dev hosts`, "#tls-key-exchange"),
       badge("passkeys", "classical (ES256)", "f43f5e", "Passkeys: classical, ES256", "#passkeys-not-post-quantum-yet"),
       badge("CBOM", PQ.cbom, "0ea5e9", `Cryptography Bill of Materials: ${PQ.cbom}`, "cbom.cdx.json"),
       MONEY("docs/security/post-quantum.md")],

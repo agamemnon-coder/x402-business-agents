@@ -29,7 +29,7 @@
 | Question | Answer | Evidence |
 |---|---|---|
 | Who provides the service? | Purser's maintainer, a private person in the Netherlands. **No company is registered yet** | [/privacy](../../src/redesign/privacy.ts), [instructions-for-use.md](instructions-for-use.md#1-the-provider) |
-| Is the service in production? | **No.** A public test preview with made-up companies; a private console preview; test money only, no customer | [go-live.md](../go-live.md), [cloud.md](../cloud.md) |
+| Is the service in production? | **No.** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail; a public demo at `/try` with made-up companies. No customer uses it yet | [go-live.md](../go-live.md), [cloud.md](../cloud.md) |
 | Staff with access to customer data | One person, the maintainer; no deputy | [incident-response.md](incident-response.md#roles), [templates/dpa.md](templates/dpa.md#4-confidentiality) |
 
 ## Governance and assurance
@@ -61,7 +61,7 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Customer sign-in | Passkeys (no passwords); optional Google, Microsoft, Apple sign-in | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
+| Customer sign-in | Passkeys (no passwords); optional sign-in with Google, Microsoft, GitHub or Apple, to read only | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
 | MFA for payment approval | A passkey signature over the hash of the exact terms (possession, unlocked by biometrics or PIN on the device) | [psd2-sca.md](psd2-sca.md), [phone-approval.md](../phone-approval.md) |
 | Role-based access | Owner, CFO, accountant, viewer; scoped API keys; step-up for sensitive changes | [roles.md](../security/roles.md) |
 | Operator (admin) access | One platform admin token (stored as its SHA-256); owner recovery needs two platform admins, and there is one today, so no recovery can be made yet | [cloud.md](../cloud.md) |

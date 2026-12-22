@@ -39,7 +39,7 @@ Before 5 December 2026, 8 passed, 10 failed and 1 was not applicable; the seven 
 
 ## The failures and the plan
 
-- **The platform admin's sign-in** (V2.2.4): company people sign in and approve with passkeys only, which a relayed page cannot use; the platform admin still uses a bearer key. In the scope of the access-hardening pull request (branch `claude/access-hardening`: admin keys propose only and a person's passkey confirms); counted Fail until it is merged.
+- **The platform admin's sign-in** (V2.2.4): company people approve with passkeys only, which a relayed page cannot use, and sign in with one or, to read only, with Google, Microsoft, GitHub or Apple; the platform admin still uses a bearer key. In the scope of the access-hardening pull request (branch `claude/access-hardening`: admin keys propose only and a person's passkey confirms); counted Fail until it is merged.
 - **Mutual TLS to the sign-in providers** (V2.2.5): needs the providers. Google, Microsoft and Apple offer no mutual TLS on their token endpoints; Purser authenticates to them by client secret (Apple: a signed ES256 client assertion), over TLS that checks their certificate. The sign-in through them reads only (money needs the passkey), and it is off unless the owner sets a provider's client. A production deployment can leave it off, which makes the requirement not applicable there.
 - **Rehearsed restore of Purser Cloud's database** (V8.1.5): the runner's half is built (below); the cloud's backups are D1 Time Travel, always on, but a restore has not been rehearsed against the deployed database. Owner action (a live deploy): `npx wrangler d1 time-travel restore` of a copy into a scratch database, recorded, once before real data and then each quarter.
 

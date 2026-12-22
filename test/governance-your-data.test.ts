@@ -77,7 +77,7 @@ describe("the facts, from the code's own sources", () => {
     for (const t of ["tenant_deks", "sealed_files", "engine_file_keys", "bank_files", "filed_payouts"]) expect(all).toContain(t);
     for (const t of FILE_KEY_TABLES.filter((x) => x !== "file_seal_state")) expect(all).toContain(t);
     expect(s.find((x) => x.what.startsWith("Bank files"))).toMatchObject({ sealed: false, how: expect.stringMatching(/^Not encrypted by Purser/) });
-    expect(s[0]!.purge).toMatch(/^Their keys first.*once the backups' 30 days are over$/);
+    expect(s[0]!.purge).toMatch(/^Their keys first.*once the backups' 30 days are over; the nightly sealed copy .*no end date yet$/);
     // The text read from an invoice is not encrypted, the whole of it, full IBAN included.
     expect(s.find((x) => x.what.startsWith("What was read"))).toMatchObject({ sealed: false, what: expect.stringContaining("the full IBAN") });
     expect(all).not.toContain("last four");

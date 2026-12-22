@@ -180,7 +180,7 @@ The product's pages (the payables and transactions pages, the CFO's phone pages,
 
 #### `sites_password_security` (MUST): **Met**
 
-The project sites store no passwords of their own for external users: the repository, issues and downloads are on GitHub (which, as this criterion's details say, meets it), and the project's website and Purser Cloud sign people in with passkeys (WebAuthn) only, storing public keys; API keys it issues are stored as SHA-256 hashes.
+The project sites store no passwords of their own for external users: the repository, issues and downloads are on GitHub (which, as this criterion's details say, meets it), and the project's website and Purser Cloud sign people in with passkeys (WebAuthn), storing public keys, or, to read only, with Google, Microsoft, GitHub or Apple; API keys it issues are stored as SHA-256 hashes.
 
 ### Change Control (1 Met, 0 Unmet, 0 N/A)
 

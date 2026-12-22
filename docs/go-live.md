@@ -22,14 +22,13 @@ Every item the reviews named before real customers and real money, with where it
 - **Partly** says what is missing.
 - **Who** is Max (an account, a contract, a setting only the owner can make) or code.
 
-The cloud is not live: Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test
-companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key),
-no customer uses it, and nothing here is in production.
+No real money yet: Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on
+demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
 
 The rows are as written on 9 November, except "Live sandbox confirmation of fees and field limits" and "Airwallex
 accounts through Purser (platform)", which carry the sandbox runs of 10 November
 ([connected accounts](runs/2026-11-10-connected-accounts-sandbox.md),
-[three test companies end to end](runs/2026-11-10-platform-e2e.md)). The hosted preview is not worked into the rows yet.
+[three test companies end to end](runs/2026-11-10-platform-e2e.md)). The deployment at app.purseragent.com (since 16 December) is not worked into the rows yet.
 
 ## The items
 
@@ -55,7 +54,7 @@ pie showData
 | WAF and edge rate limits | Open | The Worker limits requests per key, per session and per address on sign-in, and counts failed sign-ins (`cloud/src/app.ts`); a Cloudflare WAF / rate-limiting rule in front of it is not set. | Max (Cloudflare dashboard) |
 | Monitoring and alerts | Partly | `GET /v1/health` for an uptime monitor, `GET /v1/status` for owners, structured logs without secrets or account numbers, signed alert webhooks with retries and a cap (`test/cloud-golive.test.ts`). An uptime monitor pointed at `/v1/health` and a webhook receiver are not set up; the SLOs and the monitor's configuration are in [ops/slo.md](ops/slo.md). | Max (monitor, receiver) |
 | Quotas | Done | Mail per company per day in messages and bytes, counted before storing (`6e42f01`); requests per minute; webhook events per hour; sign-in challenges per company. | Code |
-| Export staging for large companies | Done | `POST /v1/export/staged` builds the export into R2 in parts (one table's rows per part, each with its SHA-256 in a manifest) behind HMAC-signed 15-minute links that need no key; one at a time per company (checked at commit), a size limit (413, nothing kept), kept a day then swept; every export and manifest download in the security events; `joinStagedExport` feeds a restore (`5cec515`, `test/cloud-export-staging.test.ts`). The build still runs inside the request, one table in memory at a time; a queue is a later step. | Code |
+| Export staging for large companies | Done | `POST /v1/export/staged` builds the export into the document store (D1 today) in parts (one table's rows per part, each with its SHA-256 in a manifest) behind HMAC-signed 15-minute links that need no key; one at a time per company (checked at commit), a size limit (413, nothing kept), kept a day then swept; every export and manifest download in the security events; `joinStagedExport` feeds a restore (`5cec515`, `test/cloud-export-staging.test.ts`). The build still runs inside the request, one table in memory at a time; a queue is a later step. | Code |
 | Backups and restore | Partly | Export → import round trip with chain and document checks (`cloud/src/restore.ts`, `test/cloud-restore.test.ts`), also from a staged export (`joinStagedExport`); no command or route runs it in production yet; D1 Time Travel not rehearsed (`docs/cloud.md`). Targets, what is and is not backed up, and the drill: [ops/backup-and-restore.md](ops/backup-and-restore.md). | Code; rehearsal after Max's Cloudflare account |
 | Retention and erasure | Done | Erasure keeps the books and removes personal data; a closed or offboarded company is purged after a 30-day grace period, or seven full years after its last record only on its recorded instruction to archive (30 November), documents and mail included, no other company touched (`test/cloud-retention.test.ts`, `test/cloud-offboarding.test.ts`, on D1 and R2 with `npm run test:d1`). | Code |
 | Legal: terms, privacy notice, data processing agreement | Partly | Drafted, none reviewed by a lawyer and none signed (30 November): the public privacy notice [/privacy](../src/redesign/privacy.ts), with Purser's own Art. 13 notice; a [data processing agreement template](compliance/templates/dpa.md); templates for [terms of service](compliance/templates/terms-of-service.md) and a [pilot agreement](compliance/templates/pilot-agreement.md). GDPR Art. 28 stays a gap in [controls.md](compliance/controls.md) until a DPA is signed. No company is registered yet. | Max, with a lawyer |

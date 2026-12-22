@@ -34,7 +34,7 @@ lifts or reads another.
 | CFO | yes | yes, with the passkey |
 | Accountant, clerk, viewer | no | no |
 | API key, agent, runner | no | no |
-| Signed in at Google, Microsoft or Apple | no | no |
+| Signed in at Google, Microsoft, GitHub or Apple | no | no |
 
 One stop at a time: stopping while one stands is that same stop, and nobody is told twice.
 

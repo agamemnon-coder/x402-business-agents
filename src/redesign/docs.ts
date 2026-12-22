@@ -12,7 +12,7 @@ import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from ".
 import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { COPY_JS } from "./runs.js";
 import { TRY_URL, esc, icon } from "./ui.js";
-import { DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
+import { CLOUD_PREVIEW_LINE, DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
 
 // The agent API.
 
@@ -73,8 +73,8 @@ export const CLOUD_DEMO_URL: string | null = null;
 /** The OpenAPI document's route (cloud/src/app.ts builds it from its route table). */
 export const CLOUD_OPENAPI_PATH = "/v1/openapi.json";
 const CLOUD_DOC = "docs/cloud.md", CLOUD_ROUTES = "cloud/src/app.ts";
-/** One statement wherever Purser Cloud's status is said (jury check, 12 Nov): docs/cloud.md, this page, the form. */
-export const CLOUD_PREVIEW_LINE = "Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key); no customer uses it.";
+/** One statement wherever Purser Cloud's status is said (jury check, 12 Nov; src/ui/more.ts). */
+export { CLOUD_PREVIEW_LINE };
 
 /** The demo's OpenAPI address; only an https address is ever linked. */
 function demoOpenApi(url: string): string {
@@ -284,11 +284,11 @@ ${buildCardsHtml()}
     <div class="chips">${chip("Run", MCP_COMMAND)}</div>
     ${foldHtml("What each tool does", [esc(`${NO_TOOL.replace(/^n/, "N")}.`), ...tools.map((t) => `${code(t.name)}, ${esc(t.title)}: ${esc(t.description)}`), outLink(repoHref(AGENT_API_DOC, "#outside-agents-the-agent-api-mcp"), "The agent API guide")])}
     ${foldHtml("Variables it reads", env.map((e) => `${code(e.name)}: ${esc(e.what)}`))}</article>
-  <article class="pc card" id="cloud-api">${head("database", "Purser Cloud REST API", demo ? "" : "Test preview")}
+  <article class="pc card" id="cloud-api">${head("database", "Purser Cloud REST API", demo ? "" : "For pilots")}
     <p class="promise">One JSON API for invoices, suppliers, payments and the ledger.</p>
     <div class="chips">${chip("OpenAPI", CLOUD_OPENAPI_PATH)}</div>
     <div class="links">${outLink(repoHref(CLOUD_DOC, "#the-api"), "The API reference")}${demo ? outLink(demoOpenApi(demo), "OpenAPI on the demo (test money)") : ""}</div>
-    ${foldHtml("Where it runs", [`${demo ? "" : "It runs publicly as a test preview: test companies, test money on a simulated bank. "}The OpenAPI document is built from ${outLink(repoHref(CLOUD_ROUTES), "the route table")}.`, ...(demo ? [] : [outLink(TRY_URL, "The test preview")])])}</article>
+    ${foldHtml("Where it runs", [`${demo ? "" : "It runs at app.purseragent.com for pilot companies: test money on a simulated bank. "}The OpenAPI document is built from ${outLink(repoHref(CLOUD_ROUTES), "the route table")}.`, ...(demo ? [] : [outLink(TRY_URL, "The test preview")])])}</article>
   <article class="pc card" id="payments">${head("arrow-left-right", "Payments and webhooks")}
     <ul class="pl"><li>x402 payments between agents, on Alta's testnet. ${outLink(repoHref(X402_DOC, X402_ANCHOR), "x402 on Alta")}</li><li>Airwallex's sandbox webhooks, each signature checked. ${outLink(repoHref(WEBHOOKS_DOC, WEBHOOKS_ANCHOR), "Airwallex webhooks")}</li></ul></article>
   <article class="pc card wide" id="offline">${head("play", "Run it yourself, offline")}
@@ -307,7 +307,7 @@ ${buildCardsHtml()}
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",
       "The tools are read from the agent API's own code where this page is built.",
-      "Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key); no customer uses it.",
+      CLOUD_PREVIEW_LINE,
     ],
   });
 }

@@ -117,7 +117,8 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 
 ### Hands-on demo (`/try`)
 
-Visitors' test companies hold made-up data only.
+Visitors' test companies hold made-up data only, except in the trial (the pilot in 5 minutes): it keeps the invoices a visitor
+uploads for 7 days.
 
 | Table | What it holds | Retention | How it is deleted |
 |---|---|---|---|
@@ -152,7 +153,7 @@ point-in-time recovery, 30 days), what outlives the purge (`KEPT_PAST_PURGE`, a 
 (a name stays in the record of who approved: the engine's approvals, `payment.rationale`, `signed_by` in the monthly
 reports, beside the terms' hash the passkey signs, in hash-chained audit rows; only the account becomes a pseudonym), and what is encrypted with the company's own key: `tenant_deks`, `sealed_files` and
 `engine_file_keys`, which the purge deletes before the files themselves, so a copy left anywhere no longer opens once the backups' 30 days
-are over. The text read from an invoice (`reading_json`, with the full IBAN) is not encrypted by Purser.
+are over; the nightly off-site copy, once switched on, holds those keys too and has no end date yet. The text read from an invoice (`reading_json`, with the full IBAN) is not encrypted by Purser.
 Encrypted with the company's own key; Purser can open them to do its work; not end to end.
 
 ## Purser Cloud: logs

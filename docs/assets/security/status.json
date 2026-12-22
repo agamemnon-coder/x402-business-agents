@@ -338,7 +338,7 @@
       "zone": "bank",
       "items": [
         {
-          "text": "X25519MLKEM768 into Purser's public hosts, measured nightly",
+          "text": "X25519MLKEM768 into Purser's workers.dev hosts, measured nightly",
           "status": "live",
           "source": {
             "doc": "docs/security/post-quantum.md",

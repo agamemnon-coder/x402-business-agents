@@ -24,7 +24,7 @@ import { LEGAL_ROUTES, legalRegion, type LegalRoute, type LegalTermsStamp } from
 import { LEGAL_SETTINGS, fillSettings } from "../lib/legalSettings.js";
 import { SECURITY_CONTACT } from "../lib/securityTxt.js";
 import { mdInline, mdToHtml, section, sectionTable } from "./legalMarkdown.js";
-import { AP_URL, LEAVE_GRACE_DAYS } from "./privacy.js";
+import { AP_URL, HELD_LINE, LEAVE_GRACE_DAYS } from "./privacy.js";
 import { labelPill, outLink, PRODUCT_CSS, repoHref, repoText } from "./productPage.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { esc, icon, page } from "./ui.js";
@@ -87,7 +87,7 @@ dl.lg-imprint dd { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 `;
 
 /** The lines under "What's real?" on every legal page. */
-const REAL = ["Test money only: Purser runs in sandboxes and on a testnet, and holds no real company's data yet.", "Built from the compliance records in the repository; not legal advice, and not reviewed by a lawyer."];
+const REAL = [`Test money only: Purser runs in sandboxes and on a testnet. ${HELD_LINE}`, "Built from the compliance records in the repository; not legal advice, and not reviewed by a lawyer."];
 
 function legalPage(o: { path: string; title: string; description: string; h1: string; lead: string; body: string; source: string; actions?: { href: string; label: string; primary?: boolean; icon?: string }[]; real?: string[] }): string {
   const hero = heroHtml({ pill: labelPill("Test money only"), h1: o.h1, lead: o.lead, ...(o.actions ? { actions: o.actions } : {}) });

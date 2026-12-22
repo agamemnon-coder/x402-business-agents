@@ -32,8 +32,8 @@ export const NL_FAQ: readonly (readonly [string, string])[] = [
   ["Kan een AI-agent zelf geld overmaken?", "Alleen binnen de limiet die de CFO instelt. Daarboven wacht de betaling op de passkey-handtekening van de CFO over de exacte voorwaarden; geen model, agent, tool of API keurt goed, en één cent veranderd na de handtekening wordt geweigerd."],
   ["Betaalt Purser ooit twee keer?", "Nee. De uitbetaling wordt als SUBMITTING vastgelegd voordat de bank wordt aangeroepen, het request-id komt uit de sleutel van het bedrijf en de factuur, en na een onduidelijk antwoord neemt Purser alleen precies die uitbetaling over."],
   ["Welke banken en betaalrails gebruikt Purser?", "De Airwallex-sandbox en het Alta-testnet (voorheen Metal), met alleen testgeld en zonder echte afwikkeling."],
-  ["Waar staan onze gegevens?", "In de EU: Purser Cloud bewaart de administratie van een bedrijf in een database in West-Europa. Wat nog niet aan een regio vastligt, staat op /trust en /privacy (Engels)."],
-  ["Is Purser post-quantum?", "Ja, als optie: koppel een ML-DSA-65-sleutel en elke goedkeuring heeft die nodig naast Face ID. In hybride modus worden de checkpoints van het grootboek ondertekend met Ed25519 en ML-DSA-65 (FIPS 204)."],
+  ["Waar staan onze gegevens?", "In de EU: Purser Cloud bewaart de administratie en de documenten van een bedrijf in één database onder EU-jurisdictie. Wat nog niet aan een regio vastligt, staat op /trust en /privacy (Engels)."],
+  ["Is Purser post-quantum?", "Deels. Een goedkeuring draagt twee handtekeningen over dezelfde exacte voorwaarden: die van de passkey, nog een klassieke, en een ML-DSA-87-handtekening (FIPS 204) met een sleutel die de passkey ontgrendelt. Purser Cloud eist beide vanaf de eerste sleutel van dat type bij een bedrijf. Een apparaat dat er geen kan maken, tekent met alleen de passkey, en Purser zegt dat erbij. Checkpoints van het auditlog worden ondertekend met Ed25519 en ML-DSA-65."],
 ];
 
 const CSS = `${KIT_CSS}

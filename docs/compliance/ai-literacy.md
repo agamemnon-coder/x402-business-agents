@@ -99,7 +99,7 @@ against a proposal, Approve arms only after 3 seconds.
 
 The cyber hygiene that the controls assume:
 
-- **Your passkey stays on your phone.** Face ID unlocks it; nobody else's face or fingerprint should. Never enrol a
+- **Your passkey is yours alone.** Face ID unlocks it; nobody else's face or fingerprint should. Never enrol a
   passkey on a device you share. A lost or replaced phone: an owner removes its passkey ([runbook.md](../runbook.md)).
 - **An alert approves nothing.** An e-mail, WhatsApp, Slack or Teams alert only tells you a payment waits. Approving
   happens on the approval page, with your passkey, over the terms you see there.

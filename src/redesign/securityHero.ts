@@ -43,6 +43,8 @@ export interface PqFacts {
   schemeWords: string;
   /** The TLS group measured, and on how many of the public hosts the doc's table measured. */
   tlsGroup: string; tlsHosts: number; tlsOf: number;
+  /** The hosts that passed, by name: only these are claimed (purseragent.com is not measured yet, post-quantum.md). */
+  tlsNames: string[];
   /** The CBOM's format and version, from the file itself. */
   cbom: string;
   /**
@@ -78,8 +80,14 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const intent = im[2] ? `${im[1]} + ${im[2]}` : im[1]!;
   const bom = JSON.parse(cbom) as { bomFormat?: string; specVersion?: string };
   if (bom.bomFormat !== "CycloneDX" || !bom.specVersion) throw new Error(`${CBOM} is not a CycloneDX file`);
-  return { passkey, leg, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
+  return { passkey, leg, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, tlsNames: [...ok].sort(), cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
 }
+
+/** Which hosts were measured, in words ("both workers.dev hosts"): never more than post-quantum.md's table names. */
+export const tlsHostWords = (f: Pick<PqFacts, "tlsHosts" | "tlsOf" | "tlsNames">): string =>
+  `${countOf(f.tlsHosts, f.tlsOf, true)} ${f.tlsNames.every((h) => h.endsWith(".workers.dev")) ? "workers.dev" : "measured"} hosts`;
+/** What is not measured, for the sentence after it; "" once the table has a passing row for the site's own domain. */
+export const tlsNotMeasured = (f: Pick<PqFacts, "tlsNames">): string => (f.tlsNames.includes("purseragent.com") ? "" : "purseragent.com is not measured yet");
 
 /** The four layers the picture names, top to bottom, each a short title and one line of what holds it. */
 export interface Layer { key: string; title: string; line: string; tone: "classical" | "pq" | "record" }
@@ -87,7 +95,7 @@ export function securityLayers(f: PqFacts = pqFacts()): Layer[] {
   return [
     { key: "passkey", title: "Passkey over exact terms", line: `${f.passkey} (classical) · SHA-256 of the terms`, tone: "classical" },
     { key: "hybrid", title: "Hybrid ML-DSA signatures", line: `${f.schemeWords} · audit checkpoints`, tone: "pq" },
-    { key: "tls", title: "ML-KEM TLS", line: `${f.tlsGroup} · ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts`, tone: "pq" },
+    { key: "tls", title: "ML-KEM TLS", line: `${f.tlsGroup} · ${tlsHostWords(f)}`, tone: "pq" },
     { key: "cbom", title: "Crypto inventory", line: `CBOM · ${f.cbom}`, tone: "record" },
   ];
 }

@@ -7,7 +7,7 @@ import { retrieve, screenQuestion } from "../../cloud/src/ask/core.js";
 import { ASK_PACK } from "../../cloud/src/ask/pack.gen.js";
 import own from "../../docs/evidence/company-answers.json" with { type: "json" };
 import type { Item, SupportRead } from "../../src/company/api.js";
-import { answer, caseDue, caseItem, caseOf, ideaCutoff, ideaRefusal, questionsIn, type Case, type CaseKind, type SupportPage } from "../../src/company/support.js";
+import { answer, caseDue, caseItem, caseOf, dutchWords, ideaCutoff, ideaRefusal, questionsIn, type Case, type CaseKind, type SupportPage } from "../../src/company/support.js";
 import { DAY_MS } from "../../src/company/when.js";
 import type { Sender } from "../../src/growth/rules.js";
 import type { Sql } from "./core.js";
@@ -16,8 +16,8 @@ import type { PilotSealer } from "./pilotSeal.js";
 import { openRow, sealRow } from "./sealedRows.js";
 
 const OWN = own.pages as unknown as SupportPage[], EN: SupportPage[] = [...OWN.filter((p) => p.lang === "en"), ...ASK_PACK.map((c) => ({ ...c, lang: "en" as const }))], NL = OWN.filter((p) => p.lang === "nl");
-/** A Dutch question looks in the Dutch pages as it stands, then in the English ones. */
-const find = (words: string, lang: "en" | "nl", asked: string): SupportPage[] => [...(lang === "nl" ? retrieve(asked, 1, NL) : []), ...retrieve(words, 3, EN)] as SupportPage[];
+/** A Dutch question looks in the Dutch pages by its own words, then in the English ones. */
+const find = (words: string, lang: "en" | "nl", asked: string): SupportPage[] => [...(lang === "nl" ? retrieve(dutchWords(asked).join(" "), 1, NL) : []), ...retrieve(words, 3, EN)] as SupportPage[];
 const CASE_DAYS = 365, IDEAS_MAX = 50;
 
 export class SupportDesk {

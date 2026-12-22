@@ -129,7 +129,7 @@ export const V2_COPY = {
         news: [
           { icon: "agent", h: "Ask Purser", p: "Questions about your own books, answered from your records with sources." },
           { icon: "shield-check", h: "Security centre", p: "Every layer's status, and what each switched-off setting leaves open." },
-          { icon: "key-round", h: "Post-quantum approvals", p: "An ML-DSA leg beside the passkey, hybrid signatures on the audit chain." },
+          { icon: "key-round", h: "Post-quantum approvals", p: "On devices that support it, a second signature (ML-DSA-87) beside the passkey's. Hybrid signatures on the audit chain." },
           { icon: "file-check", h: "Dispute evidence pack", p: "A signed, offline-verifiable file of exactly what was approved and paid." },
           { icon: "users", h: "External auditor key", p: "Read-only access for your auditor that ends by itself." },
           { icon: "lock", h: "Legal hold", p: "Records kept as they are while a court or regulator asks." },

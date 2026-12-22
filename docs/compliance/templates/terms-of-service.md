@@ -100,8 +100,8 @@ You:
 
 1. A pilot is free of charge unless agreed otherwise in writing. It runs **30 days** from the day your pilot starts in
    Purser Cloud, for up to **100 of your own invoices**.
-2. After the 30 days, or once the 100 invoices are used, your company takes in no new invoice and files or sends no
-   payment; it stays readable (invoices, payments, the books, the audit trail and the report). At your request we may
+2. Once the 100 invoices are used, no new invoice of your own is taken in; practice invoices and payments go on until
+   the 30 days end. After the 30 days your company takes in no new invoice and files or sends no payment; it stays readable (invoices, payments, the books, the audit trail and the report). At your request we may
    extend the pilot; we decide whether to extend it. Your owners are told five days before the 30 days end and again
    at their end.
 3. If the pilot is not extended, we close your company **14 days** after the 30 days end (later if the notice of the

@@ -17,6 +17,7 @@ import { PRICING, PRICING_LABEL, PRICING_LINE, PRICING_STATEMENT, euro, percentO
 import { E2E_FEE_BPS } from "../src/e2e/setup.js";
 import { ENROLMENT_TTL_MS } from "../src/passkey/ledger.js";
 import { PLATFORM_FEE_RULE } from "../src/policy/rules.js";
+import { CLOUD_PREVIEW_LINE } from "../src/ui/more.js";
 import { GUARANTEES, guaranteesHtml } from "../src/redesign/guarantees.js";
 import { PRICING_LEAD, e2eFeeRun, feeFacts, feeLine, feeRun, pricingPage } from "../src/redesign/pricing.js";
 import { proofPage } from "../src/redesign/proof.js";
@@ -238,9 +239,8 @@ describe("if the approver is unavailable (the panel's review, 12 Nov)", () => {
     expect(cloud).toContain("| POST /v1/admin/tenants/{id}/recovery | platform admin | The first of two platform admins: an owner lost their passkey. { owner_id, check }, where check is how the owner was checked out of band (video_call, in_person or phone_callback; no free text).");
     expect(cloud).toContain("| POST /v1/admin/tenants/{id}/recovery/{request}/approve | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner");
     expect(cloud).toContain("Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey.");
-    // "Built, not live": the hosted preview is private and no customer uses it.
-    // 12 Nov (jury check): one statement on Purser Cloud: the public test preview, then the console's private one.
-    expect(flat("docs/after-the-kit.md")).toContain("Its console's hosted preview exists but is private (behind an access key); no customer uses it");
+    // 12 Nov (jury check): one statement on Purser Cloud; since 22 Dec 2026 where it really runs (src/ui/more.ts).
+    expect(flat("docs/after-the-kit.md")).toContain(CLOUD_PREVIEW_LINE);
   });
 
   it("/security gives the same answer, in the doc's own lines, folded under the signature with the anchor \"unavailable\"", () => {
