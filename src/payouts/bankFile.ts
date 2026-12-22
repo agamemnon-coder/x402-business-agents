@@ -58,7 +58,7 @@ export const BANK_FILE_METHOD = "BANK_FILE";
 /** The company's own account a bank file is paid from: CFO settings, not secrets (an IBAN and a BIC). */
 export const DEBTOR_KEYS = { name: "bank_file.debtor_name", iban: "bank_file.debtor_iban", bic: "bank_file.debtor_bic" } as const;
 
-export interface BankFileTerms extends Terms {
+interface BankFileBase extends Terms {
   kind: typeof BANK_FILE_KIND;
   invoice_no: string;
   vendor: string;
@@ -76,11 +76,14 @@ export interface BankFileTerms extends Terms {
   payee_check: PayeeCheck;
   evidence: { type: string; ref: string; sha256: string }[];
   test_money: true;
+}
+/** Optional terms stand beside the base: a `Terms` value is never undefined, so an absent one is left out, never written. */
+export type BankFileTerms = BankFileBase & {
   /** A bill of the payables inbox: the supplier's own total line and its currency, and each field a person changed, as read and as it is now. */
   document_total_line?: string;
   document_currency?: string;
   document_corrected?: CorrectedTerm[];
-}
+};
 /** What the inbox knows of the document (src/ap/pay.ts), as the other payments' terms carry it (src/agents/euroBill.ts). */
 export interface BankFileDocument { total_line: string; currency: string; corrected?: CorrectedTerm[] }
 
