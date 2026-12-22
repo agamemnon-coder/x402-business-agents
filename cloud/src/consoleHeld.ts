@@ -8,8 +8,8 @@
 //   blocked   a check refused it before it was sent: why, that nothing was paid, and an owner's way to try it again
 import { NO_ALERT_TARGET } from "./alerts.js";
 
-/** Why it is held, from the engine's own reason: no channel was set when it was signed (one set since changes nothing), nobody can tell, or it was not reached. Also the approval page's (./approveView.ts). */
-export const HELD_KEY_JS = `const heldKey=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?'cs.eng.held':/never recorded|engine stopped/.test(why||'')?'cs.eng.held_silent':'cs.eng.held_failed';`;
+/** Why it is held, in words, from the engine's own reason: no channel was set when it was signed (one set since changes nothing), nobody can tell, or it was not reached. Also the approval page's (./approveView.ts). */
+export const HELD_KEY_JS = `const heldText=(why)=>why===${JSON.stringify(NO_ALERT_TARGET)}?t('cs.eng.held'):/never recorded|engine stopped/.test(why||'')?t('cs.eng.held_silent'):t('cs.eng.held_failed');`;
 
 export const HELD_JS = String.raw`
 // --- Signed, and not on its way by itself (cloud/src/consoleHeld.ts) ----------------------------------------------------
@@ -33,9 +33,9 @@ function decidedCard(q,eng,o){
   if(q.status!=='APPROVED')return false;
   if(h&&h.state!=='held'){P.draw([note(t('cs.eng.telling'),'info'),P.cancel()]);tellingAgain(q,o,1);return true}
   if(h&&o.approve){heldView(q,eng,h,o,P);return true}
-  if(!h&&q.blocked){const again=o.admin&&TD_STOP[q.blocked.check]!=='b_terms'?btn(t('cs.eng.blocked_again'),'primary'):null;
+  if(!h&&q.blocked){const again=o.admin&&!q.batch&&TD_STOP[q.blocked.check]!=='b_terms'?btn(t('cs.eng.blocked_again'),'primary'):null;
     if(again)P.act(again,async()=>{const r=await engineCall(P.path+'/retry',{method:'POST'});await decidedAfter(q,r,o)});
-    P.draw([note(t('cs.eng.blocked',{why:stoppedWhy(q.blocked.check)}),'warn'),again?el('div','acts',[again]):o.admin?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
+    P.draw([note(t('cs.eng.blocked',{why:stoppedWhy(q.blocked.check)}),'warn'),q.batch?el('p','fine',t('cs.eng.blocked_line')):again?el('div','acts',[again]):o.admin?null:el('p','fine',t('cs.eng.blocked_who')),...P.terms(),P.cancel()]);return true}
   return false}
 function heldView(q,eng,h,o,P){
   const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{o.said.replaceChildren();
@@ -43,7 +43,7 @@ function heldView(q,eng,h,o,P){
     P.act(yes,async()=>{const r=await engineCall(P.path+'/release',{method:'POST'});await decidedAfter(q,r,o)});
     yes.disabled=true;setTimeout(()=>{yes.disabled=false},900);
     P.draw([el('p','lead',t('cs.eng.held_what')),...P.terms(),el('div','acts',[no,yes])])};
-  P.draw([note(t(heldKey(h.reason)),'warn'),el('div','acts',[look,eng.alert_channels?null:channelLink('btn')].filter(Boolean)),P.cancel()])}
+  P.draw([note(heldText(h.reason),'warn'),el('div','acts',[look,eng.alert_channels?null:channelLink('btn')].filter(Boolean)),P.cancel()])}
 // After it was let go, or tried again: what the engine says now, never more than that.
 async function decidedAfter(q,r,o){
   engineStale();const eng=await engineStatus(),now=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(q.id))).proposal,s=r.settled||{},P=decidedParts(now,o);

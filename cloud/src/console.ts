@@ -1356,7 +1356,9 @@ function payCard(o){
   const admin=()=>((ME&&ME.scopes)||[]).includes('admin');
   const decided=(q,batch)=>({draw,said,foot:()=>[awxBankNote(i.id)],approve:o.approve,admin:admin(),batch,moved:o.moved});
   const cancelBtn=(p)=>decidedParts(p,decided(p)).cancel();
-  const signedBefore=async(p)=>{const q=p.batch?(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.batch))).proposal:p;return {q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
+  const signedBefore=async(p)=>{const q=p.batch?(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.batch))).proposal:p,ran=q.status!=='APPROVED';
+    // A batch that ran and left this line unpaid: the line stands alone, is not run again by itself, and is cancelled here.
+    return ran?{q:p,held:decidedCard(p,eng,decided(p))}:{q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
   const noChannel=(p)=>p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
   function proposal(p){
     if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,awxBankNote(i.id),print(p)]);

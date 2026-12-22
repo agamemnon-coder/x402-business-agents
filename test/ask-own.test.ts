@@ -213,7 +213,7 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "", /signature/i, /handtekening/i, null],
     ];
     for (const [events, stand, en, nl, waits] of cases) {
-      await state({ status: "waiting_cfo" }); for (const e of events) typeof e === "string" ? await audit(e, PID, {}) : await audit(e[0], PID, e[1] as Record<string, unknown>);
+      await state({ status: "waiting_cfo" }); for (const e of events) await audit(typeof e === "string" ? e : e[0], PID, typeof e === "string" ? {} : e[1]);
       const home = (await c.req("GET", "/v1/home", { key: A.session })).json as { stands: Record<string, string> };
       expect(home.stands[aId] ?? "", events.join()).toBe(stand);
       const one = (await own(`Is ${aId} paid?`)).text, een = (await own(`Is ${aId} betaald?`)).text;

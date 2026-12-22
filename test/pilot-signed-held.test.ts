@@ -217,7 +217,7 @@ describe("signed, with nobody told on a second channel", () => {
   });
 
   it("the card's reason is the one at the time: no channel then, whatever was set since; not reached; or nobody can tell", async () => {
-    const key = new Function(`${HELD_KEY_JS};return heldKey`)() as (why: string | null) => string;
+    const key = (why: string | null) => (new Function("t", "why", `${HELD_KEY_JS};return heldText(why)`) as (t: (k: string) => string, why: string | null) => string)((k) => k, why);
     expect(key(NO_ALERT_TARGET)).toBe("cs.eng.held"); expect(key("0 sent, 1 failed, 0 capped")).toBe("cs.eng.held_failed");
     for (const why of [CONFIRMATION_LOST, CONFIRMATION_SILENT]) expect(key(why)).toBe("cs.eng.held_silent");
     await company("laterco");
@@ -258,5 +258,28 @@ describe("signed, with nobody told on a second channel", () => {
     await minutes(11);
     expect((await release(b.id)).status).toBe(200);
     for (const l of planned) expect(paidOf(l.proposal_id), l.id).toBe(1);
+  });
+
+  it("a batch let go while all payments are stopped: each line says stopped, is not run again by itself, and is freed by cancelling it", async () => {
+    await company("batchstop");
+    const ids: string[] = []; for (const s of ["clean", "within"]) { const up = await c.req("POST", `/v1/engine/samples/${s}`, { key: A.session }); ids.push((up.json.invoice as { id: string }).id); }
+    const r = await c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: ids } }), b = r.json.proposal as Proposal, line = (r.json.planned as { id: string; proposal_id: string }[])[0]!;
+    expect((await approve(b)).json).toMatchObject({ status: "approved" });
+    const old = (await c.req("GET", `/v1/engine/proposals/${line.proposal_id}`, { key: A.session })).json.proposal.terms_sha256 as string, cancel = (id: string) => c.req("POST", `/v1/engine/proposals/${id}/cancel`, { key: A.session });
+    expect((await cancel(line.proposal_id)).status, "a line goes with its batch while that still runs").toBe(409);
+    const stop = async (on: boolean) => { const q = (await c.req("POST", "/v1/engine/emergency-stop", { key: A.session, body: { on } })).json.proposal as Proposal; expect((await approve(q)).json).toMatchObject({ status: "approved" }); };
+    await stop(true); await minutes(11);
+    expect((await release(b.id)).status).toBe(200);
+    expect((await home()).stands[line.id]).toBe("blocked"); expect(paidOf(line.proposal_id)).toBe(0);
+    expect((await c.req("GET", `/v1/engine/proposals/${line.proposal_id}`, { key: A.session })).json.proposal).toMatchObject({ status: "APPROVED", blocked: { check: "policy_hold" } });
+    await stop(false);
+    const alone = await retry(line.proposal_id); expect([alone.status, JSON.stringify(alone.json)]).toEqual([409, expect.stringMatching(/is a line of batch/)]); expect(paidOf(line.proposal_id)).toBe(0);
+    expect((await cancel(line.proposal_id)).status).toBe(200); expect((await cancel(line.proposal_id)).status).toBe(409);
+    // On new terms and a new signature it is paid, once; the old ones never run.
+    const again = await c.req("POST", `/v1/engine/invoices/${line.id}/pay`, { key: A.session }); expect(again.status, JSON.stringify(again.json)).toBe(200);
+    const q = again.json.proposal as Proposal; expect(q.id).not.toBe(line.proposal_id); expect((await approve(q)).json).toMatchObject({ status: "approved" });
+    await minutes(11); expect((await release(q.id)).status).toBe(200);
+    // The request id is the bill's (never pay twice), so both name the one payout there is; it went out on the new signature.
+    expect(paidOf(q.id)).toBe(1); expect(ledgers.get(A.id)!.prepare("SELECT approval_sha256 FROM transfers").all()).toEqual([{ approval_sha256: q.terms_sha256 }]); expect(q.terms_sha256).not.toBe(old);
   });
 });

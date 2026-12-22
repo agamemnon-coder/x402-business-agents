@@ -269,7 +269,7 @@ async function start(){
         if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
         // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
         const show=async(n)=>{const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
-          act.replaceChildren(h&&h.state==='held'?note(t(heldKey(h.reason)),'warn'):h?note(t('cs.eng.telling'),'info'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());
+          act.replaceChildren(h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());
           if(h&&h.state!=='held'&&n<8)setTimeout(()=>show(n+1),n<4?1500:4000)};
         await show(1);b.remove()}
       catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
