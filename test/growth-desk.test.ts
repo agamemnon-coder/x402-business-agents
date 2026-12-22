@@ -396,6 +396,14 @@ describe("rotating PILOT_SEAL_KEY", () => {
     expect(await status(both)).toMatchObject({ growth: 1 });
     expect(both.logs).toEqual([{ level: "warn", event: "growth_seal_sweep_failed", table: "growth_leads", error: "SealRefused" }]);
   });
+  it("the old key gone before the sweep was done: the four tables' rows are in a count the owner is shown", async () => {
+    const { s } = await full();
+    const sealing = async (x: S) => (await (await x.desk.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { authorization: `Bearer ${INBOX}`, "cf-connecting-ip": "192.0.2.251" } }))).json() as { sealing: Record<string, unknown>; channel_problems: string[] });
+    const r = await sealing(setup({ db: s.db, sealKey: SEAL2 }));
+    expect(r.sealing.under_missing_key).toEqual({ files: 0, fields: 0, growth: 7 });
+    expect(r.channel_problems.join()).toContain("7 stored values need an earlier PILOT_SEAL_KEY");
+    expect((await sealing(s)).sealing).not.toHaveProperty("under_missing_key");
+  });
   it("the old key removed too early: nobody can be written to, nothing is lost, and it opens again once it is set back", async () => {
     const { s, id } = await full(), was = await s.state(), before = JSON.stringify(sealedRows(s.db));
     const early = setup({ db: s.db, sealKey: SEAL2 });

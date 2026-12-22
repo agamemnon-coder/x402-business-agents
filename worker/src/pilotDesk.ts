@@ -39,7 +39,7 @@ import { GROWTH_PATH } from "../../src/growth/api.js";
 import { mondayOf } from "../../src/growth/content.js";
 import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
-import { PilotSealer, SEALED_TEXT_PREFIX, SealRefused, sealedFileHead, storedUnsealed, textKeyId, type SealPlace } from "./pilotSeal.js";
+import { PilotSealer, SEALED_TEXT_HEAD, SEALED_TEXT_PREFIX, SealKeyMissing, SealRefused, sealedFileHead, storedUnsealed, textKeyId, type SealPlace } from "./pilotSeal.js";
 
 /** The owner's channel for pilot requests: Worker secrets by these names (never a value in code or config). */
 export const PILOT_CHANNEL_ENV: Partial<Record<ChannelKind, { url: string; token: string | null }>> = { ntfy: { url: "PILOT_NTFY_URL", token: "PILOT_NTFY_TOKEN" } };
@@ -187,6 +187,9 @@ export const SEAL_BATCH = 10;
 const EXTRA_COLUMNS = ["phone", "residence", "comments"] as const;
 /** What the owner reads in place of a sealed field that does not open: never the stored bytes. */
 export const UNREADABLE = "[unreadable: failed its integrity check]";
+/** A field, or a file, sealed under a key that is not set now: not changed by anyone, and readable again with that key. */
+export const UNREADABLE_KEY = "[unreadable: sealed with an earlier PILOT_SEAL_KEY]";
+export const INVOICE_KEY_MISSING = "this sample invoice was sealed with an earlier PILOT_SEAL_KEY: set that key as PILOT_SEAL_KEY_PREVIOUS and it opens again";
 /** The answer for a sample invoice whose sealed bytes do not open or do not match their SHA-256. */
 export const INVOICE_REFUSED = "the stored sample invoice failed its integrity check and is not served";
 
@@ -198,8 +201,8 @@ function htmlAnswer(status: number, title: string, lines: string[]): Response {
   return new Response(body, { status, headers: { ...PAGE_HEADERS, "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
 }
 
-async function sha256Hex(text: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+async function sha256Hex(of: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", typeof of === "string" ? new TextEncoder().encode(of) : of);
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -325,10 +328,10 @@ export class PilotDesk {
   /**
    * Whether what the desk stores is sealed, for the owner (GET /api/pilot-requests: `sealing`, and its problem among
    * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
-   * previous key. Counts only, never a value.
+   * previous key, and how many neither key opens (under_missing_key, there only above 0). Counts only, never a value.
    */
-  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number; growth?: number } | null }> {
-    const { previous } = await this.sealer.ids();
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number; growth?: number } | null; under_missing_key?: { files: number; fields: number; growth?: number } }> {
+    const ids = await this.sealer.ids(), { previous } = ids;
     const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
     const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
     const unsealed = { files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'"), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)) };
@@ -338,7 +341,15 @@ export class PilotDesk {
       fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)),
       ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}),
     } : null;
-    return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
+    // Under any other key: PILOT_SEAL_KEY replaced without its previous one, or replaced twice before the sweep was done.
+    const heads = [ids.current, previous].map((id) => `${SEALED_TEXT_PREFIX}${id ?? ""}:`);
+    const missing = {
+      files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 4)) = ? AND hex(substr(data, 1, 8)) NOT IN (?, ?)", sealedFileHead(""), sealedFileHead(ids.current ?? ""), sealedFileHead(previous ?? "")),
+      fields: n(`SELECT COALESCE(SUM(${EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} LIKE '${SEALED_TEXT_PREFIX}%' AND substr(${c}, 1, ${SEALED_TEXT_HEAD}) NOT IN (?, ?) THEN 1 ELSE 0 END)`).join(" + ")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.flatMap(() => heads)),
+      ...(this.growth ? { growth: this.growth.countUnderMissing(ids) } : {}),
+    };
+    const lost = missing.files + missing.fields + (missing.growth ?? 0);
+    return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious, ...(lost ? { under_missing_key: missing } : {}) };
   }
 
   /** One optional field as the owner reads it: opened, or UNREADABLE when its seal does not hold. */
@@ -346,7 +357,7 @@ export class PilotDesk {
     try { return await this.sealer.openText(stored, { table: "pilot_extra", column, ref }); } catch (e) {
       if (!(e instanceof SealRefused)) throw e;
       this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column });
-      return UNREADABLE;
+      return e instanceof SealKeyMissing ? UNREADABLE_KEY : UNREADABLE;
     }
   }
 
@@ -398,12 +409,16 @@ export class PilotDesk {
     if (isHoneypotFilled(body)) return this.received(this.reference(), 201, form);
     const checked = checkPilotRequest(body);
     const at = this.now().getTime();
-    // The same request again within the window: its own key, or the same two fields, give the first one's answer.
+    // The same request again within the window: its own key, or everything the person sent, give the first one's answer.
+    // Everything, not the name and e-mail alone (22 Dec 2026): one sent again with an invoice, a number or a comment
+    // is a new request, or what was added would be dropped while the page says it was received.
     const given = typeof body.idempotency_key === "string" && IDEMPOTENCY_KEY.test(body.idempotency_key) ? `k:${body.idempotency_key}` : null;
-    const same = checked.ok ? `h:${await sha256Hex(JSON.stringify([checked.value.email, checked.value.name]))}` : null;
-    for (const key of [given, same]) {
-      if (!key) continue;
-      const hit = this.sql.exec("SELECT ref FROM pilot_idem WHERE idem_key = ? AND at > ?", key, at - IDEM_WINDOW_MS).toArray()[0] as { ref: string } | undefined;
+    const sent = checked.ok ? checked.value : null;
+    const same = sent ? `h:${await sha256Hex(JSON.stringify([sent.email, sent.name, sent.phone ?? "", sent.residence ?? "", sent.comments ?? "", sent.invoice ? [sent.invoice.name, await sha256Hex(sent.invoice.bytes)] : null]))}` : null;
+    // The page's own key stands only for what cannot be compared: sent again under it with more filled in is new too.
+    const seen = same ?? given;
+    if (seen) {
+      const hit = this.sql.exec("SELECT ref FROM pilot_idem WHERE idem_key = ? AND at > ?", seen, at - IDEM_WINDOW_MS).toArray()[0] as { ref: string } | undefined;
       if (hit && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", hit.ref).toArray().length) return this.received(hit.ref, 200, form);
     }
     // Per network address: every new attempt counts, a refused one too.
@@ -439,7 +454,7 @@ export class PilotDesk {
     }
     let ref = this.reference();
     for (let i = 0; i < 5 && this.sql.exec("SELECT 1 FROM pilot_requests WHERE ref = ?", ref).toArray().length; i++) ref = this.reference();
-    const fileSha = v.invoice ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", v.invoice.bytes))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
+    const fileSha = v.invoice ? await sha256Hex(v.invoice.bytes) : "";
     await this.store(ref, v, at, fileSha);
     if (terms) this.sql.exec("INSERT OR REPLACE INTO pilot_terms (ref, version, sha256, at) VALUES (?, ?, ?, ?)", ref, terms.version, terms.sha256, at);
     for (const key of [given, same]) if (key) this.sql.exec("INSERT OR REPLACE INTO pilot_idem (idem_key, ref, at) VALUES (?, ?, ?)", key, ref, at);
@@ -582,7 +597,9 @@ export class PilotDesk {
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
     for (const r of requests) counts[r.status]++;
     const sealing = await this.sealStatus();
-    return json(200, { requests, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: [...(this.o.channels?.problems ?? []), ...(sealing.problem ? [sealing.problem] : [])], sealing });
+    const m = sealing.under_missing_key, lost = m ? m.files + m.fields + (m.growth ?? 0) : 0;
+    const lostLine = lost ? `${lost} stored value${lost === 1 ? " needs" : "s need"} an earlier PILOT_SEAL_KEY: set that key as PILOT_SEAL_KEY_PREVIOUS, and keep it until this line is gone` : null;
+    return json(200, { requests, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: [...(this.o.channels?.problems ?? []), ...(sealing.problem ? [sealing.problem] : []), ...(lostLine ? [lostLine] : [])], sealing });
   }
 
   /** A request's sample invoice for the owner: the PDF as a download, never shown inline, or a 404. */
@@ -597,7 +614,7 @@ export class PilotDesk {
     try { pdf = await this.sealer.openFile(row.data, { table: "pilot_files", column: "data", ref, sha256: row.sha256 }); } catch (e) {
       if (!(e instanceof SealRefused)) throw e;
       this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column: "data" });
-      return json(500, { error: INVOICE_REFUSED, code: "integrity" });
+      return e instanceof SealKeyMissing ? json(500, { error: INVOICE_KEY_MISSING, code: "key_missing" }) : json(500, { error: INVOICE_REFUSED, code: "integrity" });
     }
     return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(row.name)}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }

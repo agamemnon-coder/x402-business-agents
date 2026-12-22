@@ -45,7 +45,7 @@ import { parseLegalEntity } from "../../src/lib/legalEntity.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, type AiChainEnv } from "../../src/lib/aiChain.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
-import { SEALED_TEXT_PREFIX, SealRefused, textKeyId, type PilotSealer, type SealPlace } from "./pilotSeal.js";
+import { SEALED_TEXT_HEAD, SEALED_TEXT_PREFIX, SealRefused, textKeyId, type PilotSealer, type SealPlace } from "./pilotSeal.js";
 
 /** The most the desk's agents may spend in a UTC day, in US dollars, and what one call keeps aside before it is made. */
 export const GROWTH_DAILY_USD = 0.5;
@@ -206,6 +206,12 @@ export class GrowthDesk {
   /** How many rows only the previous key opens (./pilotDesk.ts sealStatus): above 0, that key must stay. */
   countUnderPrevious(previous: string): number {
     return SEALED.reduce((n, { table }) => n + this.rows<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE sealed LIKE ?`, `${SEALED_TEXT_PREFIX}${previous}:%`)[0]!.n, 0);
+  }
+
+  /** How many rows neither key opens: sealed under one this Worker no longer has. */
+  countUnderMissing(ids: { current: string | null; previous: string | null }): number {
+    const head = (id: string | null) => `${SEALED_TEXT_PREFIX}${id ?? ""}:`;
+    return SEALED.reduce((n, { table }) => n + this.rows<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE sealed LIKE ? AND substr(sealed, 1, ?) NOT IN (?, ?)`, `${SEALED_TEXT_PREFIX}%`, SEALED_TEXT_HEAD, head(ids.current), head(ids.previous))[0]!.n, 0);
   }
 
   /** Deletes what is past its time, and anything left of a lead that is gone. */
