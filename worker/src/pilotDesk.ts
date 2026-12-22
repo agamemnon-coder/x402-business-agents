@@ -189,8 +189,13 @@ export const SEAL_BATCH = 10;
 
 /** The optional fields sealed at rest (pilot_extra), each under its own key. */
 const EXTRA_COLUMNS = ["phone", "residence", "comments"] as const;
+/** Who sent a request, sealed as one value in pilot_who (22 Dec 2026); `file`: their sample invoice's file name. */
+interface Who { name: string; email: string; company: string; message: string; file: string }
 /** What the owner reads in place of a sealed field that does not open: never the stored bytes. */
 export const UNREADABLE = "[unreadable: failed its integrity check]";
+const addressOf = (email: string): string => email.trim().toLowerCase();
+/** A request whose plain columns still say who sent it (r: pilot_requests, f: pilot_files). */
+const PLAIN_WHO = "(r.name <> '' OR r.email <> '' OR r.company <> '' OR r.message <> '' OR COALESCE(f.name, '') <> '')";
 /** The answer for a sample invoice whose sealed bytes do not open or do not match their SHA-256. */
 export const INVOICE_REFUSED = "the stored sample invoice failed its integrity check and is not served";
 
@@ -240,6 +245,11 @@ export class PilotDesk {
     // removed"): its table and every guess in it are deleted.
     sql.exec("DROP TABLE IF EXISTS pilot_ai");
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_extra (ref TEXT PRIMARY KEY, phone TEXT, residence TEXT, comments TEXT)");
+    // Who sent it (22 Dec 2026, the owner: "encrypt and secure all"): with PILOT_SEAL_KEY set, the name, the e-mail address,
+    // an older row's company and message and the file's name are stored here, sealed as one value, and the plain columns
+    // hold the empty string. The address is found again by its keyed fingerprint. Without the key: as before.
+    sql.exec("CREATE TABLE IF NOT EXISTS pilot_who (ref TEXT PRIMARY KEY, sealed TEXT NOT NULL, email_fp TEXT NOT NULL)");
+    sql.exec("CREATE INDEX IF NOT EXISTS pilot_who_email ON pilot_who (email_fp)");
     // Sign-in to fill in the form (20 Dec 2026, ./pilotSignin.ts): which provider gave the e-mail, by its name only.
     sql.exec("CREATE TABLE IF NOT EXISTS pilot_signin (ref TEXT PRIMARY KEY, provider TEXT NOT NULL)");
     // The terms accepted with a request (21 Dec 2026): their version, the SHA-256 of the accepted set and the time; a row
@@ -263,6 +273,7 @@ export class PilotDesk {
     const t = this.now().getTime();
     const old = this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS).toArray()[0] as { n: number };
     this.sql.exec("DELETE FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS);
+    this.sql.exec("DELETE FROM pilot_who WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_status WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_extra WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_signin WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
@@ -286,8 +297,8 @@ export class PilotDesk {
    * its reference and column, never its contents; the rest go on. Without a usable key it does nothing at all. The
    * Growth desk's rows go along (./growthDesk.ts resealPending), counted as `growth`.
    */
-  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; failed: number; growth?: number }> {
-    const done = { files: 0, fields: 0, failed: 0 };
+  async sealPending(limit = SEAL_BATCH): Promise<{ files: number; fields: number; who: number; failed: number; growth?: number }> {
+    const done = { files: 0, fields: 0, who: 0, failed: 0 };
     if (!this.sealer.on) return done;
     const { previous } = await this.sealer.ids();
     const fail = (ref: string, column: string, e: unknown) => { done.failed++; this.logLine({ level: "warn", event: "pilot_seal_sweep_failed", reference: ref, column, error: e instanceof SealRefused ? "SealRefused" : (e as Error)?.name ?? "Error" }); };
@@ -322,6 +333,27 @@ export class PilotDesk {
         } catch (e) { fail(r.ref, c, e); }
       }
     }
+    // Who sent it. A row still plain: sealed, stored, read back from the store and compared; only then are the plain columns
+    // emptied, and only while they still say what was sealed. One under the previous key is sealed again the same way.
+    for (const { ref } of this.sql.exec(`SELECT r.ref FROM pilot_requests r LEFT JOIN pilot_files f ON f.ref = r.ref WHERE ${PLAIN_WHO} ORDER BY random() LIMIT ?`, limit).toArray() as { ref: string }[]) {
+      try {
+        const was = this.plainWho(ref);
+        if (!was) continue;
+        await this.keepWho(ref, was, null);
+        const now = await this.sealedWho(ref);
+        if (JSON.stringify(now) !== JSON.stringify(was)) throw new SealRefused("the sealed request did not read back the same");
+        if (JSON.stringify(this.plainWho(ref)) !== JSON.stringify(was)) continue;
+        this.sql.exec("UPDATE pilot_requests SET name = '', company = '', email = '', message = '' WHERE ref = ?", ref);
+        this.sql.exec("UPDATE pilot_files SET name = '' WHERE ref = ?", ref);
+        done.who++;
+      } catch (e) { fail(ref, "who", e); }
+    }
+    for (const r of previous ? this.sql.exec("SELECT ref, sealed FROM pilot_who WHERE sealed LIKE ? ORDER BY random() LIMIT ?", prevText, limit).toArray() as { ref: string; sealed: string }[] : []) {
+      try {
+        const was = await this.sealedWho(r.ref);
+        if (was) { await this.keepWho(r.ref, was, r.sealed); done.who++; }
+      } catch (e) { fail(r.ref, "who", e); }
+    }
     if (this.growth) {
       const g = await this.growth.resealPending(limit);
       return { ...done, failed: done.failed + g.failed, growth: g.rows };
@@ -334,18 +366,60 @@ export class PilotDesk {
    * channel_problems, shown in /inbox): the key's state, and how many values wait for the sweep, unsealed or under the
    * previous key. Counts only, never a value.
    */
-  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number; growth?: number } | null }> {
+  async sealStatus(): Promise<{ on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number; growth?: number } | null }> {
     const { previous } = await this.sealer.ids();
     const n = (q: string, ...b: string[]) => (this.sql.exec(q, ...b).toArray()[0] as { n: number }).n;
     const fieldsWhere = (op: string) => EXTRA_COLUMNS.map((c) => `(CASE WHEN ${c} IS NOT NULL AND ${c} ${op} ? THEN 1 ELSE 0 END)`).join(" + ");
-    const unsealed = { files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'"), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)) };
+    const unsealed = { files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 5)) = '255044462D'"), fields: n(`SELECT COALESCE(SUM(${fieldsWhere("NOT LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}%`)), who: n(`SELECT COUNT(*) AS n FROM pilot_requests r LEFT JOIN pilot_files f ON f.ref = r.ref WHERE ${PLAIN_WHO}`) };
     // Counted in SQL by the key id after the magic, as the sweep finds them (re-review: no file is read into memory).
     const underPrevious = previous ? {
       files: n("SELECT COUNT(*) AS n FROM pilot_files WHERE hex(substr(data, 1, 8)) = ?", sealedFileHead(previous)),
       fields: n(`SELECT COALESCE(SUM(${fieldsWhere("LIKE")}), 0) AS n FROM pilot_extra`, ...EXTRA_COLUMNS.map(() => `${SEALED_TEXT_PREFIX}${previous}:%`)),
+      who: n("SELECT COUNT(*) AS n FROM pilot_who WHERE sealed LIKE ?", `${SEALED_TEXT_PREFIX}${previous}:%`),
       ...(this.growth ? { growth: this.growth.countUnderPrevious(previous) } : {}),
     } : null;
     return { on: this.sealer.on, problem: this.sealer.problem, unsealed, under_previous_key: underPrevious };
+  }
+
+  // ── Who sent a request ──
+
+  /** What the plain columns still say of a request; null once they are empty (sealed), or the request is gone. */
+  private plainWho(ref: string): Who | null {
+    const r = this.sql.exec(`SELECT r.name, r.email, r.company, r.message, COALESCE(f.name, '') AS file FROM pilot_requests r LEFT JOIN pilot_files f ON f.ref = r.ref WHERE r.ref = ? AND ${PLAIN_WHO}`, ref).toArray()[0] as unknown as Who | undefined;
+    return r ? { name: r.name, email: r.email, company: r.company, message: r.message, file: r.file } : null;
+  }
+  /** The sealed row, opened; null when there is none. Throws SealRefused when it does not open. */
+  private async sealedWho(ref: string): Promise<Who | null> {
+    const r = this.sql.exec("SELECT sealed FROM pilot_who WHERE ref = ?", ref).toArray()[0] as { sealed: string } | undefined;
+    if (!r) return null;
+    if (textKeyId(r.sealed) === null) throw new SealRefused(`the pilot_who.sealed of ${ref} is not sealed`);
+    return JSON.parse((await this.sealer.openText(r.sealed, { table: "pilot_who", column: "sealed", ref }))!) as Who;
+  }
+  /** Stores a request's sealed row with its address's fingerprint, while the request is there and, for a row sealed before (`over`), still the one read. */
+  private async keepWho(ref: string, w: Who, over: string | null): Promise<void> {
+    const sealed = await this.sealer.sealText(JSON.stringify(w), { table: "pilot_who", column: "sealed", ref }), [fp] = await this.sealer.fingerprints(addressOf(w.email), "email");
+    if (over !== null) this.sql.exec("UPDATE pilot_who SET sealed = ?, email_fp = ? WHERE ref = ? AND sealed = ?", sealed, fp!, ref, over);
+    else this.sql.exec("INSERT OR REPLACE INTO pilot_who (ref, sealed, email_fp) SELECT ref, ?, ? FROM pilot_requests WHERE ref = ?", sealed, fp!, ref);
+  }
+  /** Who sent it, as the owner reads it: UNREADABLE in each place when the sealed row does not open. */
+  private async whoOf(ref: string): Promise<Who> {
+    const plain = this.plainWho(ref);
+    if (plain) return plain;
+    try { return (await this.sealedWho(ref)) ?? { name: "", email: "", company: "", message: "", file: "" }; } catch (e) {
+      if (!(e instanceof SealRefused)) throw e;
+      this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column: "who" });
+      return { name: UNREADABLE, email: UNREADABLE, company: "", message: "", file: "sample.pdf" };
+    }
+  }
+  /** The requests of one e-mail address, oldest first: by its fingerprint, and by the plain column where a row still has one. */
+  private async refsOf(email: string, since = 0): Promise<string[]> {
+    const fps = await this.sealer.fingerprints(addressOf(email), "email"), marks = fps.map(() => "?").join(", ") || "NULL";
+    return (this.sql.exec(`SELECT r.ref FROM pilot_requests r LEFT JOIN pilot_who w ON w.ref = r.ref WHERE r.at > ? AND (lower(r.email) = ? OR w.email_fp IN (${marks})) ORDER BY r.at`, since, addressOf(email), ...fps).toArray() as { ref: string }[]).map((r) => r.ref);
+  }
+  /** How many requests were sealed under a key this Worker does not have: an answer about one address says so. */
+  private async unreadableWho(): Promise<number> {
+    const { current, previous } = await this.sealer.ids();
+    return (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_who WHERE sealed NOT LIKE ? AND sealed NOT LIKE ?", `${SEALED_TEXT_PREFIX}${current ?? "-"}:%`, `${SEALED_TEXT_PREFIX}${previous ?? "-"}:%`).toArray()[0] as { n: number }).n;
   }
 
   /** One optional field as the owner reads it: opened, or UNREADABLE when its seal does not hold. */
@@ -411,7 +485,9 @@ export class PilotDesk {
     const at = this.now().getTime();
     // The same request again within the window: its own key, or the same two fields, give the first one's answer.
     const given = typeof body.idempotency_key === "string" && IDEMPOTENCY_KEY.test(body.idempotency_key) ? `k:${body.idempotency_key}` : null;
-    const same = checked.ok ? `h:${await sha256Hex(JSON.stringify([checked.value.email, checked.value.name]))}` : null;
+    const fields = checked.ok ? JSON.stringify([checked.value.email, checked.value.name]) : null;
+    // Ten minutes in the store: a keyed fingerprint where there is a key, so a copy cannot be tested against a guess.
+    const same = fields === null ? null : `h:${(await this.sealer.fingerprints(fields, "same request"))[0] ?? await sha256Hex(fields)}`;
     for (const key of [given, same]) {
       if (!key) continue;
       const hit = this.sql.exec("SELECT ref FROM pilot_idem WHERE idem_key = ? AND at > ?", key, at - IDEM_WINDOW_MS).toArray()[0] as { ref: string } | undefined;
@@ -432,7 +508,7 @@ export class PilotDesk {
     const v: PilotRequest = checked.value;
     const today = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n;
     if (today >= DAY_CAP) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
-    const mine = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE email = ? AND at > ?", v.email, at - DAY_MS).toArray()[0] as { n: number }).n;
+    const mine = (await this.refsOf(v.email, at - DAY_MS)).length;
     if (mine >= PER_EMAIL_DAY) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
     // The bot check (./pilotPow.ts): a solved, signed, fresh challenge, used once; before anything is stored.
     if (this.o.botCheck) {
@@ -532,8 +608,12 @@ export class PilotDesk {
     const file = v.invoice ? (seal ? await this.sealer.sealFile(v.invoice.bytes, { table: "pilot_files", column: "data", ref, sha256: fileSha }) : v.invoice.bytes.slice().buffer) : null;
     const extra = v.phone || v.residence || v.comments ? [await text(v.phone, "phone"), await text(v.residence, "residence"), await text(v.comments, "comments")] : null;
     if (!seal && (file || extra)) this.logLine({ level: "warn", event: "pilot_stored_unsealed", reference: ref, why: "PILOT_SEAL_KEY" });
-    this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, v.name, v.email, at);
-    if (v.invoice && file) this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, v.invoice.name, v.invoice.bytes.length, fileSha, file, at);
+    const who: Who = { name: v.name, email: v.email, company: "", message: "", file: v.invoice?.name ?? "" };
+    const sealedWho = seal ? await this.sealer.sealText(JSON.stringify(who), { table: "pilot_who", column: "sealed", ref }) : null, [fp] = seal ? await this.sealer.fingerprints(addressOf(v.email), "email") : [];
+    // From here on nothing waits: the request and its rows are written together or not at all.
+    this.sql.exec("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, ?, '', ?, '', ?)", ref, seal ? "" : v.name, seal ? "" : v.email, at);
+    if (sealedWho) this.sql.exec("INSERT OR REPLACE INTO pilot_who (ref, sealed, email_fp) VALUES (?, ?, ?)", ref, sealedWho, fp!);
+    if (v.invoice && file) this.sql.exec("INSERT OR REPLACE INTO pilot_files (ref, name, size, sha256, data, at) VALUES (?, ?, ?, ?, ?, ?)", ref, seal ? "" : v.invoice.name, v.invoice.bytes.length, fileSha, file, at);
     if (v.signedInWith) this.sql.exec("INSERT OR REPLACE INTO pilot_signin (ref, provider) VALUES (?, ?)", ref, v.signedInWith);
     if (extra) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) VALUES (?, ?, ?, ?)", ref, ...extra);
   }
@@ -581,19 +661,26 @@ export class PilotDesk {
   private async list(req: Request): Promise<Response> {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
-    const rows = (this.sql.exec("SELECT r.ref, r.name, r.company, r.email, r.message, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.name AS file_name, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_name: string | null; file_size: number | null; ai_kind: string | null; ai_summary: string | null; ai_personal: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; name: string; company: string; email: string; message: string; at: number; status: string | null; status_at: number | null }[]);
-    for (const r of rows) for (const c of EXTRA_COLUMNS) r[c] = await this.extraField(r.ref, c, r[c]);
-    const requests = rows.map((r): PilotRow => ({
-        reference: r.ref, name: r.name, email: r.email, ...(r.provider ? { signed_in_with: r.provider } : {}), ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
-        ...(r.file_name && r.file_size ? { invoice: { name: r.file_name, size: r.file_size } } : {}),
-        ...(r.terms_version && r.terms_sha256 && r.terms_at ? { terms_accepted: { version: r.terms_version, sha256: r.terms_sha256, at: new Date(r.terms_at).toISOString() } } : {}),
-        ...(r.company ? { company: r.company } : {}), ...(r.message ? { message: r.message } : {}), received_at: new Date(r.at).toISOString(),
-        status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
-      }));
+    const requests = await this.requests();
     const counts = { new: 0, replied: 0, done: 0, spam: 0 } as Record<PilotStatus, number>;
     for (const r of requests) counts[r.status]++;
     const sealing = await this.sealStatus();
     return json(200, { requests, counts, funnel: this.funnelDays(), kept_days: PILOT_RETENTION_DAYS, channels: this.o.channels?.channels ?? [], channel_problems: [...(this.o.channels?.problems ?? []), ...(sealing.problem ? [sealing.problem] : [])], sealing });
+  }
+  /** Every request as the owner reads it, the newest first: each sealed part opened. */
+  private async requests(): Promise<PilotRow[]> {
+    const rows = (this.sql.exec("SELECT r.ref, r.at, s.status, s.at AS status_at, x.phone, x.residence, x.comments, g.provider, f.size AS file_size, t.version AS terms_version, t.sha256 AS terms_sha256, t.at AS terms_at FROM pilot_requests r LEFT JOIN pilot_status s ON s.ref = r.ref LEFT JOIN pilot_extra x ON x.ref = r.ref LEFT JOIN pilot_signin g ON g.ref = r.ref LEFT JOIN pilot_files f ON f.ref = r.ref LEFT JOIN pilot_terms t ON t.ref = r.ref ORDER BY r.at DESC").toArray() as { terms_version: string | null; terms_sha256: string | null; terms_at: number | null; file_size: number | null; phone: string | null; residence: string | null; comments: string | null; provider: SigninProvider | null; ref: string; at: number; status: string | null; status_at: number | null }[]);
+    return Promise.all(rows.map(async (r): Promise<PilotRow> => {
+      const who = await this.whoOf(r.ref);
+      for (const c of EXTRA_COLUMNS) r[c] = await this.extraField(r.ref, c, r[c]);
+      return {
+        reference: r.ref, name: who.name, email: who.email, ...(r.provider ? { signed_in_with: r.provider } : {}), ...(r.phone ? { phone: r.phone } : {}), ...(r.residence ? { residence: r.residence } : {}), ...(r.comments ? { comments: r.comments } : {}),
+        ...(r.file_size ? { invoice: { name: who.file, size: r.file_size } } : {}),
+        ...(r.terms_version && r.terms_sha256 && r.terms_at ? { terms_accepted: { version: r.terms_version, sha256: r.terms_sha256, at: new Date(r.terms_at).toISOString() } } : {}),
+        ...(who.company ? { company: who.company } : {}), ...(who.message ? { message: who.message } : {}), received_at: new Date(r.at).toISOString(),
+        status: (r.status as PilotStatus | null) ?? "new", ...(r.status_at ? { status_at: new Date(r.status_at).toISOString() } : {}),
+      };
+    }));
   }
 
   /** A request's sample invoice for the owner: the PDF as a download, never shown inline, or a 404. */
@@ -602,7 +689,7 @@ export class PilotDesk {
     if (refused) return refused;
     const ref = url.searchParams.get("ref") ?? "";
     if (!/^PR-[A-Z0-9]{10}$/.test(ref)) return json(400, { error: "ref: a reference such as PR-ABCDEFGHJK" });
-    const row = this.sql.exec("SELECT name, sha256, data FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; sha256: string; data: ArrayBuffer | Uint8Array } | undefined;
+    const row = this.sql.exec("SELECT sha256, data FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { sha256: string; data: ArrayBuffer | Uint8Array } | undefined;
     if (!row) return json(404, { error: "no sample invoice for this request" });
     let pdf: Uint8Array;
     try { pdf = await this.sealer.openFile(row.data, { table: "pilot_files", column: "data", ref, sha256: row.sha256 }); } catch (e) {
@@ -610,7 +697,7 @@ export class PilotDesk {
       this.logLine({ level: "warn", event: "pilot_seal_refused", reference: ref, column: "data" });
       return json(500, { error: INVOICE_REFUSED, code: "integrity" });
     }
-    return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName(row.name)}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    return new Response(pdf.slice().buffer, { headers: { ...COMMON_HEADERS, "content-type": "application/pdf", "content-disposition": `attachment; filename="${invoiceName((await this.whoOf(ref)).file)}"`, "content-security-policy": "default-src 'none'; sandbox", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
 
   /** The owner's status for one stored request; a reference that is not stored is 404, never created. */
@@ -652,20 +739,20 @@ export class PilotDesk {
     const parsed = PilotSubjectBody.safeParse(raw);
     if (!parsed.success) return json(400, { error: "send {action: export or erase, and email or reference (exactly one)}" });
     const ask = parsed.data;
-    const refs = (ask.email !== undefined
-      ? this.sql.exec("SELECT ref FROM pilot_requests WHERE lower(email) = lower(?) ORDER BY at", ask.email).toArray()
-      : this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ask.reference!).toArray()) as { ref: string }[];
+    const refs = ask.email !== undefined ? (await this.refsOf(ask.email)).map((ref) => ({ ref })) : this.sql.exec("SELECT ref FROM pilot_requests WHERE ref = ?", ask.reference!).toArray() as { ref: string }[];
+    // Never "nothing held" when a row could not be read: the answer counts those apart.
+    const hidden = ask.email !== undefined ? await this.unreadableWho() : 0, unreadable = hidden ? { requests_unreadable: hidden } : {};
     const at = this.now().toISOString();
     const elsewhere = "Copies outside this desk: each notice already sent to the owner's own channels (ntfy, Telegram, WhatsApp, Discord) and the owner's e-mail copy and the confirmation e-mail; delete those by hand in each place.";
     const log = this.o.log ?? ((l: Record<string, unknown>) => console.log(JSON.stringify(l)));
     if (ask.action === "export") {
       const requests = await Promise.all(refs.map(async ({ ref }) => {
-        const r = this.sql.exec("SELECT ref, name, company, email, message, at FROM pilot_requests WHERE ref = ?", ref).toArray()[0] as { ref: string; name: string; company: string; email: string; message: string; at: number };
+        const r = { ...(this.sql.exec("SELECT ref, at FROM pilot_requests WHERE ref = ?", ref).toArray()[0] as { ref: string; at: number }), ...(await this.whoOf(ref)) };
         const st = this.sql.exec("SELECT status, at FROM pilot_status WHERE ref = ?", ref).toArray()[0] as { status: string; at: number } | undefined;
         const x = this.sql.exec("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?", ref).toArray()[0] as { phone: string | null; residence: string | null; comments: string | null } | undefined;
         if (x) for (const c of EXTRA_COLUMNS) x[c] = await this.extraField(ref, c, x[c]);
         const g = this.sql.exec("SELECT provider FROM pilot_signin WHERE ref = ?", ref).toArray()[0] as { provider: string } | undefined;
-        const f = this.sql.exec("SELECT name, size, sha256, at FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { name: string; size: number; sha256: string; at: number } | undefined;
+        const f = this.sql.exec("SELECT size, sha256, at FROM pilot_files WHERE ref = ?", ref).toArray()[0] as { size: number; sha256: string; at: number } | undefined;
         const tm = this.sql.exec("SELECT version, sha256, at FROM pilot_terms WHERE ref = ?", ref).toArray()[0] as { version: string; sha256: string; at: number } | undefined;
         return {
           reference: r.ref, name: r.name, email: r.email, received_at: new Date(r.at).toISOString(),
@@ -673,17 +760,17 @@ export class PilotDesk {
           phone: x?.phone ?? null, residence: x?.residence ?? null, comments: x?.comments ?? null, signed_in_with: g?.provider ?? null,
           status: st?.status ?? "new", status_at: st ? new Date(st.at).toISOString() : null,
           terms_accepted: tm ? { version: tm.version, sha256: tm.sha256, at: new Date(tm.at).toISOString() } : null,
-          invoice: f ? { name: f.name, size: f.size, sha256: f.sha256, received_at: new Date(f.at).toISOString(), download: `${PILOT_INVOICE_PATH}?ref=${r.ref}` } : null,
+          invoice: f ? { name: r.file, size: f.size, sha256: f.sha256, received_at: new Date(f.at).toISOString(), download: `${PILOT_INVOICE_PATH}?ref=${r.ref}` } : null,
           deleted_after: new Date(r.at + PILOT_RETENTION_DAYS * DAY_MS).toISOString(),
         };
       }));
       log({ level: "info", event: "pilot_subject_request", action: "export", requests: requests.length });
-      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), elsewhere });
+      return json(200, { action: "export", format: "purser-pilot-subject/v1", generated_at: at, purpose: "answering a pilot request (GDPR Art. 6(1)(b))", kept_days: PILOT_RETENTION_DAYS, requests, ...unreadable, ...(this.growth && ask.email !== undefined ? await this.growth.exportFor(ask.email) : {}), elsewhere });
     }
-    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0 };
+    const counts = { requests: 0, status: 0, extra: 0, signin: 0, files: 0, idem: 0, terms: 0, who: 0 };
     // Counted, then deleted, table by table: the Sql interface answers rows, not how many a statement changed.
     const n = (q: string, ref: string) => (this.sql.exec(`SELECT COUNT(*) AS n FROM ${q} WHERE ref = ?`, ref).toArray()[0] as { n: number }).n;
-    const TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_requests", "requests"]] as const;
+    const TABLES = [["pilot_idem", "idem"], ["pilot_files", "files"], ["pilot_signin", "signin"], ["pilot_extra", "extra"], ["pilot_status", "status"], ["pilot_terms", "terms"], ["pilot_who", "who"], ["pilot_requests", "requests"]] as const;
     for (const { ref } of refs) {
       for (const [table, key] of TABLES) {
         counts[key] += n(table, ref);
@@ -692,7 +779,7 @@ export class PilotDesk {
     }
     const outreach = this.growth && ask.email !== undefined ? await this.growth.eraseFor(ask.email) : {};
     log({ level: "info", event: "pilot_subject_request", action: "erase", requests: counts.requests });
-    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...outreach, elsewhere });
+    return json(200, { action: "erase", erased_at: at, erased: refs.map((r) => r.ref), counts, ...unreadable, ...outreach, elsewhere });
   }
 
   /** One test notice to every channel set (no person's data in it), and what each answered; TEST_MAX a window. */

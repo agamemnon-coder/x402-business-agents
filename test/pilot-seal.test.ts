@@ -23,7 +23,7 @@ let ip = 0;
 const post = (d: PilotDesk, body: unknown) => d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": `198.51.100.${++ip % 250}` }, body: JSON.stringify(body) }));
 const owner = (d: PilotDesk, path: string, init: RequestInit = {}) => d.fetch(new Request(`${BASE}${path}`, { ...init, headers: { "cf-connecting-ip": "192.0.2.10", authorization: "Bearer relay-token", ...(init.headers as Record<string, string> | undefined) } }));
 type Row = { phone?: string; residence?: string; comments?: string; reference: string };
-type Listed = { requests: Row[]; channel_problems: string[]; sealing: { on: boolean; problem: string | null; unsealed: { files: number; fields: number }; under_previous_key: { files: number; fields: number } | null } };
+type Listed = { requests: Row[]; channel_problems: string[]; sealing: { on: boolean; problem: string | null; unsealed: { files: number; fields: number; who: number }; under_previous_key: { files: number; fields: number; who: number } | null } };
 const read = async (d: PilotDesk) => (await (await owner(d, PILOT_REQUESTS_ADMIN_PATH)).json()) as Listed;
 const list = async (d: PilotDesk) => (await read(d)).requests;
 const download = async (d: PilotDesk, ref: string) => { const r = await owner(d, `${PILOT_INVOICE_PATH}?ref=${ref}`); return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) }; };
@@ -39,8 +39,8 @@ async function stored(d: PilotDesk): Promise<string> {
   expect(res.status).toBe(201);
   return ((await res.json()) as { reference: string }).reference;
 }
-/** Everything the two tables hold, as text: no personal value may appear in it once sealed. */
-const dump = (db: Database.Database) => JSON.stringify(["pilot_files", "pilot_extra"].map((t) => db.prepare(`SELECT * FROM ${t}`).all().map((r) => Object.values(r as Record<string, unknown>).map((v) => (Buffer.isBuffer(v) ? v.toString("latin1") : String(v))))));
+/** Everything the desk's tables hold of a request, as text: no personal value may appear in it once sealed. */
+const dump = (db: Database.Database) => JSON.stringify(["pilot_files", "pilot_extra", "pilot_requests", "pilot_who", "pilot_idem"].map((t) => db.prepare(`SELECT * FROM ${t}`).all().map((r) => Object.values(r as Record<string, unknown>).map((v) => (Buffer.isBuffer(v) ? v.toString("latin1") : String(v))))));
 const fileOf = (db: Database.Database, ref: string) => (db.prepare("SELECT data FROM pilot_files WHERE ref = ?").get(ref) as { data: Buffer }).data;
 
 describe("with PILOT_SEAL_KEY, the pilot desk seals what it stores", () => {
@@ -48,13 +48,13 @@ describe("with PILOT_SEAL_KEY, the pilot desk seals what it stores", () => {
     const { d, db } = setup({ sealKey: SEAL });
     const ref = await stored(d);
     const at = dump(db);
-    for (const plain of [INVOICE_TEXT, "%PDF-", PHONE, RESIDENCE, COMMENT, "NL91ABNA0417164300"]) expect(at).not.toContain(plain);
+    for (const plain of [GOOD.name, "northwind.example", "march.pdf", INVOICE_TEXT, "%PDF-", PHONE, RESIDENCE, COMMENT, "NL91ABNA0417164300"]) expect(at).not.toContain(plain);
     expect([...fileOf(db, ref).subarray(0, 4)]).toEqual([...SEALED_FILE_MAGIC]);
     const extra = db.prepare("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?").get(ref) as Record<string, string>;
     for (const v of Object.values(extra)) expect(v.startsWith(SEALED_TEXT_PREFIX)).toBe(true);
     const r = await read(d);
     expect(r.requests[0]).toMatchObject({ reference: ref, phone: PHONE, residence: RESIDENCE, comments: COMMENT });
-    expect(r.sealing).toEqual({ on: true, problem: null, unsealed: { files: 0, fields: 0 }, under_previous_key: null });
+    expect(r.sealing).toEqual({ on: true, problem: null, unsealed: { files: 0, fields: 0, who: 0 }, under_previous_key: null });
     expect(r.channel_problems).toEqual([]);
     expect(await download(d, ref)).toEqual({ status: 200, bytes: pdf() });
     const ex = await owner(d, PILOT_SUBJECT_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "export", reference: ref }) });
@@ -105,7 +105,7 @@ describe("without a usable PILOT_SEAL_KEY", () => {
       expect(logs.filter((l) => l.event === "pilot_stored_unsealed")).toEqual([{ level: "warn", event: "pilot_stored_unsealed", reference: ref, why: "PILOT_SEAL_KEY" }]);
       // The sweep leaves every row as it is.
       const before = dump(db);
-      expect(await d.sealPending()).toEqual({ files: 0, fields: 0, failed: 0 });
+      expect(await d.sealPending()).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
       expect(dump(db)).toBe(before);
       const r = await read(d);
       expect(r.sealing.on).toBe(false);
@@ -138,12 +138,12 @@ describe("rotating PILOT_SEAL_KEY loses nothing", () => {
     expect((await list(both.d)).every((r) => r.phone === PHONE)).toBe(true);
     const fresh = await stored(both.d);
     expect(fileKeyId(fileOf(db, fresh))).toBe(newId);
-    expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 3, fields: 9 });
+    expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 3, fields: 9, who: 3 });
     // Step 2: the hourly sweep, a batch at a time, re-seals each value, checked before it is replaced.
-    expect(await both.d.sealPending(2)).toEqual({ files: 2, fields: 6, failed: 0 });
+    expect(await both.d.sealPending(2)).toEqual({ files: 2, fields: 6, who: 2, failed: 0 });
     expect(await both.d.sealPending(2)).toEqual({ files: 1, fields: 3, failed: 0 });
-    expect(await both.d.sealPending(2)).toEqual({ files: 0, fields: 0, failed: 0 });
-    expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 0, fields: 0 });
+    expect(await both.d.sealPending(2)).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
+    expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 0, fields: 0, who: 0 });
     for (const ref of refs) {
       expect(fileKeyId(fileOf(db, ref))).toBe(newId);
       const x = db.prepare("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?").get(ref) as Record<string, string>;
@@ -161,7 +161,7 @@ describe("rotating PILOT_SEAL_KEY loses nothing", () => {
     const ref = await stored(setup({ sealKey: SEAL }, db).d);
     expect((await download(setup({ sealKey: SEAL2 }, db).d, ref)).status).toBe(500);
     const before = fileOf(db, ref);
-    expect(await setup({ sealKey: SEAL2 }, db).d.sealPending()).toEqual({ files: 0, fields: 0, failed: 0 });
+    expect(await setup({ sealKey: SEAL2 }, db).d.sealPending()).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
     expect(fileOf(db, ref).equals(before)).toBe(true);
     expect(await download(setup({ sealKey: SEAL2, previous: SEAL }, db).d, ref)).toEqual({ status: 200, bytes: pdf() });
   });
@@ -174,8 +174,8 @@ describe("the hourly sweep", () => {
     const refs: string[] = [];
     for (let i = 0; i < SEAL_BATCH + 2; i++) refs.push(await stored(plain.d));
     const { d } = setup({ sealKey: SEAL }, db);
-    expect(await d.sealPending()).toEqual({ files: SEAL_BATCH, fields: SEAL_BATCH * 3, failed: 0 });
-    expect(await d.sealPending()).toEqual({ files: 2, fields: 6, failed: 0 });
+    expect(await d.sealPending()).toEqual({ files: SEAL_BATCH, fields: SEAL_BATCH * 3, who: SEAL_BATCH, failed: 0 });
+    expect(await d.sealPending()).toEqual({ files: 2, fields: 6, who: 2, failed: 0 });
     expect(dump(db)).not.toContain(PHONE);
     expect(dump(db)).not.toContain(INVOICE_TEXT);
     expect((await list(d)).every((r) => r.phone === PHONE && r.comments === COMMENT)).toBe(true);
@@ -190,7 +190,7 @@ describe("the hourly sweep", () => {
     const changed = Buffer.from(fileOf(db, bad)); changed[changed.length - 3]! ^= 1;
     db.prepare("UPDATE pilot_files SET data = ? WHERE ref = ?").run(changed, bad);
     const { d, logs } = setup({ sealKey: SEAL }, db);
-    expect(await d.sealPending()).toEqual({ files: 1, fields: 6, failed: 1 });
+    expect(await d.sealPending()).toEqual({ files: 1, fields: 6, who: 2, failed: 1 });
     expect(fileOf(db, bad).equals(changed)).toBe(true);
     expect(fileKeyId(fileOf(db, good))).not.toBeNull();
     const line = logs.find((l) => l.event === "pilot_seal_sweep_failed");
@@ -220,7 +220,7 @@ describe("follow-ups of the re-review", () => {
     const watched = { exec: (q: string, ...b: Parameters<typeof sql.exec>[1][]) => { seen.push(q); return sql.exec(q, ...b); } };
     const d = new PilotDesk(watched, { adminToken: "relay-token", log: () => {}, sealKey: SEAL2, sealKeyPrevious: SEAL });
     seen.length = 0;
-    expect((await d.sealStatus()).under_previous_key).toEqual({ files: 2, fields: 6 });
+    expect((await d.sealStatus()).under_previous_key).toEqual({ files: 2, fields: 6, who: 2 });
     expect(seen.some((q) => /SELECT (?:\w+, )*data\b/.test(q))).toBe(false);
   });
 
@@ -249,5 +249,61 @@ describe("the sealer", () => {
     await expect(s.openText(bad, place)).rejects.toThrow(SealRefused);
     await expect(s.openText(v, { ...place, ref: "PR-AAAAAAAAA2" })).rejects.toThrow(SealRefused);
     expect(await s.sealText(PHONE, place)).not.toBe(v);
+  });
+});
+
+describe("who sent a request (22 Dec 2026)", () => {
+  const plainRow = (db: Database.Database, ref: string) => db.prepare("SELECT name, company, email, message FROM pilot_requests WHERE ref = ?").get(ref);
+  const ask = async (d: PilotDesk, body: unknown) => (await (await owner(d, PILOT_SUBJECT_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json()) as { requests: { name: string; email: string }[]; erased: string[]; requests_unreadable?: number };
+  const EMPTY = { name: "", company: "", email: "", message: "" };
+  const old = (db: Database.Database, ref = "PR-AAAAAAAAAA") => db.prepare("INSERT INTO pilot_requests (ref, name, company, email, message, at) VALUES (?, 'Bo Smit', 'Zuiderlicht B.V.', 'Bo@zuiderlicht.example', 'Call me', ?)").run(ref, Date.now());
+
+  it("keeps the name, the address and the file's name sealed, and finds the address again whatever its case", async () => {
+    const { d, db } = setup({ sealKey: SEAL }), ref = await stored(d), email = `ada${person}@northwind.example`;
+    expect(plainRow(db, ref)).toEqual(EMPTY);
+    expect((await list(d))[0]).toMatchObject({ reference: ref, name: GOOD.name, email, invoice: { name: "march.pdf" } });
+    expect((await ask(d, { action: "export", email: email.toUpperCase() })).requests).toMatchObject([{ name: GOOD.name, email }]);
+    // Three a day for one address, counted without the address.
+    for (let i = 0; i < 2; i++) expect((await post(d, { ...GOOD, name: `Ada ${i}x`, email })).status).toBe(201);
+    expect((await post(d, { ...GOOD, name: "Ada again", email })).status).toBe(429);
+    expect((await ask(d, { action: "erase", email })).erased).toHaveLength(3);
+    expect(db.prepare("SELECT * FROM pilot_who").all()).toEqual([]);
+  });
+
+  it("empties an older row's plain words only after its sealed row was read back the same", async () => {
+    const db = new Database(":memory:"), first = setup({ sealKey: SEAL }, db);
+    old(db);
+    // A sealed row that does not read back the same: the plain words stay, and the log names the row only.
+    db.exec("CREATE TRIGGER broken AFTER INSERT ON pilot_who BEGIN UPDATE pilot_who SET sealed = substr(sealed, 1, length(sealed) - 6) || 'AAAAAA' WHERE ref = NEW.ref; END");
+    expect(await first.d.sealPending()).toMatchObject({ who: 0, failed: 1 });
+    expect(plainRow(db, "PR-AAAAAAAAAA")).toMatchObject({ name: "Bo Smit", email: "Bo@zuiderlicht.example" });
+    expect(JSON.stringify(first.logs)).not.toMatch(/Bo|zuiderlicht/i);
+    expect((await list(first.d))[0]).toMatchObject({ name: "Bo Smit" });
+    db.exec("DROP TRIGGER broken");
+    expect(await first.d.sealPending()).toMatchObject({ who: 1, failed: 0 });
+    expect(plainRow(db, "PR-AAAAAAAAAA")).toEqual(EMPTY);
+    expect((await list(first.d))[0]).toMatchObject({ name: "Bo Smit", email: "Bo@zuiderlicht.example", company: "Zuiderlicht B.V.", message: "Call me" });
+    expect(dump(db)).not.toMatch(/Bo Smit|zuiderlicht/i);
+    expect((await ask(first.d, { action: "export", email: "bo@zuiderlicht.example" })).requests).toHaveLength(1);
+  });
+
+  it("finds the address through a rotation, and with a wrong key shows nothing, loses nothing and never says nothing is held", async () => {
+    const { d, db } = setup({ sealKey: SEAL }), ref = await stored(d), email = `ada${person}@northwind.example`;
+    const wrong = setup({ sealKey: SEAL2 }, db).d;
+    expect((await list(wrong))[0]).toMatchObject({ reference: ref, name: UNREADABLE, email: UNREADABLE });
+    expect(await ask(wrong, { action: "export", email })).toMatchObject({ requests: [], requests_unreadable: 1 });
+    const both = setup({ sealKey: SEAL2, previous: SEAL }, db).d;
+    expect((await ask(both, { action: "export", email })).requests).toHaveLength(1);
+    expect(await both.sealPending()).toMatchObject({ who: 1, failed: 0 });
+    expect((await ask(setup({ sealKey: SEAL2 }, db).d, { action: "export", email })).requests).toHaveLength(1);
+  });
+
+  it("without the key nothing changes: stored as before, and the desk says what is not sealed", async () => {
+    const { d, db } = setup(), ref = await stored(d);
+    expect(plainRow(db, ref)).toMatchObject({ name: GOOD.name });
+    expect(db.prepare("SELECT * FROM pilot_who").all()).toEqual([]);
+    const r = await read(d);
+    expect(r.sealing).toMatchObject({ on: false, unsealed: { who: 1 } });
+    expect(r.channel_problems.join()).toContain("names, e-mail addresses");
   });
 });

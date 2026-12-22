@@ -13,7 +13,7 @@ import { EMAIL_SHAPE, PILOT_FORM_FIELDS, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS,
 import type { Notice } from "../src/ops/uptime.js";
 import { schemaTables } from "./support/schemaTables.js";
 /** Without PILOT_SEAL_KEY the owner's read says so (worker/src/pilotSeal.ts; test/pilot-seal.test.ts). */
-const NO_SEAL_KEY = "PILOT_SEAL_KEY is not set: sample invoices and optional fields are stored unsealed";
+const NO_SEAL_KEY = "PILOT_SEAL_KEY is not set: names, e-mail addresses, sample invoices and optional fields are stored unsealed";
 
 const BASE = "https://kit11.example.workers.dev";
 const TOKEN = "relay-token-for-tests";
@@ -218,7 +218,7 @@ describe("the Worker's pilot desk", () => {
     const ok = await read(d);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, funnel: expect.any(Array), kept_days: 365, channels: [], channel_problems: [NO_SEAL_KEY], sealing: { on: false, problem: NO_SEAL_KEY, unsealed: { files: 0, fields: 0 }, under_previous_key: null } });
+    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, funnel: expect.any(Array), kept_days: 365, channels: [], channel_problems: [NO_SEAL_KEY], sealing: { on: false, problem: NO_SEAL_KEY, unsealed: { files: 0, fields: 0, who: 1 }, under_previous_key: null } });
     // No token configured: nobody reads.
     const none = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "" });
     expect((await read(none, "")).status).toBe(401);

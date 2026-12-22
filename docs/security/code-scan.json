@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 231,
+  "network": 234,
   "process": 144,
   "file-write": 475,
   "dynamic-code": 15,
@@ -1132,6 +1132,9 @@
   "worker/src/awxRead.ts": {
    "network": 2
   },
+  "worker/src/companyDesk.ts": {
+   "network": 1
+  },
   "worker/src/core.ts": {
    "network": 1
   },
@@ -1142,13 +1145,13 @@
    "network": 1
   },
   "worker/src/index.ts": {
-   "network": 30
+   "network": 31
   },
   "worker/src/metalInspector.ts": {
    "network": 1
   },
   "worker/src/pilotDesk.ts": {
-   "network": 2
+   "network": 3
   },
   "worker/src/pilotSignin.ts": {
    "network": 3
