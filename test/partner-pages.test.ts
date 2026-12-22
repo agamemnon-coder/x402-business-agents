@@ -15,6 +15,8 @@ import { liveRuns } from "../src/redesign/runs.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
 import { buildPages } from "../src/relay/assets.js";
 import { ttDefaultJs } from "../src/ui/trustedTypes.js";
+import { motionTag } from "../src/ui/sealMotion.js";
+import { railsTag } from "../src/ui/railScenes.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const AGENT_RUN = loadRecord().file;
@@ -122,7 +124,7 @@ describe("the partner pages", () => {
       expect(page.split(/<\/script\s*>/i).map((part) => part.split(/<script\b/i)[0]).join(" ")).not.toMatch(/\b(null|undefined|NaN)\b/);
       // No script on /claude; /airwallex has one, the shared OPEN_TARGET_JS (a link into its cards' fold opens it).
       // (21 Dec 2026: the count-up left the site; the figures stand as they are.)
-      if (page === AIRWALLEX_PAGE) expect(scriptBlocks(page)).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + LIVE_CARDS_JS}</script>`]); /* 15 Nov: the agents' cards, live from its own origin */
+      if (page === AIRWALLEX_PAGE) expect(scriptBlocks(page)).toEqual([`<script>${ttDefaultJs()}\n${OPEN_TARGET_JS + LIVE_CARDS_JS}</script>`, `${motionTag()}`, `${railsTag()}`]); /* 15 Nov: the agents' cards, live from its own origin */
     }
     // /claude's one script asks no server.
     expect(scriptBlocks(CLAUDE_PAGE).length).toBeLessThanOrEqual(1);
@@ -148,7 +150,8 @@ describe("the partner pages", () => {
     expect(pages.claude).toBe(CLAUDE_PAGE);
     expect(pages.csp.claude).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'/); // 21 Dec 2026: no script at all (the silk light left)
     // /airwallex: its one script, hashed like its style; since 15 Nov it reads the agents' cards from its own origin only.
-    expect(pages.csp.airwallex).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
+    // 22 Dec 2026: and the two files that draw its opening scene, each by its hash.
+    expect(pages.csp.airwallex).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+' 'sha256-[A-Za-z0-9+/=]+' 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default$/);
     // Live QA (7 Nov, Lighthouse): on the jury's pages no heading skips a level (/airwallex went h1 to h3), Proof's
     // "More" links each name their partner for screen readers, /metal's tx links are at least 24 px tall, and the
     // stage never fades its words below readable contrast (it greys them instead).

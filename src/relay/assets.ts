@@ -13,7 +13,7 @@ import { loadRecord } from "../redesign/run.js";
 import { proofData, RECEIPT_SAMPLE_FILE } from "../redesign/agentData.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import ts from "typescript";
-import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
+import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, CONNECTIONS_CSP, CONNECTIONS_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
 import { legalRouteFor } from "../lib/legalEntity.js";
 import { agentCard, llmsFull, pilotOffer } from "../redesign/forAgents.js";
 import { mcpCard, serverCard } from "../redesign/agentDiscovery.js";
@@ -193,6 +193,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     business: flow(BUSINESS_PAGE),
     onePager: flow(ONE_PAGER_PAGE),
     pilotScope: flow(PILOT_SCOPE_PAGE),
+    connections: flow(CONNECTIONS_PAGE),
     // /press (15 Dec 2026, src/redesign/press.ts): the award and the press contact.
     press: flow(PRESS_PAGE),
     // /trust (16 Dec 2026, src/redesign/trust.ts): a buyer's privacy and security questions, each routed to its record.
@@ -240,7 +241,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     images,
     versions: assetVersions(FONT, images),
     app: appFiles(css, images),
-    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: HOME_CSP, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
+    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, connections: CONNECTIONS_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: HOME_CSP, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
   };
   // 21 Dec 2026 (Markdown for agents): each public page as Markdown, from the page the site serves (src/lib/htmlMarkdown.ts).
   pages.markdown = publicMarkdown(pages);
@@ -251,7 +252,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
 const PUBLIC_KEYS: Readonly<Record<string, keyof Pages>> = {
   "/home": "home", "/watch": "watch", "/proof": "proof", "/verify": "verify", "/runs": "runs", "/trace": "trace", "/security": "security", "/docs": "docs",
   "/books": "books", "/status": "status", "/airwallex": "airwallex", "/airwallex/calls": "awxCalls", "/alta": "metal", "/visa": "visa", "/claude": "claude",
-  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope",
+  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope", "/connections": "connections",
   "/press": "press", "/trust": "trust", "/nl": "nl",
 };
 

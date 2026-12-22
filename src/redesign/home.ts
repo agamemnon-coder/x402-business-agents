@@ -5,9 +5,11 @@
 //   4. The note every approval leaves; after the demo, the visitor's own.
 //   5. The night band again: every attack of the red team's newest run, by name (./redTeamRecord.ts).
 //   6. The engraved globe: every country Purser has a payment rule for (../ui/engravedGlobe.ts, src/payouts/routes.ts).
-//   7. What it is built on: Airwallex, Alta, Visa and Claude, each with one line from its record (./builtOnRows.ts).
-//   8. Whose invoices they are, and who answers.
-//   9. The way on: the visitor's own invoices.
+//   7. One invoice of a recorded run, and what each agent did with it, to T:0 (./oneInvoice.ts).
+//   8. What it is built on: Airwallex, Alta, Visa and T:0, each a scene with one line from its record (./builtOnRows.ts,
+//      ../ui/railScenes.ts), and Claude; then all it connects to, each with how far it is (./connectionsPage.ts).
+//   9. Whose invoices they are, and who answers.
+//  10. The way on: the visitor's own invoices.
 // Each statement on the page is one the code or docs/privacy backs today (test/home-story.test.ts reads the sources).
 
 import { AWARDS, PRESS_PATH } from "./awards.js";
@@ -31,6 +33,9 @@ import { GLOBE_COPY, GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.j
 import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
 import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
 import { builtOnRows } from "./builtOnRows.js";
+import { CONNECTS_CSS, connectsHtml } from "./connectionsPage.js";
+import { ONE_INVOICE_CSS, oneInvoiceHtml } from "./oneInvoice.js";
+import { RAILS_CSS, T0_ZERO_CSS, railSceneHtml, railsTag, t0Name } from "../ui/railScenes.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { webMcpJs } from "./webMcp.js";
 
@@ -136,8 +141,8 @@ export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
 <div class="att-pic" id="h-att-pic"><canvas id="h-att-cv" tabindex="0" role="slider" aria-label="${esc(A.list)}" aria-valuemin="1" aria-valuemax="${r.run}" aria-valuenow="1" aria-valuetext="${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}"></canvas><p id="h-att-name" aria-hidden="true">${esc(`${r.attacks[0]!.name}. ${A.stopped}`)}</p></div></div>
 <details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li>${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
 }
-const builtHtml = (rows = builtOnRows()) => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}. ${esc(HOME_COPY.built.lead)}</p>
-<ul class="rail">${rows.map((x) => `<li><a href="${x.href}" data-rec="${esc(x.rec)}"><b>${esc(x.name)}</b><span><strong>${esc(x.what)}</strong> ${esc(x.proof)}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
+export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}. ${esc(HOME_COPY.built.lead)}</p>
+<ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span><strong>${esc(x.what)}</strong> ${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
 
 export const HOME_CSS = `
 .hero { position: relative; overflow-x: clip; }
@@ -172,10 +177,6 @@ export const HOME_CSS = `
 .att-all { position: relative; margin-top: -58px; } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
 .att-all ol { columns: 3; column-gap: 48px; margin: 40px 0 0; padding: 0 0 0 1.9em; font-size: 16px; line-height: 1.45; color: var(--night-soft); } .att-all li { break-inside: avoid; padding: 0 0 14px 4px; } .att-all a { color: var(--on-night); }
 .night :focus-visible { outline-color: var(--on-night); }
-.rail { list-style: none; margin: 56px 0 0; padding: 0; border-top: 2px solid var(--text); }
-.rail a { display: grid; grid-template-columns: 3fr 6fr 2.4fr; gap: 32px; align-items: baseline; padding: 30px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
-.rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
-.rail span { color: var(--muted); font-size: 18px; line-height: 1.45; max-width: 33em; } .rail strong { color: var(--text); } .rail em { font-style: normal; font-weight: 640; text-align: right; }
 .lines { display: grid; grid-template-columns: 5fr 7fr; gap: 60px; position: relative; margin-top: 136px; padding-top: 104px; }
 .lines::before { content: ""; position: absolute; top: 0; left: var(--gut); right: var(--gut); border-top: 2px solid var(--text); }
 .lines + .lines { margin-top: 74px; } .lines:last-child { margin-bottom: 128px; }
@@ -193,10 +194,19 @@ export const HOME_CSS = `
   .part { padding-top: 76px; }
   .sum { grid-template-columns: 1fr; gap: 10px; margin-top: 28px; } .sum .ring { width: 78%; margin: 0 auto; } .sum .op { margin: 14px 0 0; }
   #note { padding-bottom: 76px; } .att { grid-template-columns: minmax(0, 1fr); gap: 40px; } .att p { font-size: 18px; margin-top: 16px; } .att .att-by { font-size: 16px; } .att #h-att-name { font-size: 17px; min-height: 76px; } .att-all { margin-top: 26px; } .att-all ol { columns: 1; }
-  .rail { margin-top: 32px; } .rail a { grid-template-columns: 1fr auto; gap: 10px 16px; padding: 24px 0; } .rail b { font-size: 30px; } .rail span { grid-column: 1 / 3; grid-row: 2; }
   .nt { grid-template-columns: 1fr; margin-bottom: 30px; } .nt-foot { margin-top: 22px; } .nt-foot p { flex-basis: 100%; }
   .lines { grid-template-columns: 1fr; gap: 28px; margin-top: 76px; padding-top: 56px; } .lines + .lines { margin-top: 26px; } .lines:last-child { margin-bottom: 60px; }
 }
+`;
+
+/** "Built on": each name under its scene, two by two; Claude, which keeps no record of a payment, as a line below them. */
+const RAIL_ROWS_CSS = `
+.rail { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 64px; }
+.rail a { display: block; padding: 0 0 28px; text-decoration: none; color: inherit; }
+.rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.rail a > span { display: block; max-width: 29em; margin-top: 10px; color: var(--muted); font-size: 18px; line-height: 1.45; } .rail strong { color: var(--text); display: block; } .rail em { display: block; font-style: normal; font-weight: 640; margin-top: 10px; }
+.rail .plain { grid-column: 1 / -1; border-top: 2px solid var(--text); } .rail .plain a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 64px; align-items: baseline; padding: 30px 0 0; }
+@media (max-width: 820px) { .rail { grid-template-columns: minmax(0, 1fr); margin-top: 20px; gap: 18px; } .rail b { font-size: 30px; } .rail .plain a { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 24px; } }
 `;
 
 /** Home's seals and its note: the example's, then the visitor's own once the demo's payment is signed. */
@@ -318,13 +328,15 @@ ${twoHtml()}
 ${noteHtml()}
 ${attacksHtml()}
 ${globeHtml()}
+${oneInvoiceHtml()}
 ${builtHtml()}
+${connectsHtml()}
 ${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`)}
 ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}`, scripts: motionTag(), body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}`, scripts: `${motionTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

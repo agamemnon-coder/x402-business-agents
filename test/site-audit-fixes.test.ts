@@ -85,7 +85,7 @@ describe("6.6: images and caching", () => {
       "logo-claude-slate.svg": readFileSync("docs/assets/logos/claude-logo-slate.svg"),
     };
     // 21 Dec 2026: Home's globe (its land and its two stills) and its motion, as the site serves them (test/engraved-globe.test.ts, test/motion-seal.test.ts).
-    for (const name of [LAND_FILE, ...Object.values(GLOBE_STILLS), MOTION_FILE]) files[name] = Buffer.from(SITE_LOGOS[name]!.body);
+    for (const name of [LAND_FILE, ...Object.values(GLOBE_STILLS), MOTION_FILE, ...Object.keys(ASSET_VERSIONS).filter((n) => n === "purser-rails.js" || /^rail-/.test(n))]) files[name] = Buffer.from(SITE_LOGOS[name]!.body);
     for (const [name, v] of Object.entries(ASSET_VERSIONS)) {
       expect(sha(files[name]!).slice(0, 12), name).toBe(v);
       expect(pages.versions![`/assets/${name}`], name).toBe(v);
