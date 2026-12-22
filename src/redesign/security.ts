@@ -102,7 +102,7 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
     return { ...h, i };
   });
   const li = ({ label, i }: (typeof stats)[number]) => `<li data-stat="${esc(i.id)}" data-rec="${esc(i.rec)}"><a href="${esc(itemHref(i))}" target="_blank" rel="noopener"><b class="sxs-f">${esc(i.fig)}</b><span class="sxs-l">${esc(label ?? i.label)}</span><span class="sxs-k">${esc(EV_TAG_WORDS[i.tag])}</span></a></li>`;
-  return `${pageHead({ h1: SECURITY_H1, line: lead, seal: true, acts: `<a class="btn primary" href="#not-finished">${esc("What is not finished")}</a><a class="btn" href="#report">${esc("Report a vulnerability")}</a>` })}
+  return `${pageHead({ h1: SECURITY_H1, line: lead, seal: true, acts: `<a class="btn primary" href="#invariants">${esc("See the seven rules")}</a><a class="btn" href="#not-finished">${esc("What is not finished")}</a><a href="#report">${esc("Report a vulnerability")}</a>` })}
 <ul class="sxstats" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul>`;
 }
 

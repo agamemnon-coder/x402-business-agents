@@ -29,7 +29,7 @@ import { repoHref, siteLink } from "./productPage.js";
 import { INVITE_CSS } from "../ui/siteFlow.js";
 import { PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
 import { pageHead, PARTS_CSS, partHtml, SEAL_PART_JS, type Part } from "./parts.js";
-import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
+import { BUSINESS_DOCS, NOT_PROVEN_YET, WHY_COMPANY } from "../config/brand.js";
 import { TRY_URL, esc, icon, page } from "./ui.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { webMcpJs } from "./webMcp.js";
@@ -498,7 +498,7 @@ export function businessPage(): string {
   const body = `<main class="plain">
 ${pageHead({ id: "bzh-h", h1: BUSINESS_HEAD, line: BUSINESS_RUN, seal: true, acts: `<button class="btn primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a><a href="${TRY_URL}">${esc(TRY_LABEL)}</a>`, under: `<a href="${PRESS_PATH}">${esc(AWARD_LINE)}</a>` })}
 ${partHtml(PILOT_PART)}
-${problem && now ? partHtml({ id: "why", head: "A limit in a prompt is not a control", sub: WHY_COMPANY_NOTE_LAST, rows: [problem, now].map((w) => ({ title: w.label, text: sentence(w.text), href: blobOf(w.page), external: true, rec: `docs/business/${w.page}` })) }) : ""}
+${problem && now ? partHtml({ id: "why", head: "A limit in a prompt is not a control", sub: NOT_PROVEN_YET, rows: [problem, now].map((w) => ({ title: w.label, text: sentence(w.text), href: blobOf(w.page), external: true, rec: `docs/business/${w.page}` })) }) : ""}
 ${partHtml(TEAM)}
 ${partHtml({ id: "rules", head: "Seven rules no agent can talk its way past", sub: "They are code, not instructions to an AI, and each has a test that tries to break it.", rows: GUARANTEES.map((g) => ({ title: g.title, text: g.line })), extra: `<p><a href="security">${esc("Security, in full")}</a></p>` })}
 ${proofPart()}

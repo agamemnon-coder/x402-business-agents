@@ -237,7 +237,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // Every figure has its record: the four refusals link theirs.
     expect((/<section class="two" id="proof"[\s\S]*?<\/section>/.exec(m)![0].match(/data-rec="docs\/[^"]+"/g) ?? []).length).toBeGreaterThanOrEqual(3);
     // The honesty stays: the business case is not validated, test money, no customers, no endorsement.
-    expect(t).toContain("Not validated with customers yet");
+    // 22 Dec 2026: said to a customer, not to a jury; nothing "above" it to point at.
+    expect(t).toContain("We have no customers yet. We have talked with two people in finance, and what we say here still has to be proven.");
+    expect(t).not.toMatch(/every line above|hypothesis except/);
     expect(t).toContain("Test money only. No customers, pilots or revenue yet.");
     // Everything that moves is switched on only for a reader who has not asked for less motion (the keyframes sit outside).
     expect(BUSINESS_PAGE).toContain(PAGE_CSS);
