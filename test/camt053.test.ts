@@ -4,15 +4,17 @@
 // IBAN. Booked, pending and returned are recorded; anything else is flagged for a person. A statement never moves money,
 // never resends a file and never changes a payout row, a proposal or terms; the same statement twice changes nothing.
 // Breaks if one cent off, an unknown EndToEndId, another IBAN, another currency or a second booking is recorded as
-// booked, or a line from before the payment's file was made; if a return resends or changes anything; if a DOCTYPE or an oversize file is read; if a second import of the
+// booked, or a line from before the payment's file was made; if an owner's "the bank paid it" can be taken back; if a return resends or changes anything; if a DOCTYPE or an oversize file is read; if a second import of the
 // same file writes a row; or if another company's payout is ever matched.
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { CAMT053_MAX_BYTES, Camt053Refused, parseCamt053 } from "../src/payouts/camt053.js";
-import { fileReadRefusal, ownBankState } from "../src/payouts/ownBank.js";
+import { clearOwnBankCheck, fileReadRefusal, fileWarning, openFlags, ownBankState } from "../src/payouts/ownBank.js";
+import type { BankAnswer } from "../src/lib/ownBankWords.js";
 import { firstPossibleDay, importBankStatement, RECON_FLAGS, statementReport, type ImportBy, type StatementImport } from "../src/payouts/statementRecon.js";
 import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN, STRANGER_IBAN, SUPPLIER_IBAN } from "./support/bankFileLedger.js";
 
@@ -424,5 +426,115 @@ describe("camt.053 is read strictly: a statement is untrusted data", () => {
     expect(count(db, "bank_statements")).toBe(0);
     expect(count(db, "bank_statement_entries")).toBe(0);
     expect(events(db)).toEqual(["bank_statement.refused"]);
+  });
+});
+
+describe("after an owner's answer, and without the bank's EndToEndId (22 December 2026)", () => {
+  const answer = (db: DB, id: string, a: BankAnswer, at = LATER, by = "u_owner") =>
+    clearOwnBankCheck(db, { proposal_id: id, flags: openFlags(db, id, a).map((l) => l.key), answer: a, reason: "I called the bank", by }, at);
+  const OLD = { DAY: "2026-11-20", REF: "REF-OLD", MSG_ID: "M-OLD" }, REAL = { REF: "REF-REAL", MSG_ID: "M-REAL" };
+  const termsOf = (db: DB, id: string) => (db.prepare("SELECT terms_sha256 AS s FROM proposals WHERE proposal_id = ?").get(id) as { s: string }).s;
+  const text = (xml: string, words: string) => { const y = xml.replace(/<Ustrd>RF18[^<]*<\/Ustrd>/, words); expect(y).not.toBe(xml); return y; };
+  const nameless = (xml: string) => { const y = xml.replace(/<CdtrAcct>[\s\S]*?<\/CdtrAcct>/, ""); expect(y).not.toBe(xml); return y; };
+
+  it("\"paid\" is never taken back: not by the function, not by the ledger, and no answer is changed", async () => {
+    const { db, e2e, proposalId } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e, ...OLD }));
+    expect(answer(db, proposalId, "not_paid")).toMatchObject({ ok: true, state: { state: "filed", reopened: true } });
+    // The same answer twice says nothing new.
+    expect(answer(db, proposalId, "not_paid").ok).toBe(false);
+    expect(answer(db, proposalId, "paid", new Date(LATER.getTime() + 60_000), "u_other")).toMatchObject({ ok: true, state: { state: "confirmed" } });
+    for (const a of ["paid", "not_paid"] as const) expect(answer(db, proposalId, a).ok, a).toBe(false);
+    expect(fileReadRefusal(db, proposalId, LATER)).toMatch(/recorded that your bank paid this/);
+    expect(db.prepare("SELECT answer, cleared_by FROM bank_statement_clears ORDER BY rowid").all()).toEqual([{ answer: "not_paid", cleared_by: "u_owner" }, { answer: "paid", cleared_by: "u_other" }]);
+    expect(() => db.prepare("UPDATE bank_statement_clears SET answer = 'not_paid' WHERE answer = 'paid'").run()).toThrow(/never changed/);
+    // On another line of the ledger's own table: "not paid" cannot follow "paid".
+    const one = await filed();
+    imported(one.db, fill(DEBIT, { E2E: one.e2e, ...OLD }));
+    expect(answer(one.db, one.proposalId, "paid").ok).toBe(true);
+    const k = (one.db.prepare("SELECT entry_key AS k FROM bank_statement_clears").get() as { k: string }).k;
+    expect(() => one.db.prepare("INSERT INTO bank_statement_clears (entry_key, proposal_id, answer, reason, cleared_by, cleared_at) VALUES (?, ?, 'not_paid', 'x', 'x', 'x')").run(k, one.proposalId)).toThrow(/never taken back/);
+  });
+
+  it("a line answered with \"did not pay\" is no earlier booking: the real one reads booked and closes the file; any other answer keeps it a duplicate", async () => {
+    const { db, e2e, proposalId } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e, ...OLD }));
+    expect(answer(db, proposalId, "not_paid").ok).toBe(true);
+    expect(fileReadRefusal(db, proposalId, LATER)).toBeNull();
+    const at = new Date(LATER.getTime() + 60_000);
+    expect(imported(db, fill(DEBIT, { E2E: e2e, ...REAL }), at).lines[0]!.outcome).toBe("booked");
+    expect(ownBankState(db, proposalId)).toMatchObject({ state: "booked", on: "2026-12-03" });
+    expect(fileReadRefusal(db, proposalId, at)).toMatch(/already shows this payment/);
+    // And a second real one is loud again.
+    expect(imported(db, fill(DEBIT, { E2E: e2e, REF: "REF-TWICE", MSG_ID: "M-TWICE" }), at).lines[0]!.outcome).toBe("duplicate_booking");
+    // Put right with "paid": the line counts as a booking again.
+    const two = await filed();
+    imported(two.db, fill(DEBIT, { E2E: two.e2e, ...OLD }));
+    for (const a of ["not_paid", "paid"] as const) expect(answer(two.db, two.proposalId, a).ok).toBe(true);
+    expect(imported(two.db, fill(DEBIT, { E2E: two.e2e, ...REAL }), at).lines[0]!.outcome).toBe("duplicate_booking");
+  });
+
+  it("booked, then a flagged return an owner says was not paid: it no longer reads booked, and the file stays closed", async () => {
+    const { db, e2e, proposalId } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e }));
+    // Money back for another amount than was signed.
+    const back = imported(db, fill(RETURN, { E2E: e2e, AMOUNT: "5.00" }));
+    expect(back.lines[0]).toMatchObject({ credit_debit: "CRDT", outcome: "amount_mismatch" });
+    expect(ownBankState(db, proposalId)).toMatchObject({ state: "check" });
+    expect(ownBankState(db, proposalId)).not.toHaveProperty("reopens");
+    expect(answer(db, proposalId, "not_paid")).toMatchObject({ ok: true, state: { state: "unpaid", on: null } });
+    expect(fileReadRefusal(db, proposalId, LATER)).toMatch(/already shows this payment/);
+    // Said by mistake: put right, it reads booked again.
+    expect(answer(db, proposalId, "paid")).toMatchObject({ ok: true, state: { state: "booked" } });
+  });
+
+  it("a debit without an EndToEndId is found by the terms hash in its text, wrapped or cut short; the amount and the account still have to be exact", async () => {
+    const ways = (h: string) => [`<Ustrd>BTX PURSER ${h}</Ustrd>`, `<Ustrd>BTX PURSER ${h.slice(0, 20)}</Ustrd><Ustrd>${h.slice(20)}</Ustrd>`, `<Ustrd>BTX purser ${h.slice(0, 31).toUpperCase()} ${h.slice(31, 40)}</Ustrd>`];
+    for (const i of [0, 1, 2]) {
+      const { db, proposalId } = await filed();
+      const r = imported(db, text(fill(DEBIT, { E2E: "NOTPROVIDED" }), ways(termsOf(db, proposalId))[i]!));
+      expect(r.lines[0], String(i)).toMatchObject({ outcome: "booked", end_to_end_id: null, proposal_id: proposalId });
+      expect(fileReadRefusal(db, proposalId, LATER)).toMatch(/already shows this payment/);
+      // The same payment under its EndToEndId as well is a second booking, not a first.
+      const e2e = termsOf(db, proposalId).slice(0, 35);
+      expect(imported(db, fill(DEBIT, { E2E: e2e, ...REAL })).lines[0]!.outcome).toBe("duplicate_booking");
+    }
+    const { db, proposalId } = await filed(), h = termsOf(db, proposalId), named = (over: object, words = ways(h)[0]!) => text(fill(DEBIT, { E2E: "NOTPROVIDED", ...over }), words);
+    // Refused as a match: too little of the hash, two hashes, another hash.
+    for (const [n, words] of [`<Ustrd>PURSER ${h.slice(0, 34)}</Ustrd>`, `<Ustrd>PURSER ${h} PURSER ${"a".repeat(64)}</Ustrd>`, `<Ustrd>PURSER ${"b".repeat(64)}</Ustrd>`].entries())
+      expect(imported(db, named({ REF: `REF-N${n}`, MSG_ID: `M-N${n}` }, words)).lines[0], words).toMatchObject({ outcome: "unknown_end_to_end_id", proposal_id: null });
+    expect(imported(db, named({ AMOUNT: "1850.01", REF: "REF-CENT", MSG_ID: "M-CENT" })).lines[0]).toMatchObject({ outcome: "amount_mismatch", proposal_id: proposalId });
+  });
+
+  it("an unnamed debit of the same amount closes nothing, and warns with the file; another amount or a named other account does not", async () => {
+    const { db, proposalId } = await filed(), plain = (over: object) => fill(DEBIT, { E2E: "NOTPROVIDED", ...over });
+    expect(fileWarning(db, proposalId)).toBeNull();
+    imported(db, nameless(plain({ AMOUNT: "1.00", REF: "R1", MSG_ID: "M1" })));
+    imported(db, plain({ CREDITOR_IBAN: STRANGER_IBAN, REF: "R2", MSG_ID: "M2" }));
+    expect(fileWarning(db, proposalId)).toBeNull();
+    const before = moneyState(db), r = imported(db, nameless(plain({ REF: "R3", MSG_ID: "M3" })));
+    expect(r.lines[0]).toMatchObject({ outcome: "unknown_end_to_end_id", proposal_id: null });
+    expect(fileWarning(db, proposalId)).toMatch(/This may be this payment: ask your bank/);
+    expect(fileReadRefusal(db, proposalId, LATER)).toBeNull();
+    expect(ownBankState(db, proposalId)).toMatchObject({ state: "filed" });
+    expect(moneyState(db)).toBe(before);
+  });
+
+  it("the command line hands no second file out either, and says both warnings", { timeout: 120_000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-bankfile-")), path = join(dir, "l.db");
+    try {
+      const db = openDb(path), phone = await bankFileCompany(db, NOW, COMPANY_IBAN), { e2e, proposalId } = await filedBankPayout(db, phone, NOW);
+      const run = () => { const r = spawnSync(process.execPath, ["--import", "tsx", resolve(import.meta.dirname, "../src/cli/bankFile.ts"), proposalId], { encoding: "utf8", env: { ...process.env, KIT11_DB: path }, timeout: 60_000 }); return { code: r.status, xml: r.stdout.includes("<Document"), said: r.stderr }; };
+      expect(run()).toMatchObject({ code: 0, xml: true, said: expect.not.stringContaining("warning:") as string });
+      imported(db, fill(DEBIT, { E2E: e2e, ...OLD }));
+      expect(run()).toMatchObject({ code: 1, xml: false, said: expect.stringMatching(/refused: .*until an owner has checked it/) as string });
+      expect(answer(db, proposalId, "not_paid").ok).toBe(true);
+      imported(db, nameless(fill(DEBIT, { E2E: "NOTPROVIDED", REF: "R9", MSG_ID: "M9" })));
+      expect(run()).toMatchObject({ code: 0, xml: true, said: expect.stringMatching(/warning: your bank may still hold this payment.*This may be this payment/) as string });
+      expect(answer(db, proposalId, "paid").ok).toBe(true);
+      expect(run()).toMatchObject({ code: 1, xml: false, said: expect.stringMatching(/refused: an owner recorded that your bank paid this/) as string });
+      expect(count(db, "bank_files")).toBe(1);
+      db.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

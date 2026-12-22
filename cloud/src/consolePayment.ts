@@ -107,7 +107,7 @@ function happenedOf(i,evs,x){
       else if(e.event==='ap.booking_refused')add(at,pmw('booked_off'),'',true)}
     // The company's own bank (src/payouts/ownBank.ts): the file, and what the bank's statement said of it.
     else if(pid.has(f.proposal_id)&&/^bank_(?:file|statement)\./.test(e.event)){const k=String(e.event).split('.')[1];
-      if(k==='filed')add(at,obw('h_made'),obw('h_made_s'));else if(k==='check_cleared')add(at,obw('h_'+(f.answer==='paid'?'paid':'not_paid')),f.answer==='paid'?'':obw('h_not_paid_s'));else if(e.event.startsWith('bank_statement.'))add(at,['booked','pending','returned'].includes(k)?obState({state:k,on:f.booking_date}):obw('h_check'),OB_W.en['f_'+k]?obw('f_'+k):'',!['booked','pending'].includes(k))}
+      if(k==='filed')add(at,obw('h_made'),obw('h_made_s'));else if(k==='check_cleared')add(at,obw('h_'+(f.answer==='paid'?'paid':'not_paid')),'');else if(e.event.startsWith('bank_statement.'))add(at,['booked','pending','returned'].includes(k)?obState({state:k,on:f.booking_date}):obw('h_check'),OB_W.en['f_'+k]?obw('f_'+k):'',!['booked','pending'].includes(k))}
     else if(pid.has(e.subject)){const k=String(e.event).replace('proposal.','');
       if(k==='created')asked(at);else if(k==='within_limit')add(at,pmw('alone'));else if(k==='approved'&&f.method==='passkey')signed(at);
       else if(k==='rejected')add(at,pmw('no'),pmw('no_s'),'no');else if(k==='cancelled')add(at,pmw('cancel'));else if(k==='expired')add(at,pmw('expired'));else if(k==='needs_reapproval')add(at,pmw('again'));

@@ -377,7 +377,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     exportBatch: async () => host.exportBatch(),
     exportPdf: async () => host.exportPdf(),
     bankFile: async (id, by) => host.bankFile(id, by),
-    ownBankFlags: async (id) => host.ownBankFlags(id),
+    ownBankFlags: async (id, answer) => host.ownBankFlags(id, answer),
     clearOwnBankCheck: async (a) => host.clearOwnBankCheck(a),
     ownAccount: async () => host.ownAccount(),
     setOwnAccount: async (a) => host.setOwnAccount(a),

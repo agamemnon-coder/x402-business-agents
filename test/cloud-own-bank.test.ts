@@ -402,6 +402,53 @@ describe("a bill paid from the company's own bank", () => {
     expect((await fileOf(e.id))[0]).toBe(409);
   });
 
+  it("a wrong \"did not pay\" is put right by another owner: closed for good, both answers on record, never the other way round", async () => {
+    await fresh();
+    const { inv: i, p: q } = await signedFile(), second = await addPerson(c, "northwind", A.session, "owner", "Olga");
+    const by = async (said: Said) => record(q.id, { answer: said, reason: REASON, ...(await boundProof(c, second.session, second.passkey, { action: "clear_check", target: q.id, other: said, text: REASON })) }, second.session);
+    expect((await statement(nameless(q.id))).status).toBe(200);
+    expect((await says(q.id, "not_paid")).json.own_bank).toMatchObject({ state: "filed", reopened: true });
+    // Open again for the same file only: no second file, no second payment on any route.
+    expect((await fileOf(q.id))[0]).toBe(200);
+    for (const from of [{ from: "own_bank" }, undefined]) expect((await pay(i.id, from)).status).toBe(409);
+    await sign(q);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM bank_files WHERE proposal_id = ?").get(q.id)).toEqual({ n: 1 });
+    expect(db().prepare("SELECT COUNT(*) AS n, MIN(status) AS s FROM transfers WHERE invoice_no = (SELECT invoice_no FROM transfers WHERE request_id = (SELECT request_id FROM bank_files WHERE proposal_id = ?))").get(q.id)).toEqual({ n: 1, s: "FILED" });
+
+    expect((await by("paid")).json.own_bank).toMatchObject({ state: "confirmed" });
+    expect(await fileOf(q.id)).toEqual([409, expect.stringMatching(/recorded that your bank paid this/)]);
+    expect(db().prepare("SELECT answer, cleared_by FROM bank_statement_clears WHERE proposal_id = ? ORDER BY rowid").all(q.id)).toEqual([{ answer: "not_paid", cleared_by: A.owner }, { answer: "paid", cleared_by: second.id }]);
+    expect(JSON.parse((db().prepare("SELECT payload_json AS j FROM audit_log WHERE event = 'bank_statement.check_cleared' ORDER BY seq DESC LIMIT 1").get() as { j: string }).j)).toMatchObject({ answer: "paid", corrects: "not_paid", by: second.id });
+    for (const said of ["paid", "not_paid"] as const) expect((await c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: { action: "clear_check", target: q.id, other: said, text: REASON } })).status).toBe(409);
+    expect((await fileOf(q.id))[0]).toBe(409);
+  });
+
+  it("the words an owner signs promise the file again only when no other line keeps it closed", async () => {
+    await fresh();
+    const { inv: i, p: q } = await signedFile();
+    const words = async () => ((await c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: { action: "clear_check", target: q.id, other: "not_paid", text: REASON } })).json.says as { en: string; nl: string });
+    expect((await statement(nameless(q.id))).status).toBe(200);
+    expect((await invoice(i.id)).own_bank).toMatchObject({ state: "check", reopens: true });
+    expect((await words()).en).toMatch(/can then be downloaded again/);
+    expect((await statement(lineOf(q.id, { STATUS: "PDNG", MSG_ID: "STMT-P", REF: "REF-P" }))).status).toBe(200);
+    expect((await invoice(i.id)).own_bank).not.toHaveProperty("reopens");
+    const shut = await words();
+    expect(shut.en).toMatch(/still shows this payment, so its file is not handed out again/);
+    expect(shut.nl).toMatch(/wordt niet opnieuw gegeven/);
+    expect(`${shut.en} ${shut.nl}`).not.toMatch(/downloaded again|opnieuw gedownload/);
+    expect((await says(q.id, "not_paid")).json.own_bank).toMatchObject({ state: "unpaid" });
+    expect((await fileOf(q.id))[0]).toBe(409);
+  });
+
+  it("a line without Purser's reference and without an account, of the same amount: the bill and the download say it may be this payment", async () => {
+    await fresh();
+    const { inv: i, p: q } = await signedFile(), read = async () => (await get(`/v1/engine/proposals/${q.id}/bank-file`)).json.bank_file as { warning?: string };
+    expect((await read()).warning).toBeUndefined();
+    expect((await statement(nameless(q.id, { MSG_ID: "STMT-U", REF: "REF-U" }).replace(/<EndToEndId>[0-9a-f]{35}</, "<EndToEndId>NOTPROVIDED<"))).status).toBe(200);
+    expect(await invoice(i.id)).toMatchObject({ own_bank: { state: "filed" }, unmatched_lines: [{ currency: "EUR", on: bankDay(), file: true }] });
+    expect((await read()).warning).toMatch(/This may be this payment: ask your bank/);
+  });
+
   it("a statement of another account is refused, and a pending line is not booked", async () => {
     expect((await statement(lineOf(p.id, { ACCOUNT: STRANGER_IBAN, MSG_ID: "STMT-OTHER" }))).status).toBe(400);
     expect((await invoice(inv.id)).own_bank).toMatchObject({ state: "filed" });
@@ -451,7 +498,8 @@ describe("a payment made by hand, without Purser's reference", () => {
     expect((db().prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(p.id) as { terms_json: string }).terms_json).not.toMatch(/could not match|niet konden koppelen/);
     // Paid under Purser's own reference after that: only a line that names the invoice's number still counts as a second payment.
     expect((await sign(p)).status).toBe(200);
-    expect((await invoice(i.id)).unmatched_lines).toHaveLength(1);
+    // Its file made, the pending one counts too: any of them may be this payment.
+    expect((await invoice(i.id)).unmatched_lines).toEqual([1, 2].map(() => ({ amount: i.total, currency: "EUR", on: bankDay(), file: true })));
     expect((await statement(lineOf(p.id))).status).toBe(200);
     expect(await invoice(i.id)).toMatchObject({ own_bank: { state: "booked" } });
     expect((await invoice(i.id)).unmatched_lines).toBeUndefined();

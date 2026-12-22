@@ -475,15 +475,22 @@ BEGIN SELECT RAISE(ABORT, 'a statement line is recorded once and never changed')
 -- 22 Dec 2026: a flagged line an owner checked with the bank (src/payouts/ownBank.ts clearOwnBankCheck): the line stays
 -- as recorded; only the bill stops asking a person to look at it. It changes no payout: the bill still takes no second
 -- payment. What the bank said (it paid the bill, or it did not), who, why and when, with a fresh passkey over exactly
--- that answer and these lines. Only 'not_paid' may let the same file be handed out again.
+-- that answer and these lines. Only 'not_paid' may let the same file be handed out again. A line holds one row per
+-- answer: "not paid" can be put right with "paid", which then counts for good; the other way round the ledger refuses.
 CREATE TABLE IF NOT EXISTS bank_statement_clears (
-  entry_key TEXT PRIMARY KEY REFERENCES bank_statement_entries(entry_key),
+  entry_key TEXT NOT NULL REFERENCES bank_statement_entries(entry_key),
   proposal_id TEXT NOT NULL REFERENCES proposals(proposal_id),
   answer TEXT NOT NULL CHECK (answer IN ('paid', 'not_paid')),
   reason TEXT NOT NULL,
   cleared_by TEXT NOT NULL,
-  cleared_at TEXT NOT NULL
+  cleared_at TEXT NOT NULL,
+  PRIMARY KEY (entry_key, answer)
 );
+CREATE TRIGGER IF NOT EXISTS bank_statement_clears_no_update BEFORE UPDATE ON bank_statement_clears
+BEGIN SELECT RAISE(ABORT, 'an answer about a statement line is recorded once and never changed'); END;
+CREATE TRIGGER IF NOT EXISTS bank_statement_clears_paid_stands BEFORE INSERT ON bank_statement_clears
+WHEN NEW.answer = 'not_paid' AND EXISTS (SELECT 1 FROM bank_statement_clears WHERE entry_key = NEW.entry_key AND answer = 'paid')
+BEGIN SELECT RAISE(ABORT, 'the bank paid it, an owner recorded: that is never taken back'); END;
 
 -- 30 Nov: the company's own key, one per ledger, made with it and never changed. A supplier payout's request id is
 -- derived from it, the bill and the attempt (src/payouts/requestId.ts), so a ledger restored from a backup plans a

@@ -35,6 +35,8 @@ transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line p
 
 1. the `EndToEndId` is the one Purser wrote: the first 35 characters of the signed terms hash (`bankFileIds` in
    `src/payouts/bankFile.ts`), of a payout of this ledger that is `FILED` on the bank file rail;
+   A debit the bank gave without an `EndToEndId` is looked up by the signed terms hash in its remittance text, which the file
+   carries too (`PURSER <terms hash>`): wrapped or cut short, at least 35 characters of it, and one hash only;
 2. the amount, in integer cents, is the signed amount;
 3. the currency is the signed currency;
 4. the creditor's IBAN hashes to the signed `creditor.iban_sha256` (for a return: the related account that is not the
@@ -49,7 +51,7 @@ transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line p
 | `currency_mismatch` | the EndToEndId is a payout's, booked in another currency |
 | `iban_mismatch` | the EndToEndId is a payout's, the creditor's account is not the signed one, or the statement names none |
 | `unknown_end_to_end_id` | no `FILED` bank file payout of this company carries the EndToEndId (or the line has none: `NOTPROVIDED`) |
-| `duplicate_booking` | the same EndToEndId booked a second time in the same direction under another bank entry, whatever the amount: flagged loudly (`!! DUPLICATE BOOKING` in the report, `bank_statement.duplicate_booking` in the audit log). A debit reversing a return is not a second booking |
+| `duplicate_booking` | the same payment booked a second time in the same direction under another bank entry, whatever the amount, unless an owner recorded of the first that the bank did not pay it (then the real booking reads `booked` and closes the file by itself): flagged loudly (`!! DUPLICATE BOOKING` in the report, `bank_statement.duplicate_booking` in the audit log). A debit reversing a return is not a second booking |
 | `return_reversed` | a debit with `RvslInd` true under a payout's EndToEndId: it reverses an earlier credit, so a return may be cancelled and the payout may stand. Never read as "not paid": a person checks with the bank, and nothing is paid again |
 | `conflicting_restatement` | a later statement restates an entry already recorded (the same `AcctSvcrRef` and status) with other content (amount, currency, EndToEndId, counterparty, date or return reason): the first record stands, unchanged; the restatement is recorded beside it as this flag |
 | `booked_before_file` | the four match, but the line is dated before the payment's file was made (22 December 2026): never read as booked. The payment may already have been made, so the bill asks for a check and its file is not handed out: an owner asks the bank and records what it said. The bank gives a day, not a time, in its own zone: the file's own day counts as possible (an hour's margin for SEPA banks west of UTC). A line with no day counts by the statement's own |
@@ -81,7 +83,9 @@ whole cents, IBANs with a valid checksum, statuses from `BOOK`, `PDNG`, `INFO`, 
 transactions carry no amount of their own, transactions that do not add up to their entry, and the same bank reference
 twice in one statement are refused, never guessed. A statement of any account other than the company's own account for
 bank files (`bank_file.debtor_iban`) is refused whole. The remittance and the return's text are kept as text and never
-read for meaning.
+read for meaning: the one thing looked for in the remittance is one of this ledger's own terms hashes. The counterparty's
+account is kept as its SHA-256 (`iban_sha256`), so a line without a reference can be shown beside the bill it may be of
+([bank-file.md](bank-file.md), step 7).
 
 ## Limits
 
@@ -90,7 +94,8 @@ read for meaning.
   validated against the schema; only the fields above are read.
 - One line for a payment, whatever it says, closes its file: pending, booked, returned and flagged ones, and a flagged one an
   owner answered with "the bank paid it". Only "the bank did not pay it", signed with the owner's passkey for every flagged line
-  on record, lets the same file be downloaded again, with a warning ([bank-file.md](bank-file.md)). A pending line the bank
+  on record, lets the same file be downloaded again, with a warning ([bank-file.md](bank-file.md)); "paid" can still put that
+  right, never the reverse. A pending line the bank
   later drops keeps the file closed: ask the bank.
 - In the portal a bill paid from the company's own bank reads "Your bank booked it on <date>" from these records, never
   "Paid" ([bank-file.md](bank-file.md)).

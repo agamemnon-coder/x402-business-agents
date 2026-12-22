@@ -18,13 +18,14 @@ export const OWN_BANK_PAGE_WORDS = {
     waits: "Approved. Its file is made after your cancel window, at {when}. If it is not what you meant, cancel it here.",
     test: "This is a test file. Purser sends it nowhere. Do not upload it to a real bank during the pilot.", get: "Download the test file", get_who: "Only the person who signs payments can download the file.",
     stmt: "Add your bank statement", stmt_s: "A camt.053 file (XML) from your bank says if the payment was booked. Until then this is not paid.", stmt_busy: "Reading",
-    booked: "Your bank says so, on the statement you added. Purser's books do not follow your bank statement yet, so this invoice still counts as open there.", pending: "The bank has the payment but has not booked it. Add the next statement to see it booked.",
+    booked: "Your bank says so, on the statement you added. Purser's books do not follow your bank statement yet, so this invoice still counts as open there.", pending: "The bank has the payment but has not booked it. Add the next statement to see it booked. If your bank dropped it, ask them. Purser does not hand this file out again.",
     returned: "Purser will not pay this invoice a second time. Ask your bank or the supplier why it came back.", check: "Ask your bank before you do anything else. Purser changed nothing.",
-    clear_h: "What did your bank say about this payment?", clear_paid: "The bank paid it", clear_not_paid: "The bank did not pay it",
-    clear_paid_s: "Say what your bank told you. The bill then says your bank paid it, and its file stays closed for good.", clear_not_paid_s: "Say what your bank told you. The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice.",
+    clear_h: "What did your bank say about this payment?", clear_paid: "The bank paid it", clear_not_paid: "The bank did not pay it", clear_late: "The bank paid it after all",
+    clear_paid_s: "Say what your bank told you. The bill then says your bank paid it, and its file stays closed for good.", clear_not_paid_s: "Say what your bank told you. The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice.", clear_not_paid_shut: "Say what your bank told you. Another line on your bank statement still shows this payment, so its file stays closed.",
+    unpaid: "Another line on your bank statement still shows this payment, so its file stays closed. Ask your bank what became of it.",
     confirmed: "An owner asked the bank and recorded its answer. The file is closed, so this is not paid twice. Purser's books do not follow your bank yet, so this invoice still counts as open there.",
     reopened: "An owner recorded that the bank did not pay this. Your bank may still hold the first file: upload it again only when your bank said it has nothing of it.",
-    line: "{amount}: {what}", line_on: "{amount} on {day}: {what}", h_paid: "An owner recorded that the bank paid this", h_not_paid: "An owner recorded that the bank did not pay this", h_not_paid_s: "The same file can be downloaded again.",
+    line: "{amount}: {what}", line_on: "{amount} on {day}: {what}", h_paid: "An owner recorded that the bank paid this", h_not_paid: "An owner recorded that the bank did not pay this",
     clear_f: "What your bank said (10 characters or more)", clear_done: "Recorded. The line stays on record.", clear_now: "It now reads: {state}.", clear_who: "An owner records what the bank said, with their passkey.",
     f_amount_mismatch: "The amount on the statement is not the amount that was signed.", f_currency_mismatch: "The currency on the statement is not the one that was signed.", f_iban_mismatch: "The statement names another account than the one that was signed.",
     f_duplicate_booking: "The statement shows this payment more than once.", f_return_reversed: "The bank sent the money back and then took that back.", f_conflicting_restatement: "Two statements say different things about this payment.", f_booked_before_file: "The bank dates this before the payment file was made. This payment may already have been made: ask your bank before you upload the file.",
@@ -41,13 +42,14 @@ export const OWN_BANK_PAGE_WORDS = {
     waits: "Goedgekeurd. Het bestand wordt gemaakt na je annuleertijd, om {when}. Bedoelde je iets anders, annuleer het dan hier.",
     test: "Dit is een testbestand. Purser verstuurt het nergens heen. Zet het tijdens de pilot niet bij een echte bank klaar.", get: "Download het testbestand", get_who: "Alleen wie betalingen tekent kan het bestand downloaden.",
     stmt: "Voeg je bankafschrift toe", stmt_s: "Een camt.053-bestand (XML) van je bank zegt of de betaling geboekt is. Tot dan is dit niet betaald.", stmt_busy: "Lezen",
-    booked: "Dat zegt je bank, op het afschrift dat je toevoegde. Pursers boeken volgen je bankafschrift nog niet, dus daar staat deze factuur nog open.", pending: "De bank heeft de betaling, maar heeft hem nog niet geboekt. Voeg het volgende afschrift toe om de boeking te zien.",
+    booked: "Dat zegt je bank, op het afschrift dat je toevoegde. Pursers boeken volgen je bankafschrift nog niet, dus daar staat deze factuur nog open.", pending: "De bank heeft de betaling, maar heeft hem nog niet geboekt. Voeg het volgende afschrift toe om de boeking te zien. Heeft je bank hem laten vallen, vraag het ze. Purser geeft dit bestand niet opnieuw.",
     returned: "Purser betaalt deze factuur niet nog een keer. Vraag je bank of de leverancier waarom het terugkwam.", check: "Vraag het je bank voordat je iets anders doet. Purser heeft niets veranderd.",
-    clear_h: "Wat zei je bank over deze betaling?", clear_paid: "De bank heeft hem betaald", clear_not_paid: "De bank heeft hem niet betaald",
-    clear_paid_s: "Schrijf wat je bank zei. De factuur zegt dan dat je bank hem betaalde, en het bestand blijft voorgoed dicht.", clear_not_paid_s: "Schrijf wat je bank zei. Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel.",
+    clear_h: "Wat zei je bank over deze betaling?", clear_paid: "De bank heeft hem betaald", clear_not_paid: "De bank heeft hem niet betaald", clear_late: "De bank heeft hem toch betaald",
+    clear_paid_s: "Schrijf wat je bank zei. De factuur zegt dan dat je bank hem betaalde, en het bestand blijft voorgoed dicht.", clear_not_paid_s: "Schrijf wat je bank zei. Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel.", clear_not_paid_shut: "Schrijf wat je bank zei. Een andere regel op je bankafschrift toont deze betaling nog, dus het bestand blijft dicht.",
+    unpaid: "Een andere regel op je bankafschrift toont deze betaling nog, dus het bestand blijft dicht. Vraag je bank wat ermee gebeurd is.",
     confirmed: "Een eigenaar vroeg het de bank en legde het antwoord vast. Het bestand is dicht, zodat dit niet twee keer betaald wordt. Pursers boeken volgen je bank nog niet, dus daar staat deze factuur nog open.",
     reopened: "Een eigenaar legde vast dat de bank dit niet betaalde. Je bank kan het eerste bestand nog hebben liggen: upload het alleen opnieuw als je bank zei dat er niets van bekend is.",
-    line: "{amount}: {what}", line_on: "{amount} op {day}: {what}", h_paid: "Een eigenaar legde vast dat de bank dit betaalde", h_not_paid: "Een eigenaar legde vast dat de bank dit niet betaalde", h_not_paid_s: "Hetzelfde bestand kan opnieuw gedownload worden.",
+    line: "{amount}: {what}", line_on: "{amount} op {day}: {what}", h_paid: "Een eigenaar legde vast dat de bank dit betaalde", h_not_paid: "Een eigenaar legde vast dat de bank dit niet betaalde",
     clear_f: "Wat je bank zei (10 tekens of meer)", clear_done: "Vastgelegd. De regel blijft bewaard.", clear_now: "Er staat nu: {state}.", clear_who: "Een eigenaar legt vast wat de bank zei, met zijn passkey.",
     f_amount_mismatch: "Het bedrag op het afschrift is niet het bedrag dat getekend is.", f_currency_mismatch: "De valuta op het afschrift is niet de valuta die getekend is.", f_iban_mismatch: "Het afschrift noemt een andere rekening dan de rekening die getekend is.",
     f_duplicate_booking: "Het afschrift toont deze betaling meer dan een keer.", f_return_reversed: "De bank stuurde het geld terug en draaide dat weer terug.", f_conflicting_restatement: "Twee afschriften zeggen iets anders over deze betaling.", f_booked_before_file: "De bank dateert dit van voordat het betaalbestand gemaakt was. Deze betaling is misschien al gedaan: vraag het je bank voordat je het bestand uploadt.",
@@ -69,7 +71,7 @@ const obw=(k,v)=>{let s=OB_W[NL?'nl':'en'][k]??OB_W.en[k]??k;for(const [a,b] of 
 const OB_KIND='bank_file_payment';
 /** Where a file stands, in the engine's one sentence for it (src/lib/ownBankWords.ts). Never "paid". Pure. */
 const obState=(o)=>{const W=OB_S[NL?'nl':'en'];return o.on&&(o.state==='booked'||o.state==='returned')?W[o.state+'_on'].split('{day}').join(nb(day(o.on))):W[o.state]||W.filed};
-const OB_IC={filed:'file-text',pending:'clock',booked:'landmark',confirmed:'landmark',returned:'triangle-alert',check:'triangle-alert'};
+const OB_IC={filed:'file-text',pending:'clock',booked:'landmark',confirmed:'landmark',returned:'triangle-alert',check:'triangle-alert',unpaid:'triangle-alert'};
 const obFlag=(f)=>obw(OB_W.en['f_'+f]?'f_'+f:'h_check');
 /** One flagged line, as an owner signs for it: its amount, its day and what is wrong with it. */
 const obLine=(l)=>obw(l.on?'line_on':'line',{amount:ma(l.currency,l.amount),day:l.on?nb(day(l.on)):'',what:obFlag(l.flag)});
@@ -79,11 +81,11 @@ const obDone=(o)=>!!o&&(o.state==='booked'||o.state==='confirmed');
 function obSays(o){
   if(o.state==='check')return [...(o.lines&&o.lines.length>1?o.lines.map((l)=>[obLine(l),true]):[[obFlag(o.flag),true]]),[obw('check')]];
   if(o.state==='filed')return [...(o.reopened?[[obw('reopened'),true]]:[]),[obw('test')],[obw('stmt_s')]];
-  return [[obw(o.state),o.state==='returned']]}
+  return [[obw(o.state),o.state==='returned'||o.state==='unpaid']]}
 /** The bank's lines without Purser's reference that this bill may be of (src/payouts/unmatchedLines.ts): they tell, and
  *  change nothing. The box is there while empty, so a statement added on this page fills it. Pure but for its nodes. */
 function obStrays(){const box=el('div','ob-strays');box.id='unmatched-lines';const W=OB_U[NL?'nl':'en'];
-  box.fill=(ls)=>{ls=ls||[];box.replaceChildren(...ls.map((l)=>el('p','ob-state',[ic('triangle-alert'),el('b','',(l.on?W.line_on.split('{day}').join(nb(day(l.on))):W.line).split('{amount}').join(nb(cur(l.currency)+gap(l.currency)+amount(l.amount))))])),...(ls.length?[el('p','m',W.why)]:[]));return box};
+  box.fill=(ls)=>{ls=ls||[];box.replaceChildren(...ls.map((l)=>el('p','ob-state',[ic('triangle-alert'),el('b','',(l.on?W.line_on.split('{day}').join(nb(day(l.on))):W.line).split('{amount}').join(nb(cur(l.currency)+gap(l.currency)+amount(l.amount))))])),...(ls.length?[el('p','m',ls[0].file?W.why_file:W.why)]:[]));return box};
   return box}
 /** The line under the terms of such a payment, where the others name their bank. */
 const obHow=()=>{const p=el('p','fine',obw('how'));p.id='pay-bank';return p};
@@ -108,10 +110,12 @@ function obFile(o,p){
         catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{g.disabled=false}};
       kids.push(el('div','acts',[g]))}
     else if(ready)kids.push(el('p','fine',obw('get_who')));
-    if(s.state==='check'){if(o.owner){const form=holdForm(),answers=['paid','not_paid'].map((said_)=>{const b=btn(obw('clear_'+said_));b.dataset.act='clear_check';b.dataset.answer=said_;
+    // A wrong "did not pay" can still be put right, never the other way round.
+    const late=!!s.reopened||s.state==='unpaid',asks=s.state==='check'?['paid','not_paid']:late&&o.owner?['paid']:[];
+    if(asks.length){if(o.owner){const form=holdForm(),answers=asks.map((said_)=>{const name=obw(late?'clear_late':'clear_'+said_),b=btn(name);b.dataset.act='clear_check';b.dataset.answer=said_;
         b.onclick=()=>form.open(b,{kind:'clear_check',action:'clear_check',target:p.id,other:said_,path:'/v1/engine/proposals/'+encodeURIComponent(p.id)+'/own-bank-check',body:(reason)=>({answer:said_,reason}),read:async()=>obState(await read()||{state:'filed'}),
-          title:obw('clear_'+said_),words:obw('clear_'+said_+'_s'),label:obw('clear_f'),min:10,list:obLine,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{const now=await read();if(now){draw(now);said.replaceChildren(note(obw('clear_done'),'ok'))}await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});return b});
-        kids.push(el('p','ob-ask',obw('clear_h')),el('div','acts',answers),form.box)}
+          title:name,words:obw('clear_'+said_+(said_==='not_paid'&&!s.reopens?'_shut':'_s')),label:obw('clear_f'),min:10,list:obLine,now:(x)=>obw('clear_now',{state:x}),done:()=>({text:obw('clear_done'),tone:'ok'}),moved:async()=>{const now=await read();if(now){draw(now);said.replaceChildren(note(obw('clear_done'),'ok'))}await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});await o.moved()}});return b});
+        kids.push(...(late?[]:[el('p','ob-ask',obw('clear_h'))]),el('div','acts',answers),form.box)}
       else kids.push(el('p','fine',obw('clear_who')))}
     if(o.approve||o.write){
       const f=el('input','');f.type='file';f.accept='.xml,application/xml,text/xml';f.hidden=true;f.tabIndex=-1;f.setAttribute('aria-hidden','true');

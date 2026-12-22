@@ -550,7 +550,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const wrong = own ? ownAccountProblem({ name: own[0]!, iban: own[1]!, bic: own[2]! }) : null;
       if (wrong) return err(409, wrong);
       // The lines a person clears are the ones the engine holds now, never a list the page sends.
-      const lines = b.action === "clear_check" ? await e.ownBankFlags(b.target) : null;
+      const flagged = answer ? await e.ownBankFlags(b.target, answer) : null, lines = flagged?.lines ?? null;
       if (lines && !lines.length) return err(409, "no line of a bank statement asks for a check on this payment");
       const frees = b.action === "reject" ? await e.rejectionFrees(b.target) : null;
       // The reasons a person carries on over are the ones the engine holds now, with the invoice as it is now.
@@ -559,7 +559,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // What the act does, in the engine's own words, made from what is bound here: the page shows it before the prompt.
       const says = frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!)
         : own ? ownAccountWords(own[0]!.trim(), boundText("ask_bank", own[1]!).slice(-4), boundText("ask_bank", own[2]!))
-        : lines ? clearCheckWords(b.target, answer!, lines)
+        : lines ? clearCheckWords(b.target, answer!, lines, flagged!.reopens)
         : hold ? clearHoldWords(b.target, hold.reasons.length)
         : askBankWords((await e.payees()).items.find((p) => p.beneficiary_id === b.target)?.name ?? null, boundText("ask_bank", b.text).slice(-4));
       const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: hold ? hold.hold_sha256 : frees ? frees.join(",") || null : lines ? clearCheckOther(answer!, lines.map((l) => l.key)) : b.other ?? null, text: b.text }, now: c.now });
@@ -678,10 +678,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       return "refused" in bankFile ? err(409, bankFile.refused) : json(200, { bank_file: bankFile });
     }) },
     // One mistaken bank statement must not leave a bill on "check" for ever (src/payouts/ownBank.ts clearOwnBankCheck).
-    { method: "POST", path: "/v1/engine/proposals/{id}/own-bank-check", summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/own-bank-check", summary: "Record what the bank said of the flagged bank statement lines of a payment from the company's own bank: it paid the bill, or it did not (a signed-in owner, with their passkey over exactly that answer, those lines and this reason: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_check; never a key, an agent or a model): { answer (paid or not_paid), reason }. Answers { own_bank }, what the payment then says. The lines stay as recorded; the payment stays filed, so no second file and no other payment of the bill becomes possible. After paid the file is never handed out again; after not_paid the same file may be, with a warning that the bank may still hold it, unless another line still shows the payment. A not_paid that was wrong is put right with paid; both stay on record, and paid is never taken back. 409 when nothing asks for a check, or another line came in since. Audited; every owner is told.", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "clears a bank statement line"), id = c.params[0]!;
       if (!(await e.proposal(id))) return err(404, "no proposal");
-      const b = await kit.body(c, CheckCleared, 16_000), flags = (await e.ownBankFlags(id)).map((l) => l.key);
+      const b = await kit.body(c, CheckCleared, 16_000), flags = (await e.ownBankFlags(id, b.answer)).lines.map((l) => l.key);
       if (!flags.length) return err(409, "no line of a bank statement asks for a check on this payment");
       await proveHoldAction(c, person, { action: "clear_check", target: id, other: clearCheckOther(b.answer, flags), text: b.reason }, b);
       const out = await e.clearOwnBankCheck({ proposal_id: id, flags, answer: b.answer, reason: b.reason, by: person });

@@ -91,7 +91,7 @@ import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
 import { outsideOf } from "../payouts/outside.js";
 import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
-import { bankFileFacts, clearOwnBankCheck, FILE_AGAIN_WARNING, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
+import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, fileWarning, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
@@ -919,7 +919,7 @@ export class EngineHost {
   private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
     if (inv.status === "paid" || inv.status === "rejected") return [];
     const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
-    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed" });
+    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined });
   }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
@@ -3004,9 +3004,9 @@ export class EngineHost {
     // Read again after the wait: a stop or a block set meanwhile holds.
     const late = fileReadRefusal(db, proposalId, this.now());
     if (late) return { refused: late };
-    const again = ownBankState(db, proposalId)?.reopened === true;
+    const again = ownBankState(db, proposalId)?.reopened === true, warning = fileWarning(db, proposalId);
     audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
-    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(again ? { warning: FILE_AGAIN_WARNING } : {}) };
+    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(warning ? { warning } : {}) };
   }
 
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
@@ -3074,8 +3074,8 @@ export class EngineHost {
   }
 
   /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
-  ownBankFlags(proposalId: string): FlaggedLine[] {
-    return openFlags(this.deps.db, proposalId);
+  ownBankFlags(proposalId: string, answer: BankAnswer): { lines: FlaggedLine[]; reopens: boolean } {
+    return { lines: openFlags(this.deps.db, proposalId, answer), reopens: reopens(this.deps.db, proposalId) };
   }
 
   /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */

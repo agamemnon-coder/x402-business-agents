@@ -16,7 +16,7 @@ import { OWN_BANK_WORDS, ownBankWords, type OwnBankStateName } from "../src/lib/
 import { consolePage } from "../cloud/src/console.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
-interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null; reopened?: true; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }
+interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null; reopened?: true; reopens?: true; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }
 interface Page {
   obState(o: Own): string; obSays(o: Own): [string, boolean?][]; payState(i: object, p: object | null): string;
   happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean; no?: boolean }[]; trailOf(i: object, entries: object[] | null): [string, string, string, string][];
@@ -27,7 +27,7 @@ const load = (nl: boolean): Page => runInNewContext(
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const EN = load(false), NL = load(true);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "waiting_cfo", proposal_id: "P-1", findings: [], ...o });
-const STATES: Own[] = [{ state: "filed" }, { state: "pending" }, { state: "booked", on: "2026-12-03" }, { state: "returned", on: "2026-12-04" }, { state: "check", flag: "amount_mismatch" }];
+const STATES: Own[] = [{ state: "filed" }, { state: "pending" }, { state: "booked", on: "2026-12-03" }, { state: "returned", on: "2026-12-04" }, { state: "check", flag: "amount_mismatch" }, { state: "unpaid" }];
 /** An owner recorded that the bank paid it: the only sentence that says paid, and it says whose word it is. */
 const CONFIRMED: Own = { state: "confirmed" };
 /** "paid" said as a fact, not as "not paid". */
@@ -57,6 +57,11 @@ describe("where a bank file stands, in one sentence", () => {
     for (const P of [EN, NL]) {
       const all = [P.obState(CONFIRMED), P.payState(inv({ own_bank: { on: null, flag: null, ...CONFIRMED } }), null), ...P.obSays(CONFIRMED).map((x) => x[0])].join(" ");
       expect(all).not.toMatch(/not paid yet|nog niet betaald|undefined/);
+      // Not paid, with a line that still shows it: said as whose word it is, never "booked", and the file stays closed.
+      const unpaid = [P.obState({ state: "unpaid" }), ...P.obSays({ state: "unpaid" }).map((x) => x[0])].join(" ");
+      expect(unpaid).toMatch(/did not pay it, an owner recorded.*file stays closed|niet betaald, legde een eigenaar vast.*bestand blijft dicht/);
+      expect(unpaid).not.toMatch(/booked it|geboekt|undefined/);
+      expect(P.obSays({ state: "pending" })[0]![0]).toMatch(/If your bank dropped it, ask them\. Purser does not hand this file out again\.|Purser geeft dit bestand niet opnieuw\./);
       expect(P.obSays({ state: "filed", reopened: true })[0]).toEqual([expect.stringMatching(/may still hold the first file|kan het eerste bestand nog hebben liggen/), true]);
     }
   });
