@@ -1,7 +1,7 @@
 // The pilot pass, the whole sign-up in Chromium (22 Dec 2026; src/redesign/pilotPass.ts, src/redesign/business.ts):
 // /business served with its own policy, the site Worker's pilot desk (worker/src/pilotDesk.ts) with its bot check on,
 // and its sign-in (worker/src/pilotSignin.ts) with Google faked (its consent answered here, its token endpoint a fake).
-// At 1440 and 390 px, light and dark: the empty pass, the e-mail fields behind "or with e-mail", the seal engraved as
+// At 1440 and 390 px, light and dark: the empty pass, the e-mail fields behind "Continue with e-mail", the seal engraved as
 // the person types (and no request made for it), sending, sent, the pass saved as a picture (its file named by the
 // reference), already sent, a sign-in that sends by itself, a sign-in that failed, too many tries, no connection; a
 // closed dialog that keeps what was typed; no horizontal scroll and the button above a phone's keyboard; without
@@ -105,7 +105,7 @@ async function walk(width: number, scheme: Scheme) {
   await settle(page, 600);
   ok(await page.locator("#pilot-pass").isVisible(), `${tag}: the pass beside the sign-up`);
   ok((await page.textContent("#pp-state"))?.trim() === PASS_BEFORE, `${tag}: before anything is typed, "${PASS_BEFORE}"`);
-  ok(!(await page.locator("#pilot-form").isVisible()), `${tag}: with sign-in buttons, the e-mail fields wait behind "or with e-mail"`);
+  ok(!(await page.locator("#pilot-form").isVisible()), `${tag}: with sign-in buttons, the e-mail fields wait behind "Continue with e-mail"`);
   const order = await page.$$eval("#pilot-sso a:not([hidden])", (as) => as.map((a) => a.id));
   ok(order.join() === "pilot-google,pilot-microsoft,pilot-github", `${tag}: Google, Microsoft, GitHub (${order.join()})`);
   const radius = await page.$eval("#pilot-google", (a) => getComputedStyle(a).borderRadius);
@@ -129,7 +129,7 @@ async function walk(width: number, scheme: Scheme) {
     const vh = await page.evaluate(() => (visualViewport ? visualViewport.height : innerHeight));
     ok(box.bottom > 0 && box.top < vh, `${tag}: the send button is on screen while typing (${Math.round(box.top)}..${Math.round(box.bottom)} of ${Math.round(vh)})`);
   }
-  ok(await page.locator("#pilot-mail").isVisible(), `${tag}: "or with e-mail" stays in sight once opened`);
+  ok(await page.locator("#pilot-mail").isVisible(), `${tag}: "Continue with e-mail" stays in sight once opened`);
   await shot(page, `pass-${tag}-2-typing`);
   // The line under the button follows what is added: details, then a sample invoice.
   ok((await page.textContent("#pilot-keep"))?.trim() === KEEP_WORDS.plain, `${tag}: "${KEEP_WORDS.plain}"`);

@@ -7,21 +7,20 @@
 <meta charset="utf-8">
 <title>Purser · banner</title>
 <style>
-  :root { --bg1: #070b18; --bg2: #132747; --bg3: #1b407c; --ink: #f4f6fb; --sub: #c9cfe6; --pill: rgba(255,255,255,0.08); --pillb: rgba(255,255,255,0.18); --pillt: #e7e9f7; --glow: rgba(133,180,255,0.35); }
-  :root.light { --bg1: #ffffff; --bg2: #f3f1ff; --bg3: #ddeaff; --ink: #0b1220; --sub: #3c4560; --pill: rgba(69,126,217,0.07); --pillb: rgba(69,126,217,0.22); --pillt: #233757; --glow: rgba(133,180,255,0.25); }
+  /* 22 Dec 2026: the site's design tokens (src/ui/siteLook.ts): night and paper, ink, teal; flat, 12 px corners, no pills. */
+  :root { --bg: #07121d; --ink: #eef4f6; --sub: #a5b8c5; --tag: #0b1826; --tagb: #24394d; --tagt: #eef4f6; --tile: #132536; --tileb: #24394d; --dot: rgba(238,244,246,0.06); }
+  :root.light { --bg: #eef3f4; --ink: #0b1c2c; --sub: #46596a; --tag: #ffffff; --tagb: #c5d1d6; --tagt: #0b1c2c; --tile: #0b1c2c; --tileb: #0b1c2c; --dot: rgba(11,28,44,0.06); }
   html, body { margin: 0; width: 1280px; height: 400px; overflow: hidden; }
-  body { font-family: "Inter", "Inter Display", system-ui, sans-serif; color: var(--ink);
-    background: radial-gradient(900px 420px at 88% 18%, var(--glow), transparent 60%), linear-gradient(120deg, var(--bg1) 0%, var(--bg2) 55%, var(--bg3) 100%); }
-  .grid { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1.2px); background-size: 28px 28px; }
-  :root.light .grid { background-image: radial-gradient(rgba(11,18,32,0.06) 1px, transparent 1.2px); }
+  body { font-family: "Inter", "Inter Display", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  .grid { position: absolute; inset: 0; background-image: radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: 28px 28px; }
   .wrap { position: relative; display: flex; align-items: center; gap: 44px; height: 100%; padding: 0 88px; box-sizing: border-box; }
-  .tile { flex: none; width: 152px; height: 152px; border-radius: 40px; display: grid; place-items: center;
-    background: linear-gradient(140deg, #85b4ff 0%, #457ed9 52%, #1d417c 100%); box-shadow: 0 18px 50px rgba(27,64,124,0.45), inset 0 1px 0 rgba(255,255,255,0.35); }
+  .tile { flex: none; width: 152px; height: 152px; border-radius: 12px; display: grid; place-items: center; background: var(--tile); border: 1px solid var(--tileb); }
   .tile svg { width: 88px; height: 88px; }
   h1 { margin: 0; font-family: "Inter Display", "Inter", sans-serif; font-weight: 700; font-size: 84px; letter-spacing: -2.5px; line-height: 1; }
   .line { margin: 14px 0 0; font-size: 34px; font-weight: 600; letter-spacing: -0.6px; color: var(--sub); }
   .pills { display: flex; gap: 12px; margin-top: 30px; }
-  .pill { font-size: 19px; font-weight: 600; color: var(--pillt); background: var(--pill); border: 1px solid var(--pillb); border-radius: 999px; padding: 9px 18px; white-space: nowrap; }
+  .pill { font-size: 19px; font-weight: 600; color: var(--tagt); background: var(--tag); border: 1px solid var(--tagb); border-radius: 12px; padding: 9px 18px; white-space: nowrap; }
+  .pill:first-child { border-color: #00706a; } :root:not(.light) .pill:first-child { border-color: #3fd0bf; }
 </style>
 </head>
 <body>

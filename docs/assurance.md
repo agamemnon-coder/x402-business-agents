@@ -6,7 +6,7 @@
 
 **Each promise Purser makes about money, argued with the code that enforces it, its tests, its CI job and its record.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Nine money invariants, each with its code, tests, CI job and record](https://img.shields.io/badge/money_invariants-9_%C2%B7_code%2C_tests%2C_CI_job%2C_record-007f78?style=flat-square&labelColor=0b1c2c)](#assurance-case-each-invariant-the-code-that-holds-it-its-tests-and-the-record)&nbsp;[![Every link, function and CI job named here checked by test/assurance.test.ts](https://img.shields.io/badge/links_and_functions-checked_by_test%2Fassurance.test.ts-007f78?style=flat-square&labelColor=0b1c2c)](../test/assurance.test.ts)&nbsp;[![No outside audit or penetration test](https://img.shields.io/badge/outside_audit-none_%C2%B7_no_pen_test-46596a?style=flat-square&labelColor=0b1c2c)](#the-rest-of-the-assurance-case)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Twelve money invariants, each with its code, tests, CI job and record](https://img.shields.io/badge/money_invariants-12_%C2%B7_code%2C_tests%2C_CI_job%2C_record-007f78?style=flat-square&labelColor=0b1c2c)](#assurance-case-each-invariant-the-code-that-holds-it-its-tests-and-the-record)&nbsp;[![Every link, function and CI job named here checked by test/assurance.test.ts](https://img.shields.io/badge/links_and_functions-checked_by_test%2Fassurance.test.ts-007f78?style=flat-square&labelColor=0b1c2c)](../test/assurance.test.ts)&nbsp;[![No outside audit or penetration test](https://img.shields.io/badge/outside_audit-none_%C2%B7_no_pen_test-46596a?style=flat-square&labelColor=0b1c2c)](#the-rest-of-the-assurance-case)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [The invariants](#assurance-case-each-invariant-the-code-that-holds-it-its-tests-and-the-record) · [The rest of the case](#the-rest-of-the-assurance-case) · [Controls matrix](controls-matrix.md) · [Security](security.md) · [Zero trust](zero-trust.md)
 
@@ -54,6 +54,9 @@ flowchart TB
   G --> I7["A canary account:<br/>refused, alert raised"]
   G --> I8["Parts under the limit<br/>that pass it: to the CFO"]
   G --> I9["A critical alarm:<br/>paused an hour at most,<br/>the stop stays the CFO's"]
+  G --> I10["A person stops every<br/>payment at once; a<br/>passkey starts them again"]
+  G --> I11["A held invoice:<br/>carrying on only<br/>ends the hold"]
+  G --> I12["A payment file the bank<br/>has is not handed<br/>out again"]
   I1 & I2 & I3 & I4 & I5 & I6 & I7 & I8 & I9 --> E["Each: the function that enforces it,<br/>its tests, the CI job, the record"]
   E -.-> NO["Not argued: an outside audit<br/>or a penetration test"]
   classDef purser fill:#5996f9,stroke:#246bdd,color:#ffffff
@@ -81,6 +84,22 @@ The table above argues the money invariants one by one. The other parts of the c
   validation, hardening, cryptography, and the assumptions the case rests on).
 - **The layers tested against each other:** [zero-trust.md](zero-trust.md), generated from a run of the attacks on the
   real code.
+- **A company's files are encrypted at rest under its own key (22 December):** documents, received mail, the archive and
+  exports ([cloud/src/sealedFiles.ts](../cloud/src/sealedFiles.ts)), and the documents and scans' text its engine keeps
+  ([cloud/src/engine/fileKey.ts](../cloud/src/engine/fileKey.ts), [src/db/ledgerSeal.ts](../src/db/ledgerSeal.ts)), each
+  bound to the company and its place, their keys wrapped under the company's data key or its own KMS key. Another
+  company's file, a moved one, one changed by a byte, or a plain one in an encrypted one's place is refused: it is not
+  shown and no new payment is made from it, with a security event. (Terms made before a file stopped opening stand: the CFO
+  signs them as they are and the executor pays exactly those.) A sealing key exchanged by mistake makes no new data key and
+  encrypts nothing, so putting the right one back loses no file. The SHA-256 of a document, the audit chain and `terms_sha256` stay over the plain
+  bytes. Not end to end: Purser opens the files to do its work; and the searched bookkeeping columns are not encrypted by
+  Purser ([what is and is not](privacy/data-inventory.md#a-companys-data-at-rest-in-purser-cloud-what-purser-encrypts),
+  [key-management.md](security/key-management.md#the-companys-files);
+  [cloud-sealed-files.test.ts](../test/cloud-sealed-files.test.ts),
+  [cloud-engine-sealed-docs.test.ts](../test/cloud-engine-sealed-docs.test.ts),
+  [cloud-sealed-files-portal.test.ts](../test/cloud-sealed-files-portal.test.ts),
+  [cloud-sealed-files-migration.test.ts](../test/cloud-sealed-files-migration.test.ts),
+  [cloud-sealing-key-exchanged.test.ts](../test/cloud-sealing-key-exchanged.test.ts)). No run record yet: tests only.
 - **Tenant scope, and its one recorded exception (5 December):** every Purser Cloud query carries the tenant id, but
   for the platform's own security log shipping ([cloud/src/logShip.ts](../cloud/src/logShip.ts)): it reads
   `security_log` for all companies, in order, and sends it to the one sink the platform's owner set (`LOG_SINK_URL`), as

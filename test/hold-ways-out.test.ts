@@ -7,6 +7,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { holdChallengeOf, holdStatementSha256 } from "../cloud/src/holdActions.js";
 import { SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES } from "../cloud/src/stepUp.js";
+import { audit } from "../src/audit/log.js";
+import { activeAlarmPause, ALARM_PAUSE_EVENTS, armAlarmPause } from "../src/policy/alarmPause.js";
 import { invoiceCase } from "../src/ap/checks.js";
 import { recheck } from "../src/ap/inbox.js";
 import { apInvoice } from "../src/ap/store.js";
@@ -107,6 +109,32 @@ describe("\"I checked it, carry on\", refused", { timeout: 60_000 }, () => {
     expect(events(inv.id, "ap.hold_cleared")).toEqual([]);
   });
 
+  it("during the CFO's emergency stop, and during an alarm pause: at the challenge and in the engine itself, in words", async () => {
+    const db = ledgers.get(A.id)!, inv = await upload(bill("BTX-H-15", { words: STEER, net: "315.00", vat: "59.85", total: "374.85" }));
+    const proof = await prove(inv.id);
+    const refused = async (words: RegExp) => {
+      expect((await ask(inv.id)).json).toMatchObject({ code: "stopped" });
+      expect((await clear(inv.id, proof)).json).toMatchObject({ code: "stopped" });
+      const out = await c.env.engine!(A.id).clearInvoiceHold({ person: "u", invoice_id: inv.id, note: NOTE, hold_sha256: inv.hold!.hold_sha256 });
+      expect(out).toMatchObject({ ok: false, code: "stopped" });
+      expect((out as { reason: string }).reason).toMatch(words);
+      expect((out as { reason: string }).reason).not.toContain("undefined");
+      expect((await read(inv.id)).status).toBe("needs_review");
+    };
+    const freeze = (v: string) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('freeze', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(v, new Date().toISOString());
+    freeze("on");
+    try { await refused(/emergency stop/i); } finally { freeze("off"); }
+    const armed = armAlarmPause(db, { trigger: "tamper-alarm", alarm_at: new Date().toISOString(), reason: "a test alarm", by: "system" });
+    expect(armed).toMatchObject({ outcome: "armed" });
+    const pause = activeAlarmPause(db)!;
+    await refused(/critical alarm/);
+    // As the owner's own lift is recorded: the pause is over, and only then the hold ends.
+    audit(db, "human", ALARM_PAUSE_EVENTS.lifted, pause.id, { pause_id: pause.id });
+    expect(activeAlarmPause(db)).toBeNull();
+    expect(events(inv.id, "ap.hold_cleared")).toEqual([]);
+    expect((await clear(inv.id, proof)).status).toBe(200);
+  });
+
   it("once a new reason came up since the reasons were shown, or the invoice changed: nothing is cleared", async () => {
     const db = ledgers.get(A.id)!;
     const inv = await upload(bill("BTX-H-05", { words: STEER, net: "303.00", vat: "57.57", total: "360.57" }));
@@ -129,7 +157,7 @@ describe("\"I checked it, carry on\", refused", { timeout: 60_000 }, () => {
     for (const [bad, next] of [
       [f("bank_details_changed"), "callback"], [f("possible_fraud", { level: "block" }), "callback"], [f("possible_duplicate", { of: "AP-1", other_supplier: true, twin_of: "AP-1" }), "compare"],
       [f("possible_duplicate", { of: "AP-1" }), "reject"], [f("duplicate", { level: "block" }), "reject"], [f("sender_unverified", { level: "block" }), "reject"], [f("sender_unverified", { level: "severe" }), "reject"],
-      [f("missing_fields"), "reject"], [f("credit_note"), "reject"], [f("canary", { level: "block" }), "reject"], [f("a_code_of_tomorrow"), "reject"],
+      [f("missing_fields"), "reject"], [f("corrected"), "reject"], [f("reference_wrong"), "reject"], [f("credit_note"), "reject"], [f("canary", { level: "block" }), "reject"], [f("a_code_of_tomorrow"), "reject"],
     ] as [HeldFinding, string][]) for (const all of [[bad], [f("read_from_scan"), bad], [bad, f("pressure_language")]]) expect(holdWays(all), bad.code).toMatchObject({ clear: false, next, because: bad.code });
     // A change of bank announced by a supplier not on file: there is no account to hold it against.
     expect(holdWays([f("bank_change_language"), f("new_supplier", { level: "wait" })])).toMatchObject({ clear: false, next: "callback" });

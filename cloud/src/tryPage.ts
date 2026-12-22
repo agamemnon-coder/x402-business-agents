@@ -88,7 +88,7 @@ p { margin: 0 0 12px; }
 .band .mode.live { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; } /* 14 Nov, jury: a neutral pill with an accent dot; the warm colour under "test money" read as an error */
 .band .mode.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 600 16px/1.2 var(--font); text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.btn.primary { background: var(--muted); color: var(--btn-ink, var(--text)); border-color: var(--track); } /* 30 Nov audit: dark ink on the light dark-mode accent, as Home's primary button (src/ui/premium.ts --btn-ink); white on #98bfff was 1.86:1 */
+.btn.primary { background: var(--muted); color: var(--btn-ink, var(--text)); border-color: var(--track); } /* 30 Nov audit: dark ink on the light dark-mode accent, as Home's primary button (src/ui/premium.ts --btn-ink); white on #3fd0bf was 1.86:1 */
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 16px; margin-top: 8px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: progress; }
 .btn.skel { min-height: 46px; border-radius: 14px; border-color: transparent; background: var(--card); }
@@ -1281,7 +1281,8 @@ function drawResult(box,r,ms){
       // the same total can be cleared here (the inbox's own person's path), then signed as always; every hold can be
       // rejected. Other holds (a number match, new bank details, a new supplier) are never cleared this way.
       const id=encodeURIComponent(inv.id);
-      const clearable=inv.status==='needs_review'&&Array.isArray(inv.findings)&&inv.findings.some((f)=>f&&f.code==='possible_duplicate'&&f.twin_of);
+      // Only the pairs shown above are cleared (why.pairs); one that is not on this screen is asked about on its own.
+      const clearable=inv.status==='needs_review'&&Array.isArray(why.pairs)&&why.pairs.length>0;
       const rejectable=['blocked','needs_review','needs_vendor'].indexOf(inv.status)>=0;
       const said=el('div','');said.setAttribute('role','status');
       const another=btn(C.work.another,!clearable);another.addEventListener('click',()=>show('invoice'));
@@ -1289,10 +1290,12 @@ function drawResult(box,r,ms){
       const reject=rejectable?btn(C.work.reject):null;
       if(clear)clear.addEventListener('click',async()=>{
         clear.disabled=true;if(reject)reject.disabled=true;said.replaceChildren();
-        const r2=await api('POST','/v1/engine/invoices/'+id+'/clear');
+        const r2=await api('POST','/v1/engine/invoices/'+id+'/clear',{twins:why.pairs});
         if(S.screen!=='work')return;
         const next=r2.json&&r2.json.invoice;
         if(r2.status===200&&next&&next.status==='ready'){show('approve',{invoice:next});return}
+        // Cleared, and still waiting on something else (another invoice nobody was asked about yet): shown as it stands now.
+        if(r2.status===200&&next){show('work',{kind:'reload',invoice:next});return}
         clear.disabled=false;if(reject)reject.disabled=false;said.replaceChildren(note(words(r2.json,C.work.failed)));
       });
       if(reject)reject.addEventListener('click',async()=>{

@@ -117,6 +117,8 @@ export function askWithFallback(primary: AskModel, fallback: AskModel | null, lo
       } catch (e) {
         if (said || !aiUnavailable(e) || breakerState("workers_ai", now()) === "open") throw e;
       }
+      // The company's own "read without AI", asked again: a fallback model is a model too.
+      if (req.stop && (await Promise.resolve().then(req.stop).catch(() => "company_off"))) throw Object.assign(new Error("company_off"), { micros: 0 });
       log(AI_EVENTS.fallthrough, { from: "anthropic", to: "workers_ai", why: "unavailable" });
       used = second({ ...req, tools: undefined, toolChoice: undefined });
       try {
@@ -144,5 +146,6 @@ export function askWithFallback(primary: AskModel, fallback: AskModel | null, lo
     };
   };
   if (primary.countTokens) model.countTokens = primary.countTokens;
+  model.claudeOnly = primary;
   return model;
 }

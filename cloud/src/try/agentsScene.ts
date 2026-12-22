@@ -73,7 +73,7 @@ screen('agents',{heading:AG.heading,band:false,draw(box){
   ORDER.forEach((k,i)=>rail.append(el('li','',[el('span','agr-b',el('span','agr-f')),el('span','agr-l',[el('span','agr-n',String(i+1).padStart(2,'0')),el('span','agr-t',AG.steps[k].title)])])));
   // The stage and its world.
   const D='M60 200 C 300 90, 640 300, 940 170';
-  const grad=agSvg('linearGradient',{id:'ag-g',x1:'0',x2:'1'},[['0','#1e3a6e'],['.5','#6ea0ff'],['1','#a8c6ff']].map(([o,c])=>agSvg('stop',{offset:o,'stop-color':c})));
+  const grad=agSvg('linearGradient',{id:'ag-g',x1:'0',x2:'1'},[['0','#132536'],['.5','#3fd0bf'],['1','#3fd0bf']].map(([o,c])=>agSvg('stop',{offset:o,'stop-color':c})));
   const strand=agSvg('svg',{viewBox:'0 0 1000 400',preserveAspectRatio:'none','class':'ag-strand','aria-hidden':'true'},[agSvg('defs',{},[grad]),...['k0','k1','k2','k3'].map((c)=>agSvg('path',{d:D,'class':c}))]);
   const mark=(k,label)=>el('div','ag-node ag-'+k,[el('span','ag-mk',icon('agent',38)),el('span','ag-nl',label)]);
   const pk=el('div','ag-pk',[icon('file-check',16),el('b','ag-pka','')]);
@@ -315,7 +315,7 @@ ul.ag-checks li { display: inline-flex; align-items: center; gap: 8px; font-size
 .ag-stamp { right: 6%; top: 18%; color: #ffd0d1; border: 1px solid rgba(255,107,112,.6); background: rgba(40,8,14,.9); }
 .ag-stamp b, .ag-ask b { font-weight: 400; }
 .agst[data-at="2"][data-res="replayed"] .ag-stamp { opacity: 1; transform: rotate(-4deg); transition-delay: 1.4s; }
-.ag-ask { left: 50%; top: 62%; color: var(--text); border: 1px solid var(--line); background: rgba(14,32,70,.95); }
+.ag-ask { left: 50%; top: 62%; color: var(--text); border: 1px solid var(--line); background: rgba(19, 37, 54,.95); }
 .agst[data-at="3"][data-res="needs_cfo"] .ag-ask { opacity: 1; transform: translate(-50%, 0); transition-delay: 2.2s; } .agst[data-at="4"] .ag-ask { opacity: 1; transform: translate(-50%, 0); }
 .ag-meter { position: absolute; left: 8%; right: 8%; bottom: 7%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; font-size: 14px; color: var(--muted); z-index: 2; }
 .ag-ml b { font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }

@@ -47,6 +47,9 @@ export const SIGNIN_FAILED = "/business?signin=failed#pilot";
  */
 export const PILOT_FIVE_DONE = "/pilot#signed-in";
 export const PILOT_FIVE_FAILED = "/pilot?signin=failed";
+/** The same way back for someone reading the trial in Dutch (?to=pilot&lang=nl): never any other address. */
+const PILOT_FIVE_NL: Readonly<Record<string, string>> = { [PILOT_FIVE_DONE]: "/pilot?lang=nl#signed-in", [PILOT_FIVE_FAILED]: "/pilot?signin=failed&lang=nl", "/pilot": "/pilot?lang=nl" };
+const inTheirLanguage = (path: string, nl: boolean): string => (nl ? PILOT_FIVE_NL[path] ?? path : path);
 
 export interface ProviderSpec {
   authorize: string;
@@ -106,7 +109,7 @@ export async function signinKey(secret: string): Promise<CryptoKey> {
 }
 
 const Provider = z.enum(SIGNIN_PROVIDERS);
-const Flow = z.strictObject({ k: z.literal("flow"), p: Provider, s: z.string().regex(/^[A-Za-z0-9_-]{43}$/), v: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/), n: z.string().regex(/^[A-Za-z0-9_-]{22,64}$/), exp: z.number().int(), r: z.literal("pilot").optional() });
+const Flow = z.strictObject({ k: z.literal("flow"), p: Provider, s: z.string().regex(/^[A-Za-z0-9_-]{43}$/), v: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/), n: z.string().regex(/^[A-Za-z0-9_-]{22,64}$/), exp: z.number().int(), r: z.literal("pilot").optional(), l: z.literal("nl").optional() });
 // sid: the account's fixed id at its provider (Google's sub, Microsoft's tid:oid, GitHub's numeric id), the trial's only
 // notion of who someone is (a provider may name any e-mail address; the account's id it issues itself).
 const Identity = z.strictObject({ k: z.literal("id"), p: Provider, name: z.string().max(PILOT_LIMITS.name), email: z.string().max(PILOT_LIMITS.email).regex(EMAIL_SHAPE), sid: z.string().regex(/^[A-Za-z0-9:_.-]{1,200}$/).optional(), exp: z.number().int() });
@@ -302,10 +305,10 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   if (step === "start") {
     // Only from this site's own page (or typed by the person): another site may not start a sign-in, which would send
     // the pilot request in the visitor's name. Back to the form, nothing set, one word in the log.
-    const back = url.searchParams.get("to") === "pilot" ? { r: "pilot" as const } : {};
+    const back: { r?: "pilot"; l?: "nl" } = url.searchParams.get("to") === "pilot" ? { r: "pilot" as const, ...(url.searchParams.get("lang") === "nl" ? { l: "nl" as const } : {}) } : {};
     if (!startedHere(req)) {
       log({ level: "warn", event: "pilot_signin", provider, ok: false, fault: "cross-site" });
-      return redirect(back.r ? PILOT_FIVE_FAILED : SIGNIN_FAILED);
+      return redirect(inTheirLanguage(back.r ? PILOT_FIVE_FAILED : SIGNIN_FAILED, back.l === "nl"));
     }
     const verifier = randomB64u(48), state = randomB64u(32), nonce = randomB64u(24);
     const challenge = b64u(await crypto.subtle.digest("SHA-256", enc.encode(verifier)));
@@ -324,7 +327,7 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   const toPilot = flow?.r === "pilot";
   const fail = (fault: SigninFault) => {
     log({ level: "warn", event: "pilot_signin", provider, ok: false, fault });
-    return redirect(fault === "denied" ? (toPilot ? "/pilot" : SIGNIN_DONE) : toPilot ? PILOT_FIVE_FAILED : SIGNIN_FAILED, [["set-cookie", clearCookie(FLOW_COOKIE)]]);
+    return redirect(inTheirLanguage(fault === "denied" ? (toPilot ? "/pilot" : SIGNIN_DONE) : toPilot ? PILOT_FIVE_FAILED : SIGNIN_FAILED, flow?.l === "nl"), [["set-cookie", clearCookie(FLOW_COOKIE)]]);
   };
   const state = url.searchParams.get("state") ?? "";
   if (!flow || flow.p !== provider || !(await sameSecret(state, flow.s))) return fail("state");
@@ -336,7 +339,7 @@ export async function pilotSigninResponse(req: Request, env: Record<string, unkn
   if (!who.ok) return fail(who.fault);
   const id = await seal(key, { k: "id", p: provider, name: who.name, email: who.email, ...(who.sid ? { sid: who.sid } : {}), exp: now + IDENTITY_TTL_MS });
   log({ level: "info", event: "pilot_signin", provider, ok: true });
-  const out = redirect(toPilot ? PILOT_FIVE_DONE : SIGNIN_DONE, [["set-cookie", clearCookie(FLOW_COOKIE)], ["set-cookie", setCookie(IDENTITY_COOKIE, id, Math.floor(IDENTITY_TTL_MS / 1000))]]);
+  const out = redirect(inTheirLanguage(toPilot ? PILOT_FIVE_DONE : SIGNIN_DONE, flow.l === "nl"), [["set-cookie", clearCookie(FLOW_COOKIE)], ["set-cookie", setCookie(IDENTITY_COOKIE, id, Math.floor(IDENTITY_TTL_MS / 1000))]]);
   return out;
 }
 

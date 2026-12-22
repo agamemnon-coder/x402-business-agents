@@ -29,12 +29,12 @@
 
 | Store | Holds | Backed up by | Window | Today |
 |---|---|---|---|---|
-| **D1** `purser-cloud` (and `purser-try`) | Every company's rows: people, keys, invoices, the ledger, the audit chain, security events | Cloudflare **D1 Time Travel**: restore the whole database to any minute | 30 days on Workers Paid, 7 on Free ([Cloudflare's page](https://developers.cloudflare.com/d1/reference/time-travel/), read 30 November 2026) | Automatic; **never rehearsed**. The account's plan, so the window, is not recorded |
+| **D1** `purser-cloud` (and `purser-try`) | Every company's rows: people, keys, invoices, the ledger, the audit chain, security events | Cloudflare **D1 Time Travel**: restore the whole database to any minute | 30 days on Workers Paid, 7 on Free ([Cloudflare's page](https://developers.cloudflare.com/d1/reference/time-travel/), read 30 November 2026) | Automatic; **never rehearsed**. The account's plan, so the window, is not recorded. **Three tables do not go back with it** (22 December): `tenant_deks`, `sealed_files` and `engine_file_keys` hold the only keys to the companies' files; the script copies them before and puts them back after |
 | **R2** documents bucket | Invoice documents, e-mails, the engines' vaults, staged exports | **Nothing.** R2 has no point-in-time restore here and no second copy is made | none | A document is written once under its SHA-256 and never changed, so the risk is deletion, not change. **A gap:** a deleted or lost bucket is not recoverable |
 | **Durable Objects** `CompanyEngine` (SQLite) | Each company's engine: its ledger, approval passkeys, the `company_key` the payout request ids derive from | Cloudflare's **point-in-time recovery** of SQLite-backed objects, per object, through the storage API | 30 days ([Cloudflare's post](https://blog.cloudflare.com/sqlite-in-durable-objects)) | **No code or command uses it yet**: a restore needs a one-off Worker calling the object's bookmark API. Never rehearsed |
-| **Durable Objects** `RelayObject` (the site's Worker) | The approval relay's state; pilot requests | The same point-in-time recovery | 30 days | Not used; never rehearsed |
+| **Durable Objects** `RelayObject` (the site's Worker) | The approval relay's state; pilot requests, the Growth desk and the owner's records of companies | The same point-in-time recovery | 30 days ([Cloudflare's page](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api), read 22 December 2026) | Not used; never rehearsed. A restore brings back what was erased since: erase it again first |
 | **A company's export** | Every row of every table but secrets, and the document list | The company itself (`POST /v1/export/staged`), and the import (`importTenant`, [cloud/src/restore.ts](../../cloud/src/restore.ts)) | As long as the company keeps it | Tested in code, both hash chains and every document checked before anything is written; **no route or command runs an import in production** |
-| **Worker secrets** (`SESSION_SECRET`, `OAUTH_TOKEN_KEY`, the admin token's hash) | Keys | **Nothing.** Cloudflare does not show a secret again | none | Losing `OAUTH_TOKEN_KEY` means owners connect their accounts and set their alert targets again ([data-inventory.md](../privacy/data-inventory.md#secrets-at-rest-in-purser-cloud)) |
+| **Worker secrets** (`SESSION_SECRET`, `OAUTH_TOKEN_KEY`, the admin token's hash) | Keys | **Nothing.** Cloudflare does not show a secret again | none | `OAUTH_TOKEN_KEY` is set: never set a new one ([key-management.md](../security/key-management.md#the-sealing-key-set-and-left-alone)). Losing it means that, since 22 December, **no company's files open again** ([key-management.md](../security/key-management.md#the-companys-files)), and owners connect their accounts and set their alert targets again ([data-inventory.md](../privacy/data-inventory.md#secrets-at-rest-in-purser-cloud)) |
 | **The repository** | Code, docs, the records | GitHub, and each clone | — | Releases signed ([release-verification.md](../security/release-verification.md)) |
 
 ## Targets
@@ -74,7 +74,8 @@ step is recorded in the [drill record](#drill-record).
    it), so the drill uses a dedicated drill database, never production: create `purser-drill` (`--location weur`),
    load test companies into it, note the bookmark (`wrangler d1 time-travel info purser-drill`), change and delete some
    rows, then `wrangler d1 time-travel restore purser-drill --bookmark=<the bookmark>` and check the rows are back.
-   Run the cloud against it. Time it.
+   Run the cloud against it. Time it. Copy `tenant_deks`, `sealed_files` and `engine_file_keys` before and put them back after, as
+   the script does on production (its `drill` rehearses that with a made-up row), and open a file stored after the bookmark: without its row it does not open.
 3. **A company from its export.** Import the test company's staged export into a fresh company (`importTenant`). It
    must refuse to write unless both hash chains verify and every document matches its SHA-256. Compare the reports.
 4. **The engine.** For the test company's `CompanyEngine`, restore a scratch copy to the same point (a one-off Worker
@@ -104,7 +105,7 @@ Since 5 December (`src/ops/offsiteBackup.ts`; [runbook.md](../runbook.md#recover
 |---|---|---|
 | The runner's ledger | `npm run backup:offsite -- ledger --to <owner.pub>` (the runner's scheduler, nightly) | The second location: `PURSER_BACKUP_DEST` (https PUT/GET) or `--dest dir:<path>` outside any repository |
 | Purser Cloud's D1 (purser-cloud and purser-try, a job each) | `offsite-backup.yml`, nightly: `wrangler d1 export`, then `npm run backup:offsite -- d1` | The same |
-| D1 in place, to a minute | `npm run cloud:time-travel -- restore …` (the undo bookmark first; production only with `--confirm <name>`) | Cloudflare's Time Travel window |
+| D1 in place, to a minute | `npm run cloud:time-travel -- restore …` (the undo bookmark first; production only with `--confirm <name>` and `--keys-file <new file>`: `tenant_deks`, `sealed_files` and `engine_file_keys` are copied there first and put back after; delete the file once the restore is checked) | Cloudflare's Time Travel window |
 
 Each backup is checked before it is sealed (integrity, every table's rows, every hash chain), sealed with X-Wing to the
 owner's recipient key with its facts in a sealed manifest, pushed, and read back. The owner's secret key alone opens it:

@@ -91,6 +91,16 @@ describe("a sign-in from /pilot", () => {
     }
   });
 
+  it("someone reading in Dutch comes back to the Dutch page, done, cancelled or failed; any other language is English", async () => {
+    const w = world();
+    const go = async (to: string, query: string) => { const s = await w.begin("google", to); return (await w.ask(`${signinCallbackPath("google")}?state=${s.state}&${query}`, { cookie: `${FLOW_COOKIE}=${s.flow}` })).headers.get("location"); };
+    expect(await go("?to=pilot&lang=nl", "code=c0de")).toBe("/pilot?lang=nl#signed-in");
+    expect(await go("?to=pilot&lang=nl", "error=access_denied")).toBe("/pilot?lang=nl");
+    expect(await go("?to=pilot&lang=nl", "code=%20")).toBe("/pilot?signin=failed&lang=nl");
+    expect(await go("?to=pilot&lang=//evil.example", "code=c0de")).toBe(PILOT_FIVE_DONE);
+    expect(await go("?lang=nl", "code=c0de")).toBe(SIGNIN_DONE);
+  });
+
   it("cancelled consent goes back to /pilot with nothing set", async () => {
     const w = world();
     const s = await w.begin("microsoft");

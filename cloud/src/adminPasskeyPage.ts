@@ -16,17 +16,17 @@ export const adminPasskeyCsp = (n: string) =>
 // 11 Dec 2026 (the owner: "a tighter screen; there seems to be no security on it"; then: "all security is Purser Security": its mark on top): the site's navy, one card, and what
 // guards the step said on it: the key is never kept, the passkey never leaves the device, every admin action asks it.
 const CSS = `:root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;color:#edf3ff;background:radial-gradient(60% 50% at 80% 0%,rgba(124,196,255,.12),transparent 70%),#020814;-webkit-font-smoothing:antialiased}
-main{width:100%;max-width:460px;padding:28px 24px;border-radius:20px;background:linear-gradient(180deg,rgba(10,22,48,.92),rgba(5,13,30,.92));border:1px solid rgba(124,196,255,.18);box-shadow:0 30px 70px -30px rgba(0,0,0,.9)}
-.brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}.brand svg{flex:none;filter:drop-shadow(0 10px 24px rgba(110,160,255,.35))}.brand span{display:flex;align-items:baseline;gap:10px}.brand b{font-size:20px;font-weight:600;letter-spacing:-.01em}.brand em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:.32em;color:#7cc4ff}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;color:#edf3ff;background:radial-gradient(60% 50% at 80% 0%,rgba(63, 208, 191,.12),transparent 70%),#020814;-webkit-font-smoothing:antialiased}
+main{width:100%;max-width:460px;padding:28px 24px;border-radius:20px;background:linear-gradient(180deg,rgba(19, 37, 54,.92),rgba(5,13,30,.92));border:1px solid rgba(63, 208, 191,.18);box-shadow:0 30px 70px -30px rgba(0,0,0,.9)}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}.brand svg{flex:none;filter:drop-shadow(0 10px 24px rgba(63, 208, 191,.35))}.brand span{display:flex;align-items:baseline;gap:10px}.brand b{font-size:20px;font-weight:600;letter-spacing:-.01em}.brand em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:.32em;color:#3fd0bf}
 h1{font-size:24px;font-weight:400;letter-spacing:-.02em;margin:0 0 6px}.muted{color:#a8b7d4;font-size:14.5px;margin:0}
-ul{list-style:none;margin:18px 0 4px;padding:0;display:grid;gap:8px}li{display:flex;gap:10px;align-items:center;font-size:13.5px;color:#c6d6f0}
-li i{flex:none;width:8px;height:8px;border-radius:50%;background:#6ea0ff;box-shadow:0 0 8px #6ea0ff}
+ul{list-style:none;margin:18px 0 4px;padding:0;display:grid;gap:8px}li{display:flex;gap:10px;align-items:center;font-size:13.5px;color:#e2eaec}
+li i{flex:none;width:8px;height:8px;border-radius:50%;background:#3fd0bf;box-shadow:0 0 8px #3fd0bf}
 label{display:block;margin:20px 0 6px;font-size:13px;font-weight:500;color:#a8b7d4}
-input{width:100%;padding:13px 14px;font:inherit;color:#edf3ff;background:#030b1c;border:1px solid rgba(124,196,255,.22);border-radius:12px;outline:none}
-input:focus{border-color:#7cc4ff;box-shadow:0 0 0 4px rgba(124,196,255,.16)}
-button{margin-top:16px;width:100%;min-height:52px;font:inherit;font-weight:500;border:0;border-radius:14px;color:#04112a;background:linear-gradient(112deg,#c3e2ff,#8ccbff 60%,#5fb1ff);box-shadow:0 12px 30px -12px rgba(80,160,255,.6);cursor:pointer}
-#out{margin:16px 0 0;white-space:pre-wrap;font-size:14px;color:#c6d6f0}#out:empty{display:none}`;
+input{width:100%;padding:13px 14px;font:inherit;color:#edf3ff;background:#030b1c;border:1px solid rgba(63, 208, 191,.22);border-radius:12px;outline:none}
+input:focus{border-color:#3fd0bf;box-shadow:0 0 0 4px rgba(63, 208, 191,.16)}
+button{margin-top:16px;width:100%;min-height:52px;font:inherit;font-weight:500;border:0;border-radius:14px;color:#132536;background:linear-gradient(112deg,#e2eaec,#3fd0bf 60%,#3fd0bf);box-shadow:0 12px 30px -12px rgba(63, 208, 191,.6);cursor:pointer}
+#out{margin:16px 0 0;white-space:pre-wrap;font-size:14px;color:#e2eaec}#out:empty{display:none}`;
 
 const JS = `const b64u=(b)=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));

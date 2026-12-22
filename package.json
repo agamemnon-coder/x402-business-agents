@@ -390,6 +390,9 @@
     "scorecard": "tsx src/cli/scorecard.ts",
     "voice-takes": "tsx src/cli/voiceTakes.ts",
     "social:github": "tsx scripts/social-github.ts",
+    "deadlines": "tsx scripts/company-deadlines.ts",
+    "innovationhub": "tsx scripts/innovationhub.ts",
+    "company:answers": "tsx scripts/company-answers.ts",
     "ct-watch": "tsx src/ops/ctWatch.ts",
     "cloud:oauth-check": "tsx cloud/scripts/oauthCheck.ts",
     "cloud:mail-route": "tsx scripts/cloud-mail-route.ts"

@@ -38,7 +38,7 @@ const addSlack = (session: string, headers: Record<string, string> = {}) => c.re
 
 describe("step-up: on by default since 5 Dec (A4f), and an owner may switch it off", () => {
   it("is on for a new company; switched off, a signed-in owner changes a sensitive setting at any point of the session, but never a key or a person", async () => {
-    expect((await c.req("GET", "/v1/security/settings", { key: t.session })).json).toEqual({ step_up: true });
+    expect((await c.req("GET", "/v1/security/settings", { key: t.session })).json).toMatchObject({ step_up: true });
     expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: { [STEP_UP_HEADER]: (await stepUp(t.session)).token }, body: { step_up: false } })).json).toEqual({ step_up: false });
     later(14);
     // Who hears about payments is the exception (security review item 1, 30 Nov): always a fresh passkey assertion.

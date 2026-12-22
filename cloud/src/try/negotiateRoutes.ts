@@ -57,7 +57,8 @@ export function negotiateClaudeOf(sql: Sql, engineClaude: string | undefined, ke
       }
       return d1Spend(sql, switches, { tenantId, pool: scope?.pool ?? "smoke", address: scope?.addr ?? null }).reserve();
     },
-    speak: (budget) => claudeSpeak(key, budget, fetcher, undefined, base),
+    // The company's own choice again before every turn, and before a retry (src/lib/aiChain.ts), as the engine's Claude.
+    speak: (budget) => claudeSpeak(key, budget, fetcher, undefined, base, async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null)),
   });
 }
 

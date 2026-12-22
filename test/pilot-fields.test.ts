@@ -48,7 +48,7 @@ describe("the optional fields", () => {
   it("stores them with the request, gives them to the owner, and deletes them with it", async () => {
     let now = new Date("2026-12-15T09:00:00Z");
     const seen: string[] = [];
-    const notify: PilotNotifier = async (n) => { seen.push(n.text); return []; };
+    const notify: PilotNotifier = async (n, mail) => { expect(n.text).not.toMatch(/Phone|612345678/); seen.push(mail!.text); return []; };
     const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token", now: () => now, log: () => {}, notify });
     const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.9" }, body: JSON.stringify({ ...GOOD, phone: "+31612345678", residence: "Delft", comments: "Hi" }) }));
     expect(res.status).toBe(201);

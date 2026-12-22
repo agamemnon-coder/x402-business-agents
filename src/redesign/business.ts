@@ -462,7 +462,7 @@ ${partHtml({ id: "rails", head: "What it works with", sub: BUSINESS_HONEST, rows
 ${pilotPassHtml(PILOT_NEXT)}
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
-<div class="pr-sso" id="pilot-sso" hidden>${SSO_ORDER.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-sso-note">${esc(PILOT_SIGNIN_NOTE)}</p><button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form">${esc(PILOT_WITH_MAIL)}</button></div>
+<div class="pr-sso" id="pilot-sso" hidden>${SSO_ORDER.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-sso-note">${esc(PILOT_SIGNIN_NOTE)}</p><button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form">${icon("mail", 20)}${esc(PILOT_WITH_MAIL)}</button></div>
 <p class="pr-who" id="pilot-who" role="status" hidden>${icon("check", 16)}<span id="pilot-who-t"></span></p>
 <form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post" aria-labelledby="bzf-h" novalidate>
 ${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
@@ -528,7 +528,7 @@ const ONE_CSS = `.op { padding: 22px 0 28px; }
 @media print {
   @page { size: A4; margin: 10mm; }
   /* On paper always light, whatever the screen's theme. */
-  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] { --bg: #ffffff; --surface: #ffffff; --sunken: #f1f3f7; --border: #d5d9e0; --text: #0b1220; --muted: #4b5466; --faint: #586174; --accent: #4382e8; --accent-soft: #eef0ff; --ok: #0b7d43; color-scheme: light; }
+  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] { --bg: #ffffff; --surface: #ffffff; --sunken: #f1f3f7; --border: #d5d9e0; --text: #0b1220; --muted: #4b5466; --faint: #586174; --accent: #007f78; --accent-soft: #eef0ff; --ok: #0b7d43; color-scheme: light; }
   body { background: #fff !important; color: #0b1220 !important; }
   header.top, .awx-row, footer.foot, .op-bar, .noprint { display: none !important; }
   .op { padding: 0; } .op .wrap { max-width: none; gap: 0; }

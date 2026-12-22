@@ -7,6 +7,7 @@ import { pdfText } from "../src/ap/pdfText.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { invoicePdf } from "../src/engine/invoicePdf.js";
 import { CLEAN } from "../src/engine/tryWorld.js";
+import type { DB } from "../src/db/open.js";
 import { copyInputs, copyNumbers, copyRangeRefusal, heldByChecks, PRACTICE } from "../src/lib/practiceCopy.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -19,8 +20,9 @@ const bill = (vendor: string, no: string, iban: string, total = "1,190.00", net 
   `Subtotal EUR ${net}`, `VAT 19% EUR ${vat}`, `Total due EUR ${total}`, `IBAN: ${iban.replace(/(.{4})/g, "$1 ").trim()}`, "BIC: ABNANL2A", `Payment reference: ${no}`,
 ].join("\n");
 interface Inv { id: string; status: string; payable: boolean; invoice_no: string; vendor: string; total: string; currency: string; proposal: unknown; practice_copy?: { of?: string; id?: string }; would?: { route: string; code: string | null } }
+const ledgers = new Map<string, DB>();
 let c: TestCloud, S: TestTenant, O: TestTenant;
-beforeAll(async () => { c = testCloud({ engine: true }); S = await c.tenant("bakery", { pilot: true }); O = await c.tenant("ordinary"); }, 120_000);
+beforeAll(async () => { c = testCloud({ engine: true, onLedger: (t, db) => { ledgers.set(t, db); } }); S = await c.tenant("bakery", { pilot: true }); O = await c.tenant("ordinary"); }, 120_000);
 afterAll(() => c.close());
 
 const upload = async (t: TestTenant, text: string, name: string): Promise<Inv> => {
@@ -79,6 +81,11 @@ describe("the practice copy", { timeout: 60_000 }, () => {
     const k = made.json.invoice as Inv;
     expect(k).toMatchObject({ invoice_no: "Practice-copy-MB-2026-12", total: "1190.00", currency: "EUR", status: "ready", practice_copy: { of: inv.id } });
     expect(k.vendor).not.toBe(inv.vendor);
+    // Marked as practice where it came in, and its read still counts as none of the company's own.
+    const db = ledgers.get(S.id)!;
+    expect(db.prepare("SELECT json_extract(payload_json, '$.practice') AS practice FROM audit_log WHERE event = 'ap.received' AND subject = ?").get(k.id)).toEqual({ practice: 1 });
+    expect(db.prepare("SELECT json_extract(meta_json, '$.read_task') AS task FROM ap_documents WHERE sha256 = (SELECT doc_sha256 FROM ap_invoices WHERE id = ?)").get(k.id)).toEqual({ task: "engine.compose" });
+    expect(db.prepare("SELECT json_extract(payload_json, '$.practice') AS practice FROM audit_log WHERE event = 'ap.received' AND subject = ?").get(inv.id)).toEqual({ practice: null });
     // Asked again: the same one.
     const twice = await copy(S, inv.id);
     expect([twice.status, (twice.json.invoice as Inv).id]).toEqual([200, k.id]);

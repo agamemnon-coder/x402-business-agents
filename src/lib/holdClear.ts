@@ -30,8 +30,6 @@ export interface HoldWays {
 export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
   "bank_change_language", "paid_claim", "possible_duplicate", "rejected_before", "checker_hold", "ai_unavailable", "ai_reading_refused",
-  // From "correct what was read" (branch pilot-reading, 22 Dec 2026): fields a person corrected, and a payment reference that fails its own check.
-  "corrected", "reference_wrong",
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */

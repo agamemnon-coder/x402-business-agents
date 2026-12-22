@@ -15,6 +15,7 @@ export const OWN_BANK_PAGE_WORDS = {
   en: {
     pay: "Pay from your own bank", pay_s: "Purser makes a file for your own bank, for the account ending {last4}. You sign it with Face ID, like any payment.", pay_set: "Set your own account first", pay_need: "To pay from your own bank, an owner first sets the company's own account.",
     how: "This payment becomes a test file for your own bank. Purser sends it nowhere, and no Airwallex account is used.", cooling: "Signed. Its file is made when the cancel window ends.",
+    yes_file: "Yes, make the file",
     waits: "Approved. Its file is made after your cancel window, at {when}. If it is not what you meant, cancel it here.",
     test: "This is a test file. Purser sends it nowhere. Do not upload it to a real bank during the pilot.", get: "Download the test file", get_who: "Only the person who signs payments can download the file.",
     stmt: "Add your bank statement", stmt_s: "A camt.053 file (XML) from your bank says if the payment was booked. Until then this is not paid.", stmt_busy: "Reading",
@@ -39,6 +40,7 @@ export const OWN_BANK_PAGE_WORDS = {
   nl: {
     pay: "Betaal via je eigen bank", pay_s: "Purser maakt een bestand voor je eigen bank, voor de rekening die eindigt op {last4}. Je tekent met Face ID, net als elke betaling.", pay_set: "Stel eerst je eigen rekening in", pay_need: "Om via je eigen bank te betalen stelt een eigenaar eerst de rekening van het bedrijf in.",
     how: "Deze betaling wordt een testbestand voor je eigen bank. Purser verstuurt het nergens heen, en er is geen Airwallex-rekening nodig.", cooling: "Getekend. Het bestand wordt gemaakt als de annuleertijd voorbij is.",
+    yes_file: "Ja, maak het bestand",
     waits: "Goedgekeurd. Het bestand wordt gemaakt na je annuleertijd, om {when}. Bedoelde je iets anders, annuleer het dan hier.",
     test: "Dit is een testbestand. Purser verstuurt het nergens heen. Zet het tijdens de pilot niet bij een echte bank klaar.", get: "Download het testbestand", get_who: "Alleen wie betalingen tekent kan het bestand downloaden.",
     stmt: "Voeg je bankafschrift toe", stmt_s: "Een camt.053-bestand (XML) van je bank zegt of de betaling geboekt is. Tot dan is dit niet betaald.", stmt_busy: "Lezen",

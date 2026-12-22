@@ -33,7 +33,7 @@ export const netScript = (o: NetOptions): string => `
   var LAND = ${JSON.stringify(LAND)};
   var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var cs = getComputedStyle(document.documentElement);
-  var NET = (cs.getPropertyValue("--net") || "").trim() || "#7cc4ff";
+  var NET = (cs.getPropertyValue("--net") || "").trim() || "#3fd0bf";
   function rgb(h) { var m = /^#?([0-9a-f]{6})$/i.exec(h); if (!m) return [124, 196, 255]; var v = parseInt(m[1], 16); return [v >> 16, (v >> 8) & 255, v & 255]; }
   var C = rgb(NET), RED = [255, 93, 108], GRN = [168, 198, 255];
   function col(c3, a) { return "rgba(" + c3[0] + "," + c3[1] + "," + c3[2] + "," + Math.max(0, Math.min(1, a * INT)).toFixed(3) + ")"; }

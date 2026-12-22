@@ -63,7 +63,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -84,7 +85,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
+    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -143,7 +144,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 21 Dec 2026 (GDPR review): the sample invoice (15 Dec) and the sign-in's profile (20 Dec) named; the owner's
     // notice channels (worker/src/pilotDesk.ts pilotMessengers) are recipients when set. No model reads a request: the
     // Workers AI guess of 15 Dec was removed the same day with its table (test/pilot-no-ai.test.ts).
-    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based, a comment and a sample invoice (one PDF, up to 2 MB, which may show a supplier's and the company's details) when given; when the person signs in to fill in the form, the name of the provider (GitHub, Google or Microsoft), never a token, and the account's name and verified e-mail address the provider sends, which fill in the form and send the request at once; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request and its reference sent once to each of the owner's own channels that is set (ntfy, Telegram, WhatsApp through CallMeBot, Discord, or e-mail to the owner's own address through Cloudflare) and a confirmation e-mail to the person; no AI model reads a request",
+    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based, a comment and a sample invoice (one PDF, up to 2 MB, which may show a supplier's and the company's details) when given; when the person signs in to fill in the form, the name of the provider (GitHub, Google or Microsoft), never a token, and the account's name and verified e-mail address the provider sends, which fill in the form and send the request at once; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request sent once by e-mail to the owner's own address through Cloudflare, and only its reference and a link to each other channel the owner set (ntfy, Telegram, WhatsApp through CallMeBot, Discord); a confirmation e-mail to the person; no AI model reads a request",
     rows: ["pilot_requests"], recipients: ["cloudflare", "ntfy", "telegram", "callmebot", "discord"],
     sources: "The person, through the form; or, when they choose to sign in to fill it in, GitHub, Google or Microsoft (the provider they pick), which sends the account's name and verified e-mail address (GitHub: the primary verified address); nothing else of the account is read",
     retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job; a sample invoice ${PILOT_INVOICE_KEEP_DAYS} days at most; erased sooner on request ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
@@ -224,10 +225,10 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R18", controller: "purser", name: "Writing to companies", purpose: "Find out whether a pilot may fit a company, write to it about that by hand, and remember who asked not to be written to",
     basis: "Art. 6(1)(f) offering a business product to companies it may fit", interests: "Telling a company that is likely to have the problem Purser solves that a free test exists, with one personal message and at most two follow-ups",
     subjects: "People reached at a company's published contact address, and people who invited contact",
-    data: "The company's name and website, facts read on its own page with their passage, the one address the owner typed in and where it was found, the legal form, the messages sent and their dates; with the desk's agents switched on, the words of that page (e-mail addresses, phone numbers and account numbers taken out) and the company's name are read by Claude; an answer is read once by code for a request to stop and not kept; after a stop only the SHA-256 of the address and of the company's domain, and the day",
-    rows: ["growth_leads"], recipients: ["cloudflare", "anthropic"],
+    data: "The company's name and website, facts read on its own page with their passage, the one address the owner typed in and where it was found, the legal form, the messages sent and their dates; with the desk's agents switched on, the words of that page (e-mail addresses, phone numbers and account numbers taken out) and the company's name are read by Claude; an answer is read once by code for a request to stop and not kept, unless the owner chooses to keep that message, sealed; in the owner's record of a company its people (name, role, address and where it was found), one-line notes of calls and answers, files and the next step; after a stop only the SHA-256 of the address and of the company's domain, and the day",
+    rows: ["growth_leads", "crm_companies", "crm_links"], recipients: ["cloudflare", "anthropic"],
     sources: "The company's own website, its listing in the Dutch trade register (KvK), LinkedIn as the owner read it by hand, or the person's own invitation; each first message says which",
-    retention: "90 days when nothing was sent, 12 months after the last message, erased at once on a stop or on request; the do-not-contact hashes as long as Purser writes to companies ([inventory](../privacy/data-inventory.md#the-growth-desk-the-sites-worker))",
+    retention: "90 days when nothing was sent, 12 months after the last message or answer, and while a pilot or contract runs, erased at once on a stop or on request; the do-not-contact hashes as long as Purser writes to companies ([inventory](../privacy/data-inventory.md#the-growth-desk-the-sites-worker))",
   },
 ];
 

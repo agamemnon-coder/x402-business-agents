@@ -300,7 +300,9 @@ describe("tenant isolation", () => {
     await resealAll(sql, c.clock.now);
     expect(seen.length).toBeGreaterThan(5);
     // A sweep lists the data keys of every company (the daily job is the platform's), and each write names one.
-    const unscoped = seen.filter((q) => !/tenant_id = \?/.test(q) && !/^INSERT INTO tenant_deks \(tenant_id,/.test(q.trim()) && !/^SELECT tenant_id, id, purpose/.test(q.trim()));
+    const unscoped = seen.filter((q) => !/tenant_id = \?/.test(q) && !/^INSERT INTO tenant_deks \(tenant_id,/.test(q.trim()) && !/^SELECT tenant_id, id, purpose/.test(q.trim())
+      // Whether this cloud's sealing key is the one its data knows: the keys' public ids of all companies, nothing else (foreignSealingKeys).
+      && !/^SELECT DISTINCT kek_id, CASE WHEN wrapped LIKE 'w2\.%' THEN substr\(wrapped, 4, 8\) END AS pq_kid FROM tenant_deks$/.test(q.trim()));
     expect(unscoped).toEqual([]);
   });
 });

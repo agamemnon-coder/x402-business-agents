@@ -322,7 +322,7 @@ There are two roles. The code reads either key from the same two variables (`AIR
 
 ### The company key
 
-The key of a company's own Airwallex account, as in the main run and on 7 November.
+The key of a company's own Airwallex account (main run, 7 November), or OAuth: [real-customers.md](real-customers.md).
 
 | Resource | Endpoints | Permission |
 |---|---|---|

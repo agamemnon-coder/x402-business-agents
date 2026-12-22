@@ -5,7 +5,7 @@
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { alertingFrom, CHANNEL_ENV, deliver, evaluate, noticeRequest, SLO, transitions, UPTIME_TARGETS, type Notice } from "../src/ops/uptime.js";
+import { alertingFrom, CHANNEL_ENV, deliver, evaluate, noticeRequest, repeatNotice, SLO, transitions, UPTIME_TARGETS, type AlertState, type Notice } from "../src/ops/uptime.js";
 import type { CheckRow } from "../src/ops/syntheticChecks.js";
 import type { Sql } from "../worker/src/core.js";
 import { MAX_ATTEMPTS, UptimeDesk } from "../worker/src/uptimeDesk.js";
@@ -135,6 +135,24 @@ describe("alerts go out once, and their recovery once", () => {
   });
 });
 
+describe("an alarm nobody answered is told again", () => {
+  const down = (key: string, since: number, incident = 1): AlertState => ({ key, firing: true, since: new Date(since).toISOString(), summary: `${key} is down: 2 probes`, incident }), MIN = 60_000;
+  const none = new Set<string>();
+  it("after 15 minutes and then every half hour, once per turn, one message for all, and not once it is seen", () => {
+    const a = down("down:app_home", T0), b = down("down:app_health", T0 + 5 * MIN), turn = (m: number, seen = none) => repeatNotice([b, a], seen, T0 + m * MIN)?.id ?? null;
+    expect([14, 15, 44, 45, 74, 75].map((m) => turn(m))).toEqual([null, "down:app_home#1:again:1", "down:app_home#1:again:1", "down:app_home#1:again:2", "down:app_home#1:again:2", "down:app_home#1:again:3"]);
+    const n = repeatNotice([b, a], none, T0 + 15 * MIN)!;
+    expect(n.subject).toBe("Purser STILL DOWN (15 minutes): down:app_home, down:app_health"); expect(n.text).toContain("/inbox");
+    expect(turn(45, new Set(["down:app_home#1"]))).toBe("down:app_health#1:again:1");
+    expect(turn(45, new Set(["down:app_home#1", "down:app_health#1"]))).toBeNull();
+    // Seen is of one incident: the next outage of the same address is told again.
+    expect(repeatNotice([down("down:app_home", T0, 2)], new Set(["down:app_home#1"]), T0 + 20 * MIN)?.id).toBe("down:app_home#2:again:1");
+  });
+  it("never for a missed objective or an address that answers again", () => {
+    expect(repeatNotice([{ ...down("latency:app_home", T0) }, { ...down("down:try_home", T0), firing: false }], none, T0 + 600 * MIN)).toBeNull();
+  });
+});
+
 describe("delivery", () => {
   const n: Notice = { id: "down:a#1:alert", key: "down:a", kind: "alert", at: "2026-12-05T10:00:00.000Z", subject: "Purser DOWN: kit11 / — ✓", text: "kit11 / is down" };
 
@@ -190,12 +208,34 @@ describe("the Worker's desk", () => {
     expect(w.posts.map((p) => new URL(p.url).host).sort()).toEqual(["hooks.example.test", "mail.example.test", "ntfy.example.test"]);
   });
 
-  it("an outage: one alert per channel, nothing more while it lasts, one recovery; no body, URL or token on the status page", async () => {
+  // Its burn alert, which starts after enough rounds, is not what these count.
+  const home = (p: { init: RequestInit }) => String(p.init.body).includes("app.purseragent.com / ");
+  it("tells the phone again while the portal stays down, until the owner saw it or it answers, and keeps that off the public page", async () => {
+    const clock = { t: T0 }, down = new Set(["app_home"]), w = world({ down }), d = desk({ [CHANNEL_ENV.ntfy.url]: "https://ntfy.example.test/x" }, w, clock);
+    const titles = () => w.posts.filter(home).map((p) => (p.init.headers as Record<string, string>).title!.split(":")[0]), rounds = async (n: number) => { for (let i = 0; i < n; i++) { await d.run(); clock.t += 300_000; } };
+    await rounds(13);
+    expect(titles()).toEqual(["Purser DOWN", "Purser STILL DOWN (15 minutes)", "Purser STILL DOWN (45 minutes)"]);
+    expect(d.open()).toMatchObject([{ key: "down:app_home", incident: 1, seen: false }]);
+    expect(d.markSeen("down:app_home#2")).toBe(false);
+    expect(d.markSeen("down:app_home#1")).toBe(true); expect(d.open()[0]!.seen).toBe(true);
+    await rounds(24); expect(titles()).toHaveLength(3);
+    down.clear(); await rounds(2); expect(titles().slice(3)).toEqual(["Purser RECOVERED"]); expect(d.markSeen("down:app_home#1")).toBe(false);
+    down.add("app_home"); await rounds(6); expect(titles().slice(4)).toEqual(["Purser DOWN", "Purser STILL DOWN (15 minutes)"]);
+    expect(JSON.stringify(d.status())).not.toMatch(/STILL DOWN|"seen"|:again:/);
+  });
+  it("keeps no reminder waiting for a channel that is not set", async () => {
+    const clock = { t: T0 }, env: Record<string, unknown> = {}, w = world({ down: new Set(["app_home"]) }), d = desk(env, w, clock);
+    for (let i = 0; i < 30; i++) { await d.run(); clock.t += 300_000; }
+    env[CHANNEL_ENV.ntfy.url] = "https://ntfy.example.test/x"; await d.run();
+    expect(w.posts.filter(home).map((p) => String(p.init.body).includes("Told again"))).toEqual([false, true]);
+  });
+
+  it("an outage: one alert per channel, nothing more in its first minutes, one recovery; no body, URL or token on the status page", async () => {
     const clock = { t: T0 };
     const down = new Set(["try_health"]);
     const w = world({ down });
     const d = desk(CHANNELS, w, clock);
-    for (let i = 0; i < 5; i++) { await d.run(); clock.t += 300_000; }
+    for (let i = 0; i < 4; i++) { await d.run(); clock.t += 300_000; }
     expect(w.posts).toHaveLength(3);
     for (const p of w.posts) expect(String(p.init.body)).toContain("purser-try API health (/v1/health) is down");
     for (const p of w.posts) expect(String(p.init.body)).not.toContain("SECRET-BODY");
@@ -215,7 +255,7 @@ describe("the Worker's desk", () => {
     const d = desk(CHANNELS, w, clock, logs);
     for (let i = 0; i < MAX_ATTEMPTS + 3; i++) { await d.run(); clock.t += 300_000; }
     // Only the down alert's posts (enough rounds also start the burn alert, which is not what this counts).
-    const hosts = w.posts.filter((p) => String(p.init.body).includes("kit11 / is down")).map((p) => new URL(p.url).host);
+    const hosts = w.posts.filter((p) => String(p.init.body).includes("kit11 / is down") && !String(p.init.body).includes("Told again")).map((p) => new URL(p.url).host);
     expect(hosts.filter((h) => h === "mail.example.test")).toHaveLength(1);
     expect(hosts.filter((h) => h === "hooks.example.test")).toHaveLength(1);
     expect(hosts.filter((h) => h === "ntfy.example.test")).toHaveLength(MAX_ATTEMPTS);

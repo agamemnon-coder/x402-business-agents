@@ -172,6 +172,38 @@ describe("camt.053: what the bank booked, matched only on the exact EndToEndId, 
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
+  it("a ledger that kept one answer a line is rebuilt once: its answers and rules kept, and \"paid\" after \"did not pay\" fits", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-camt-")), file = join(dir, "l.db");
+    try {
+      let db = openDb(file);
+      db.pragma("foreign_keys = OFF");
+      db.exec("DROP TABLE bank_statement_clears");
+      // The table as own-bank 66755eb1 to 86f8855a made it.
+      db.exec("CREATE TABLE bank_statement_clears (\n  entry_key TEXT PRIMARY KEY REFERENCES bank_statement_entries(entry_key),\n  proposal_id TEXT NOT NULL REFERENCES proposals(proposal_id),\n  answer TEXT NOT NULL CHECK (answer IN ('paid', 'not_paid')),\n  reason TEXT NOT NULL,\n  cleared_by TEXT NOT NULL,\n  cleared_at TEXT NOT NULL\n)");
+      const put = (key: string, answer: string, by: string) => db.prepare("INSERT INTO bank_statement_clears (entry_key, proposal_id, answer, reason, cleared_by, cleared_at) VALUES (?, 'P-1', ?, 'r', ?, 't')").run(key, answer, by);
+      db.exec("INSERT INTO proposals (proposal_id, kind, terms_json, terms_sha256, created_by, status, expires_at, created_at) VALUES ('P-1', 'bank_file_payment', '{}', 'h', 'cli', 'EXECUTED', 't', 't')");
+      db.exec("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES ('s', 'm', 'v', '4300', 2, 'cli', 't')");
+      for (const k of ["k1", "k2"]) db.exec(`INSERT INTO bank_statement_entries (entry_key, statement_sha256, stmt_id, outcome, entry_status, credit_debit, reversal, amount_cents, currency, remittance, detail, content_sha256, recorded_at) VALUES ('${k}', 's', 'x', 'amount_mismatch', 'BOOK', 'DBIT', 0, 1, 'EUR', '', '', 'c', 't')`);
+      db.pragma("foreign_keys = ON");
+      put("k2", "not_paid", "u_a"); put("k1", "paid", "u_a");
+      expect(() => put("k2", "paid", "u_b")).toThrow(/UNIQUE/);
+      db.close();
+      db = openDb(file);
+      const all = () => db.prepare("SELECT entry_key, answer, cleared_by FROM bank_statement_clears ORDER BY rowid").all();
+      expect(all()).toEqual([{ entry_key: "k2", answer: "not_paid", cleared_by: "u_a" }, { entry_key: "k1", answer: "paid", cleared_by: "u_a" }]);
+      expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
+      expect((db.pragma("foreign_key_list(bank_statement_clears)") as { table: string }[]).map((x) => x.table).sort()).toEqual(["bank_statement_entries", "proposals"]);
+      put("k2", "paid", "u_b");
+      expect(() => put("k2", "paid", "u_c")).toThrow(/UNIQUE/);
+      expect(() => put("k1", "not_paid", "u_b")).toThrow(/never taken back/);
+      expect(() => db.exec("UPDATE bank_statement_clears SET reason = 'x'")).toThrow(/never changed/);
+      db.close();
+      db = openDb(file);
+      expect(count(db, "bank_statement_clears")).toBe(3);
+      db.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it("flags one cent more, and one cent less, as amount_mismatch: never booked", async () => {
     const { db, e2e } = await filed();
     const more = imported(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.01", REF: "BANKREF-A" }));

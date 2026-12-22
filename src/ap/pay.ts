@@ -91,6 +91,13 @@ export interface PayAgents {
   from?: "own_bank";
 }
 
+/** Whether one line of the document has this value, however it is spaced or punctuated. */
+function printedIn(text: string, value: string): boolean {
+  const plain = (x: string) => x.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "").toUpperCase();
+  const v = plain(value);
+  return !!v && text.split("\n").some((line) => plain(line).includes(v));
+}
+
 /**
  * An invoice checked for payment, and how its payment is planned: the supplier's route (supplier_payment) or the EUR
  * invoice payment, on the given ledger and rails, with the gate shown the plan before it is filed. Throws what keeps it
@@ -114,7 +121,10 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   const r = inv.reading;
   const invoiceNo = ledgerInvoiceNo(r.invoice_no, r.vendor);
   const due = r.due_date || now.toISOString().slice(0, 10);
-  const reference = r.reference || r.invoice_no;
+  // 22 Dec 2026 (second money-path review): a reference a model read goes to the bank only when a line of the document
+  // has it (a scan: a line of its transcription, and the CFO sees it); else the invoice number does.
+  const printed = text || (db.prepare("SELECT transcription AS t FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { t: string | null } | undefined)?.t || "";
+  const reference = r.reference && (!inv.read_by.startsWith("claude") || printedIn(printed, r.reference)) ? r.reference : r.invoice_no;
   const refWrong = referenceProblem(reference);
   if (refWrong) throw new Error(`${id}: ${refWrong}`);
   // The supplier's own total line and its currency go with the terms, so the CFO sees them beside the amount.
@@ -206,8 +216,12 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // plan's own figures; a plan that converts another currency is the CFO's to sign, never the agent's alone.
   if (cashHoldsFiled(db, proposalId, inv, now)) return { by: "cash", why: "code's cash check holds it: paying it alone would take a balance below its floor, or it needs a conversion" };
   const why = `within the ${top} the CFO lets the agent pay alone: ${payer ? "the Checker agent decided pay and the Payer agent proposed it, and code's checks agree" : "code's checks found nothing that stops it"}`;
-  // The invoice's issue date goes with it from the inbox's own reading, for a task mandate that covers one month.
-  const ok = approveWithinLimit(db, { proposalId, limit, rule: why, agent: "payer", invoice: { issueDate: inv.issue_date }, ...(taskToken !== undefined ? { taskToken } : {}) }, now);
+  // For a task mandate that covers one month (22 Dec 2026, money-path review): the date is the one Purser's own parser
+  // read in the document, never the model's, which only goes beside it; both must fall in the month. The parser's is kept
+  // apart from the invoice's row (src/ap/store.ts takes it out), so it is asked for here; NULL (an older row) is not
+  // known, and neither is a scan's: what the parser read there is the model's own transcription.
+  const own = (db.prepare("SELECT own_issue_date AS d FROM ap_invoices i WHERE id = ? AND NOT EXISTS (SELECT 1 FROM ap_scan_readings s WHERE s.invoice_id = i.id)").get(inv.id) as { d: string | null } | undefined)?.d ?? null;
+  const ok = approveWithinLimit(db, { proposalId, limit, rule: why, agent: "payer", invoice: { issueDate: own, alsoRead: [inv.issue_date, inv.reading.issue_date] }, ...(taskToken !== undefined ? { taskToken } : {}) }, now);
   if (ok.ok) return { limit: top, by: payer ? "agents" : "code", why };
   // A task mandate, a task token or the anomaly hold (src/policy/approvals.ts): said as such, so the page names the rule.
   return ok.code ? { by: ok.code, why: ok.reason } : { by: "limit", why: `code's last check of the filed terms against the ${top} limit did not pass: ${ok.reason}` };
@@ -241,6 +255,10 @@ function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date
 
 export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id: string, now = new Date(), reader?: Asker, agents: PayAgents = {}): Promise<PayOutcome & { alone?: PaidAlone; declined?: AloneDeclined }> {
   const own = agents.from === "own_bank";
+  // An invoice filed before 22 Dec 2026 (its parser's date was not kept) passed the checks as they were: it is checked
+  // once more here, before anything is planned on it. What holds it now holds it, and the refusal below says why.
+  const older = db.prepare("SELECT 1 FROM ap_invoices WHERE id = ? AND status = 'ready' AND own_issue_date IS NULL").get(id);
+  if (older) await recheck(db, { now: () => now }, [id]);
   const { inv, text, plan } = await preparePayment(db, id, now, agents.from);
   // KIT11_AP_AGENTS=on: the engine plans as always, then the Payer agent proposes the rail, the day and the currency on
   // that plan, and code enforces it (src/ap/payerAgent.ts). The plan is filed only when the enforced proposal pays today

@@ -66,8 +66,9 @@ describe("one set of headline numbers", () => {
   // Numbers audit, 2 Dec: /connections said "14 read tools" (the 14 Nov deployment's count) while the server lists 15.
   it("the MCP server's read tools: every present-tense count is the server's own list", () => {
     const n = READ_TOOLS.length;
+    // The catalogue speaks to owners and names no count (22 Dec); the guide it links to does.
     const mcp = connectionsCatalogue("https://example.test").connections.find((c) => c.name.startsWith("MCP server"))!;
-    expect(mcp.what).toContain(`${n} read tools`);
+    expect(mcp.doc).toMatch(/docs\/connect-any-ai\.md$/); expect(read("docs/connect-any-ai.md")).toContain(`at \`/mcp\` with ${n} read tools`);
     expect(read("docs/mcp.md")).toContain(`RD["${n} read tools<br/>resources, prompts"]`);
     expect(read("docs/enterprise.md")).toContain(`**MCP connector:** ${n} read tools`);
     expect(read("docs/agentic-banking.md")).toContain(`Purser Cloud's \`/mcp\`: ${n} read tools`);

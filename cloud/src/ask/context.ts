@@ -49,6 +49,12 @@ export function contextLine(c: AskContext): string {
     : `${where}, in their own company, which your tools cannot read: say so if they ask about that record, answer from the docs how Purser treats such a record, and say that any approval is made on that page by the CFO with Face ID.`;
 }
 
+/** The same line for a signed-in company's own Ask (POST /v1/ask/company): there the tools do read that record, in this company only. */
+export function ownContextLine(c: AskContext): string {
+  const one = !!c.id && (c.kind === "invoice" || c.kind === "payment");
+  return `The person has Ask Purser open on Purser Cloud's page of ${one ? `${WORDS[c.kind]} ${c.id}` : WORDS[c.kind]}, in their own company${one ? `: "this invoice", "this payment" or "it" means ${c.id}; your tools read it by that id, if this company has it` : ""}. Paying and approving happen on that page, by a person with Face ID.`;
+}
+
 export type QuickKey = "status" | "transactions" | "decision";
 export const QUICK_LABELS: Record<QuickKey, string> = { status: "Check invoice status", transactions: "View transactions", decision: "Explain a decision" };
 /** Each quick action's question, by the page's kind ("*" when no rule names it); {id} is the record's id. */
@@ -80,6 +86,16 @@ export function quickActions(c: AskContext | null): { key: QuickKey; label: stri
   });
 }
 
+/** The questions a company's own panel offers, in its language: each answered by code when no model is on (./own.ts, ./plain.ts). */
+export const OWN_QUESTIONS = {
+  en: { page: ["What is waiting for me?", "Which invoices are held, and why?", "What can Purser pay by itself, what is my limit?", "How do I stop all payments?"], invoice: "Why is this invoice held, or what does it wait for?" },
+  nl: { page: ["Wat wacht er op mij?", "Welke facturen worden vastgehouden, en waarom?", "Wat mag Purser zelf betalen, wat is mijn limiet?", "Hoe stop ik alle betalingen?"], invoice: "Waarom wordt deze factuur vastgehouden, of waar wacht hij op?" },
+} as const;
+export function ownQuestions(c: AskContext, lang: "en" | "nl"): { key: string; label: string; q: string }[] {
+  const w = OWN_QUESTIONS[lang], list = c.kind === "invoice" && c.id ? [w.invoice, ...w.page.slice(0, 3)] : [...w.page];
+  return list.map((q, i) => ({ key: `own${i}`, label: q, q }));
+}
+
 /** Where the panel may send the console (the person acts there, with their own passkey): a hash, checked. */
 export const ASK_NAV = /^#\/(?:overview|transactions|agents|books|archive|invoices(?:\?f=waiting_cfo)?|invoices\/[A-Za-z0-9][A-Za-z0-9_.:-]{0,63})$/;
 /** The link's words (26 Nov: shorter, one quiet link on the context line); its accessible name says what it does. */
@@ -107,6 +123,8 @@ function quickOf(c) {
     return { key, label: QUICK.labels[key], q: k && (k.indexOf('{id}') < 0 || (c && c.id)) ? k.replace('{id}', (c && c.id) || '') : t['*'] };
   });
 }
+const OWNQ = ${JSON.stringify(OWN_QUESTIONS[lang])};
+function ownQuick(c) { return (c.kind === 'invoice' && c.id ? [OWNQ.invoice].concat(OWNQ.page.slice(0, 3)) : OWNQ.page).map((q, i) => ({ key: 'own' + i, label: q, q })); }
 function approvalOf(c) { return !c ? null : c.kind === 'invoice' && c.id ? '#/invoices/' + c.id : (c.kind === 'invoices' || c.kind === 'overview' || c.kind === 'policy') ? '#/invoices?f=waiting_cfo' : null; }
 `;
 export const CONTEXT_JS = contextJs("en");

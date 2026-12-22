@@ -45,6 +45,12 @@ export interface OutsidePayouts {
   made(f: { requestId: string; termsSha256: string; at: Date }): Promise<void>;
   /** The file was not made after all: the row this payment wrote goes, unless its file was made. */
   drop(f: { requestId: string; termsSha256: string }): Promise<void>;
+  /**
+   * Why no new file is made any more, in words, or null: a pilot past its last day (cloud/src/pilotWindow.ts pilotOver,
+   * which also says no when it cannot be read). Asked before a file is made, also one a crash left half way. A file that
+   * already stands is only finished in the record. A host without one has no last day.
+   */
+  over?(): Promise<string | null>;
 }
 
 /** What the rail's host keeps outside the ledger, or null for a host that keeps nothing. */

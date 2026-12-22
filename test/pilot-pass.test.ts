@@ -43,13 +43,15 @@ describe("the dialog: the pass beside the sign-up", () => {
     expect(text(pass)).toContain(PASS_SHOW_NAME);
   });
 
-  it("orders the sign-in buttons Google, Microsoft, GitHub, says first that signing in sends the request, then 'or with e-mail'", () => {
+  it("orders the sign-in buttons Google, Microsoft, GitHub, says first that signing in sends the request, then 'Continue with e-mail'", () => {
     const sso = /<div class="pr-sso" id="pilot-sso" hidden>[\s\S]*?<\/div>/.exec(dialog)![0];
     expect([...sso.matchAll(/<a id="pilot-([a-z]+)" href="([^"]+)" hidden>/g)].map((m) => m[1])).toEqual(["google", "microsoft", "github"]);
     for (const p of ["google", "microsoft", "github"] as const) expect(sso).toContain(`href="${signinStartPath(p)}"`);
     expect(sso.indexOf(PILOT_SIGNIN_NOTE)).toBeGreaterThan(sso.lastIndexOf("</a>"));
-    expect(sso).toContain(`<button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form">${PILOT_WITH_MAIL}</button>`);
-    expect(PILOT_WITH_MAIL).toBe("or with e-mail");
+    // A button with an icon like the other three (22 Dec 2026: as a line of text between two rules nobody took it for one).
+    expect(sso).toMatch(new RegExp(`<button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form"><svg[\\s\\S]*?</svg>${PILOT_WITH_MAIL}</button>`));
+    expect(PAGE_CSS).toMatch(/\.pr-sso a, button\.pr-or \{ display: flex;[^}]*border: 1px solid/);
+    expect(PILOT_WITH_MAIL).toBe("Continue with e-mail");
   });
 
   it("says what is sent, in one spelling: the seal is drawn here, the button sends the name, e-mail and any details added", () => {
@@ -74,7 +76,7 @@ describe("the dialog: the pass beside the sign-up", () => {
     expect(PAGE_CSS).toContain(".pp-card.stamped ~ ol.pp-next { display: none; }");
   });
 
-  it("keeps 'or with e-mail' in sight once opened, and sets nothing in red: the reference and the state in ink", () => {
+  it("keeps 'Continue with e-mail' in sight once opened, and sets nothing in red: the reference and the state in ink", () => {
     expect(PAGE_CSS).not.toMatch(/pp-mail[^{]*button\.pr-or \{ display: none/);
     expect(PAGE_CSS).not.toMatch(/--pp-serial|#c42f08|#ff7a52/);
     expect(PAGE_CSS).toContain(".pp-card.stamped .pp-state { color: var(--pp-ink); }");
@@ -83,7 +85,7 @@ describe("the dialog: the pass beside the sign-up", () => {
   it("draws no pill: 12 px corners on the dialog's buttons and fields, the backdrop in ink", () => {
     const css = PAGE_CSS.slice(PAGE_CSS.indexOf("/* The request form"));
     expect(css).not.toMatch(/border-radius:\s*(?:2[0-9]|999)px/);
-    expect(css).toMatch(/\.pr-sso a \{[^}]*border-radius: 12px;[^}]*border: 1px solid var\(--line\)/);
+    expect(css).toMatch(/\.pr-sso a, button\.pr-or \{[^}]*border-radius: 12px;[^}]*border: 1px solid var\(--line\)/);
     expect(css).toMatch(/#pilot\[popover\]::backdrop \{ background: rgba\(11, 28, 44, \.[0-9]+\)/);
   });
 });
@@ -174,7 +176,7 @@ describe("the pass's script: drawn here, sent nowhere", () => {
     expect(p.ids["pp-name"]!.hidden).toBe(true);
   });
 
-  it("with sign-in buttons, folds the e-mail fields behind 'or with e-mail'; typed, prefilled or a failed sign-in opens them", async () => {
+  it("with sign-in buttons, folds the e-mail fields behind 'Continue with e-mail'; typed, prefilled or a failed sign-in opens them", async () => {
     const p = await pass();
     await p.fire("pilot:providers", { any: true });
     expect(p.ids["pilot"]!.cls.has("pp-sso")).toBe(true);

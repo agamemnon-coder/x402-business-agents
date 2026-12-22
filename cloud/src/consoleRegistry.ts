@@ -152,14 +152,14 @@ export const REGISTRY_CSS = `
 .rg-table tr.rg-dim .rg-name b { color: var(--muted); }
 .rg-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; color: var(--text); }
 .rg-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint, #94a3b8); flex: none; }
-.rg-chip.ok i { background: #6ea0ff; box-shadow: 0 0 0 3px color-mix(in srgb, #6ea0ff 18%, transparent); }
+.rg-chip.ok i { background: var(--ok, #007f78); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok, #007f78) 18%, transparent); }
 .rg-chip.bad i { background: var(--bad, #e11d48); } .rg-chip.bad { color: var(--bad, #e11d48); }
 .rg-chip.none, .rg-chip.off { color: var(--faint, var(--muted)); }
 .rg-chip small { color: var(--faint, var(--muted)); font-size: 11.5px; }
 .rg-spend { display: inline-grid; gap: 5px; justify-items: end; min-width: 120px; }
 .rg-sv { white-space: nowrap; } .rg-sv b { font-weight: 500; } .table.gt .rg-sv .sub { display: inline; }
 .rg-bar { display: block; width: 120px; height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
-.rg-bar > span { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #5996f9, #a8c6ff); }
+.rg-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--ok, #007f78); }
 .rg-bar.full > span { background: var(--bad, #e11d48); }
 .rg-last { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .rg-open { appearance: none; border: 0; background: none; color: var(--muted); width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }

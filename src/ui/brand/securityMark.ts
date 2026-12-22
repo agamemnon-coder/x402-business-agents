@@ -22,17 +22,17 @@ export const GEOMETRY = {
   /** The feather's `at` is inside the shield's translate(3 3) group, as the reference draws it (in the tile: 9.25, 9.6). */
   security: { shieldAt: [3, 3], shieldStroke: 1.6, at: [6.25, 6.6], scale: 0.48, stroke: 3.1 },
 } as const;
-/** The shield's gradient, top left to bottom right. */
-export const GRADIENT = [["0", "#a8c6ff"], [".55", "#6ea0ff"], ["1", "#5996f9"]] as const;
+/** The shield's stroke (22 Dec 2026: the design's teal, one colour; kept as stops so the drawing code stays as it was). */
+export const GRADIENT = [["0", "#3fd0bf"], [".55", "#3fd0bf"], ["1", "#3fd0bf"]] as const;
 /** The tile: Purser's dark tile on a light page; a navy one a step lighter on a dark page, so it stands off the background. */
-export const TILE = { light: "#0b1220", dark: "#121a2e" } as const;
+export const TILE = { light: "#0b1c2c", dark: "#132536" } as const;
 const S = GEOMETRY.security;
 const tr = (at: readonly number[], scale: number) => `translate(${at[0]} ${at[1]}) scale(${scale})`;
 const featherGroup = (attrs: string) => `<g ${attrs}>${FEATHER.map((d) => `<path d="${d}"/>`).join("")}</g>`;
 /** The security mark as a still file: the tile, the gradient shield, the white feather. `line` outlines the tile (for a dark page). */
 export function securityMarkSvg(theme: "light" | "dark", size = 30): string {
   const id = `psm${theme === "dark" ? "d" : "l"}`;
-  const line = theme === "dark" ? `<rect x=".25" y=".25" width="29.5" height="29.5" rx="8.75" fill="none" stroke="#a8c6ff" stroke-opacity=".22" stroke-width=".5"/>` : "";
+  const line = theme === "dark" ? `<rect x=".25" y=".25" width="29.5" height="29.5" rx="8.75" fill="none" stroke="#3fd0bf" stroke-opacity=".22" stroke-width=".5"/>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" width="${size}" height="${size}" role="img" aria-label="Purser Security: Purser's feather inside a shield">` +
     `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${GRADIENT.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient></defs>` +
     `<rect width="30" height="30" rx="9" fill="${TILE[theme]}"/>${line}` +

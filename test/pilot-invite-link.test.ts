@@ -24,7 +24,7 @@ const html = consolePage("n", { origin: "https://app.example", rpId: "app.exampl
 
 describe("the invite link", () => {
   it("is made on the Platform page from the answer, with the key in the fragment, and kept nowhere", () => {
-    expect(html).toContain("const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key);");
+    expect(html).toContain("const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key)+'&l='+body.language;");
     expect(html).toContain("lk.id='pf-invite-link'");
     expect(html).not.toMatch(/localStorage\.setItem\([^)]*api_key/);
     for (const lang of ["en", "nl"] as const) {
@@ -36,10 +36,25 @@ describe("the invite link", () => {
 
   it("the start page takes the address and the key out of the address bar and the history before anything else", () => {
     const start = html.slice(html.indexOf("function startView(q){"), html.indexOf("function enrolView(q){"));
-    expect(start).toContain("if(inv)history.replaceState(null,'','#/start');");
+    expect(start).toContain("if(inv){history.replaceState(null,'','#/start');");
     // Scrubbed before the first step is drawn, so a failed check leaves no key in the address bar either.
     expect(start.indexOf("history.replaceState(null,'','#/start')")).toBeLessThan(start.indexOf("function stage1(){"));
     expect(html).toContain("if(open[path])return open[path](q);");
+  });
+
+  it("opens in the language it was made in, once; a language somebody chose in this browser wins, and so does the switch", () => {
+    const line = /function inviteLang\(l\)\{.*\}/.exec(html)![0];
+    const run = (l: string | null, o: { PREF?: string | null; now?: string; keep?: string | null } = {}) => {
+      const at: string[] = [], used: string[] = [];
+      const took = (new Function("PREF", "L", "siKeep", "history", "useLanguage", `${line};return inviteLang`)(o.PREF ?? null, { lang: o.now ?? "en" }, o.keep === undefined ? "#/start?c=acme&k=pck_x" : o.keep,
+        { replaceState: (_a: unknown, _b: string, u: string) => at.push(u) }, (x: string) => used.push(x)) as (l: string | null) => boolean)(l);
+      return { took, at, used };
+    };
+    // The address it opens again with carries no language, so it can never open again and again.
+    expect(run("nl")).toEqual({ took: true, at: ["#/start?c=acme&k=pck_x"], used: ["nl"] });
+    for (const r of [run("en"), run("nl", { PREF: "en" }), run("nl", { now: "nl" }), run("nl", { keep: null }), run(null), run("xx"), run("<b>")]) expect(r).toEqual({ took: false, at: [], used: [] });
+    for (const f of ["function startView(q){", "function enrolView(q){"]) expect(html.slice(html.indexOf(f)).slice(0, 1700), f).toContain("if(inv");
+    expect(html).toContain("if(inv&&inviteLang(q.get('l')))return;"); expect(html).toContain("if(inviteLang(q.get('l')))return;");
   });
 
   it("a link that is not well formed fills nothing: the address and the key are held to their own shapes", () => {

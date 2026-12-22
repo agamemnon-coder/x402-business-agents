@@ -999,6 +999,9 @@ CREATE TABLE IF NOT EXISTS ap_invoices (
   period TEXT,
   -- The lines the invoice printed that it bills (src/ap/period.ts itemLines), as a JSON array; NULL: not read (before 19 Nov).
   lines TEXT,
+  -- The issue date Purser's own parser read, beside the reading's (issue_date), so a model's wrong date moves no duplicate
+  -- window (src/ap/checkerCore.ts); '': it read none; NULL: not kept (before 22 Dec 2026).
+  own_issue_date TEXT,
   received_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   paid_at TEXT

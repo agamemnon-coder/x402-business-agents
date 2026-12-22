@@ -36,11 +36,13 @@ import { ibanValid } from "../lib/iban.js";
 import { toCents, fromCents } from "../lib/money.js";
 import { sha256Hex, payeeCheckProblem, type PayeeCheck, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
-import { beginExecution, createProposal, finishExecution, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
+import { beginExecution, closeAsStale, createProposal, finishExecution, ProposalRefused, resuming, signedExpiry, type ProposalRow } from "../policy/approvals.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { haltWords } from "../policy/emergencyStop.js";
 import { recordBlocked } from "../policy/blocked.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { signerStopped } from "../policy/signedApproval.js";
+import { secureTimes } from "../time/secureClock.js";
 import { entityRefusal } from "../policy/entities.js";
 import { authorize } from "../policy/principals.js";
 import { corridorRefusalFor, counterpartyAllowed, paused } from "../policy/rules.js";
@@ -249,6 +251,21 @@ const billIdOf = (db: DB, proposalId: string): string =>
  * `outside`: what the host keeps outside the ledger (./outside.ts). With it, a bill paid or filed before that a restored
  * ledger forgot gets no file, and the file's request id is written there before the file is made.
  */
+/**
+ * A payment from the company's own bank that was begun and has no file yet (a crash in between, or a pilot that ended
+ * there), or null when it is not one. `late`: why its file may not be made any more, though it was signed: the time the
+ * CFO signed for is over, or the key that signed has stopped. A restart's resume asks no other payment for these (its
+ * payout may be at the bank already); here nothing went anywhere, so the signature must still count.
+ */
+export function begunWithoutFile(db: DB, proposalId: string, now: Date): { late: string | null } | null {
+  const p = db.prepare("SELECT kind, status, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(proposalId) as Pick<ProposalRow, "kind" | "status" | "terms_json" | "expires_at"> | undefined;
+  if (!p || p.kind !== BANK_FILE_KIND || p.status !== "EXECUTING" || bankFileOf(db, proposalId)) return null;
+  const until = signedExpiry(p);
+  if (!(Date.parse(until) > secureTimes(db, now).expiry.getTime())) return { late: `${proposalId} expired at ${until}, before its file was made; nothing was made, and the bill needs a new signature` };
+  const stopped = signerStopped(db, proposalId);
+  return { late: stopped ? `${stopped}; no file was made, and the bill needs a new signature` : null };
+}
+
 export async function executeBankFile(db: DB, proposalId: string, now = new Date(), outside: OutsidePayouts | null = null): Promise<BankFileResult> {
   const filed = bankFileOf(db, proposalId);
   if (filed) {
@@ -259,6 +276,23 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
     if (st === "EXECUTING") finishExecution(db, proposalId, "EXECUTED", { request_id: filed.request_id, msg_id: filed.msg_id, xml_sha256: filed.xml_sha256, status: "FILED" }, now);
     return { ...filed, again: true };
   }
+  // Begun before a crash and too late now: closed for good, so an old signature makes no file weeks later.
+  const tooLate = resuming.has(db, proposalId) ? begunWithoutFile(db, proposalId, now)?.late : null;
+  if (tooLate) {
+    const h = db.prepare("SELECT terms_sha256 AS h, json_extract(terms_json, '$.transfer_request_id') AS r FROM proposals WHERE proposal_id = ?").get(proposalId) as { h: string; r: string };
+    db.transaction(() => {
+      // A row of a file that was never made (it is written with the file, in one step, so none is expected) frees the bill.
+      db.prepare("UPDATE transfers SET status = 'FAILED', updated_at = ? WHERE request_id = ? AND method = ? AND status = 'SUBMITTING'").run(now.toISOString(), h.r, BANK_FILE_METHOD);
+      closeAsStale(db, proposalId, { error: tooLate }, { resuming: true }, now);
+    }).immediate();
+    // Its note outside the ledger goes with it (only one of a file never made does); else it keeps the bill for a person.
+    await outside?.drop({ requestId: h.r, termsSha256: h.h }).catch(() => undefined);
+    throw new Error(tooLate);
+  }
+  // No new file after a pilot's last day, whatever was signed or begun before it: it stays as it is, and is made when the
+  // pilot gets more days. A restart's resume comes here too, so a crash between "begun" and "file made" is no way round.
+  const ended = await outside?.over?.();
+  if (ended) throw new Error(ended);
   // Hash first: changed, unsigned, expired, held or unchecked terms reach nothing, not even the file.
   hashFirst(db, proposalId, now);
   const termsSha = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string }).terms_sha256;
@@ -285,11 +319,14 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   }, now);
 
   const approvedAt = (db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { created_at: string }).created_at;
-  let file: BankFile, kept = false;
+  let file: BankFile, kept = false, late: string | null = null;
   const mark = { requestId: terms.transfer_request_id, termsSha256: termsSha };
   try {
     // Outside the ledger first, so a ledger restored to before this moment still finds that a file was made.
     if (outside) kept = await outside.keep({ ...mark, billId: billIdOf(db, proposalId), at: now });
+    // Asked again after that wait, the last one before the file is made: a last day that passed meanwhile holds.
+    late = (await outside?.over?.()) ?? null;
+    if (late) throw new Error(late);
     const { xml, msgId } = pain001(terms, termsSha, approvedAt, creditorIban);
     file = { proposal_id: proposalId, request_id: terms.transfer_request_id, terms_sha256: termsSha, msg_id: msgId, xml, xml_sha256: sha256Hex(xml), filed_at: now.toISOString() };
     db.transaction(() => {
@@ -304,7 +341,8 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
       audit(db, "system", "bank_file.filed", terms.transfer_request_id, { proposal_id: proposalId, msg_id: file.msg_id, xml_sha256: file.xml_sha256, format: BANK_FILE_FORMAT, approval_sha256: termsSha }, now);
     }).immediate();
   } catch (err) {
-    finishExecution(db, proposalId, "FAILED", { error: (err as Error).message.slice(0, 300) }, now);
+    // Past the last day it stays begun, not failed: with more days the next resume makes its one file.
+    if (!late) finishExecution(db, proposalId, "FAILED", { error: (err as Error).message.slice(0, 300) }, now);
     // No file stands: the note this run wrote goes. If it cannot, it stays, and only a person clears the way for the bill.
     if (outside && kept) await outside.drop(mark).catch(() => undefined);
     throw err;

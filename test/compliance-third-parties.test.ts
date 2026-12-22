@@ -53,6 +53,7 @@ const NOT_CALLED: Record<string, string> = {
   "docs.mistral.ai": "links to Mistral's documentation (the Le Chat connector steps on /connect-ai)",
   "mail.google.com": "the Gmail OAuth scope's name, not a host called",
   "platform.claude.com": "a link to Anthropic's pricing page",
+  "privacy.claude.com": "a link on /privacy to Anthropic's own page about how long it keeps API data, for people to read",
   "claude.ai": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
   "claude.com": "an origin allowed to call Purser Cloud's connector, not a host Purser calls",
   "eur-lex.europa.eu": "links to the regulations in the control map",
@@ -98,6 +99,7 @@ const NOT_CALLED: Record<string, string> = {
   // pq-closeout (4 Dec): the final NIST IR 8547 cited by the Crypto Steward's policy v4, in a comment.
   "csrc.nist.gov": "a cited NIST publication (IR 8547, final), in a comment of the Crypto Steward's policy",
   "doi.org": "the same publication's DOI, in a comment",
+  "dash.cloudflare.com": "a link the owner opens from Today (src/company/watch.ts); the desk fetches nothing there",
   // purser-os-hardening (4 Dec): the design its device attestation follows, cited in a comment.
   "keylime.dev": "a link to Keylime, whose design the Purser OS attestation follows, in a comment",
 };
