@@ -278,7 +278,8 @@ request is answered as a stored one would be, but nothing is stored and nothing 
 
 Who reads them: the owner only, at `/inbox` or `GET /api/pilot-requests`, with the inbox key (`PILOT_INBOX_KEY`) or after
 signing in at Cloudflare Access with an address on `PILOT_OWNER_EMAILS`; never public. Only a deployment without an inbox
-key takes the relay's token here, and then opens nothing of the two desks below. Cloudflare
+key takes the relay's token here, and then opens nothing of the two desks below: a copy or an erasure by e-mail address,
+which reaches those desks too, is refused until the key is set (by reference it reaches the request alone). Cloudflare
 stores them (the Durable Object's region is not pinned). Since 10 December the team is also told of each stored request
 at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice goes there,
 and to the owner's Telegram, WhatsApp or Discord when set. Since 22 December 2026 it says that there is a new request, its
@@ -357,9 +358,13 @@ When one person is erased, by *Erase* beside them or by e-mail address:
 - **Nobody else is on the record**: the conversation, the files, the next step and the answer about the second person go
   too, and the whole record when its name was that person's. A company's own name stays.
 - **Others are on it**: their conversation stays, and it may name the person. The answer and the page count what stays
-  (lines, files, kept messages, answers), for the owner to read. A record that had the person's name gets another.
+  (lines, files, kept messages, answers), for the owner to read. A record that had the person's name gets another. The
+  answer always says which name the record still has.
 - **The second person** is the owner's own words. Export and erasure by address reach an answer that holds the address or
-  the person's whole name, and say how many other records name somebody there.
+  the person's whole name, and say which other records name somebody there. A first name alone counts only on the
+  person's own record.
+- **One record at a time**: *Erase* beside a person reaches that record. By e-mail address every record is looked at; the
+  page says so.
 - **By reference alone** only the request goes. The answer says when the company's record still holds the person's copy.
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |

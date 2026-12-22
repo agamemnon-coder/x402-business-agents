@@ -349,7 +349,7 @@ describe("one person's rights, and the end of what is held", () => {
       const s = setup(), { id } = await alone(s);
       if (way === "page") {
         const p = (await s.crm({ action: "open", id })).j.record!.people[0]!, r = await s.crm({ action: "person_erase", id, person: p.id });
-        expect(r.j).toMatchObject({ erased: { en: "Erased, with the whole record." }, list: { companies: [] } });
+        expect(r.j).toMatchObject({ erased: { en: "Erased, with the whole record. Another record can hold them too: an erasure by e-mail address looks in every one." }, list: { companies: [] } });
       } else expect(await subject(s, { action: "erase", email: "not-a-person-1@gmail.com" })).toMatchObject({ records: 1, erased: [expect.any(String)] });
       expect(await opened(s), way).not.toContain("Testpersoon");
       for (const t of ["crm_companies", "crm_people", "crm_events", "crm_index", "crm_links", "pilot_requests"]) expect(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get(), t).toEqual({ n: 0 });
@@ -366,7 +366,7 @@ describe("one person's rights, and the end of what is held", () => {
     s.at(3);
     const r = (await s.crm({ action: "person_erase", id, person: p.id })).j as unknown as { erased: { en: string; nl: string }; record: { name: string; next: unknown } };
     // The next step named them, so it went; the two kept messages are for a person to read.
-    expect(r.erased.en).toBe("Erased. Still on this record: 2 lines, 1 file, 2 kept messages and 2 answers. They may name the person. Read them, and erase what does.");
+    expect(r.erased.en).toBe("Erased. The record stays, as Collega Tester. Still on this record: 2 lines, 1 file, 2 kept messages and 2 answers. They may name the person. Read them, and erase what does. Another record can hold them too: an erasure by e-mail address looks in every one.");
     expect(r.record.name).toBe("Collega Tester");
     expect(JSON.stringify(r.record.next)).not.toContain("Testpersoon");
     expect(await opened(s)).not.toContain("Testpersoon Eenmans");
@@ -380,11 +380,11 @@ describe("one person's rights, and the end of what is held", () => {
   it("counts what stays in the answer to a request by address, and leaves a company its own name", async () => {
     const s = setup(), c = await add(s); await s.crm({ ...other, id: c.id });
     await s.crm({ action: "note", id: c.id, kind: "answer", text: "", message: "Regards, Collega", keep: true });
-    expect(await subject(s, { action: "erase", email: other.address })).toMatchObject({ records: 1, records_stay: [{ record: c.id, lines: 1, messages: 1, files: 0 }], records_stay_says: expect.stringContaining("may name the person") });
+    expect(await subject(s, { action: "erase", email: other.address })).toMatchObject({ records: 1, records_stay: [{ record: c.id, name: "Molenaar Techniek", lines: 1, messages: 1, files: 0 }], records_stay_says: expect.stringContaining("may name the person") });
     const last = (await s.crm({ action: "open", id: c.id })).j.record!.people[0]!;
     await s.crm({ action: "next", id: c.id, text: "Call them", at: null });
     const r = (await s.crm({ action: "person_erase", id: c.id, person: last.id })).j as unknown as { erased: { en: string }; record: { next: { by: string } | null } };
-    expect(r.erased.en).toBe("Erased. The company stays, as Molenaar Techniek.");
+    expect(r.erased.en).toBe("Erased. The record stays, as Molenaar Techniek. Another record can hold them too: an erasure by e-mail address looks in every one.");
     expect(r.record.next?.by).not.toBe("owner");
   });
 
@@ -401,8 +401,8 @@ describe("one person's rights, and the end of what is held", () => {
 
   it("says that a request erased by its reference alone leaves the record's own copy", async () => {
     const s = setup(), { ref, id } = await alone(s);
-    expect(await subject(s, { action: "export", reference: ref })).toMatchObject({ records_stay: [id] });
-    expect(await subject(s, { action: "erase", reference: ref })).toMatchObject({ erased: [ref], records_stay: [id], records_stay_says: expect.stringContaining("by e-mail address") });
+    expect(await subject(s, { action: "export", reference: ref })).toMatchObject({ records_stay: [{ record: id, name: "Testpersoon Eenmans" }] });
+    expect(await subject(s, { action: "erase", reference: ref })).toMatchObject({ erased: [ref], records_stay: [{ record: id, name: "Testpersoon Eenmans" }], records_stay_says: expect.stringContaining("by e-mail address") });
     expect(await opened(s)).toContain("Testpersoon");
     expect(await subject(s, { action: "erase", email: "not-a-person-1@gmail.com" })).toMatchObject({ records: 1 });
     expect(await opened(s)).toBe("[]");
@@ -410,6 +410,44 @@ describe("one person's rights, and the end of what is held", () => {
     const t = setup(), loose = await t.request("Testpersoon Eenmans", "not-a-person-1@gmail.com"); await t.list();
     expect(await subject(t, { action: "erase", reference: loose })).not.toHaveProperty("records_stay");
     expect((await t.list()).companies).toEqual([]);
+  });
+
+  it("refuses the relay token of a desk without an inbox key by e-mail address, export and erase, and reads and erases nothing", async () => {
+    const s = setup(), { ref } = await alone(s), bare = setup({ db: s.db, inboxKey: null }), relay = { authorization: "Bearer relay-token" }, before = s.dump();
+    for (const action of ["export", "erase"]) for (const email of ["not-a-person-1@gmail.com", "nobody@voorbeeld.example"]) {
+      const r = await bare.send(PILOT_SUBJECT_PATH, { action, email }, relay);
+      // The same answer for somebody it holds and somebody it does not, so the refusal tells nothing either.
+      expect([action, r.status, r.j]).toEqual([action, 403, { error: expect.stringContaining("Set PILOT_INBOX_KEY first"), code: "inbox_key_missing" }]);
+    }
+    expect(s.dump()).toBe(before);
+    // With an inbox key the relay token is a wrong key, as it was.
+    for (const action of ["export", "erase"]) expect((await s.send(PILOT_SUBJECT_PATH, { action, email: "not-a-person-1@gmail.com" }, relay)).status).toBe(401);
+    // By reference it reaches the request alone: that a record stays, never which one or its name.
+    for (const action of ["export", "erase"]) {
+      const r = await bare.send(PILOT_SUBJECT_PATH, { action, reference: ref }, relay);
+      expect(r.status).toBe(200);
+      expect(r.j).toMatchObject({ records_stay_says: expect.stringContaining("with PILOT_INBOX_KEY set") });
+      for (const k of ["records_stay", "records", "second_person", "second_person_look"]) expect(r.j).not.toHaveProperty(k);
+    }
+    expect(await opened(s)).toContain("Testpersoon");
+  });
+
+  it("takes a name of one word for the person on their own record only", async () => {
+    const s = setup(), c = await add(s), d = await add(s, { name: "Bakker Boten", website: "bakker-boten.example", address: "" }), firm = (id: string, second_person: string) => s.crm({ action: "firm", id, bookkeeping: "", direct_debit: "", g_account: "", second_person });
+    await s.crm({ ...other, name: "Collega", id: c.id }); await firm(c.id, "Collega"); await firm(d.id, "Collega Anders");
+    expect(await subject(s, { action: "export", email: other.address })).toMatchObject({ second_person: [{ company: "Molenaar Techniek", answer: "Collega" }], second_person_look: { records: [d.id], says: expect.stringContaining("first name alone is not matched") } });
+    expect(await subject(s, { action: "erase", email: other.address })).toMatchObject({ records: 1, second_person: 1, second_person_look: { records: [d.id] } });
+    expect((await s.crm({ action: "open", id: c.id })).j.record!.firm).toEqual({});
+    expect((await s.crm({ action: "open", id: d.id })).j.record!.firm).toEqual({ second_person: "Collega Anders" });
+    // A copy for "Collega" warns when the answer can be about somebody else.
+    const p = (await s.crm({ ...other, name: "Collega", channel: "email", id: d.id })).j.record!.people[0]!;
+    expect((await s.crm({ action: "person_export", id: d.id, person: p.id })).j.out!.text).toContain("read_first");
+  });
+
+  it("does not send the owner to an answer that went with the record", async () => {
+    const s = setup(); await alone(s);
+    expect(await subject(s, { action: "erase", email: "not-a-person-1@gmail.com" })).not.toHaveProperty("second_person_look");
+    expect(await opened(s)).toBe("[]");
   });
 
   it("is part of a person's request by e-mail address, export and erase", async () => {

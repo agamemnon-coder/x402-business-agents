@@ -71,6 +71,8 @@ const nameOf = (c: Company): string => c.w.name || c.lead?.lead.company || c.req
 /** Whether the owner's own words name this person: the address in them, or the whole name as words of their own. */
 const plain = (t: string): string => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}@.+_-]+/gu, " ").replace(/[.\s]+$/, "")} `;
 const namesThem = (text: string, names: readonly string[], address: string): boolean => (address !== "" && text.toLowerCase().includes(address.trim().toLowerCase())) || names.some((n) => n.trim() !== "" && plain(text).includes(plain(n)));
+/** A name of one word ("Jan") is no proof of who is meant outside the person's own record. */
+const wholeName = (n: string): boolean => /\S\s+\S/.test(n.trim());
 const hostOf = (c: Company): string => c.w.host || c.lead?.lead.host || c.requests.map((r) => ownDomain(r.email)).find(Boolean) || "";
 const FOUND: Record<Contact["found"] | "request", Words> = {
   website: { en: "Their website", nl: "Hun website" }, kvk: { en: "The Dutch trade register", nl: "Het Handelsregister" }, linkedin: { en: "LinkedIn", nl: "LinkedIn" },
@@ -412,7 +414,7 @@ export class CrmDesk {
       }
       case "counts": await this.event(company(a.id).id, "counts", { text: "", counts: { invoices: a.invoices, for_cfo: a.for_cfo, stopped: a.stopped, first_minutes: a.first_minutes } }); return after(a.id);
       case "person_export": { const c = company(a.id), out = this.personCopy(c, a.person); this.audit("person_export", 1); return { ...(await after(c.id)), out }; }
-      case "person_erase": { const c = company(a.id); await this.erasePerson(c, a.person); this.audit("person_erase", 1); return after(c.id, (now) => ({ erased: erasedWords(now ? this.stays(now) : null) })); }
+      case "person_erase": { const c = company(a.id); const address = await this.erasePerson(c, a.person); this.audit("person_erase", 1); return after(c.id, (now) => ({ erased: erasedWords(now ? this.stays(now) : null, isEmail(address)) })); }
       case "stop": await this.stop(company(a.id)); return after(a.id, { stopped: true });
       case "erase": {
         const c = company(a.id);
@@ -510,16 +512,18 @@ export class CrmDesk {
   private personCopy(c: Company, id: string): { file: string; type: string; text: string } {
     const p = this.people(c).find((x) => x.id === id);
     if (!p) throw new Refused(404, "That person is not on this record.");
-    const others = this.people(c).length > 1 || Boolean(c.w.firm?.second_person && !namesThem(c.w.firm.second_person, [p.name], p.address));
+    const second = c.w.firm?.second_person, others = this.people(c).length > 1 || Boolean(second && !same(second, p.name) && !namesThem(second, [p.name].filter(wholeName), p.address));
     return { file: "purser-person.json", type: "application/json; charset=utf-8", text: `${JSON.stringify({ format: "purser-person/v1", generated_at: iso(this.t()), company: nameOf(c), website: hostOf(c), person: p, conversation: this.timeline(c), ...(c.w.next ? { next_step: c.w.next } : {}), ...(c.w.firm && Object.keys(c.w.firm).length ? { answers: c.w.firm } : {}), ...(others ? { read_first: "This record is about more people. Read the conversation and the answers before you send this: they can name them." } : {}) }, null, 1)}\n` };
   }
-  private async erasePerson(c: Company, id: string): Promise<void> {
+  /** Their address, for the answer: an e-mail address can be asked for in every record. */
+  private async erasePerson(c: Company, id: string): Promise<string> {
     const p = this.people(c).find((x) => x.id === id);
     if (!p) throw new Refused(404, "That person is not on this record.");
     // Their copy here first: it is found by the request and the lead that still stand.
     await this.eraseAt(c, p.address, id);
     for (const r of c.requests) if (same(r.email, p.address)) this.o.eraseRequest(r.reference);
     if (c.lead && this.leadHas(c.lead, p.address)) this.o.growth.forget(c.lead.lead.id);
+    return p.address;
   }
   /**
    * What only this record holds of a person. The last one takes the conversation, the next step and the second person
@@ -541,7 +545,7 @@ export class CrmDesk {
   /** What a record still holds after one person was erased from it, for the owner to read. */
   private stays(c: Company): Stays {
     const lines = this.timeline(c).filter((r) => !r.file && (r.text || r.message));
-    return { lines: lines.length, messages: lines.filter((r) => r.message).length, files: c.files.length, answers: Object.keys(c.w.firm ?? {}).length, next: Boolean(c.w.next), name: this.people(c).length ? null : nameOf(c) };
+    return { lines: lines.length, messages: lines.filter((r) => r.message).length, files: c.files.length, answers: Object.keys(c.w.firm ?? {}).length, next: Boolean(c.w.next), name: nameOf(c) };
   }
   private leadHas(l: { lead: LeadView; sent: readonly Sent[] }, address: string): boolean { return address !== "" && [l.lead.contact?.address ?? "", ...l.sent.map((s) => s.contact)].some((a) => same(a, address)); }
   /** They asked to stop: on the do-not-contact list as fingerprints, and the record goes. A pilot request they sent stays, closed. */
@@ -557,11 +561,16 @@ export class CrmDesk {
 
   /**
    * The answers to "who is the second person" are the owner's own words: one that holds the address, or the whole name of
-   * a person with that address, is found; any other is counted, because only a person can read whom it means.
+   * a person with that address, is found; on that person's own record a name of one word is enough. Any other is counted,
+   * because only a person can read whom it means.
    */
   private second(all: readonly Company[], email: string): { mine: Company[]; look: { second_person_look?: { records: string[]; says: string } } } {
-    const names = all.flatMap((c) => this.people(c)).filter((p) => same(p.address, email) && /\S\s+\S/.test(p.name)).map((p) => p.name), told = all.filter((c) => c.w.firm?.second_person), mine = told.filter((c) => namesThem(c.w.firm!.second_person!, names, email)), rest = told.filter((c) => !mine.includes(c)).map((c) => c.id);
-    return { mine, look: rest.length ? { second_person_look: { records: rest, says: `${rest.length} ${rest.length === 1 ? "record names" : "records name"} a second person in the owner's own words, without this address. Read ${rest.length === 1 ? "it" : "them"} under "Ask at the first talk".` } } : {} };
+    const names = all.flatMap((c) => this.people(c)).filter((p) => same(p.address, email) && wholeName(p.name)).map((p) => p.name), own = (c: Company) => this.people(c).filter((p) => same(p.address, email)).map((p) => p.name), told = all.filter((c) => c.w.firm?.second_person), mine = told.filter((c) => namesThem(c.w.firm!.second_person!, [...names, ...own(c)], email));
+    return { mine, look: this.lookAt(told.filter((c) => !mine.includes(c))) };
+  }
+  private lookAt(all: readonly Company[]): { second_person_look?: { records: string[]; says: string } } {
+    const rest = all.map((c) => c.id);
+    return rest.length ? { second_person_look: { records: rest, says: `${rest.length} ${rest.length === 1 ? "record names" : "records name"} a second person in the owner's own words, without this address or this person's whole name. A first name alone is not matched. Read ${rest.length === 1 ? "it" : "them"} under "Ask at the first talk".` } } : {};
   }
   /** Everything the records hold for one address, for a person's request (./pilotDesk.ts subject). */
   exportFor(email: string): Promise<Record<string, unknown>> {
@@ -577,25 +586,25 @@ export class CrmDesk {
       const held = await this.load(), mine = held.companies.filter((c) => this.addresses(c).some((a) => same(a, email))), second = this.second(held.companies, email);
       for (const c of second.mine) { const { second_person: _, ...firm } = c.w.firm!; await this.save(c, { firm }, c.last_at); }
       for (const c of mine) await this.eraseAt(c, email, null);
-      const n = new Set([...mine, ...second.mine]).size;
+      const n = new Set([...mine, ...second.mine]).size, look = this.lookAt((await this.load()).companies.filter((c) => c.w.firm?.second_person && second.look.second_person_look?.records.includes(c.id)));
       if (n) this.audit("person_erase", n);
-      return { ids: mine.map((c) => c.id), answer: { records: mine.length, ...(second.mine.length ? { second_person: second.mine.length } : {}), ...second.look, ...(held.unreadable ? { records_unreadable: held.unreadable } : {}) } };
+      return { ids: mine.map((c) => c.id), answer: { records: mine.length, ...(second.mine.length ? { second_person: second.mine.length } : {}), ...look, ...(held.unreadable ? { records_unreadable: held.unreadable } : {}) } };
     });
   }
   /** After the erasure by address: what stays on those records, counted, for the owner to read. */
   staysIn(ids: readonly string[]): Promise<Record<string, unknown>> {
     return this.alone(async () => {
-      const left = (await this.load()).companies.filter((c) => ids.includes(c.id)).map((c) => ({ record: c.id, ...this.stays(c) })).filter((s) => s.lines || s.files || s.answers || s.next || s.name);
-      return left.length ? { records_stay: left, records_stay_says: "These records stay, because others are on them or because they are a company's. Their lines, files, kept messages and answers may name the person. Read them, and erase what does." } : {};
+      const left = (await this.load()).companies.filter((c) => ids.includes(c.id)).map((c) => ({ record: c.id, ...this.stays(c) }));
+      return left.length ? { records_stay: left, records_stay_says: "These records stay, because others are on them or because they are a company's. Each says the name it still has; that name, its lines, files, kept messages and answers may name the person. Read them, and erase what does." } : {};
     });
   }
   /** The records that pilot requests belong to. */
   recordsOf(refs: readonly string[]): string[] { return refs.flatMap((ref) => this.rows<{ company_id: string }>("SELECT company_id FROM crm_links WHERE kind = 'request' AND ref = ?", ref).map((r) => r.company_id)); }
-  /** After a request went by its reference alone: the record it belonged to, when that stands on its own. */
-  outlives(ids: readonly string[]): Promise<Record<string, unknown>> {
+  /** After a request went by its reference alone: the record it belonged to, when that stands on its own; which one only for the inbox key. */
+  outlives(ids: readonly string[], keyed: boolean): Promise<Record<string, unknown>> {
     return this.alone(async () => {
-      const left = (await this.load()).companies.filter((c) => ids.includes(c.id)).map((c) => c.id);
-      return left.length ? { records_stay: left, records_stay_says: "The request is what a reference finds. The company's record keeps its own copy of the person's name and address from the start of a pilot, and its lines, files and answers. To reach those too, ask again by e-mail address." } : {};
+      const left = (await this.load()).companies.filter((c) => ids.includes(c.id)).map((c) => ({ record: c.id, name: nameOf(c) }));
+      return left.length ? { ...(keyed ? { records_stay: left } : {}), records_stay_says: `The request is what a reference finds. The company's record keeps its own copy of the person's name and address from the start of a pilot, and its lines, files and answers. To reach those too, ask again by e-mail address${keyed ? "" : ", with PILOT_INBOX_KEY set"}.` } : {};
     });
   }
 
