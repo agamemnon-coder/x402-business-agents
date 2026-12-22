@@ -198,22 +198,27 @@ describe("what the reviewer found (22 Dec 2026)", () => {
   });
 
   it("A and B. a held payment waits for a person and says why; one Purser pays alone is never called signed; a lost answer is not on its way", async () => {
-    const cases: [string[], string, RegExp, RegExp, RegExp | null][] = [
+    const cases: [(string | [string, object])[], string, RegExp, RegExp, RegExp | null][] = [
       [["proposal.approved", "payment.held_unconfirmed"], "no_channel", /no alert channel/i, /geen meldkanaal/i, /One payment is held/],
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set"], "guard", /held by Purser's guard.*owner decides/i, /bewaker.*eigenaar beslist/i, /One payment is held/],
       [["proposal.approved", "guard.hold_set", "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.within_limit", "proposal.executing", "proposal.executed"], "alone", /Purser pays alone, within your limit/i, /Purser zelf betaalt, binnen je limiet/i, null],
+      [["proposal.executing"], "running", /It is on its way/i, /Hij is onderweg/i, null],
+      [["proposal.approved", ["execution.blocked", { check: "policy_hold" }]], "blocked", /not paid.*Payments were stopped/i, /niet betaald.*Betalingen stonden stil/i, /One payment is held/],
+      [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released", ["execution.blocked", { check: "payee_changed" }]], "blocked", /not paid.*bank account was changed/i, /niet betaald.*rekeningnummer/i, /One payment is held/],
+      [["proposal.approved", ["execution.blocked", { check: "policy_hold" }], "proposal.executing"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
+      [["proposal.approved", "guard.hold_set", ["execution.blocked", { check: "other" }], "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /did not finish/i, /niet afgemaakt/i, /One payment is held/],
       [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "", /signature/i, /handtekening/i, null],
     ];
     for (const [events, stand, en, nl, waits] of cases) {
-      await state({ status: "waiting_cfo" }); for (const e of events) await audit(e, PID, {});
+      await state({ status: "waiting_cfo" }); for (const e of events) typeof e === "string" ? await audit(e, PID, {}) : await audit(e[0], PID, e[1] as Record<string, unknown>);
       const home = (await c.req("GET", "/v1/home", { key: A.session })).json as { stands: Record<string, string> };
       expect(home.stands[aId] ?? "", events.join()).toBe(stand);
       const one = (await own(`Is ${aId} paid?`)).text, een = (await own(`Is ${aId} betaald?`)).text;
       expect(one, events.join()).toMatch(en); expect(een, events.join()).toMatch(nl);
-      if (stand === "alone") { expect(one).not.toMatch(/\bsigned\b/i); expect(een).not.toMatch(/getekend/i); expect((await own("Which invoices are overdue?")).text).not.toMatch(/already signed/); }
+      if (stand === "alone" || stand === "running") { expect(one).not.toMatch(/\bsigned\b/i); expect(een).not.toMatch(/getekend/i); expect((await own("Which invoices are overdue?")).text).not.toMatch(/already signed/); }
       const list = (await own("What is waiting for me?")).text;
       if (waits) expect(list, events.join()).toMatch(waits); else if (stand) expect(list, events.join()).not.toContain(aVendor);
     }
@@ -230,6 +235,13 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     const waiting = async () => ((await pendingApprovals(db, "https://x.example")) as { invoices: { id: string }[] }).invoices.map((i) => i.id);
     await state({ status: "waiting_cfo" }); expect(await waiting()).toContain(aId);
     await state({ status: "waiting_cfo", event: "proposal.approved" }); expect(await waiting()).not.toContain(aId);
+    expect(await text()).toMatch(/Status: Signed, and its payment is on its way; not paid yet/); expect(await text()).not.toMatch(/Waits for the CFO/);
+    // Held after the decision: listed apart with the reason, never as a Face ID to give, and get_invoice says the same.
+    await audit("payment.held_unconfirmed", PID, {});
+    const p = await pendingApprovals(db, "https://x.example") as { invoices: { id: string }[]; held: { id: string; state: string; reason: string; open_in: string }[] };
+    expect(p.invoices.map((i) => i.id)).not.toContain(aId); expect(p.held).toMatchObject([{ id: aId, state: "no_channel", reason: expect.stringMatching(/held: no alert channel/), open_in: `https://x.example/#/invoices/${aId}` }]);
+    expect(await text()).toMatch(/Status: Signed, and held/);
+    const said = JSON.stringify(await READ_TOOLS.find((x) => x.name === "pending_approvals")!.run({ db, company: "A", origin: "https://x.example" } as never, {})); expect(said).toMatch(/held: AP-/); expect(said).toMatch(/held after the decision/);
   });
 
   it("an invoice that is signed never waits for a signature, and is paid only when the bank paid it", async () => {

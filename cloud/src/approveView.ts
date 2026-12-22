@@ -22,6 +22,7 @@
 // tab); the approval goes to the same route as the console's (POST /v1/engine/proposals/{id}/approve), with the same
 // passkey ceremony (./consoleSpc.ts, ./pqHybridUi.ts). Nothing here approves: the engine checks the signature.
 
+import { HELD_KEY_JS } from "./consoleHeld.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
 import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
@@ -266,8 +267,11 @@ async function start(){
         const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
         if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
-        const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,held=!!(now&&now.cancel_window&&(now.cancel_window.held||[]).some((h)=>h.proposal_id===PID));
-        act.replaceChildren(held?note(t(now.alert_channels?'cs.eng.held_failed':'cs.eng.held'),'warn'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());b.remove()}
+        // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
+        const show=async(n)=>{const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
+          act.replaceChildren(h&&h.state==='held'?note(t(heldKey(h.reason)),'warn'):h?note(t('cs.eng.telling'),'info'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());
+          if(h&&h.state!=='held'&&n<8)setTimeout(()=>show(n+1),n<4?1500:4000)};
+        await show(1);b.remove()}
       catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
     if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
@@ -332,13 +336,13 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offs
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled" || k.startsWith("cs.eng.why_")));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|no_channel|telling|held(_failed|_silent)?|why_.*)$/.test(k)));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

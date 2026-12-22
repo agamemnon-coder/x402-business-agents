@@ -99,6 +99,16 @@ describe("Home's one number", () => {
     expect(P.homeCount({ scopes: ["read"] }, items), "who only reads has nothing to do").toMatchObject({ k: null, n: 0 });
     expect(P.homeCount({ scopes: ["admin"], approves: true }, [])).toMatchObject({ k: null, n: 0 });
   });
+  it("counts a decided payment only for who can do something about it", () => {
+    const one = [inv({ id: "AP-1", status: "waiting_cfo" })];
+    const cfo = { scopes: ["read", "approve"], approves: "cfo" }, owner = { scopes: ["read", "admin"], approves: null }, sole = { scopes: ["read", "admin", "approve"], approves: "owner_without_cfo" }, clerk = { scopes: ["read", "ap"], approves: null }, viewer = { scopes: ["read"], approves: null };
+    const n = (stand: string) => [cfo, owner, sole, clerk, viewer].map((m) => P.homeCount(m, one, { "AP-1": stand }).n);
+    for (const s of ["signed", "alone", "running"]) expect(n(s), s).toEqual([0, 0, 0, 0, 0]);
+    expect(n("no_channel"), "who approves lets it go").toEqual([1, 0, 1, 0, 0]);
+    expect(n("guard"), "an owner decides, not the CFO").toEqual([0, 1, 1, 0, 0]);
+    expect(n("blocked"), "who approves, and an owner who may try it again").toEqual([1, 1, 1, 0, 0]);
+    expect(n("unfinished"), "whoever approves or does the invoices looks at the bank").toEqual([1, 1, 1, 1, 0]);
+  });
 });
 
 describe("the Security centre's first part", () => {

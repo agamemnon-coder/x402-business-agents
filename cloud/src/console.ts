@@ -51,6 +51,7 @@ import { EXIT_CSS, EXIT_JS } from "./consoleExit.js";
 import { REGISTER_JS } from "./consoleRegister.js";
 import { PQ_JS } from "./consolePq.js";
 import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
+import { HELD_JS } from "./consoleHeld.js";
 import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
 import { WALLET_CSS, WALLET_JS } from "./agentWallet.js";
@@ -1159,7 +1160,7 @@ async function invoicesView(q,embed){
     if(sign)sign.onclick=async()=>{sign.disabled=true;
       try{const a=await awxSign(p);const st={};
         for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
-        show(st,[note(a.message,a.status==='approved'?'ok':'bad')]);AWX.p=null;await reload()}
+        const held=a.status==='approved'?await decidedBox(p.id,reload):null;show(st,held?[]:[note(a.message,a.status==='approved'?'ok':'bad')]);if(held)panel.append(held);AWX.p=null;await reload()}
       catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
     show(null);selOut.replaceChildren(panel)}
   let gen=0;
@@ -1351,28 +1352,15 @@ function payCard(o){
   const terms=(p)=>{const fs=p.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
-  // 30 Nov (layer 4): an approved payment not paid yet (in the CFO's cancel window) can be cancelled by whoever approves.
-  const cancelBtn=(p)=>{const b=btn(t('cs.eng.cancel_pay'),'','x');act(b,async()=>{await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/cancel',{method:'POST'});draw([note(t('cs.eng.cancelled_pay'),'ok'),said]);await o.moved()});return el('div','acts',[b])};
-  // A signed payment whose confirmation reached no alert channel is held (src/policy/cooldown.ts): said here before the
-  // signature and after it. Letting it go is the engine's own release (POST .../release: the signed-in approver, every
-  // check asked again, every owner told). Two steps: what was signed is shown again first, and the second button wakes a
-  // moment later, so a double tap on Approve lets nothing go.
-  const windowOf=()=>(eng&&eng.cancel_window)||{},of=(l,p)=>(l||[]).find((h)=>h.proposal_id===p.id),heldOf=(p)=>of(windowOf().held,p),waitOf=(p)=>of(windowOf().waiting,p);
-  const toChannel=()=>{const a=el('a','btn',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a};
-  const noChannel=(p)=>p.kind!=='policy_change'&&windowOf().minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',(()=>{const a=el('a','',t('cs.eng.set_channel'));a.href='#/connections?at=alerts';return a})()]):null;
-  function heldCard(p){
-    const look=btn(t('cs.eng.held_look'),'primary');look.id='held-look';look.onclick=()=>{said.replaceChildren();
-      const yes=btn(t('cs.eng.held_yes'),'primary'),no=btn(t('cs.eng.held_no'));yes.id='held-yes';no.onclick=()=>heldCard(p);
-      act(yes,async()=>{const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/release',{method:'POST'});engineStale();eng=await engineStatus();const s=r.settled||{};
-        if(r.status==='waits_in_window')draw([note(t('cs.eng.goes_at',{when:stamp(r.cooldown_until)}),'info'),cancelBtn(p),said]);
-        else draw([s.invoice_status==='paid'?note(t('cs.eng.let_go_paid'),'ok'):s.transfer_status&&!/^(FAILED|CANCELLED)$/i.test(s.transfer_status)?note(t('cs.eng.let_go_sent'),'info'):note(t('cs.eng.let_go_not',{why:s.error||t('cs.eng.let_go_check')}),'bad'),said]);
-        await o.moved()});
-      yes.disabled=true;setTimeout(()=>{yes.disabled=false},900);
-      draw([el('p','lead',t('cs.eng.held_what')),...terms(p),el('div','acts',[no,yes]),said,print(p)])};
-    draw([note(t(eng.alert_channels?'cs.eng.held_failed':'cs.eng.held'),'warn'),el('div','acts',[look,eng.alert_channels?null:toChannel()].filter(Boolean)),cancelBtn(p),said,awxBankNote(i.id),print(p)])}
+  // Decided already, and not on its way by itself: told, held or stopped (cloud/src/consoleHeld.ts). A line of a signed batch shows its batch.
+  const admin=()=>((ME&&ME.scopes)||[]).includes('admin');
+  const decided=(q,batch)=>({draw,said,foot:()=>[awxBankNote(i.id)],approve:o.approve,admin:admin(),batch,moved:o.moved});
+  const cancelBtn=(p)=>decidedParts(p,decided(p)).cancel();
+  const signedBefore=async(p)=>{const q=p.batch?(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.batch))).proposal:p;return {q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
+  const noChannel=(p)=>p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
   function proposal(p){
-    if(o.approve&&p.status==='APPROVED'&&p.kind!=='policy_change'){if(heldOf(p)){heldCard(p);return}
-      const w=waitOf(p);draw([w?note(t('cs.eng.goes_at',{when:stamp(w.not_before)}),'info'):null,...terms(p),cancelBtn(p),said,awxBankNote(i.id),print(p)]);return}
+    if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,awxBankNote(i.id),print(p)]);
+      signedBefore(p).then(({q,held})=>{if(held||!o.approve)return;const w=windowFor(eng,q.id);draw([w?note(t('cs.eng.goes_at',{when:stamp(w.not_before)}),'info'):null,...terms(p),decidedParts(q,decided(q)).cancel(),said,awxBankNote(i.id),print(p)])},(e)=>{if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))});return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
     if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,awxBankNote(i.id),print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),awxBankNote(i.id),print(p)]);return}
@@ -1435,7 +1423,7 @@ function payCard(o){
     const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
     sealOf(p).to('signed',null,noteSigs(nt));
     engineStale();eng=await engineStatus();
-    if(r.cooldown_until&&heldOf(p)){heldCard(p);await o.moved();return}
+    if(r.cooldown_until&&decidedCard(Object.assign({},p,{status:'APPROVED'}),eng,decided(p))){await o.moved();return}
     if(r.cooldown_until){draw([note(t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     const s=r.settled||{};
     draw([sealOf(p),note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
@@ -2799,7 +2787,7 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + KYB_JS + HOLDS_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + KYB_JS + HOLDS_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
@@ -2819,7 +2807,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + KYB_JS + HOLDS_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + KYB_JS + HOLDS_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

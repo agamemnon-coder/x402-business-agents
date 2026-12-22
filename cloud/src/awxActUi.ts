@@ -136,7 +136,7 @@ function awxBar(o){
       if(!ids.length){said.replaceChildren(note(aw('pay_all_none')));return}
       const r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}});AWX.p=null;
       const p=r.proposal;const sign=btn(aw('sign'),'primary','scan-face');
-      sign.onclick=async()=>{sign.disabled=true;try{const a=await awxSign(p);said.replaceChildren(note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
+      sign.onclick=async()=>{sign.disabled=true;try{const a=await awxSign(p),held=a.status==='approved'?await decidedBox(p.id,o.reload):null;said.replaceChildren(held||note(a.message,a.status==='approved'?'ok':'bad'));if(a.settled&&a.settled.error)said.append(note(a.settled.error,'warn'));AWX.p=null;await o.reload()}
         catch(e){if(!(e instanceof Expired))said.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{sign.disabled=false}};
       said.replaceChildren(el('p','sub',aw('batch_lede')),dl([...(p.facts||[]).slice(0,6),[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(r.not_planned||[]).map((x)=>note(x.id+': '+x.reason,'warn')),el('div','acts',[sign]))}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{all.disabled=false}};
