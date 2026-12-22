@@ -309,10 +309,10 @@ export class CrmDesk {
       case "open": return { record: this.record(company(a.id)) };
       case "find": {
         // Every word must be found; the index holds fingerprints only.
-        let ids: Set<string> | null = null;
+        let ids: Set<string> | undefined;
         for (const w of askedWords(a.words)) {
-          const [fp] = await this.o.sealer.fingerprints(w, "crm word"), hit = new Set(this.rows<{ company_id: string }>("SELECT company_id FROM crm_index WHERE fp = ?", fp!).map((r) => r.company_id));
-          ids = ids ? new Set([...ids].filter((x) => hit.has(x))) : hit;
+          const [fp] = await this.o.sealer.fingerprints(w, "crm word"), had: Set<string> | undefined = ids, hit: Set<string> = new Set(this.rows<{ company_id: string }>("SELECT company_id FROM crm_index WHERE fp = ?", fp!).map((r) => r.company_id));
+          ids = had ? new Set([...had].filter((x) => hit.has(x))) : hit;
         }
         return { list: this.list(held, signedInAt, ids ?? new Set()) };
       }

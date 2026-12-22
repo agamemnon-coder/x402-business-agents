@@ -203,7 +203,7 @@ describe("/business's pilot desk: every table keyed by a request is erased on re
     const src = readFileSync("worker/src/pilotDesk.ts", "utf8");
     const keyed = [...src.matchAll(/CREATE TABLE IF NOT EXISTS ([a-z_]+) \(ref TEXT/g)].map((m) => m[1]!);
     expect(keyed).toEqual(expect.arrayContaining(["pilot_requests", "pilot_files", "pilot_extra", "pilot_terms"]));
-    const eraseList = /const TABLES = \[([^\n]+)\] as const;/.exec(src)?.[1] ?? "";
+    const eraseList = /const REQUEST_TABLES = \[([^\n]+)\] as const;/.exec(src)?.[1] ?? "";
     const prune = src.slice(src.indexOf("  prune(): {"), src.indexOf("  async sealPending"));
     for (const t of keyed) {
       expect(eraseList, `${t}: not erased by a subject request`).toContain(`"${t}"`);
@@ -242,6 +242,26 @@ describe("the Growth desk: what it holds of a company or a person is sealed, era
     const pilot = readFileSync("worker/src/pilotDesk.ts", "utf8");
     expect(pilot).toContain("this.growth.exportFor(ask.email)");
     expect(pilot).toContain("this.growth.eraseFor(ask.email)");
+  });
+});
+
+describe("the owner's records of companies: every table is sealed or holds no word of a person, and goes with its company", () => {
+  const src = readFileSync("worker/src/crmDesk.ts", "utf8");
+  const tables = [...src.matchAll(/CREATE TABLE IF NOT EXISTS (crm_[a-z]+) \((.+?)\)"\)/g)].map((m) => ({ name: m[1]!, columns: m[2]!.replace(/, PRIMARY KEY .*/, "").split(", ").map((c) => c.split(" ")[0]!) }));
+
+  it("holds each table to its sealing, its erase and its page", () => {
+    const CLEAR = new Set(["id", "company_id", "kind", "at", "ref", "created_at", "last_at", "words_fp", "fp", "size", "sha256", "what", "n", "sealed", "data"]);
+    const erase = /private eraseOwn[\s\S]+?\n {2}\}/.exec(src)?.[0] ?? "", page = readFileSync("docs/privacy/data-inventory.md", "utf8");
+    expect(tables.map((t) => t.name).sort()).toEqual(["crm_audit", "crm_companies", "crm_events", "crm_files", "crm_index", "crm_links", "crm_people"]);
+    for (const t of tables) {
+      expect(t.columns.filter((c) => !CLEAR.has(c)), `${t.name}: a column in the clear`).toEqual([]);
+      expect(page, `${t.name}: not in the inventory`).toContain(`\`${t.name}\``);
+      if (t.name === "crm_audit") { expect(src).toContain("DELETE FROM crm_audit WHERE at <"); continue; }
+      expect(level.get(t.name), t.name).toBe("Restricted");
+      expect(erase, `${t.name}: not erased`).toContain(t.name);
+    }
+    const pilot = readFileSync("worker/src/pilotDesk.ts", "utf8");
+    expect(pilot).toMatch(/crm\??\.exportFor\(/); expect(pilot).toMatch(/crm\??\.eraseFor\(/);
   });
 });
 

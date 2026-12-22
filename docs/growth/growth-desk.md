@@ -23,7 +23,7 @@ holds are the ones in [marketing-outreach.md](../compliance/marketing-outreach.m
    pilot request, a draft to send, a follow-up, a message to write, an address to find, a company to decide on, the
    week's post, a new company.
 2. **Answer people first (5 minutes).** When someone writes back, tap *They wrote back*. Paste their answer if you like:
-   code looks for a request to stop and keeps none of it. Write back yourself, then tap *I answered*.
+   code looks for a request to stop and keeps none of it (the company's record keeps it only when you tick that). Write back yourself, then tap *I answered*.
 3. **Send what is ready (3 minutes).** Open the draft, read it, change what you want, *Keep my changes*, *Copy*, send it
    from your own mail or LinkedIn, then *I sent this*. A draft that breaks a rule says which one and has no Copy.
 4. **Check one or two companies (5 minutes).** Name and website, *Check*. Read what the agent found, with the words it

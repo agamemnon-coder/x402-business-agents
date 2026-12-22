@@ -212,8 +212,9 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
-| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up) | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
-| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the two fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
+| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up). Since 22 December, while `PILOT_SEAL_KEY` is set, these columns are empty and the words are in `pilot_who`; older rows follow, a few an hour, each read back from its seal before its plain columns are emptied | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
+| `pilot_who` | Since 22 December, who sent a request: the name, the e-mail address, the sample invoice's file name and an older request's company and message, sealed as one value (AES-256-GCM, a key per request, [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)), with a keyed fingerprint of the address (HMAC-SHA-256) to find it again; only while `PILOT_SEAL_KEY` is set | Personal: identity, contact | The same as its request | As long as its request | Deleted with its request by `prune` |
+| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a fingerprint of the two fields: keyed while `PILOT_SEAL_KEY` is set, else a SHA-256), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
 | `pilot_status` | The owner's status for each pilot request (new, replied, done, spam) and when it was set, by its reference; nothing of the person | Technical; about a request | Answering the request (the owner keeps track of which were answered) | As long as its request | Deleted with its request by `prune` |
 | `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference. Since 21 December each value is sealed at rest while the Worker secret `PILOT_SEAL_KEY` is set (AES-256-GCM, a key per request and column by HKDF; [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); while it is not set the values are stored as they came, and /inbox says so | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
 | `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI. Since 21 December sealed at rest like `pilot_extra` while `PILOT_SEAL_KEY` is set, bound to its reference and SHA-256: a changed or moved file is refused, never served | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
@@ -277,7 +278,8 @@ The record of processing names it (R18, [docs/compliance/gdpr.md](../compliance/
 
 Where it comes from (Art. 14): the company's own website, its KvK listing, LinkedIn as the owner read it, or the person's
 own invitation; every first message says which, and links [/privacy](../../src/redesign/privacy.ts). What people write
-back is read once, by code, for a request to stop, and is not kept. With the agents switched on (`GROWTH_AGENTS`), the
+back is read once, by code, for a request to stop, and is not kept, unless the owner ticks *Keep the whole message* on the
+company's record ([below](#the-company-desk-the-sites-worker)). With the agents switched on (`GROWTH_AGENTS`), the
 words of the one page the owner asked for go to Anthropic with e-mail addresses, phone numbers and account numbers taken
 out, and the company's name; the address, the messages and the answers never do. A person's rights: the export and the
 erasure by e-mail address above cover this desk too.
@@ -286,12 +288,28 @@ erasure by e-mail address above cover this desk too.
 
 Since 22 December 2026, in the same store and behind the same sign-in: the owner's start page
 ([docs/growth/company-desk.md](../growth/company-desk.md), [worker/src/companyDesk.ts](../../worker/src/companyDesk.ts)).
-It holds nothing of a person, and its log lines hold counts.
+Today itself holds nothing of a person. *Companies* does: the owner's records of who Purser talks to
+([worker/src/crmDesk.ts](../../worker/src/crmDesk.ts)). A record links the lead and the pilot requests of one company and
+copies neither; when a pilot or a contract starts it takes over the name and the address, because it then outlives them.
+Every word that names a company or a person is sealed, and search goes by keyed fingerprints. Without `PILOT_SEAL_KEY`
+none of it is stored. No model reads it, and it goes to no other company: the only way out is a file the owner takes, within
+five minutes of a new sign-in. What a person writes back is read once for a request to stop and not kept, unless the owner
+ticks *Keep the whole message*: then it is sealed and goes with the record. Log lines hold the action and whether it worked.
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
 | `company_watch` | What the last look read: the health of Purser's own Workers, alarm names, failed scheduled checks, dates of the domain and certificate, names of missing settings (never a value) | Technical | Seeing what is wrong | One row, replaced every hour | By the next look |
 | `company_later` | The id of an item the owner put off, and when it comes back | Technical | *Not now* | Until it comes back, a week at most | `prune` |
+
+| `crm_companies` | A company: its name and website where no lead or request says them, and the next step the owner planned; sealed | Business; personal where the company is a person's | Keeping up a conversation between businesses (f), a pilot they asked for (b) | [How long](../compliance/marketing-outreach.md#how-long): 90 days never written to, 12 months after the last contact, and while a pilot or contract runs | At each look and hourly; at once with *They said stop* or *Erase* |
+| `crm_people` | A person at that company: name, role, address, where it was found; sealed | Personal: identity, contact | The same | As its company | With it, or alone with *Erase* beside the person |
+| `crm_events` | What happened: the owner's one-line notes of answers and calls, a message only when the owner ticked that, the stage and the pilot's days; sealed | Personal: what was said | The same | As its company | With it, or one line at a time |
+| `crm_files` | A file the owner adds: at most 1.5 MB, its name and bytes sealed | Business, personal: what the file shows | The same | As its company | With it, or alone |
+| `crm_links`, `crm_index` | Which lead and request belong to which record; keyed fingerprints (HMAC-SHA-256) of the words a record is found by | Pseudonymous | Finding a record | As its company | With it |
+| `crm_audit` | What left or was erased: the kind, how many and when; no name | Technical | Showing that a right was honoured (Art. 5(2)) | A year | Hourly |
+
+A person's rights: beside each person the page says why their data is held and until when, gives a copy and erases them;
+the export and the erasure by e-mail address above cover these records too.
 
 ## Page views (Cloudflare Web Analytics, the site's Worker)
 

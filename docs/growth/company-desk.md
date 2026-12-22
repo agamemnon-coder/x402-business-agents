@@ -8,7 +8,7 @@
 
 [![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Acts: the owner](https://img.shields.io/badge/acts-the_owner-007f78?style=flat-square&labelColor=0b1c2c)](#what-it-never-does)&nbsp;[![Order: code](https://img.shields.io/badge/order-code-46596a?style=flat-square&labelColor=0b1c2c)](#today)
 
-[Today](#today) · [The agents](#the-agents) · [Never](#what-it-never-does) · [What to set](#what-to-set) · [The data](#where-the-data-lives) · [Tests](#tests)
+[Today](#today) · [Companies](#companies) · [The agents](#the-agents) · [Never](#what-it-never-does) · [What to set](#what-to-set) · [The data](#where-the-data-lives) · [Tests](#tests)
 
 </div>
 
@@ -30,17 +30,39 @@ Within one of these, the nearest moment comes first. *What comes after* holds th
 morning at 6, the rest after a week, and nothing stays away past its own moment. When the matter gets worse it is another
 matter, and shows at once. *Put off* lists what you put off, with a way to bring it back.
 
+## Companies
+
+One record per company Purser talks to: its people, where it stands, one next step, and what happened. Nothing is typed
+twice: a company from the Growth desk and one that asked for a pilot are there by themselves, and stay stored where they
+were. *Add a company* takes a name, a website and an address.
+
+- **The stage moves by what happened**: found, written to, talking, asked for a pilot, pilot runs, customer, no. You can
+  set it. A *no* is only undone when they come back themselves.
+- **An answer** is read once for a request to stop and then forgotten; you write one line about it. *Keep the whole
+  message* keeps it, sealed, with the same end date as the rest.
+- **Beside each person** it says whether you may write to them, why their data is held and until when. You can give them a
+  copy or erase them there. After *They said stop* only a sealed fingerprint is left, and they cannot be added again.
+- **It goes by itself** after [the terms](../compliance/marketing-outreach.md#how-long).
+- **Taking everything out** is a CSV or JSON file, within five minutes of a new sign-in at Cloudflare Access: sign out and
+  in again first. The typed inbox key cannot do it. Nothing goes to another CRM: that would hand people's data to another
+  company.
+
+Who may open it is asked on every request: take an address off `PILOT_OWNER_EMAILS` and its session ends at once.
+
 ## The agents
 
 | Agent | Its one job | How |
 |---|---|---|
 | **Watch** | Says what is wrong, every hour | Code: reads the health page of the portal, the demo and the site field by field, the five-minute checks, GitHub's scheduled checks, what is live against `main`, the domain and its certificate, and which settings are missing |
 | **Deadlines** | Says what is due | Code: one list, made from the pages that keep each date |
+| **Follow-up** on Today | Names the company that waits for you, and the step you planned for today | Code, from the records |
 | **Growth**, **Content**, **Follow-up** | Find, write, post | [The Growth desk](growth-desk.md) |
 
 **Watch exists because of one day.** From 21 to 22 December 2026 the live portal had no sanctions list. Its health page
 said so, in a field nobody read; the page itself answered `ok`, so the five-minute check called it good. Watch reads
-every field. What it could not read it calls *unknown*, never in order. When Watch itself stops, that is the first thing
+every field. A missing list that still loads by itself that night is only named under *What Watch sees*; it comes to the top
+when that moment has passed. The portal's health page does not say whether a payment waits, so Watch cannot either. The
+domain and its certificate renew by themselves, so Watch speaks only when that did not happen. What it could not read it calls *unknown*, never in order. When Watch itself stops, that is the first thing
 on Today after three hours.
 
 **Deadlines keeps no list of its own.** [`company-deadlines.json`](../evidence/company-deadlines.json) is made by
@@ -52,8 +74,8 @@ change a date, change its page, run the command and commit both. A test compares
 
 ## What it never does
 
-It never sends, posts, pays, approves, deletes, changes a setting or merges. There is no such code: the desk takes three
-requests, *not now*, *bring back* and *look again*. A button opens a page or copies words. Pilot companies' invoices and
+It never sends, posts, pays, approves, deletes, changes a setting or merges. There is no such code: Today takes three
+requests, *not now*, *bring back* and *look again*. A record is written and erased by you alone. A button opens a page or copies words. Pilot companies' invoices and
 books are in Purser Cloud, which this desk cannot read.
 
 ## What to set
@@ -65,6 +87,7 @@ In a terminal in `worker/`, one command per name. Each asks for the value and ke
 | `PILOT_SEAL_KEY` | Seals everything of a company or a person ([the seal key](growth-desk.md#before-you-start-the-seal-key)) | `npx wrangler secret put PILOT_SEAL_KEY` |
 | `UPTIME_NTFY_URL` | Tells you when the site or the portal is down: your private ntfy topic | `npx wrangler secret put UPTIME_NTFY_URL` |
 | `PILOT_NTFY_URL` | Tells you of a new pilot request: another private ntfy topic | `npx wrangler secret put PILOT_NTFY_URL` |
+| `PILOT_OWNER_EMAILS` | Who may open `/inbox` through Cloudflare Access: your address | `npx wrangler secret put PILOT_OWNER_EMAILS` |
 | `GITHUB_READ_TOKEN` | Optional. GitHub turns away a shared address that asks often; then *Scheduled checks* reads unknown. A fine-grained token with *Public repositories (read-only)* and nothing else | `npx wrangler secret put GITHUB_READ_TOKEN` |
 
 `/inbox` itself, and the Growth agents, need what [growth-desk.md](growth-desk.md#switching-the-agents-on) names. Watch
@@ -73,7 +96,8 @@ names on Today what is missing.
 ## Where the data lives
 
 In the pilot inbox's own store ([`worker/src/companyDesk.ts`](../../worker/src/companyDesk.ts)): what Watch last read
-(public facts and the names of alarms, nothing of a person) and the ids of what you put off. A log line holds counts and
+(public facts and the names of alarms, nothing of a person), the ids of what you put off, and the records
+([`worker/src/crmDesk.ts`](../../worker/src/crmDesk.ts)), sealed. A log line holds counts and
 the name of the action. The full list is in [data-inventory.md](../privacy/data-inventory.md#the-company-desk-the-sites-worker).
 
 Watch asks GitHub, the .com registry (`rdap.verisign.com`) and the public certificate log (`crt.sh`) about Purser's own
@@ -83,3 +107,5 @@ repository and domain. Nothing of a visitor or a company is in those requests.
 
 [`test/company-desk.test.ts`](../../test/company-desk.test.ts): the day without a sanctions list, unknown never good, a
 setting's value never shown, the order, *not now*, the one list against its pages, and who may open it.
+[`test/company-crm.test.ts`](../../test/company-crm.test.ts): a session not on the list, a mail that asks for the list, a
+stop, a wrong key and an export without a new sign-in are refused; then the records themselves.
