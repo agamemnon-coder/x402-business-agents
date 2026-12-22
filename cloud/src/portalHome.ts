@@ -29,6 +29,19 @@ export function heldCode(findings: readonly { code?: unknown; level?: unknown; s
 /** One payment of the register (src/money/register.ts) as the first screen shows it. */
 interface Paid { id: string; at: string; payee: string; amount: string; currency: string; invoice_id: string | null; by: "alone" | "signed"; settled: boolean; terms_sha256: string | null; signatures: "passkey" | "passkey,pq" | null }
 
+/**
+ * The invoices whose payment a person has signed and that is still on its way out (its waiting time, or the bank): the
+ * list calls them waiting_cfo until they are paid, but nothing is asked of anybody (22 Dec 2026). From the audit log: the
+ * newest decision about the payment is an approval. A signature that no longer counts (needs_reapproval) asks again.
+ */
+export async function signedOnTheWay(db: TenantDb, waiting: readonly { id: string; body_json: string }[]): Promise<string[]> {
+  const pids = new Map<string, string>(); for (const w of waiting) { const p = str(obj(w.body_json).proposal_id); if (p) pids.set(p, w.id); }
+  if (!pids.size) return [];
+  const rows = await db.select<{ event: string; subject: string }>("audit_rows", { event: { in: ["proposal.approved", "proposal.executing", "proposal.executed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected"] }, subject: { in: [...pids.keys()] } }, { order: ["seq"] });
+  const last = new Map<string, string>(); for (const r of rows) last.set(r.subject, r.event);
+  return [...last].filter(([, e]) => e === "proposal.approved" || e === "proposal.executing" || e === "proposal.executed").map(([p]) => pids.get(p)!);
+}
+
 export async function homeFigures(db: TenantDb, now: Date) {
   const start = monday(now.getTime() - (HOME_WEEKS - 1) * 7 * DAY), from = `${start}T00:00:00.000Z`;
   const rows = await db.select<{ id: string; at: string; body_json: string }>("transactions", { direction: "out", moved: 1, at: { op: ">=", v: from } }, { order: ["sort_key"], desc: true });
@@ -71,7 +84,7 @@ export async function homeFigures(db: TenantDb, now: Date) {
     currency, from: start, as_of: now.toISOString(), weeks, totals: { alone: sum("alone"), alone_cents: sum("alone_cents"), signed: sum("signed"), signed_cents: sum("signed_cents") },
     other_currencies: [...n.keys()].filter((c) => c && c !== currency),
     held: { total: held.length, waiting: held.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status)).length, paid: held.filter((i) => i.status === "paid").length, reasons: [...why.entries()].sort((a, b) => b[1] - a[1]).map(([code, count]) => ({ code, count })) },
-    terms, paid,
+    terms, signed: await signedOnTheWay(db, waiting), paid,
   };
 }
 

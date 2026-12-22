@@ -138,7 +138,7 @@ async function overviewNext(){
   const [m,all,D,BK,AG,PS,AK,PQ]=await Promise.all([me(),api('/v1/invoices?limit=200'),soft('/v1/dashboard'),soft('/v1/books/bookings'),soft('/v1/agents'),soft('/v1/agents/passports'),soft('/v1/agents/asks'),soft('/v1/pq')]);shell();
   const [H,pilot,eng]=await Promise.all([soft('/v1/home'),m.sandbox&&m.sandbox.pilot?soft('/v1/pilot/summary'):null,CFG.engine?engineStatus().catch(()=>null):null]);
   const items=all.items||[],C=(D&&D.currency)||'EUR',now=m.demo&&m.demo.as_of?Date.parse(m.demo.as_of):Date.now();
-  const wait=items.filter((i)=>i.status==='waiting_cfo'),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
+  const gone=new Set((H&&H.signed)||[]),wait=items.filter((i)=>i.status==='waiting_cfo'&&!gone.has(i.id)),todo=items.filter((i)=>['ready','needs_review','needs_vendor'].includes(i.status));
   const open=items.filter((i)=>!['paid','rejected','blocked'].includes(i.status));
   const sumOf=(xs)=>xs.reduce((n,i)=>n+toCents(i.total),0);
   // The header: the page's name, the company and the day its figures stand at (the demo's own end, else today).
@@ -166,7 +166,7 @@ async function overviewNext(){
   const kpis=el('div','ov-row ov-k',[
     D&&D.money?ovKpi({icon:'wallet',label:sw('k_cash')+(m.demo?' · '+t('cs.ov2.demo_books'):''),value:mc(C,cashNow),sub:opening&&D.since?t('cs.dash.cash_pos_sub',{amt:mc(C,opening),date:dday(D.since)}):delta!==null?(delta>=0?'+':'−')+Math.abs(delta).toFixed(1)+'% '+t('cs.ov2.vs7'):D.since?t('cs.dash.net_sub',{date:dday(D.since)}):t('cs.dash.net_none'),tone:delta===null?'':delta>=0?'pos':'neg',spark:ovSpark(nets.slice(-30),'pos'),href:'#/transactions',k:'k-sky'}):null,
     ovKpi({icon:'scan-face',label:sw('k_wait'),value:String(wait.length),sub:wait.length?mc(wait[0].currency,sumOf(wait)):t('cs.ov.nothing_waits'),hot:wait.length>0,href:'#/invoices?f=waiting_cfo',k:'k-vio'}),
-    ovKpi({icon:'circle-check',label:sw('k_paid'),value:mc(C0,sumOf(pd)),spark:ovSpark(ovPaidRun(pd,mo,now),'paid'),sub:sw('k_paid_sub',{n:pd.length,prev:mc(C0,sumOf(pp)),month:MONTHS[+pm.slice(5,7)-1]}),href:'#/invoices?f=paid',k:'k-ok'}),
+    ovKpi({icon:'circle-check',label:sw('k_paid'),value:mc(C0,sumOf(pd)),spark:ovSpark(ovPaidRun(pd,mo,now),'paid'),sub:!pp.length?td(pd.length===1?'c_held1':'c_heldn',{n:pd.length}):sw('k_paid_sub',{n:pd.length,prev:mc(C0,sumOf(pp)),month:MONTHS[+pm.slice(5,7)-1]}),href:'#/invoices?f=paid',k:'k-ok'}),
     ovKpi({icon:'bot',label:sw('k_spend'),value:cc.length?mc(cc[0].currency,sp):'—',sub:cc.length?sw('k_spend_sub',{cap:mc(cc[0].currency,capc),n:cc.length}):sw('k_spend_none'),meter:cc.length?bar(sp,capc):null,href:'#/agents',k:'k-ind'}),...ovTrust(PS,AK,PQ,now)].filter(Boolean));
   // What waits for you, and how it is approved: on the phone, never here.
   const st=(i)=>i.status==='waiting_cfo'?['hot',t('cs.ov2.st_cfo')]:i.status==='needs_vendor'?['warn',t('cs.ov2.st_vendor')]:i.status==='needs_review'?['warn',t('cs.ov2.st_review')]:['ok',t('cs.ov2.st_ready')];
@@ -192,7 +192,7 @@ async function overviewNext(){
   const ags=agentStrip(AG&&AG.agents);
   const agents=cardLink(el('section','card dcard rise ov-ag',[el('div','dh',[el('h2','',sw('ag_h')),el('p','',sw('ag_sub'))]),ags||chartEmpty(t('cs.agents.no_decisions'))]),'#/agents',sw('to_agents'));
   // The menu's count beside Invoices is the heading's own number (a mark in CSS: the menu's words stay the page names).
-  navCount(m,items);
+  navCount(m,pilot&&pilot.ended==='days'?[]:items,H&&H.signed);
   // A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard).
   const first=!items.length&&!m.demo&&typeof startCard==='function'?startCard(m):null;
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
@@ -201,7 +201,8 @@ async function overviewNext(){
   // 13 Dec 2026 (Max: "remove the system map; make it enterprise"): the system map is gone; the
   // key figures come first as one grid of six (the four of the books, then the passports and post-quantum), then the
   // work, the cash beside the agents, what happened beside the rails, the flow (hidden unless shown) and the two charts.
-  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[cash,agents])],['activity',el('div','ov-row ov-r75',[act,ovRails()])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
+  const W=[['figures',kpis],['work',el('div','ov-row ov-r84',[table,approve])],['money',el('div','ov-row ov-r75',[cash,agents])],// The rails with a recorded run are Purser's own record: shown in the demo company, never as this company's connections.
+    ['activity',m.demo?el('div','ov-row ov-r75',[act,ovRails()]):el('div','ov-row',[act])],['flow',el('div','ov-row',[flow])],['more',more]].filter((w)=>w[1]);
   const dash=el('div','dash ov2',[first]);
   // On a phone the work comes first, the figures next, then the rails' globe card, then the rest (site audit, 2 Dec).
   // A phone keeps the same hidden widgets as the laptop (11 Dec 2026: the invoices' flow starts hidden everywhere).

@@ -258,6 +258,10 @@ const SENTENCES: Readonly<Record<string, string>> = {
 export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   const out: Record<string, string> = { ...SENTENCES };
   const add = (en: string | undefined, nl: string | undefined) => { if (en && nl && en !== nl) out[en] = nl; };
+  // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
+  add("no invoice was taken in", "er is geen factuur ingelezen");
+  add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
+  add("no practice invoice was released", "er is geen oefenfactuur gekomen");
   add(FROZEN_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform: er wordt niets opgeslagen, goedgekeurd of betaald tot het voorbij is; lezen kan nog wel");
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: aanmelden met een account kan weer als het voorbij is");
   for (const r of ROSTER) {
@@ -290,6 +294,9 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
+  // The pilot's end (./pilotWindow.ts endedWords).
+  ["^Your pilot ended on (\\d{4}-\\d{2}-\\d{2}): (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "Je pilot is geëindigd op $1: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
+  ["^Your pilot's (\\d+) invoices are used: (.+)\\. Everything stays readable\\. To go on, ask for more time in the Pilot desk, under Help\\.$", "De $1 facturen van je pilot zijn gebruikt: ⟦$2⟧. Alles blijft leesbaar. Wil je verder, vraag dan om meer tijd in de Pilotdesk, onder Hulp."],
   // A pilot's monthly invoice quota and test-money caps (./pilot.ts quotaUsedWords, capRefusedWords): what happened and
   // what to do, in Dutch too (pilot readiness, 16 Dec 2026). Built from the English constant, so the two stay together.
   [`^this company's (\\d+) invoices for (\\d{4}-\\d{2}) are used \\(the pilot's fair use\\); nothing was filed\\. The count starts again on (\\d{4}-\\d{2}-\\d{2}); to go on sooner, ask Purser to raise the quota ${ASK_RE}$`,
