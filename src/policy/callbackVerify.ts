@@ -241,6 +241,39 @@ export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now 
   return { ...task(db, id), contact: { kind: chosen.kind, value: chosen.value, source: chosen.source } };
 }
 
+// --- a supplier's contact person: their own data, and its erasure (22 Dec 2026, governance) ------------------------
+
+/** A contact person: every row on file with the same number or address (any supplier), and the call-backs naming them. */
+export interface ContactPerson { contacts: { contact_id: string; vendor: string; kind: string; value: string; source: string; added_at: string; status: string }[]; callbacks: { task_id: string; vendor: string; status: string; outcome: string | null; opened_at: string; recorded_at: string | null }[] }
+
+export function contactPerson(db: DB, contactId: string): ContactPerson | null {
+  ensureCallbackTables(db);
+  const c = contactOf(db, contactId);
+  if (!c) return null;
+  const rows = db.prepare("SELECT * FROM supplier_contacts WHERE kind = ? AND value_norm = ? ORDER BY added_at, contact_id").all(c.kind, c.value_norm) as ContactRow[];
+  const ids = rows.map((r) => r.contact_id);
+  const tasks = db.prepare(`SELECT task_id, vendor, status, outcome, opened_at, recorded_at FROM callback_tasks WHERE contact_id IN (${ids.map(() => "?").join(", ")}) ORDER BY opened_at, task_id`).all(...ids) as ContactPerson["callbacks"];
+  return { contacts: rows.map((r) => ({ contact_id: r.contact_id, vendor: r.vendor, kind: r.kind, value: r.value, source: r.source, added_at: r.added_at, status: r.status })), callbacks: tasks };
+}
+
+/**
+ * Erases a contact person: every row with their number or address, in place (the value gone, the row kept retired, so
+ * no contact id is ever given again). Refused while a call-back names them: its outcome, signed with a passkey, covers
+ * the hash of that number, and the execution guard checks it again before every payment to that account; such a row is
+ * kept with the books. Their hash in the audit log (callback.contact_added) is part of the chain and stays.
+ */
+export function eraseContactPerson(db: DB, contactId: string, by: string, now = new Date()): { ok: true; erased: string[] } | { ok: false; code: "not_found" | "kept"; reason: string } {
+  const p = contactPerson(db, contactId);
+  if (!p) return { ok: false, code: "not_found", reason: `no contact ${contactId}` };
+  if (p.callbacks.length) return { ok: false, code: "kept", reason: `kept: ${p.callbacks.length === 1 ? "a call-back names" : `${p.callbacks.length} call-backs name`} this contact (${p.callbacks.map((t) => t.task_id).join(", ")}); its outcome, signed with a passkey, covers the hash of this number or address and is checked again before every payment to that account, so it is kept with the books` };
+  const ids = p.contacts.map((c) => c.contact_id);
+  db.transaction(() => {
+    for (const id of ids) db.prepare("UPDATE supplier_contacts SET value = '[erased]', value_norm = ?, source_ref = NULL, status = 'RETIRED' WHERE contact_id = ?").run(`erased:${id}`, id);
+    audit(db, "human", "callback.contact_erased", ids[0]!, { contacts: ids.join(" "), by: by.slice(0, 120) }, now);
+  }).immediate();
+  return { ok: true, erased: ids };
+}
+
 // --- the outcome, signed -------------------------------------------------------------------------------------------
 
 /** The statement a person's passkey signs: canonical JSON, keys sorted, nothing free-form in it. */

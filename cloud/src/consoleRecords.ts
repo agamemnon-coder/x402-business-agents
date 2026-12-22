@@ -22,7 +22,7 @@ async function recordsView(q,tab){
 }
 // One row: what it is, a line under it, and what stands, in words.
 // The name and what stands on the first line (an amount stays on its right, on a phone too); the details under them.
-const recRow=(name,sub,said)=>el('li','rec-row',[el('b','rec-name',name),said?el('span','rec-said',said):null,sub?el('span','rec-sub',sub):null]);
+const recRow=(name,sub,said)=>el('li','rec-row',[el('b','rec-name',name),said!==null&&said!==undefined?el('span','rec-said',said):null,sub?el('span','rec-sub',sub):null]);
 const recList=(h,items,empty)=>el('section','rec-sec',[el('h2','rec-h',h),items.length?el('ul','plain rec-rows',items):el('p','sub',empty)]);
 const recDay=(iso)=>iso?day(iso):'';
 REC_PAGES.access=async function(body){
@@ -82,6 +82,37 @@ REC_PAGES.monthly=async function(body){
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
 };
 const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
+// Your data: one's own export for everyone; the company's export and erasures where an owner already does them; who
+// processes it, how long it stays and what an erasure keeps, from the code's own sources.
+const REC_CRIT={critical:'cs.rec.da.crit',important:'cs.rec.da.imp',optional:'cs.rec.da.opt'};
+REC_PAGES.data=async function(body){
+  const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
+  const r=await api('/v1/records/data'+(NL?'?lang=nl':''));
+  const own=btn(t('cs.rec.da.mine'),'primary','download');own.id='rec-mine';
+  const out=el('div','');out.setAttribute('role','status');
+  own.onclick=async()=>{own.disabled=true;out.replaceChildren();try{await download('/v1/me/data','purser-my-data.json')}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{own.disabled=false}};
+  const go=(href,words)=>{const a=el('a','',words);a.href=href;return a};
+  const top=el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.da.own')),el('div','row2',[own,...(owner?[go('#/settings?at=data',t('cs.rec.da.company')),go('#/settings?at=people',t('cs.rec.da.erase'))]:[])]),out,
+    owner?el('p','fine',r.legal_hold?t('cs.rec.da.hold',{since:recDay(r.legal_hold.since),reason:String(r.legal_hold.reason||'')}):t('cs.rec.da.no_hold')):null]);
+  const main=r.processors.filter((p)=>p.criticality!=='optional'),more=r.processors.filter((p)=>p.criticality==='optional');
+  const prow=(p)=>recRow(p.name,[p.does,p.where].filter(Boolean).join(' · '),t(REC_CRIT[p.criticality]||'cs.rec.da.opt'));
+  const fold=more.length?el('details','rec-month',[el('summary','',[el('b','',t('cs.rec.da.more',{n:String(more.length)})),el('span','rec-sub',t('cs.rec.da.more_sub'))]),el('ul','plain rec-rows',more.map(prow))]):null;
+  // A supplier's contact person (an owner): their own data out, or erased; refused, with the reason, while a signed
+  // call-back names them.
+  let people=null;
+  if(owner){const q=await api('/v1/engine/callbacks',{bg:true}).catch((e)=>{if(e instanceof Expired)throw e;return null});
+    const cs=(q&&q.contacts||[]).filter((x)=>x.value!=='[erased]');
+    if(q)people=recList(t('cs.rec.da.contacts'),cs.map((x)=>{const say=el('div','',[]);say.setAttribute('role','status');
+      const ex=el('button','linkish',t('cs.rec.da.c_export'));ex.type='button';
+      ex.onclick=async()=>{try{const d=await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/export');saveFile(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}),'purser-contact-'+x.contact_id+'.json')}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,'bad'))}};
+      const er=el('button','linkish',t('cs.rec.da.c_erase'));er.type='button';
+      er.onclick=async()=>{if(!confirm(t('cs.rec.da.c_sure',{who:x.vendor})))return;er.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/erase',{method:'POST',body:{}});await REC_PAGES.data(body)}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,''))}finally{er.disabled=false}};
+      const li=recRow(x.vendor,[t(x.kind==='email'?'cs.rec.da.c_email':'cs.rec.da.c_phone'),x.value].join(' · '),'');li.querySelector('.rec-said').replaceChildren(ex,' · ',er);li.append(say);return li}),t('cs.rec.da.no_contacts'))}
+  body.replaceChildren(top,people,
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.who')),el('p','sub',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
+    recList(t('cs.rec.da.long'),r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)),''),
+    recList(t('cs.rec.da.keeps'),r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)),''));
+};
 // Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before.
 function modelsCard(){
   const card=el('section','card panel rec-models');card.hidden=true;

@@ -510,6 +510,21 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       await kit.tellOwners?.(c, "payee.bank_asked_again", { person, payee: c.params[0]!.slice(0, 80), result: out.result });
       return json(200, { check_id: out.check_id, result: out.result, matched_name: out.matched_name });
     }) },
+    { method: "GET", path: "/v1/engine/supplier-contacts/{id}/export", summary: "A supplier's contact person's own data (GDPR Art. 15, a signed-in owner, CFO or AP clerk; never a key): every row on file with their number or address, at any supplier, and the call-backs naming them. Reads only.", need: "read", run: on(async (c, e) => {
+      callbackPerson(c, false);
+      const out = await e.callbackContactExport(c.params[0]!);
+      return out ? json(200, { contact_person: out }) : err(404, "no such contact");
+    }) },
+    { method: "POST", path: "/v1/engine/supplier-contacts/{id}/erase", summary: "Erase a supplier's contact person (GDPR Art. 17; a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key): every row with their number or address, in place (value gone, row retired). 409 while a call-back names them: its outcome, signed with a passkey, covers that number's hash and is checked again before every payment to that account, so it is kept with the books. Every owner is told.", need: "admin", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user || who.role !== "owner") throw new AuthError(403, "only a signed-in owner erases a supplier's contact person; a key, an agent or a model cannot");
+      if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to erase a contact person");
+      if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+      const out = await e.callbackContactErase({ by: who.user, contact_id: c.params[0]! });
+      if (!out.ok) return err(out.code === "not_found" ? 404 : 409, out.reason);
+      await kit.tellOwners?.(c, "supplier_contact.erased", { person: who.user, contacts: out.erased.join(" ") });
+      return json(200, { erased: out.erased });
+    }) },
     { method: "GET", path: "/v1/engine/callbacks", summary: "The call-backs (a signed-in owner, CFO or AP clerk; never a key): { on (payee.callback_verify), outcomes (the fixed codes), tasks (open: the supplier, the account's masked IBAN, the change, the contact to call from before the change), waiting (new or changed accounts with no task open or confirmed: the contact a task would use, or why none qualifies), done (the latest recorded), contacts (the master data) }. Reads only.", need: "read", run: on(async (c, e) => {
       callbackPerson(c, false);
       return json(200, await e.callbacks());

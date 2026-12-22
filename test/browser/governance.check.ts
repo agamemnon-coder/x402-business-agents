@@ -35,6 +35,7 @@ await addPerson(c, "northwind-gov", t.session, "cfo", "Clara Jansen");
 await c.req("POST", "/v1/keys", { key: t.session, headers: h, body: { name: "Accounting export", scopes: ["read"] } });
 await c.req("POST", "/v1/claude/connectors", { key: t.session, headers: h, body: { name: "Claude (finance team)", propose: false } });
 const fp = (await c.req("GET", "/v1/access-review", { key: t.session })).json.fingerprint as string;
+ok((await c.req("POST", "/v1/engine/supplier-contacts", { key: t.session, headers: h, body: { vendor: "Bergtex Textil GmbH", kind: "email", value: "anna.weber@bergtex.test", source: "contract", source_ref: "Framework agreement 2026" } })).status === 201, "a supplier's contact person is on file");
 const rc = await c.req("POST", "/v1/access-review/challenge", { key: t.session, body: { fingerprint: fp } });
 const so = await c.req("POST", "/v1/access-review/sign-off", { key: t.session, body: { challenge_id: rc.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: cloudAssertion(t.ownerPasskey, await accessReviewChallengeOf(rc.json.statement as string)) } });
 ok(so.status === 200, `the owner signed the access review off with a passkey over the list (${so.status})`);
@@ -86,6 +87,14 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
       [await sameLine(p), "the amount stays on the first line, at the right"],
       [(await p.locator("#crumbs b").textContent()) === "Monthly report", "the line on top names the tab in words"],
       [(await p.locator("#view .pill").count()) === 0, "no pills"]];
+  } },
+  { name: "data", hash: "#/records/data", wait: ".rec-rows li.rec-row", check: async (p) => {
+    const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
+    return [[heads.join("|") === "Suppliers' contact persons|Who processes it|How long it stays|What an erasure never touches", `who, how long, what stays (${heads.join(", ")})`],
+      [(await p.locator("#rec-mine").count()) === 1, "anyone downloads their own data"],
+      [/anna\.weber@bergtex\.test/.test((await p.locator(".rec-rows").first().textContent()) ?? ""), "an owner sees the suppliers' contact persons, with their data and erasure"],
+      [/No legal hold is set\./.test((await p.locator(".rec-sum").textContent()) ?? ""), "the owner reads whether a legal hold is set"],
+      [(await p.locator("#crumbs b").textContent()) === "Your data", "the line on top says Your data"]];
   } },
   { name: "models", hash: "#/agents", wait: ".rec-models:not([hidden]) li.rec-row", check: async (p) => {
     const rows = await p.$$eval(".rec-models li.rec-row", (ls) => ls.map((l) => l.textContent));

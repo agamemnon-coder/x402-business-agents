@@ -111,6 +111,7 @@ import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwa
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addSupplierContact, CALLBACK_OUTCOMES, ensureCallbackTables, openCallbackTask, recordCallbackOutcome, standingConfirmation, statementToSign, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { contactPerson, eraseContactPerson, type ContactPerson } from "../policy/callbackVerify.js";
 import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
 export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
@@ -1193,6 +1194,16 @@ export class EngineHost {
         return { ok: true as const, contact: { contact_id: c.contact_id, vendor: c.vendor, kind: c.kind, value: c.value, source: c.source, source_ref: c.source_ref, added_at: c.added_at, status: c.status } };
       } catch (e) { return { ok: false as const, reason: callbackWords(e) }; }
     });
+  }
+
+  /** A supplier's contact person's own data: their rows on file and the call-backs naming them (reads only). */
+  callbackContactExport(contactId: string): ContactPerson | null {
+    return contactPerson(this.deps.db, contactId);
+  }
+
+  /** Erases a supplier's contact person (`by`: the owner's id); refused while a signed call-back names them. */
+  callbackContactErase(a: { by: string; contact_id: string }): Promise<{ ok: true; erased: string[] } | { ok: false; code: "not_found" | "kept"; reason: string }> {
+    return this.act(async () => eraseContactPerson(this.deps.db, a.contact_id, a.by, this.now()));
   }
 
   /** A task opened for a new or changed account (`account`: its id in the queue), on the contact named or the oldest that qualifies. */
