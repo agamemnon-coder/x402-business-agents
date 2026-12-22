@@ -77,10 +77,10 @@ export const COPY = {
   refused: "Refused. Nothing was paid.",
   paidLine: "Then your exact terms were paid on the simulated bank: test money.",
   signHow: "Your Face ID signs a fingerprint of exactly these terms. Where your device allows it, a post-quantum key (ML-DSA-87) signs the same fingerprint in the same tap.",
-  pqMade: "Face ID and a post-quantum key are set up on this device. Both sign every approval.",
-  pqNone: "This device's passkey can't hold a post-quantum key, so you'll sign with Face ID alone.",
-  signedBoth: "You signed exactly these terms with Face ID and a post-quantum key.",
-  signedPasskey: "You signed exactly these terms with Face ID (no post-quantum key on this device).",
+  pqMade: "Your passkey and a post-quantum key are set up on this device. Both sign every approval.",
+  pqNone: "This device's passkey can't hold a post-quantum key, so your passkey signs alone.",
+  signedBoth: "You signed exactly these terms with your passkey and a post-quantum key.",
+  signedPasskey: "You signed exactly these terms with your passkey (no post-quantum key on this device).",
   likedIt: "Liked it? A real pilot runs on your own sandbox account at Airwallex, with your team, for 30 days, under a written agreement.",
   askPilot: "Ask for a pilot",
   aloneLine: "This test copy is under your limit, so the agent paid it alone on the simulated bank: test money, no Face ID needed.",
@@ -225,7 +225,7 @@ const atWords=(iso)=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleString(
 function noteCard(n){const card=el('div','card note-card'),paper=el('div','purser-note');paper.dataset.purserNote='payment';
   const ask=el('a','b p',C.askPilot);ask.href=CFG.site+'/business#pilot';
   const row=(k,v)=>[el('dt','',k),el('dd','',v)];
-  card.append(paper,el('details','',[el('summary','','The note in words'),el('dl','',[].concat(row('Amount',money(n.currency,n.amount)),row('Payee',n.payee),row('Invoice',n.invoice),n.account?row('Account','ending '+n.account):[],row('Signed with',n.sigs==='passkey,pq'?'Face ID and a post-quantum key':'Face ID'),n.at?row('Signed',atWords(n.at)):[],row('Fingerprint',n.sha),row('Money','Sandbox. Test money, not legal tender.')))]),
+  card.append(paper,el('details','',[el('summary','','The note in words'),el('dl','',[].concat(row('Amount',money(n.currency,n.amount)),row('Payee',n.payee),row('Invoice',n.invoice),n.account?row('Account','ending '+n.account):[],row('Signed with',n.sigs==='passkey,pq'?'Your passkey and a post-quantum key':'Your passkey'),n.at?row('Signed',atWords(n.at)):[],row('Fingerprint',n.sha),row('Money','Sandbox. Test money, not legal tender.')))]),
     el('div','x',[el('div','',[el('b','',C.askPilot),el('div','m s',C.likedIt)]),ask]));
   // The site's module draws the note (src/ui/seal.ts): what a proof file shows, always marked test money.
   try{PurserSeal.note(paper,{sha:n.sha,signatures:n.sigs,amount:money(n.currency,n.amount),payee:n.payee,invoice:n.invoice,...(n.account?{account:n.account}:{}),at:atWords(n.at),check:C.noteCheck})}catch(e){paper.remove()}
@@ -373,7 +373,7 @@ function step4(){
           // A passkey with a PRF gets its post-quantum key now (one more Face ID); one without stays Face ID alone, said so.
           const k=await pqAfterCreate(pk,made);
           const hyb=k.kind==='hybrid';kind.className='x'+(hyb?'':' w1');
-          kind.replaceChildren(el('div','',[el('b','',hyb?'Face ID and a post-quantum key':'Face ID alone'),el('div','m s',hyb?C.pqMade:C.pqNone)]));
+          kind.replaceChildren(el('div','',[el('b','',hyb?'Your passkey and a post-quantum key':'Your passkey alone'),el('div','m s',hyb?C.pqMade:C.pqNone)]));
           act.replaceChildren(icon('face'),C.sign);busy=false;act.disabled=false;tell(k.kind==='hybrid'?C.pqMade:C.pqNone);return}
         tell(C.signing);
         // One Face ID: the passkey signs the unchanged challenge and, where it holds one, unlocks the post-quantum key,
@@ -402,11 +402,11 @@ function step4(){
         try{PurserSeal.slots(card)}catch(e){}
         if(paid.json.outcome==='paid')box.append(el('div','lab',[el('span','','Your payment note: a test copy of '+(i.vendor||i.label)+'\'s invoice')]),noteCard({sha:prop.terms_sha256,amount:signed.amount,currency:signed.currency,payee:s.vendor+' (test supplier)',invoice:s.invoice_no,account:s.account_ending,sigs,at:sg&&sg.paid?sg.paid.at:new Date().toISOString()}));
         tell(C.refused);finish();
-      }catch(e){act.disabled=false;tell(e&&e.message?e.message:'Face ID didn\'t finish.');box.append(note(e&&e.name==='NotAllowedError'?'Face ID was cancelled. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.',true))}
+      }catch(e){act.disabled=false;tell(e&&e.message?e.message:'Face ID didn\'t finish.');box.append(note(e&&e.name==='NotAllowedError'?'The passkey window was closed. Try again when you\'re ready.':(e&&e.message)||'Face ID didn\'t finish.',true))}
       finally{busy=false}
     });
   }
-  function showDone(s,orig){box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),el('div','card',[el('div','row',[el('div','',[el('b','','Test copy of '+(orig?orig.vendor||orig.label:'your invoice')),el('span','m s',s.alone?C.aloneLine:(s.signatures==='passkey_and_pq'?'Signed with Face ID and a post-quantum key. ':s.signatures==='passkey'?'Signed with Face ID alone. ':'')+(s.one_cent&&s.one_cent.outcome==='refused'?'The one-cent change was refused. ':'')+(s.paid?C.paidLine:''))]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),s.alone?'Paid alone':'Signed'])])]));finish()}
+  function showDone(s,orig){box.replaceChildren(el('div','lab',[el('span','','Your test copy')]),el('div','card',[el('div','row',[el('div','',[el('b','','Test copy of '+(orig?orig.vendor||orig.label:'your invoice')),el('span','m s',s.alone?C.aloneLine:(s.signatures==='passkey_and_pq'?'Signed with your passkey and a post-quantum key. ':s.signatures==='passkey'?'Signed with your passkey alone. ':'')+(s.one_cent&&s.one_cent.outcome==='refused'?'The one-cent change was refused. ':'')+(s.paid?C.paidLine:''))]),el('span','amt',money(s.currency,s.total)),el('span','st',[icon('ok'),s.alone?'Paid alone':'Signed'])])]));finish()}
   function finish(){if(!main.querySelector('#toReport'))main.append(el('div','acts',[Object.assign(btn('p big',C.toReport,()=>go(4)),{id:'toReport'})]))}
 }
 
@@ -450,7 +450,7 @@ const PQ_WORDS: Record<string, string> = {
   "cs.pq.no_prf": "This device's passkey gave no key material for a post-quantum key.",
   "cs.pq.no_prf_here": "Your post-quantum key needs Face ID on the device that made it.",
   "cs.pq.none": "No post-quantum key on this passkey.",
-  "cs.eng.cancelled": "Face ID was cancelled.",
+  "cs.eng.cancelled": "The passkey window was closed.",
 };
 
 export function pilotPage(n: string, cfg: PilotPageCfg): string {
@@ -485,8 +485,8 @@ export function reportPage(n: string, r: { body: ReportBody; expires_at: string 
   const dl = (rows: [string, string][]) => `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
   const at = s?.signed_at ? `${new Date(s.signed_at).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC` : "";
   const noteFields = s ? { sha: s.terms_sha256, signatures: s.signatures === "passkey_and_pq" ? "passkey,pq" : "passkey", amount: money(s.currency, s.total), payee: "A test supplier", invoice: `${s.of.replace(/^Invoice /, "")}, a test copy`, ...(s.account_ending ? { account: s.account_ending } : {}), at, check: COPY.noteCheck } : null;
-  const paperNote = s ? `<div class="lab"><span>The payment note: a test copy of ${esc(s.of)}</span></div><div class="card note-card"><div class="purser-note" id="note" data-purser-note="payment"></div><details><summary>The note in words</summary>${dl([["Amount", money(s.currency, s.total)], ["Payee", "A test supplier"], ["Invoice", `${s.of}, a test copy`], ...(s.account_ending ? [["Account", `ending ${s.account_ending}`] as [string, string]] : []), ["Signed with", s.signatures === "passkey_and_pq" ? "Face ID and a post-quantum key" : "Face ID"], ...(at ? [["Signed", at] as [string, string]] : []), ["Fingerprint", s.terms_sha256], ["Money", "Sandbox. Test money, not legal tender."]])}</details><div class="x"><div><b>Ask for a pilot</b><div class="m s">Liked it? A real pilot runs on your own sandbox account at Airwallex, with your team, for 30 days, under a written agreement.</div></div><a class="b p" href="${site("/business#pilot")}">Ask for a pilot</a></div></div>` : "";
-  const signed = b.signed ? `${paperNote}<div class="lab"><span>The signature</span></div><div class="card"><div class="row">${seal}<div><b>A test copy of ${esc(b.signed.of)}, signed with Face ID</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.terms_sha256.slice(0, 12))}…${b.signed.one_cent_refused ? " One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""} ${b.signed.signatures === "passkey_and_pq" ? "Signed with Face ID and a post-quantum key (ML-DSA-87), both verified." : b.signed.signatures === "passkey" ? "Signed with Face ID alone: that device's passkey can't hold a post-quantum key." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
+  const paperNote = s ? `<div class="lab"><span>The payment note: a test copy of ${esc(s.of)}</span></div><div class="card note-card"><div class="purser-note" id="note" data-purser-note="payment"></div><details><summary>The note in words</summary>${dl([["Amount", money(s.currency, s.total)], ["Payee", "A test supplier"], ["Invoice", `${s.of}, a test copy`], ...(s.account_ending ? [["Account", `ending ${s.account_ending}`] as [string, string]] : []), ["Signed with", s.signatures === "passkey_and_pq" ? "A passkey and a post-quantum key" : "A passkey"], ...(at ? [["Signed", at] as [string, string]] : []), ["Fingerprint", s.terms_sha256], ["Money", "Sandbox. Test money, not legal tender."]])}</details><div class="x"><div><b>Ask for a pilot</b><div class="m s">Liked it? A real pilot runs on your own sandbox account at Airwallex, with your team, for 30 days, under a written agreement.</div></div><a class="b p" href="${site("/business#pilot")}">Ask for a pilot</a></div></div>` : "";
+  const signed = b.signed ? `${paperNote}<div class="lab"><span>The signature</span></div><div class="card"><div class="row">${seal}<div><b>A test copy of ${esc(b.signed.of)}, signed with a passkey</b><span class="m s">Fingerprint of the exact terms ${esc(b.signed.terms_sha256.slice(0, 12))}…${b.signed.one_cent_refused ? " One cent changed after signing: refused, nothing paid." : ""}${b.signed.paid_sandbox ? " The exact terms were paid on the simulated bank: test money." : ""} ${b.signed.signatures === "passkey_and_pq" ? "Signed with a passkey and a post-quantum key (ML-DSA-87), both verified." : b.signed.signatures === "passkey" ? "Signed with a passkey alone: that device's passkey can't hold a post-quantum key." : ""}</span></div><span class="amt">${esc(money(b.signed.currency, b.signed.total))}</span><span class="st">${I.ok}Signed</span></div></div>` : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">

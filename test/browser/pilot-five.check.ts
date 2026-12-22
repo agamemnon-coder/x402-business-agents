@@ -183,7 +183,7 @@ async function walk(width: number, prf: boolean): Promise<void> {
   ok(await sp.getByRole("heading", { name: "What Purser would have done" }).isVisible(), `${tag}: the link opens the report in another browser`);
   const html = await sp.content();
   ok(!/Frame Supply|Bergtex|FS-2026|BTX-2026|NL02ABNA|ada@/.test(html), `${tag}: the shared report shows no supplier, number, IBAN or e-mail`);
-  ok(html.includes(prf ? "Face ID and a post-quantum key" : "Face ID alone"), `${tag}: the shared report says which signatures the approval carried`);
+  ok(html.includes(prf ? "Signed with a passkey and a post-quantum key" : "Signed with a passkey alone"), `${tag}: the shared report says which signatures the approval carried`);
   await sp.waitForTimeout(1800); // the seal prints itself in about 1.5 s
   await shot(sp, `pilot-report-shared-${tag}`);
   await shared.close();

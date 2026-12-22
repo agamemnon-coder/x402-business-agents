@@ -2,7 +2,7 @@
 // so it holds no key and cannot approve or move money. "Review: approve or reject" hands over to the approval page.
 // The page uses relative URLs only, so the same file can later be served by another host unchanged.
 
-import { TESTNET_NOTE } from "../ui/testnetNote.js";
+import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
@@ -206,6 +206,8 @@ export function dashboardPage(recorded: Recorded = JSON.parse(readFileSync(RECOR
     .replace("__REDTEAM_JSON__", () => REDTEAM_JSON)
     // The Overview's line: the core sentence, word for word (who holds which limit; never "every limit").
     .replace("__CORE_SENTENCE__", () => CORE_SENTENCE.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"))
+    // A recording's Alta links are to a testnet that began again (src/ui/testnetNote.ts); shown on the recordings only.
+    .replace("__TESTNET_READ__", () => TESTNET_READ).replace("__TESTNET_NOTE__", () => TESTNET_NOTE)
     // The CFO's view (/?autonomy) opens with this line (Max's last round, item 4); the page shows it on that view only.
     .replace("__CFO_VIEW_LINE__", () => CFO_VIEW_LINE.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"))
     // Under it, on that view only: "Trace any payment" (Max's last round, 1.2), to /trace.

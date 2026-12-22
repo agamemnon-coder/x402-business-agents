@@ -98,14 +98,14 @@ export function withReadmeWallLine(readme: string, line: string = readmeWallLine
   return lines.join("\n");
 }
 
-/** llms.txt with its generated section put in (after the "## For judges" section when there is none yet). */
+/** llms.txt with its generated section put in (after the "## Watch, try, verify" section when there is none yet). */
 export function withWallSection(llms: string, section: string = evidenceWallLlms()): string {
   const at = llms.indexOf(`${LLMS_WALL_HEADING}\n`);
   if (at >= 0) {
     const next = llms.indexOf("\n## ", at + LLMS_WALL_HEADING.length);
     return `${llms.slice(0, at)}${section}\n${next >= 0 ? llms.slice(next) : ""}`;
   }
-  const after = llms.indexOf("\n## ", llms.indexOf("## For judges") + 1);
+  const after = llms.indexOf("\n## ", llms.indexOf("## Watch, try, verify") + 1);
   return after >= 0 ? `${llms.slice(0, after)}\n${section}\n${llms.slice(after)}` : `${llms.trimEnd()}\n\n${section}\n`;
 }
 

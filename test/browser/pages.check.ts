@@ -375,6 +375,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     await says(page, /Recorded run · the 30 October run/);
     await shown(page, "#mf .mf-dots i");
     await look(page, `/?recorded ${tag}`, w);
+    if (!(await page.locator("#testnet-note").isVisible())) fail(`/?recorded ${tag}: its old Alta links stand without the testnet's note`);
     if (await page.locator("#cfo-expo").isVisible()) fail(`/?recorded ${tag}: the CFO's view's worst case shows on the recorded run too`);
     // Claude's costs are real US dollars (list prices); chain money must read "test USD" everywhere else.
     // The money flow (D23, Max 1 Nov) shows on purpose that Alta payments are the *USDZ stablecoin on chain: there,

@@ -57,7 +57,7 @@ describe("the judges' questions", () => {
     for (const w of ["Our own red team", r.day, "in a test world", "simulated", "Each was stopped before money moved", "not an independent penetration test", "no outside firm has tested Purser yet"]) expect(q.a).toContain(w);
     expect(q.links[0]![0]).toContain(r.page);
   });
-  // 13 Dec 2026: "Questions judges ask" is in docs/readme-in-full.md, which the README links.
+  // 13 Dec 2026: the questions ("Questions people ask" since 22 Dec) are in docs/readme-in-full.md, which the README links.
   it("are in the README word for word, as /security and faqs() (src/redesign/business.ts) have them", () => {
     const README = readmeInFull();
     const b = Object.fromEntries(faqs().map((f) => [f.id, f]));

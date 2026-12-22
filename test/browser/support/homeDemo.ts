@@ -2,9 +2,9 @@
 // the page alone asks nothing; Sign, the passkey (Chromium's virtual authenticator: no person, no phone), the payment,
 // one changed cent refused. Twice: a device whose passkey can also unlock the ML-DSA-87 key (WebAuthn's PRF extension,
 // `hasPrf`), and one that cannot, where the page says that the passkey signs alone. The CFO's viewer key after "#" is
-// off the address before any request, and in none. Used by test/browser/judge-try.check.ts.
+// off the address before any request, and in none. Then the answers that get lost (22 Dec 2026). Used by test/browser/judge-try.check.ts.
 import { join } from "node:path";
-import type { Browser, Page } from "playwright";
+import type { Browser, Page, Route } from "playwright";
 import { VIEWER_KEY_SHAPE } from "./viewerKey.js";
 
 type Ok = (cond: unknown, what: string) => void;
@@ -62,6 +62,8 @@ export async function driveHomeDemo(browser: Browser, base: string, ok: Ok, shot
     await v.ctx.close();
   }
 
+  if (/^(localhost|127\.0\.0\.1)$/.test(new URL(base).hostname)) await driveLostAnswers(browser, base, ok, shots);
+
   // The CFO's own link: "/#view=<key>" opens the dashboard. Its key is off Home's address before any request, and in no
   // address, body or referrer; the dashboard alone sends it, in its own header, to its own API on this host
   // (x-kit11-view, src/dashboard/page.html). On /home nothing takes it, and no request carries it.
@@ -77,5 +79,76 @@ export async function driveHomeDemo(browser: Browser, base: string, ok: Ok, shot
       ok(engine(v.seen).length > 0 && !v.seen.some((r) => `${r.url} ${r.body} ${r.headers}`.includes(VIEWER_KEY_SHAPE)), "/home#view=…: nor in any the demo makes");
     }
     await v.ctx.close();
+  }
+}
+
+/**
+ * Answers that get lost (the money-path review of 22 Dec 2026): the ask reaches the real engine, which does what it does,
+ * and only its answer is dropped. What Home then says must be what the engine holds. On a copy here only, since each
+ * case is a test company of its own.
+ */
+async function driveLostAnswers(browser: Browser, base: string, ok: Ok, shots: string): Promise<void> {
+  const NOTHING = /Nothing was signed|nothing was paid/i;
+  const lose = async (r: Route) => { await r.fetch(); await r.abort("connectionreset"); };
+  const cent = (r: Route) => /"amount":"1850\.01"/.test(r.request().postData() ?? "");
+  const run = async (tag: string, scheme: "light" | "dark", rig: (page: Page) => Promise<void>, act: (v: { page: Page; seen: Seen[]; go: () => Promise<void>; state: () => Promise<string | null>; shown: () => Promise<string> }) => Promise<void>) => {
+    const v = await visitor(browser, { prf: false, width: 390, scheme }), { page, seen } = v;
+    await page.goto(`${base}/home`, { waitUntil: "load" }); await rig(page);
+    await act({ page, seen, go: () => page.click("#d-go"), state: () => page.locator("#demo").getAttribute("data-state"), shown: async () => `${await words(page, "#d-say")} ${await words(page, "#d-note")}` });
+    ok(v.errors.length === 0, `${tag}: no page error${v.errors.length ? `: ${v.errors.join(" | ")}` : ""}`); await v.ctx.close();
+  };
+  const toSign = async (page: Page) => { await page.click("#d-go"); await until(page, "make"); await page.click("#d-go"); await until(page, "sign"); await page.click("#d-go"); };
+  const pays = (seen: Seen[]) => seen.filter((r) => r.method === "POST" && /\/proposals\/[^/]+\/pay$/.test(new URL(r.url).pathname));
+
+  let tag = "Home, the answers to /approve, /pay and the changed cent lost once each";
+  await run(tag, "light", async (page) => {
+    let approve = 0, pay = 0, changed = 0;
+    await page.route(/\/proposals\/[^/]+\/approve$/, (r) => (approve++ ? r.continue() : lose(r)));
+    await page.route(/\/proposals\/[^/]+\/pay$/, (r) => ((cent(r) ? changed++ : pay++) ? r.continue() : lose(r)));
+  }, async ({ page, seen, go, state, shown }) => {
+    const once = page.waitForResponse(async (r) => /\/proposals\/[^/]+\/pay$/.test(r.url()) && ((await r.json()) as { outcome?: string }).outcome === "paid_once", { timeout: 60_000 }).then(() => true, () => false);
+    await toSign(page); await until(page, "paid");
+    ok(await state() === "paid" && await once && pays(seen).length === 2 && pays(seen)[0]!.body === pays(seen)[1]!.body, `${tag}: the same payment asked again is answered paid_once, and Home says paid`);
+    await go(); await page.waitForFunction(() => /got no answer/.test(document.querySelector("#d-note")!.textContent ?? ""), undefined, { timeout: 60_000 });
+    ok(await state() === "paid" && !NOTHING.test(await shown()), `${tag}: the check without an answer leaves the payment as paid (${(await words(page, "#d-note")).slice(0, 120)})`);
+    await page.waitForTimeout(600); await page.screenshot({ path: join(shots, "home-lost-cent-390-light.png") });
+    await go(); await until(page, "refused"); ok(await state() === "refused", `${tag}: asked again, the cent is refused`);
+  });
+
+  tag = "Home, no answer to /pay";
+  await run(tag, "dark", async (page) => { let n = 0; await page.route(/\/proposals\/[^/]+\/pay$/, (r) => (n++ < 2 ? lose(r) : r.continue())); }, async ({ page, go, state, shown }) => {
+    await toSign(page); await until(page, "paid");
+    ok(await words(page, "#d-say") === "It was signed. Purser can't see yet whether it was paid." && !NOTHING.test(await shown()), `${tag}: it says signed, and that it can't see the payment (${await words(page, "#d-say")})`);
+    const box = await page.locator(".pay").boundingBox(), lines = await page.locator("#d-say span").evaluateAll((e) => e.map((x) => { const r = x.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(x); const w = g.getBoundingClientRect(); return { left: Math.min(r.left, w.left), right: Math.max(r.right, w.right) }; }));
+    ok(!!box && lines.every((l) => l.left >= 0 && l.right <= 390), `${tag}: its lines stay on the page`);
+    await page.waitForTimeout(600); await page.screenshot({ path: join(shots, "home-lost-pay-390-dark.png") });
+    await go(); await until(page, "paid"); ok(await state() === "paid", `${tag}: checked again, it is paid`);
+  });
+
+  tag = "Home, no answer to /approve and none to the proposal";
+  await run(tag, "light", async (page) => {
+    let off = false, terms = 0;
+    await page.route(/\/proposals\/[^/]+\/approve$/, (r) => { off = true; return lose(r); });
+    await page.route(/\/proposals\/[^/]+\/terms$/, (r) => (off && !terms++ ? r.abort("connectionreset") : r.continue()));
+  }, async ({ page, go, state, shown }) => {
+    await toSign(page); await until(page, "paid");
+    ok(await state() === "error" && /The result is not known/.test(await shown()) && !NOTHING.test(await shown()), `${tag}: the result is said not to be known (${(await shown()).slice(0, 110)})`);
+    await page.waitForTimeout(600); await page.screenshot({ path: join(shots, "home-lost-approve-390-light.png") });
+    await go(); await until(page, "paid"); ok(await state() === "paid", `${tag}: checked again, the engine has the signature and pays`);
+  });
+
+  const said = "This invoice waits for a person: its account changed.";
+  tag = "Home, a 409 on the invoice";
+  await run(tag, "dark", async (page) => { await page.route(/\/invoices\/[^/]+\/pay$/, (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: said, code: "conflict" }) })); }, async ({ page, go, state, shown }) => {
+    await go(); await until(page, "make");
+    ok(await state() === "error" && (await shown()).includes(said) && !/already paid/i.test(await shown()), `${tag}: the engine's own reason, not "already paid" (${(await shown()).slice(0, 110)})`);
+  });
+
+  for (const [status, says] of [["SCHEDULED", "Paid on a simulated bank and sent to the Airwallex sandbox"], ["PAID", "Paid in the Airwallex sandbox"]] as const) {
+    tag = `Home, a sandbox transfer that is ${status}`;
+    await run(tag, "light", async (page) => { await page.route(/\/proposals\/[^/]+\/pay$/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...(await a.json() as object), airwallex_payout: { source: "airwallex-sandbox", status } } }); }); }, async ({ page, state }) => {
+      await toSign(page); await until(page, "paid");
+      ok(await state() === "paid" && (await words(page, "#d-note")).startsWith(says), `${tag}: "${(await words(page, "#d-note")).slice(0, 80)}"`);
+    });
   }
 }

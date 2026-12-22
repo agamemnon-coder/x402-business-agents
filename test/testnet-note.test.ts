@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
-import { TESTNET_NOTE, withTestnetNote } from "../src/ui/testnetNote.js";
+import { dashboardPage } from "../src/servers/dashboard.js";
+import { TESTNET_NOTE, TESTNET_READ, withTestnetNote } from "../src/ui/testnetNote.js";
 
 const LINK = /href="https:\/\/testnet\.metalntwx\.com\/(tx|address)\//;
 const words = (html: string) => html.replace(/&#39;/g, "'");
@@ -27,6 +28,13 @@ describe("the testnet note", () => {
     // The Growth desk's "look it up at kvk.nl" is a company's legal form in the Dutch register, not a transaction.
     for (const [k, h] of pages) expect({ k, said: /look (it|them) up(?! at kvk\.nl)|anyone can re-check them/i.test(h) }).toEqual({ k, said: false });
     expect(readFileSync(new URL("../cloud/src/try/presentMode.ts", import.meta.url), "utf8")).not.toMatch(/look it up|metalntwx\.com/i);
+  });
+
+  it("the recorded CFO dashboard, whose script draws such links, carries the note, for its recordings only", () => {
+    const h = dashboardPage();
+    expect(h).toContain(`id="testnet-note" data-rec="${TESTNET_READ}" hidden>`); expect(words(h).split(TESTNET_NOTE).length - 1).toBe(1);
+    // Shown by the page once a recording has drawn one: test/browser/pages.check.ts.
+    expect(h.match(/altaNote\(\)/g)).toHaveLength(3);
   });
 
   it("a page without such a link is left as it is; one with a link and no main is refused", () => {

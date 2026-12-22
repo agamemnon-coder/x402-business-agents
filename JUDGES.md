@@ -107,6 +107,6 @@ The hosted site runs the latest release, not the tag.
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](docs/go-live.md).
 
 Also: only routes connected to Purser are protected (a wallet or card an agent reaches outside Purser is not); the red
-team's figures are our own scripted attacks, not an independent penetration test. The questions judges ask, answered
-briefly: [/security](https://kit11.max-31b.workers.dev/security#judge-questions) and "Questions judges ask" in
+team's figures are our own scripted attacks, not an independent penetration test. The questions people ask, answered
+briefly: [/security](https://kit11.max-31b.workers.dev/security#judge-questions) and "Questions people ask" in
 [the README in full](docs/readme-in-full.md#the-business-hypothesis).

@@ -66,7 +66,6 @@ export const DEMO_COPY = {
   live: "A live demo on Purser's real engine, with test money. Nothing starts until you press the button.",
   idle: ["Above your {limit} limit.", "Waiting for you."],
   sign: { ios: "Sign with Face ID", mac: "Sign with Touch ID", windows: "Sign with Windows Hello", other: "Sign with passkey" },
-  method: { ios: "Face ID", mac: "Touch ID", windows: "Windows Hello", other: "a passkey" },
   first: "The first time, your browser asks to create a test passkey. It works on this site only.",
   twice: "If your device can, it asks once more to add a second key, built to withstand quantum computers.",
   steps: { start: ["Opening a test company", "for you."], read: ["Reading the invoice", "and checking it."], terms: ["Writing down", "the exact terms."] },
@@ -78,9 +77,9 @@ export const DEMO_COPY = {
   signSay: ["To the account ending {iban},", "due {due}."], both: "Both signatures are given at once, with one confirmation.", noLeg: "This device can't add the post-quantum signature yet, so your passkey signs alone.",
   cancelledSay: ["Nothing was signed. The window", "was closed or timed out."],
   payingSay: ["Checking your signature", "against the exact terms."], paying: "Paying",
-  signedBoth: ["Signed with {method}", "and a post-quantum key."], signedAlone: ["Signed with your", "passkey alone."], signedNative: ["Signed with a", "post-quantum passkey."],
+  signedBoth: ["Signed with your passkey", "and a post-quantum key."], signedAlone: ["Signed with your", "passkey alone."], signedNative: ["Signed with a", "post-quantum passkey."],
   noLegYet: "This device can't add the post-quantum signature yet.",
-  paidSandbox: "Paid in the Airwallex sandbox, with test money.", paidTest: "Paid on a simulated bank, with test money.",
+  paidSandbox: "Paid in the Airwallex sandbox, with test money.", sentSandbox: "Paid on a simulated bank and sent to the Airwallex sandbox, with test money.", paidTest: "Paid on a simulated bank, with test money.",
   cheat: "Now change one cent", note: "See its note",
   tryingSay: ["Asking for {more}, with the", "signature you gave."], trying: "Asking",
   refusedSay: ["Refused. You signed {amount}.", "Nothing more was paid."], sides: ["What you signed", "What was asked"],
@@ -91,7 +90,14 @@ export const DEMO_COPY = {
   usedSay: ["This invoice is", "already paid."], used: "Purser pays an invoice once. Start again for a new test company.",
   goneSay: ["Your test company", "was deleted."], gone: "Test companies last 24 hours. Start again for a new one.",
   failedSay: ["That didn't", "go through."],
-  seal: { waiting: "Empty rings: this payment is not signed yet.", signed: "The seal of this payment, printed: it is signed.", refused: "The seal in two halves that do not meet: what you signed on the left, what was asked on the right." },
+  // What is said once the signature has been sent (the money-path review of 22 Dec 2026): only what the engine answered.
+  unsureSay: ["Purser can't see yet whether", "your signature arrived."], unsure: "The result is not known: no answer came back. Check again in a moment.", look: "Check again",
+  missedSay: ["Purser has no signature", "from you for this payment."], missed: "Nothing was paid. Sign again when you're ready.",
+  notTaken: "Purser did not accept this signature.",
+  unseenSay: ["It was signed. Purser can't see", "yet whether it was paid."], unseen: "Check again: Purser asks with the same signature, and pays an invoice only once.",
+  notPaidSay: ["It was signed, but Purser", "did not pay it."],
+  centLost: "The one-cent check got no answer, so its result isn't known. You can ask again.", centOdd: "The one-cent check did not end in a refusal, so none is shown here.",
+  seal: { waiting: "Empty rings: this payment is not signed yet.", signed: "The seal of this payment, printed: it is signed.", unsure: "Empty rings: whether this payment is signed is not known yet.", refused: "The seal in two halves that do not meet: what you signed on the left, what was asked on the right." },
   noscript: "The live demo needs JavaScript, and a person with a passkey: Face ID, a fingerprint or a security key.",
 } as const;
 
@@ -219,7 +225,6 @@ export const DEMO_JS = `(() => {
   // --- the device's own word for its passkey ---
   const ua = navigator.userAgent || "", touch = navigator.maxTouchPoints > 1;
   const kind = /iPhone/.test(ua) ? "ios" : /Macintosh/.test(ua) && !touch ? "mac" : /Windows/.test(ua) ? "windows" : "other";
-  V.method = C.method[kind];
 
   // --- what the page shows: two lines and one button in the seal, the rest under it ---
   const el = (t, cls, ...kids) => { const e = document.createElement(t); if (cls) e.className = cls; e.append(...kids.filter((k) => k !== null && k !== undefined)); return e; };
@@ -227,13 +232,13 @@ export const DEMO_JS = `(() => {
   const press = (label, fn) => { const b = el("button", "", label); b.type = "button"; b.addEventListener("click", fn); return b; };
   const film = () => link(C.film, FILM, true), face = go.querySelector("svg");
   let onGo = null; go.addEventListener("click", () => { if (onGo) onGo(); });
-  /** o: say (two lines), go [label, what it does; none: it is busy], face, quiet (an outline), note, links. */
+  /** o: say (two lines; the notes may hold an element: the engine's own words), go [label, what it does; none: it is busy], face, quiet (an outline), note, links. */
   function show(state, o) {
     root.dataset.state = state;
     say.replaceChildren(...o.say.flatMap((l, i) => (i ? [" ", el("span", "", fill(l, V))] : [el("span", "", fill(l, V))])));
     onGo = o.go[1] || null; go.setAttribute("aria-disabled", String(!onGo)); go.classList.toggle("accent", !o.quiet);
     go.replaceChildren(...(o.face ? [face] : []), el("span", "", fill(o.go[0], V)));
-    note.replaceChildren(...(o.note || []).map((l) => el("p", "", fill(l, V))), ...(o.links && o.links.length ? [el("div", "d-links", ...o.links)] : []));
+    note.replaceChildren(...(o.note || []).filter(Boolean).map((l) => (typeof l === "string" ? el("p", "", fill(l, V)) : l)), ...(o.links && o.links.length ? [el("div", "d-links", ...o.links)] : []));
     const no = state === "refused"; sides.hidden = !no;
     if (no) { const t = euros(SIGNED.cents + 1); am.replaceChildren(t.slice(0, -1), el("u", "", t.slice(-1))); } else am.textContent = V.amount;
   }
@@ -259,8 +264,10 @@ export const DEMO_JS = `(() => {
   // --- requests: the session renewed once on a 401 ---
   async function call(method, path, body) {
     const headers = {}; if (S.session) headers.authorization = "Bearer " + S.session; if (body !== undefined) headers["content-type"] = "application/json";
-    let r; try { r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); } catch (e) { return { status: 0, json: {} }; }
+    const until = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(45000) : undefined;
+    let r; try { r = await fetch(path, { method, headers, signal: until, body: body === undefined ? undefined : JSON.stringify(body) }); } catch (e) { return { status: 0, json: {} }; }
     let json = null; try { json = await r.json(); } catch (e) {}
+    if (json === null && r.status < 300) return { status: 0, json: {} }; // cut short: no answer
     return { status: r.status, json: json && typeof json === "object" ? json : {} };
   }
   async function api(method, path, body) {
@@ -273,6 +280,10 @@ export const DEMO_JS = `(() => {
   }
   class Stop extends Error { constructor(r) { super(r.json && (r.json.message || r.json.error) || "stop"); this.r = r; } }
   const need = (r, ok) => { if (!ok) throw new Stop(r); return r.json; };
+  // Status 0 is no answer; a server's error says as little about what was done. And the engine's own words, as text.
+  const lost = (r) => r.status === 0 || r.status >= 500;
+  const said = (r) => { const j = r.json || {}; return typeof j.message === "string" && j.message ? j.message : typeof j.error === "string" && /\\s/.test(j.error) ? j.error : ""; };
+  const theirs = (words) => (words ? el("p", "", words) : null);
   const P = (id) => "/v1/engine/proposals/" + encodeURIComponent(id);
 
 
@@ -314,11 +325,11 @@ export const DEMO_JS = `(() => {
 
   // --- 2. The passkey: made once, in its own press, so the browser sees the press ---
   const passkey = () => eng && eng.passkey && eng.passkey.credential_id;
-  function ready(said) {
-    if (!passkey()) { step = "make"; show("make", { say: said || C.makeSay, go: [C.make, make], face: true, note: [C.first, C.twice] }); return; }
-    if (leg === "offer") { step = "leg"; show("leg", { say: said || C.legSay, go: [C.legGo, addLeg], face: true, note: [C.leg], links: [press(C.legSkip, () => { leg = "skipped"; ready(); })] }); return; }
+  function ready(first, more) {
+    if (!passkey()) { step = "make"; show("make", { say: first || C.makeSay, go: [C.make, make], face: true, note: [C.first, C.twice] }); return; }
+    if (leg === "offer") { step = "leg"; show("leg", { say: first || C.legSay, go: [C.legGo, addLeg], face: true, note: [C.leg], links: [press(C.legSkip, () => { leg = "skipped"; ready(); })] }); return; }
     step = "sign"; V.iban = String(terms.iban_last4 ?? "");
-    show("sign", { say: said || C.signSay, go: [C.sign[kind], sign], face: true, note: leg === "bound" ? [C.both] : leg === "none" ? [C.noLeg] : [] }); draw("waiting");
+    show("sign", { say: first || C.signSay, go: [C.sign[kind], sign], face: true, note: more ? more : leg === "bound" ? [C.both] : leg === "none" ? [C.noLeg] : [] }); draw("waiting");
   }
   const b64u = (buf) => { let s = ""; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, ""); };
   const bytes = (s) => { const n = String(s).replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(n + "===".slice((n.length + 3) % 4)), (c) => c.charCodeAt(0)); };
@@ -376,40 +387,71 @@ export const DEMO_JS = `(() => {
     try { c = await prompt((signal) => navigator.credentials.get({ signal, publicKey: { challenge: bytes(S.proposal.challenge), rpId: location.hostname, allowCredentials: [{ type: "public-key", id: bytes(passkey()) }], userVerification: "required", timeout: 120000, extensions: pqExt() } })); }
     catch (e) { if (me === run) ready(C.cancelledSay); return; }
     show("paying", { say: C.payingSay, go: [C.paying] });
-    try {
-      // One confirmation, both signatures: the passkey's and, where a second key is bound, that key's (approvalBody).
-      const body = await approvalBody(c, { terms_sha256: S.proposal.terms_sha256, challenge: S.proposal.challenge }), cred = body.credential;
-      const a = await api("POST", P(S.proposal.id) + "/approve", body);
-      need(a, a.status === 200 && a.json.status === "approved");
+    // One confirmation, both signatures: the passkey's and, where a second key is bound, that key's (approvalBody).
+    let body; try { body = await approvalBody(c, { terms_sha256: S.proposal.terms_sha256, challenge: S.proposal.challenge }); } catch (e) { if (me === run) stopped(e); return; }
+    const at = new Date().toISOString();
+    await approve(me, await api("POST", P(S.proposal.id) + "/approve", body), body, at);
+  }
+  // From here a signature has been sent. No answer is not "nothing happened": the proposal is read back, and what it does
+  // not say is not said here either.
+  const gone = (r) => r.status === 410;
+  async function approve(me, a, body, at) {
+    let yes = !!a && a.status === 200 && a.json.status === "approved", t = null;
+    if (!yes) { t = await api("GET", P(S.proposal.id) + "/terms"); yes = t.status === 200 && t.json.approved === true; }
+    if (me !== run) return;
+    if (yes) {
       // The engine verified the signature over the exact terms: only now is the seal engraved, while the payment is made.
-      S.cred = cred; S.pq = body.pq ?? null; S.leg = body.pq ? "bound" : leg === "native" || leg === "skipped" ? leg : "none"; S.passed = ["sign"]; S.signedAt = new Date().toISOString(); save(); if (me === run) draw("signed", true);
-      if (a.json.held === true) {
-        const y = await api("POST", P(S.proposal.id) + "/pay", withPq({ terms, credential: cred }));
-        need(y, y.status === 200 && (y.json.outcome === "paid" || y.json.outcome === "paid_once"));
-        S.settled = y.json.settled ?? {}; S.awx = y.json.airwallex_payout ?? null; if (y.json.proof) S.proof = y.json.proof;
-      } else S.settled = a.json.settled ?? {};
-      S.terms = terms; S.screen = "books"; save();
-      if (me === run) paid();
-    } catch (e) { if (me === run) stopped(e); }
+      S.cred = body.credential; S.pq = body.pq ?? null; S.leg = body.pq ? "bound" : leg === "native" || leg === "skipped" ? leg : "none"; S.passed = ["sign"]; S.signedAt = at; save(); draw("signed", true);
+      return pay(me, false);
+    }
+    if (gone(t) || (a && gone(a))) return stopped(new Stop({ status: 410, json: {} }));
+    if (a && !lost(a)) { step = "error"; return show("error", { say: C.failedSay, go: [C.again, reset], note: [theirs(said(a)) || C.notTaken] }); }
+    if (t.status === 200 && t.json.approved === false) return ready(C.missedSay, [C.missed]);
+    step = "error"; sealBox.setAttribute("aria-label", C.seal.unsure);
+    show("error", { say: C.unsureSay, go: [C.look, () => { show("paying", { say: C.payingSay, go: [C.busy] }); approve(me, null, body, at); }], note: [C.unsure], links: [press(C.again, reset)] });
+  }
+  /** Signed: the payment, with these terms and this signature. Without an answer the same is asked once more: the engine
+   *  answers paid_once when it had paid. before: an earlier ask went without an answer. */
+  async function pay(me, before) {
+    const ask = () => api("POST", P(S.proposal.id) + "/pay", withPq({ terms, credential: S.cred }));
+    let y = await ask();
+    if (lost(y)) { before = true; await new Promise((ok) => setTimeout(ok, 1500)); y = await ask(); }
+    if (me !== run) return;
+    const o = y.status === 200 ? y.json.outcome : "";
+    if (o === "paid" || o === "paid_once") {
+      S.settled = y.json.settled ?? {}; S.awx = y.json.airwallex_payout ?? null; if (y.json.proof) S.proof = y.json.proof;
+      S.terms = terms; S.screen = "books"; save(); return paid();
+    }
+    if (gone(y)) return stopped(new Stop(y));
+    const l = y.json.layers || {}, why = said(y) || (l.signature && l.signature.verified === false ? l.signature.reason : l.executor && l.executor.said) || "";
+    step = "error";
+    // A definite no to the only ask: signed, not paid. Anything else leaves open what the unanswered ask did.
+    if (!before && (o === "refused" || o === "expired" || o === "not_signed" || (y.status >= 400 && y.status < 500))) return show("error", { say: C.notPaidSay, go: [C.again, reset], note: [theirs(String(why))] });
+    show("error", { say: C.unseenSay, go: [C.look, () => { show("paying", { say: C.payingSay, go: [C.busy] }); pay(me, true); }], note: [theirs(String(why)), C.unseen], links: [press(C.again, reset)] });
   }
   const withPq = (b) => (S.pq ? Object.assign(b, { pq: S.pq }) : b);
   const signedWords = () => (S.leg === "bound" ? C.signedBoth : S.leg === "native" ? C.signedNative : C.signedAlone);
-  const where = () => (S.awx && S.awx.source === "airwallex-sandbox" ? C.paidSandbox : C.paidTest);
-  function paid(quiet) {
+  // Paid at Airwallex only once its transfer is PAID there; until then the simulated bank paid and the sandbox was asked.
+  const where = () => (S.awx && S.awx.source === "airwallex-sandbox" ? (S.awx.status === "PAID" ? C.paidSandbox : C.sentSandbox) : C.paidTest);
+  /** more: what the one-cent check answered instead of a refusal. */
+  function paid(quiet, more) {
     step = "paid"; draw("signed", !quiet); tell();
-    show("paid", { say: signedWords(), go: [C.cheat, cheat], note: [where(), ...(S.leg === "none" ? [C.noLegYet] : [])], links: [link(C.note, "#note"), ...(quiet ? [press(C.again, reset)] : [])] });
+    show("paid", { say: signedWords(), go: [C.cheat, cheat], note: more ? [where(), more] : [where(), ...(S.leg === "none" ? [C.noLegYet] : [])], links: [link(C.note, "#note"), ...(quiet ? [press(C.again, reset)] : [])] });
   }
 
   // --- 4. One cent more, with the same signature ---
   async function cheat() {
     if (step !== "paid") return; step = "cheating"; const me = run;
     show("cheating", { say: C.tryingSay, go: [C.trying] });
-    try {
-      const r = await api("POST", P(S.proposal.id) + "/pay", withPq({ terms: Object.assign({}, terms, { amount: ((SIGNED.cents + 1) / 100).toFixed(2) }), credential: S.cred }));
-      need(r, r.status === 200 && r.json.outcome === "refused" && Number(r.json.transfers_after) === Number(r.json.transfers_before));
+    const r = await api("POST", P(S.proposal.id) + "/pay", withPq({ terms: Object.assign({}, terms, { amount: ((SIGNED.cents + 1) / 100).toFixed(2) }), credential: S.cred }));
+    if (me !== run) return;
+    if (r.status === 200 && r.json.outcome === "refused" && Number(r.json.transfers_after) === Number(r.json.transfers_before)) {
       proof = r.json.proof ?? null; S.refusedProof = proof; S.askedSha = r.json.sent_sha256; S.passed = ["sign", "refuse"]; save();
-      if (me === run) refused();
-    } catch (e) { if (me === run) stopped(e); }
+      return refused();
+    }
+    if (gone(r)) return stopped(new Stop(r));
+    // The payment stands as it was; only the check is without its answer.
+    paid(true, lost(r) ? C.centLost : theirs(said(r)) || C.centOdd);
   }
   const saveFile = (o) => { const a = el("a"), u = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: "application/json" })); a.href = u; a.download = "purser-proof.json"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
   function refused(quiet) {
@@ -417,15 +459,16 @@ export const DEMO_JS = `(() => {
     show("refused", { say: C.refusedSay, go: [C.again, reset], quiet: true, links: [...(proof ? [press(C.proof, () => saveFile(proof)), link(C.check, "/verify")] : []), link(C.books, FULL)] });
   }
 
-  // --- what can go wrong, said as it is ---
+  // --- what can go wrong before the signature is sent, and a test company that is gone ---
   function stopped(e) {
-    const r = e instanceof Stop ? e.r : { status: 0, json: {} }, j = r.json || {}, said = typeof j.message === "string" && j.message ? j.message : typeof j.error === "string" && /\\s/.test(j.error) ? j.error : "";
-    const failed = step, state = (s, note, act, links) => show("error", { say: s, go: [act, reset], note: note ? [note] : [], links }); step = "error";
+    const r = e instanceof Stop ? e.r : { status: 0, json: {} }, j = r.json || {}, words = theirs(said(r));
+    const failed = step, state = (s, note, act, links) => show("error", { say: s, go: [act, reset], note: [note], links }); step = "error";
     if (r.status === 410) state(C.goneSay, C.gone, C.again);
-    else if (r.status === 429) state(C.limitedSay, said, C.retry, [film()]);
-    else if (j.outcome === "paid_once" || r.status === 409) state(C.usedSay, C.used, C.again);
-    else if (failed === "prep" || r.status === 0 || r.status >= 500 || r.status === 404) state(C.downSay, r.status === 503 && said ? said : C.down, C.retry, [film()]);
-    else state(C.failedSay, said || C.down, C.again, [film()]);
+    else if (r.status === 429) state(C.limitedSay, words, C.retry, [film()]);
+    else if (j.outcome === "paid_once") state(C.usedSay, C.used, C.again);
+    else if (r.status === 409) state(C.failedSay, words || C.down, C.again);
+    else if (failed === "prep" || r.status === 0 || r.status >= 500 || r.status === 404) state(C.downSay, r.status === 503 && words ? words : C.down, C.retry, [film()]);
+    else state(C.failedSay, words || C.down, C.again, [film()]);
   }
   function reset() { run++; if (abort) abort.abort(); forget(); idle(); draw("waiting"); tell(); }
 

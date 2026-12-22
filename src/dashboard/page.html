@@ -70,6 +70,7 @@ button { font: inherit; }
 .btn.stop { border-color: var(--bad); color: var(--bad); background: transparent; min-height: 40px; padding: 9px 14px; font-size: 13px; }
 /* In a recording the stop shows where it is but is not armed: gray, not red (design review). */
 .btn.stop:disabled { border-color: var(--border); color: var(--faint); cursor: not-allowed; }
+.tnote { margin: 0 0 16px; }
 .recbanner details { margin-left: auto; font-size: 13px; color: var(--muted); }
 .recbanner details summary { cursor: pointer; }
 .btn.sm { min-height: 36px; padding: 8px 12px; font-size: 13px; }
@@ -652,6 +653,7 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
   <p class="cfolinks" id="cfo-links" hidden><a href="trace">__TRACE_LINK__</a><a href="assets/__PACK_NAME__" download>__PACK_LINK__</a></p>
   <div class="cfoexpo" id="cfo-expo" hidden>__CFO_EXPOSURE__</div>
   <div class="recbanner" id="recbanner" hidden><span data-icon="database"></span><span id="rec-text">Recorded run.</span></div>
+  <p class="hint tnote" role="note" id="testnet-note" data-rec="__TESTNET_READ__" hidden>__TESTNET_NOTE__</p>
   <div id="agents-view" hidden>
     <div class="head"><div><h1>Agents</h1><div class="sub">What each agent does, with which model, within your limits. Card limits come from your CFO policy; mandates change only with your Face ID.</div></div></div>
     <p class="hint agents-how" id="agents-how"></p>
@@ -1807,6 +1809,8 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
   }
 
   // Recordings made before the rename carry no company: they were made with the earlier example company.
+  // A recording that links an Alta transaction says that the testnet no longer returns it (src/ui/testnetNote.ts).
+  function altaNote() { document.getElementById("testnet-note").hidden = !document.querySelector('#dash a[href^="https://testnet.metalntwx.com/"]'); }
   function recCompany() { return RECORDED.company || "Tidemark Data, the earlier example company"; }
   // The red team's latest report (docs/redteam/report.json), on the landing.
   try {
@@ -1831,7 +1835,7 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
     var arb = document.getElementById("recbanner"); if (!arb.querySelector("details")) arb.appendChild(aMore);
     live("rec", "Recorded run");
     var ast = document.getElementById("stop"); ast.hidden = false; ast.disabled = true; ast.lastChild.textContent = "Emergency stop · live only";
-    showDash(); render(asnap);
+    showDash(); render(asnap); altaNote();
     // The CFO's view (Max's last round, item 4): one line on top, and the view opens at the top, where it is.
     document.getElementById("cfo-line").hidden = false;
     document.getElementById("cfo-links").hidden = false;
@@ -1849,7 +1853,7 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
     // The emergency stop is the CFO's, live only; in a recording it shows where it is, but does nothing.
     var st = document.getElementById("stop"); st.hidden = false; st.disabled = true; st.lastChild.textContent = "Emergency stop · live only";
     st.title = "The CFO's emergency stop: one Face ID freezes every agent and every card. Live only, not in a recording.";
-    showDash(); render(snap);
+    showDash(); render(snap); altaNote();
   } else if (MODE === "local" || viewKey) {
     markNav("dashboard");
     tabs([["Dashboard", "?dashboard", !wantAgents && !wantBooks && !wantDisputes], ["Agents", "?agents", wantAgents], ["Books", "?books", wantBooks], ["Disputes", "?disputes", wantDisputes]].concat(MODE === "local" ? [] : [["Policy", "policy"]]));

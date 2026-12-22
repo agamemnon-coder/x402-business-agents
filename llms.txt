@@ -63,7 +63,7 @@ Live on Purser's real engine, a test company of your own on test money; it needs
 - Agents' mandates on Alta testnet refusing payments on chain, each refusal a transaction of its own that moved 0.00: over the cap, another payee, over the budget (19 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-19-alta-series.md; over the payment count, revoked, not yet started, expired (20 Nov): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-alta-refusals.md
 - Every Airwallex sandbox call from the committed run records, each with what came back: https://purseragent.com/airwallex/calls
 
-## For judges: watch, try, verify
+## Watch, try, verify
 
 1. Watch the demo (3:15): https://youtu.be/gEUm8RlhZac
 2. Try it (a minute, test money, a person with a passkey): https://purseragent.com/home: you sign EUR 1,850.00 with a passkey; the same payment with one cent changed is refused; download its proof file and check it on https://purseragent.com/verify. The longer demo, where the agent also pays EUR 120.00 alone: https://purseragent.com/try/full

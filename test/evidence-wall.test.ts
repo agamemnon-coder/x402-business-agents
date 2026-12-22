@@ -226,7 +226,7 @@ describe("llms.txt's evidence section", () => {
   it("is the wall's file in plain text, after the judges' path, each line with an absolute link (npm run evidence:wall)", () => {
     const t = read("llms.txt"), section = evidenceWallLlms(committedWall());
     expect(t).toContain(`${section}\n\n## `);
-    expect(t.indexOf(LLMS_WALL_HEADING)).toBeGreaterThan(t.indexOf("## For judges"));
+    expect(t.indexOf(LLMS_WALL_HEADING)).toBeGreaterThan(t.indexOf("## Watch, try, verify"));
     expect(withWallSection(t, section)).toBe(t);
     for (const l of section.split("\n").filter((x) => x.startsWith("- "))) expect(l).toMatch(/\): https:\/\/\S+$/);
     // Review, 21 Nov: the older held-out rounds (off /proof) in one line, so only the newest eval's figure is listed.

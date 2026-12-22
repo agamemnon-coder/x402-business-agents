@@ -11,7 +11,7 @@
 
 import { ownersRun } from "./metalOnchain.js";
 import { readFileSync } from "node:fs";
-import { INSPECTOR_DAILY_CEILING, INSPECTOR_TTL_SECONDS, METAL_INSPECTOR_PATH, metalRecordedOf, type MetalRecorded } from "../../worker/src/metalInspector.js";
+import { INSPECTOR_DAILY_CEILING, INSPECTOR_TTL_SECONDS, METAL_INSPECTOR_PATH, RESTARTED, metalRecordedOf, type MetalRecorded } from "../../worker/src/metalInspector.js";
 import { EXPLORER, MAIN_RUN_CHECK, REPO_BLOB, metalStory, refusalNote, separateRuns, type MetalStory } from "./metalStory.js";
 import type { RunRecord } from "./run.js";
 import { esc, icon } from "./ui.js";
@@ -269,7 +269,7 @@ export const METAL_INSPECT_JS = `(function () {
       var how = document.getElementById("mlive-how"), rec = document.getElementById("mlive-rec");
       if (how) how.hidden = false;
       if (rec) rec.hidden = true;
-    }
+    } else if (a.reason === ${JSON.stringify(RESTARTED)} && why) why.textContent = "The network was restarted, so it no longer holds these mandates.";
   }).catch(function () {});
 })();`;
 

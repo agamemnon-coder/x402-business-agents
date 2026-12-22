@@ -577,14 +577,14 @@ describe("sign one with Face ID and a post-quantum key (the passkey's PRF unlock
     expect(cent.json).toMatchObject({ outcome: "refused", changed: ["amount"], transfers_after: 0 });
   });
 
-  it("pays the exact terms with both; the state and the shared report say Face ID and a post-quantum key", async () => {
+  it("pays the exact terms with both; the state and the shared report say a passkey and a post-quantum key", async () => {
     const r = await pay({ terms: signed, ...both });
     expect(r.json.outcome, JSON.stringify(r.json).slice(0, 300)).toBe("paid");
     const st = await state(A.session);
     expect(st.standins[0]).toMatchObject({ signatures: "passkey_and_pq", one_cent: { outcome: "refused" }, paid: { outcome: "paid", pq: true } });
     const path = (await c.req("POST", "/v1/pilot/share", { key: A.session })).json.path as string;
     const html = await (await c.fetch(`${ORIGIN}${path}`)).text();
-    expect(html).toContain("Signed with Face ID and a post-quantum key (ML-DSA-87), both verified.");
+    expect(html).toContain("Signed with a passkey and a post-quantum key (ML-DSA-87), both verified.");
     // The seal's slot carries the exact terms' hash, the signatures it really carried, and what was asked instead.
     expect(html).toContain(`data-purser-seal="payment" data-terms-sha256="${proposal.terms_sha256}" data-state="signed" data-signatures="passkey,pq" data-asked-sha256="`);
     expect(html).not.toMatch(/quantum-proof/i);
