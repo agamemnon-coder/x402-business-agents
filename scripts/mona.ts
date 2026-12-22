@@ -1,7 +1,7 @@
 // Mona Sans, the site's typeface, as outlines for the repository's pictures (22 Dec 2026, the owner: "also do the readme
 // since this is in the old style"). GitHub shows a picture in an <img>, which loads no font, so its words are drawn: the
-// letters come from src/ui/mona-sans.woff2, the file the site itself serves, read with fontkit (pdfkit's own reader, in
-// the lockfile already). Two ways:
+// letters come from src/ui/mona-sans.woff2, the file the site itself serves, read with fontkit (pdfkit's own reader,
+// resolved from pdfkit, so no new package). Two ways:
 //   line(text, …)   one line as one path, for a title of a few words;
 //   outline(svg)    every <text> of a drawn picture: each letter once in <defs>, then <use>d, which keeps a page of words
 //                   under svgRules' limit. The words stay in the file as the group's aria-label.
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 interface Glyph { id: number; path: { commands: { command: string; args: number[] }[] } }
 interface Font { getVariation(o: { wght: number; wdth: number }): Font; layout(s: string): { glyphs: Glyph[]; positions: { xAdvance: number }[] }; hasGlyphForCodePoint(c: number): boolean }
 
-const require = createRequire(import.meta.url);
+const fromPdfkit = createRequire(createRequire(import.meta.url).resolve("pdfkit"));
 const FILE = fileURLToPath(new URL("../src/ui/mona-sans.woff2", import.meta.url));
 
 /** The site's three cuts: its headlines (src/ui/siteLook.ts: 720 at 112 percent), its bold words and its text. */
@@ -29,7 +29,7 @@ const cuts = new Map<Cut, Font>();
 function font(cut: Cut): Font {
   let f = cuts.get(cut);
   if (!f) {
-    base ??= (require("fontkit") as { openSync(p: string): Font }).openSync(FILE);
+    base ??= (fromPdfkit("fontkit") as { openSync(p: string): Font }).openSync(FILE);
     cuts.set(cut, (f = base.getVariation(CUTS[cut])));
   }
   return f;
