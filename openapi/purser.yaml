@@ -5301,6 +5301,77 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/own-account":
+    get:
+      operationId: getOwnAccount
+      tags:
+        - Engine (payments)
+      summary: "The company's own bank account that a bank file is paid from: { account: { set, name, iban_last4, bic, set_at, waiting } }, where waiting counts the files made whose bank statement has not come in yet. The last four digits only, never the full number."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setOwnAccount
+      tags:
+        - Engine (payments)
+      summary: "Set the company's own bank account that a bank file is paid from (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { name, iban, bic }. A published test IBAN only: a real account number is refused and not saved. Answers { account } with the last four digits; an audit row and a notice to every owner say who set it. A payment already proposed keeps the account it was signed with."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 140
+                iban:
+                  type: string
+                  minLength: 15
+                  maxLength: 42
+                bic:
+                  type: string
+                  minLength: 8
+                  maxLength: 11
+              required:
+                - name
+                - iban
+                - bic
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/supplier-contacts":
     post:
       operationId: addSupplierContact
@@ -5837,7 +5908,7 @@ paths:
       operationId: proposePayment
       tags:
         - Engine (payments)
-      summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves."
+      summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file."
       parameters:
         - name: id
           in: path
@@ -5853,6 +5924,18 @@ paths:
             maxLength: 255
             pattern: "^[\\x21-\\x7e]+$"
           description: "Optional; any unique value, such as a UUID (the SDKs send one on every POST). Per company and key, for 24 hours: the same key with the same method, path and body answers the first answer's status and body again (header Idempotent-Replayed: true) and nothing runs twice; with another body or route, 422; while the first request still runs, 409. A 5xx or 429 is not kept: send the same key again."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                  enum:
+                    - own_bank
+              additionalProperties: false
       security:
         - bearer:
             - propose
@@ -5953,7 +6036,7 @@ paths:
       operationId: getPaymentDossier
       tags:
         - Engine (payments)
-      summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only."
+      summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
       parameters:
         - name: id
           in: path
@@ -7550,7 +7633,7 @@ paths:
       operationId: getProposalTerms
       tags:
         - Engine (payments)
-      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold."
+      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
       parameters:
         - name: id
           in: path
