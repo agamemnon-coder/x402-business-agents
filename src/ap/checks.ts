@@ -127,7 +127,8 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     // Already paid or on its way through the payment ledger, under the supplier's number for it (src/ap/ledgerKey.ts).
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
-    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ?").all(ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
+    // A pair a person answered is answered from both sides (22 Dec 2026: an earlier invoice meets its later copy too).
+    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(ctx.selfId, ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
     expected: expectedFor(db, r, text, ctx.selfId ?? null),
     today: ctx.now.toISOString().slice(0, 10),
     // A person's release of what the screen flagged in its words, after reading it (src/ap/inbox.ts releaseFlaggedWords).

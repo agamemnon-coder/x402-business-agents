@@ -185,10 +185,10 @@ export function importBankStatement(db: DB, input: Uint8Array | string, by: Impo
       const { lines, seenBefore, ignored } = matchLines(db, doc, statementSha);
       db.prepare("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(statementSha, doc.msgId, doc.version, ownLast4, lines.length, byLabel(by), now.toISOString());
-      const put = db.prepare(`INSERT INTO bank_statement_entries (${LINE_COLUMNS}, content_sha256, statement_sha256, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-      for (const { line: l, content } of lines) {
+      const put = db.prepare(`INSERT INTO bank_statement_entries (${LINE_COLUMNS}, content_sha256, statement_sha256, recorded_at, iban_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      for (const { line: l, content, account } of lines) {
         put.run(l.entry_key, l.stmt_id, l.entry_ref, l.end_to_end_id, l.request_id, l.proposal_id, l.outcome, l.entry_status, l.credit_debit, l.reversal,
-          l.amount_cents, l.currency, l.expected_amount_cents, l.booking_date, l.return_reason, l.iban_last4, l.remittance, l.detail, content, statementSha, now.toISOString());
+          l.amount_cents, l.currency, l.expected_amount_cents, l.booking_date, l.return_reason, l.iban_last4, l.remittance, l.detail, content, statementSha, now.toISOString(), account);
         audit(db, actor, `bank_statement.${l.outcome}`, l.request_id ?? (l.end_to_end_id ? `e2e:${l.end_to_end_id}` : `camt053:${statementSha.slice(0, 16)}`), {
           statement_sha256: statementSha, stmt_id: l.stmt_id, entry_ref: l.entry_ref, end_to_end_id: l.end_to_end_id, proposal_id: l.proposal_id,
           amount: eur(l.amount_cents, l.currency), expected: l.expected_amount_cents === null ? null : fromCents(l.expected_amount_cents), status: l.entry_status,
@@ -209,8 +209,8 @@ export function importBankStatement(db: DB, input: Uint8Array | string, by: Impo
 }
 
 /** Each line of the statement, decided against this ledger: called inside the import's transaction. */
-function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line: ReconLine; content: string }[]; seenBefore: number; ignored: number } {
-  const lines: { line: ReconLine; content: string }[] = [];
+function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line: ReconLine; content: string; account: string | null }[]; seenBefore: number; ignored: number } {
+  const lines: { line: ReconLine; content: string; account: string | null }[] = [];
   let seenBefore = 0;
   let ignored = 0;
   const storedContent = db.prepare("SELECT content_sha256, outcome FROM bank_statement_entries WHERE entry_key = ?");
@@ -244,9 +244,10 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
         const e2e = tx?.endToEndId ?? null;
         // The counterparty's account: for a debit, the creditor's; for money back, the account that is not the company's own.
         const counterparty = !tx ? null : isReturn ? otherAccount(tx, s.accountIban) : tx.creditorIban;
+        const account = counterparty === null ? null : ibanSha(counterparty);
         const returnReason = isReturn ? (tx?.returnInfo?.reason ?? null) : null;
         // What the line says, as a hash: the same entry restated with other content is a conflict, never skipped.
-        const content = shaBytes(JSON.stringify([e2e, amount, currency, cd, n.reversal, n.status, n.bookingDate, counterparty === null ? null : ibanSha(counterparty), returnReason]));
+        const content = shaBytes(JSON.stringify([e2e, amount, currency, cd, n.reversal, n.status, n.bookingDate, account, returnReason]));
         const line: ReconLine = {
           entry_key: key, stmt_id: s.id, entry_ref: n.ref, end_to_end_id: e2e, request_id: null, proposal_id: null, outcome: "unknown_end_to_end_id",
           entry_status: n.status, credit_debit: cd, reversal: n.reversal ? 1 : 0, amount_cents: amount, currency, expected_amount_cents: null, booking_date: n.bookingDate,
@@ -268,7 +269,7 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
           line.entry_key = conflictKey;
           line.outcome = "conflicting_restatement";
           line.detail = `the bank's entry ${n.ref ?? "(no reference)"} was recorded before (${earlier.outcome}); this statement restates it with other content (${eur(amount, currency)} ${cd} ${n.status}). The first record stands; a person checks with the bank`;
-          lines.push({ line, content });
+          lines.push({ line, content, account });
           return;
         }
 
@@ -312,7 +313,7 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
             line.detail = `booked by the bank${n.bookingDate ? ` on ${n.bookingDate}` : ""}, exactly as signed`;
           }
         }
-        lines.push({ line, content });
+        lines.push({ line, content, account });
       });
     }
   });

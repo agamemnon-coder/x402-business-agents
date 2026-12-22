@@ -66,20 +66,33 @@ export function settleClearance(db: DB, inv: Pick<ApInvoiceRow, "id">, c: HoldCl
   return { findings: asHeld(findings), ended: true };
 }
 
+/**
+ * Before every check: a pair answered by a clearance was answered for the invoice as it was. Changed since, the pair is
+ * asked again, from both sides. (Another reason alone leaves it: the person did answer that pair.)
+ */
+export function forgetChangedPairs(db: DB, inv: Pick<ApInvoiceRow, "id">, content: string): void {
+  db.prepare("DELETE FROM ap_duplicate_clearances WHERE invoice_id = ? AND cleared_at IN (SELECT cleared_at FROM ap_hold_clearances WHERE invoice_id = ? AND content_sha256 <> ?)").run(inv.id, inv.id, content);
+}
+
 /** Ends a clearance that no check could apply (the document could not be read again): nothing is cleared. */
 export function dropClearance(db: DB, c: HoldClearance, now: Date): void {
-  db.prepare("UPDATE ap_hold_clearances SET ended_at = ?, ended_why = 'not checked again' WHERE clearance_id = ? AND ended_at IS NULL").run(now.toISOString(), c.clearance_id);
+  const ended = db.prepare("UPDATE ap_hold_clearances SET ended_at = ?, ended_why = 'not checked again' WHERE clearance_id = ? AND ended_at IS NULL").run(now.toISOString(), c.clearance_id);
+  if (ended.changes) db.prepare("DELETE FROM ap_duplicate_clearances WHERE invoice_id = ? AND cleared_at = ?").run(c.invoice_id, c.cleared_at);
 }
 
 /** Kept, and audited: who, their words, the reasons and the hash their passkey signed. One stands at a time. */
 export function recordClearance(db: DB, inv: ApInvoiceRow, a: { by: string; note: string }, id: string, now: Date): HoldClearance {
   const h = holdAsked(inv);
   const c: HoldClearance = { clearance_id: id, invoice_id: inv.id, content_sha256: h.content_sha256, hold_sha256: h.hold_sha256, reasons: h.reasons, cleared_by: a.by, note: a.note, cleared_at: now.toISOString() };
+  // The earlier invoices it may copy (never a match on the number: those have no twin_of and are not cleared here).
+  const twins = inv.findings.filter((f) => f.code === "possible_duplicate" && f.twin_of && !f.other_supplier && stopsPayment(f)).map((f) => f.twin_of!);
   db.transaction(() => {
     db.prepare("UPDATE ap_hold_clearances SET ended_at = ?, ended_why = 'replaced' WHERE invoice_id = ? AND ended_at IS NULL").run(now.toISOString(), inv.id);
     db.prepare("INSERT INTO ap_hold_clearances (clearance_id, invoice_id, content_sha256, hold_sha256, reasons_json, cleared_by, note, cleared_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(c.clearance_id, c.invoice_id, c.content_sha256, c.hold_sha256, JSON.stringify(c.reasons), c.cleared_by, c.note, c.cleared_at);
-    audit(db, "human", "ap.hold_cleared", inv.id, { clearance_id: id, by: a.by, note: a.note, codes: c.reasons.map((r) => r.code), hold_sha256: c.hold_sha256, content_sha256: c.content_sha256 }, now);
+    // Kept per pair too, so neither invoice is held for it again (./checks.ts clearedTwins).
+    for (const twin of twins) db.prepare("INSERT OR IGNORE INTO ap_duplicate_clearances (invoice_id, twin_id, cleared_by, note, cleared_at) VALUES (?, ?, ?, ?, ?)").run(inv.id, twin, a.by, a.note, c.cleared_at);
+    audit(db, "human", "ap.hold_cleared", inv.id, { clearance_id: id, by: a.by, note: a.note, codes: c.reasons.map((r) => r.code), ...(twins.length ? { twins } : {}), hold_sha256: c.hold_sha256, content_sha256: c.content_sha256 }, now);
   })();
   return c;
 }

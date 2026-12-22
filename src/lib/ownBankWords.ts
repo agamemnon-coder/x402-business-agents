@@ -21,6 +21,18 @@ export const OWN_BANK_WORDS: Record<"en" | "nl", Record<OwnBankStateName | "book
   },
 };
 
+/** A payment on the bank's statement without Purser's reference, beside a bill it could be of (src/payouts/unmatchedLines.ts). */
+export const UNMATCHED_WORDS: Record<"en" | "nl", Record<"line" | "line_on" | "why", string>> = {
+  en: {
+    line: "A line we could not match: {amount}", line_on: "A line we could not match: {amount} on {day}",
+    why: "Your bank statement shows a payment of this amount to this supplier's account, without Purser's reference. It may be this bill, paid outside Purser. Check that before the bill is paid. Purser changed nothing.",
+  },
+  nl: {
+    line: "Een regel die we niet konden koppelen: {amount}", line_on: "Een regel die we niet konden koppelen: {amount} op {day}",
+    why: "Je bankafschrift toont een betaling van dit bedrag naar de rekening van deze leverancier, zonder het kenmerk van Purser. Het kan deze rekening zijn, buiten Purser betaald. Controleer dat voordat de rekening wordt betaald. Purser heeft niets veranderd.",
+  },
+};
+
 export function ownBankWords(s: { state: OwnBankStateName; on: string | null }, lang: "en" | "nl"): string {
   const w = OWN_BANK_WORDS[lang];
   return s.on && (s.state === "booked" || s.state === "returned") ? w[`${s.state}_on`].replace("{day}", s.on) : w[s.state];

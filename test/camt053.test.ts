@@ -149,14 +149,16 @@ describe("camt.053: what the bank booked, matched only on the exact EndToEndId, 
       const now = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'bank_statement_entries'").get() as { sql: string };
       db.pragma("foreign_keys = OFF");
       db.exec("DROP TABLE bank_statement_entries");
-      db.exec(now.sql.replace(", 'booked_before_file'", ""));
+      const old = now.sql.replace(", 'booked_before_file'", "").replace(/recorded_at TEXT NOT NULL,[^;]*iban_sha256 TEXT/, "recorded_at TEXT NOT NULL");
+      expect(old).not.toMatch(/booked_before_file|iban_sha256/);
+      db.exec(old);
       db.exec("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES ('s', 'm', 'v', '4300', 1, 'cli', 't')");
       const put = (key: string, outcome: string) => db.exec(`INSERT INTO bank_statement_entries (entry_key, statement_sha256, stmt_id, outcome, entry_status, credit_debit, reversal, amount_cents, currency, remittance, detail, content_sha256, recorded_at) VALUES ('${key}', 's', 'x', '${outcome}', 'BOOK', 'DBIT', 0, 1, 'EUR', '', '', 'c', 't')`);
       put("k1", "booked");
       expect(() => put("k2", "booked_before_file")).toThrow(/CHECK/);
       db.close();
       db = openDb(file);
-      expect(db.prepare("SELECT entry_key, outcome FROM bank_statement_entries").all()).toEqual([{ entry_key: "k1", outcome: "booked" }]);
+      expect(db.prepare("SELECT entry_key, outcome, iban_sha256 FROM bank_statement_entries").all()).toEqual([{ entry_key: "k1", outcome: "booked", iban_sha256: null }]);
       put("k2", "booked_before_file");
       expect(() => db.exec("UPDATE bank_statement_entries SET outcome = 'booked'")).toThrow(/recorded once and never changed/);
       expect(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'bank_statement_entries_e2e'").get()).toEqual({ n: 1 });

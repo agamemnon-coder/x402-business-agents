@@ -32,7 +32,7 @@ import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { CLEARED_FINDING } from "../lib/holdClear.js";
-import { asHeld, contentSha256, dropClearance, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
+import { asHeld, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
@@ -563,6 +563,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     const wasBookable = bookable(inv);
     // What a person cleared (./holdClearance.ts) is a hold again before this check, and a note after it if it still fits.
     const before = asHeld(inv.findings), clearance = standingClearance(db, inv), content = contentSha256(inv);
+    forgetChangedPairs(db, inv, content);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
       const c = invoiceCase(db, inv.reading, scanned ? scanned.transcription ?? "" : text, { docSha: inv.doc_sha256, now, selfId: inv.id });
@@ -723,11 +724,12 @@ export function releaseFlaggedWords(db: DB, deps: Pick<InboxDeps, "now" | "sink"
  * "I checked it, carry on" (22 Dec 2026, ./holdClearance.ts): a person ends the hold on one invoice, for exactly the
  * reasons they were shown and the invoice as it is (`hold_sha256`, src/lib/holdClear.ts). Refused for a reason a person's
  * look does not answer (a changed account, a match on the number, whatever the checks block), for a hash of anything else,
- * and once money of this invoice went out. The invoice is checked again at once: one more reason, and the hold is back.
+ * and once money of this invoice went out. A possible copy of an earlier invoice is answered for the pair, from both sides,
+ * as clearPossibleDuplicate answers it. The invoice is checked again at once: one more reason, and the hold is back.
  * The payment then takes the approver's own signature, as always; it is never paid alone. The caller's route is a signed-in
  * owner's, with their passkey over this one clearance (cloud/src/holdActions.ts). Throws before anything changes.
  */
-export async function clearHold(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; hold_sha256: string }): Promise<{ cleared: boolean; invoice: ApInvoiceRow }> {
+export async function clearReasons(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { reader?: Asker }, id: string, by: { by: string; note: string; actor: string; hold_sha256: string }): Promise<{ cleared: boolean; invoice: ApInvoiceRow }> {
   if (by.actor !== "human") throw new Error("only a person can say they checked a held invoice; an agent cannot");
   const who = by.by.trim(), note = by.note.trim();
   if (!who || who.length > 100) throw new Error("say who checked it (at most 100 characters)");
@@ -746,7 +748,7 @@ export async function clearHold(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & 
   return { cleared, invoice };
 }
 
-/** Why this invoice's hold is not a person's to end, or null: read by clearHold, and by the page before it offers it. */
+/** Why this invoice's hold is not a person's to end, or null: read by clearReasons, and by the page before it offers it. */
 export function holdClearRefusal(db: DB, inv: ApInvoiceRow): string | null {
   const id = inv.id, h = holdAsked(inv);
   if (inv.status !== "needs_review" && inv.status !== "needs_vendor" && inv.status !== "blocked") return `${id} is ${inv.status.replace(/_/g, " ")}, not held`;

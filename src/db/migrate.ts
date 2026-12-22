@@ -56,6 +56,8 @@ function migrate(db: DB): void {
   if (!has("ap_invoices", "period")) db.exec("ALTER TABLE ap_invoices ADD COLUMN period TEXT");
   // 19 Nov, third round (adversarial eval v4): the lines an invoice printed (src/ap/period.ts itemLines), as JSON; never back-filled.
   if (!has("ap_invoices", "lines")) db.exec("ALTER TABLE ap_invoices ADD COLUMN lines TEXT");
+  // 22 Dec 2026: a statement line's counterparty account by its SHA-256 (src/payouts/unmatchedLines.ts); never back-filled.
+  if (!has("bank_statement_entries", "iban_sha256")) db.exec("ALTER TABLE bank_statement_entries ADD COLUMN iban_sha256 TEXT");
   // D24: who decided each money action, recorded when it starts (src/provenance/origin.ts); readers look events up by name.
   db.exec("CREATE INDEX IF NOT EXISTS audit_event ON audit_log (event, seq)");
   for (const t of ["holds", "refunds", "sweeps", "upstream_purchases", "transfers", "money_steps"]) if (!has(t, "origin_json")) db.exec(`ALTER TABLE ${t} ADD COLUMN origin_json TEXT`);

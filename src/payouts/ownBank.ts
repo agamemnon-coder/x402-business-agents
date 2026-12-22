@@ -57,6 +57,15 @@ export function ownAccountView(db: DB): OwnAccountView {
   return { set: true, name: d.debtor.name, iban_last4: d.debtor.iban.slice(-4), bic: d.debtor.bic, set_at: at?.updated_at ?? null, waiting: waitingFiles(db) };
 }
 
+/** Why these three values are not taken as the company's own account, or null: read before anyone is asked for a passkey, and again when it is set. */
+export function ownAccountProblem(a: { name: string; iban: string; bic: string }): string | null {
+  const iban = plainIban(a.iban);
+  if (!sepaText(a.name, 70)) return "the account's name is missing: letters and digits, as your bank has it";
+  if (!ibanValid(iban)) return "this is not a valid IBAN: check the number";
+  if (!isTestIban(iban)) return "Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved";
+  return BANK_FILE_BIC.test(plainIban(a.bic)) ? null : "this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A";
+}
+
 /**
  * Sets the company's own account for bank files. Who may ask is the route's to check (a signed-in owner, after a fresh
  * passkey assertion); `by` is their id. A payment already proposed keeps the account its terms were signed with.
@@ -64,10 +73,8 @@ export function ownAccountView(db: DB): OwnAccountView {
 export function setOwnAccount(db: DB, a: { name: string; iban: string; bic: string; by: string }, now = new Date()): { ok: true; account: OwnAccountView } | { ok: false; reason: string } {
   const no = (reason: string) => ({ ok: false as const, reason });
   const name = sepaText(a.name, 70), iban = plainIban(a.iban), bic = plainIban(a.bic);
-  if (!name) return no("the account's name is missing: letters and digits, as your bank has it");
-  if (!ibanValid(iban)) return no("this is not a valid IBAN: check the number");
-  if (!isTestIban(iban)) return no("Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved");
-  if (!BANK_FILE_BIC.test(bic)) return no("this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A");
+  const wrong = ownAccountProblem(a);
+  if (wrong) return no(wrong);
   return db.transaction(() => {
     const before = ownAccountView(db);
     const put = db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at");

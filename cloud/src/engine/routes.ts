@@ -24,6 +24,7 @@ import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
+import { ownAccountProblem } from "../../../src/payouts/ownBank.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";
@@ -542,6 +543,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if ((b.action === "own_account" || b.action === "clear_check" || b.action === "clear_hold") && b.other !== undefined) return err(400, "this confirmation names nothing else");
       const own = b.action === "own_account" ? b.text.split("\n") : null;
       if (own && (b.target !== OWN_ACCOUNT_TARGET || own.length !== 3 || own.some((x) => !x.trim()))) return err(400, "the account is its name, its IBAN and its BIC, a line each");
+      // An account that would be refused is refused here, before anyone is asked for their passkey; setting it asks again.
+      const wrong = own ? ownAccountProblem({ name: own[0]!, iban: own[1]!, bic: own[2]! }) : null;
+      if (wrong) return err(409, wrong);
       // The lines a person clears are the ones the engine holds now, never a list the page sends.
       const lines = b.action === "clear_check" ? await e.ownBankFlags(b.target) : null;
       if (lines && !lines.length) return err(409, "no line of a bank statement asks for a check on this payment");

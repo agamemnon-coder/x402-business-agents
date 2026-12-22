@@ -465,7 +465,9 @@ CREATE TABLE IF NOT EXISTS bank_statement_entries (
   remittance TEXT NOT NULL,
   detail TEXT NOT NULL,
   content_sha256 TEXT NOT NULL,
-  recorded_at TEXT NOT NULL
+  recorded_at TEXT NOT NULL,
+  -- 22 Dec 2026: the counterparty's account as its SHA-256, never the number (src/payouts/unmatchedLines.ts).
+  iban_sha256 TEXT
 );
 CREATE INDEX IF NOT EXISTS bank_statement_entries_e2e ON bank_statement_entries (end_to_end_id, credit_debit, entry_status);
 CREATE TRIGGER IF NOT EXISTS bank_statement_entries_no_update BEFORE UPDATE ON bank_statement_entries

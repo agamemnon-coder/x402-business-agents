@@ -27,7 +27,7 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { clearHold, clearPossibleDuplicate, holdClearRefusal, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { clearPossibleDuplicate, clearReasons, holdClearRefusal, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -90,6 +90,7 @@ import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords } from "../lib/ownBankWords.js";
 import { outsideOf } from "../payouts/outside.js";
+import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
 import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, openFlags, ownAccountView, ownBankState, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
@@ -364,6 +365,11 @@ export interface InvoiceView {
    * record; the invoice's own status and the books do not follow it.
    */
   own_bank?: OwnBankState;
+  /**
+   * 22 Dec 2026: payments on the company's bank statement without Purser's reference, of this amount to this supplier's
+   * account (src/payouts/unmatchedLines.ts): this bill may be paid already, outside Purser. It only tells; absent when there is none.
+   */
+  unmatched_lines?: UnmatchedLine[];
   /**
    * 16 Nov: the company's limit to pay an invoice alone, and whether this invoice's total is within it (src/ap/checkerCore.ts
    * limitRule); null when the company sets none (the CFO signs every invoice). Within it, Pay lets the agent pay alone
@@ -902,10 +908,17 @@ export class EngineHost {
       ...(same ? { same_invoice: same } : {}),
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...(own ? { own_bank: own } : {}),
+      ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.practiceOf(inv.id)) : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
     };
+  }
+
+  /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
+  private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
+    if (inv.status === "paid" || inv.status === "rejected") return [];
+    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: !!inv.proposal_id && ownBankState(this.deps.db, inv.proposal_id)?.state === "booked" });
   }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
@@ -1053,8 +1066,12 @@ export class EngineHost {
     // Round 7 (third review F5): a payment of an invoice held as a possible copy of another supplier's says so where the
     // CFO signs; the execution guard refuses it until a person decides (src/policy/cloneHold.ts).
     const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
+    // Before it is signed, and while it can still be cancelled: the bank may show this bill paid already, outside Purser.
+    const billId = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? (this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { id: string } | undefined)?.id : undefined;
+    const bill = billId ? apInvoice(this.deps.db, billId) : null, lang = this.deps.company.lang === "nl" ? "nl" : "en";
+    const strays = bill ? this.strayLines(bill).map((l) => unmatchedWarning(l, lang)) : [];
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held, ...strays], ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
   }
 
@@ -2509,7 +2526,7 @@ export class EngineHost {
   }
 
   /**
-   * "I checked it, carry on" (22 Dec 2026; src/ap/inbox.ts clearHold): the hold on one invoice ends, for exactly the
+   * "I checked it, carry on" (22 Dec 2026; src/ap/inbox.ts clearReasons): the hold on one invoice ends, for exactly the
    * reasons and the content `hold_sha256` names. Same route rules as rejectInvoice: a signed-in owner, their passkey over
    * this one clearance's bound, one-time confirmation. Never while payments are stopped. Its payment then takes the
    * approver's own signature; nothing is filed, approved or paid here.
@@ -2520,7 +2537,7 @@ export class EngineHost {
       if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says they checked an invoice" };
       if (h) return { ok: false as const, code: "stopped" as const, reason: `payments are stopped, so no hold ends now: ${h.words}` };
       try {
-        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearHold(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
+        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearReasons(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
         return out.cleared ? { ok: true as const, invoice: this.view(out.invoice) } : { ok: false as const, code: "changed" as const, reason: `${a.invoice_id} was checked again and something new holds it: look at it again` };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });

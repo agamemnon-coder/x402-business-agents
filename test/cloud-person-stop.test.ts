@@ -194,6 +194,6 @@ describe("a stop outlives the engine", { timeout: 60_000 }, () => {
   });
 
   it("its table is the migration's", () => {
-    expect(readFileSync(new URL("../cloud/migrations/0048_payment_stops.sql", import.meta.url), "utf8")).toContain(STOPS_TABLE);
+    expect(readFileSync(new URL("../cloud/migrations/0050_payment_stops.sql", import.meta.url), "utf8")).toContain(STOPS_TABLE);
   });
 });
