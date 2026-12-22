@@ -2,6 +2,9 @@
 // sandbox through the kit11 gateway (src/airwallex/gateway.ts), behind one routed rail (src/airwallex/routedRail.ts) and
 // the Cloud's guard (./awxGuard.ts). Used by the Durable Object (./hostWorker.ts) and its Node twin (./node.ts).
 // This file loads the engine's Airwallex adapters: only the engine's own modules import it.
+import { audit } from "../../../src/audit/log.js";
+import type { DB } from "../../../src/db/open.js";
+import { railStop, type CreateKind } from "../../../src/policy/emergencyStop.js";
 import { AirwallexRest } from "../../../src/airwallex/adapter.js";
 import { AirwallexBatchRest } from "../../../src/airwallex/batchTransfers.js";
 import type { Airwallex } from "../../../src/airwallex/client.js";
@@ -16,12 +19,26 @@ import type { FakeAirwallex } from "../../../src/redteam/airwallex.js";
 const noGateway: GatewayPort = { call: async () => ({ ok: false, status: 503, code: "no_gateway", trace_id: null, refused: "this deployment has no Airwallex gateway" }) };
 
 /**
+ * What the rail asks last, right before a create at either bank: whether the company is still open (`closed`, its words
+ * from ./closedCompany.ts, written to the audit log as the emergency stop's are), then the CFO's emergency stop.
+ */
+export function companyStop(db: DB, closed: () => Promise<string | null>, now: () => Date = () => new Date()): (what: CreateKind, ref: string) => Promise<string | null> {
+  const stop = railStop(db, now);
+  return async (what, ref) => {
+    const words = await closed();
+    if (!words) return stop(what, ref);
+    audit(db, "awx-executor", "transfer.held_before_create", ref || null, { before: what, reason: words, request_id: ref, checked: "rail" }, now());
+    return words;
+  };
+}
+
+/**
  * `standIn`: local checks only (test/browser/awx-act.check.ts): an in-memory stand-in in Airwallex's place, so the
  * console can be walked on this machine with no network. Never set by the Worker.
  * `stop`: asked immediately before every create that moves money, at either bank (the company's emergency stop,
- * src/policy/emergencyStop.ts railStop); a reason stops it, nothing sent.
+ * src/policy/emergencyStop.ts railStop, and whether the company is still open: companyStop below); a reason stops it, nothing sent.
  */
-export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: "conversion" | "transfer" | "batch", ref: string) => string | null }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
+export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: CreateKind, ref: string) => string | null | Promise<string | null> }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
   const now = o.now ?? (() => new Date());
   const api = gatewayApi(o.port ?? noGateway) as unknown as Airwallex;
   const rest = o.standIn?.rail ?? new AirwallexRest(api);

@@ -37,6 +37,8 @@ import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, aiStatus } from "../../src/lib/aiChain.js";
 import { askWithFallback, workersAiAskModel, workersAiFrom, type WorkersAi } from "./ask/fallback.js";
 import { expireStale } from "./engine/spend.js";
+import { dropClosedKeys } from "./closing.js";
+import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
@@ -220,7 +222,7 @@ export interface Bindings {
   ALERT_EMAIL_FROM?: string;
   ALERTS_LIVE_MONEY?: string;
   /**
-   * Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registers once;
+   * Sign in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registers once;
    * each person then links their own account in Settings. All secrets (wrangler secret put); a provider whose settings
    * are not all set is off. Redirect URI: <ORIGIN>/v1/auth/oidc/<provider>/callback.
    */
@@ -235,6 +237,9 @@ export interface Bindings {
   OIDC_MICROSOFT_TENANT?: string;
   /** Apple: the Services ID, the team id, the Sign in with Apple key's id and its private key (the .p8 file's text). */
   OIDC_APPLE_CLIENT_ID?: string;
+  /** GitHub: an OAuth app of its own (its callback is this cloud's, not the pilot form's). */
+  OIDC_GITHUB_CLIENT_ID?: string;
+  OIDC_GITHUB_CLIENT_SECRET?: string;
   OIDC_APPLE_TEAM_ID?: string;
   OIDC_APPLE_KEY_ID?: string;
   OIDC_APPLE_PRIVATE_KEY?: string;
@@ -296,6 +301,7 @@ export function oidcOf(b: Bindings): OidcEnv | undefined {
     ...(b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256 && b.OIDC_MICROSOFT_CERT_KEY
       ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, certificate: { thumbprintS256: b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256, privateKeyPem: b.OIDC_MICROSOFT_CERT_KEY }, tenant: b.OIDC_MICROSOFT_TENANT || "common" } }
       : b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, clientSecret: b.OIDC_MICROSOFT_CLIENT_SECRET, tenant: b.OIDC_MICROSOFT_TENANT || "common" } } : {}),
+    ...(b.OIDC_GITHUB_CLIENT_ID && b.OIDC_GITHUB_CLIENT_SECRET ? { github: { clientId: b.OIDC_GITHUB_CLIENT_ID, clientSecret: b.OIDC_GITHUB_CLIENT_SECRET } } : {}),
     ...(b.OIDC_APPLE_CLIENT_ID && b.OIDC_APPLE_TEAM_ID && b.OIDC_APPLE_KEY_ID && b.OIDC_APPLE_PRIVATE_KEY ? { apple: { clientId: b.OIDC_APPLE_CLIENT_ID, apple: { teamId: b.OIDC_APPLE_TEAM_ID, keyId: b.OIDC_APPLE_KEY_ID, privateKeyPem: b.OIDC_APPLE_PRIVATE_KEY } } } : {}),
   };
   return Object.keys(clients).length ? { clients, fetch: (i, init) => fetch(i, init) } : undefined;
@@ -352,8 +358,12 @@ function envOf(b: Bindings): CloudEnv {
   return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
-      // The fonts (the console's Inter, the full demo's Mona Sans) come from the site Worker (the same file it serves); everything else from this Worker's assets.
-      if (/^\/assets\/(inter|mona-sans)\.woff2$/.test(path) && b.SITE) return b.SITE.fetch(new Request(new URL(path, "https://kit11.site")));
+      // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
+      // serves); when it has none, and for everything else, from this Worker's assets.
+      if (/^\/assets\/(inter|mona-sans)\.woff2$/.test(path) && b.SITE) {
+        const r = await b.SITE.fetch(new Request(new URL(path, "https://kit11.site"))).catch(() => null);
+        if (r?.ok || !assets) return r ?? new Response("not found", { status: 404 });
+      }
       return assets ? assets.fetch(new Request(new URL(path, b.ORIGIN))) : new Response("not found", { status: 404 });
     } } : {}),
     ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}), ...(b.PILOT_TICKET_KEY ? { pilotTicketKey: b.PILOT_TICKET_KEY } : {}), ...(b.PILOT_SHARE_KEY ? { pilotShareKey: b.PILOT_SHARE_KEY } : {}) } } : {}) } : {}),
@@ -442,6 +452,14 @@ export default {
         if (r.tried) logEvent(r.revoked < r.tried ? "error" : "info", "recovery_revocations_retried", r);
       } catch (e) { logEvent("error", "recovery_revocations_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // The approval keys of companies that closed while their engine was away (./closing.ts): only removes, so also
+    // during the platform freeze.
+    const closedKeys = async () => {
+      try {
+        const r = await dropClosedKeys(env, new Date());
+        if (r.tried) logEvent(r.done < r.tried ? "error" : "info", "closing_keys_retried", r);
+      } catch (e) { logEvent("error", "closing_keys_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The pilot programme's drip (./pilotProgram.ts): each pilot company's invoices that are due, into its inbox, on every
     // cron (the five-minute one paces 10x and "now"); one company that fails is logged and keeps no other from its turn.
     const drip = async () => {
@@ -451,12 +469,21 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
+    // two weeks later, and the receipts of those whose data is gone.
+    const pilotEnds = async () => {
+      try {
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
+      } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); if (!frozen) await drip(); return; }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
     if (!frozen) await drip();
     await recoveryRevocations();
+    await closedKeys();
     await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
@@ -468,6 +495,7 @@ export default {
     }
     if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
     await purgeExpired(env.sql, env.blobs, new Date(), env.engine);
+    await pilotEnds();
     // Staged exports past their day lose their parts (a request for the company does the same on its way).
     await sweepExports(env.sql, env.blobs, new Date());
     // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep and each on its own: one that fails is

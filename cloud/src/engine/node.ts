@@ -24,11 +24,11 @@ import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import type { Rails3 } from "../../../src/airwallex/routedRail.js";
 import type { PayeeNameVerifier } from "../../../src/airwallex/payeeName.js";
 import { cloudGuard } from "./awxGuard.js";
-import { wireAirwallex } from "./awxWire.js";
+import { companyStop, wireAirwallex } from "./awxWire.js";
+import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { halted } from "../../../src/policy/rules.js";
-import { railStop } from "../../../src/policy/emergencyStop.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
@@ -109,8 +109,9 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const rail = fx ? fx.rail : bank;
   const store = memoryActStore();
   const guard = cloudGuard({ sql: env.sql, tenantId, gateway: !!env.awxGateway || !!env.awxStandIn, cacheMs: 0 });
-  // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
-  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: railStop(db) });
+  // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts),
+  // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
+  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, () => closedWords(env.sql, tenantId)) });
   // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
   const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
@@ -145,7 +146,14 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
   /** Companies whose wipe is under way: every call is refused until it has finished, as in the Durable Object. */
   const wiping = new Set<string>();
   const sanctions = env.sanctionsFromCloud ? cloudSanctionsList(env.sql) : null;
-  return (tenantId) => sanctions ? withSanctionsList(engineFor(tenantId), sanctions) : engineFor(tenantId);
+  return (tenantId) => whileOpen(tenantId, sanctions ? withSanctionsList(engineFor(tenantId), sanctions) : engineFor(tenantId));
+  /** Before every action, as the Durable Object asks (./closedCompany.ts): a closed company's engine only drops its keys and wipes. */
+  function whileOpen(tenantId: string, api: EngineApi): EngineApi {
+    return Object.fromEntries(Object.entries(api).map(([name, f]) => [name, async (...args: unknown[]) => {
+      await refuseWhenClosed(env.sql, tenantId, name);
+      return (f as (...a: unknown[]) => unknown)(...args);
+    }])) as unknown as EngineApi;
+  }
   function engineFor(tenantId: string): EngineApi {
     const host = async (): Promise<EngineHost> => {
       if (wiping.has(tenantId)) throw new Error("this company's engine is being wiped: nothing more is taken in");
@@ -224,11 +232,12 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
+      payees: async () => (await host()).payees(),
       negotiated: async (r, f) => (await host()).negotiated(r, f),
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
-      fileSandbox: async (doc, inbox, sha) => (await host()).fileSandbox(doc, inbox, sha),
+      fileSandbox: async (doc, inbox, sha, practice) => (await host()).fileSandbox(doc, inbox, sha, practice),
       sandboxDocument: async (doc, earlier) => (await host()).sandboxDocument(doc, earlier),
       readFiled: async (sha) => (await host()).readFiled(sha),
       sandboxReset: async (by) => (await host()).sandboxReset(by, (await acts()).reconcilable()),

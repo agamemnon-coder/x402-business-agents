@@ -86,7 +86,10 @@ try {
     // 21 Nov (Max): a guest lands on the Overview.
     await page.waitForFunction(() => location.hash === "#/overview" && document.body.classList.contains("signed-in"));
     // The tab, as a person reaches it: the sidebar on a laptop; on a phone the bottom bar's Rails, whose first page it is (22 Nov).
-    await page.click(w < 1024 ? "#btabs a[data-group='rails']" : "#tabs a[data-tab='airwallex']");
+    // 21 Dec 2026: Airwallex is a tab of "Bank, books and Claude" (Connect); a phone reaches it from More.
+    if (w < 1024) { await page.click("#btabs a[data-group='more']"); await page.click("#view a[href='#/connections']"); }
+    else await page.click("#tabs a[data-tab='connections']");
+    await page.click("#subnav a[href='#/airwallex']");
     await page.waitForFunction(() => document.querySelectorAll(".awcard").length === 10 && [...document.querySelectorAll(".awcard .awstamp")].every((s) => s.textContent!.trim() !== ""), null, { timeout: 15_000 });
     const states = await page.$$eval(".awcard", (cs) => cs.map((c) => [(c as HTMLElement).dataset.view, c.querySelector(".awlive") ? "live" : c.querySelector(".awbad") ? "unavailable" : "loading"]));
     const st = Object.fromEntries(states);
@@ -119,7 +122,7 @@ try {
       await page.click(".aw-transfers .awcopy");
       ok((await page.evaluate(() => navigator.clipboard.readText())) === transfers[0]!.id, `${name}: the copy button copies the full id`);
     }
-    ok(await page.$eval("#tabs a[data-tab='airwallex']", (a) => a.getAttribute("aria-current") === "page"), `${name}: the Airwallex tab is the current page`);
+    ok(await page.$eval("#subnav a[href='#/airwallex']", (a) => a.getAttribute("aria-current") === "page"), `${name}: the Airwallex tab is the current page`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     ok(wide <= 0, `${name}: nothing wider than the screen (${wide}px over)`);
     const callsText = await page.textContent(".aw-calls .awcalls");
@@ -131,16 +134,19 @@ try {
     if (shots) await page.locator(".aw-events").screenshot({ path: join(shots, `console-awx-events-recorded-${name}.png`) });
     // The Overview's live card, apart from the demo month.
     await page.click(w < 1024 ? "#btabs a[data-group='overview']" : "#tabs a[data-tab='overview']");
+    // Home folds its figures and rails under one line, open or closed as the person left it.
+    await page.waitForSelector(".td-h", { timeout: 15_000 });
+    if (await page.locator("details.td-rest:not([open])").count()) await page.click(".td-rest > summary");
     await page.waitForSelector(".awov .awlive", { timeout: 15_000 });
     await page.waitForTimeout(1300);
     const ov = await page.$eval(".awov", (c) => c.textContent ?? "");
-    ok(/test money/.test(ov) && /simulated month/.test(ov) && /EUR/.test(ov) && /1 EUR = 1\.116374 USD/.test(ov), `${name}: the Overview card shows live balances and a rate, labelled apart from the demo month`);
+    ok(/test money/.test(ov) && /simulated month/.test(ov) && /EUR|€/.test(ov) && /1 EUR = 1\.116374 USD/.test(ov), `${name}: the Overview card shows live balances and a rate, labelled apart from the demo month`);
     ok(await page.$eval(".awov a.awov-go", (a) => a.getAttribute("href")) === "#/airwallex", `${name}: the Overview card opens the Airwallex tab`);
     ok((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `${name}: the Overview is no wider than the screen`);
     if (shots) await (await page.$(".awov"))!.screenshot({ path: join(shots, `console-overview-airwallex-standin-${name}.png`) });
     // The Agents tab links here.
     await page.goto(`${ORIGIN}/#/agents`);
-    await page.waitForSelector("a[href='#/airwallex']:not([data-tab])");
+    await page.waitForSelector("#view a[href='#/airwallex']");
     ok(true, `${name}: the Agents tab links to the agents' live cards`);
     await ctx.close();
   }

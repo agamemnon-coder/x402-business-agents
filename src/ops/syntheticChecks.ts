@@ -30,6 +30,8 @@ export const STATUS_SITE = "https://kit11.max-31b.workers.dev";
 export const STATUS_PAGES = SITE_URL;
 /** Purser Cloud's test-money deployment, which serves the MCP server (src/ui/more.ts PURSER_CLOUD_MCP). */
 export const STATUS_CLOUD = "https://purser-try.max-31b.workers.dev";
+/** Purser Cloud itself, where customers log in (scripts/deploy.ts purser-cloud). Checked since 21 Dec 2026. */
+export const STATUS_APP = "https://app.purseragent.com";
 /** The demo company's public, read-only connector token (cloud/src/auth.ts DEMO_CONNECTOR_TOKEN; published on /docs). */
 const DEMO_TOKEN = "purser-demo-read-only";
 /** How long one address may take before it counts as failed. */
@@ -78,9 +80,15 @@ export const CHECK_TARGETS: readonly CheckTarget[] = [
   },
   // Production walkthrough, 3 Dec: /status checked the site and /try, not the product a customer signs in to. Purser
   // Cloud's own page (where the sign-in is) and its health route, which answers without a key: no secret is sent.
-  { key: "cloud_signin", label: "Purser Cloud sign-in page", method: "GET", url: `${STATUS_CLOUD}/`, expect: "200, an HTML page", pass: isHtml },
+  { key: "app_signin", label: "Purser Cloud log-in page (app.purseragent.com)", method: "GET", url: `${STATUS_APP}/`, expect: "200, an HTML page", pass: isHtml },
   {
-    key: "cloud_health", label: "Purser Cloud API health (GET /v1/health)", method: "GET", url: `${STATUS_CLOUD}/v1/health`,
+    key: "app_health", label: "Purser Cloud API health (app.purseragent.com/v1/health)", method: "GET", url: `${STATUS_APP}/v1/health`,
+    expect: "200, JSON whose ok is true (its database and document store answer); 503 when one is down",
+    pass: (status, _type, body) => { const b = obj(parsed(body)); return status === 200 && b?.ok === true; },
+  },
+  { key: "cloud_signin", label: "Purser Cloud's demo deployment, sign-in page", method: "GET", url: `${STATUS_CLOUD}/`, expect: "200, an HTML page", pass: isHtml },
+  {
+    key: "cloud_health", label: "Purser Cloud's demo deployment, API health (GET /v1/health)", method: "GET", url: `${STATUS_CLOUD}/v1/health`,
     expect: "200, JSON whose ok is true (its database and document store answer); 503 when one is down",
     pass: (status, _type, body) => { const b = obj(parsed(body)); return status === 200 && b?.ok === true; },
   },
@@ -213,7 +221,7 @@ export function checksHtml(s: StatusSummary | null): string {
  */
 export const CHECK_GROUPS: readonly { key: string; name: string; targets: readonly string[] }[] = [
   { key: "site", name: "Site", targets: ["home", "proof", "try", "health"] },
-  { key: "cloud", name: "Purser Cloud", targets: ["try_api", "cloud_signin", "cloud_health"] },
+  { key: "cloud", name: "Purser Cloud", targets: ["app_signin", "app_health", "try_api", "cloud_signin", "cloud_health"] },
   { key: "mcp", name: "MCP server", targets: ["mcp"] },
 ];
 export function groupState(s: StatusSummary, targets: readonly string[]): { state: "up" | "down" | "unknown"; uptime7d: number | null; checks7d: number } {

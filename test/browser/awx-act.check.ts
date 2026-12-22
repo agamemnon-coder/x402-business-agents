@@ -127,6 +127,9 @@ ok(/Airwallex sandbox, with test money/.test((await page.textContent("#pay")) ??
 await page.click("#pay >> text=Approve with passkey");
 await page.waitForTimeout(2000);
 await page.reload();
+// The bank's card is under "Every step, entry and id" (21 Dec 2026).
+const openRest = async () => { await page.waitForSelector("details.inv-rest", { timeout: 30_000 }); if (await page.locator("details.inv-rest:not([open])").count()) await page.click("details.inv-rest > summary"); };
+await openRest();
 await page.waitForSelector("#airwallex >> text=PAID", { timeout: 30_000 });
 const card = (await page.textContent("#airwallex")) ?? "";
 ok(/Airwallex sandbox · test money/.test(card), "the invoice's Airwallex card names the bank and test money");
@@ -146,6 +149,7 @@ await snap("console-airwallex-invoices-1440.png");
 
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${ORIGIN}/#/invoices/${encodeURIComponent(zeeland.id)}`);
+await openRest();
 await page.waitForSelector("#airwallex >> text=PAID", { timeout: 20_000 });
 const wide = await page.evaluate(() => document.documentElement.scrollWidth);
 ok(wide <= 390, `nothing wider than the phone (${wide})`);

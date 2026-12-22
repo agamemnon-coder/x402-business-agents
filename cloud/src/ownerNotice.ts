@@ -74,6 +74,10 @@ export const NOTICE_WORDS: Record<string, string> = {
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
+  "pilot.ending": "Your Purser pilot ends soon",
+  "pilot.ended": "Your Purser pilot has ended",
+  "pilot.closed": "Your Purser pilot is closed and its data will be deleted",
+  "identity.linked": "An account was linked to a person's sign-in",
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",
@@ -88,7 +92,7 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
  * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address.
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
@@ -106,7 +110,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
       const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
-      const text = `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey or key there. A new or recovered approval key approves nothing before its cooling-off ends.\nThis notice approves nothing and carries no link.`;
+      const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey or key there. A new or recovered approval key approves nothing before its cooling-off ends.\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
         if (!o.email) continue;
         const key = `${out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;

@@ -63,7 +63,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "apple"],
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {

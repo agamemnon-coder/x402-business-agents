@@ -54,6 +54,21 @@ describe("starting the Worker", () => {
   });
 });
 
+describe("the two typefaces, for the portal and the full demo", () => {
+  const of = (files: Record<string, string>) => ({ fetch: async (r: Request) => { const x = files[new URL(r.url).pathname]; return x ? new Response(x) : new Response("no", { status: 404 }); } });
+  const get = async (path: string, over: object) => { const r = await worker.fetch(new Request(`https://cloud.test${path}`), bindings(over as Partial<Bindings>)); return r.status === 200 ? `${r.headers.get("content-type")} ${await r.text()}` : r.status; };
+  const PATHS = ["/assets/inter.woff2", "/assets/mona-sans.woff2"];
+  it("each comes from the site Worker, or from this Worker's own assets where the site has none, never another file", async () => {
+    const all = (who: string) => of(Object.fromEntries(PATHS.map((p) => [p, `${who} ${p}`])));
+    for (const p of PATHS) {
+      expect(await get(p, { SITE: all("site"), ASSETS: all("own") })).toBe(`font/woff2 site ${p}`);
+      expect(await get(p, { ASSETS: all("own") })).toBe(`font/woff2 own ${p}`);
+      expect(await get(p, { SITE: of({}), ASSETS: all("own") })).toBe(`font/woff2 own ${p}`);
+      expect(await get(p, { SITE: { fetch: async () => { throw new Error("down"); } }, ASSETS: all("own") })).toBe(`font/woff2 own ${p}`);
+    }
+  });
+});
+
 describe("the day's counters, after the answer", () => {
   it("counts a request through ctx.waitUntil, and not at all with STATS off or without a ctx", async () => {
     const b = bindings();

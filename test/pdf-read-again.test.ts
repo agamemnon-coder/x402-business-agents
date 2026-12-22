@@ -18,6 +18,7 @@ import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { cloneHoldWarnings, openCloneHolds } from "../src/policy/cloneHold.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
+import { generateBatch } from "../src/sandbox/generator.js";
 import { clientI18n } from "../src/ui/i18n.js";
 import { eventLine } from "../src/ui/engineEvents.js";
 import { feedLine } from "../cloud/src/dashboard.js";
@@ -308,6 +309,24 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     c.after(READ_AGAIN_MS[0]);
     await c.host.readAgain();
     expect(facts(c, inv.id)).toMatchObject({ kind: "invoice", status: "needs_review", findings: expect.arrayContaining(["sender_unverified"]) });
+  });
+
+  it("keeps whose read it is: an invoice Purser wrote is read again as written, a practice one as practice, never as the company's own", async () => {
+    const c = await company();
+    noPlace();
+    const s = c.host.suppliers()[0]!;
+    const written = await c.host.compose({ supplier_key: s.key, invoice_no: "RA-2026-1", amount: "250.00", issue_date: "2026-12-01", due_date: "2026-12-30", iban: s.iban } as never);
+    if ("refused" in written) throw new Error(JSON.stringify(written));
+    // A generated invoice sent as a PDF, not in an e-mail.
+    const made = { ...generateBatch({ seed: "read-again", pack: "month_end", n: 1, today: "2026-12-02" })[0]!, email: null };
+    const practice = await c.host.fileSandbox(made, undefined, undefined, true);
+    const own = await c.upload();
+    const tasks: string[] = [];
+    (c.host as unknown as { deps: { claude: unknown } }).deps.claude = { reserve: async ({ task }: { task: string }) => { tasks.push(task); return { ok: false, reason: "a test's cap" }; } };
+    works();
+    c.after(READ_AGAIN_MS[0]);
+    expect(await c.host.readAgain()).toBe(3);
+    expect(tasks.filter((t) => /^engine\.(compose|practice|upload):/.test(t)).sort()).toEqual([`engine.compose:${written.sha256.slice(0, 16)}`, `engine.practice:${practice.sha256.slice(0, 16)}`, `engine.upload:${apInvoice(c.db, own.id)!.doc_sha256.slice(0, 16)}`]);
   });
 
   it("one a person rejected is left alone, also when that happens during the read", async () => {

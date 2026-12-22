@@ -125,7 +125,8 @@ describe("generated invoices through a pilot company's inbox", () => {
   });
 
   it("reset: an owner with a fresh passkey only; the books start again, the quota's count and the people stay", async () => {
-    const before = (await intakeUsage(c.env.sql, P.id, c.clock.now)).used;
+    // The practice invoices, counted apart from the company's own (21 Dec 2026).
+    const before = (await intakeUsage(c.env.sql, P.id, c.clock.now)).by_channel.generated!;
     expect(before).toBeGreaterThan(0);
     // A key never resets; a session without a fresh passkey assertion is asked for one.
     expect((await c.req("POST", "/v1/sandbox/reset", { key: P.key, body: { confirm: "RESET" } })).status).toBe(403);
@@ -152,7 +153,7 @@ describe("generated invoices through a pilot company's inbox", () => {
     // Archived, not deleted: every invoice not paid is rejected, the audit rows are all still there.
     expect((await c.env.engine!(P.id).invoices()).every((i) => i.status === "rejected" || i.status === "paid")).toBe(true);
     expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM audit_rows WHERE tenant_id = ?", [P.id]))!.n).toBeGreaterThanOrEqual(auditRows);
-    expect((await intakeUsage(c.env.sql, P.id, c.clock.now)).used).toBe(before);
+    expect((await intakeUsage(c.env.sql, P.id, c.clock.now)).by_channel.generated).toBe(before);
     // Still a pilot, its people still sign in, and the sandbox takes invoices again.
     expect((await c.req("GET", "/v1/sandbox", { key: P.key })).json.pilot).toBe(true);
     const next = await c.req("POST", "/v1/sandbox/generate", { key: P.session, body: { pack: "mixed", n: 1, seed: "after-reset" } });

@@ -375,7 +375,8 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
     for (const [p, label] of [["github", "GitHub"], ["google", "Google"], ["microsoft", "Microsoft"]] as const) {
       expect(pop).toMatch(new RegExp(`<a id="pilot-${p}" href="${signinStartPath(p)}" hidden><svg[^>]*aria-hidden="true">[\\s\\S]*?</svg>Continue with ${label}</a>`));
     }
-    expect(pop).toContain('<p class="pr-or">or</p></div>');
+    // 22 Dec 2026 (the pilot pass): "or with e-mail", which opens the name and e-mail fields (src/redesign/pilotPass.ts).
+    expect(pop).toContain('<button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form">or with e-mail</button></div>');
   });
 
   /** The page's script over stand-in elements: what it shows for the Worker's answer to the sign-in path. */

@@ -209,7 +209,7 @@ const bindingOf = async (session: string) => (await sha256Hex(`purser-step-up|${
 export async function sessionIssuedAt(secret: string, token: string): Promise<number | null> {
   if (!token.startsWith("pcs.")) return null;
   const p = await signedPayload(secret, "pcs", token, Infinity) as { exp?: unknown; m?: unknown; i?: unknown } | null;
-  // A session signed in with Google, Microsoft or Apple was no passkey check (cloud/src/oidc.ts).
+  // A session signed in with Google, Microsoft, GitHub or Apple was no passkey check (cloud/src/oidc.ts).
   if (p && p.m !== undefined) return null;
   // Its sign-in as the token says it (12 Dec 2026: a session's end moves with use, its sign-in never does); a token from
   // before then carries none and was made SESSION_TTL_MS before its end.

@@ -3,9 +3,10 @@
 //   - the company must exist and not be purged or swept (tenants.name '[purged]', ../privacy.ts purgeExpired; '[swept]',
 //     ../try/sweep.ts): nothing reopens after either. A company that is only closed still opens (re-review, 22 Dec 2026):
 //     in its retention window its alarm's reconciliation adopts a payout still SUBMITTING at the bank (invariant 3) and
-//     the portal may still drop its approval keys. Its people no longer reach it (closing revokes its API keys and ends
-//     every session, ../privacy.ts closeTenant), and nothing more is sent to Airwallex for it (./awxGuard.ts spend
-//     refuses a closed company; the reconciliation's reads still go through);
+//     the portal may still drop its approval keys. What a closed company's engine may still do once open, and nothing
+//     more, is ./closedCompany.ts (CLOSED_ACTS before every action, the alarm's look-up only, the stop at the rail). Its
+//     people no longer reach it (closing revokes its API keys and ends every session, ../privacy.ts closeTenant), and
+//     nothing more is sent to Airwallex for it (./awxGuard.ts sendable; the reconciliation's reads still go through);
 //   - a visitor's test company (t_try_<16 hex>) must not be swept or past its time by its try_companies row: an upload
 //     or a payment that passed the gate before "Delete now" or the sweep and reaches the engine afterwards finds no
 //     engine to open again, so nothing of the company is kept after its erasure. Every visitor's company is written with
@@ -18,13 +19,14 @@ export class EngineClosed extends Error {
   constructor(message: string) { super(message); this.name = "EngineClosed"; }
 }
 
+export const ERASED_WORDS = "this company was erased: its engine does not open again";
 const TRY_ID = /^t_try_[0-9a-f]{16}$/;
 
 /** The company's name and language when its engine may open; throws EngineClosed (or the read's own error) otherwise. */
 export async function openableCompany(sql: Sql, tenantId: string, now: Date): Promise<{ name: string; language: string }> {
   const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
   if (!company) throw new Error("no such company");
-  if (company.name === "[purged]" || company.name === "[swept]") throw new EngineClosed("this company was erased: its engine does not open again");
+  if (company.name === "[purged]" || company.name === "[swept]") throw new EngineClosed(ERASED_WORDS);
   if (TRY_ID.test(tenantId)) {
     const t = await sql.first<{ expires_at: string; wiped_at: string | null }>("SELECT expires_at, wiped_at FROM try_companies WHERE tenant_id = ?", [tenantId]);
     if (t && (t.wiped_at || t.expires_at <= now.toISOString())) throw new EngineClosed("this test company is gone: its engine does not open again");

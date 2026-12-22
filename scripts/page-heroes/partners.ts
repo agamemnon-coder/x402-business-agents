@@ -35,7 +35,7 @@ export const FACTS = {
   },
   enterprise: {
     // cloud/src/claude/mcp.ts READ_TOOLS and toolsFor; cloud/src/consoleShell.ts SHELL_WORDS.en; docs/cloud.md's alerts.
-    readTools: 15, proposeTools: 2, groups: ["Overview", "Money", "Agents", "Rails", "Pilot", "Security"], alerts: ["e-mail", "Slack", "Teams"],
+    readTools: 15, proposeTools: 2, groups: ["Home", "Money", "Agents", "Security", "Connect"], alerts: ["e-mail", "Slack", "Teams"],
   },
   goLive: {
     // docs/go-live.md's own table: its rows by status.

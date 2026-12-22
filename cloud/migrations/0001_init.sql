@@ -569,11 +569,12 @@ CREATE TABLE IF NOT EXISTS books_pushes (
 -- person), never a token. A link signs in to read only; settings and approving still take the passkey.
 CREATE TABLE IF NOT EXISTS identity_links (
   tenant_id TEXT NOT NULL,
-  provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft', 'apple')),
+  provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft', 'apple', 'github')),
   issuer TEXT NOT NULL,
   subject TEXT NOT NULL,
   user_id TEXT NOT NULL,
   email TEXT,
+  account TEXT,
   linked_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, provider, issuer, subject)
 );
@@ -584,13 +585,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS identity_links_one_per_person ON identity_link
 -- only in the browser that started it).
 CREATE TABLE IF NOT EXISTS oidc_states (
   state_sha256 TEXT PRIMARY KEY,
-  purpose TEXT NOT NULL CHECK (purpose IN ('link', 'sign-in')),
+  purpose TEXT NOT NULL CHECK (purpose IN ('link', 'sign-in', 'invite')),
   tenant_id TEXT NOT NULL,
   user_id TEXT,
+  enrolment_id TEXT,
   provider TEXT NOT NULL,
   nonce TEXT NOT NULL,
   verifier TEXT,
   browser_sha256 TEXT NOT NULL,
+  -- An invite only: the person confirmed that the new account replaces the one they had linked.
+  replaces INTEGER NOT NULL DEFAULT 0,
+  -- A keyed hash of the network it came from, for the limit per network.
+  from_sha256 TEXT,
   expires_at INTEGER NOT NULL
 );
 
@@ -736,8 +742,17 @@ CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT N
 CREATE TABLE IF NOT EXISTS company_claude (tenant_id TEXT NOT NULL PRIMARY KEY, claude TEXT NOT NULL CHECK (claude IN ('on', 'off')), set_by TEXT NOT NULL, set_at TEXT NOT NULL);
 -- The pilot's window (18 Dec 2026, 0038_pilot_window.sql): 30 days and 100 own invoices, then read only until extended.
 CREATE TABLE IF NOT EXISTS pilot_window (tenant_id TEXT NOT NULL PRIMARY KEY, started_at TEXT NOT NULL, ends_at TEXT NOT NULL, invoice_limit INTEGER NOT NULL CHECK (invoice_limit >= 0), extended_at TEXT, extended_by TEXT);
+-- The end of a pilot (21 Dec 2026, 0042_pilot_end.sql; cloud/src/pilotEnd.ts): its notices, its close, and the receipt
+-- its owners check the deletion with. Nothing of the company's: the row stays after the purge.
+CREATE TABLE IF NOT EXISTS pilot_end (tenant_id TEXT NOT NULL PRIMARY KEY, ends_at TEXT NOT NULL, told_ending_at TEXT, told_ended_at TEXT, ended_reached_at TEXT, ended_tries INTEGER NOT NULL DEFAULT 0, receipt TEXT NOT NULL UNIQUE, closed_at TEXT, delete_after TEXT, deleted_at TEXT);
+-- The approval keys of a company that closed, still in its engine (21 Dec 2026, 0044_company_closing.sql;
+-- cloud/src/closing.ts): written with the close itself, gone once the engine dropped them.
+CREATE TABLE IF NOT EXISTS closing_keys (tenant_id TEXT NOT NULL PRIMARY KEY, since TEXT NOT NULL);
+-- A passkey or a linked account that names no company is looked up across them (cloud/src/auth.ts, cloud/src/oidc.ts).
+CREATE INDEX IF NOT EXISTS credentials_by_credential ON credentials (credential_id);
+CREATE INDEX IF NOT EXISTS identity_links_by_account ON identity_links (provider, issuer, subject);
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));
-CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
+CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, practice INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);
 -- The models of authenticator a company enrols approval keys from (one row, id 'main'; P08-006, cloud/src/passkeyAaguid.ts):
 -- aaguids a JSON list of AAGUIDs, [] or no row for none. When set, a new approval passkey or security key whose stated

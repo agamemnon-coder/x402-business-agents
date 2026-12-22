@@ -334,6 +334,8 @@ payment waits for the CFO, is approved and not begun, or expired, closed or was 
 
 - the execution guard (`beginExecution`, `cloneHoldRefusal`) refuses its payment, a batch line too, whoever signed it,
   recorded as a block (`clone_hold`); code never approves it within the limit (`approveWithinLimit`, code `clone`);
+- Purser Cloud's approve route takes no signature on it: 409 `copy_held`, with nothing stored
+  (`EngineHost.approve`, the same `cloneHoldRefusal`);
 - a payment that names the held invoice in its signed terms (its number and supplier) is refused the same way, so a
   bank file payment, filed from the ledger and not linked to the inbox invoice, does not pass it (third review F6);
 - the CFO's approval screen shows the match: the runner's phone ([relay/state.ts](../../src/relay/state.ts)
@@ -378,15 +380,23 @@ signature closes, the bill is signed again).
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/engine/hold-actions/challenge` | `{ action: "reject" \| "release_copy" \| "ask_bank", target, other?, text }` | 200 `{ challenge_id, statement_sha256, nonce, frees? }` (five minutes, once; `frees`: for a rejection, the invoices it sets free, bound to it; a rejection takes no `other`). The passkey signs SHA-256("purser/hold-action/v1" ‖ 0x01 ‖ statement_sha256 ‖ nonce) |
+| `POST /v1/engine/hold-actions/challenge` | `{ action: "reject" \| "release_copy" \| "ask_bank", target, other?, text }` | 200 `{ challenge_id, statement_sha256, nonce, says: { en, nl }, frees? }` (five minutes, once; `says`: what the action does, in plain words made from what is bound; `frees`: for a rejection, the invoices it sets free, bound to it; a rejection takes no `other`). The passkey signs SHA-256("purser/hold-action/v1" ‖ 0x01 ‖ statement_sha256 ‖ nonce) |
 | `POST /v1/engine/invoices/{id}/rejection` | `{ reason, challenge_id, credential_id, assertion }` (`text` = the reason) | 200 `{ invoice }`; 409 `{ error }`; 403 for a confirmation that does not stand |
 | `POST /v1/engine/invoices/{id}/release-copy` | `{ other: "AP-…", note, challenge_id, credential_id, assertion }` (`text` = the note) | 200 `{ invoice }`; 409 `{ error }`; 403 |
 | `POST /v1/engine/payees/{id}/ask-bank` | `{ iban, challenge_id, credential_id, assertion }` (`text` = the IBAN) | 200 `{ check_id, result, matched_name }`; 409 `{ error }`; 403 |
 
 `assertion` is `{ authenticatorData, clientDataJSON, signature }` (base64url) from the person's own sign-in passkey.
 The signing page shows the proposal view's `warnings`; for a held payment they carry, in plain words, "Another invoice
-has the same number and total. Check both before you sign." with the two invoices named (`CLONE_WARNING`). The console
-pages themselves are the portal's.
+has the same number and total. Check both before you sign." with the two invoices named (`CLONE_WARNING`).
+
+**The pages** (22 December; [consoleHolds.ts](../../cloud/src/consoleHolds.ts)): "Reject this copy" and "Release: not a
+copy" on the invoice's page, "Ask the bank again" on the payee's page (`GET /v1/engine/payees`, the account's last four
+digits only). The page first shows `says` and, for a rejection, every invoice in `frees`; the passkey opens on its own
+tap. It computes the statement itself, with `frees` as the other invoice, and never signs when the server's differs or
+when `frees` names an invoice that is not on the page. A cancelled prompt, a change of mind or leaving the page sends
+nothing. A refusal is shown in the engine's words; when the answer is lost the page says so and reads the invoice again.
+Tests, the page's own script against the real routes:
+[cloud-hold-actions-page.test.ts](../../test/cloud-hold-actions-page.test.ts).
 
 **Asking the bank again in Purser Cloud** (fifth review item 3; sixth review items 1 and 4): the engine asks through its
 own Airwallex wiring (the kit11 gateway, [awxWire.ts](../../cloud/src/engine/awxWire.ts)), the same verifier a new payee

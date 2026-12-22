@@ -15,7 +15,6 @@
 
 export const MONEY_JS = String.raw`
 // --- Cash & FX and Receivables (v1.5.1) -------------------------------------------------------------------------------
-const mc=(c,n)=>cur(c)+'\u00a0'+cents(n);
 const mlWhen=(w)=>w?t('cs.cash.in_week',{n:w}):t('cs.cash.now');
 // What the page is read from: the demo company or test money, and the day the runner read it.
 function mlTags(d,asOf,gen){return el('div','ml-tags',[el('span','pill tmoney',t(d.demo?'cs.ml.demo':'cs.ml.test')),el('span','pill',t('cs.ml.as_of',{day:day(asOf)})),gen?el('span','ml-gen',t('cs.ml.read',{at:stamp(gen)})):null])}

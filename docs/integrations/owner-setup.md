@@ -3,10 +3,10 @@
 ## Summary
 
 Purser can now talk to many systems, but a few things you, as the owner of the platform, have to arrange **once**:
-create accounts with Google, Microsoft, Apple, Xero, Intuit (QuickBooks) and Exact, fill in the right return addresses
+create accounts with Google, Microsoft, GitHub, Apple, Xero, Intuit (QuickBooks) and Exact, fill in the right return addresses
 (redirect URIs), and put the keys you get there into Cloudflare as secrets with `wrangler secret put` (never in git,
 never in a chat). After that, **each customer company itself** does the rest with one click in Purser Cloud,
-Settings: "Connect Xero", paste its own Slack or Teams webhook, link its own Google, Microsoft or Apple account to sign
+Settings: "Connect Xero", paste its own Slack or Teams webhook, link its own Google, Microsoft, GitHub or Apple account to sign
 in. Each company sees and uses only its own connections; "Your connections" shows per connection: connected, not
 connected, or not available yet (then you have not set it up yet).
 
@@ -17,7 +17,7 @@ connected organisations (a small free tier). Reviews: Google and Microsoft usual
 or want publisher verification), Intuit a questionnaire for production keys, the app stores one to a few days per
 version.
 
-Important: no connection can approve a payment. Signing in with Google, Microsoft or Apple gives read rights only;
+Important: no connection can approve a payment. Signing in with Google, Microsoft, GitHub or Apple gives read rights only;
 changing settings and approving payments always asks for the CFO's passkey (Face ID). The labels are honest: what is
 called "built, not tested live" below has never run against the real service. That changes only when you run it in
 their sandbox.
@@ -65,6 +65,35 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 
 ### 1.2 Sign in with Google
 
+Signing in is used in two places, with two addresses and two sets of secrets: the **portal** (this section, 1.3 and 1.4;
+`https://app.purseragent.com`, the Worker `purser-cloud`, secrets named `OIDC_…`) and the **pilot form** on the website
+(`https://purseragent.com`, the Worker `kit11`, secrets named `OAUTH_…`; [worker/README.md](../../worker/README.md)).
+The steps for the portal, with the provider's app the pilot form already has:
+
+| | Redirect URI to add, exactly | At the provider | Secrets on `purser-cloud` |
+|---|---|---|---|
+| Google | `https://app.purseragent.com/v1/auth/oidc/google/callback` | The same client as the pilot form: add this as a second Authorized redirect URI | `OIDC_GOOGLE_CLIENT_ID`, `OIDC_GOOGLE_CLIENT_SECRET` |
+| Microsoft | `https://app.purseragent.com/v1/auth/oidc/microsoft/callback` | The same app registration: Authentication, Web, add this redirect URI | `OIDC_MICROSOFT_CLIENT_ID`, `OIDC_MICROSOFT_CLIENT_SECRET` |
+| GitHub | `https://app.purseragent.com/v1/auth/oidc/github/callback` | A **second** OAuth app: GitHub allows one callback address per OAuth app, on one host | `OIDC_GITHUB_CLIENT_ID`, `OIDC_GITHUB_CLIENT_SECRET` |
+
+Put each secret in from the repository's folder; the command asks for the value and shows it nowhere:
+
+```sh
+npx wrangler secret put OIDC_GOOGLE_CLIENT_ID -c cloud/wrangler.jsonc
+npx wrangler secret put OIDC_GOOGLE_CLIENT_SECRET -c cloud/wrangler.jsonc
+npx wrangler secret put OIDC_MICROSOFT_CLIENT_ID -c cloud/wrangler.jsonc
+npx wrangler secret put OIDC_MICROSOFT_CLIENT_SECRET -c cloud/wrangler.jsonc
+npx wrangler secret put OIDC_GITHUB_CLIENT_ID -c cloud/wrangler.jsonc
+npx wrangler secret put OIDC_GITHUB_CLIENT_SECRET -c cloud/wrangler.jsonc
+```
+
+Then ask whether it works: `npm run cloud:oauth-check`. For each provider, and for both places, it says **ready**, **off**,
+**wrong** with the reason, or **no answer** when the portal or the site was too slow (that says nothing about the provider:
+run it again), and the redirect URI to register. It signs nobody in, needs no key and prints none. A wrong
+client secret shows only when a person finishes a sign-in, so sign in once per provider after it says ready.
+
+A provider whose two secrets are not both set is simply not shown on the sign-in page.
+
 | | |
 |---|---|
 | Register | **Google Cloud Console** (console.cloud.google.com): a project; **Google Auth Platform** (APIs & Services, OAuth consent screen): Branding (app name, support e-mail, your domain), Audience **External**, Data access: scopes `openid` and `email` only. **Clients**, **Create client**, type **Web application**. |
@@ -73,7 +102,7 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 | Cost | Free. |
 | Review / time | `openid` and `email` are not sensitive scopes: no security assessment. Publish the app ("In production"). If you show a logo, Google's **brand verification** applies (usually two to three business days). Sensitive or restricted scopes (for example reading Gmail) would need verification and, for restricted ones, a paid security assessment: Purser asks for none of them (invoices come by forwarding, not by reading mailboxes). |
 | Google Workspace Marketplace | Only if you want Purser listed for Workspace admins: Google Cloud Console, **Google Workspace Marketplace SDK**, App configuration and Store listing, then Google's review (days to weeks). Not needed for sign-in. Not done. |
-| What Purser does then | "Sign in with Google" appears on the sign-in page and in Settings, Sign-in accounts. Each person links their own Google account while signed in with their passkey; then it signs them in to **read**. |
+| What Purser does then | "Google" appears on the sign-in page and in Settings, Sign-in accounts. A person links their own Google account while signed in with their passkey, or accepts an owner's invite with it; then it signs them in to **read**. Purser knows them by the account's own id at Google (`sub`), never by an e-mail address. |
 | Label | built, not tested live (tested against a stand-in provider with a local RSA key and JWKS). |
 
 ### 1.3 Sign in with Microsoft
@@ -98,6 +127,18 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 | Cost | The membership above. |
 | Review / time | None for the web flow. |
 | What Purser does then | As for Google. Purser makes Apple's client secret itself (an ES256 JWT, five minutes, per request). Apple documents no PKCE for this flow, so the code is bound by state, nonce and that client secret. |
+| Label | built, not tested live. |
+
+### 1.4b Sign in with GitHub
+
+| | |
+|---|---|
+| Register | GitHub, Settings (of the organisation that owns Purser), **Developer settings**, **OAuth Apps**, **New OAuth App**: name, homepage `https://purseragent.com`, the callback below; leave Device Flow off. **Generate a new client secret**. Not the pilot form's app: one app has one callback address. |
+| Redirect URI | `<origin>/v1/auth/oidc/github/callback` (Authorization callback URL). |
+| Set | `OIDC_GITHUB_CLIENT_ID`, `OIDC_GITHUB_CLIENT_SECRET` (secrets). |
+| Cost | Free. |
+| Review / time | None. |
+| What Purser does then | As for Google. GitHub has no ID token: Purser reads who signed in from GitHub's own API once, with PKCE on the code, asks for no scope, and keeps no token. The person is known by GitHub's numeric id; their @name is shown and never matched on. |
 | Label | built, not tested live. |
 
 ### 1.5 Slack and Microsoft Teams
@@ -195,7 +236,7 @@ connected, not connected, or not available yet (the platform has not done Part 1
 | QuickBooks Online | Connections, **Connect QuickBooks**, sign in, pick the company. | 1.0, 1.7 |
 | Exact Online | Connections, **Connect Exact Online**, sign in, Allow; their runner sets `ERP_EXACT_OAUTH=on`. | 1.0, 1.8 |
 | Moneybird, Airwallex | Settings, Connect. | as before |
-| Sign in with Google, Microsoft, Apple | Each **person**: Settings, Sign-in accounts, **Link (Face ID)**, sign in at the provider. Later: "Sign in with …" on the sign-in page, **read only**. **Unlink** at any time. | 1.2, 1.3, 1.4 |
+| Sign in with Google, Microsoft, GitHub, Apple | Each **person**: accept the invite with it, or Settings, Sign-in accounts, **Link (Face ID)**, sign in at the provider. Later: the provider's button on the sign-in page, **read only**; Face ID raises the same session. **Unlink** at any time. | 1.2, 1.3, 1.4, 1.4b |
 
 What no customer and no connection can do: approve a payment, change a limit, or get owner rights from a sign-in.
 Approving stays the CFO's passkey (Face ID) over the exact terms, in Purser Cloud.

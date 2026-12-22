@@ -19,7 +19,7 @@ const T0 = Date.parse("2026-12-05T10:00:00Z");
 const HTML = { status: 200, type: "text/html; charset=utf-8", body: "<!doctype html><html><body>ok</body></html>" };
 const GOOD: Record<string, { status: number; type: string; body: string }> = Object.fromEntries(UPTIME_TARGETS.map((t) => [t.url,
   t.key.endsWith("health_live") || t.key === "kit11_health" ? { status: 200, type: "application/json", body: JSON.stringify({ status: "ok", alerts: [] }) }
-  : t.key === "try_health" ? { status: 200, type: "application/json", body: JSON.stringify({ ok: true }) }
+  : t.key === "try_health" || t.key === "app_health" ? { status: 200, type: "application/json", body: JSON.stringify({ ok: true }) }
   : t.key === "try_security" ? { status: 200, type: "text/plain; charset=utf-8", body: "Contact: mailto:security@example.test\n" }
   : HTML]));
 

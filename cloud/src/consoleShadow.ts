@@ -84,8 +84,8 @@ export const FIGURE_WORDS = {
 
 /** The value pages' names in the menu (cloud/src/console.ts paints them in English; a Dutch page renames them here). */
 export const VALUE_TABS = {
-  en: { shadow: "Shadow mode", register: "Approvals register", suppliers: "Suppliers", exit: "Pilot report" },
-  nl: { shadow: "Schaduwmodus", register: "Register goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
+  en: { shadow: "Shadow mode", register: "Approvals", suppliers: "Suppliers", exit: "Pilot report" },
+  nl: { shadow: "Schaduwmodus", register: "Goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
 } as const;
 
 export const SHADOW_JS = String.raw`
@@ -104,7 +104,7 @@ function vxBar(parts,label){const NS='http://www.w3.org/2000/svg',tot=parts.redu
   let x=0;for(const [n,tone] of parts){if(!n||!tot)continue;const r=document.createElementNS(NS,'rect'),w=n/tot*1000;r.setAttribute('x',x.toFixed(2));r.setAttribute('y','0');r.setAttribute('width',w.toFixed(2));r.setAttribute('height','6');r.setAttribute('class',tone);s.append(r);x+=w}
   if(!tot){const r=document.createElementNS(NS,'rect');r.setAttribute('width','1000');r.setAttribute('height','6');r.setAttribute('class','none');s.append(r)}
   return s}
-const vxMoney=(c,n)=>n==null?'–':cur(c)+' '+cents(n);
+const vxMoney=(c,n)=>n==null?'–':mc(c,n);
 const vxLink=(id,text)=>{const a=el('a','',text||id);a.href='#/invoices/'+encodeURIComponent(id);return a};
 const vxSeg=(label,opts,on,pick)=>{const g=el('div','vx-seg');g.setAttribute('role','group');g.setAttribute('aria-label',label);
   for(const [v,words] of opts){const b=el('button','',words);b.type='button';b.setAttribute('aria-pressed',String(v===on));b.onclick=()=>{for(const x of g.children)x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');pick(v)};g.append(b)}return g};
@@ -114,8 +114,8 @@ const vfw=(k,v)=>vxw(VFW,k,v);
 // The checks as one table: rows held for review and its three parts, columns your invoices, practice invoices, all.
 function vxChecks(C){const cols=[['yours',C.yours],['practice',C.practice],['all',C.all]];
   const row=(k,sub,cls)=>el('tr',cls||'',[el('th','',[el('span','',vfw(k)),sub?el('span','vx-sub',vfw(sub)):null]),...cols.map(([,f])=>el('td','r num',String(f[k])))]);
-  return el('div','scroll',el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',[el('span','',vfw(g)),g!=='all'?el('span','vx-sub',vfw(g+'_s')):null]))])),
-    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]))}
+  return el('div','scroll',[el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',vfw(g)))])),
+    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]),el('p','fine',vfw('yours')+': '+vfw('yours_s')+'. '+vfw('practice')+': '+vfw('practice_s')+'.')])}
 // The pilot's period in one sentence, the same on the pilot page and the report: its start, the real days since (the
 // server's clock), and where the practice schedule stands at its own pace.
 const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at),day:p.day,pace:vfw('pace_'+p.pace),s:p.schedule_day,n:p.schedule_days}):'';

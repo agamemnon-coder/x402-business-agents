@@ -9,14 +9,13 @@ import { Script } from "node:vm";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
+import { PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
 import { t0CloseLine } from "../cloud/src/t0Close.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { SITE_ORIGIN } from "../cloud/src/siteHeader.js";
 import { INTER_WOFF2_SHA256 } from "../cloud/src/font.gen.js";
 import { EVENT_LINE_JS } from "../src/ui/engineEvents.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { svg } from "../src/ui/payablesKit.js";
-import { icon } from "../src/redesign/ui.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
 import { ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 
@@ -69,10 +68,12 @@ describe("the console page", () => {
     // Parsing the whole console script takes seconds on a shared runner (3.7 s here): the limit is for that, not a bound.
   }, 30_000);
 
-  it("writes every value from the API as text: innerHTML only ever receives the page's own icons", () => {
+  it("writes every value from the API as text: innerHTML only ever receives the page's own icons and the four providers' marks", () => {
     const js = script(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" }));
     const uses = [...js.matchAll(/\.innerHTML\s*=\s*([^;]+);/g)].map((m) => m[1]!.trim());
-    expect(uses).toEqual(["IC[name]||''"]);
+    expect(uses).toEqual(["IC[name]||''", "SI_MARK[p]"]);
+    // The marks are drawings in the page (cloud/src/consoleSignIn.ts), one per provider this code knows.
+    expect(Object.keys(JSON.parse(/const SI_MARK=(\{[^\n]*\});/.exec(js)![1]!) as object).sort()).toEqual(["apple", "github", "google", "microsoft"]);
     expect(js).not.toMatch(/insertAdjacentHTML|outerHTML\s*=|document\.write|eval\(|new Function/);
   });
 
@@ -117,11 +118,13 @@ describe("the console of a cloud with an engine", () => {
   it("is told so by the page's config, and a cloud with no engine is told it has none", async () => {
     // The script asks /v1/engine only when its config says engine true (test/browser/console.check.ts holds that no
     // such request leaves a page whose config says false).
-    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` });
+    // 21 Dec 2026: which providers sign in, the demo, whether e-mail and push are set up: names and yes or no, never a value.
+    const said = { idps: [], guest: true, tells: { email: false, push: false }, site: SITE_ORIGIN };
+    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
     const withEngine = testCloud({ engine: true });
     try {
       const page = await withEngine.fetch(`${ORIGIN}/`);
-      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` });
+      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
       const csp = page.headers.get("content-security-policy")!;
       expect(csp).toBe(consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!));
     } finally { withEngine.close(); }
@@ -186,7 +189,7 @@ describe("the console of a cloud with an engine", () => {
   it("carries the proof's words in both languages (paid, booked, archived) and the archive page's, with the stand-in label on the paid block", () => {
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
     const js = script(html);
-    const keys = ["cs.eng.proof_h", "cs.eng.paid_h", "cs.eng.paid_line", "cs.eng.test_bank", "cs.eng.paid_fold", "cs.eng.fee", "cs.eng.method", "cs.eng.transfer_ref", "cs.eng.payment_id", "cs.eng.paid_wait",
+    const keys = ["cs.eng.proof_h", "cs.eng.paid_h", "cs.eng.paid_fold", "cs.eng.fee", "cs.eng.method", "cs.eng.transfer_ref", "cs.eng.payment_id", "cs.eng.paid_wait",
       "cs.eng.booked_h", "cs.eng.booked_line", "cs.eng.booked_uneven", "cs.eng.booked_fold", "cs.eng.account", "cs.eng.chain_head", "cs.eng.booked_wait",
       "cs.eng.archived_h", "cs.eng.archived_line", "cs.eng.archived_fold", "cs.eng.archived_wait", "cs.eng.open_archive",
       "cs.eng.archive", "cs.eng.archive_lede", "cs.eng.archive_empty", "cs.eng.archive_pick", "cs.eng.kb"] as const;
@@ -196,8 +199,9 @@ describe("the console of a cloud with an engine", () => {
       expect(js, k).toContain(`t('${k}'`);
     }
     // Wherever money moved: the stand-in bank and test money, on the block itself.
-    expect(MESSAGES.en["cs.eng.test_bank"]).toMatch(/^Stand-in bank, test money$/);
-    expect(MESSAGES.nl["cs.eng.test_bank"]).toMatch(/^Nagebootste bank, testgeld$/);
+    expect(PAYMENT_WORDS.en.pf_bank).toBe("on the stand-in bank, test money");
+    expect(PAYMENT_WORDS.nl.pf_bank).toBe("bij de nagebootste bank, testgeld");
+    expect(PAYMENT_WORDS.en.pf_awx).toMatch(/sandbox, test money$/);
     // The archive's files open in the same sandboxed frame, with bytes the page fetched from the vault route.
     expect(js).toContain("'/v1/engine/vault/file?path='+encodeURIComponent(");
     expect(js).toContain("f.setAttribute('sandbox','allow-scripts')");
@@ -286,12 +290,11 @@ describe("the console's language, mark and first run", () => {
   const markup = withoutBlocks(html, ["script", "style"]);
 
   it("paints in English first: the page's language and the menu's words", () => {
-    // 15 Nov (live measurement): the console follows a dark colour scheme, as /try does.
-    expect(html).toContain('<html lang="en" data-theme="dark">'); // dark always since 11 Dec 2026 (the owner)
+    expect(html).toContain('<html lang="en"><head>');
     // 12 Nov: the console's own pages moved to a bar under the site's header (cloud/src/siteHeader.ts): nav.apptabs.
     const nav = /<nav class="apptabs"[^]*?<\/nav>/.exec(markup)![0];
-    // 14 Nov: "Invoices & books" became two tabs, Invoices and Books.
-    for (const w of ["Overview", "Agents", "Invoices", "Books", "Transactions", "Tokenisation", "Settings"]) expect(nav).toContain(`>${w}<`);
+    // 14 Nov: "Invoices & books" became two tabs, Invoices and Books. 21 Dec 2026: Home, Your agents, Payments.
+    for (const w of ["Home", "Your agents", "Invoices", "Books", "Payments", "Tokenisation", "Settings"]) expect(nav).toContain(`>${w}<`);
     expect(nav).not.toMatch(/Overzicht|Facturen|Boekhouding|Instellingen/);
     expect(markup).toContain(MESSAGES.en["cs.foot"]);
   });
@@ -316,20 +319,13 @@ describe("the console's language, mark and first run", () => {
     expect(js).not.toMatch(/ME\.language/);
   });
 
-  it("carries Purser's own mark in the header: the feather, the word Purser and a quieter Cloud, no letter P", () => {
-    const brand = /<a class="brand"[^]*?<\/a>/.exec(markup)![0];
-    expect(brand).not.toMatch(/<span class="mk">P<\/span>/);
-    expect(brand).toMatch(/<span class="mk"><svg [^>]*aria-hidden="true">/);
-    // 12 Nov (owner): the site's own brand (src/redesign/ui.ts header), not a lockup of the console's: its feather, its
-    // word Purser. Since the review of 13 Nov the console marks no menu item ("More" was marked on every page): "Purser
-    // Cloud" under the site's "More" leads here, unmarked.
-    expect(brand).toContain(icon("feather", 20)); // 21 Dec 2026: the second design's size
-    expect(brand).toMatch(/<span class="nm">Purser<\/span><\/a>/);
-    // 21 Nov (owner: "simple and tight"): Purser Cloud is in the menu, here its own address; the console
-    // still marks no item (cloud-review, 13 Nov).
-    expect(markup).toContain('<a href="/">Purser Cloud</a>'); // 2 Dec: the tab says the page's one name
-    expect(markup).not.toContain('<summary class="on">More</summary>');
-    expect(svg("feather", 17)).toContain("<path");
+  // 21 Dec 2026 (the owner's design): the portal has its own frame; the site's header is not in it.
+  it("carries Purser Cloud's own mark above the menu, no letter P, and leads back to Home", () => {
+    const brand = /<a class="abrand"[^]*?<\/a>/.exec(markup)![0];
+    expect(brand).toContain('href="#/overview" aria-label="Purser Cloud"');
+    expect(brand).toMatch(/<span class="mk"><svg /);
+    expect(brand).not.toMatch(/>P</);
+    expect(markup).not.toContain('<header class="top">');
     // Inline, through the page's own icons: the policy stays what it was.
     expect(consoleCsp("N")).toBe("default-src 'none'; script-src 'nonce-N' 'self'; style-src 'nonce-N'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default");
   });

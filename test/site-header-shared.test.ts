@@ -87,18 +87,18 @@ describe("the cloud pages carry the site's header", () => {
     expect(moreLinks().length).toBeGreaterThan(4);
   });
 
-  it("/try and the console start with the site's header; the nonce policy is unchanged and nothing inline runs", () => {
+  // 21 Dec 2026 (the owner's design): the portal has a frame of its own (a menu on the left), so only /try has the header.
+  it("/try starts with the site's header and the portal has its own frame; the nonce policy is unchanged and nothing inline runs", () => {
     const n = "bm9uY2Vub25jZQ==";
-    const pages = [tryPage(n, { origin: "https://x.test", rpId: "x.test" }), consolePage(n, { origin: "https://x.test", rpId: "x.test", mailDomain: "x.test" })];
-    for (const html of pages) {
-      const body = html.slice(html.indexOf("<body"));
-      // The console marks no item since the review of 13 Nov ("More" was marked on every page); /try marks Try.
-      expect(body).toContain(siteHeader(html === pages[0] ? "try" : null));
-      expect(html).toContain(HEADER_CSS_MARK);
+    const hands = tryPage(n, { origin: "https://x.test", rpId: "x.test" }), portal = consolePage(n, { origin: "https://x.test", rpId: "x.test", mailDomain: "x.test" });
+    expect(hands.slice(hands.indexOf("<body"))).toContain(siteHeader("try"));
+    expect(hands).toContain(HEADER_CSS_MARK);
+    expect((hands.match(/<header class="top">/g) ?? []).length).toBe(1);
+    expect(portal).not.toContain('<header class="top">');
+    for (const html of [hands, portal]) {
       expect(html).not.toMatch(/\son[a-z]+="/);
       expect(html).not.toMatch(/<script(?![^>]*nonce=)/);
       expect(html).not.toMatch(/<script[^>]*\bsrc=/);
-      expect((html.match(/<header class="top">/g) ?? []).length).toBe(1);
     }
     expect(consoleCsp(n)).toBe(CSP_BEFORE.replaceAll("NONCE", n));
   });

@@ -34,12 +34,12 @@ export interface VetoCaller { kind: "key" | "session"; user: string | null; role
 
 /**
  * Why this caller may not stop another person's approval key in its cooling-off or cancel a recovery request, or null
- * when they may: a person signed in with their passkey (never a key, never a Google, Microsoft or Apple sign-in) who is
+ * when they may: a person signed in with their passkey (never a key, never a Google, Microsoft, GitHub or Apple sign-in) who is
  * an owner, or who may approve and holds an approval key of their own past its cooling-off (a key still cooling off
  * stops nothing: a sock puppet cannot veto the real approver). The route asks for a fresh passkey assertion too.
  */
 export function vetoRefusal(c: VetoCaller, keys: readonly ContinuityKey[]): string | null {
-  if (c.kind !== "session" || !c.user || c.via) return "only a person signed in with their passkey stops a key or a recovery; a key or a Google, Microsoft or Apple sign-in cannot";
+  if (c.kind !== "session" || !c.user || c.via) return "only a person signed in with their passkey stops a key or a recovery; a key or a Google, Microsoft, GitHub or Apple sign-in cannot";
   if (c.role === "owner") return null;
   if (c.scopes.has("approve") && keys.some((k) => k.person === c.user && !k.cooling_until)) return null;
   return "only an owner, or an approver whose own approval key is past its cooling-off, stops a key in its cooling-off or a recovery";

@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { CO_WORDS, COMPANY_CSS, COMPANY_JS } from "../cloud/src/consoleCompany.js";
-import { NAV_GROUPS } from "../cloud/src/consoleShell.js";
+import { flatten } from "../cloud/src/consoleLook.js";
+import { NAV_UNDER, SHELL_WORDS } from "../cloud/src/consoleShell.js";
 
 const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "in.cloud.test" });
 const fn = (name: string) => { const at = COMPANY_JS.indexOf(`function ${name}(`); return COMPANY_JS.slice(at, COMPANY_JS.indexOf("\nfunction", at + 1)); };
@@ -12,7 +13,7 @@ const fn = (name: string) => { const at = COMPANY_JS.indexOf(`function ${name}(`
 describe("the company and the session", () => {
   it("are in the console's one script and one stylesheet, with every word in English and Dutch", () => {
     expect(html).toContain(COMPANY_JS.trim());
-    expect(html).toContain(COMPANY_CSS.trim());
+    expect(html).toContain(flatten(COMPANY_CSS).trim());
     expect(Object.keys(CO_WORDS.nl).sort()).toEqual(Object.keys(CO_WORDS.en).sort());
     for (const [k, v] of Object.entries(CO_WORDS.en)) expect({ k, placeholders: v.match(/\{[a-z]+\}/g) ?? [] }).toEqual({ k, placeholders: CO_WORDS.nl[k as keyof typeof CO_WORDS.nl].match(/\{[a-z]+\}/g) ?? [] });
   });
@@ -43,13 +44,10 @@ describe("the company and the session", () => {
   // 26 Nov (Max: "remove the engine test money pill"): no pill in the header; the company switcher's workspace line
   // says it: the demo's "Demo workspace", or with an engine "Engine: test money" with its meaning in the title.
   it("say test money in the company switcher's workspace line, never as a pill in the header", () => {
-    // Signed out, the sign-in's bar keeps its one "Test money" label; signed in it is hidden (the switcher says it).
-    expect(html.match(/class="test"/g)).toHaveLength(1);
-    expect(html).toContain(".signed-in #testchip { display: none; }");
-    expect(html).not.toContain("placeTest");
-    // 18 Dec 2026 (the owner): no "Engine: test money" line under the company's name; the sandbox bar and the footer say
-    // test money on every page, and the name's hover says it too.
-    expect(fn("companyBlock")).toContain("ENG_ON?'':aw?");
+    expect(html).not.toMatch(/class="test"|testchip|placeTest/);
+    // 21 Dec 2026 (the owner's design): under the company's name, what its money is: the demo, a sandbox or test money.
+    expect(fn("companyBlock")).toContain("ME.demo?sw('line_demo'):ME.sandbox&&ME.sandbox.on?sw('line_test'):ENG_ON?sw('line_eng'):");
+    expect(SHELL_WORDS.en.line_test).toBe("Sandbox, test money");
     expect(fn("companyBlock")).toContain("(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')");
     expect(html).toContain("function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine();if(ENG_ON)mailWatch()}");
   });
@@ -57,7 +55,7 @@ describe("the company and the session", () => {
 
 describe("the connected tabs", () => {
   it("show Claude only once the company has it: the demo's read-only token, or a live connector token an owner made", () => {
-    expect(NAV_GROUPS.find((g) => g[0] === "rails")![1]).toEqual(["airwallex", "claude", "connections"]);
+    expect(NAV_UNDER).toMatchObject({ airwallex: "connections", claude: "connections" });
     expect(html).toContain('<a href="#/claude" data-tab="claude" hidden>Claude</a>');
     const s = fn("connState");
     expect(s).toContain("if(ME.demo)CONN.claude={demo:true,live:1,last:null};");
@@ -66,8 +64,8 @@ describe("the connected tabs", () => {
     expect(fn("connTabs")).toContain("a.hidden=!CONN.claude");
     // Making or revoking a token on Connections redraws the menu at once.
     expect(html.match(/await draw\(\);connState\(true\)/g)).toHaveLength(2);
-    // A tab the company does not have is left out of the phone's group pages too.
-    expect(html).toContain("return a&&!a.hidden&&!a.hasAttribute('data-more')});");
+    // A tab the company does not have is left out of its page's tabs and the phone's group pages too.
+    expect(html).toContain("tabOn=(k)=>{const a=tabAt(k);return !!a&&!a.hidden};");
   });
   it("send Claude's page back to Connections when nothing is connected, and say what the AI can never do", () => {
     expect(fn("claudeView")).toContain("if(!c)return go('#/connections?at=claude');");

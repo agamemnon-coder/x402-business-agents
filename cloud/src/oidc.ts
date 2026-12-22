@@ -1,10 +1,22 @@
-// Sign in with Google, Microsoft or Apple (OpenID Connect) for Purser Cloud, per person and per company (20 Nov).
+// Sign in with Google, Microsoft, GitHub or Apple for Purser Cloud, per person and per company (20 Nov; GitHub, the
+// invite and the sign-in without a company's address, 21 Dec 2026).
 //
-// A person LINKS their own identity to their own membership while signed in with their passkey (a fresh passkey check),
-// and may unlink it. After that they can sign in to that company with it. Such a sign-in is READ ONLY: it never gives
-// owner rights, never replaces the passkey, and approving money still takes the CFO's passkey over the exact terms (and
-// step-up where it applies). A link is the provider's issuer and subject (its stable id for the person), never an e-mail
-// match: an address someone controls elsewhere signs no one in.
+// A person LINKS their own identity to their own membership in one of two ways:
+//   link     while signed in with their passkey (a fresh passkey check): Settings;
+//   invite   with an owner's invite, whose one-time secret proves the membership. The invite is spent by it, and the
+//            page that finished gets a fresh one-time secret, good no longer than the invite was, to make the person's
+//            passkey with. Whoever uses an invite first has it; its link works for no one after that.
+// After that they can sign in to that company with it. Such a sign-in is READ ONLY: it never gives owner rights, never
+// replaces the passkey, and approving money still takes the CFO's passkey over the exact terms. The person's own passkey
+// raises it to a passkey session (POST /v1/auth/step-up, ./auth.ts raisedSession). A link is the provider's issuer and
+// subject (its stable id for the person), never an e-mail match: an address someone controls elsewhere signs no one in.
+//
+// A sign-in may leave the company out: the identity, once the provider proved it, is looked up in every company it is
+// linked in. One: that company. Several: 409 choose_company with those companies (the person's own), and they pick.
+//
+// GitHub is OAuth 2.0, not OpenID Connect: there is no ID token. The code is exchanged with the client secret and the
+// PKCE verifier, and the person is GitHub's numeric user id (GET /user, `id`: it never changes; a login can be renamed
+// and taken over, so it is only shown). No scope is asked for, and the access token is dropped after that one read.
 //
 // The flow is the authorization code flow with state and nonce, and PKCE (S256) where the provider documents it (Google,
 // Microsoft; Apple documents no PKCE for its REST flow, so its code is bound by state, nonce and its client secret). The
@@ -12,24 +24,33 @@
 // keeps in its tab). The ID token is checked here: RS256 only, the signature against the provider's JWKS (fetched on
 // first use and cached, never at module load), the issuer, the audience, the expiry, the issue time and the nonce.
 //
+// How long ago the person signed in to the provider (max_age, auth_time; ASVS V3.6.1): Apple always says. Google says
+// only for an app that is verified and has "Session age claims" switched on, Microsoft only when auth_time is added as an
+// optional claim (both read 21 Dec 2026): without it neither sends auth_time, and refusing for that refused every real
+// sign-in. So: a stated auth_time that is too old is always refused; one left out by Google or Microsoft is accepted
+// with a token issued in the last minutes. The session is read only either way.
+//
 // Providers, from their documentation (read 20 Nov 2026):
 //   Google     accounts.google.com/o/oauth2/v2/auth, oauth2.googleapis.com/token, www.googleapis.com/oauth2/v3/certs,
 //              issuer https://accounts.google.com (or accounts.google.com).
 //   Microsoft  login.microsoftonline.com/{tenant}/oauth2/v2.0/{authorize,token}, …/discovery/v2.0/keys; tenant "common",
 //              "organizations" or a directory id; the issuer is https://login.microsoftonline.com/{tid}/v2.0 for the
 //              token's own tid (checked to be a directory id, and the configured one when one is configured).
+//   GitHub     github.com/login/oauth/{authorize,access_token}, api.github.com/user.
 //   Apple      appleid.apple.com/auth/{authorize,token,keys}, issuer https://appleid.apple.com; with a scope Apple answers
 //              by form_post (a POST to the redirect URI); the client secret is an ES256 JWT Purser signs with the Sign
 //              in with Apple key (a Worker secret), five minutes long, made for each token request.
-// Off unless the cloud has a client for the provider (OIDC_GOOGLE_*, OIDC_MICROSOFT_*, OIDC_APPLE_*; cloud/src/worker.ts).
+// Off unless the cloud has a client for the provider (OIDC_GOOGLE_*, OIDC_MICROSOFT_*, OIDC_GITHUB_*, OIDC_APPLE_*; cloud/src/worker.ts).
 
 import { fromB64, randomToken, sha256Hex, toB64u } from "./crypto.js";
 import { egressAllowed } from "./egress.js";
 import { logEvent } from "./log.js";
+import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
-import { TenantDb } from "./tenant.js";
+import { isDeactivated } from "./people.js";
+import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
-export const IDPS = ["google", "microsoft", "apple"] as const;
+export const IDPS = ["google", "microsoft", "github", "apple"] as const;
 export type IdpName = (typeof IDPS)[number];
 export const isIdp = (s: string): s is IdpName => (IDPS as readonly string[]).includes(s);
 
@@ -55,8 +76,26 @@ export interface OidcEnv {
   fetch: typeof fetch;
 }
 
+/**
+ * Why a sign-in or a link was refused, for the console's own words (each also carries a plain sentence):
+ *   provider_off     not configured in this cloud (the console shows no button for it)
+ *   start_lost       not started in this browser, already used, or older than ten minutes
+ *   provider_refused the provider did not accept the code, or its answer does not check
+ *   provider_down    the provider did not answer
+ *   bad_token        the ID token failed a check
+ *   not_linked       the account is real, and linked to no one here
+ *   no_access        the person was removed or deactivated
+ *   linked_elsewhere the account is linked to another person in this company
+ *   wrong_person     a link finished by someone other than who started it
+ *   choose_company   the account is linked in several companies
+ *   invite_spent     the invite was used, replaced or expired meanwhile
+ *   busy             too many starts are open
+ */
+export type OidcCode = "provider_off" | "start_lost" | "provider_refused" | "provider_down" | "bad_token" | "not_linked" | "no_access" | "linked_elsewhere" | "wrong_person" | "choose_company" | "invite_spent" | "busy" | "replaces_link";
 export class OidcRefused extends Error {
-  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 502, message: string) { super(message); }
+  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 502, message: string, readonly code: OidcCode = status === 401 ? "bad_token" : status === 404 ? "provider_off" : "provider_refused",
+    /** choose_company only: the companies this proven identity is linked in. */
+    readonly companies?: { tenant: string; company: string }[]) { super(message); }
 }
 
 const STATE_TTL_MS = 10 * 60_000;
@@ -64,21 +103,28 @@ const SKEW_MS = 60_000;
 /**
  * ASVS V3.6.1 (Level 3): the longest a provider's sign-in may be old, asked of it (max_age, OpenID Connect Core 1.0
  * section 3.1.2.1) and checked in the ID token's auth_time, which a provider must return when max_age is asked. A person
- * who signed in to Google, Microsoft or Apple longer ago than this is asked by the provider to sign in again.
+ * who signed in to Google, Microsoft, GitHub or Apple longer ago than this is asked by the provider to sign in again.
  */
 export const MAX_AUTH_AGE_S = 600;
 const MS_CONSUMERS = "9188040d-6c67-4c5b-b112-36a304b66dad";
+/** GitHub's answer to who signed in, and the issuer its links are kept under (an ID token would name one; GitHub has none). */
+const GITHUB_USER = "https://api.github.com/user";
+export const GITHUB_ISSUER = "https://github.com";
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 interface Idp {
   authorize: string; token: string; jwks: string; scope: string; pkce: boolean; formPost: boolean;
+  /** OAuth 2.0 without an ID token: who signed in is read from the provider's API (GitHub). */
+  userApi?: string;
+  /** The provider sends auth_time whenever max_age is asked (Apple). Google and Microsoft only when the app is set up for it. */
+  saysAuthTime: boolean;
   issuerOk(iss: string, claims: Record<string, unknown>): boolean;
 }
 
 export function idpOf(name: IdpName, c: IdpClient): Idp {
   if (name === "google") return {
     authorize: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", jwks: "https://www.googleapis.com/oauth2/v3/certs",
-    scope: "openid email", pkce: true, formPost: false, issuerOk: (iss) => iss === "https://accounts.google.com" || iss === "accounts.google.com",
+    scope: "openid email", pkce: true, formPost: false, saysAuthTime: false, issuerOk: (iss) => iss === "https://accounts.google.com" || iss === "accounts.google.com",
   };
   if (name === "microsoft") {
     const tenant = c.tenant || "common";
@@ -86,7 +132,7 @@ export function idpOf(name: IdpName, c: IdpClient): Idp {
     const base = `https://login.microsoftonline.com/${tenant}`;
     return {
       authorize: `${base}/oauth2/v2.0/authorize`, token: `${base}/oauth2/v2.0/token`, jwks: `${base}/discovery/v2.0/keys`,
-      scope: "openid email profile", pkce: true, formPost: false,
+      scope: "openid email profile", pkce: true, formPost: false, saysAuthTime: false,
       issuerOk: (iss, claims) => {
         const tid = typeof claims.tid === "string" ? claims.tid : "";
         if (!GUID.test(tid) || iss !== `https://login.microsoftonline.com/${tid}/v2.0`) return false;
@@ -95,9 +141,13 @@ export function idpOf(name: IdpName, c: IdpClient): Idp {
       },
     };
   }
+  if (name === "github") return {
+    authorize: "https://github.com/login/oauth/authorize", token: "https://github.com/login/oauth/access_token", jwks: "", userApi: GITHUB_USER,
+    scope: "", pkce: true, formPost: false, saysAuthTime: false, issuerOk: () => false,
+  };
   return {
     authorize: "https://appleid.apple.com/auth/authorize", token: "https://appleid.apple.com/auth/token", jwks: "https://appleid.apple.com/auth/keys",
-    scope: "email", pkce: false, formPost: true, issuerOk: (iss) => iss === "https://appleid.apple.com",
+    scope: "email", pkce: false, formPost: true, saysAuthTime: true, issuerOk: (iss) => iss === "https://appleid.apple.com",
   };
 }
 
@@ -106,7 +156,7 @@ export const redirectUriOf = (origin: string, p: IdpName) => `${origin.replace(/
 
 function clientOf(env: OidcEnv | undefined, p: IdpName): IdpClient {
   const c = env?.clients[p];
-  if (!c) throw new OidcRefused(404, `signing in with ${p} is not switched on in this cloud`);
+  if (!c) throw new OidcRefused(404, `signing in with ${p} is not switched on in this cloud`, "provider_off");
   return c;
 }
 
@@ -118,8 +168,22 @@ const b64uText = (s: string) => toB64u(new TextEncoder().encode(s));
  * Starts a link (a signed-in person, for their own membership) or a sign-in (anyone, for a company). Answers the
  * provider's URL and the browser secret the console keeps in its tab until it finishes.
  */
-export async function startOidc(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; purpose: "link" | "sign-in"; tenantId: string; userId: string | null; origin: string; now: Date }): Promise<{ url: string; browser_secret: string; expires_at: string }> {
+export async function startOidc(sql: Sql, env: OidcEnv | undefined, a: Start): Promise<Started> {
   return begin(sql, env, a, true);
+}
+
+type Purpose = "link" | "sign-in" | "invite";
+/** `tenantId` "" (a sign-in only): the company is left out, and the identity's own links say which one. */
+interface Start { provider: IdpName; purpose: Purpose; tenantId: string; userId: string | null; enrolmentId?: string; replaces?: boolean; from?: string | null; origin: string; now: Date }
+interface Started { url: string; browser_secret: string; expires_at: string }
+/** Open starts at once: per company, for sign-ins that name none, and from one network (an office shares one). */
+const OPEN_STARTS = 200;
+const OPEN_STARTS_ANY = 2_000;
+export const OPEN_STARTS_FROM = 40;
+
+/** Whose start it is, for that limit: a keyed hash of the network (an IPv6 address by its /64), never the address. */
+export async function startFrom(secret: string, ip: string | null): Promise<string | null> {
+  return ip ? sha256Hex(`purser/oidc-start-from/v1|${secret}|${edgeKey(ip)}`) : null;
 }
 
 /**
@@ -128,26 +192,34 @@ export async function startOidc(sql: Sql, env: OidcEnv | undefined, a: { provide
  * URL with a fresh state and a browser secret, but the state is stored nowhere, so finishing it fails as an unknown or
  * expired state does. Nothing is created and nothing new can be done with it.
  */
-export async function decoyOidcStart(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; origin: string; now: Date }): Promise<{ url: string; browser_secret: string; expires_at: string }> {
+export async function decoyOidcStart(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; origin: string; now: Date; from?: string | null }): Promise<Started> {
   return begin(sql, env, { ...a, purpose: "sign-in", tenantId: "", userId: null }, false);
 }
 
-async function begin(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; purpose: "link" | "sign-in"; tenantId: string; userId: string | null; origin: string; now: Date }, store: boolean): Promise<{ url: string; browser_secret: string; expires_at: string }> {
+async function begin(sql: Sql, env: OidcEnv | undefined, a: Start, store: boolean): Promise<Started> {
   const client = clientOf(env, a.provider);
   const idp = idpOf(a.provider, client);
   const state = randomToken(32), nonce = randomToken(24), browser = randomToken(32);
   const verifier = idp.pkce ? randomToken(32) : null;
   await sql.run("DELETE FROM oidc_states WHERE expires_at < ?", [a.now.getTime()]);
+  // Each address has its own share, counted first, so a few addresses cannot use up the starts of everyone who names no
+  // company (review of 21 Dec 2026). Only a keyed hash of the network, for the ten minutes the start lives.
+  if (a.from && ((await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states WHERE from_sha256 = ?", [a.from]))?.n ?? 0) >= OPEN_STARTS_FROM) throw new OidcRefused(409, "too many sign-ins are open from your network at once; try again in a few minutes", "busy");
   // At most a few open starts per company: an unauthenticated sign-in start must not fill the table.
   const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
-  if (open >= 200) throw new OidcRefused(409, "too many sign-ins are open for this company; try again in a few minutes");
-  if (store) await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, provider, nonce, verifier, browser_sha256, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [await sha256Hex(state), a.purpose, a.tenantId, a.userId, a.provider, nonce, verifier, await sha256Hex(browser), a.now.getTime() + STATE_TTL_MS]);
-  const q = new URLSearchParams({ response_type: "code", client_id: client.clientId, redirect_uri: redirectUriOf(a.origin, a.provider), scope: idp.scope, state, nonce });
+  if (open >= (a.tenantId ? OPEN_STARTS : OPEN_STARTS_ANY)) throw new OidcRefused(409, "too many sign-ins are open at once; try again in a few minutes", "busy");
+  if (store) await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, enrolment_id, provider, nonce, verifier, browser_sha256, replaces, from_sha256, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [await sha256Hex(state), a.purpose, a.tenantId, a.userId, a.enrolmentId ?? null, a.provider, nonce, verifier, await sha256Hex(browser), a.replaces ? 1 : 0, a.from ?? null, a.now.getTime() + STATE_TTL_MS]);
+  const q = new URLSearchParams({ response_type: "code", client_id: client.clientId, redirect_uri: redirectUriOf(a.origin, a.provider), state });
+  if (idp.scope) q.set("scope", idp.scope);
+  if (!idp.userApi) q.set("nonce", nonce);
   if (verifier) { q.set("code_challenge", toB64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))); q.set("code_challenge_method", "S256"); }
   if (idp.formPost) q.set("response_mode", "form_post");
-  q.set("max_age", String(MAX_AUTH_AGE_S));
-  if (a.provider === "google" || a.provider === "microsoft") q.set("prompt", "select_account");
+  if (!idp.userApi) q.set("max_age", String(MAX_AUTH_AGE_S));
+  // Google's own way to ask for auth_time (its Security bundle); left out of the token where the app is not set up for it.
+  if (a.provider === "google") q.set("claims", JSON.stringify({ id_token: { auth_time: { essential: true } } }));
+  if (a.provider !== "apple") q.set("prompt", "select_account");
+  if (a.provider === "github") q.set("allow_signup", "false");
   return { url: `${idp.authorize}?${q.toString()}`, browser_secret: browser, expires_at: new Date(a.now.getTime() + STATE_TTL_MS).toISOString() };
 }
 
@@ -198,7 +270,12 @@ export async function verifyIdToken(f: typeof fetch, provider: IdpName, client: 
   if (typeof claims.iat !== "number" || claims.iat * 1000 - SKEW_MS > t) throw new OidcRefused(401, "the ID token is issued in the future");
   if (typeof claims.nonce !== "string" || claims.nonce !== nonce) throw new OidcRefused(401, "the ID token's nonce is not this sign-in's");
   if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255) throw new OidcRefused(401, "the ID token names no subject");
-  // ASVS V3.6.1: the provider's last authentication, which it must report when max_age was asked, no older than that.
+  // ASVS V3.6.1: the provider's last authentication, no older than max_age asked. Google and Microsoft leave it out
+  // unless the app is set up for it (the head of this file): then the token itself must be minutes old.
+  if (claims.auth_time === undefined && !idp.saysAuthTime) {
+    if (t - claims.iat * 1000 > MAX_AUTH_AGE_S * 1000 + SKEW_MS) throw new OidcRefused(401, `the ID token was issued more than ${MAX_AUTH_AGE_S / 60} minutes ago; sign in again`);
+    return claims;
+  }
   if (typeof claims.auth_time !== "number") throw new OidcRefused(401, "the ID token does not say when the person last signed in (auth_time)");
   if (claims.auth_time * 1000 - SKEW_MS > t || (t - claims.auth_time * 1000) > MAX_AUTH_AGE_S * 1000 + SKEW_MS) throw new OidcRefused(401, `the person last signed in to the provider more than ${MAX_AUTH_AGE_S / 60} minutes ago; sign in again`);
   return claims;
@@ -243,7 +320,8 @@ export async function microsoftClientAssertion(c: IdpClient, tokenEndpoint: stri
   return `${head}.${body}.${toB64u(sig)}`;
 }
 
-async function idTokenFor(env: OidcEnv, provider: IdpName, client: IdpClient, code: string, verifier: string | null, origin: string, now: Date): Promise<string> {
+/** The provider's token answer for a code: the ID token, or (GitHub) the access token its one read of the person takes. */
+async function tokenFor(env: OidcEnv, provider: IdpName, client: IdpClient, code: string, verifier: string | null, origin: string, now: Date): Promise<string> {
   const idp = idpOf(provider, client);
   const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUriOf(origin, provider), client_id: client.clientId });
   // X-PLAN-008: Microsoft with a certificate registered authenticates by a signed assertion, and the secret is never sent.
@@ -256,72 +334,166 @@ async function idTokenFor(env: OidcEnv, provider: IdpName, client: IdpClient, co
   if (!egressAllowed(idp.token)) throw new OidcRefused(502, "the provider's token endpoint is at an address Purser does not call");
   try {
     res = await env.fetch(idp.token, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: form.toString(), signal: AbortSignal.timeout(15_000) });
-  } catch { throw new OidcRefused(502, `${provider} did not answer; try again`); }
-  const j = (await res.json().catch(() => ({}))) as { id_token?: unknown; error?: unknown };
-  if (!res.ok || typeof j.id_token !== "string") {
+  } catch { throw new OidcRefused(502, `${provider} did not answer; try again`, "provider_down"); }
+  const j = (await res.json().catch(() => ({}))) as { id_token?: unknown; access_token?: unknown; error?: unknown };
+  const token = idp.userApi ? j.access_token : j.id_token;
+  // GitHub answers a refused code with 200 and an error field.
+  if (!res.ok || j.error !== undefined || typeof token !== "string" || !token) {
     logEvent("warn", "oidc_exchange_failed", { provider, status: res.status, code: typeof j.error === "string" && /^[a-z_]{1,40}$/.test(j.error) ? j.error : "" }, now);
     throw new OidcRefused(502, `${provider} did not accept the sign-in; nothing changed, and you can try again`);
   }
-  return j.id_token;
+  return token;
 }
+
+/** Who a GitHub access token speaks for: the numeric user id, never the login or an e-mail address (both can change hands). */
+async function githubPerson(env: OidcEnv, accessToken: string): Promise<{ subject: string; login: string | null }> {
+  if (!egressAllowed(GITHUB_USER)) throw new OidcRefused(502, "GitHub's API is at an address Purser does not call");
+  let res: Response;
+  try {
+    res = await env.fetch(GITHUB_USER, { method: "GET", headers: { authorization: `Bearer ${accessToken}`, accept: "application/vnd.github+json", "user-agent": "purser-cloud-signin", "x-github-api-version": "2022-11-28" }, signal: AbortSignal.timeout(10_000) });
+  } catch { throw new OidcRefused(502, "github did not answer; try again", "provider_down"); }
+  const j = (await res.json().catch(() => ({}))) as { id?: unknown; login?: unknown };
+  if (!res.ok || typeof j.id !== "number" || !Number.isSafeInteger(j.id) || j.id <= 0) throw new OidcRefused(502, "github did not say who signed in; nothing changed, and you can try again");
+  return { subject: String(j.id), login: typeof j.login === "string" && /^[A-Za-z0-9-]{1,39}$/.test(j.login) ? j.login : null };
+}
+
+interface Finished { purpose: Purpose; tenantId: string; userId: string | null; enrolmentId: string | null; replaces: boolean; issuer: string; subject: string; email: string | null; account: string | null }
 
 /**
  * Spends the state (once, whatever follows), checks it is this provider's and this browser's and still fresh, exchanges
  * the code and checks the ID token. Answers what the state was for and the provider's claims.
  */
 async function finish(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; now: Date })
-  : Promise<{ purpose: "link" | "sign-in"; tenantId: string; userId: string | null; issuer: string; subject: string; email: string | null }> {
+  : Promise<Finished> {
   const client = clientOf(env, a.provider);
   const hash = await sha256Hex(a.state);
-  const st = await sql.first<{ purpose: "link" | "sign-in"; tenant_id: string; user_id: string | null; provider: string; nonce: string; verifier: string | null; browser_sha256: string; expires_at: number }>(
-    "SELECT purpose, tenant_id, user_id, provider, nonce, verifier, browser_sha256, expires_at FROM oidc_states WHERE state_sha256 = ?", [hash]);
+  const st = await sql.first<{ purpose: Purpose; tenant_id: string; user_id: string | null; enrolment_id: string | null; provider: string; nonce: string; verifier: string | null; browser_sha256: string; replaces: number; expires_at: number }>(
+    "SELECT purpose, tenant_id, user_id, enrolment_id, provider, nonce, verifier, browser_sha256, replaces, expires_at FROM oidc_states WHERE state_sha256 = ?", [hash]);
   const spent = st ? (await sql.run("DELETE FROM oidc_states WHERE state_sha256 = ?", [hash])).changes : 0;
   if (!st || spent !== 1 || st.provider !== a.provider || st.expires_at < a.now.getTime() || st.browser_sha256 !== (await sha256Hex(a.browserSecret))) {
-    throw new OidcRefused(400, "this sign-in was not started in this browser, or it expired; start again");
+    throw new OidcRefused(400, "this sign-in was not started in this browser, or it expired; start again", "start_lost");
   }
-  const idToken = await idTokenFor(env!, a.provider, client, a.code, st.verifier, a.origin, a.now);
-  const claims = await verifyIdToken(env!.fetch, a.provider, client, idToken, st.nonce, a.now);
+  const token = await tokenFor(env!, a.provider, client, a.code, st.verifier, a.origin, a.now);
+  const base = { purpose: st.purpose, tenantId: st.tenant_id, userId: st.user_id, enrolmentId: st.enrolment_id, replaces: st.replaces === 1 };
+  if (a.provider === "github") {
+    const who = await githubPerson(env!, token);
+    return { ...base, issuer: GITHUB_ISSUER, subject: who.subject, email: null, account: who.login ? `@${who.login}` : null };
+  }
+  const claims = await verifyIdToken(env!.fetch, a.provider, client, token, st.nonce, a.now);
   const verified = claims.email_verified === true || claims.email_verified === "true" || claims.xms_edov === true;
   const email = typeof claims.email === "string" && verified ? claims.email.slice(0, 200).toLowerCase() : null;
-  return { purpose: st.purpose, tenantId: st.tenant_id, userId: st.user_id, issuer: claims.iss as string, subject: claims.sub as string, email };
+  return { ...base, issuer: claims.iss as string, subject: claims.sub as string, email, account: null };
+}
+
+const eventId = () => `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
+
+/** The identity on this person's membership, replacing the one of the same provider they had; refused when it is another person's. */
+async function linkStatements(db: TenantDb, provider: IdpName, r: Finished, userId: string, iso: string, via: "settings" | "invite"): Promise<Stmt[]> {
+  const taken = await db.one<{ user_id: string }>("identity_links", { provider, issuer: r.issuer, subject: r.subject });
+  if (taken && taken.user_id !== userId) throw new OidcRefused(409, "this account is already linked to another person in this company", "linked_elsewhere");
+  return [db.delete("identity_links", { user_id: userId, provider }),
+    db.insert("identity_links", { provider, issuer: r.issuer, subject: r.subject, user_id: userId, email: r.email, account: r.account, linked_at: iso }),
+    db.insert("security_events", { id: eventId(), at: iso, kind: "identity.linked", actor: userId, detail_json: JSON.stringify({ provider, via }) })];
 }
 
 /** Finishes a link for the signed-in person who started it: their identity, on their membership, in their company. */
-export async function finishLink(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; tenantId: string; userId: string; now: Date }): Promise<{ provider: IdpName; email: string | null; linked_at: string }> {
+export async function finishLink(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; tenantId: string; userId: string; now: Date }): Promise<{ provider: IdpName; email: string | null; account: string | null; linked_at: string }> {
   const r = await finish(sql, env, a);
-  if (r.purpose !== "link" || r.tenantId !== a.tenantId || r.userId !== a.userId) throw new OidcRefused(400, "this link was started by someone else, or for another company; start again");
+  if (r.purpose !== "link" || r.tenantId !== a.tenantId || r.userId !== a.userId) throw new OidcRefused(400, "this link was started by someone else, or for another company; start again", "wrong_person");
   const db = new TenantDb(sql, a.tenantId);
-  const taken = await db.one<{ user_id: string }>("identity_links", { provider: a.provider, issuer: r.issuer, subject: r.subject });
-  if (taken && taken.user_id !== a.userId) throw new OidcRefused(409, "this account is already linked to another person in this company");
   const iso = a.now.toISOString();
-  await db.apply([db.delete("identity_links", { user_id: a.userId, provider: a.provider }),
-    db.insert("identity_links", { provider: a.provider, issuer: r.issuer, subject: r.subject, user_id: a.userId, email: r.email, linked_at: iso }),
-    db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "identity.linked", actor: a.userId, detail_json: JSON.stringify({ provider: a.provider }) })]);
+  await db.apply(await linkStatements(db, a.provider, r, a.userId, iso, "settings"));
   logEvent("info", "identity.linked", { tenant: a.tenantId, provider: a.provider }, a.now);
-  return { provider: a.provider, email: r.email, linked_at: iso };
+  return { provider: a.provider, email: r.email, account: r.account, linked_at: iso };
 }
 
-/** Finishes a sign-in: the person whose membership the identity is linked to, if any, and still there. */
-export async function finishSignIn(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; now: Date }): Promise<{ tenantId: string; userId: string }> {
-  const r = await finish(sql, env, a);
-  if (r.purpose !== "sign-in") throw new OidcRefused(400, "this was a link, not a sign-in; start again");
+/**
+ * Finishes a sign-in: the person whose membership the identity is linked to, if any, and still there. A start that named
+ * no company is looked up by the identity the provider just proved (this one query is across companies, as an invite's
+ * is by its id; it answers only the person's own memberships).
+ */
+async function finishSignIn(sql: Sql, provider: IdpName, r: Finished): Promise<{ tenantId: string; userId: string }> {
+  const notLinked = (where: string) => new OidcRefused(401, `this ${provider} account is not linked to anyone ${where}: sign in with your passkey, then link it in Settings`, "not_linked");
+  if (!r.tenantId) {
+    const rows = await sql.all<{ tenant_id: string; user_id: string; slug: string; name: string }>(`SELECT l.tenant_id, l.user_id, t.slug, t.name FROM identity_links l
+      JOIN tenants t ON t.id = l.tenant_id AND t.closed_at IS NULL JOIN users u ON u.tenant_id = l.tenant_id AND u.id = l.user_id AND u.erased_at IS NULL
+      LEFT JOIN people_access pa ON pa.tenant_id = l.tenant_id AND pa.user_id = l.user_id
+      WHERE l.provider = ? AND l.issuer = ? AND l.subject = ? AND pa.deactivated_at IS NULL ORDER BY t.slug LIMIT 50`, [provider, r.issuer, r.subject]);
+    if (!rows.length) throw notLinked("in Purser Cloud");
+    if (rows.length > 1) throw new OidcRefused(409, "this account is linked in more than one company: choose which one to open", "choose_company", rows.map((x) => ({ tenant: x.slug, company: x.name })));
+    return { tenantId: rows[0]!.tenant_id, userId: rows[0]!.user_id };
+  }
   const db = new TenantDb(sql, r.tenantId);
-  const link = await db.one<{ user_id: string }>("identity_links", { provider: a.provider, issuer: r.issuer, subject: r.subject });
-  if (!link) throw new OidcRefused(401, `this ${a.provider} account is not linked to anyone in this company: sign in with your passkey, then link it in Settings`);
+  const link = await db.one<{ user_id: string }>("identity_links", { provider, issuer: r.issuer, subject: r.subject });
+  if (!link) throw notLinked("in this company");
   const user = await db.one<{ erased_at: string | null }>("users", { id: link.user_id });
-  if (!user || user.erased_at) throw new OidcRefused(401, "this person has no access");
+  if (!user || user.erased_at) throw new OidcRefused(401, "this person has no access", "no_access");
   return { tenantId: r.tenantId, userId: link.user_id };
 }
 
-export async function identitiesOf(sql: Sql, env: OidcEnv | undefined, tenantId: string, userId: string): Promise<{ offered: IdpName[]; linked: { provider: string; email: string | null; linked_at: string }[] }> {
-  const rows = await new TenantDb(sql, tenantId).select<{ provider: string; email: string | null; linked_at: string }>("identity_links", { user_id: userId }, { order: ["provider"] });
-  return { offered: offered(env), linked: rows.map((r) => ({ provider: r.provider, email: r.email, linked_at: r.linked_at })) };
+/** The passkey the invited person makes next: a one-time secret for the page that finished, no later than the invite's own end. */
+interface PasskeyNext { enrolment_id: string; token: string; expires_at: string }
+
+const INVITE_SPENT = "this invite was used, replaced or expired meanwhile; ask an owner for a new one";
+
+/**
+ * Finishes an invite accepted with a provider's account: the invite's secret proved the membership when it started (the
+ * route checked it), so the identity is linked to the person it is for. In one transaction, checked at commit: the
+ * invite is still unused and whoever made it still has access; it is spent, the account is linked, and a new one-time
+ * enrolment takes its place for the person's passkey, held only by the page that finished. An owner's invite made by
+ * anyone but a signed-in owner still needs a company with no owner's passkey, as enrolling one does. An owner's recovery
+ * is never finished this way: it takes a passkey.
+ */
+async function finishInvite(sql: Sql, provider: IdpName, r: Finished, privacyVersion: string, now: Date): Promise<{ tenantId: string; userId: string; passkey: PasskeyNext }> {
+  const db = new TenantDb(sql, r.tenantId);
+  const iso = now.toISOString();
+  const spent = () => new OidcRefused(401, INVITE_SPENT, "invite_spent");
+  const inviteId = r.enrolmentId ?? "";
+  const e = await db.one<{ user_id: string; created_by: string; created_by_kind: "key" | "session"; created_by_user: string | null; by_owner: number; recovery: number; expires_at: string; used_at: string | null; cancelled_at: string | null }>("enrolments", { id: inviteId });
+  if (!e || e.user_id !== r.userId || e.recovery === 1 || e.used_at || e.cancelled_at || e.expires_at <= iso) throw spent();
+  const person = await db.one<{ erased_at: string | null; role: string }>("users", { id: e.user_id });
+  if (!person || person.erased_at || (await isDeactivated(sql, r.tenantId, e.user_id))) throw new OidcRefused(401, "this person has no access", "no_access");
+  // Another account of this provider is linked already, and the person did not say this one takes its place: nothing
+  // changes and the invite stays good.
+  const had = await db.one<{ issuer: string; subject: string }>("identity_links", { user_id: e.user_id, provider });
+  if (had && !r.replaces && (had.issuer !== r.issuer || had.subject !== r.subject)) throw new OidcRefused(409, `you already linked another ${provider} account: confirm that this one replaces it, then open your invite again`, "replaces_link");
+  const links = await linkStatements(db, provider, r, e.user_id, iso, "invite");
+  const id = `n${randomToken(9)}`.replace(/[^A-Za-z0-9]/g, "x"), token = randomToken(32);
+  try {
+    await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso),
+      ...(person.role === "owner" && !e.by_owner ? [db.noOwnerPasskeyGuard(iso)] : []),
+      // Still unused at commit: of two pages finishing the same invite at once, one gets it.
+      { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'invite' WHERE EXISTS (SELECT 1 FROM enrolments WHERE tenant_id = ? AND id = ? AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ?)), ?)`,
+        params: [r.tenantId, `iv_${iso}_${crypto.randomUUID()}`, r.tenantId, inviteId, iso, iso] },
+      db.update("enrolments", { id: inviteId, used_at: null }, { used_at: iso }),
+      ...links,
+      db.insert("enrolments", { id, user_id: e.user_id, token_sha256: await sha256Hex(token), created_by: e.created_by, created_by_kind: e.created_by_kind, created_by_user: e.created_by_user, by_owner: e.by_owner, recovery: 0, created_at: iso, expires_at: e.expires_at }),
+      // The person's opt-in to the privacy notice, ticked before the invite could start (ASVS V8.3.3).
+      db.insert("security_events", { id: eventId(), at: iso, kind: "privacy.accepted", actor: e.user_id, detail_json: JSON.stringify({ version: privacyVersion, via: provider }) })]);
+  } catch (x) {
+    if (x instanceof WriteConflict) throw spent();
+    throw x;
+  }
+  logEvent("info", "identity.linked", { tenant: r.tenantId, provider, via: "invite" }, now);
+  return { tenantId: r.tenantId, userId: e.user_id, passkey: { enrolment_id: id, token, expires_at: e.expires_at } };
+}
+
+/** Finishes what a visitor without a session started: a sign-in with a linked account, or an invite accepted with one. */
+export async function finishVisitor(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; code: string; state: string; browserSecret: string; origin: string; privacyVersion: string; now: Date }): Promise<{ tenantId: string; userId: string; passkey?: PasskeyNext }> {
+  const r = await finish(sql, env, a);
+  if (r.purpose === "link") throw new OidcRefused(400, "this was a link, not a sign-in; start again", "wrong_person");
+  return r.purpose === "invite" ? finishInvite(sql, a.provider, r, a.privacyVersion, a.now) : finishSignIn(sql, a.provider, r);
+}
+
+export async function identitiesOf(sql: Sql, env: OidcEnv | undefined, tenantId: string, userId: string): Promise<{ offered: IdpName[]; linked: { provider: string; email: string | null; account: string | null; linked_at: string }[] }> {
+  const rows = await new TenantDb(sql, tenantId).select<{ provider: string; email: string | null; account: string | null; linked_at: string }>("identity_links", { user_id: userId }, { order: ["provider"] });
+  return { offered: offered(env), linked: rows.map((r) => ({ provider: r.provider, email: r.email, account: r.account, linked_at: r.linked_at })) };
 }
 
 export async function unlink(sql: Sql, tenantId: string, userId: string, provider: IdpName, now: Date): Promise<{ unlinked: boolean }> {
   const db = new TenantDb(sql, tenantId);
   if (!(await db.one("identity_links", { user_id: userId, provider }))) return { unlinked: false };
   await db.apply([db.delete("identity_links", { user_id: userId, provider }),
-    db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind: "identity.unlinked", actor: userId, detail_json: JSON.stringify({ provider }) })]);
+    db.insert("security_events", { id: eventId(), at: now.toISOString(), kind: "identity.unlinked", actor: userId, detail_json: JSON.stringify({ provider }) })]);
   return { unlinked: true };
 }

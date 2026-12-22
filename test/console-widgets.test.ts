@@ -42,7 +42,7 @@ describe("Overview widgets", () => {
     expect(sized.wgState(ME).size).toEqual({ work: "s", money: "l" });
     expect(w.wgOrder(s)).toEqual(["more", "work", "figures", "money", "activity", "flow"]);
     const broken = load({ "purser.cloud.wg.t_abc.u_1": "{not json" });
-    // 11 Dec 2026 (the owner: "how money moves twice"): with nothing stored, the invoices' flow starts hidden.
-    expect(broken.wgState(ME)).toEqual({ order: null, hidden: ["flow"], uses: {}, size: {} });
+    // With nothing stored the invoices' flow starts hidden (11 Dec 2026), and the work too: Home's own list says it (21 Dec).
+    expect(broken.wgState(ME)).toEqual({ order: null, hidden: ["flow", "work"], uses: {}, size: {} });
   });
 });

@@ -134,17 +134,23 @@ describe("a sandbox company", () => {
     expect((add as { reason: string }).reason).toMatch(/test IBANs only/);
   }, 120_000);
 
-  it("counts every invoice taken in against the monthly quota, gives a duplicate back, and refuses the 101st", async () => {
+  it("counts every invoice of its own against the monthly quota, gives a duplicate back, and refuses the 101st", async () => {
     const before = await intakeUsage(c.env.sql, S.id, c.clock.now);
     // Same file again: duplicate_document, and its count is given back.
     const dup = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "again.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-902", "DE89370400440532013000"))) } });
     expect(dup.json.kind).toBe("duplicate_document");
     expect((await intakeUsage(c.env.sql, S.id, c.clock.now)).used).toBe(before.used);
     expect(before.by_channel.upload).toBe(3); // two PDFs and, since 18 Dec 2026, one UBL export
-    // The rest of the month's 100, taken in by other ways (generated, manual, AI) as their routes do.
-    for (let i = before.used; i < 100; i++) await reserveIntake(c.env.sql, S.id, (["generated", "manual", "ai"] as const)[i % 3]!, c.clock.now);
+    // The rest of the month's 100, taken in by other ways (typed in, AI) as their routes do. Since 21 Dec 2026 the practice
+    // invoices Purser generates are counted apart and use up none of it.
+    for (let i = 0; i < 40; i++) await reserveIntake(c.env.sql, S.id, "generated", c.clock.now);
+    for (let i = before.used; i < 100; i++) await reserveIntake(c.env.sql, S.id, (["manual", "ai"] as const)[i % 2]!, c.clock.now);
     const full = await c.req("GET", "/v1/usage", { key: S.key });
     expect(full.json).toMatchObject({ used: 100, quota: 100, remaining: 0, percent: 100, milestones_reached: [25, 50, 75, 100] });
+    // The pilot's own limit is the same 100, so it is what a pilot company hears first; with a wider one (an extension), the quota.
+    const over = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "101.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-903", "DE89370400440532013000"))) } });
+    expect(over).toMatchObject({ status: 403, json: { code: "pilot_ended" } });
+    await c.env.sql.run("UPDATE pilot_window SET invoice_limit = 1000 WHERE tenant_id = ?", [S.id]);
     const refused = await c.req("POST", "/v1/engine/documents", { key: S.session, body: { filename: "101.pdf", base64: b64(await pdfOf(invoiceText("BTX-2026-903", "DE89370400440532013000"))) } });
     expect(refused.status).toBe(429);
     expect(refused.json.code).toBe("invoice_quota");

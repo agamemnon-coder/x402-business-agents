@@ -22,6 +22,8 @@ import type { Sql } from "./store.js";
 export const FREEZE_SCHEMA = "CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)";
 export const FROZEN_CODE = "platform_frozen";
 export const FROZEN_WORDS = "Purser Cloud is frozen by its operator for a platform incident: nothing is written, approved or paid until it is lifted; reading still works";
+/** Signing in with an account writes, so it waits too; the passkey does not. */
+export const FROZEN_ACCOUNT_WORDS = "Purser Cloud is frozen by its operator for a platform incident. Log in with your passkey: signing in with an account waits until it is lifted";
 
 export interface FreezeState { on: boolean; since: string | null; by: string | null; reason: string | null; unreadable?: true }
 
@@ -81,5 +83,8 @@ export function passesFreeze(method: string, pattern: string): boolean {
 /** The card actions that pass a standing freeze: a freeze of a card only (it stops spending). */
 export const cardActionThroughFreeze = (kind: string | undefined): boolean => kind === "freeze";
 
+/** Signing in with Google, Microsoft, GitHub or Apple stays refused while the freeze stands; the passkey signs in. */
+const ACCOUNT_SIGN_IN = /^\/v1\/auth\/oidc\//;
+
 /** What a refused write answers while the freeze stands. */
-export const frozenAnswer = (st: FreezeState) => ({ error: st.unreadable ? `${FROZEN_WORDS} (the switch could not be read, so it counts as standing)` : FROZEN_WORDS, code: FROZEN_CODE });
+export const frozenAnswer = (st: FreezeState, pattern = "") => ({ error: ACCOUNT_SIGN_IN.test(pattern) ? FROZEN_ACCOUNT_WORDS : st.unreadable ? `${FROZEN_WORDS} (the switch could not be read, so it counts as standing)` : FROZEN_WORDS, code: FROZEN_CODE });

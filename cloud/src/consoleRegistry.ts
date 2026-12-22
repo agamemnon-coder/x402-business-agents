@@ -52,7 +52,7 @@ export const REGISTRY_JS = String.raw`
 // --- The agent registry (cloud/src/consoleRegistry.ts) -----------------------------------------------------------------
 const RG_W=` + json(REGISTRY_WORDS) + String.raw`;
 function agrw(k,v){const W=RG_W[NL?'nl':'en'];let s=W[k]!==undefined?W[k]:RG_W.en[k];s=String(s===undefined?k:s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
-const rgMoney=(c,cur0)=>cur(cur0||'')+' '+cents(c);
+const rgMoney=(c,cur0)=>mc(cur0||'',c);
 // An agent's passport: its newest one by the agent's id, in force, revoked or expired (GET /v1/agents/passports).
 function rgPassport(PS,id,now){const ps=((PS&&PS.passports)||[]).filter((p)=>p.agent_id===id);if(!ps.length)return null;
   const st=(p)=>p.revoked_at?'revoked':p.mandate&&p.mandate.valid_until&&Date.parse(p.mandate.valid_until)<=now?'expired':'active';

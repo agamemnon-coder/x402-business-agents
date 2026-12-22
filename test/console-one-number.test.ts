@@ -50,9 +50,9 @@ describe("labels that say what a figure is", () => {
 
   it("on a phone the work (the invoices to act on) comes before the globe", () => {
     expect(OVERVIEW_PLUS_JS).toContain("const phone=matchMedia('(max-width: 640px)').matches");
-    // 11 Dec: the rows are widgets; 13 Dec 2026 (W, in this order: the figures, then the work). On a phone the work
-    // still comes first (W[1]), then the figures (W[0]), then the globe card.
+    // 11 Dec: the rows are widgets; 13 Dec 2026 (W, in this order: the figures, then the work).
     expect(OVERVIEW_PLUS_JS).toMatch(/const W=\[\['figures',kpis\],\['work',el\('div','ov-row ov-r84',\[table,approve\]\)\]/);
-    expect(OVERVIEW_PLUS_JS).toMatch(/if\(phone\)\{const off=wgState\(m\)\.hidden;dash\.append\(W\[1\]\[1\],W\[0\]\[1\],\.\.\.\(net\?\[net\]:\[\]\)/);
+    // 21 Dec 2026: what needs the person is Home's own first list, above all of these; the globe comes last.
+    expect(OVERVIEW_PLUS_JS).toMatch(/if\(phone\)\{const off=wgState\(m\)\.hidden;dash\.append\(\.\.\.W\.filter\([^\n]*,\.\.\.\(net\?\[net\]:\[\]\)\)\}/);
   });
 });

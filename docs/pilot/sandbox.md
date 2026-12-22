@@ -18,8 +18,8 @@ in [cloud.md, Sandbox mode](../cloud.md#sandbox-mode-the-pilot-sandbox); this pa
   Airwallex sandbox through kit11's gateway (never with keys of the pilot's own). Each pilot has caps the platform owner
   sets: EUR 5,000 a payment, EUR 20,000 a day, EUR 100,000 a month and EUR 250,000 in all (its balance), so no pilot
   drains the sandbox's shared test balance. Over a cap the payment is refused with the reason and nothing is sent.
-- **Fair use.** 100 invoices a month, whatever way they come in (generated, typed, uploaded, mailed or sent by the
-  company's own AI). The 101st is refused; `GET /v1/usage` gives the numbers for the meter.
+- **Fair use.** 100 invoices of its own a month, whatever way they come in (typed, uploaded, mailed or sent by the
+  company's own AI). The practice invoices Purser generates don't count. The 101st is refused; `GET /v1/usage` gives the numbers for the meter.
 
 ## Invoices to try it with
 
@@ -57,9 +57,10 @@ Part 2, started 12 Dec 2026 (`cloud/src/pilotProgram.ts`, `cloud/src/pilotReads.
 
 - **Start it.** The owner or the CFO, signed in, opens the console's Pilot programme page (`#/pilot`, linked from the SANDBOX
   banner) and starts it. 100 generated invoices are scheduled over 30 days; the first arrives at once. Each goes into
-  the same inbox and through the same checks as any invoice, and counts against the month's 100.
+  the same inbox and through the same checks as any invoice, and does not count against the company's own 100.
 - **The pace.** Real time (30 days), 10x (3 days) or now (the rest at once). The clock never goes back.
-- **Claude reads 100.** Claude reads up to 100 of the company's invoices, the programme's and its own. After that,
+- **Claude reads 100.** Claude reads up to 100 of the company's invoices, the programme's and its own; 60 are kept for
+  its own, so practice never uses them all up (`OWN_RESERVED`, `cloud/src/pilotReads.ts`). After that,
   Purser's parser and checks read the rest, each one marked, and the programme stops releasing.
 - **Time saved, with its assumption shown.** Invoices handled times the minutes a person would take by hand, minus
   the time Purser measured. The minutes by hand are an assumption (12 by default); the owner or the CFO changes it on
@@ -72,6 +73,13 @@ Part 2, started 12 Dec 2026 (`cloud/src/pilotProgram.ts`, `cloud/src/pilotReads.
 
 Nothing in the programme approves or pays: above the limit, every payment still waits for the CFO's passkey over the
 exact terms.
+
+## When it ends
+
+The pilot runs 30 days or 100 invoices of the company's own; only the platform extends it. The owners are told on day 25
+and at the end (e-mail where the deployment can send it, the company's own Slack, Teams or ntfy channel, and always the
+portal). Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more, and the owners'
+receipt page says the day they went ([retention.md](../privacy/retention.md)).
 
 ## Not built yet
 

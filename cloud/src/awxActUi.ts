@@ -97,7 +97,7 @@ function awxCard(id){
   return box}
 // Which bank this payment runs at, in the payment card (the fixed stand-in line until the record says otherwise).
 function awxBankNote(id){
-  const n=note(t('cs.eng.stand_in'));
+  const n=el('p','fine',t('cs.eng.stand_in'));n.id='pay-bank';
   awxView(true).then((v)=>{const r=v&&(v.invoices||[]).find((x)=>x.invoice_id===id);if(r&&r.bank==='airwallex')n.textContent=aw('stand_awx')},()=>undefined);
   return n}
 // A new supplier from an invoice waiting for one: the owner's own check, then the payee's bank, then the CFO's passkey.

@@ -99,6 +99,8 @@ function bValue(path: string, param: string): string | null {
   }
   const BY_NAME: Record<string, string> = {
     credential: b.credential!, request: b.recovery!, sha256: b.sha256!, device: "bravo-laptop", product: "slack", provider: "airwallex",
+    // An ended pilot's deletion receipt: one of its form; B is no pilot and has none.
+    receipt: "rbravoBRAVObravoBRAVObravoBRAVO00",
     format: "xero", kind: "bills", name: "trial", view: "accounts", key: "bravo", seed: "bravo", part: "manifest", link: "bravo",
     // A public Know Your Agent lookup names the company by its address: B's.
     company: "bravo",

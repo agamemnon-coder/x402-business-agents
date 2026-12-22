@@ -32,6 +32,9 @@ entity, but what a partner bank will ask, and the sanctions check that binds eve
    | `domain_mismatch_reason` | Only when the signatory's domain is not the company's (free mail never matches) |
    | `confirmed: true` | Your checkbox: you read the register extract, matched the signatory and read the screening |
 
+   In the console, the platform page's "Make the company" form asks for exactly these fields once "Pilot company" is
+   ticked ([cloud/src/consoleKyb.ts](../../cloud/src/consoleKyb.ts)): it shows the command of step 2 for the two names
+   typed, takes the printed JSON, and sends nothing until the checkbox is ticked. The API decides, as below.
 4. **Switch the pilot on** (`POST /v1/admin/tenants/{id}/pilot` with `pilot: true`), or make the company with
    `pilot: true` and `kyb` in one request.
 

@@ -74,6 +74,12 @@ describe("while it stands", () => {
     // Widening access waits: an enrolment, and an admin write other than the freeze itself (a new company).
     expect((await c.req("POST", "/v1/auth/enrol", { body: { tenant: "alpha" } })).status).toBe(503);
     expect((await c.req("POST", "/v1/admin/tenants", { key: a.key, body: { slug: "during", name: "During", owner: { display_name: "O" } }, headers: { [ADMIN_STEP_UP_HEADER]: await a.up() } })).status).toBe(503);
+    // Signing in with an account waits too, and says what does work: the passkey.
+    for (const step of ["start", "finish"]) {
+      const o = await c.req("POST", `/v1/auth/oidc/google/${step}`, { body: { tenant: "alpha" } });
+      expect([o.status, o.json.code]).toEqual([503, "platform_frozen"]);
+      expect(o.json.error).toMatch(/Log in with your passkey/);
+    }
     // What only tightens passes the gate: a key revoked, a session ended (their own checks then answer).
     expect((await c.req("DELETE", "/v1/keys/k_nonexistent", { key: A.session })).status).not.toBe(503);
     expect((await c.req("GET", "/v1/invoices", { key: A.session })).status).toBe(200);

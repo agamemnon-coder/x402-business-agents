@@ -12,8 +12,9 @@
 export const APPROVAL_ANSWER_JS = String.raw`
 // --- An approval whose answer was lost, or answered "already" -------------------------------------------------------
 // No answer at all: fetch() threw (TypeError: "Failed to fetch", "Load failed", "NetworkError …"), or a gateway answered
-// 5xx in the engine's place. Either way the engine may have stored the approval.
-function answerLost(e){return !!e&&(e.name==='TypeError'||(typeof e.status==='number'&&e.status>=500))}
+// 5xx in the engine's place. Either way the engine may have stored the approval. The platform freeze also answers 503,
+// but as itself (code platform_frozen, ./platformFreeze.ts): the router refused before the engine saw anything.
+function answerLost(e){return !!e&&e.code!=='platform_frozen'&&(e.name==='TypeError'||(typeof e.status==='number'&&e.status>=500))}
 // The proposal's status, in the words the page has for it.
 const APPROVAL_STATES={PENDING_APPROVAL:'waiting',APPROVED:'approved',EXECUTING:'executing',EXECUTED:'paid',FAILED:'failed',EXPIRED:'expired',REJECTED:'rejected'};
 function approvalState(p){return p&&typeof p.status==='string'?(APPROVAL_STATES[p.status]||'closed'):'unknown'}

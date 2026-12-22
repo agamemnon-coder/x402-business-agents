@@ -7,6 +7,7 @@
 // Offboarding (offboardTenant) closes a company after its export and minimises the personal data around the books at
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
+import { closingKeysMarker } from "./closing.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
 import { logEvent } from "./log.js";
@@ -14,7 +15,7 @@ import { ensureRecoveryTable } from "./recovery.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { ensureSessionsTable } from "./sessions.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
-import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
+import { TENANT_TABLES, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /**
  * The privacy notice a person accepts when they enrol their passkey (ASVS V8.3.3: clear language, and opt-in consent
@@ -25,6 +26,12 @@ import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 export const PRIVACY_NOTICE = { version: "2026-11-30", path: "/privacy" } as const;
 
 export class PrivacyRefused extends Error {}
+
+/**
+ * A name no company may take: the purge keeps a purged company's row under "[purged]" and passes that name by, and /try's
+ * sweep uses "[swept]". A company called so would never be deleted.
+ */
+export const isTombstoneName = (name: string): boolean => /^\s*\[\s*(purged|swept)\s*\]\s*$/i.test(name);
 
 /** A legal hold on the company's records (P15-017, migration 0026), or null. */
 export async function legalHold(sql: Sql, tenantId: string): Promise<{ reason: string; set_by: string; set_at: string } | null> {
@@ -252,14 +259,18 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
 /** When a closed company is purged: the end of the grace period, or, on its archive instruction, the archive's day. */
 const purgeAfter = async (sql: Sql, tenantId: string, now: Date, archive: boolean): Promise<string> => archive ? retentionDay(sql, tenantId, now) : graceDay(now);
 
-/** Closing without the minimisation of offboarding: access ends; the books go after the grace period (30 Nov, item 4). */
-export async function closeTenant(sql: Sql, tenantId: string, now: Date): Promise<{ closed_at: string; purge_after: string }> {
+/**
+ * Closing without the minimisation of offboarding: access ends; the books go after the grace period (30 Nov, item 4).
+ * `engine`: the company has one, so the marker of its approval keys is stored in the same write (./closing.ts): they go
+ * right after it, not only with the purge.
+ */
+export async function closeTenant(sql: Sql, tenantId: string, now: Date, engine = false): Promise<{ closed_at: string; purge_after: string }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
   if (t.closed_at) throw new PrivacyRefused("this company's account is already closed");
   const purge_after = await purgeAfter(sql, tenantId, now, false);
   const iso = now.toISOString();
-  await sql.batch(closeStatements(tenantId, iso, purge_after));
+  await sql.batch([...closeStatements(tenantId, iso, purge_after), ...(engine ? [closingKeysMarker(tenantId, iso)] : [])]);
   return { closed_at: iso, purge_after };
 }
 
@@ -275,7 +286,8 @@ export interface OffboardResult {
   purge_after: string;
   /** The company's instruction to archive its books (30 Nov, item 4), or null: then they go after the grace period. */
   archive: ArchiveInstruction | null;
-  export_id: string;
+  /** The export the owner took first; null when Purser closed an ended pilot. */
+  export_id: string | null;
   people_pseudonymised: number;
   passkeys_removed: number;
   sign_in_links_removed: number;
@@ -297,7 +309,7 @@ export interface OffboardResult {
  * Refused unless `confirm` is the company's address and `exportId` is a staged export of this company, still open and
  * already downloaded. Who may ask (a signed-in owner, passkey fresh) is the route's and the router's (cloud/src/stepUp.ts).
  */
-export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string; confirm: string; exportId: string; now: Date; archiveYears?: typeof ARCHIVE_YEARS }): Promise<OffboardResult> {
+export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string; confirm: string; exportId: string; now: Date; archiveYears?: typeof ARCHIVE_YEARS; engine?: boolean }): Promise<OffboardResult> {
   const db = new TenantDb(sql, a.tenantId);
   const t = await sql.first<{ slug: string; closed_at: string | null }>("SELECT slug, closed_at FROM tenants WHERE id = ?", [a.tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
@@ -312,6 +324,43 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   if (a.archiveYears !== undefined && a.archiveYears !== ARCHIVE_YEARS) throw new PrivacyRefused(`an archive instruction keeps the books ${ARCHIVE_YEARS} years, no other period`);
   const archive: ArchiveInstruction | null = a.archiveYears ? { years: ARCHIVE_YEARS, instructed_by: a.by, instructed_at: iso } : null;
   const purge_after = await purgeAfter(sql, a.tenantId, a.now, archive !== null);
+  // The guard goes first and is checked at commit: the company is still open, its export still open and downloaded.
+  const guard = { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'offboard' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
+          AND NOT EXISTS (SELECT 1 FROM legal_holds WHERE tenant_id = ?)
+          AND EXISTS (SELECT 1 FROM exports WHERE tenant_id = ? AND id = ? AND status = 'ready' AND expires_at > ? AND downloaded_at IS NOT NULL)), ?)`,
+  params: [a.tenantId, `ob_${iso}_${crypto.randomUUID()}`, a.tenantId, a.tenantId, a.tenantId, a.exportId, iso, iso] };
+  try {
+    return await leave(sql, { tenantId: a.tenantId, by: a.by, now: a.now, purge_after, archive, exportId: a.exportId, guard, engine: a.engine });
+  } catch (e) {
+    if (e instanceof WriteConflict) throw new PrivacyRefused("the company was closed or put under a legal hold, or its export ended, while this was asked; nothing was changed");
+    throw e;
+  }
+}
+
+/**
+ * A pilot that ended and was not extended (./pilotEnd.ts, 21 Dec 2026): closed as offboarding closes a company, by
+ * Purser and without an export of the owner's, which they were told to take twice before. The bookkeeping stays through
+ * the same grace period and is then purged. Checked at commit: the company is still open, under no legal hold, is still
+ * a pilot, and its window still ended before `endedBefore` (a hold or an extension at the same moment wins).
+ */
+export async function offboardEndedPilot(sql: Sql, a: { tenantId: string; endedBefore: string; now: Date; engine?: boolean }): Promise<OffboardResult | null> {
+  if (await legalHold(sql, a.tenantId)) return null;
+  const iso = a.now.toISOString(), id = a.tenantId;
+  const guard = { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'pilot-end' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
+      AND NOT EXISTS (SELECT 1 FROM legal_holds WHERE tenant_id = ?)
+      AND EXISTS (SELECT 1 FROM company_modes WHERE tenant_id = ? AND id = 'main' AND pilot = 1) AND EXISTS (SELECT 1 FROM pilot_window WHERE tenant_id = ? AND ends_at <= ?)), ?)`,
+  params: [id, `pe_${iso}_${crypto.randomUUID()}`, id, id, id, id, a.endedBefore, iso] };
+  try {
+    return await leave(sql, { tenantId: id, by: "purser", now: a.now, purge_after: graceDay(a.now), archive: null, exportId: null, guard, engine: a.engine });
+  } catch (e) {
+    if (e instanceof WriteConflict) return null;
+    throw e;
+  }
+}
+
+/** What leaving does, whoever asked (offboardTenant's and offboardEndedPilot's): one transaction, `guard` first. */
+async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; purge_after: string; archive: ArchiveInstruction | null; exportId: string | null; guard: Stmt; engine?: boolean | undefined }): Promise<OffboardResult> {
+  const db = new TenantDb(sql, a.tenantId), iso = a.now.toISOString(), { purge_after, archive } = a;
   await ensureSessionsTable(sql);
   await ensureRecoveryTable(sql);
   const people = await db.count("users");
@@ -321,13 +370,11 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks"));
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
   const detail = { export_id: a.exportId, purge_after, archive, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
-  try {
-    await db.apply([
-      // The guard goes first and is checked at commit: the company is still open, its export still open and downloaded.
-      { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'offboard' WHERE (SELECT closed_at FROM tenants WHERE id = ?) IS NULL
-          AND EXISTS (SELECT 1 FROM exports WHERE tenant_id = ? AND id = ? AND status = 'ready' AND expires_at > ? AND downloaded_at IS NOT NULL)), ?)`,
-        params: [a.tenantId, `ob_${iso}_${crypto.randomUUID()}`, a.tenantId, a.tenantId, a.exportId, iso, iso] },
+  await db.apply([
+      a.guard,
       ...closeStatements(a.tenantId, iso, purge_after),
+      // The approval keys in the company's engine go right after this write (./closing.ts), and until then this says so.
+      ...(a.engine ? [closingKeysMarker(a.tenantId, iso)] : []),
       // People: a pseudonym for the name, no e-mail. The id stays, so the records that name it still read.
       { sql: "UPDATE users SET display_name = 'Former member ' || id, email = NULL, erased_at = COALESCE(erased_at, ?) WHERE tenant_id = ?", params: [iso, a.tenantId] },
       db.delete("credentials", {}),
@@ -342,11 +389,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
       db.delete("chat_hooks", {}),
       { sql: "UPDATE alert_deliveries SET target_mask = '[removed]' WHERE tenant_id = ?", params: [a.tenantId] },
       db.insert("security_events", { id: `se_${iso}_offboard`.replace(/[^A-Za-z0-9_]/g, "x"), at: iso, kind: "company.offboarded", actor: a.by, detail_json: JSON.stringify({ ...detail, kept_until_purge: STATUTORY_TABLES }) }),
-    ]);
-  } catch (e) {
-    if (e instanceof WriteConflict) throw new PrivacyRefused("the company was closed, or its export ended, while this was asked; nothing was changed");
-    throw e;
-  }
+  ]);
   return { closed_at: iso, ...detail, kept_until_purge: STATUTORY_TABLES };
 }
 
@@ -356,7 +399,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs"] as const;
+export const EDGE_TENANT_TABLES = ["closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
@@ -372,6 +415,7 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
   legal_holds: "a hold outlives nothing: while it is set the purge passes the company by; the platform releases it, and the row goes then",
   pilot_kyb: "the business identity check has its own retention, to 31 December of the seventh year after the check (keep_until), deleted by the daily job (pruneKyb)",
   security_log: "the platform's own security log, kept a year by a database trigger and pruned by the daily job (pruneSecurityLog), never per company",
+  pilot_end: "the days an ended pilot was told, closed and deleted, and the receipt its owners check the deletion with: no name, address or figure of the company; it is the proof of the purge",
   try_companies: "the hands-on demo's made-up companies, wiped by their own sweep after 24 hours (sweepTry); never a real company",
   try_resv: "the hands-on demo's reservations, counts only, swept with the demo (sweepTry); never a real company",
 };

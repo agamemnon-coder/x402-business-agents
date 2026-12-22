@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 230,
+  "network": 231,
   "process": 144,
   "file-write": 475,
   "dynamic-code": 15,
@@ -1075,7 +1075,7 @@
    "file-write": 2
   },
   "cloud/src/oidc.ts": {
-   "network": 1,
+   "network": 2,
    "file-write": 1
   },
   "cloud/src/tlsProbe.ts": {

@@ -33,7 +33,7 @@ const COLUMNS = {
   alert_deliveries: ["id", "event_key", "invoice_id", "channel", "target_id", "target_mask", "status", "attempts", "http_status", "provider_ref", "created_at", "updated_at"],
   chat_hooks: ["id", "url", "created_at", "created_by", "consecutive_failures", "last_attempt_at", "last_status", "disabled_at"],
   books_pushes: ["provider", "invoice_id", "remote_id", "pushed_at", "pushed_by"],
-  identity_links: ["provider", "issuer", "subject", "user_id", "email", "linked_at"],
+  identity_links: ["provider", "issuer", "subject", "user_id", "email", "account", "linked_at"],
   evidence_sinks: ["id", "endpoint", "bucket", "region", "prefix", "access_key_id", "credential", "created_at", "created_by", "seq", "head", "last_attempt_at", "last_status", "last_key", "consecutive_failures"],
   awx_accounts: ["id", "account_id", "status", "business_name", "country_code", "created_at", "created_by", "updated_at", "event_at", "request_id", "attempt", "consent_by", "consent_at", "consent_terms"],
   invoice_work: ["id", "invoice_id", "kind", "by_user", "at", "text"],
@@ -55,7 +55,7 @@ const COLUMNS = {
   // into another company (cloud/src/restore.ts NOT_RESTORED): a pilot's practice record does not carry over.
   pilot_program: ["id", "started_at", "started_by", "pace", "clock_ms", "clock_at", "total", "released", "stopped", "manual_minutes", "updated_at"],
   pilot_releases: ["seq", "released_at", "scenario", "fraud", "filed", "invoice_id", "status", "payable", "findings", "doc", "ms"],
-  claude_reads: ["doc", "reader", "reason", "started_at", "ms"],
+  claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
@@ -114,7 +114,7 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired; nothing else). */
 const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces"]);
 
-export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] };
+export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;
 export interface Stmt { sql: string; params: SqlValue[] }
 
@@ -132,6 +132,10 @@ function whereSql(table: Table, tenantId: string, where: Where): Stmt {
       if (v.in.length === 0) { parts.push("0"); continue; }
       parts.push(`${c} IN (${v.in.map(() => "?").join(", ")})`);
       params.push(...v.in);
+    } else if (v !== null && typeof v === "object" && "has" in v) {
+      // The words a person typed in the search, anywhere in the column: its % and _ are letters, not wildcards.
+      parts.push(`${c} LIKE ? ESCAPE '\\'`);
+      params.push(`%${v.has.replace(/[\\%_]/g, "\\$&")}%`);
     } else if (v !== null && typeof v === "object" && "op" in v) {
       parts.push(`${c} ${v.op} ?`);
       params.push(v.v);

@@ -447,6 +447,11 @@ are recorded with `alarm: "no: …"` and raise none (v1.7.0; they filled purser-
 new test company starting its checkpoints (`first_use`), and its confirmation reaching no alert target (a /try company
 has none).
 
+The platform's alarm rule is the same for every other company. What a **company's own** Security centre says is softer
+for what a new company always has (21 December 2026, `cloud/src/securitySignals.ts`): its first `first_use` and a
+confirmation with no channel set up yet are shown as things to set up, not as an alarm. A later `first_use`, a removed
+channel or a failed delivery is an alarm there too.
+
 - **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
   With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
   (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
@@ -601,7 +606,8 @@ Someone else got into a company's account (a stolen phone with an unlocked passk
    export a day; a manifest download is recorded as `export.downloaded`.
 2. **No owner can sign in:** owner recovery (next section).
 3. **Stop everything for the company** (last resort, the owners' own decision): `POST /v1/close` ends all access at
-   once and keeps the records for the retention period. It cannot be undone from the API. Not yet exercised outside
+   once and keeps the records for the retention period. Its engine pays nothing more, also not a payment that was signed
+   and waits in its cancel window; a payout already sent is still looked up. It cannot be undone from the API. Not yet exercised outside
    the tests (`test/cloud-retention.test.ts`).
 
 Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. A compromised cloud account cannot pay anyone real; real payments still need the CFO's

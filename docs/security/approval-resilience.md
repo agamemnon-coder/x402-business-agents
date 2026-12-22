@@ -112,6 +112,13 @@ Each one fails safe: nothing is paid twice. What is still open is named in its i
   (`src/finance/reconcile.ts`); the next follow-up records the return without a person. Nothing is sent again. Purser
   Cloud's engine runs the same comparison hourly for payouts at Airwallex `PAID` within 7 days, on its object's alarm, and
   writes the row once (`src/payouts/reconcileOpen.ts`). Proof: `test/approval-resilience-webhook-reconcile.test.ts` "E. …"; `test/cloud-engine-reconcile.test.ts` "E: …".
+- **F. Closed in Purser Cloud (22 December): the company closes while a signed payment waits.** The cancel window's alarm
+  would have paid it after the close when the approval keys were not dropped yet (the engine was away, or a legal hold
+  came right after). Whether the company is open is now asked in the cloud's database on every call of its engine, in
+  the object's alarm (before a window is paid and before anything is resumed) and at the rail right before each create
+  (`cloud/src/engine/closedCompany.ts`). A closed company's engine only drops the approval keys, wipes, and looks up
+  payouts already at Airwallex; a company whose row cannot be read is not open. Proof: `test/cloud-engine-reconcile.test.ts`
+  "a closed company's Durable Object" and `test/company-closed-engine.test.ts`.
 
 ## Run it
 

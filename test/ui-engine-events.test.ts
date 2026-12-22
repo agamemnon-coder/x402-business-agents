@@ -171,7 +171,9 @@ describe("the page's copy of the same code", () => {
       const ctx: Record<string, unknown> = {};
       const events = NAMES.flatMap((name) => PAYLOADS.map((p) => row(name, p))).concat([row("setting.changed", {})]);
       new Script(`const L=${JSON.stringify({ lang, m: MESSAGES[lang], data: lang === "nl" ? DATA_NL : {} })};${I18N_JS};${EVENT_LINE_JS};const line=eventLineOf(L.m,ma);out=JSON.stringify(${JSON.stringify(events)}.map(line))`).runInNewContext(ctx);
-      expect(JSON.parse(ctx.out as string)).toEqual(events.map((e) => eventLine(e, lang)));
+      // The page writes the sign (€1,850.00, 21 Dec 2026), the server's line the code (EUR 1,850.00): the same amount.
+      const code = (s: string) => s.replace(/\u00a0/g, " ").replace(/([€£$])\s?(?=\d)/g, (_m, c: string) => (lang === "nl" && c === "€" ? "€ " : `${{ "€": "EUR", "£": "GBP", $: "USD" }[c]} `));
+      expect((JSON.parse(ctx.out as string) as { text: string }[]).map((l) => ({ ...l, text: code(l.text) }))).toEqual(events.map((e) => { const l = eventLine(e, lang); return { ...l, text: l.text.replace(/\u00a0/g, " ") }; }));
     }
   });
 });

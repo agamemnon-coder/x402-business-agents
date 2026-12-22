@@ -15,9 +15,9 @@
 // Plain functions over an injected fetch and clock, no imports but the shared checks: the Worker bundles this file,
 // and test/uptime-monitor.test.ts runs it with fake clocks and answers.
 
-import { runChecks, percentile, STATUS_CLOUD, STATUS_PAGES, STATUS_SITE, type CheckRow, type CheckTarget, type FetchLike } from "./syntheticChecks.js";
+import { runChecks, percentile, STATUS_APP, STATUS_CLOUD, STATUS_PAGES, STATUS_SITE, type CheckRow, type CheckTarget, type FetchLike } from "./syntheticChecks.js";
 
-export type Host = "kit11" | "purser-try";
+export type Host = "kit11" | "purser-try" | "purser-cloud";
 export interface UptimeTarget extends CheckTarget {
   host: Host;
   /** The objective for this address's p95 time to the full answer, over 24 hours. */
@@ -58,6 +58,12 @@ export const UPTIME_TARGETS: readonly UptimeTarget[] = [
   },
   {
     key: "try_health", host: "purser-try", label: "purser-try API health (/v1/health)", method: "GET", url: `${STATUS_CLOUD}/v1/health`, p95_ms: API_P95_MS,
+    expect: "200, JSON whose ok is true (its database and document store answer)", pass: (status, _t, body) => status === 200 && obj(parsed(body))?.ok === true,
+  },
+  // Purser Cloud itself, where customers log in (21 Dec 2026).
+  { key: "app_home", host: "purser-cloud", label: "app.purseragent.com /", method: "GET", url: `${STATUS_APP}/`, expect: "200, an HTML page", pass: isHtml, p95_ms: PAGE_P95_MS },
+  {
+    key: "app_health", host: "purser-cloud", label: "app.purseragent.com API health (/v1/health)", method: "GET", url: `${STATUS_APP}/v1/health`, p95_ms: API_P95_MS,
     expect: "200, JSON whose ok is true (its database and document store answer)", pass: (status, _t, body) => status === 200 && obj(parsed(body))?.ok === true,
   },
 ];

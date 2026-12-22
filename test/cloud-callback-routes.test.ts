@@ -95,6 +95,12 @@ async function newSupplier(vendor: string, no: string, iban: string, bic: string
   expect(sup.status, JSON.stringify(sup.json)).toBe(201);
   const add = sup.json.proposal as { id: string; terms_sha256: string; challenge: string };
   expect((await c.req("POST", `/v1/engine/proposals/${add.id}/approve`, { key: s1, body: { terms_sha256: add.terms_sha256, credential: sign(phone, add.challenge) } })).json.status).toBe("cosigned");
+  // The portal's seal (cloud/src/consolePayment.ts sealStateOf) reads who signed from here: this person's own key, and not the next one's.
+  const by = ((await c.req("GET", `/v1/engine/proposals/${add.id}`, { key: s2 })).json.proposal as { cosigned_by?: string[] }).cosigned_by!;
+  const keysOf = async (key: string) => ((await c.req("GET", "/v1/engine", { key })).json.my_passkeys as { credential_id: string }[]).map((k) => k.credential_id);
+  expect(by).toHaveLength(1);
+  expect(await keysOf(s1)).toContain(by[0]);
+  expect(await keysOf(s2)).not.toContain(by[0]);
   expect((await c.req("POST", `/v1/engine/proposals/${add.id}/approve`, { key: s2, body: { terms_sha256: add.terms_sha256, credential: sign(olgaKey, add.challenge) } })).json.status).toBe("approved");
 }
 

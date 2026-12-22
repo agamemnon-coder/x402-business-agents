@@ -124,7 +124,7 @@ function cardFace(x){
     x.last4?pcEl('text',{class:'ac-net txt',x:394,y:234,'text-anchor':'end',transform:'skewX(-10)','transform-origin':'394 234','font-family':'Arial Black,'+CARD_FONT,'font-weight':900,'font-size':17,'letter-spacing':.6,fill:'url(#pc-vs)'},'VISA'):null,
     pcEl('use',{href:'#pc-sheen'})]);
   face.append(art,el('span','ac-shine'));
-  const C=x.currency?cur(x.currency)+' ':'';
+  const C=x.currency?cur(x.currency)+gap(x.currency):'';
   face.setAttribute('role','img');
   face.setAttribute('aria-label',[x.name,x.last4?'•••• '+x.last4:dw('no_card'),x.statusText,x.spent!==null&&x.cap>0?C+cents(x.spent)+' '+dw('of',{cap:C+cents(x.cap)}):null,x.last4?honestOf(x):null].filter(Boolean).join(', '));
   return face}
@@ -134,7 +134,7 @@ function pcEl(tag,attrs,kids){const e=document.createElementNS('http://www.w3.or
 const honestOf=(x)=>x.demo?dw('sim_card'):dw('sbx_card');
 // Under the card, in small muted words: its status and honesty label, then what it spent of its month's limit on a thin meter.
 function cardMeta(x,tail){
-  const C=x.currency?cur(x.currency)+' ':'';
+  const C=x.currency?cur(x.currency)+gap(x.currency):'';
   const st=el('p','dk-st',[el('i','dk-dot '+x.status),el('span','',x.statusText),x.last4?el('span','dk-hon',honestOf(x)):null,tail||null].filter(Boolean));
   if(!(x.spent!==null&&x.cap>0))return el('div','dk-meta',st);
   const bar=el('span','ac-bar'+(x.spent>=x.cap?' full':''));const f=el('span','');bar.append(f);f.dataset.w=Math.min(100,x.spent/x.cap*100).toFixed(1);
@@ -172,7 +172,7 @@ function negoBand(){
   const steps=el('ol','dk-nsteps');steps.hidden=true;
   const band=el('section','card dk-nego',[el('div','dk-nh',[el('div','dk-nav',[el('span','dk-sw p-'+styleOf('sourcing')),el('span','dk-sw sup')]),el('div','',[el('p','dk-neb',[el('span','dk-nchip',dw('nego_eb'))]),el('h2','',dw('nego_h')),el('p','sub',dw('nego_sub'))]),go]),steps]);
   api('/v1/negotiation/recorded').then((n)=>{if(!n||!Array.isArray(n.turns)||!n.turns.length||!band.isConnected)return;
-    const C=cur(n.currency)+' ',amt=(a)=>C+cents(toCents(a));
+    const C=cur(n.currency)+gap(n.currency),amt=(a)=>C+cents(toCents(a));
     const inv=el('li','dk-ns inv',[el('span','dk-nw',dw('n_inv')),el('b','num',amt(n.amount)),el('span','dk-nd',n.supplier)]);
     const turns=n.turns.map((tn,i)=>{const deal=tn.accept&&tn.ok;const li=el('li','dk-ns '+(tn.who==='sourcing'?'us':'them')+(tn.ok?'':' bad')+(deal?' deal':''),[
       el('span','dk-nw',tn.who==='sourcing'?dw('n_you'):dw('n_sup')),el('b','num',deal?dw('n_agreed')+' · '+amt(tn.amount):amt(tn.amount)),

@@ -245,7 +245,7 @@ function componentsHtml(): string {
   const comps: Comp[] = [
     { key: "site", icon: "globe", name: "Site", from: "This site's /health, read as the page opens", chip: { id: "st-c-site", text: "Not read yet" } },
     { key: "relay", icon: "arrow-left-right", name: "Relay and runner", from: "/health: whether the live runner syncs", chip: { id: "st-c-relay", text: "Not read yet" } },
-    { key: "cloud", icon: "database", name: "Purser Cloud", from: "purser-try: sign-in, API health and the /try API, checked hourly", chip: { text: "Hourly checks" } },
+    { key: "cloud", icon: "database", name: "Purser Cloud", from: "app.purseragent.com and the demo: log-in, API and /try, checked hourly", chip: { text: "Hourly checks" } },
     { key: "mcp", icon: "link-2", name: "MCP server", from: "MCP initialize on Purser Cloud, checked hourly", chip: { text: "Hourly checks" } },
     { key: "airwallex", icon: "landmark", name: "Airwallex sandbox", from: "Newest run on record:", chip: notLive, run: newestWith(all, "Airwallex") },
     { key: "alta", icon: "landmark", name: "Alta testnet", from: "Newest run on record:", chip: notLive, run: newestWith(all, "Alta") },

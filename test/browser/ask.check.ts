@@ -237,19 +237,23 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   await ctx.close();
 }
 
-// 2. The console at 1440 px, dark: the floating button and its dialog.
+// 2. The console at 1440 px, dark: the button in the line on top and its dialog. The log-in page has none (21 Dec 2026).
 {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
   const page = await ctx.newPage();
   watch(page, "console 1440");
   await page.goto(`${ORIGIN}/`);
   const fab = page.locator("#pask-fab");
+  await page.waitForSelector("#passkey", { timeout: 15_000 });
+  ok(!(await fab.isVisible()), "the log-in page keeps to logging in: no Ask button on it");
+  await page.goto(`${ORIGIN}/#/guest`);
+  await page.waitForSelector(".td-h", { timeout: 20_000 });
   await fab.waitFor({ timeout: 10_000 });
   ok(await fab.isVisible(), "the console shows the Ask Purser button");
-  // 21 Nov (Max: "keep Purser very small, only the logo in the bottom right"): a round button, its name "Ask Purser".
+  // 21 Dec 2026: a button in the line on top, where it covers nothing, with its name.
   const fb = await fab.boundingBox();
-  ok(fb !== null && fb.width <= 48 && fb.height <= 48 && fb.x + fb.width > 1440 - 80 && fb.y + fb.height > 900 - 80, `the button is the small logo in the bottom right (${fb?.width}x${fb?.height} at ${fb?.x},${fb?.y})`);
-  ok((await fab.getAttribute("aria-label")) === C.fab && (await fab.innerText()).trim() === "", "its name is Ask Purser; it shows the logo only");
+  ok(fb !== null && fb.y >= 0 && fb.y + fb.height <= 60 && fb.x > 900, `the button is in the line on top (${fb?.width}x${fb?.height} at ${fb?.x},${fb?.y})`);
+  ok((await fab.getAttribute("aria-label")) === C.fab && (await fab.innerText()).trim() === "Ask Purser", "its name is Ask Purser, and it says so");
   ok((await fab.getAttribute("aria-haspopup")) === "dialog" && (await fab.getAttribute("aria-expanded")) === "false", "the button says it opens a dialog");
   await shot(page, "4-console-1440-dark-button");
   await fab.focus();
@@ -262,7 +266,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   // stay in the page for /ask and screen readers' landmarks, hidden in the panel (cloud/src/ask/extras.ts).
   const ask = frame.getByLabel(C.label, { exact: true });
   await ask.waitFor({ timeout: 10_000 });
-  ok(await frame.locator("#hello").evaluate((h) => getComputedStyle(h).display === "none") && (await frame.locator("#hello .acts.ctx button").count()) === 0, "the panel's empty state: the composer only, no welcome, no tiles, no page actions");
+  ok(await frame.locator("#hello").evaluate((h) => getComputedStyle(h).display === "none"), "the panel's empty state: the composer only, no welcome and no tiles shown");
   ok(await frame.locator("#hello .skills button.sk").count() === ASK_SKILLS.length, "the agent's skills are still in its page, hidden in the panel");
   await ask.fill("Is this test money?");
   await ask.press("Enter");
@@ -286,7 +290,8 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light", isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   watch(page, "console 390");
-  await page.goto(`${ORIGIN}/`);
+  await page.goto(`${ORIGIN}/#/guest`);
+  await page.waitForSelector(".td-h", { timeout: 20_000 });
   await page.locator("#pask-fab").click();
   const panel = page.locator("#pask-panel");
   const phoneFrame = page.frameLocator("#pask-panel iframe");

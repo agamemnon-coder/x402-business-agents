@@ -18,12 +18,13 @@ import { d1Sql } from "../cloud/src/store.js";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
     openHost: async (_ctx: unknown, _env: unknown, tenantId: string) => {
       if (host.failNextOpen) { host.failNextOpen = false; throw new Error("the engine did not start"); }
+      await host.openGate;
       host.opened.push(tenantId);
       return { api: {
         status: async () => ({ mode: "test_money", for: tenantId }),
@@ -150,6 +151,31 @@ describe("a company's engine object", () => {
     host.gate = null;
   });
 
+  it("an alarm that comes while a wipe is under way opens no engine: nothing is made again of what the wipe takes away", async () => {
+    const { storage: s, db } = storage();
+    Object.assign(s, { setAlarm: async () => {} });
+    const o = await object(s) as TestObject & { alarm(): Promise<void> };
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    // The hourly reconciliation is due, and the storage's deletion is slow: the engine is forgotten, its rows still there.
+    db.prepare("INSERT INTO do_state (key, value) VALUES ('reconcile_at', '1')").run();
+    db.exec("CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL) WITHOUT ROWID");
+    db.prepare("INSERT INTO do_resume (key, due) VALUES ('start', 1)").run();
+    const drop = s.deleteAll;
+    let deleting = () => {}, go = () => {};
+    const reached = new Promise<void>((r) => { deleting = r; }), slow = new Promise<void>((r) => { go = r; });
+    s.deleteAll = async () => { deleting(); await slow; await drop(); };
+    host.opened = [];
+    const wiping = o.call(A, "wipe", []);
+    await reached;
+    await o.alarm();
+    expect(host.opened).toEqual([]);
+    go();
+    expect(await wiping).toEqual({ ok: true, value: undefined });
+    // The alarm after it finds nothing of the company.
+    await o.alarm();
+    expect(host.opened).toEqual([]);
+  });
+
   it("wipes after the calls that are still running, forgets the engine and whose it was, and starts anew", async () => {
     const { storage: s, db } = storage();
     const o = await object(s);
@@ -217,12 +243,43 @@ describe("a company's engine object", () => {
   });
 });
 
+describe("a closed company's alarm opens its engine to look up what was sent", () => {
+  it("that open counts as running: a wipe that arrives meanwhile waits for it", async () => {
+    const { storage: s } = storage();
+    Object.assign(s, { setAlarm: async () => undefined, deleteAlarm: async () => undefined });
+    const cloud = new Database(":memory:");
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Alpha')").run(A);
+    const DB = d1(cloud);
+    expect((await (await object(s, { DB })).call(A, "status", [])).ok).toBe(true);
+    cloud.prepare("UPDATE tenants SET closed_at = '2026-12-22T00:00:00Z' WHERE id = ?").run(A);
+    // A new object (the engine not loaded): its alarm opens the engine, and that open is slow.
+    const o = await object(s, { DB }) as TestObject & { alarm(): Promise<void> };
+    let release = () => {};
+    host.openGate = new Promise<void>((r) => { release = r; });
+    try {
+      const alarm = o.alarm();
+      await new Promise((r) => setTimeout(r, 10));
+      const wiping = o.call(A, "wipe", []);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(s.wiped, "the wipe waits for the open").toBe(0);
+      release();
+      expect(await wiping).toEqual({ ok: true, value: undefined });
+      await alarm;
+      expect(s.wiped).toBe(1);
+    } finally { release(); host.openGate = null; }
+  });
+});
+
 describe("the platform freeze at the object's alarm (review 1.1)", () => {
   it("while the freeze stands, or cannot be read, the alarm retries nothing due and keeps its windows; lifted, it pays what is due", async () => {
     const { storage: s, db } = storage();
     const alarms: number[] = [];
     Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); } });
     const cloud = new Database(":memory:");
+    // The company's row, which the object asks before every action: open (cloud/src/engine/closedCompany.ts).
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Alpha')").run(A);
     const DB = d1(cloud);
     const o = await object(s, { DB }) as TestObject & { alarm(): Promise<void> };
     const past = new Date(Date.now() - 1_000).toISOString();
@@ -286,7 +343,7 @@ describe("the Worker's stub of a company's engine", () => {
   it("has every action of the interface, each one call across the stub with the company's id", async () => {
     const engine = engineStubs(ns)(A);
     expect(Object.keys(engine).sort()).toEqual([...ENGINE_METHODS].sort());
-    expect(ENGINE_METHODS).toHaveLength(84); // 22 Dec 2026: rejectionFrees, the invoices a rejection sets free (bound to its confirmation); readFiled, a filed document read by its SHA-256 (cloud/src/a2aCounterparty.ts). 21 Dec 2026: rejectInvoice, releaseCopyMatch, askPayeeBank (round 7: a person ends a possible invoice clone's hold, or asks the payee's bank again). 21 Dec 2026: sandboxDocument, an A2A task's document as the engine holds it (cloud/src/a2aCounterparty.ts). 12 Dec (X-591-053): notaryDeviceView, the remote attestation view.// 12 Dec (X-PLAN-103): moneySlo, the company's money SLIs from its own ledger. 12 Dec (P07-020): notaryReenrolRequest, notaryReenrolConfirm, notaryReenrolCancel, a lost laptop's TPM re-enrolled by two people (src/notary/deviceFeed.ts). 10 Dec: evidence and evidenceReveal, a payment's dispute evidence pack (src/evidence/disputePack.ts). 10 Dec (X-PLAN-098, X-PLAN-099): securitySettings and changeSecurity, the Security settings area (src/policy/securitySettings.ts). 10 Dec: fileSandbox and sandboxReset, the pilot sandbox (src/engine/sandboxDocs.ts). 10 Dec: alarmPause, the alarm pause a critical alarm arms for at most an hour (src/policy/alarmPause.ts). 10 Dec (X-PLAN-062): callbacks, callbackContactAdd, callbackOpen, callbackStatement, callbackRecord, the call-back of a new or changed payee account. 4 Dec: notaryDevice, notaryAttestNonce, notaryAttest, the attestation feed (src/notary/deviceFeed.ts). 4 Dec: notaryRevoke, the notary keys a lost-laptop report revoked (cloud/src/deviceLost.ts). 4 Dec: pqLegRecoveryRequest, pqLegRecoveryConfirm, pqLegRecoveryCancel, a lost leg's recovery (src/passkey/pqLegRecovery.ts). 4 Dec: guardHold, Sentinel Guard's hold on a payment inside the engine (cloud/src/guard.ts). 4 Dec: keyLog, the approver-key log (key transparency). 4 Dec: pqLegWraps, the hybrid default worker leg's wrapped seeds; pqLegStart, pqLegFinish, pqLegRevoke, the post-quantum leg beside the passkey (src/passkey/pqLeg.ts). camt.053: importBankStatement, a bank statement reconciled against the bank files (records and flags only). v1.7.0: bankFile, the bank file rail's read (src/payouts/bankFile.ts); dossier and dossierPdf, a payment's authorisation dossier, and shadow, the back-test (all read only). 2 Dec: revokeKey, an approval key stopped (approver continuity). 30 Nov (security review item 2): confirmation and releaseHold, the confirmation's hold. 30 Nov: proposeCooldown and cancel, the CFO's cancel window (layer 4). 26 Nov: agreed, a negotiation filed and recorded in one action (review); emergencyStop, the CFO's emergency stop. 15 Nov: negotiated, a negotiation's agreed invoice replacing the original. 14 Nov: exportPdf, the records as a PDF; clearHold and rejectHold, /try's sandbox override; payoutSimulate, Sandbox: move to PAID; then the Airwallex actions (addSupplier, proposeBatch, depositIn, airwallex)
+    expect(ENGINE_METHODS).toHaveLength(85); // 22 Dec 2026: payees, the payees on file with what their bank last said; rejectionFrees, the invoices a rejection sets free (bound to its confirmation); readFiled, a filed document read by its SHA-256 (cloud/src/a2aCounterparty.ts). 21 Dec 2026: rejectInvoice, releaseCopyMatch, askPayeeBank (round 7: a person ends a possible invoice clone's hold, or asks the payee's bank again). 21 Dec 2026: sandboxDocument, an A2A task's document as the engine holds it (cloud/src/a2aCounterparty.ts). 12 Dec (X-591-053): notaryDeviceView, the remote attestation view.// 12 Dec (X-PLAN-103): moneySlo, the company's money SLIs from its own ledger. 12 Dec (P07-020): notaryReenrolRequest, notaryReenrolConfirm, notaryReenrolCancel, a lost laptop's TPM re-enrolled by two people (src/notary/deviceFeed.ts). 10 Dec: evidence and evidenceReveal, a payment's dispute evidence pack (src/evidence/disputePack.ts). 10 Dec (X-PLAN-098, X-PLAN-099): securitySettings and changeSecurity, the Security settings area (src/policy/securitySettings.ts). 10 Dec: fileSandbox and sandboxReset, the pilot sandbox (src/engine/sandboxDocs.ts). 10 Dec: alarmPause, the alarm pause a critical alarm arms for at most an hour (src/policy/alarmPause.ts). 10 Dec (X-PLAN-062): callbacks, callbackContactAdd, callbackOpen, callbackStatement, callbackRecord, the call-back of a new or changed payee account. 4 Dec: notaryDevice, notaryAttestNonce, notaryAttest, the attestation feed (src/notary/deviceFeed.ts). 4 Dec: notaryRevoke, the notary keys a lost-laptop report revoked (cloud/src/deviceLost.ts). 4 Dec: pqLegRecoveryRequest, pqLegRecoveryConfirm, pqLegRecoveryCancel, a lost leg's recovery (src/passkey/pqLegRecovery.ts). 4 Dec: guardHold, Sentinel Guard's hold on a payment inside the engine (cloud/src/guard.ts). 4 Dec: keyLog, the approver-key log (key transparency). 4 Dec: pqLegWraps, the hybrid default worker leg's wrapped seeds; pqLegStart, pqLegFinish, pqLegRevoke, the post-quantum leg beside the passkey (src/passkey/pqLeg.ts). camt.053: importBankStatement, a bank statement reconciled against the bank files (records and flags only). v1.7.0: bankFile, the bank file rail's read (src/payouts/bankFile.ts); dossier and dossierPdf, a payment's authorisation dossier, and shadow, the back-test (all read only). 2 Dec: revokeKey, an approval key stopped (approver continuity). 30 Nov (security review item 2): confirmation and releaseHold, the confirmation's hold. 30 Nov: proposeCooldown and cancel, the CFO's cancel window (layer 4). 26 Nov: agreed, a negotiation filed and recorded in one action (review); emergencyStop, the CFO's emergency stop. 15 Nov: negotiated, a negotiation's agreed invoice replacing the original. 14 Nov: exportPdf, the records as a PDF; clearHold and rejectHold, /try's sandbox override; payoutSimulate, Sandbox: move to PAID; then the Airwallex actions (addSupplier, proposeBatch, depositIn, airwallex)
     expect(ENGINE_METHODS).toContain("retry");
     answer = { ok: true, value: { items: [], next: 7 } };
     expect(await engine.events(7, 50)).toEqual({ items: [], next: 7 });

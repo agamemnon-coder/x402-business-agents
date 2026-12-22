@@ -122,7 +122,7 @@ nl:{
   inv_h:'Facturen als token'}};
 function tw(k,v){const W=TL_W[NL?'nl':'en'];let s=k.split('.').reduce((o,p)=>o&&o[p],W);if(s===undefined)s=k.split('.').reduce((o,p)=>o&&o[p],TL_W.en);s=String(s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const TL_IC={issue:'scan-face',bind:'lock',use:'circle-check',reuse:'ban'};
-const tlMoney=(c,a)=>cur(c)+' '+a;
+const tlMoney=(c,a)=>cur(c)+gap(c)+a;
 // The lifecycle: four stops on a track, a token travelling along it, lit in turn once the panel is in view.
 function tlTrack(V){
   const amt=tlMoney(V.purchase.currency,V.purchase.amount);
