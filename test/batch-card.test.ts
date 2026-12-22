@@ -408,7 +408,7 @@ describe("every kind a person can sign", () => {
       expect(f.batch_card ? f.batch_card.lines[0]!.payee : f.facts[1]![1], kind).toContain(pays[1]);
       // Take the facts away, the amount, or the payee: no button, and a sentence that nothing is paid.
       const gone = f.batch_card ? [{ facts: [] }, { facts: f.facts }, { batch_card: { ...f.batch_card, totals: [] } }, { batch_card: { ...f.batch_card, lines: f.batch_card.lines.slice(1) } }, ...(["payee", "amount", "account"] as const).map((x) => ({ batch_card: { ...f.batch_card!, lines: [{ ...f.batch_card!.lines[0]!, [x]: "" }, ...f.batch_card!.lines.slice(1)] } }))]
-        : [{}, { facts: [] }, { facts: f.facts.slice(0, 1) }, { facts: [["Amount", ""], f.facts[1]] }, { facts: [f.facts[0], ["Payee", " "]] }];
+        : [{}, { facts: [] }, { facts: f.facts.slice(0, 1) }, { facts: [["Amount", ""], f.facts[1]] }, { facts: [f.facts[0], ["Payee", " "]] }, { facts: [f.facts[0], ["Payee", null]] }, { facts: [f.facts[0], ["Payee"]] }, { facts: [f.facts[0], null] }, { facts: [["Amount", 10], f.facts[1]] }];
       for (const g of gone) expect(said.noSign({ kind, ...g }), `${kind}: ${JSON.stringify(g).slice(0, 80)}`).toMatch(lang === "en" ? /no button to sign\. Nothing is paid\.$/ : /geen knop om te tekenen\. Er wordt niets betaald\.$/);
     }
   });

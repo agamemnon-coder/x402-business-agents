@@ -1,5 +1,5 @@
 {
-  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and the deployment's origin, RP id and mail domain set to placeholders first. Check a live page: npm run verify-approval-page -- <url>.",
+  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and what the deployment sets in the config tag (origin, RP id, mail domain, trial, sign-in providers, demo company, alerts) set to placeholders first; the check prints those. Check a live page: npm run verify-approval-page -- <url>.",
   "pages": [
     {
       "name": "approve",
@@ -29,14 +29,14 @@
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "dee37ea17381f9472d435ed913e0438cef7d355ff1459a3429d33b0f6f812641",
+      "sha256": "e3d9adae90daeb24cc7eb99bc1321f2b44967ce5fe2a3c4373914284d61522ad",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     },
     {
       "name": "cloud-approve",
       "path": "/approve/*",
       "served_by": "cloud",
-      "sha256": "e4ff39af2047d0fa4b6ef5d47c12ab56fda0e20c937dd31aafc66244f8489fab",
+      "sha256": "bdc72393ef99791450c82dc5a6d106122e586a0a6cfe1e2b67d69f490529c500",
       "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     }
   ]

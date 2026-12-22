@@ -8,8 +8,10 @@ import { FakeDocument, FakeElement, FakeText } from "./fakeDom.js";
 function giving<T extends FakeElement | FakeDocument>(at: T, make: (tag: string) => FakeElement, known: (q: string) => unknown = () => undefined): T {
   const made = new Map<string, unknown>(), none = () => undefined;
   const one = (q: string) => { if (!made.has(q)) made.set(q, known(q) ?? make("div")); return made.get(q); };
-  return Object.assign(at, { querySelector: one, querySelectorAll: () => [], ...(at instanceof FakeDocument ? { getElementById: (id: string) => one(`#${id}`), visibilityState: "visible", title: "", addEventListener: none } : { style: { setProperty: none }, isConnected: true, before: none }) });
+  return Object.assign(at, { querySelector: one, querySelectorAll: () => [], ...(at instanceof FakeDocument ? { getElementById: (id: string) => one(`#${id}`), visibilityState: "visible", title: "", addEventListener: none } : { style: { setProperty: none }, isConnected: true, before: none, setCustomValidity: none, reportValidity: none, scrollIntoView: none, getBoundingClientRect: () => ({ top: 0 }) }) });
 }
+
+export interface PageAnswer { status: number; json: unknown }
 
 export interface PageRun {
   origin: string;
@@ -17,7 +19,9 @@ export interface PageRun {
   meta?: string;
   /** What sessionStorage and localStorage hold. */
   stored?: Record<string, string>;
-  answer?: (method: string, path: string) => { status: number; json: unknown } | undefined;
+  answer?: (method: string, path: string, body?: string) => PageAnswer | Promise<PageAnswer> | undefined;
+  /** What setTimeout was given, for a test to run; without it nothing timed runs. */
+  timers?: (() => unknown)[];
   /** navigator.credentials: a test counts what asks for a passkey. */
   credentials?: object;
 }
@@ -35,12 +39,13 @@ export function runPage<F>(html: string, expose: string, o: PageRun): F {
   const g: Record<string, unknown> = {
     document: doc, sessionStorage: store, localStorage: store, location: { pathname: "/", origin: o.origin, href: `${o.origin}/`, hash: "", search: "" }, history: { state: null, replaceState: none, pushState: none },
     navigator: { language: "en", userAgent: "", credentials: o.credentials ?? {} }, PublicKeyCredential: function PublicKeyCredential() { /* there */ }, Node: FakeElement, HTMLElement: FakeElement, Text: FakeText,
-    crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none,
-    setTimeout: none, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, addEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
+    crypto: globalThis.crypto, performance, AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Blob, btoa, atob, console, scrollTo: none, innerHeight: 800,
+    setTimeout: (f: () => unknown) => { o.timers?.push(f); return 0; }, clearTimeout: none, setInterval: none, clearInterval: none, requestAnimationFrame: none, addEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }),
+    FileReader: class { result = ""; onload = none; readAsDataURL(f: Blob) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString("base64")}`; this.onload(); }); } },
     MutationObserver: class { observe = none; disconnect = none; }, IntersectionObserver: class { observe = none; disconnect = none; },
-    fetch: (path: string, init?: { method?: string }) => {
-      const a = o.answer?.(init?.method ?? "GET", String(path).replace(/\?.*$/, ""));
-      return a ? Promise.resolve({ ok: a.status < 400, status: a.status, headers: new Headers(), json: () => Promise.resolve(JSON.parse(JSON.stringify(a.json))), text: () => Promise.resolve(JSON.stringify(a.json)) }) : new Promise(() => undefined);
+    fetch: (path: string, init?: { method?: string; body?: string }) => {
+      const a = o.answer?.(init?.method ?? "GET", String(path).replace(/\?.*$/, ""), init?.body);
+      return a ? Promise.resolve(a).then((r) => ({ ok: r.status < 400, status: r.status, headers: new Headers(), json: () => Promise.resolve(JSON.parse(JSON.stringify(r.json))), text: () => Promise.resolve(JSON.stringify(r.json)) })) : new Promise(() => undefined);
     },
   };
   g.window = g; g.self = g;
