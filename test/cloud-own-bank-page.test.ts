@@ -16,7 +16,7 @@ import { OWN_BANK_WORDS, ownBankWords, type OwnBankStateName } from "../src/lib/
 import { consolePage } from "../cloud/src/console.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
-interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null }
+interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null; reopened?: true; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }
 interface Page {
   obState(o: Own): string; obSays(o: Own): [string, boolean?][]; payState(i: object, p: object | null): string;
   happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean; no?: boolean }[]; trailOf(i: object, entries: object[] | null): [string, string, string, string][];
@@ -28,6 +28,8 @@ const load = (nl: boolean): Page => runInNewContext(
 const EN = load(false), NL = load(true);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "waiting_cfo", proposal_id: "P-1", findings: [], ...o });
 const STATES: Own[] = [{ state: "filed" }, { state: "pending" }, { state: "booked", on: "2026-12-03" }, { state: "returned", on: "2026-12-04" }, { state: "check", flag: "amount_mismatch" }];
+/** An owner recorded that the bank paid it: the only sentence that says paid, and it says whose word it is. */
+const CONFIRMED: Own = { state: "confirmed" };
 /** "paid" said as a fact, not as "not paid". */
 const PAID = /(?<!not )(?<!nothing )\bpaid\b(?! from)|(?<!niet )\bbetaald\b/i;
 
@@ -49,6 +51,24 @@ describe("where a bank file stands, in one sentence", () => {
     for (const o of STATES) expect(EN.trailOf(inv({ own_bank: { on: null, flag: null, ...o } }), [])[3]![2], o.state).toBe("now");
     expect(EN.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/books do not follow your bank statement yet/);
     expect(NL.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/boeken volgen je bankafschrift nog niet/);
+  });
+  it("what an owner recorded of the bank reads as such: paid is never \"not paid yet\", and not paid warns before a second upload", () => {
+    expect([EN.obState(CONFIRMED), NL.obState(CONFIRMED)]).toEqual(["Your bank paid it, an owner recorded", "Je bank heeft hem betaald, legde een eigenaar vast"]);
+    for (const P of [EN, NL]) {
+      const all = [P.obState(CONFIRMED), P.payState(inv({ own_bank: { on: null, flag: null, ...CONFIRMED } }), null), ...P.obSays(CONFIRMED).map((x) => x[0])].join(" ");
+      expect(all).not.toMatch(/not paid yet|nog niet betaald|undefined/);
+      expect(P.obSays({ state: "filed", reopened: true })[0]).toEqual([expect.stringMatching(/may still hold the first file|kan het eerste bestand nog hebben liggen/), true]);
+    }
+  });
+  it("two flagged lines are both on the page, each with its amount and day", () => {
+    const line = (flag: string, amount: string) => ({ key: flag, flag, amount, currency: "EUR", on: "2026-12-03" });
+    const said = EN.obSays({ state: "check", flag: "duplicate_booking", lines: [line("amount_mismatch", "1.00"), line("duplicate_booking", "2.00")] });
+    expect(said.map((x) => x[1])).toEqual([true, true, undefined]);
+    expect(said[0]![0]).toMatch(/1\.00 on .*2026: The amount on the statement is not the amount that was signed\.$/);
+    expect(said[1]![0]).toMatch(/2\.00 on .*2026: The statement shows this payment more than once\.$/);
+  });
+  it("a line from before the file never says it is another payment", () => {
+    for (const w of [OWN_BANK_PAGE_WORDS.en.f_booked_before_file, OWN_BANK_PAGE_WORDS.nl.f_booked_before_file]) expect(w).toMatch(/may already have been made|misschien al gedaan/);
   });
   it("a file that is ready says it is a test file and not to upload it to a real bank", () => {
     expect(EN.obSays({ state: "filed" }).map((x) => x[0]).join(" ")).toMatch(/This is a test file.*Do not upload it to a real bank.*Until then this is not paid/);

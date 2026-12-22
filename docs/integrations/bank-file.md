@@ -75,10 +75,13 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    calls it a test file and says not to upload it to a real bank during the pilot.
 5. **The statement.** An owner or the approver adds a camt.053 file. A line that matches what was signed reads "Your bank
    booked it on <date>"; one with another amount, currency or account, or dated before the file was made
-   (22 December: perhaps an earlier payment of the same bill), asks a person to look, and nothing else changes.
-6. **A line that needs a person.** An owner who asked the bank records what it said, with their passkey over exactly the
-   lines shown (`POST /v1/engine/proposals/{id}/own-bank-check`). The lines stay as recorded, the payout stays `FILED`, so
-   the bill takes no second file and no other payment. A new line that does not match asks again.
+   (22 December: this payment may already have been made), asks a person to look, and nothing else changes.
+6. **A line that needs a person.** An owner who asked the bank records its answer, "The bank paid it" or "The bank did not pay
+   it", with their passkey over exactly that answer and every line shown (`POST /v1/engine/proposals/{id}/own-bank-check`).
+   The lines stay as recorded, the payout stays `FILED`, so the bill takes no second file and no other payment. A new line that
+   does not match asks again. After "paid" the bill reads "Your bank paid it, an owner recorded" and its file stays closed for
+   good. After "did not pay" the same file can be downloaded again, under a warning that the bank may still hold it and that a
+   second upload can pay twice.
 
 Refused, each with its reason in the company's language: no own account set; a payee without a BIC on file; a bill that
 asks to pay the company's own account; a bill agreed by negotiation (these terms cannot carry that agreement); a bill that
@@ -92,7 +95,8 @@ never makes a file. Each time it hands one out, an audit row (`bank_file.downloa
 payment, with no account number.
 
 It answers 409 with the reason, and hands out nothing, while the emergency stop is on; when the payee was blocked since;
-once the bank's statement shows the payment, so a second upload is not invited; and while the register outside the ledger
+once any line of the bank's statement is on record for the payment (a pending one, and one an owner answered with "the bank
+paid it", too), so a second upload is not invited; and while the register outside the ledger
 cannot say that the file was made.
 
 ## What the bank booked: camt.053 (built and tested here; no live bank connection)

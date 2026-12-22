@@ -75,7 +75,7 @@ function payState(i,p,twin,bank){const s=i.status,sent=p&&['EXECUTED','EXECUTING
   if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo');
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
 function detailTop(i,p,twin,bank){
-  const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!(i.own_bank&&i.own_bank.state==='booked');
+  const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
   const h=el('h1','',pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:ma(i.currency,i.total)||'–',payee:i.vendor||t('unknown_supplier')}));
   return el('div','dhead',[h,el('p','lede',[el('span','dst',payState(i,p,twin,bank)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
 /** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */
@@ -106,7 +106,7 @@ function happenedOf(i,evs,x){
       else if(e.event==='ap.booking_refused')add(at,pmw('booked_off'),'',true)}
     // The company's own bank (src/payouts/ownBank.ts): the file, and what the bank's statement said of it.
     else if(pid.has(f.proposal_id)&&/^bank_(?:file|statement)\./.test(e.event)){const k=String(e.event).split('.')[1];
-      if(k==='filed')add(at,obw('h_made'),obw('h_made_s'));else if(e.event.startsWith('bank_statement.'))add(at,['booked','pending','returned'].includes(k)?obState({state:k,on:f.booking_date}):obw('h_check'),OB_W.en['f_'+k]?obw('f_'+k):'',!['booked','pending'].includes(k))}
+      if(k==='filed')add(at,obw('h_made'),obw('h_made_s'));else if(k==='check_cleared')add(at,obw('h_'+(f.answer==='paid'?'paid':'not_paid')),f.answer==='paid'?'':obw('h_not_paid_s'));else if(e.event.startsWith('bank_statement.'))add(at,['booked','pending','returned'].includes(k)?obState({state:k,on:f.booking_date}):obw('h_check'),OB_W.en['f_'+k]?obw('f_'+k):'',!['booked','pending'].includes(k))}
     else if(pid.has(e.subject)){const k=String(e.event).replace('proposal.','');
       if(k==='created')asked(at);else if(k==='within_limit')add(at,pmw('alone'));else if(k==='approved'&&f.method==='passkey')signed(at);
       else if(k==='rejected')add(at,pmw('no'),pmw('no_s'),'no');else if(k==='cancelled')add(at,pmw('cancel'));else if(k==='expired')add(at,pmw('expired'));else if(k==='needs_reapproval')add(at,pmw('again'));

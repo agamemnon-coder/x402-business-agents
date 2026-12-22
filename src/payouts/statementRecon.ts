@@ -15,8 +15,8 @@
 //     iban_mismatch, unknown_end_to_end_id, duplicate_booking (the same EndToEndId booked twice in the same direction
 //     under two entries: loudly, whatever the amounts), return_reversed, conflicting_restatement (a later statement
 //     restates an entry already recorded with other content: the first record stands, the restatement is flagged) and
-//     booked_before_file (dated before the payment's file existed: it cannot be that payment, whatever else matches; it
-//     may be an earlier one for the same bill, so a person looks before anything is uploaded);
+//     booked_before_file (dated before the payment's file existed: never read as booked, whatever else matches; the
+//     payment may already have been made, so a person asks the bank before anything is uploaded);
 //   - one audit row per outcome (bank_statement.<outcome>), one for the import (bank_statement.imported) and one for a
 //     statement refused (bank_statement.refused), each naming who imported it (a person, a key or the command line);
 //   - idempotent: the same statement file again changes nothing (its SHA-256 is on file) and answers what was recorded;
@@ -300,7 +300,7 @@ function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line
               : `the ${isReturn ? "returning" : "creditor"} account ends ${counterparty.slice(-4)}; the terms signed the account ending ${p.terms.creditor.iban_last4}`;
           } else if (dated !== null && dated < firstPossibleDay(p.filed_at)) {
             line.outcome = "booked_before_file";
-            line.detail = `dated ${dated}${n.bookingDate ? "" : " (the statement's own day: the line gives none)"}, before the file of ${p.request_id} was made (${p.filed_at.slice(0, 10)}): it cannot be this payment. It may be an earlier payment of the same bill; a person checks before the file is uploaded`;
+            line.detail = `dated ${dated}${n.bookingDate ? "" : " (the statement's own day: the line gives none)"}, before the file of ${p.request_id} was made (${p.filed_at.slice(0, 10)}): this payment may already have been made. A person asks the bank before the file is uploaded`;
           } else if (n.status !== "BOOK") {
             line.outcome = "pending";
             line.detail = `${n.status === "PDNG" ? "pending at the bank" : "for information only: not booked"}${isReturn ? " (money back)" : ""}`;

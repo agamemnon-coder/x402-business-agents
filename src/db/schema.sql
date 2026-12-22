@@ -472,10 +472,12 @@ CREATE TRIGGER IF NOT EXISTS bank_statement_entries_no_update BEFORE UPDATE ON b
 BEGIN SELECT RAISE(ABORT, 'a statement line is recorded once and never changed'); END;
 -- 22 Dec 2026: a flagged line an owner checked with the bank (src/payouts/ownBank.ts clearOwnBankCheck): the line stays
 -- as recorded; only the bill stops asking a person to look at it. It changes no payout: the bill still takes no second
--- payment. Who, why and when, with a fresh passkey over exactly these lines.
+-- payment. What the bank said (it paid the bill, or it did not), who, why and when, with a fresh passkey over exactly
+-- that answer and these lines. Only 'not_paid' may let the same file be handed out again.
 CREATE TABLE IF NOT EXISTS bank_statement_clears (
   entry_key TEXT PRIMARY KEY REFERENCES bank_statement_entries(entry_key),
   proposal_id TEXT NOT NULL REFERENCES proposals(proposal_id),
+  answer TEXT NOT NULL CHECK (answer IN ('paid', 'not_paid')),
   reason TEXT NOT NULL,
   cleared_by TEXT NOT NULL,
   cleared_at TEXT NOT NULL

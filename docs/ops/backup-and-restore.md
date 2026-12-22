@@ -49,6 +49,18 @@ records what a restore actually takes.
 | **Payments during an outage** | **None sent twice** when a company's engine is restored, on either route. Through Airwallex: the bill's request id comes out the same, and Airwallex holds one transfer per request id. From the company's own bank there is no bank to refuse the repeat, so Purser asks before it plans and again before it makes the file: Airwallex, under the bill's request id and its next three attempts, when it holds the payee; and D1 (`filed_payouts`, by tenant id), where every file's request id is written before the file is made. Both routes ask D1, and a read that fails is a no ([src/payouts/outside.ts](../../src/payouts/outside.ts), [cloud/src/engine/filedPayouts.ts](../../cloud/src/engine/filedPayouts.ts), `test/cloud-own-bank-restore.test.ts`). **Not covered**: a D1 Time Travel restore to a point before a file was made takes its row back too, so do not restore D1 and an engine to before the same file; and the runner on a company's own machine keeps no such register, so a ledger restored there needs a person to compare its bank files with the bank before anything is planned | The derived payout request ids (below), Airwallex's one transfer per request id, and the register in D1 |
 | **Revoked approval keys** | **Revoked again before the engine acts**, with the key log on or off: every approval key and post-quantum leg the engine holds as revoked is written to D1 (`approval_key_revocations`, by tenant id) after the action that revoked it, and that action answers an error, never success, while D1 does not hold the row (the key is revoked in the engine; the error says the restore safeguard is missing, and a security event is recorded where D1 takes one). When an engine opens, the kept list is read (a D1 that cannot be read fails the open) and each key still active in a restored copy is revoked again, what it signed and has not run goes back, and every owner is told ([cloud/src/keylog/revocations.ts](../../cloud/src/keylog/revocations.ts), `test/engine-restore-revocations.test.ts`, `test/cloud-keylog-revocations.test.ts`). **Not covered**: a D1 Time Travel restore to a point before a revocation takes the kept row back too; and a revocation whose D1 write failed is in force only in the engine until it is written | The engine's revoked rows, mirrored to D1 |
 
+### Before real money
+
+Two gaps of the register of files made for a company's own bank (`filed_payouts`). Both take test money only today, and both
+must be closed before the first real IBAN is allowed:
+
+1. **The register is not filled again when an engine opens.** A file's row is written before the file is made, and again when
+   it is downloaded. A D1 restored to before a file loses the row; nothing writes it back until someone downloads the file, and
+   an engine restored in that time would not know of it. Closing it: when an engine opens, write every row of its `bank_files` to D1.
+2. **The register does not know which company key its request ids came from.** They are derived from the ledger's own key
+   (`company_key`). An engine that comes back with another key derives other ids, so neither D1 nor Airwallex recognises the
+   bill. Closing it: keep a fingerprint of the key in D1, and refuse to plan any payment when the engine's key has another one.
+
 ## The restore drill
 
 Run on a **copy**, never on the production database: a scratch D1 database, a scratch company. Test money only. Each

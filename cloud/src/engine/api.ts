@@ -25,6 +25,7 @@ import type { ShadowReport } from "../../../src/shadow/replay.js";
 import type { PasskeyProof } from "../../../src/guard/undo.js";
 import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
 import type { OwnAccountView, OwnBankState } from "../../../src/payouts/ownBank.js";
+import type { BankAnswer, FlaggedLine } from "../../../src/lib/ownBankWords.js";
 import type { KeyLogAnswer } from "../../../src/keylog/log.js";
 import type { ConfirmationMessage } from "../alerts.js";
 
@@ -267,9 +268,9 @@ export interface EngineApi {
   /** v1.7.0: the SEPA credit transfer file (pain.001.001.09) an approved bank_file_payment was executed as; null when none was filed. It makes no file; `by` who takes it goes on an audit row, and it is refused while the emergency stop is on, for a blocked payee and once a statement line shows it. */
   bankFile(proposalId: string, by: ImportBy): Promise<BankFileView | { refused: string } | null>;
   /** The flagged bank statement lines that keep a payment on "check" (src/payouts/ownBank.ts openFlags). */
-  ownBankFlags(proposalId: string): Promise<string[]>;
-  /** An owner checked exactly those lines with the bank; the route takes their passkey over it. No second payment comes free. */
-  clearOwnBankCheck(a: { proposal_id: string; flags: string[]; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }>;
+  ownBankFlags(proposalId: string): Promise<FlaggedLine[]>;
+  /** What the bank said of exactly those lines (it paid, or it did not); the route takes an owner's passkey over it. No second payment comes free. */
+  clearOwnBankCheck(a: { proposal_id: string; flags: string[]; answer: BankAnswer; reason: string; by: string }): Promise<{ ok: true; state: OwnBankState } | { ok: false; reason: string }>;
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): the last four digits only. */
   ownAccount(): Promise<OwnAccountView>;
   /** Sets it, a published test IBAN only. The route lets a signed-in owner alone ask, after a fresh passkey assertion. */
