@@ -111,7 +111,7 @@ describe("without a usable PILOT_SEAL_KEY", () => {
       expect(r.sealing.on).toBe(false);
       expect(r.sealing.problem).toMatch(sealKey ? /^PILOT_SEAL_KEY is shorter than 32 characters/ : /^PILOT_SEAL_KEY is not set/);
       expect(r.channel_problems).toContain(r.sealing.problem);
-      expect(r.sealing.unsealed).toEqual({ files: 1, fields: 3 });
+      expect(r.sealing.unsealed).toEqual({ files: 1, fields: 3, who: 1 });
       expect(await download(d, ref)).toEqual({ status: 200, bytes: pdf() });
     }
   });
@@ -141,7 +141,7 @@ describe("rotating PILOT_SEAL_KEY loses nothing", () => {
     expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 3, fields: 9, who: 3 });
     // Step 2: the hourly sweep, a batch at a time, re-seals each value, checked before it is replaced.
     expect(await both.d.sealPending(2)).toEqual({ files: 2, fields: 6, who: 2, failed: 0 });
-    expect(await both.d.sealPending(2)).toEqual({ files: 1, fields: 3, failed: 0 });
+    expect(await both.d.sealPending(2)).toEqual({ files: 1, fields: 3, who: 1, failed: 0 });
     expect(await both.d.sealPending(2)).toEqual({ files: 0, fields: 0, who: 0, failed: 0 });
     expect((await read(both.d)).sealing.under_previous_key).toEqual({ files: 0, fields: 0, who: 0 });
     for (const ref of refs) {
@@ -204,9 +204,9 @@ describe("the hourly sweep", () => {
     const ref = await stored(plain.d);
     db.prepare("UPDATE pilot_files SET data = ? WHERE ref = ?").run(Buffer.from("%PDF-not-what-was-hashed"), ref);
     const { d } = setup({ sealKey: SEAL }, db);
-    const before = dump(db);
+    const held = () => JSON.stringify(["pilot_files", "pilot_extra", "pilot_requests"].map((t) => db.prepare(`SELECT * FROM ${t} WHERE ref = ?`).get(ref))), before = held();
     expect((await post(d, { name: "Bo Visser", email: "bo@other.example" })).status).toBe(201);
-    expect(dump(db)).toBe(before);
+    expect(held()).toBe(before);
   });
 });
 
