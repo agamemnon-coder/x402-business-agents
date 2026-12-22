@@ -91,6 +91,7 @@ export const COPY = {
   payUnknownLine: "Reload this page: it shows what the simulated bank recorded. It's never paid twice.",
   aloneOpen: "Approved within your limit. Not paid yet.",
   aloneOpenLine: "The simulated bank didn't finish this payment. It needs no Face ID from you.",
+  late: "These terms are past their time, so nothing was paid. Make the test copy again to sign it.",
   copyStands: "This test copy can't be signed now.",
   paidLine: "Then your exact terms were paid on the simulated bank: test money.",
   signHow: "Your Face ID signs a fingerprint of exactly these terms. Where your device allows it, a post-quantum key (ML-DSA-87) signs the same fingerprint in the same tap.",
@@ -442,7 +443,7 @@ function step4(){
         const body=await approvalBody(c,prop);const cred=body.credential,pq=body.pq;
         if(!before){const a=await api('POST',at+'/approve',body);
           // No answer, or a refusal: signed only when the trial's record says the visitor signed these very terms.
-          if(a.status!==200||a.json.status!=='approved'){const z=await refresh()&&state.standins.find((y)=>y.proposal_id===prop.id);if(!z||z.approved_by!=='you')throw new Error(words(a.json,'The signature was refused.'))}
+          if(a.status!==200||a.json.status!=='approved'){const z=await refresh()&&state.standins.find((y)=>y.proposal_id===prop.id);if(!z||z.approved_by!=='you')throw new Error(a.json.status==='too_late'?C.late:words(a.json,'The signature was refused.'))}
           before=true}
         const t=await api('GET',at+'/terms');
         if(t.status!==200||!t.json.terms)throw new Error(words(t.json,C.payUnknown));
@@ -460,7 +461,7 @@ function step4(){
         // The trial's own record of this payment: what it says is paid, and which signatures it carried.
         const read=await refresh();const sg=state&&state.standins.find((z)=>z.id===s.id);
         const res=payResult(paid.status,paid.json.outcome,read&&!!sg&&sg.status==='paid');
-        const why=paid.json.layers&&paid.json.layers.signature&&paid.json.layers.signature.verified===false?paid.json.layers.signature.reason:paid.json.outcome==='expired'?'These terms are past their time. Make the test copy again to sign it.':words(paid.json,'The simulated bank recorded no payment for these terms.');
+        const why=paid.json.layers&&paid.json.layers.signature&&paid.json.layers.signature.verified===false?paid.json.layers.signature.reason:paid.json.outcome==='expired'?C.late:words(paid.json,'The simulated bank recorded no payment for these terms.');
         const payWord=res==='paid'?C.paid:res==='paid_once'?C.paidOnce:res==='unknown'?C.payUnknown:C.notPaid;
         card.append(el('div','x'+(res==='paid'||res==='paid_once'?'':' w1'),[el('div','',[el('b','',payWord),el('div','m s',res==='paid'?C.paidLine:res==='paid_once'?C.paidOnceLine:res==='unknown'?C.payUnknownLine:why)])]));
         const sigs=sigsOf(sg);

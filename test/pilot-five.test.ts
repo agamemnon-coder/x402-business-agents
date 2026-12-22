@@ -420,17 +420,31 @@ describe("a test copy asked for again: after a reload, a second press, or too la
     expect((await state(A.session)).standins[0]).toMatchObject({ status: "waiting_cfo", approved: false, approved_by: null, alone: false, paid: null });
   });
 
-  it("past its time, the same copy can be filed and signed again", async () => {
-    const was = c.clock.now;
-    c.clock.now = new Date(was.getTime() + 3 * 86_400_000);
+  it("past its time, the same copy can be filed and signed again; signed and then too late pays nothing", async () => {
+    // The engine reads the machine's clock, not the test cloud's: its terms live about a quarter of an hour.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 30 * 60_000 });
     try {
-      const r = await start({ ticket: await ticket("again@example.com"), company: "x", limit_cents: 50_000, resume: true });
-      A = r.json as unknown as Started;
-      const old = await copy();
-      expect(old.standin).toMatchObject({ status: "ready" });
-      expect((await propose(old.standin.id)).status).toBe(200);
-      expect((await copy()).standin.proposal).toMatchObject({ status: "PENDING_APPROVAL" });
-    } finally { c.clock.now = was; }
+      const old = (await state(A.session)).standins[0]!.proposal_id;
+      const late = await copy();
+      expect(late).toMatchObject({ again: true, standin: { status: "ready" } });
+      expect((await propose(late.standin.id)).status).toBe(200);
+      const next = (await copy()).standin.proposal!;
+      expect(next).toMatchObject({ status: "PENDING_APPROVAL" });
+      expect(next.id).not.toBe(old);
+      const approve = await c.req("POST", `/v1/engine/proposals/${next.id}/approve`, { key: A.session, body: { terms_sha256: next.terms_sha256, credential: sign(next.challenge) } });
+      expect(approve.json.status).toBe("approved");
+      const terms = (await c.req("GET", `/v1/engine/proposals/${next.id}/terms`, { key: A.session })).json.terms;
+      vi.setSystemTime(Date.now() + 30 * 60_000);
+      expect((await c.req("POST", `/v1/engine/proposals/${next.id}/pay`, { key: A.session, body: { terms, credential: sign(next.challenge) } })).json).toMatchObject({ outcome: "expired", transfers_after: 0 });
+      expect((await copy()).standin).toMatchObject({ status: "ready" });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("makes no copy of an invoice from the test supplier itself: it would be held as a possible double payment", async () => {
+    const own = ((await upload(A.session, invoiceText({ no: "BTX-2026-41", iban: ON_FILE, total: "230.00" }))).json.invoice as { id: string }).id;
+    const r = await c.req("POST", "/v1/pilot/standin", { key: A.session, body: { invoice_id: own } });
+    expect([r.status, r.json.code]).toEqual([409, "standin_same_supplier"]);
+    expect((await state(A.session)).standins).toHaveLength(1);
   });
 
   it("signed, then the page was reloaded before it was paid: one more Face ID over the same terms pays it, once", async () => {
@@ -458,14 +472,18 @@ describe("a test copy asked for again: after a reload, a second press, or too la
   });
 
   it("a copy under the limit is the agent's, never called signed; the report names the one the visitor signed", async () => {
-    const small = ((await upload(A.session, invoiceText({ no: "AG-2026-3", iban: ON_FILE, total: "210.00" }))).json.invoice as { id: string }).id;
+    // A trial of its own: beside the payment signed above, the same supplier's next one goes to a person (split payments).
+    const signedTrial = await state(A.session);
+    A = await trial("small-copy@example.com", 50_000);
+    const small = ((await upload(A.session, invoiceText({ no: "AG-2026-3", iban: NOT_TEST, total: "210.00" }))).json.invoice as { id: string }).id;
     const s = (await copy(small)).standin;
     const paid = await propose(s.id);
     expect(paid.json).toMatchObject({ alone: expect.anything(), settled: { invoice_status: "paid" } });
     const st = await state(A.session);
     expect(st.standins.find((x) => x.id === s.id)).toMatchObject({ approved: true, approved_by: "limit", alone: true, paid: null });
-    // Listed first or last, the copy the agent paid alone never stands in for the signed one.
-    const report = reportOf({ ...st, standins: [...st.standins].reverse() }, c.clock.now);
+    expect(reportOf(st, c.clock.now).signed).toBeNull();
+    // Listed first, the copy the agent paid alone never stands in for the signed one.
+    const report = reportOf({ ...signedTrial, standins: [...st.standins, ...signedTrial.standins] }, c.clock.now);
     expect(report.signed).toMatchObject({ total: "1904.00", paid_sandbox: true, one_cent_refused: true });
   });
 });

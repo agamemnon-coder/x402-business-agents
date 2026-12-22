@@ -383,7 +383,7 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
   const done = links.find((l) => l.original_id === originalId);
   if (done) {
     let s = await engine.invoice(done.standin_id);
-    // A payment that waited past its time is let go first, so the same copy can be filed and signed again.
+    // A payment that waited past its time (minutes, not days) is let go first, so the same copy can be filed and signed again.
     if (s?.status === "waiting_cfo") { await engine.sync(); s = await engine.invoice(done.standin_id); }
     if (s) return { standin: s, original_id: originalId, due_date_moved: false, again: true };
   }
@@ -398,6 +398,8 @@ export async function fileStandin(sql: Sql, engine: EngineApi, tenantId: string,
   const suppliers = await engine.suppliers();
   const sup = suppliers[0];
   if (!sup) throw new TryRefused(503, "no_supplier", "The sandbox has no supplier on file right now.");
+  // Its copy would have the same supplier and total, and Purser holds that as a possible double payment: nothing to sign.
+  if (inv.vendor === sup.name) throw new TryRefused(409, "standin_same_supplier", "This invoice is from the test supplier itself, so Purser would hold a copy as a possible double payment. Pick another one.");
   const today = addDays(now, 0), latest = addDays(now, 60);
   const due = inv.due_date && inv.due_date >= today && inv.due_date <= latest ? inv.due_date : addDays(now, 30);
   let out: Awaited<ReturnType<EngineApi["compose"]>> | null = null;

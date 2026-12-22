@@ -17,7 +17,7 @@ const cut = (from: string, to: string): string => {
 };
 const SRC = [
   cut("const ENG={", "// The company switcher's workspace line"),
-  cut("/** The card while the engine does not answer", "  const m=await me();const on=!!st.on;") + "return {id:'estop',real:true,on:st.on}}",
+  cut("/** The card while the engine does not answer", "  const m=await me();const on=!!st.on;") + "return Object.assign(node('div'),{id:'estop',real:true})}",
   cut("function stopBar(", "// The pilot sandbox's page"),
   cut("async function openStop()", "{const b=$('#stopbtn')"),
 ].join("\n");
@@ -50,7 +50,7 @@ function page(nl = false) {
   const ctx = {
     CFG: { engine: true }, S, Expired, sw: (k: string) => w[k] ?? `?${k}`, t: (k: string) => k, setTimeout: (f: () => void, ms: number) => { timers.push({ f, ms }); return timers.length; }, clearTimeout: () => {},
     api: (_: string, o?: { bg?: boolean }) => { asked++; bg.push(!!o?.bg); return next(); }, engineChip: (on: boolean) => { chips.push(on); }, el: node, btn: (s: string) => node("button", "", s), settingsRow: (...k: unknown[]) => node("div", "", k),
-    $: (q: string) => (q === "#stopbar" ? bar : q === "#stopdlg" ? (shown[0] ?? null) : null),
+    node, $: (q: string) => (q === "#stopbar" ? bar : q === "#stopdlg" ? (shown[0] ?? null) : null),
     document: { querySelectorAll: () => [Object.assign(button, { classList: { toggle: (_: string, on: boolean) => { button.on = on ? ["is-on"] : []; } } })], body: { append: () => {} } },
   };
   const P = runInNewContext(`${SRC};({ENG,engineStatus,engineStale,engineLook,openStop,stopBar})`, ctx) as Page;
