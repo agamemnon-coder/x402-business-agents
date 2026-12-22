@@ -477,6 +477,43 @@ before it, a time in brackets, another number beside it, full-width digits in th
 contact added after the request or taken from the document; standing: a date or time alone, a known contact the
 invoice prints.
 
+## 8. The two ways out of a hold
+
+22 December 2026. Every invoice the checks hold has two ways out on its page in Purser Cloud
+([consoleWays.ts](../../cloud/src/consoleWays.ts)); which one is offered comes from the engine
+([holdClear.ts](../../src/lib/holdClear.ts), `InvoiceView.hold`), never from the page.
+
+**"Do not pay this"** (`POST /v1/engine/invoices/{id}/do-not-pay`, the engine's `doNotPay`): a signed-in person who may
+handle invoices, with a reason. Final, audited `ap.do_not_pay`, every owner told. No passkey, because it can only stop
+money. It is refused (409 `frees_others`) when it would set another supplier's invoice free: that is section 6's
+rejection, an owner's with their passkey. Accepted risk: a stolen session can refuse held invoices; the owners are told,
+and the supplier sends a new one.
+
+**"I checked it, carry on"** (`POST /v1/engine/invoices/{id}/hold-cleared`, `clear_hold` in
+[holdActions.ts](../../cloud/src/holdActions.ts), the engine's `clearInvoiceHold`): a signed-in owner's passkey over the
+company, the invoice, their note and one hash: the SHA-256 of the invoice's content (its document's SHA-256 and
+everything read from it) and exactly the reasons shown, in the engine's own words. The engine reads both when it issues
+the confirmation and again when it is used; the page works the hash out from the list it shows.
+
+- It only ends the hold ([holdClearance.ts](../../src/ap/holdClearance.ts)). The reasons stay on the invoice as notes,
+  with one more (`cleared_by_person`), and that note sends the payment to the approver's own signature: it is never paid
+  alone, whatever the limit (`codeRequires`). Every gate of the payment itself stands as before: the sanctions list, a
+  stale list, the caps, the clone hold, the payee checks, the call-back, the stop of all payments.
+- One new reason, or a changed document or reading, makes it void at the next check: every reason is a hold again, and a
+  person looks again (`ap.hold_clearance_ended`). An old confirmation never comes back.
+- Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
+  level review. It never clears:
+  - a changed bank account, possible fraud, or a change of bank announced by a supplier not on file: the call-back;
+  - another supplier's invoice with the same number and total: section 6;
+  - an earlier invoice with the same number, written differently (the rule of `clearPossibleDuplicate`), a duplicate, or
+    a document that cannot be paid as it is: only "Do not pay this";
+  - an amount over the company's cap for one payment (`over_cap`), or anything while payments are stopped (`stopped`);
+  - an invoice whose payment went out before.
+- A sandbox company's invoice with a real bank account stays blocked whatever is cleared. Until 22 December a second check
+  of such an invoice dropped that block; it is now carried over every check.
+
+Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts), the refusals first.
+
 ## What is not done
 
 - **VoP is wired in the runner's payables flow** (round 7) on Airwallex's account verification, but not run against a

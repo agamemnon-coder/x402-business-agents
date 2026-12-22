@@ -74,6 +74,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Read the company's own bank account, last four digits only (22 Dec) | `GET /v1/engine/own-account` | yes | yes | yes | yes | yes | yes | read |
 | Set the company's own bank account that a bank file is paid from (the passkey over exactly its name, IBAN and BIC; a published test IBAN only; 22 Dec) | `POST /v1/engine/own-account` | yes | yes | no | no | no | no | none (session only) |
 | Record that a flagged bank statement line was checked with the bank (the passkey over exactly those lines; frees no second payment; 22 Dec) | `POST /v1/engine/proposals/{id}/own-bank-check` | yes | yes | no | no | no | no | none (session only) |
+| "I checked it, carry on" on a held invoice (the passkey over its content and exactly the reasons shown; it only ends the hold, the payment is signed as always; 22 Dec) | `POST /v1/engine/invoices/{id}/hold-cleared` | yes | yes | no | no | no | no | none (session only) |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Stop every payment at once, with the session (22 Dec); starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | no | yes | yes | no | no | no | none (session only) |
@@ -116,6 +117,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
 | Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
 | Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
+| Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
 | Add a supplier contact to the master data, from the company's own records (the call-back is made on it; a signed-in owner, fresh passkey assertion) | `POST /v1/engine/supplier-contacts` | yes | yes | no | no | no | no | none (session only) |
 | Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | none (session only) |

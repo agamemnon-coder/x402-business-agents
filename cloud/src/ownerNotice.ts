@@ -29,6 +29,8 @@ const NOTICE_NEXT: Record<string, string> = {
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
 export const NOTICE_WORDS: Record<string, string> = {
   "evidence.revealed": "What an agent was asked behind a payment was revealed",
+  "invoice.not_paid": "Someone said an invoice is not paid",
+  "invoice.hold_cleared": "An owner checked a held invoice and carried on",
   "own_account.set": "The company's own bank account for bank files was set",
   "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
   "passkey.enrolled": "A passkey was added",

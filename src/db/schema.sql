@@ -1006,6 +1006,22 @@ CREATE TABLE IF NOT EXISTS ap_duplicate_clearances (
   PRIMARY KEY (invoice_id, twin_id)
 );
 
+-- "I checked it, carry on": a person's passkey ended the hold on one invoice, for exactly these reasons and the invoice as
+-- it was then (src/ap/holdClearance.ts). One stands at a time; another reason or a changed invoice ends it.
+CREATE TABLE IF NOT EXISTS ap_hold_clearances (
+  clearance_id TEXT PRIMARY KEY,
+  invoice_id TEXT NOT NULL REFERENCES ap_invoices(id),
+  content_sha256 TEXT NOT NULL,
+  hold_sha256 TEXT NOT NULL,
+  reasons_json TEXT NOT NULL,
+  cleared_by TEXT NOT NULL,
+  note TEXT NOT NULL,
+  cleared_at TEXT NOT NULL,
+  ended_at TEXT,
+  ended_why TEXT
+);
+CREATE INDEX IF NOT EXISTS ap_hold_clearances_invoice ON ap_hold_clearances (invoice_id);
+
 -- The Coder agent's coding of an invoice as code let it into the books (src/ap/coderAgent.ts): the ledger account, VAT
 -- code and cost centre of each line. Stored once, before the accrual is first booked, and never changed: the database
 -- refuses UPDATE and DELETE. `source` says who decided: the agent (claude) or code's own labelled fallback.

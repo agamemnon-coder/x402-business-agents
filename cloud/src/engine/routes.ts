@@ -21,9 +21,9 @@ import { BadRequest } from "../read.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
-import { pilotPrecheck, reserveIntake } from "../pilot.js";
+import { companyMode, money, pilotPrecheck, reserveIntake } from "../pilot.js";
 import { AaguidRefused, requirePasskeyAaguid } from "../passkeyAaguid.js";
-import { askBankWords, clearCheckWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
+import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";
@@ -179,6 +179,10 @@ const CallbackOutcomeBody = z.object({
 // Each takes the person's passkey over a one-time challenge bound to the action, the company, the invoice or payee and
 // the text (../holdActions.ts, POST /v1/engine/hold-actions/challenge), not a five-minute step-up.
 const InvoiceRejection = z.object({ reason: z.string().trim().min(3).max(300), ...HoldProof }).strict();
+/** Why a hold is not a person's to end, for the page: the code names what ends it instead. */
+class HoldRefused extends Error { constructor(readonly status: 404 | 409, readonly code: string, reason: string) { super(reason); } }
+const DoNotPay = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
+const HoldCleared = z.object({ note: z.string().trim().min(10).max(300), ...HoldProof }).strict();
 const CopyRelease = z.object({ other: z.string().regex(/^AP-\d{4,9}$/, "the other invoice's id, AP-…"), note: z.string().trim().min(10).max(500), ...HoldProof }).strict();
 const BankAgain = z.object({ iban: z.string().trim().min(15).max(42), ...HoldProof }).strict();
 
@@ -198,7 +202,7 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody,
-  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
+  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -382,6 +386,28 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     if (!inv) return err(404, "no invoice");
     return isHeld(inv) ? inv : err(409, `the invoice is ${inv.status.replace(/_/g, " ")}, not held; only a held invoice is worked here`);
   };
+  /**
+   * A held invoice over the company's own cap for one payment (../pilot.ts) is not waved through (22 Dec 2026): the hold's
+   * view says so, before a person is asked for anything. Every other invoice as the engine gave it.
+   */
+  const withCap = async (c: C, items: InvoiceView[]): Promise<InvoiceView[]> => {
+    const cap = c.env.sql ? (await companyMode(c.env.sql, c.caller!.tenantId))?.caps?.invoice_max_cents ?? null : null;
+    if (cap === null) return items;
+    return items.map((i) => (i.hold?.clear && /^\d{1,12}\.\d{2}$/.test(i.total) && Math.round(Number(i.total) * 100) > cap
+      ? { ...i, hold: { ...i.hold, clear: false, because: "over_cap", next: null, refusal: `${i.id} is over this company's cap for one payment (${money(cap)} of test money): nobody can wave that through` } } : i));
+  };
+  /** The hold a person is asked about, as the engine holds it now; throws the refusal in the engine's words. */
+  const heldNow = async (c: C, e: EngineApi, id: string): Promise<NonNullable<InvoiceView["hold"]>> => {
+    const inv = await e.invoice(id);
+    if (!inv) throw new HoldRefused(404, "no_invoice", "no invoice");
+    const h = (await withCap(c, [inv]))[0]!.hold;
+    if (!h) throw new HoldRefused(409, "not_held", `${id} is ${inv.status.replace(/_/g, " ")}, not held`);
+    if (!h.clear) throw new HoldRefused(409, h.next ?? h.because ?? "refused", h.refusal ?? "this hold is not a person's to end");
+    const st = await e.status();
+    if (st.emergency_stop?.on || st.person_stop || st.alarm_pause?.on) throw new HoldRefused(409, "stopped", "payments are stopped, so no hold ends now: start payments again first");
+    return h;
+  };
+  const refusedHold = (e: unknown): Response => { if (e instanceof HoldRefused) return json(e.status, { error: e.message, code: e.code }); throw e; };
   /** The caller's own company's engine, or 404 when this cloud has none. */
   /** The guard's answer as a response, or null to go on. */
   const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<Response | null> => {
@@ -505,7 +531,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     // their passkey over that one action's bound, one-time confirmation (../holdActions.ts; no five-minute step-up),
     // never a key, an agent or a model; the caller's own company's engine; refused while the platform freeze stands (the
     // router). Every owner is told.
-    { method: "POST", path: "/v1/engine/hold-actions/challenge", summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account or clears a bank statement line (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account or clear_check), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: the statement lines it is about) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/hold-actions/challenge", summary: "Start the passkey confirmation of one action that ends a hold, sets the company's own account, clears a bank statement line or carries on with a held invoice (a signed-in owner; never a key): { action (reject, release_copy, ask_bank, own_account, clear_check or clear_hold), target (the invoice, AP-…, the payee's id, own-account, or the payment, P-…), other (release_copy: the other invoice), text (the reason, the note, the IBAN, or the account's name, IBAN and BIC on a line each) }. Answers 200 { challenge_id, statement_sha256, nonce, says (en, nl: what the act does, to show before the prompt), frees (a rejection: the invoices it sets free), lines (clear_check: the statement lines it is about) }, valid five minutes, used once: the page has the person's passkey sign SHA-256(\"purser/hold-action/v1\" || 0x01 || statement_sha256 || nonce) and sends it with the action. Nothing else changes.", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "confirms an action that ends a hold");
       if (!c.env.sql) return err(404, "this cloud cannot issue a passkey confirmation");
       const b = await kit.body(c, HoldChallengeBody, 2_000);
@@ -513,20 +539,24 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // list the page sends. They are answered, so the page can say which.
       if (b.action === "reject" && b.other !== undefined) return err(400, "a rejection takes no other invoice: the invoices it sets free are bound to it");
       if (b.action === "release_copy" && b.other === undefined) return err(400, "a release names the other invoice");
-      if ((b.action === "own_account" || b.action === "clear_check") && b.other !== undefined) return err(400, "this confirmation names nothing else");
+      if ((b.action === "own_account" || b.action === "clear_check" || b.action === "clear_hold") && b.other !== undefined) return err(400, "this confirmation names nothing else");
       const own = b.action === "own_account" ? b.text.split("\n") : null;
       if (own && (b.target !== OWN_ACCOUNT_TARGET || own.length !== 3 || own.some((x) => !x.trim()))) return err(400, "the account is its name, its IBAN and its BIC, a line each");
       // The lines a person clears are the ones the engine holds now, never a list the page sends.
       const lines = b.action === "clear_check" ? await e.ownBankFlags(b.target) : null;
       if (lines && !lines.length) return err(409, "no line of a bank statement asks for a check on this payment");
       const frees = b.action === "reject" ? await e.rejectionFrees(b.target) : null;
+      // The reasons a person carries on over are the ones the engine holds now, with the invoice as it is now.
+      let hold: NonNullable<InvoiceView["hold"]> | null = null;
+      if (b.action === "clear_hold") try { hold = await heldNow(c, e, b.target); } catch (x) { return refusedHold(x); }
       // What the act does, in the engine's own words, made from what is bound here: the page shows it before the prompt.
       const says = frees ? rejectionWords(b.target, frees) : b.action === "release_copy" ? releaseWords(b.target, b.other!)
         : own ? ownAccountWords(own[0]!.trim(), boundText("ask_bank", own[1]!).slice(-4), boundText("ask_bank", own[2]!))
         : lines ? clearCheckWords(b.target, lines.length)
+        : hold ? clearHoldWords(b.target, hold.reasons.length)
         : askBankWords((await e.payees()).items.find((p) => p.beneficiary_id === b.target)?.name ?? null, boundText("ask_bank", b.text).slice(-4));
-      const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: frees ? frees.join(",") || null : lines ? lines.join(",") : b.other ?? null, text: b.text }, now: c.now });
-      return r.ok ? json(200, { challenge_id: r.challenge_id, statement_sha256: r.statement_sha256, nonce: r.nonce, says, ...(frees ? { frees } : {}), ...(lines ? { lines } : {}) }) : err(r.status, r.reason);
+      const r = await startHoldAction(c.env.sql, { tenantId: c.caller!.tenantId, user: person, statement: { action: b.action, company: c.caller!.tenantId, target: b.target, other: hold ? hold.hold_sha256 : frees ? frees.join(",") || null : lines ? lines.join(",") : b.other ?? null, text: b.text }, now: c.now });
+      return r.ok ? json(200, { challenge_id: r.challenge_id, statement_sha256: r.statement_sha256, nonce: r.nonce, says, ...(frees ? { frees } : {}), ...(lines ? { lines } : {}), ...(hold ? { reasons: hold.reasons, content_sha256: hold.content_sha256 } : {}) }) : err(r.status, r.reason);
     }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/rejection", summary: "Reject an invoice (a signed-in owner, with their passkey over this exact action's one-time confirmation: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge; never a key, an agent or a model): { reason }. When another supplier's invoice is held as a possible copy of this one (the same number and total), the rejection ends that hold; a payment the CFO signed before is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when it is refused (an invoice waiting for the CFO, paid, or not this company's).", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "rejects an invoice");
@@ -537,6 +567,30 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "invoice.rejected", { person, invoice: out.invoice.id });
       return json(200, { invoice: out.invoice });
+    }) },
+    // The two ways out of a held invoice (22 Dec 2026; docs/security/fraud-defense.md "8. The two ways out of a hold").
+    { method: "POST", path: "/v1/engine/invoices/{id}/do-not-pay", summary: "Do not pay a held invoice: final, with a reason (a signed-in person who may handle invoices; never a key; no passkey, since it can only stop money): { reason }. Kept in the audit log, and every owner is told. 409 frees_others when it would set another supplier's invoice free (then an owner rejects it with their passkey: /rejection), 409 not_held for an invoice that is not held.", need: "ap", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person says an invoice is not paid; a key, an agent or a model cannot");
+      if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
+      const b = await kit.body(c, DoNotPay, 2_000);
+      const out = await e.doNotPay({ person: who.user, invoice_id: c.params[0]!, reason: b.reason });
+      if (!out.ok) return json(out.code === "not_found" ? 404 : 409, { error: out.reason, code: out.code });
+      await kit.tellOwners?.(c, "invoice.not_paid", { person: who.user, invoice: out.invoice.id });
+      return json(200, { invoice: out.invoice });
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/hold-cleared", summary: "I checked it, carry on: end the hold on one invoice (a signed-in owner, with their passkey over this invoice, its content and exactly the reasons shown: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge with action clear_hold; never a key, an agent or a model): { note }. It only ends the hold: the payment still takes its own signature and is never paid alone. Refused (409) for a changed bank account (callback), another supplier's copy (compare), a number seen before or a document that cannot be paid (reject), an amount over the cap (over_cap) and while payments are stopped (stopped); one new reason or a changed invoice makes it void.", need: "admin", run: on(async (c, e) => {
+      const person = holdOwner(c, "says they checked a held invoice"), id = c.params[0]!;
+      if (!(await e.invoice(id))) return err(404, "no invoice");
+      const b = await kit.body(c, HoldCleared, 16_000);
+      try {
+        const h = await heldNow(c, e, id);
+        await proveHoldAction(c, person, { action: "clear_hold", target: id, other: h.hold_sha256, text: b.note }, b);
+        const out = await e.clearInvoiceHold({ person, invoice_id: id, note: b.note, hold_sha256: h.hold_sha256 });
+        if (!out.ok) return json(409, { error: out.reason, code: out.code });
+        await kit.tellOwners?.(c, "invoice.hold_cleared", { person, invoice: out.invoice.id });
+        return json(200, { invoice: out.invoice });
+      } catch (x) { return refusedHold(x); }
     }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/release-copy", summary: "Release two suppliers' invoices with the same number and total as both genuine, after checking both suppliers on contacts already on file (a signed-in owner, with their passkey over this exact action's one-time confirmation: challenge_id, credential_id, assertion from POST /v1/engine/hold-actions/challenge; never a key, an agent or a model): { other (the other invoice, AP-…), note (how both were checked) }. Recorded both ways; a payment the CFO signed before the match was known is closed and signed again. Answers 200 { invoice }; every owner is told. 409 with the reason when the two are not held as copies of each other.", need: "admin", run: on(async (c, e) => {
       const person = holdOwner(c, "releases two invoices held as possible copies");
@@ -590,7 +644,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "callback.recorded", { person: user, task: id, outcome: b.outcome, vendor: out.task.vendor.slice(0, 120), account: out.task.account_last4 });
       return json(200, { task: out.task, lifted: out.lifted, approves: false });
     }) },
-    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }.", need: "read", run: on(async (_c, e) => json(200, { items: await e.invoices() })) },
+    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await withCap(c, await e.invoices()) })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file.", need: "propose", run: on(async (c, e) => {
       const inv = await e.invoice(c.params[0]!);
       if (!inv) return err(404, "no invoice");
@@ -853,7 +907,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!hasScope(c.caller!.scopes, "approve")) return err(403, "whoever may sign payments starts them again, with their approval passkey");
       if (await kit.frozen?.(c)) return kit.json(503, { error: "the platform is frozen by its operator: payments can be stopped, not started again, until the freeze is lifted", code: "platform_frozen" });
       const st = await e.status();
-      if (st.person_stop && !st.passkeys.length) return kit.json(409, { error: "nobody of this company has an approval passkey yet: make one first, then start payments again with it", code: "no_approval_key" });
+      if (st.person_stop && !st.passkeys?.length) return kit.json(409, { error: "nobody of this company has an approval passkey yet: make one first, then start payments again with it", code: "no_approval_key" });
       const out = await e.paymentStart(await displayName(c, user), user);
       return out.ok ? json(200, { proposal: out.proposal }) : err(409, out.reason);
     }) },

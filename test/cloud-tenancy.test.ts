@@ -113,7 +113,10 @@ describe("two companies", () => {
       "POST /v1/engine/invoices/{id}/notes", "POST /v1/engine/invoices/{id}/callback-request", "POST /v1/engine/invoices/{id}/callback-confirmed",
       // Round 7: ending a possible invoice clone's hold, and asking the payee's bank again; A's signed-in owner is tried
       // below with a correctly bound passkey confirmation of A's own, against B's invoice and payee.
-      "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
+      "POST /v1/engine/invoices/{id}/rejection",
+      // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts tries another company's too).
+      "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/hold-cleared",
+      "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
       // 10 Dec (X-PLAN-062): a call-back task's statement and outcome; the task is the caller's own engine's (another
       // company's CB-… id answers 404: test/cloud-callback-routes.test.ts).
       "GET /v1/engine/callbacks/{id}/statement", "POST /v1/engine/callbacks/{id}/outcome",

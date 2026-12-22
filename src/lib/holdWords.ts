@@ -45,6 +45,14 @@ export function clearCheckWords(proposal: string, lines: number): HoldWords {
   };
 }
 
+/** "I checked it, carry on": ending the hold on one invoice, for the reasons shown under these words. */
+export function clearHoldWords(id: string, reasons: number): HoldWords {
+  return {
+    en: `You record that you checked ${id} for ${reasons === 1 ? "the reason" : `the ${reasons} reasons`} below. That ends the hold, and nothing else: the payment still needs its own signature. If anything new comes up on this invoice, it is held again. Confirm with your passkey (Face ID).`,
+    nl: `Je legt vast dat je ${id} hebt nagekeken op ${reasons === 1 ? "de reden" : `de ${reasons} redenen`} hieronder. Dat heft alleen het aanhouden op: de betaling vraagt nog steeds haar eigen handtekening. Komt er iets nieuws bij op deze factuur, dan wordt hij weer aangehouden. Bevestig met je passkey (Face ID).`,
+  };
+}
+
 /** Asking the payee's bank about one account again. `name`: the payee on file, or null when this company has none by that id. */
 export function askBankWords(name: string | null, last4: string): HoldWords {
   return {

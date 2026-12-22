@@ -26,7 +26,8 @@ import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDef
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
-import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
+import { clearHold, clearPossibleDuplicate, holdClearRefusal, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
@@ -60,7 +61,7 @@ import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
 import type { MoneySli } from "../ops/moneySli.js";
-import { policyValue } from "../policy/rules.js";
+import { halt, policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { isBlocked } from "../policy/blocked.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
@@ -377,6 +378,12 @@ export interface InvoiceView {
    * the invoice stays blocked and nothing is proposed, signed or paid.
    */
   would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
+  /**
+   * 22 Dec 2026: on an invoice the checks hold, what a person can do (src/lib/holdClear.ts): whether "I checked it, carry
+   * on" is theirs to say (clear), the reasons it would be about and their hash, or why not (refusal) and what ends the hold
+   * instead (next). Every held invoice can be "not paid" (doNotPay). An act is checked again when it is made.
+   */
+  hold?: HoldAsked & { refusal: string | null };
   /** 22 Dec 2026: on a practice copy, the invoice it was made of; on that invoice, its copy (src/lib/practiceCopy.ts). */
   practice_copy?: { of: string } | { id: string };
   /**
@@ -392,6 +399,9 @@ export interface NegotiatedFacts {
   /** The agreement's canonical JSON (its SHA-256 is agreement_sha256), every signed offer's SHA-256 in order, and the agents' key ids: kept with the proof. */
   agreement?: string; offers?: string[]; keys?: { sourcing: string; supplier: string };
 }
+
+/** Where an invoice waits for a person because of its checks. */
+const HELD: ReadonlySet<string> = new Set(["needs_review", "needs_vendor", "blocked"]);
 
 /** The checks examine() (src/ap/checkerCore.ts) ran on an invoice that left no finding: InvoiceView.checks_passed. */
 function checksPassed(inv: ApInvoiceRow): NonNullable<InvoiceView["checks_passed"]> {
@@ -890,6 +900,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
+      ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...(own ? { own_bank: own } : {}),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.practiceOf(inv.id)) : {}),
@@ -2473,6 +2484,45 @@ export class EngineHost {
         const next = await rejectApInvoice(this.deps.db, a.invoice_id, a.reason, {}, this.now(), { person: a.person, stepUp: () => undefined });
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * "Do not pay this" (22 Dec 2026): a signed-in person who may handle invoices ends a held invoice for good, with a reason
+   * and no signature: it can only stop money. Refused when it would set another invoice free (that is rejectInvoice's, an
+   * owner's with their passkey): a rejection that loosens something is never this one.
+   */
+  doNotPay(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, inv = apInvoice(db, a.invoice_id);
+      if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says an invoice is not paid" };
+      if (!inv) return { ok: false as const, code: "not_found" as const, reason: "no invoice" };
+      if (!HELD.has(inv.status)) return { ok: false as const, code: "not_held" as const, reason: `${inv.id} is ${inv.status.replace(/_/g, " ")}, not held` };
+      const frees = freedBy(db, inv.id);
+      if (frees.length) return { ok: false as const, code: "frees_others" as const, reason: `${frees.join(", ")} is held as a possible copy of ${inv.id}: saying no to this one sets it free, so an owner decides it with their passkey` };
+      try {
+        const next = await rejectApInvoice(db, inv.id, a.reason, {}, this.now());
+        audit(db, "human", "ap.do_not_pay", inv.id, { by: a.person.trim().slice(0, 100), was: inv.status, reason: a.reason.trim().slice(0, 300) }, this.now());
+        return { ok: true as const, invoice: this.view(next) };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * "I checked it, carry on" (22 Dec 2026; src/ap/inbox.ts clearHold): the hold on one invoice ends, for exactly the
+   * reasons and the content `hold_sha256` names. Same route rules as rejectInvoice: a signed-in owner, their passkey over
+   * this one clearance's bound, one-time confirmation. Never while payments are stopped. Its payment then takes the
+   * approver's own signature; nothing is filed, approved or paid here.
+   */
+  clearInvoiceHold(a: { person: string; invoice_id: string; note: string; hold_sha256: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "changed" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, h = halt(db, this.now());
+      if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says they checked an invoice" };
+      if (h) return { ok: false as const, code: "stopped" as const, reason: `payments are stopped, so no hold ends now: ${h.words}` };
+      try {
+        const out = await this.withClaude(`engine.clear-hold:${a.invoice_id}`, (reader) => clearHold(db, { now: () => this.now(), reader }, a.invoice_id, { by: a.person, note: a.note, actor: "human", hold_sha256: a.hold_sha256 }));
+        return out.cleared ? { ok: true as const, invoice: this.view(out.invoice) } : { ok: false as const, code: "changed" as const, reason: `${a.invoice_id} was checked again and something new holds it: look at it again` };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });
   }
 
