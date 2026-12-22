@@ -566,7 +566,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       // cards, the fold's line, the strip, the line, "Face ID to paid", the filters, the closed groups and the last links.
       // 1,263 px as built; the margin leaves room for one more line of filters. 20 Nov: 1,304 px with 36 live runs (the
       // space between entries is not taken away, so each run added grows the frame by a few px); 1,340 leaves room.
-      const FRAME_390 = 1600; // 21 Dec 2026 (the new look: 18 px text, 44 px rows): 1,443 as built
+      const FRAME_390 = 1600; // 21 Dec 2026 (the new look: 18 px text, 44 px rows): 1,443 as built; 22 Dec 2026, with the testnet note: 1,567
       if (path === "/runs" && (w === 390 || w === 1440)) {
         // Since the jury pass (13 Nov) the live runs are in the one fold under the four cards: a reader opens it first,
         // and the checks below are of the list as it then shows (the cards count in the frame).
