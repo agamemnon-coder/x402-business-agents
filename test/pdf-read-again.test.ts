@@ -1,15 +1,17 @@
 // A good PDF that a busy isolate did not get to (src/ap/pdfText.ts: no place, or its time ran out) is read again by the
 // company's own alarm (cloud/src/engine/object.ts, src/engine/host.ts readAgain): three times at most when it got no place,
 // once when its time ran out, never one that failed to open, and through every check a new invoice goes through. And a document read by its SHA-256 is that one.
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { timeline } from "../src/ap/detail.js";
 import { READ_AGAIN_MS } from "../src/ap/notRead.js";
-import { payApInvoice } from "../src/ap/pay.js";
+import { payApInvoice, rejectApInvoice } from "../src/ap/pay.js";
 import { PDF_READS_AT_ONCE, PdfNotRead, pdfText, usePdfReader } from "../src/ap/pdfText.js";
 import { publicInvoice } from "../src/ap/public.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
+import { recheck } from "../src/ap/inbox.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
 import { openDb } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
@@ -23,7 +25,10 @@ import { clientI18n } from "../src/ui/i18n.js";
 import { eventLine } from "../src/ui/engineEvents.js";
 import { feedLine } from "../cloud/src/dashboard.js";
 import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
-import type { EngineApi } from "../cloud/src/engine/api.js";
+import { ENGINE_METHODS, type EngineApi } from "../cloud/src/engine/api.js";
+import { claimRead, claudeReadsUsed, PILOT_CLAUDE_READS, withPilotAllowance } from "../cloud/src/pilotReads.js";
+import { ensureSchema } from "../cloud/src/app.js";
+import { sqliteSql } from "../cloud/src/node.js";
 import type { EngineAnswer } from "../cloud/src/engine/object.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
@@ -278,6 +283,85 @@ describe("an invoice whose PDF a busy isolate did not read", () => {
     expect(apInvoice(c.db, c.first)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: c.other, detail: expect.stringContaining("not our order") })]) });
   });
 
+  /** Bergtex's invoice again in Bergtex's own name, with another account: a forgery, blocked. */
+  const FORGED = EN.replace("IBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX", "IBAN: DE02 1203 0000 0000 2020 51\nBIC: BYLADEM1001");
+
+  it("a forged copy that came in while it waited, and is blocked: it does not block the genuine one (joined review, finding 49)", async () => {
+    const c = await company();
+    noPlace();
+    const genuine = await c.upload(await pdfOf(EN));
+    works();
+    c.after(60_000);
+    const forged = await c.upload(await pdfOf(FORGED));
+    expect(forged.status).toBe("blocked");
+    c.after(READ_AGAIN_MS[0]);
+    expect(await c.host.readAgain()).toBe(1);
+    expect(facts(c, genuine.id)).toMatchObject({ kind: "invoice", status: "ready" });
+    expect(apInvoice(c.db, forged.id)!.status).toBe("blocked");
+    // Checked again later, for whatever reason: the same, and never both to pay.
+    await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, [genuine.id, forged.id]);
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("ready");
+    expect(apInvoice(c.db, forged.id)!.status).toBe("blocked");
+  });
+
+  it("the forgery's account becomes the supplier's own later: still one of the two is to pay, never both", async () => {
+    const c = await company();
+    noPlace();
+    const genuine = await c.upload(await pdfOf(EN));
+    works();
+    c.after(60_000);
+    const forged = await c.upload(await pdfOf(FORGED));
+    c.after(READ_AGAIN_MS[0]);
+    await c.host.readAgain();
+    // The second one reads clean by itself now; the first is there, so it is its copy.
+    const reading = { ...apInvoice(c.db, forged.id)!.reading, iban: apInvoice(c.db, genuine.id)!.reading.iban, bic: apInvoice(c.db, genuine.id)!.reading.bic };
+    c.db.prepare("UPDATE ap_invoices SET reading_json = ? WHERE id = ?").run(JSON.stringify(reading), forged.id);
+    await recheck(c.db, { now: () => c.clock.now, reader: parserOnly }, [forged.id]);
+    expect(apInvoice(c.db, forged.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", of: genuine.id })]) });
+    expect(apInvoice(c.db, genuine.id)!.status).toBe("ready");
+  });
+
+  it("a person rejects the forgery an invoice was blocked as a copy of: that invoice goes to a person, with why; it is not payable by itself", async () => {
+    const c = await company();
+    works();
+    const forged = await c.upload(await pdfOf(FORGED));
+    c.after(60_000);
+    const genuine = await c.upload(await pdfOf(EN));
+    expect(apInvoice(c.db, genuine.id)).toMatchObject({ status: "blocked", findings: expect.arrayContaining([expect.objectContaining({ code: "duplicate", of: forged.id })]) });
+    await rejectApInvoice(c.db, forged.id, "a forged account", {}, c.clock.now);
+    const now = apInvoice(c.db, genuine.id)!;
+    expect(now.status).toBe("needs_review");
+    expect(now.findings.map((f) => f.code)).not.toContain("duplicate");
+    expect(now.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "rejected_before", of: forged.id, detail: expect.stringContaining("a forged account") })]));
+  });
+
+  it("an e-mailed invoice read again is one of Claude's reads, not two, also when it was the last allowed one (joined review, finding 50)", async () => {
+    for (const before of [0, PILOT_CLAUDE_READS - 1]) {
+      const c = await company();
+      const sql = sqliteSql();
+      await ensureSchema(sql);
+      await sql.run("INSERT INTO company_modes (tenant_id, id, sandbox, pilot, invoice_quota, set_at, set_by) VALUES ('t_mail', 'main', 1, 1, 100, ?, 'test')", [T0.toISOString()]);
+      for (let i = 0; i < before; i++) await claimRead(sql, "t_mail", i.toString(16).padStart(16, "0"), T0);
+      const asked: boolean[] = [];
+      const access = withPilotAllowance({ reserve: async () => ({ ok: true, reservation: { micros: 1000, settle: async () => undefined } }), reader: () => parserOnly, status: async () => ({ on: true, cap_micros: null, spent_micros: null }) } as never, sql, "t_mail", () => c.clock.now);
+      // Each reservation is settled as one that cost something: Claude was asked about the document (its checks, its note).
+      (c.host as unknown as { deps: { claude: unknown } }).deps.claude = { ...access, reserve: async (o: { task: string }) => {
+        const got = await access.reserve(o as never);
+        if (/^engine\.upload:/.test(o.task)) asked.push(got.ok);
+        return got.ok ? { ok: true, reservation: { ...got.reservation, settle: () => got.reservation.settle(500) } } : got;
+      } };
+      noPlace();
+      await c.host.upload({ bytes: emlWith(PDF, clean.filename), filename: "mail.eml", mime: "message/rfc822" });
+      expect(await claudeReadsUsed(sql, "t_mail")).toBe(before + 1);
+      works();
+      c.after(READ_AGAIN_MS[0]);
+      expect(await c.host.readAgain()).toBe(1);
+      expect(asked).toEqual([true, true]);
+      expect(await claudeReadsUsed(sql, "t_mail")).toBe(before + 1);
+      expect((await sql.all("SELECT reader FROM claude_reads WHERE tenant_id = 't_mail' AND reader = 'parser'"))).toEqual([]);
+    }
+  });
+
   it("is received once: the second row keeps where it came from and says it was read again, and no list counts it twice", async () => {
     const c = await company();
     noPlace();
@@ -399,6 +483,23 @@ describe("the company's Durable Object", () => {
     await o.alarm();
     expect(world.reads).toBe(1);
     expect(alarm).toBeNull();
+  });
+
+  it("arms its alarm after every action that files a document (joined review, finding 28)", async () => {
+    // The engine's own code says which: each action of the interface whose host method hands a document to the inbox.
+    const src = readFileSync(new URL("../src/engine/host.ts", import.meta.url), "utf8");
+    const bodies = src.split(/^(?= {2}(?:private |async )*[a-zA-Z]\w*\()/m).map((b) => ({ name: /^ {2}(?:private |async )*([a-zA-Z]\w*)\(/.exec(b)?.[1] ?? "", files: /this\.ingest\(/.test(b) }));
+    const filing = (ENGINE_METHODS as readonly string[]).filter((m) => bodies.some((b) => b.name === m && b.files));
+    expect(filing).toEqual(expect.arrayContaining(["upload", "uploadSample", "compose", "fileSandbox", "readFiled", "agreed"]));
+    for (const m of filing) {
+      storage = Object.assign(sqliteDoStorage(new Database(":memory:")), { setAlarm: async (t: number) => { alarm = t; }, deleteAlarm: async () => { alarm = null; } });
+      world.at = null;
+      world.make = () => ({ api: { [m]: async () => { world.at = T0.getTime() + 120_000; return { kind: "invoice" }; } }, readAgainAt: () => world.at, readAgain: async () => { world.at = null; } });
+      const o = await object();
+      expect((await o.call(A, m as keyof EngineApi, [{}])).ok, m).toBe(true);
+      expect(alarm, m).toBe(T0.getTime() + 120_000);
+      alarm = null;
+    }
   });
 
   it("arms it again after a restart, and a read that failed is looked at again later, not at once", async () => {

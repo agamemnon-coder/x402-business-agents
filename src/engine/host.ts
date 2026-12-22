@@ -748,15 +748,19 @@ export class EngineHost {
   // 21 Dec 2026: `task` names the reservation; a written invoice (compose) is "engine.compose:<16 hex>", so a company
   // held to an allowance of Claude's reads spends none on an invoice Purser wrote itself: Claude reads it, uncounted.
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string } = {}): Promise<UploadResult> {
+  // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
+  // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const { practice, task = practice ? "engine.practice" : "engine.upload", ...inbox } = opts;
-    const out = await this.withClaude(`${task}:${sha256(bytes).slice(0, 16)}`, (reader, agents) =>
+    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, ...inbox } = opts;
+    const key = readKey ?? sha256(bytes).slice(0, 16);
+    const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
+    const out = await this.withClaude(`${task}:${key}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (/\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822" ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }) } }, 0, inbox));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(eml ? { read_key: key } : {}) } }, 0, inbox));
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -2524,22 +2528,22 @@ export class EngineHost {
       if (!filed) return { filed: false, kind: "not_filed", invoice: null };
       const read = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
       if (read) return { filed: true, kind: "invoice", invoice: this.invoice(read.id) };
-      const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task });
+      const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task, readKey: filed.readKey });
       return { filed: true, kind: out.kind, invoice: out.invoice };
     });
   }
 
   /** A filed document as it came in: its bytes, checked against its SHA-256, where from, and its e-mail's sender verdict, with the task it was read under; null when none is filed. */
-  private filedDoc(sha: string): { doc: { bytes: Buffer; filename: string; mime: string; source: IncomingDocument["source"]; sender_auth?: string }; task: string } | null {
+  private filedDoc(sha: string): { doc: { bytes: Buffer; filename: string; mime: string; source: IncomingDocument["source"]; sender_auth?: string }; task: string; readKey?: string } | null {
     const { db } = this.deps;
     const d = db.prepare("SELECT filename, mime, path, source, meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { filename: string; mime: string; path: string; source: IncomingDocument["source"]; meta_json: string } | undefined;
     if (!d) return null;
     const bytes = readDoc(db, d.path);
     if (sha256(bytes) !== sha) throw new Error(`the bytes kept for ${d.filename} are not the document filed as ${sha}; nothing was read`);
-    const { sender_auth: auth, read_task } = JSON.parse(d.meta_json) as { sender_auth?: unknown; read_task?: unknown };
+    const { sender_auth: auth, read_task, read_key } = JSON.parse(d.meta_json) as { sender_auth?: unknown; read_task?: unknown; read_key?: unknown };
     // Read again as what it was (ingest): a written or practice invoice never spends a read kept for the company's own.
     const task = read_task === "engine.compose" || read_task === "engine.practice" ? read_task : "engine.upload";
-    return { doc: { bytes, filename: d.filename, mime: d.mime, source: d.source, ...(typeof auth === "string" ? { sender_auth: auth } : {}) }, task };
+    return { doc: { bytes, filename: d.filename, mime: d.mime, source: d.source, ...(typeof auth === "string" ? { sender_auth: auth } : {}) }, task, ...(typeof read_key === "string" && /^[0-9a-f]{16}$/.test(read_key) ? { readKey: read_key } : {}) };
   }
 
   /** The invoices whose PDF a busy isolate did not get to (src/ap/notRead.ts) with a try left, and when it is due. */
@@ -2577,7 +2581,7 @@ export class EngineHost {
       keepNotRead(db, inv, { timed_out: timedOut + 1, again_at: nextRead(tries, timedOut + 1, now) }, now);
       await o.keep?.();
       const filed = this.filedDoc(inv.doc_sha256)!;
-      await this.ingest(filed.doc, { readAgain: { tries, timedOut }, task: filed.task });
+      await this.ingest(filed.doc, { readAgain: { tries, timedOut }, task: filed.task, readKey: filed.readKey });
       return true;
     }))) n++;
     return n;

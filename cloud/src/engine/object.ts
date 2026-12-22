@@ -81,8 +81,8 @@ const WIPING = "this company's engine is being wiped: nothing more is taken in";
 const READ_AGAIN_KEY = "read_again_at";
 /** Set before the alarm reads, so an object that dies during it, or a read that throws, is looked at again then and no sooner. */
 const READ_AGAIN_PAUSE_MS = 10 * 60_000;
-/** The engine's actions that file a document. */
-const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "fileSandbox", "readFiled", "agreed", "negotiated"]);
+/** The engine's actions that file a document (src/engine/host.ts: those that hand one to the inbox). */
+const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "compose", "fileSandbox", "readFiled", "agreed", "negotiated"]);
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
