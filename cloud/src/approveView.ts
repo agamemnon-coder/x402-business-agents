@@ -244,6 +244,8 @@ async function start(){
   const mine=eng&&eng.my_passkey;
   if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
   else if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));
+  // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
+  else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
   else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
   else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
@@ -262,7 +264,7 @@ async function start(){
         const body=await approvalBody(c,signed);
         const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
-        if(r.status!=='approved'){say(note(r.message,'bad'));return}
+        if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
         act.replaceChildren(note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());b.remove()}
       catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};

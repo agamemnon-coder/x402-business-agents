@@ -79,6 +79,7 @@ describe("the route table", () => {
       "POST /v1/engine/hold-actions/challenge admin",
       "POST /v1/engine/invoices/{id}/rejection admin",
       "POST /v1/engine/invoices/{id}/release-copy admin",
+      "GET /v1/engine/payees read",
       "POST /v1/engine/payees/{id}/ask-bank admin",
       "GET /v1/engine/callbacks read",
       "POST /v1/engine/callbacks/open read",

@@ -321,7 +321,7 @@ async function invoiceView(id){
   const who=await me();
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
   // Another supplier's invoice with the same number and total: both side by side, before the payment (./consoleHolds.ts).
-  const twin=mine?holdsCard(mine.same_invoice,{owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:async()=>{engineStale();await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>{});await route()}}):null;
+  const kept=holdSaid(),twin=mine?holdsCard(mine.same_invoice,{owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:async()=>{engineStale();await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>{});await route()}}):null;
   const fs=i.findings||[];const fl=el('ul','findings');
   if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   for(const f of fs){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),el('span','',[el('b','',m[1]+': '),finding(f)])]))}
@@ -337,7 +337,7 @@ async function invoiceView(id){
   stack=el('div','stack'+(pay||proof?'':' later'),[wouldCard(mine),pay,proof,whyCard(i),checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',[paper,doc]),stack]);
-  view().replaceChildren(...[back,top,trail,noteAt,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
+  view().replaceChildren(...[back,kept,top,trail,noteAt,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
   readJournal();drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));

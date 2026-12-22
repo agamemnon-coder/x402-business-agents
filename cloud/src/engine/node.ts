@@ -232,6 +232,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       rejectionFrees: async (id) => (await host()).rejectionFrees(id),
       releaseCopyMatch: async (a) => (await host()).releaseCopyMatch(a),
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
+      payees: async () => (await host()).payees(),
       negotiated: async (r, f) => (await host()).negotiated(r, f),
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),

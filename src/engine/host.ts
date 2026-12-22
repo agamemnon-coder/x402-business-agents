@@ -28,10 +28,11 @@ import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { clearPossibleDuplicate, ingestDocument, releaseCloneMatch, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
 import { findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
-import { cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
+import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
-import { askPayeeBankAgain, vopProviderFromNames, type VopProvider } from "../policy/vop.js";
+import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding } from "../policy/vop.js";
+import { rejectionWords } from "../ap/holdWords.js";
 import { earlyPayer, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
@@ -271,6 +272,10 @@ export interface ProposalView {
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
    */
   second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean } };
+  /** The approval keys that signed these terms while another person's signature is still needed (four eyes); absent when none did. */
+  cosigned_by?: string[];
+  /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
+  copy_held?: true;
   /**
    * Secure Payment Confirmation (src/passkey/spc.ts), while it waits: what the browser's own dialog must show for these
    * terms (payee, total, instrument with our icon), from the signed terms, and `required` when the company refuses a plain
@@ -432,6 +437,9 @@ export const endorsementChallenge = (credentialId: string, spkiSha256: string): 
 export const ENDORSEMENT_REQUIRED = "An approval key is already active in this company: a new one counts only when an active approval key signs for it, or a second owner confirms it with their passkey.";
 const HOW_WORDS: Record<KeyHow, string> = { first: "the company's first key", endorsed: "vouched for by an active key", cosigned: "confirmed by a second owner", recovery: "after an account recovery", restart: "the first key after every earlier approval key was removed" };
 const credentialIdOf = (c: unknown): string | null => (c && typeof c === "object" && typeof (c as { id?: unknown }).id === "string" ? (c as { id: string }).id : null);
+
+/** A payee on file and what its bank last said about its account (EngineHost.payees). */
+export interface PayeeView extends VopStanding { beneficiary_id: string; name: string; iban_last4: string }
 
 /** The answer to a new approval key. */
 export type PasskeyFinished =
@@ -957,7 +965,8 @@ export class EngineHost {
     // Round 7 (third review F5): a payment of an invoice held as a possible copy of another supplier's says so where the
     // CFO signs; the execution guard refuses it until a person decides (src/policy/cloneHold.ts).
     const held = cloneHoldWarnings(this.deps.db, p.proposal_id);
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+    const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => r.credential_id) : [];
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(readIsAi(read?.read_by) ? { read_by_ai: true as const } : {}), facts, warnings: [...warnings, ...held], ...(held.length ? { copy_held: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
   }
 
@@ -1745,7 +1754,7 @@ export class EngineHost {
    * executor run, on the host's rails, and then the payment is followed, booked, archived and fed. An error of the
    * executor or of what follows comes back in settled.error; the approval stays.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -1753,6 +1762,10 @@ export class EngineHost {
       // money is at risk; but an approval sent with other terms is not the one the person saw, and is refused as such.
       const held = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { terms_sha256: string } | undefined;
       if (held && held.terms_sha256 !== a.terms_sha256) return { status: "refused", message: REFUSED_TERMS_NOT_ON_SCREEN, settled: null };
+      // An invoice it pays is held as a possible copy: the execution guard would refuse it whoever signed (cloneHoldRefusal),
+      // so no signature is taken or stored either, whichever page asks. An owner decides on the two invoices first.
+      const copy = cloneHoldRefusal(db, a.proposal_id);
+      if (copy) return { status: "refused", code: "copy_held", settled: null, message: `${cloneHoldWarnings(db, a.proposal_id)[0] ?? `${copy}.`} Nothing was signed: an owner first rejects the copy, or releases both.` };
       // A key in its cooling-off (added by replacement, endorsement or co-signature, or after a recovery) approves
       // nothing yet. Only a signature that verifies is written to the audit log: anyone may send a key's id.
       const keyId = credentialIdOf(a.credential);
@@ -2313,7 +2326,7 @@ export class EngineHost {
         if (!credential) {
           const challenge = createHash("sha256").update("purser/demo-reject/v1", "utf8").update(id, "utf8").update(randomBytes(32)).digest("base64url");
           db.prepare("INSERT INTO demo_reject_challenges (invoice_id, challenge, issued_at, frees) VALUES (?, ?, ?, ?) ON CONFLICT(invoice_id) DO UPDATE SET challenge = excluded.challenge, issued_at = excluded.issued_at, frees = excluded.frees").run(id, challenge, now.toISOString(), named.join(","));
-          return { ok: false as const, code: "passkey_needed" as const, challenge, reason: `Another invoice has the same number and total. Rejecting ${id} lets ${named.join(", ")} be paid, so confirm with your passkey (Face ID); then the rejection goes through.` };
+          return { ok: false as const, code: "passkey_needed" as const, challenge, reason: rejectionWords(id, named).en };
         }
         const refuse = (reason: string) => ({ ok: false as const, reason });
         if (!row || now.getTime() - Date.parse(row.issued_at) > 5 * 60_000) return refuse("the passkey confirmation expired or was not asked for: press Reject again and confirm with your passkey");
@@ -2401,6 +2414,19 @@ export class EngineHost {
         if (row.result === "not_possible" && row.reason === "EXTERNAL_SERVICE_UNAVAILABLE") return { ok: false as const, reason: `the payee's bank service did not answer (${row.check_id}): try again later; nothing changed and the no match stands` };
         return { ok: true as const, check_id: row.check_id, result: row.result, matched_name: row.matched_name };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * The payees on file (active ones, by name) and what each payee's bank last said about its account (22 Dec 2026, the
+   * payee's page): the account's last four only, never the whole of it, and never who asked. `no_match`: the bank's
+   * latest conclusive answer is a no match. `not_asked`: a later question that did not reach the bank. Reads only.
+   */
+  payees(): Promise<{ on: boolean; items: PayeeView[] }> {
+    return this.act(async () => {
+      const db = this.deps.db;
+      const rows = db.prepare("SELECT beneficiary_id, name, iban_last4, iban_sha256 FROM beneficiaries WHERE status = 'ACTIVE' ORDER BY lower(name), beneficiary_id LIMIT 500").all() as { beneficiary_id: string; name: string; iban_last4: string; iban_sha256: string }[];
+      return { on: vopOn(db), items: rows.map((b) => ({ beneficiary_id: b.beneficiary_id, name: b.name, iban_last4: b.iban_last4, ...vopStanding(db, b.name, b.iban_sha256) })) };
     });
   }
 

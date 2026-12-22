@@ -185,6 +185,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/hold-actions/challenge": "startHoldActionConfirmation",
   "POST /v1/engine/invoices/{id}/rejection": "rejectInvoiceAsOwner",
   "POST /v1/engine/invoices/{id}/release-copy": "releaseCopyMatch",
+  "GET /v1/engine/payees": "listPayees",
   "POST /v1/engine/payees/{id}/ask-bank": "askPayeeBankAgain",
   "GET /v1/security/settings": "getSecuritySettings",
   "GET /v1/security/sync-pq": "getSyncPqSetting",

@@ -2471,6 +2471,8 @@ async function route(){
   // its page is not overwritten by this one's failure.
   }catch(e){if(e instanceof Expired||!S)return;
     const again=btn(t('cs.state.retry'),'primary r','arrow-right');again.onclick=()=>route();
+    const sp=/^\/suppliers\/([^/]+)$/.exec(path);
+    if(sp)return await payeeView(decodeURIComponent(sp[1]));
     const home=el('a','btn',[t('cs.state.home')]);home.href='#/overview';
     view().replaceChildren(stateBox('bad','triangle-alert',t('cs.state.err_h'),t('cs.load_failed',{error:e.message}),[again,home]))}
 }

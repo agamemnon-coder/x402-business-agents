@@ -205,6 +205,24 @@ function lastConclusive(db: DB, name: string, ibanSha256: string): VopCheckRow |
   return db.prepare(`SELECT * FROM vop_checks WHERE vendor = ? AND account_sha256 = ? AND result IN ('match', 'no_match') AND NOT ${NOT_ASKED} ORDER BY checked_at DESC, check_id DESC LIMIT 1`).get(name, ibanSha256) as VopCheckRow | undefined;
 }
 
+/** What the payee's bank said about one name and account, as a page shows it: no hash, no provider reference, no person. */
+export interface VopStanding {
+  bank: { check_id: string; result: VopResult; matched_name: string | null; checked_at: string } | null;
+  /** The latest conclusive answer is a no match: nothing is paid to the account while payee.vop is on. */
+  no_match: boolean;
+  /** A question after `bank` that did not reach the payee's bank. */
+  not_asked: { check_id: string; checked_at: string } | null;
+}
+/** Reads only: the answers on record for this name and account. */
+export function vopStanding(db: DB, name: string, ibanSha256: string): VopStanding {
+  const last = lastAnswer(db, name, ibanSha256), missed = notAskedSince(db, name, ibanSha256, last);
+  return {
+    bank: last ? { check_id: last.check_id, result: last.result, matched_name: last.matched_name, checked_at: last.checked_at } : null,
+    no_match: lastConclusive(db, name, ibanSha256)?.result === "no_match",
+    not_asked: missed ? { check_id: missed.check_id, checked_at: missed.checked_at } : null,
+  };
+}
+
 /** Whether the answer on record is current for this account: there, younger than the policy allows, and not from before a change. */
 function current(db: DB, last: VopCheckRow | undefined, since: string | null, now: Date): last is VopCheckRow {
   if (!last) return false;
