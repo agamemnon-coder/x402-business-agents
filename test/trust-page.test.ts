@@ -44,7 +44,8 @@ describe("the trust page", () => {
     expect(text).not.toMatch(/\bour customers\b/i);
     // The AI answer says both halves: no training, and that the text passes through the United States.
     const ai = TRUST_ANSWERS.find((a) => a.id === "ai-train")!;
-    expect(ai.a).toMatch(/not used to train/);
+    expect(ai.a).toMatch(/does not train models on them without permission/);
+    expect(ai.a).toMatch(/within 30 days, except/);
     expect(ai.a).toMatch(/United States/);
   });
 

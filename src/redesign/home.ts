@@ -101,7 +101,7 @@ export const HOME_COPY = {
     example: "An example, for the demo's invoice. Sign it at the top of this page and this note becomes yours.", yours: "This one is yours, drawn from the payment you just signed in the demo.",
     /** On the example note itself, where a signed one has its time. */ unsigned: "An example, not a signed payment", save: "Save as a picture", print: "Print it", proof: "Save its proof file" },
   data: { head: "Your invoices stay yours.", rows: [
-    { title: "Claude reads them, to find the supplier, amount and account", text: "That runs at Anthropic, in the United States. You can switch it off, and Purser reads without AI." },
+    { title: "Claude reads them, to find the supplier, amount and account", text: "That runs at Anthropic, in the United States. Anthropic deletes it within 30 days, with few exceptions, and does not train on it without permission. You can switch it off, and Purser reads without AI." },
     { title: "A trial is deleted after seven days", text: "Or the moment you press delete." },
     { title: "No bank connection to try it", text: "Purser never pays a real account in the sandbox. It shows you what it would have done." },
   ], more: "What is kept, where, and for how long" },

@@ -5,7 +5,7 @@
 // place as what is (CLAUDE.md: never claim a figure or a control no committed record shows). The answers are links only.
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
-import { LEAVE_GRACE_DAYS } from "./privacy.js";
+import { ANTHROPIC_KEPT_URL, LEAVE_GRACE_DAYS } from "./privacy.js";
 import { trustAiHtml } from "./trustAi.js";
 
 export const TRUST_PATH = "/trust";
@@ -22,8 +22,8 @@ export const TRUST_ANSWERS: readonly TrustAnswer[] = [
     a: "In the EU. Purser Cloud keeps a company's books in its database in western Europe and its documents in a store under EU jurisdiction (Cloudflare D1 and R2). Durable Objects and Cloudflare's logs are not pinned to a region yet.",
     links: [["/privacy#where", "Where data lives"], [doc("docs/privacy/data-inventory.md"), "The data inventory"]] },
   { id: "ai-train", icon: "sparkles", q: "Does the AI train on our invoices?",
-    a: "No. Purser reads invoices with Claude through Anthropic's API, which is not used to train models without the customer's permission, and by default does not keep prompts or answers once the answer is returned (content flagged by Anthropic's safety systems can be kept up to two years). The invoice text does pass through Anthropic in the United States while it is read: see the open points below.",
-    links: [[ANTHROPIC_RETENTION_URL, "Anthropic: API and data retention"], ["/privacy#processors", "Who processes what"]] },
+    a: "No. Purser reads invoices with Claude through Anthropic's API, which does not train models on them without permission. Anthropic deletes what it receives and answers within 30 days, except content its safety systems flag (up to two years) or what the law requires. The invoice text does pass through Anthropic in the United States while it is read: see the open points below.",
+    links: [[ANTHROPIC_KEPT_URL, "Anthropic: how long it keeps data"], [ANTHROPIC_RETENTION_URL, "Anthropic: API and data retention"], ["/privacy#processors", "Who processes what"]] },
   { id: "ai-pay", icon: "scan-face", q: "Can the AI pay on its own?",
     a: "Not above your limit. There, only a person's passkey (Face ID) approves, signing the exact amount, payee and account; just before paying, Purser checks that signature again, and one cent changed is refused. No model, agent, tool or API can approve.",
     links: [["/security", "How approval works"], [doc("docs/assurance.md"), "Each rule with the code that enforces it"]] },
