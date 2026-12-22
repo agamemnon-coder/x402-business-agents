@@ -111,6 +111,11 @@ async function markParser(sql: Sql, tenantId: string, doc: string, now: Date, re
   await sql.run("INSERT OR IGNORE INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms, practice) VALUES (?, ?, 'parser', ?, ?, NULL, ?)", [tenantId, doc, reason, now.toISOString(), practice ? 1 : 0]);
 }
 
+/** Whether a document was already filed without Claude because the allowance is used (markParser, in its words). */
+async function refusedForAllowance(sql: Sql, tenantId: string, usedWords: string): Promise<boolean> {
+  return !!(await sql.first("SELECT 1 AS n FROM claude_reads WHERE tenant_id = ? AND reader = 'parser' AND reason = ? LIMIT 1", [tenantId, usedWords]));
+}
+
 /** A company's allowance of reads by Claude: how many, and what a document read after them says. */
 export interface ReadAllowance { limit: number; usedWords: string }
 export const PILOT_ALLOWANCE: ReadAllowance = { limit: PILOT_CLAUDE_READS, usedWords: ALLOWANCE_USED };
@@ -130,20 +135,21 @@ export function withPilotAllowance(access: ClaudeAccess, sql: Sql, tenantId: str
       let allowance: ReadAllowance | null;
       try { allowance = await allowanceOf(); } catch { return { ok: false, reason: "switch_off" }; }
       if (!allowance) return access.reserve(opts);
-      // An invoice Purser wrote itself (the compose path: a practice invoice or the trial's test copy) is read by the
-      // parser: it never spends one of the company's reads, nor Claude's time (21 Dec 2026, the owner: practice never
-      // uses up the visitor's own reads).
-      if (/^engine\.compose:/.test(opts?.task ?? "")) return { ok: false, reason: "pilot_allowance" };
       const read = READ_TASK.exec(opts?.task ?? ""), doc = read?.[2] ?? null, practice = read?.[1] === "practice";
       // The company said no (companyClaudeOff): Claude is not asked for anything, and a new invoice is marked as the parser's.
       if (await companyClaudeOff(sql, tenantId)) {
         if (doc) await markParser(sql, tenantId, doc, now(), COMPANY_OFF, practice);
         return { ok: false, reason: "company_off" };
       }
+      // 22 Dec 2026 (AI first, the owner: "the purser code is just a fallback"): an invoice Purser wrote itself (the
+      // compose path: the trial's test copy) goes to Claude as any other. It is never counted, so it uses up none of the
+      // company's own reads (21 Dec 2026); the money caps bound it.
+      if (/^engine\.compose:/.test(opts?.task ?? "")) return access.reserve(opts);
       if (!doc) {
-        // Not a read of a new invoice (a payment's review note, a duplicate cleared, the Payer early): never counted,
-        // and no more of Claude once the allowance is used.
-        if ((await claudeReadsUsed(sql, tenantId)) >= allowance.limit) return { ok: false, reason: "pilot_allowance" };
+        // Not a read of a new invoice (a payment proposed, a duplicate cleared, the Payer early): never counted. No more
+        // of Claude once a document was refused for the used allowance; until then the invoices Claude read, the last one
+        // included, keep the Payer (22 Dec 2026), under the money caps.
+        if ((await claudeReadsUsed(sql, tenantId)) >= allowance.limit && (await refusedForAllowance(sql, tenantId, allowance.usedWords))) return { ok: false, reason: "pilot_allowance" };
         return access.reserve(opts);
       }
       const claim = await claimRead(sql, tenantId, doc, now(), allowance.limit, practice);
