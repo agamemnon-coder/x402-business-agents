@@ -44,8 +44,9 @@ Who is who:
   cardholders the business creates; in the sandbox they carry placeholder personal details.
 - **Alta** provides the chain, *USDZ and the contracts that enforce mandates, clearing and receive policy.
 - **The business** (in the demo, Northwind Outdoor) owns the money, sets the CFO policy and approves.
-- **Purser** is software the business runs. It holds no customer money, never sees a card number, and cannot approve
-  anything on the CFO's behalf.
+- **Purser** is software the business runs. It holds no customer money, asks for no card number (it shows only the last four digits
+  of its agents' cards; a supplier's document is stored and read as it was sent), and cannot approve anything on the
+  CFO's behalf.
 
 ## 1. Roles and money
 

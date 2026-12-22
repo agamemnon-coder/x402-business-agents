@@ -153,7 +153,7 @@ ${show}
 </style></head><body><main><div class="brand"><img src="/favicon.svg" alt="" width="32" height="32">Purser</div>
 <h1>Connect your AI to Purser</h1>
 <p class="lede">Your AI reads your books in Purser over MCP: invoices, payments, cash, VAT, what waits for approval and the CFO's policy.</p>
-<p class="rule"><b>No AI approves money.</b> The demo token reads only. A connector token made to propose can file a payment proposal, never approve or pay one: every payment it files waits for the CFO's Face ID in Purser Cloud, whatever the limit. A pay-alone limit the CFO signed (off unless set) is for Purser's own agents only, never for a payment an outside AI asked for.</p>
+<p class="rule"><b>No AI approves money.</b> The demo token reads only. A connector token made to propose can file a payment proposal, never approve or pay one: every payment it files waits for the CFO's Face ID in Purser Cloud, whatever the limit. A pay-alone limit the CFO signed (off unless set) is never used for what an outside AI files: not through MCP, not with a key on the API, not by an ask.</p>
 <div class="facts"><div><b>Server</b><code>${esc(`${origin}/mcp`)}</code></div><div><b>Transport</b><span>Streamable HTTP (MCP 2026-07-28, and 2025-11-25 back to 2024-11-05)</span></div>
 <div><b>Sign-in</b><span>OAuth 2.1 with PKCE, or a bearer header with your connector token (Purser Cloud: Connections, Connect your AI).</span></div>
 <div><b>Demo token</b><span><code>${esc(DEMO_CONNECTOR_TOKEN)}</code> reads the demo company: made-up data, no real money.</span></div></div>

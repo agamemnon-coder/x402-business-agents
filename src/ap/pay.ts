@@ -92,10 +92,11 @@ export interface PayAgents {
    */
   from?: "own_bank";
   /**
-   * An outside AI asked for this payment (via Purser's MCP server, src/engine/requestedBy.ts): it is always filed for the
-   * CFO's Face ID; code never pays it alone, whatever the limit (22 Dec 2026, claims review).
+   * Never paid alone, whatever the limit: always filed for the CFO's Face ID (22 Dec 2026, claims review). Set when
+   * someone outside asked for it (an AI through MCP, a key on the API, an AI's ask: src/engine/requestedBy.ts) and for
+   * every line of a batch (./batchPay.ts).
    */
-  outside?: boolean;
+  neverAlone?: boolean;
 }
 
 /** Whether one line of the document has this value, however it is spaced or punctuated. */
@@ -318,7 +319,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decided = own || agents.outside ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);
+    const decided = own || agents.neverAlone ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;
     if (declined) audit(db, "treasury", ALONE_DECLINED, id, { invoice_id: id, proposal_id: out.proposal.proposal_id, by: declined.by, why: declined.why.slice(0, 600) }, now);
