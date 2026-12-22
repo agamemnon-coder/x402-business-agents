@@ -5,10 +5,12 @@
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
 import type { CorrectionFields } from "../src/ap/correct.js";
-import { correctReading, recheck } from "../src/ap/inbox.js";
+import { clearPossibleDuplicate, correctReading, recheck } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
+import { recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
+import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
@@ -21,7 +23,7 @@ const UNREAD = "Purser could not read this. Type the amounts yourself, or upload
 interface F { code: string; level: string; detail: string; of?: string; twin_of?: string }
 
 /** The engine with the stand-in bank; `scan`: a model stand-in that reads a scan's pages once it is switched on. */
-async function engine(o: { sandbox?: boolean; scan?: { on: boolean; value: Record<string, unknown> } } = {}) {
+async function engine(o: { sandbox?: boolean; alone?: boolean; scan?: { on: boolean; value: Record<string, unknown> } } = {}) {
   const db = openDb(":memory:");
   const docs = new Map<string, Buffer>();
   useDocStore(db, { put: (sha, b) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => docs.get(p)! });
@@ -32,6 +34,7 @@ async function engine(o: { sandbox?: boolean; scan?: { on: boolean; value: Recor
   const host = new EngineHost({
     db, reader, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)),
     rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Fix Co", lang: "en" }, vault: null, feed: null,
+    ...(o.alone ? { aloneLimit: { currency: "EUR", amount: "500.00" } } : {}),
     ...(o.sandbox ? { sandbox: { ibanAllowed: (iban: string) => iban.replace(/\s+/g, "") === "DE89370400440532013000" } } : {}),
   });
   await host.seed();
@@ -362,5 +365,179 @@ describe("a file nobody could read", () => {
     const now = await e.host.readInvoiceAgain({ person: PERSON, invoice_id: inv.id });
     expect(now).toMatchObject({ ok: true, read: true, invoice: { id: inv.id, invoice_no: "BTX-2026-55", total: "119.00", payable: false } });
     expect((e.db.prepare("SELECT COUNT(*) AS n FROM ap_invoices").get() as { n: number }).n).toBe(1);
+  });
+});
+
+// The review of 22 Dec 2026 (second round): what a correction of another field than the account let go of.
+const NEW = "Noordzee Drukwerk B.V.";
+const ADDRESS = { street: "Kade 1", city: "Rotterdam", postcode: "3011 AA" };
+const HOW = "called Anna at the supplier on the number in our own contract";
+/** Makes it payable whatever holds it, as a later release of the hold would: what follows it is what is tested. */
+const release = (db: DB, id: string) => db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]', own_issue_date = COALESCE(own_issue_date, issue_date) WHERE id = ?").run(id);
+
+describe("another supplier name never ends what was wrong with the account", () => {
+  it("the account of another supplier on file: corrected to that supplier, it stays blocked and the call is still asked for", async () => {
+    const e = await engine();
+    e.db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_other', 'Other Ltd', '4300', ?, 'ABNANL2A', 'EUR', 'SWIFT')").run(ibanSha("NL91ABNA0417164300"));
+    const inv = await e.upload(EN.replace(/^BIC.*\n/m, "").replace("DE89 3704 0044 0532 0130 00", OTHER_IBAN));
+    expect(finding(e.db, inv.id, "possible_fraud")).toMatchObject({ level: "block" });
+    await e.fix(inv.id, { vendor: "Other Ltd" });
+    const held = () => {
+      expect(row(e.db, inv.id)).toMatchObject({ vendor: "Other Ltd", status: "blocked" });
+      expect(finding(e.db, inv.id, "possible_fraud")).toMatchObject({ level: "block", signals: [{ code: "bank_details_changed" }] });
+      expect(finding(e.db, inv.id, "possible_fraud")!.detail).toMatch(/as it was first read.*checks with the supplier on a number already on file/);
+    };
+    held();
+    await e.fix(inv.id, { due_date: "2026-11-30" });
+    held();
+    await expect(payApInvoice(e.db, e.bank, inv.id)).rejects.toThrow(/not ready to pay/);
+  });
+
+  it("an account nobody has on file: corrected to a new supplier, it stays blocked", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN.replace("DE89 3704 0044 0532 0130 00", OTHER_IBAN));
+    await e.fix(inv.id, { vendor: NEW });
+    expect(finding(e.db, inv.id, "possible_fraud")).toMatchObject({ level: "block" });
+    expect(row(e.db, inv.id).status).toBe("blocked");
+    expect(await e.host.addSupplier(inv.id, { by: PERSON, how: HOW, address: ADDRESS })).toMatchObject({ ok: false });
+  });
+
+  it("another account than on the supplier's earlier invoice: still said under another name", async () => {
+    const e = await engine();
+    await e.upload(EN.replaceAll("Bergtex Textil GmbH", NEW));
+    const inv = await e.upload(EN.replaceAll("Bergtex Textil GmbH", NEW).replaceAll("BTX-2026-21", "NZD-77").replace("DE89 3704 0044 0532 0130 00", OTHER_IBAN).replace("1,850.00", "1,950.00").replace("1,554.62", "1,654.62"));
+    expect(finding(e.db, inv.id, "bank_details_changed")).toMatchObject({ level: "review" });
+    await e.fix(inv.id, { vendor: "Zuiderkade Papier B.V." });
+    expect(finding(e.db, inv.id, "bank_details_changed")).toMatchObject({ level: "review" });
+  });
+
+  it("only the name was wrong, and the account is that supplier's own on file: the block ends, the hold for a person stays", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN.replaceAll("Bergtex Textil GmbH", "Bergtex Textll GmbH"));
+    expect(finding(e.db, inv.id, "possible_fraud")).toMatchObject({ level: "block", signals: [{ code: "lookalike_vendor" }] });
+    await e.fix(inv.id, { vendor: "Bergtex Textil GmbH" });
+    expect(finding(e.db, inv.id, "possible_fraud")).toBeUndefined();
+    expect(row(e.db, inv.id).status).toBe("needs_review");
+  });
+});
+
+describe("a new supplier asked for on the first reading", () => {
+  const adds = (db: DB) => db.prepare("SELECT add_id, vendor, status FROM payee_adds ORDER BY add_id").all() as { add_id: string; vendor: string; status: string }[];
+  const start = async () => { const e = await engine(); return { e, inv: await e.upload(EN.replaceAll("Bergtex Textil GmbH", NEW).replace("DE89 3704 0044 0532 0130 00", OTHER_IBAN)) }; };
+  /** Another account than the first reading's: the account of the supplier it was corrected to. */
+  const THIRD = "NL02 ABNA 0123 4567 89";
+
+  it.each(["PENDING_APPROVAL", "APPROVED", "EXECUTING", "FAILED"])("refused while its approval is %s: nothing changes", async (status) => {
+    const { e, inv } = await start();
+    const r = await e.host.addSupplier(inv.id, { by: PERSON, how: HOW, address: ADDRESS });
+    if (!r.ok) throw new Error(r.reason);
+    const add = e.db.prepare("SELECT proposal_id FROM payee_adds WHERE source = ?").get(inv.id) as { proposal_id: string };
+    e.db.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(status, add.proposal_id);
+    const before = row(e.db, inv.id), was = adds(e.db);
+    await refused(e.fix(inv.id, { vendor: "Zuiderkade Papier B.V.", iban: THIRD }), /supplier/);
+    expect(row(e.db, inv.id)).toEqual(before);
+    expect(adds(e.db)).toEqual(was);
+    expect(events(e.db, inv.id, "ap.corrected")).toEqual([]);
+  });
+
+  it.each(["REQUESTED", "VERIFIED"])("%s and not filed yet: closed with the correction, on the record, and never used again", async (status) => {
+    const { e, inv } = await start();
+    const add = requestPayeeAddForInvoice(e.db, inv.id, "human");
+    if (status === "VERIFIED") recordPayeeAddVerification(e.db, add.add_id, { by: PERSON, how: HOW, actor: "human", address: ADDRESS });
+    expect((await e.fix(inv.id, { vendor: "Zuiderkade Papier B.V.", iban: THIRD })).ok).toBe(true);
+    expect(adds(e.db)).toEqual([{ add_id: add.add_id, vendor: NEW, status: "CLOSED" }]);
+    expect(events(e.db, add.add_id, "payee.add_closed")).toEqual([expect.objectContaining({ actor: "human", vendor: NEW, invoice_id: inv.id })]);
+    // Whatever becomes of the holds, the old name and account are not what is filed.
+    e.db.prepare("UPDATE ap_invoices SET status = 'needs_vendor' WHERE id = ?").run(inv.id);
+    const r = await e.host.addSupplier(inv.id, { by: PERSON, how: HOW, address: ADDRESS });
+    if (!r.ok) throw new Error(r.reason);
+    const filed = e.db.prepare("SELECT terms_json FROM proposals WHERE kind = 'payee_add'").all() as { terms_json: string }[];
+    expect(filed.map((x) => JSON.parse(x.terms_json) as object)).toEqual([expect.objectContaining({ vendor: "Zuiderkade Papier B.V.", iban: "NL02ABNA0123456789" })]);
+  });
+
+  it("a correction that is refused closes nothing", async () => {
+    const { e, inv } = await start();
+    requestPayeeAddForInvoice(e.db, inv.id, "human");
+    await refused(e.fix(inv.id, { total: "about ten" }), /./);
+    expect(adds(e.db)).toMatchObject([{ status: "REQUESTED" }]);
+  });
+});
+
+describe("what a person typed, and only that, counts as typed", () => {
+  const WRONG = EN.replace(/^IBAN/m, "Betalingskenmerk: 5000 0567 8901 2354\nIBAN");
+  it("another number alone does not answer for the payment reference that does not add up", async () => {
+    const e = await engine();
+    const inv = await e.upload(WRONG);
+    // A model that gave the number for the reference: the document's own still does not add up.
+    e.db.prepare("UPDATE ap_invoices SET reading_json = json_set(reading_json, '$.reference', invoice_no) WHERE id = ?").run(inv.id);
+    await e.fix(inv.id, { invoice_no: "BTX-2026-22" });
+    expect(row(e.db, inv.id).reading.reference).toBe("BTX-2026-22");
+    expect(finding(e.db, inv.id, "reference_wrong")).toMatchObject({ level: "review" });
+    // Typed by a person, it does; another number after it leaves what was typed.
+    await e.fix(inv.id, { reference: "5000 0567 8901 2345" });
+    expect(finding(e.db, inv.id, "reference_wrong")).toBeUndefined();
+    await e.fix(inv.id, { invoice_no: "BTX-2026-23" });
+    expect(row(e.db, inv.id).reading.reference).toBe("5000 0567 8901 2345");
+    expect(finding(e.db, inv.id, "reference_wrong")).toBeUndefined();
+  });
+
+  it("a reference a person typed as the number goes with the next number again, and is no longer theirs", async () => {
+    const e = await engine();
+    const inv = await e.upload(WRONG);
+    await e.fix(inv.id, { reference: "BTX-2026-21" });
+    expect(finding(e.db, inv.id, "reference_wrong")).toBeUndefined();
+    await e.fix(inv.id, { invoice_no: "BTX-2026-22" });
+    expect(finding(e.db, inv.id, "reference_wrong")).toMatchObject({ level: "review" });
+  });
+});
+
+describe("a person's word that it is no copy", () => {
+  it.each(["the invoice itself", "the one it was compared with"])("ends with a correction of %s: the pair is asked about again", async (which) => {
+    const e = await engine();
+    const a = await e.upload(EN), b = await e.upload(EN.replaceAll("BTX-2026-21", "BTX-2026-40"));
+    expect(finding(e.db, b.id, "possible_duplicate")).toMatchObject({ twin_of: a.id });
+    await clearPossibleDuplicate(e.db, {}, b.id, { by: PERSON, actor: "human", note: "two separate deliveries", twins: [a.id] });
+    expect(finding(e.db, b.id, "possible_duplicate")).toBeUndefined();
+    const id = which === "the invoice itself" ? b.id : a.id;
+    await e.fix(id, { due_date: "2026-11-30" });
+    expect(e.db.prepare("SELECT COUNT(*) AS n FROM ap_duplicate_clearances").get()).toEqual({ n: 0 });
+    expect(events(e.db, id, "ap.corrected")[0]).toMatchObject({ clearances_ended: [id === b.id ? a.id : b.id] });
+    await recheck(e.db, {}, [b.id]);
+    expect(finding(e.db, b.id, "possible_duplicate")).toMatchObject({ twin_of: a.id });
+  });
+});
+
+describe("what the CFO signs of a corrected invoice", () => {
+  it("every corrected field, as it was read and as it is now, in the signed terms and on the page", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN.replaceAll("Bergtex Textil GmbH", "Bergtex Textll GmbH").replace("DE89 3704 0044 0532 0130 00", OTHER_IBAN));
+    await e.fix(inv.id, { vendor: "Bergtex Textil GmbH", invoice_no: "BTX-2026-22", iban: "DE89370400440532013000", bic: "COBADEFFXXX", reference: "Order 4711" });
+    release(e.db, inv.id);
+    const r = await e.host.propose(inv.id);
+    if (!r.ok) throw new Error(r.reason);
+    const terms = JSON.parse((e.db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(r.proposal.id) as { terms_json: string }).terms_json) as { document_corrected: { field: string; read: string; now: string }[] };
+    const by = Object.fromEntries(terms.document_corrected.map((x) => [x.field, x]));
+    expect(by).toMatchObject({
+      vendor: { read: "Bergtex Textll GmbH", now: "Bergtex Textil GmbH" }, invoice_no: { read: "BTX-2026-21", now: "BTX-2026-22" },
+      iban: { read: "…4300", now: "…3000" }, reference: { read: "BTX-2026-21", now: "Order 4711" },
+    });
+    const page = JSON.stringify(r.proposal);
+    for (const words of ["Bergtex Textll GmbH", "BTX-2026-21", "…4300", "Order 4711"]) expect(page).toContain(words);
+  });
+
+  it("an invoice nobody corrected: its terms carry nothing more", async () => {
+    const e = await engine();
+    const inv = await e.upload(EN);
+    await e.host.propose(inv.id);
+    expect((e.db.prepare("SELECT terms_json FROM proposals").get() as { terms_json: string }).terms_json).not.toContain("document_corrected");
+  });
+
+  it("a document with no text is signed like a scan, within the limit to pay alone too", async () => {
+    const e = await engine({ alone: true });
+    const inv = await e.scan();
+    await e.fix(inv.id, { vendor: "Bergtex Textil GmbH", invoice_no: "BTX-2026-55", issue_date: "2026-11-02", due_date: "2026-11-16", currency: "EUR", subtotal: "100.00", tax: "19.00", total: "119.00", iban: "DE89370400440532013000", bic: "COBADEFFXXX" });
+    release(e.db, inv.id);
+    expect(await e.host.propose(inv.id)).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code", why: "This is a scan, so you sign it." } });
+    expect(e.db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
   });
 });

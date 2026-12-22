@@ -57,6 +57,16 @@ describe("a payables payment on the phone", () => {
     expect(f.first).toContainEqual(["Purser fee", "EUR 1.51 (0.50%) to acct_purser_platform, after the payment"]);
   });
 
+  it("what a person changed is on the first screen, before Face ID, in the page's language; terms without it show nothing more", () => {
+    const fixed = { ...single, document_corrected: [{ field: "vendor", read: "Zeeland Verpakking", now: "Zeeland Verpakkingen B.V." }, { field: "iban", read: "", now: "…4300" }] };
+    expect(payablesFacts(fixed, "nl").first).toEqual(expect.arrayContaining([
+      ["Door een persoon aangepast: leverancier", "\u201cZeeland Verpakkingen B.V.\u201d; Purser las \u201cZeeland Verpakking\u201d"], ["Door een persoon aangepast: bankrekening", "\u201c…4300\u201d; Purser las niets"],
+    ]));
+    expect(payablesFacts(fixed, "en").first).toContainEqual(["Changed by a person: bank account", "\u201c…4300\u201d; Purser read nothing"]);
+    expect(describeTerms(fixed, {}).rows.filter(([k]) => k.startsWith("Changed by a person"))).toHaveLength(2);
+    for (const none of [single, { ...single, document_corrected: "x" }]) expect(JSON.stringify([payablesFacts(none, "en"), describeTerms(none, {})])).not.toContain("Changed by a person");
+  });
+
   it("warns in the page's language, and an account named the old way is not named twice", () => {
     const odd = { ...single, beneficiary_name: "Someone Else", document_total_line: "Total due USD 3,025.00", document_currency: "USD", paying_account: { id: "acct_northwind", name: "Northwind Outdoor B.V. (Airwallex, through Purser)" } };
     const f = payablesFacts(odd, "nl");
