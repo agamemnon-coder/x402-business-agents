@@ -38,14 +38,14 @@ const T = {
   firm: ["Ask at the first talk", "Vraag bij het eerste gesprek"], open: ["open", "open"], allKnown: ["all answered", "alles beantwoord"], agreement: ["Agreement", "Overeenkomst"], none: ["not sent", "niet verstuurd"], sent: ["sent", "verstuurd"], signed: ["signed", "getekend"], state: ["Where it stands", "Hoe het ervoor staat"], version: ["Version", "Versie"], day: ["On", "Op"], price: ["Agreed price, euro a month", "Afgesproken prijs, euro per maand"], priceFrom: ["From", "Vanaf"], priceBad: ["Write the price as 49 or 49,50.", "Schrijf de prijs als 49 of 49,50."], record: ["This is your own note. The agreement itself is recorded in Purser Cloud.", "Dit is je eigen notitie. De overeenkomst zelf leg je vast in Purser Cloud."], portal: ["Open Purser Cloud", "Open Purser Cloud"],
   counts: ["Numbers", "Aantallen"], notKnown: ["unknown", "onbekend"], countsWhy: ["From their own progress page. This desk cannot see their invoices.", "Van hun eigen voortgangspagina. Deze pagina kan hun facturen niet zien."], cIn: ["Invoices in", "Facturen binnen"], cCfo: ["To the CFO", "Naar de CFO"], cStop: ["Stopped by a check", "Gestopt door een controle"], cFirst: ["Minutes to the first invoice, if known", "Minuten tot de eerste factuur, als je het weet"],
   file: ["Add a file", "Voeg een bestand toe"], fileBig: ["A file may be 1.5 MB at most.", "Een bestand mag hooguit 1,5 MB zijn."], stage: ["Stage", "Fase"], pilotStart: ["The pilot started on", "De pilot startte op"], pilotEnd: ["The pilot ended on", "De pilot eindigde op"], started: ["Started", "Gestart"], ended: ["Ended", "Afgelopen"],
-  end: ["Stop or erase", "Stop of wis"], stop: ["They said stop", "Ze zeiden stop"], endWhy: ["Both erase this record at once. After stop, Purser also refuses to write to them again.", "Allebei wissen ze dit bedrijf meteen. Na stop weigert Purser ook om ze ooit nog te schrijven."], stopped: ["Erased. Purser will not write to them again.", "Gewist. Purser schrijft ze niet meer."], erased: ["Erased.", "Gewist."],
+  end: ["Stop or erase", "Stop of wis"], stop: ["They said stop", "Ze zeiden stop"], askStop: ["Did they ask you to stop? Nothing is changed yet.", "Vroegen ze je te stoppen? Er is nog niets veranderd."], askWhy: ["They said stop erases this record at once, and Purser will not write to them again.", "Ze zeiden stop wist dit bedrijf meteen, en Purser schrijft ze nooit meer."], notStop: ["No, keep it", "Nee, bewaar het"], endWhy: ["Both erase this record at once. After stop, Purser also refuses to write to them again.", "Allebei wissen ze dit bedrijf meteen. Na stop weigert Purser ook om ze ooit nog te schrijven."], stopped: ["Erased. Purser will not write to them again.", "Gewist. Purser schrijft ze niet meer."], erased: ["Erased.", "Gewist."],
   outAll: ["Take everything out", "Haal alles eruit"], outWhy: ["For this, sign out and in again first. It works for five minutes after that.", "Log hiervoor eerst uit en weer in. Daarna werkt het vijf minuten."], outNow: ["The file holds names. Keep it somewhere safe.", "In het bestand staan namen. Bewaar het veilig."], signOut: ["Sign out", "Log uit"], audit: ["What left or was erased", "Wat eruit ging of gewist is"], kept: ["Kept.", "Bewaard."],
 } as const;
 const AUDIT = { all_csv: ["Everything, as CSV", "Alles, als CSV"], all_json: ["Everything, as JSON", "Alles, als JSON"], person_export: ["One person's data", "Gegevens van één persoon"], person_erase: ["One person erased", "Eén persoon gewist"], company_erase: ["One company erased", "Eén bedrijf gewist"], stop: ["One company said stop", "Eén bedrijf zei stop"] } as const;
 
 /** Uses the page's own $, el, api, gwB, gwActs, gwField, gwInput, gwPick, gwRow, tw's language (tdLang), tv and tdDate. */
 export const COMPANIES_JS = `
-  var CRM = ${JSON.stringify(CRM_PATH)}, CO_MAX = ${FILE_MAX_BYTES}, CO_STAGES = ${JSON.stringify(STAGES)}, CO_SAY = ${JSON.stringify(STAGE_WORDS)}, CW = ${JSON.stringify(T)}, CO_AUDIT = ${JSON.stringify(AUDIT)}, CO_FIRM = ${JSON.stringify(FIRM_QUESTIONS.map((q) => [q, FIRM_WORDS[q].ask]))}, CO_PORTAL = ${JSON.stringify(PORTAL_URL)}, coGot = null;
+  var CRM = ${JSON.stringify(CRM_PATH)}, CO_MAX = ${FILE_MAX_BYTES}, CO_STAGES = ${JSON.stringify(STAGES)}, CO_SAY = ${JSON.stringify(STAGE_WORDS)}, CW = ${JSON.stringify(T)}, CO_AUDIT = ${JSON.stringify(AUDIT)}, CO_FIRM = ${JSON.stringify(FIRM_QUESTIONS.map((q) => [q, FIRM_WORDS[q].ask]))}, CO_PORTAL = ${JSON.stringify(PORTAL_URL)}, coGot = null, coAsk = null;
   var coList = null, coRec = null, coWords = "", coBusy = false, coOpen = {}, coKind = "answer";
   var cw = function (k) { return CW[k][tdLang === "nl" ? 1 : 0]; }, coDay = function (iso) { return tdDate(iso.slice(0, 10)); };
   var coSay = function (t) { $("co-toast").textContent = t; clearTimeout(coSay.t); coSay.t = setTimeout(function () { $("co-toast").textContent = ""; }, t.length > 60 ? 45000 : 6000); };
@@ -62,7 +62,7 @@ export const COMPANIES_JS = `
       if (then) then(x.j); coDraw();
     }, function () { coBusy = false; coSay(tw("offline")); });
   };
-  var coShow = function (id) { if (desk !== "co") deskShow("co", true); coOpen = {}; coKind = "answer"; coGot = null; coDo({ action: "open", id: id }, function () { setTimeout(function () { scrollTo(0, 0); var h = $("co-h"); if (h) h.focus({ preventScroll: true }); }, 0); }); };
+  var coShow = function (id) { if (desk !== "co") deskShow("co", true); coOpen = {}; coKind = "answer"; coGot = null; coAsk = null; coDo({ action: "open", id: id }, function () { setTimeout(function () { scrollTo(0, 0); var h = $("co-h"); if (h) h.focus({ preventScroll: true }); }, 0); }); };
   var coBack = function () { coRec = null; coDraw(); coLoad(); scrollTo(0, 0); $("co-q").focus({ preventScroll: true }); };
   /** A part that stays open when the page is drawn again. */
   var coPart = function (id, title, fill) { var d = el("details"); d.open = !!coOpen[id]; d.append(el("summary", "", title)); d.addEventListener("toggle", function () { coOpen[id] = d.open; }); fill(d); return d; };
@@ -113,9 +113,16 @@ export const COMPANIES_JS = `
       t.required = true; f.append(gwField(cw("what"), t), gwField(cw("when"), w), gwActs(coGo(cw("keep")))); d.append(f);
     })); return c;
   };
+  /** Kept, erased after the owner's own word, or a question first: a line that may ask to stop changes nothing by itself. */
+  var coNote = function (b) { coDo(b, function (j) { coAsk = j.ask_stop ? { line: j.ask_stop, body: b } : null; coGot = j.support && (j.support.case || j.support.answers.length) ? j.support : null; coSay(cw(j.ask_stop ? "askStop" : j.stopped ? "stopped" : "kept")); if (j.ask_stop) setTimeout(function () { var q = $("co-askstop"); if (q) q.focus(); }, 0); }); };
+  var coStopAsk = function () {
+    var q = el("div", "gw-part"), h = el("h3", "", cw("askStop")), say = function (stop) { return function () { var b = {}; Object.keys(coAsk.body).forEach(function (k) { b[k] = coAsk.body[k]; }); b.stop = stop; coNote(b); }; };
+    h.id = "co-askstop"; h.tabIndex = -1; q.append(h, el("blockquote", "", coAsk.line), el("p", "gw-sub", cw("askWhy")), gwActs(gwB(cw("stop"), say(true)), gwB(cw("notStop"), say(false), true))); return q;
+  };
   var coHappened = function (r) {
     var card = el("div", "gw-card"), t = gwInput("", 300), m = el("textarea"), k = el("input"), more = el("div"), tick = el("label", "co-tick"), mf = gwField(cw("paste"), m);
-    var f = coForm(function () { var b = { action: "note", id: r.id, kind: coKind, text: t.value }; if (coKind === "answer" && m.value.trim()) { b.message = m.value; b.keep = k.checked; } coDo(b, function (j) { coGot = j.support && (j.support.case || j.support.answers.length) ? j.support : null; coSay(cw(j.stopped ? "stopped" : "kept")); }); });
+    var f = coForm(function () { var b = { action: "note", id: r.id, kind: coKind, text: t.value }; if (coKind === "answer" && m.value.trim()) { b.message = m.value; b.keep = k.checked; } coNote(b); });
+    if (coAsk && coAsk.body.id === r.id) card.append(coStopAsk());
     var pick = el("fieldset", "co-pick"); pick.append(el("legend", "sr", cw("happened")));
     ["answer", "call", "note"].forEach(function (x) { var l = el("label"), i = el("input"); i.type = "radio"; i.name = "co-kind"; i.value = x; i.checked = coKind === x; i.addEventListener("change", function () { coKind = x; more.hidden = x !== "answer"; t.required = x !== "answer"; }); l.append(i, cw(x)); pick.append(l); });
     m.maxLength = 10000; k.type = "checkbox"; tick.append(k, cw("whole")); more.className = "gw-form"; more.style.padding = "0"; more.append(mf, el("span", "gw-sub", cw("pasteWhy")), tick, el("span", "gw-sub", cw("wholeWhy"))); more.hidden = coKind !== "answer"; t.required = coKind !== "answer";

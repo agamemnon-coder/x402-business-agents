@@ -22,7 +22,7 @@ import { caseDue, caseItem, caseOf } from "../../src/company/support.js";
 import type { Words } from "../../src/company/api.js";
 import { DAY_MS } from "../../src/company/when.js";
 import type { LeadView } from "../../src/growth/api.js";
-import { asksToStop, FREE_MAIL, mailDomain, type Contact, type Sender } from "../../src/growth/rules.js";
+import { stopAsked, FREE_MAIL, mailDomain, type Contact, type Sender } from "../../src/growth/rules.js";
 import { publicPageUrl } from "../../src/lib/publicUrl.js";
 import { COMMON_HEADERS, isJsonType, type Sql } from "./core.js";
 import { newId, Refused, type GrowthDesk, type Sent } from "./growthDesk.js";
@@ -378,10 +378,13 @@ export class CrmDesk {
       }
       case "note": {
         const c = company(a.id), message = a.message?.trim() ?? "";
+        // A line that may ask to stop changes nothing yet: the owner says which it is (a.stop), then this comes again.
+        const line = a.kind === "answer" && a.stop === undefined ? stopAsked(message) : null;
+        if (line !== null) return after(c.id, { ask_stop: line });
         // Their words are read once, by code, for a request to stop. They stay only when the owner ticked that.
         // Before a stop erases the record: a question about their data keeps its clock, without their name.
         const read = a.kind === "answer" && message ? this.o.support.read(message, this.people(c).find((p) => p.name)?.name ?? "") : null, support = read ? { support: read } : {};
-        if (a.kind === "answer" && asksToStop(message)) { await this.stop(c); return after(c.id, { stopped: true, ...(read?.case ? support : {}) }); }
+        if (a.kind === "answer" && a.stop) { await this.stop(c); return after(c.id, { stopped: true, ...(read?.case ? support : {}) }); }
         if (!a.text && a.kind !== "answer") throw new Refused(400, "Write one line.");
         await this.event(c.id, a.kind, { text: a.text, ...(a.keep && message ? { message } : {}) });
         if (a.kind !== "note" && c.lead) this.o.growth.noteAnswer(c.lead.lead.id, a.kind === "answer");

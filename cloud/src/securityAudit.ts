@@ -98,11 +98,15 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/export/staged": "data.export",
   "GET /v1/export/csv/{format}/{kind}": "data.export",
   "GET /v1/export/download/{id}/{part}": "data.export",
+  // Everything in one file: the register, and the engine's whole record (22 Dec 2026; data.access before, see monthlyDigest.ts).
+  "GET /v1/transactions/export.csv": "data.export",
+  "GET /v1/engine/export": "data.export",
+  "GET /v1/engine/export.pdf": "data.export",
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
-    "/v1/transactions", "/v1/transactions/{id}", "/v1/transactions/export.csv", "/v1/ledger/entries", "/v1/reports/{name}",
+    "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
     "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw",
-    "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/proposals/{id}/dossier",
+    "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/proposals/{id}/dossier",
   ].map((p) => [`GET ${p}`, "data.access" as const])),
   // A Claude connector's tools read the same records (cloud/src/claude/).
   "POST /mcp": "data.access",

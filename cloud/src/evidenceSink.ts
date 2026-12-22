@@ -317,9 +317,9 @@ export async function forwardEvidence(env: ForwardEnv, tenantId: string, o: { he
   return res;
 }
 
-/** The daily job: every company with a sink or a webhook, with the sink's heartbeat. */
+/** The daily job: every open company with a sink or a webhook, with the sink's heartbeat. A closed one is written to no more. */
 export async function forwardAllEvidence(env: ForwardEnv): Promise<{ companies: number; written: number; failed: number }> {
-  const ids = await env.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM evidence_sinks UNION SELECT tenant_id FROM webhooks");
+  const ids = await env.sql.all<{ tenant_id: string }>("SELECT id AS tenant_id FROM tenants WHERE closed_at IS NULL AND id IN (SELECT tenant_id FROM evidence_sinks UNION SELECT tenant_id FROM webhooks)");
   let written = 0, failed = 0;
   for (const { tenant_id } of ids) {
     // As many runs as it takes to empty a backlog, within reason.

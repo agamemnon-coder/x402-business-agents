@@ -71,6 +71,20 @@ describe("a cloud that sends no e-mail", () => {
   });
 });
 
+describe("exports of data", () => {
+  it("someone who may only read downloads the register: the month's report names it, never none", async () => {
+    const before = (await buildDigest(c.env.sql, A.id, "2026-11")).reads!.length;
+    expect((await c.req("GET", "/v1/transactions/export.csv", { key: A.key })).status).toBe(200);
+    const [row] = await c.env.sql.all<{ kind: string; at: string }>("SELECT kind, at FROM security_log WHERE tenant_id = ? AND route = 'GET /v1/transactions/export.csv'", [A.id]);
+    expect(row!.kind).toBe("data.export");
+    // Logged as a read before 22 Dec 2026: it counts too. A page of the list is no export.
+    for (const route of ["GET /v1/engine/export", "GET /v1/transactions"]) await c.env.sql.run("INSERT INTO security_log (at, kind, tenant_id, actor, ip, route, status, detail_json) VALUES (?, 'data.access', ?, 'u_reader', 'unknown', ?, 200, '{}')", [row!.at, A.id, route]);
+    const reads = (await buildDigest(c.env.sql, A.id, row!.at.slice(0, 7))).reads!;
+    expect(reads.map((r) => r.route).slice(-2)).toEqual(["GET /v1/transactions/export.csv", "GET /v1/engine/export"]);
+    expect(reads.length).toBe((row!.at.startsWith("2026-11") ? before : 0) + 2);
+  });
+});
+
 describe("the digest", () => {
   it("says what was paid and who signed, what was held, limits and suppliers changed, exports: this company's only", async () => {
     await invoice(A, "AP-0001", "paid", "2026-11-05T10:00:00Z", { outcome: "executed", amount: "1850.00", currency: "EUR", payee: "Bergtex Textil GmbH", rule: { by_code: false }, approval: { by: "Clara Jansen", method: "passkey", at: "2026-11-05T09:58:00Z" } });

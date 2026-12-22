@@ -181,6 +181,8 @@ export const GROWTH_JS = `
     return p;
   };
 
+  /** What they wrote, while the owner is asked whether it says stop: on this page only. */
+  var gwAsk = null;
   var gwTalk = function (l) {
     var p = el("div", "gw-part"), names = { first: "First message", followup1: "First follow-up", followup2: "Last follow-up" };
     p.append(el("h3", "", "The conversation"));
@@ -189,7 +191,9 @@ export const GROWTH_JS = `
     if (l.state === "open") {
       var a = el("textarea"); a.maxLength = 10000;
       p.append(gwField("They wrote back? Paste it: code looks for a request to stop. It is not kept.", a));
-      p.append(gwActs(l.waits === "follow_up" ? gwB("Write the follow-up", function () { gwDo({ action: "write", id: l.id }); }, true) : null, gwB("They wrote back", function () { gwDo({ action: "replied", id: l.id, answer: a.value }); }), set("Close", "closed")));
+      var ask = gwAsk && gwAsk.id === l.id ? gwAsk : null, back = function (answer, stop) { var b = { action: "replied", id: l.id, answer: answer }; if (stop !== undefined) b.stop = stop; gwDo(b, function (j) { gwAsk = j.ask_stop ? { id: l.id, answer: answer, line: j.ask_stop } : null; }); };
+      if (ask) { a.value = ask.answer; p.append(el("p", "", "Did they ask to stop? Nothing is changed yet."), el("blockquote", "", ask.line), el("p", "gw-sub", "They said stop erases this lead at once, and Purser will not write to them again."), gwActs(gwB("They said stop", function () { back(ask.answer, true); }), gwB("No, keep it", function () { back(ask.answer, false); }, true))); }
+      p.append(gwActs(l.waits === "follow_up" ? gwB("Write the follow-up", function () { gwDo({ action: "write", id: l.id }); }, true) : null, gwB("They wrote back", function () { back(a.value); }), set("Close", "closed")));
     } else p.append(gwActs(l.state === "replied" ? set("I answered", "answered", true) : null, l.state !== "pilot" && l.state !== "finished" ? set("Pilot started", "pilot") : null, l.state === "pilot" ? set("Pilot finished", "finished") : null, l.state !== "closed" && l.state !== "finished" ? set("Close", "closed") : null));
     return p;
   };

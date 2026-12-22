@@ -120,13 +120,26 @@ describe("text from outside", () => {
 describe("a contact who asked to stop", () => {
   it("is erased with the record, stays only as a sealed fingerprint, and cannot be added again", async () => {
     const s = setup(), c = await add(s);
-    const r = await s.crm({ action: "note", id: c.id, kind: "answer", text: "", message: "Please stop writing to us." });
+    const asked = await s.crm({ action: "note", id: c.id, kind: "answer", text: "", message: "Please stop writing to us." });
+    expect(asked.j).toMatchObject({ ask_stop: "Please stop writing to us." });
+    const r = await s.crm({ action: "note", id: c.id, kind: "answer", text: "", message: "Please stop writing to us.", stop: true });
     expect(r.j).toMatchObject({ stopped: true, list: { companies: [] } });
     for (const t of ["crm_companies", "crm_people", "crm_events", "crm_index", "crm_links"]) expect(s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get()).toEqual({ n: 0 });
     const left = s.db.prepare("SELECT sealed FROM growth_blocked").all() as { sealed: string }[];
     expect(left.length).toBeGreaterThan(0);
     expect(left.every((b) => textKeyId(b.sealed) !== null)).toBe(true);
     for (const over of [{}, { website: "", address: `sales@${SITE}` }, { website: `shop.${SITE}`, address: "" }]) expect((await s.crm({ action: "add", name: "Molenaar", website: SITE, address: "", ...over })).status).toBe(409);
+  });
+
+  it("a line that may ask it erases and keeps nothing by itself; after 'No, keep it' the note is kept and the record stays whole", async () => {
+    const s = setup(), c = await add(s), body = { action: "note", id: c.id, kind: "answer", text: "They asked about the card", message: "Hi,\nPlease stop the test payment of last week." };
+    const rows = () => ["crm_companies", "crm_people", "crm_events", "growth_blocked"].map((t) => (s.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n), before = rows();
+    const r = await s.crm(body);
+    expect(r.j).toMatchObject({ ask_stop: "Please stop the test payment of last week.", list: { companies: [{ id: c.id }] } });
+    expect(r.j).not.toHaveProperty("stopped");
+    expect(rows()).toEqual(before);
+    expect((await s.crm({ ...body, stop: false })).j).not.toHaveProperty("ask_stop");
+    expect(rows()).toEqual([before[0], before[1], before[2]! + 1, before[3]]);
   });
 
   it("said on another part of the desk counts here too, and a pilot request they sent themselves stays, closed", async () => {
