@@ -3,7 +3,7 @@
 // source, written by a person and picked by code. No model is needed for them; when one answers, the same words go to it
 // as its first source. A question no rule names gets nothing from here. Nothing here reads a company's records
 // (./own.ts does) and nothing here acts.
-import { SITE_ORIGIN } from "../siteHeader.js";
+import { SITE_ORIGIN } from "../siteOrigin.js";
 
 export type AskLang = "en" | "nl";
 

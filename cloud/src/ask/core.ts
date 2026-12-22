@@ -5,7 +5,7 @@
 // company's records), each numbered as a source it cites; and every sentence it writes is checked before a visitor sees
 // it: no secret, no link outside the pack and Purser's own sites, no figure that is not in the passages, the tools'
 // results or the question, no claim to have paid, approved or changed anything. Nothing here moves money.
-import type { AskChunk } from "../../../src/ask/pack.js";
+import type { AskChunk } from "../../../src/ask/chunk.js";
 import { accountsMasked } from "../../../src/lib/personalData.js";
 import { ASK_PACK } from "./pack.gen.js";
 import { PUBLIC_COPY_NL, type PlainAnswer } from "./plain.js";

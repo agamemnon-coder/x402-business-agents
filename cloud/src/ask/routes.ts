@@ -26,7 +26,7 @@
 // prompt's SHA-256; never the question's or the answer's text.
 import { callerOf } from "../auth.js";
 import { z } from "zod";
-import type { AskChunk } from "../../../src/ask/pack.js";
+import type { AskChunk } from "../../../src/ask/chunk.js";
 import type { Blobs, Sql } from "../store.js";
 import { AI_GENERATED_HEADER } from "../aiMark.js";
 import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment, type Checked } from "./attach.js";

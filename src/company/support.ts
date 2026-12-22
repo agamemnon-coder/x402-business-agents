@@ -7,7 +7,7 @@ import { signature, wordRefusals, type Lang, type Refusal, type Sender } from ".
 import { sentences } from "../growth/pageText.js";
 import { DAY_MS, hourWords } from "./when.js";
 import { REPO_URL, REQUESTS_PAGE } from "./deadlines.js";
-import type { AskChunk } from "../ask/pack.js";
+import type { AskChunk } from "../ask/chunk.js";
 
 export const SUPPORT_PACK = "docs/evidence/company-answers.json";
 export interface SupportPage extends AskChunk { lang: Lang; /** The passage is an answer as it stands: used whole. */ whole?: true }

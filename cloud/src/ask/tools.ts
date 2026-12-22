@@ -12,7 +12,7 @@
 // its own books: ToolCtx.tenant is the session's tenant (set by the route from the authenticated caller, never from the
 // request), every read goes through a TenantDb of it, no engine is handed in, and no tool takes a company.
 import { z } from "zod";
-import type { AskChunk } from "../../../src/ask/pack.js";
+import type { AskChunk } from "../../../src/ask/chunk.js";
 import { READ_TOOLS, type Tool as McpTool, type ToolResult } from "../claude/mcp.js";
 import { agentsOf, tokenisation } from "../consoleData.js";
 import { centrePosture } from "../securityCentre.js";

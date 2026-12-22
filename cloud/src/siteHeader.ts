@@ -6,9 +6,9 @@
 
 import { HEADER_CSS, header, type HeaderLinks } from "../../src/redesign/ui.js";
 import type { PageKey } from "../../src/ui/more.js";
+import { SITE_ORIGIN } from "./siteOrigin.js";
 
-/** The site's origin: package.json's homepage (test/site-header-shared.test.ts holds the two equal). */
-export const SITE_ORIGIN = "https://purseragent.com";
+export { SITE_ORIGIN };
 
 /** Every link to the site, except the two pages this Worker serves itself. */
 export const SITE_HEADER_LINKS: HeaderLinks = { base: SITE_ORIGIN, here: { cloud: "/" } };
