@@ -352,15 +352,16 @@ export const READ_TOOLS: Tool[] = [
     title: "What waits for the CFO's approval",
     description: "Read only: the invoices filed for the CFO's Face ID and every other proposal with no decision yet (a new supplier, a card limit, a policy change), each with a link to approve it in Purser Cloud; and apart, as held, the payments that were decided on but do not go out until a person acts, each with the reason. You cannot approve: only the CFO can, with Face ID, in Purser Cloud. Takes no arguments.",
     inputSchema: obj({}),
-    outputSchema: shape({ invoices: arr(shape({ id: S, vendor: S, currency: S, total: S, due_date: S, approve_in: S })), held: arr(shape({ id: S, vendor: S, currency: S, total: S, due_date: S, state: S, reason: S, open_in: S })), proposals: arr(shape({ id: S, kind: S, filed_at: S, approve_in: S })), how_to_approve: S }),
+    outputSchema: shape({ invoices: arr(shape({ id: S, vendor: S, currency: S, total: S, due_date: S, approve_in: S })), proposals: arr(shape({ id: S, kind: S, filed_at: S, approve_in: S })), how_to_approve: S }),
     args: z.object({}).strict(),
     readOnly: true,
     run: async (c) => {
       const p = await pendingApprovals(c.db, c.origin ?? "") as { invoices: { id: string; vendor: string; currency: string; total: string; due_date: string; approve_in: string }[]; held: { id: string; vendor: string; currency: string; total: string; reason: string; open_in: string }[]; proposals: { id: string; kind: string; filed_by: string; approve_in: string }[] };
-      const n = p.invoices.length + p.proposals.length;
-      return answer(`${plural(n, "item")} waiting for the CFO's Face ID${c.demo ? " (demo data)" : ""}.${p.held.length ? ` ${plural(p.held.length, "payment")} held after the decision.` : ""} Approve each in Purser Cloud; no AI can approve.`, p as unknown as Json, [
+      // The held ones are said in the answer's words: this tool's output schema stays still within a major version.
+      const { held, ...data } = p, n = p.invoices.length + p.proposals.length;
+      return answer(`${plural(n, "item")} waiting for the CFO's Face ID${c.demo ? " (demo data)" : ""}.${held.length ? ` ${plural(held.length, "payment")} held after the decision.` : ""} Approve each in Purser Cloud; no AI can approve.`, data as unknown as Json, [
         ...p.invoices.map((i) => `- ${i.id} · ${i.vendor} · ${eur(i.total, i.currency)} · due ${dayWords(i.due_date)} · approve in ${i.approve_in}`),
-        ...p.held.map((i) => `- held: ${i.id} · ${i.vendor} · ${eur(i.total, i.currency)} · ${i.reason} · open in ${i.open_in}`),
+        ...held.map((i) => `- held: ${i.id} · ${i.vendor} · ${eur(i.total, i.currency)} · ${i.reason} · open in ${i.open_in}`),
         ...p.proposals.map((x) => `- ${x.id} · ${x.kind.replace(/_/g, " ")} · filed by ${x.filed_by} · approve in ${x.approve_in}`),
       ], [RES.approvals, ...p.invoices.map((i) => RES.invoice(i.id, `${i.vendor}, waiting for the CFO`))]);
     },

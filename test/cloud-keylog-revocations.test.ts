@@ -105,7 +105,7 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
     const src = readFileSync("cloud/src/engine/hostWorker.ts", "utf8");
     expect(src).toMatch(/\n {2}const keptRevocations = await reapplyKeptRevocations\(\{ db, sql, tenantId, host, notice \}\);/);
     expect(src).not.toMatch(/if \(keyLog[^)]*\)\s*(await )?reapplyKeptRevocations/);
-    expect(src).toContain("revocationMirroring(keyLogging(");
+    expect(src).toContain("revocationMirroring(stopMirroring(keyLogging(");
     const node = readFileSync("cloud/src/engine/node.ts", "utf8");
     expect(node).toMatch(/\n {2}const keptRevocations = await reapplyKeptRevocations\(/);
   });
