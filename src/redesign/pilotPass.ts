@@ -13,6 +13,8 @@
 //   - Without script the dialog is complete: the plain rings, the form that posts as a form.
 // Motion: the ink arrives once and the pass turns once; nothing moves for someone who asked for less motion.
 
+import { tickCss } from "../ui/siteLook.js";
+
 /** What the pass's seal is drawn from, before the fields: a fixed prefix, so the drawing is the pass's own. */
 export const PASS_DOMAIN = "purser/pilot-pass/v1";
 /** SHA-256 of PASS_DOMAIN: the rings the empty pass shows (the seal module needs a hash to count its rings by). */
